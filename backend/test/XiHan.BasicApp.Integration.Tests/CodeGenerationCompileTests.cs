@@ -66,6 +66,8 @@ public sealed class CodeGenerationCompileTests : IDisposable
         var archive = Path.Combine(_root, "head.tar");
         await RunAsync("git", ["-C", repository, "archive", "--format=tar", "-o", archive, "HEAD", "backend", "frontend"], repository, TimeSpan.FromMinutes(5), cancellation);
         await TarFile.ExtractToDirectoryAsync(archive, checkout, overwriteFiles: false, cancellation);
+        // 前端的版权头门禁用 git ls-files 列文件（含未跟踪的、按 .gitignore 排除依赖）：临时检出要是个仓库
+        await RunAsync("git", ["init", "--quiet", checkout], checkout, TimeSpan.FromMinutes(1), cancellation);
         var backend = Path.Combine(checkout, "backend");
         var frontend = Path.Combine(checkout, "frontend");
         Mirror(nodeModules, Path.Combine(frontend, "node_modules"));

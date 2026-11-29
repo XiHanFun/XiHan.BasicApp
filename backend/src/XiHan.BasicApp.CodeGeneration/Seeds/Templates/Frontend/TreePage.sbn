@@ -133,6 +133,11 @@
 {{~ api_imports = api_imports | array.add (ResourceCamel + " as " + ResourceCamel + "Api") ~}}
 {{~ end ~}}
 <!--
+  Copyright (c) 2021-Present XiHanFun and contributors.
+  Licensed under the MIT License. See LICENSE in the project root for license information.
+-->
+
+<!--
   {{ DisplayName | html_comment }}管理页（树形）
 
   本文件只在首次生成时创建，重新生成时不会覆盖：页面结构与表单标记可以放心改

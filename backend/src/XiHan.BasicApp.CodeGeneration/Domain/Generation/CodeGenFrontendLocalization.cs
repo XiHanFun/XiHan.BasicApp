@@ -124,6 +124,8 @@ public static class CodeGenFrontendLocalization
     {
         ArgumentNullException.ThrowIfNull(context);
         var ts = new StringBuilder();
+        // 与前端源码同一个版权头（scripts/check-headers.mjs 守护）
+        ts.Append("/*\n * Copyright (c) 2021-Present XiHanFun and contributors.\n * Licensed under the MIT License. See LICENSE in the project root for license information.\n */\n\n");
         ts.Append("// 文案文件：键集须与 en-US.ts 完全对称（scripts/check-i18n.mjs 守护）").Append('\n');
         ts.Append("export default {").Append('\n');
         ts.Append("  ").Append(context.ModuleCode).Append(": {").Append('\n');

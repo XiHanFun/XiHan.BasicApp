@@ -8,6 +8,11 @@
 {{~ can_create = CanCreate && has_form_field ~}}
 {{~ can_update = CanUpdate && has_form_field ~}}
 {{~ can_import = CanImport && can_create ~}}
+/*
+ * Copyright (c) 2021-Present XiHanFun and contributors.
+ * Licensed under the MIT License. See LICENSE in the project root for license information.
+ */
+
 /**
  * {{ DisplayName | block_comment }}页面 schema（树形·自定义部分）
  *

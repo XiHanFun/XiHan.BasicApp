@@ -16,6 +16,7 @@
 - **调整** 作业计划的时区只认 IANA 名字（如 `Asia/Shanghai`），`China Standard Time` 这类 Windows 时区 ID 保存时报计划不合法
 - **调整** 上传时声明的内容类型存成规范写法（参数之间一律 `; `，如 `text/plain;charset=utf-8` 存成 `text/plain; charset=utf-8`），写进 S3 兼容存储的与库里记的一致；参数里有非 ASCII 字符等对象存储写不了的，按扩展名推
 - **调整** 二开加包少改上游文件：包在自己的 `<包>Feature.cs` 里声明层级，架构测试从宿主引用到的程序集里收集，包前缀不限；前端模块门禁不再有模块清单；推送方法随 Hub 登记导出。**二次开发要跟着改**：自建的包写上 `[assembly: AppPackage("<包名>", AppPackageRanks.Module)]`（按依赖到的层取值）；自建的 Hub 登记改为 `AddRealtimeHub<THub>(路径, 推送方法, 可调方法)`；架构测试的 `Model/Packages.cs` 与前端 `check-modules.mjs` 里原来加的那一行删掉
+- **修复** 代码生成出的前端文件（页面、schema、启动钩子与文案）带上版权头，生成到项目之后能直接过前端门禁
 
 ## v6.0.0-preview.3 (2026-11-22)
 

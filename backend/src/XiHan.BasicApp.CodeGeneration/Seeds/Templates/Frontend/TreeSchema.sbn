@@ -18,6 +18,11 @@
 {{~ if CanExport ~}}
 {{~ value_imports = value_imports | array.add "toPageRequest" ~}}
 {{~ end ~}}
+/*
+ * Copyright (c) 2021-Present XiHanFun and contributors.
+ * Licensed under the MIT License. See LICENSE in the project root for license information.
+ */
+
 /**
  * 本文件由代码生成器产出，重新生成时整体覆盖，请勿手改
  * 列定义与表单缺省值的微调写在 {{ Resource }}.schema.ts（在那里对下列 base* 做 transform）
