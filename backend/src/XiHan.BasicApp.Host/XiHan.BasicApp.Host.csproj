@@ -52,6 +52,7 @@
     <XiHanFrameworkReference Include="XiHan.Framework.Caching.Redis" />
     <XiHanFrameworkReference Include="XiHan.Framework.Caching.Hybrid" />
     <XiHanFrameworkReference Include="XiHan.Framework.Messaging.RabbitMQ" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Messaging.Redis" />
     <!-- 知识库：配了向量库才装配（QdrantSettings），没配即知识库不可用 -->
     <XiHanFrameworkReference Include="XiHan.Framework.AI.VectorData" />
     <!-- 插件模块开着时装配进程外插件宿主：插件由插件模块在运行期按库加载，配置里不列目录 -->

@@ -56,7 +56,7 @@ dotnet publish backend/src/XiHan.BasicApp.Host -c Release -o ./publish/basicapp
 | `BasicApp__OpenPlatform__Issuer` | 对外的 OIDC 签发者（反向代理后必须显式配置） |
 | `BasicApp__Auth__OAuth__CallbackBaseUrl` | 第三方登录回调的后端对外地址 |
 | `XiHan__Bindings__cache__value` | Redis 连接（多实例时配；不配即进程内缓存） |
-| `XiHan__Bindings__queue__value` | RabbitMQ 连接（AMQP URI；不配即进程内消息） |
+| `XiHan__Bindings__queue__value` | 消息代理的连接：RabbitMQ 写 AMQP URI；Redis Streams 写 Redis 连接并把 `XiHan__Bindings__queue__type` 设为 `cache:distributed`（不配即进程内消息，两个只能二选一） |
 
 Kubernetes 也可以经 Service Binding 提供三个连接：`SERVICE_BINDING_ROOT` 下的 `db`、`cache`、`queue` 目录，各放 `type` 与 `uri` 文件（`db` 另可放 `provider`）。`appsettings.json` 不写这几个绑定，挂进来的 Secret 不会被配置文件盖掉。
 
@@ -218,7 +218,7 @@ BasicApp__Chat__Calls__TurnSecret=<与 static-auth-secret 相同的随机串>
 | 方面 | 单实例（不配连接） | 多实例 |
 | --- | --- | --- |
 | 缓存 | 进程内实现 | 配 Redis（`XiHan__Bindings__cache__value`）：授权规则、会话门禁、验证码、登录节流、开放接口防重放等共享缓存跨实例一致，写入方的失效对所有实例生效 |
-| 消息 | 进程内代理 | 配 RabbitMQ（`XiHan__Bindings__queue__value`）：发件箱派发与 CloudEvents 发布模式经它，各实例按主题竞争消费；队列由订阅方声明，没人订阅的主题（如框架的 `scheduling.*` 事件）发布即丢弃 |
+| 消息 | 进程内代理 | 配 RabbitMQ（`XiHan__Bindings__queue__value`）或 Redis Streams（同一个绑定，类型 `cache:distributed`）：发件箱派发与 CloudEvents 发布模式经它，各实例按主题竞争消费；队列由订阅方声明，没人订阅的主题（如框架的 `scheduling.*` 事件）发布即丢弃 |
 | 实时推送 | 进程内的连接登记与组 | 配 Redis 即跨实例：SignalR 接 Redis 背板，在线状态汇总各实例写进共享缓存的连接；强制下线时别的实例上的连接经背板移出全部组，再配 RabbitMQ 时还由所在实例断开（见[实时推送](./backend/realtime#跨实例)） |
 | 数据库译文 | 平台库 `message_translation` | 各实例按 `XiHan:Localization:Database:RefreshIntervalSeconds` 各自重载 |
 | 作业 | `Scheduling.Database` | 同左，按框架的数据库调度选主协调 |

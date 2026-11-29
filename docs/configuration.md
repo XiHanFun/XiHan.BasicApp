@@ -187,6 +187,7 @@ appsettings.json
 | --- | --- | --- |
 | 绑定 `XiHan:Bindings:cache`（类型 `cache:distributed`）或 `XiHan:Caching:Redis:Configuration` | `Caching.Redis`：`ISharedCache`、字节存储、分布式锁与幂等去重；`Caching.Hybrid`：`ICache` 成为本机 L1 + Redis L2，写入经 Redis 频道失效各实例的 L1 | `caching.redis.connection` |
 | 绑定 `XiHan:Bindings:queue`（类型 `queue`）或 `XiHan:Messaging:RabbitMQ:Configuration` | `Messaging.RabbitMQ`：发件箱派发、CloudEvents 发布模式与广播订阅经它，各实例按主题竞争消费 | `messaging.rabbitmq.connection` |
+| 绑定 `XiHan:Bindings:queue`（类型 `cache:distributed`）或 `XiHan:Messaging:Redis:Configuration` | `Messaging.Redis`：同上，换成 Redis Streams，每个主题一条流、订阅方按消费组竞争消费，未确认的条目到期由别的实例接手，投递次数用完进死信流；与 RabbitMQ 只能二选一，两个都配了启动即失败 | `messaging.redis.connection` |
 
 ```json
 {

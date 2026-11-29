@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using XiHan.BasicApp.Host;
@@ -24,6 +25,7 @@ using XiHan.Framework.Messaging.Abstractions.Handlers;
 using XiHan.Framework.Messaging.Abstractions.Publishing;
 using XiHan.Framework.Messaging.InMemory;
 using XiHan.Framework.Messaging.RabbitMQ;
+using XiHan.Framework.Messaging.Redis;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Permissions;
 
@@ -44,6 +46,7 @@ public sealed class DistributedProvidersTests : IDisposable
     private const string Topic = "basicapp.tests.ping";
     private const string CacheBinding = "XiHan:Bindings:cache:value";
     private const string QueueBinding = "XiHan:Bindings:queue:value";
+    private const string QueueBindingType = "XiHan:Bindings:queue:type";
     private readonly TestDatabase _first = new();
     private readonly TestDatabase _second = new();
 
@@ -66,6 +69,7 @@ public sealed class DistributedProvidersTests : IDisposable
         var health = server.HealthStates();
         Assert.DoesNotContain(RedisCachingFeature.HealthName, health.Keys);
         Assert.DoesNotContain(RabbitMQMessagingFeature.HealthName, health.Keys);
+        Assert.DoesNotContain(RedisMessagingFeature.HealthName, health.Keys);
         Assert.Contains(DatabaseLocalizationFeature.HealthName, health.Keys);
 
         var (response, _) = await server.SendAsync(CloudEvent(TestTokens.Issue("svc", null)));
@@ -178,6 +182,54 @@ public sealed class DistributedProvidersTests : IDisposable
 
         await EventuallyAsync(() => Task.FromResult(received.Count >= 2));
         Assert.Equal(["direct", "in-call"], received.Select(static d => d.Envelope.Id).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RedisStreams_DeliversWhatOneInstancePublishes_ToAnother()
+    {
+        // queue 绑定的类型是 cache:distributed 即选 Redis Streams；流键带随机前缀，不与本机别的运行混在一起
+        var redis = Require(RedisVariable);
+        KeyValuePair<string, string?>[] settings = [new(QueueBinding, redis), new(QueueBindingType, HostProviders.RedisQueueBindingType), new("XiHan:Messaging:Redis:KeyPrefix", $"xihan-basicapp-test-{Guid.NewGuid():N}:"), new(CacheBinding, "")];
+        var received = new ConcurrentQueue<MessageDelivery>();
+        await using var publisher = await BasicAppTestServer.StartAsync(_first.ConnectionString, settings: settings);
+        await using var consumer = await BasicAppTestServer.StartAsync(
+            _second.ConnectionString,
+            settings: settings,
+            configure: builder => builder.Services.AddSingleton(received).AddMessageHandler<RecordingHandler>(Topic));
+        foreach (var server in new[] { publisher, consumer })
+        {
+            Assert.IsType<RedisMessageBroker>(server.Services.GetRequiredService<IMessageBroker>());
+            Assert.DoesNotContain(RabbitMQMessagingFeature.HealthName, server.HealthStates().Keys);
+            await EventuallyAsync(() => Task.FromResult(server.HealthStates().GetValueOrDefault(RedisMessagingFeature.HealthName) == "Ready"));
+        }
+
+        (await publisher.InvokeAsync(async ctx => await ctx.Services.GetRequiredService<IMessagePublisher>().PublishAsync(Topic, Envelope("in-call"), ctx.CancellationToken))).ThrowIfFailure();
+        await using (var scope = publisher.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IMessagePublisher>().PublishAsync(Topic, Envelope("direct"), CancellationToken.None)).ThrowIfFailure();
+        }
+
+        await EventuallyAsync(() => Task.FromResult(received.Count >= 2));
+        Assert.Equal(["direct", "in-call"], received.Select(static d => d.Envelope.Id).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void MessageBroker_IsChosenByTheQueueBindingType_AndOnlyOneCanBeConfigured()
+    {
+        static HostProviders Of(params (string Key, string Value)[] values)
+            => HostProviders.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(values.Select(static v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build());
+
+        Assert.Equal((false, false), (Of().RabbitMQ, Of().RedisMessaging));
+        // 没写类型与写 queue 的绑定照旧是 RabbitMQ；cache:distributed 的是 Redis Streams；值为空白即没配
+        Assert.Equal((true, false), (Of((QueueBinding, "amqp://localhost:5672")).RabbitMQ, Of((QueueBinding, "amqp://localhost:5672")).RedisMessaging));
+        var redis = Of((QueueBinding, "localhost:6379"), (QueueBindingType, HostProviders.RedisQueueBindingType));
+        Assert.Equal((false, true), (redis.RabbitMQ, redis.RedisMessaging));
+        Assert.True(Of(("XiHan:Messaging:Redis:Configuration", "localhost:6379")).RedisMessaging);
+        Assert.False(Of((QueueBinding, " "), (QueueBindingType, HostProviders.RedisQueueBindingType)).RedisMessaging);
+
+        // 两个都配了：启动即报错，不悄悄挑一个
+        var both = Assert.Throws<ArgumentException>(() => Of((QueueBinding, "localhost:6379"), (QueueBindingType, HostProviders.RedisQueueBindingType), ("XiHan:Messaging:RabbitMQ:Configuration", "amqp://localhost:5672")));
+        Assert.Contains("Only one message broker", both.Message, StringComparison.Ordinal);
     }
 
     private static string Require(string variable)

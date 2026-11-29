@@ -41,6 +41,7 @@ using XiHan.Framework.Hosting.AspNetCore.Endpoints;
 using XiHan.Framework.Localization.Database;
 using XiHan.Framework.Messaging.Abstractions.Outbox;
 using XiHan.Framework.Messaging.RabbitMQ;
+using XiHan.Framework.Messaging.Redis;
 using XiHan.Framework.MultiTenancy.Database;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Plugins.OutOfProcess;
@@ -148,6 +149,12 @@ public static class BasicAppHost
             {
                 // 显式 Provider 顶替内存代理：发件箱派发与 CloudEvents 的发布模式经 RabbitMQ，各实例按主题竞争消费
                 xihan.UseFeature<RabbitMQMessagingFeature>();
+            }
+
+            if (providers.RedisMessaging)
+            {
+                // 同上，换成 Redis Streams：每个主题一条流，订阅方按消费组竞争消费，未确认的条目到期由别的实例接手，投递次数用完进死信流
+                xihan.UseFeature<RedisMessagingFeature>();
             }
 
             if (modules.Workbench)

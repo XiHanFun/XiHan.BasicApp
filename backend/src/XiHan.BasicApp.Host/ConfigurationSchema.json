@@ -555,9 +555,60 @@
                 }
               },
               "description": "RabbitMQ（配了连接才生效）"
+            },
+            "Redis": {
+              "type": "object",
+              "properties": {
+                "Configuration": {
+                  "type": "string",
+                  "description": "StackExchange.Redis 连接字符串；类型为 cache:distributed 的绑定 queue 的值优先，没有绑定或其值为空时读本键"
+                },
+                "KeyPrefix": {
+                  "type": "string",
+                  "default": "xihan:messaging:",
+                  "description": "流键的前缀：每个主题一条流 <前缀><主题>"
+                },
+                "ConsumerGroup": {
+                  "type": "string",
+                  "default": "xihan",
+                  "description": "竞争订阅的消费组名：1 到 64 个字母、数字、.、_ 或 -，以字母或数字开头"
+                },
+                "BatchSize": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "default": 10,
+                  "description": "每次从流里最多取的条目数（1–1000）"
+                },
+                "PollIntervalSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 0.2,
+                  "description": "没有取到新条目时再取之前的等待（秒）"
+                },
+                "ClaimIdleTimeSeconds": {
+                  "type": "number",
+                  "minimum": 0.001,
+                  "default": 60,
+                  "description": "待确认条目空闲多久后可被别的实例回收（秒），要大于整批的最长处理时间"
+                },
+                "MaxLength": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 100000,
+                  "description": "每条流的近似长度上限：发布与死信都按它裁剪"
+                },
+                "HealthProbeIntervalSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 15,
+                  "description": "健康项 messaging.redis.connection 的重探间隔与单次探测超时（秒）"
+                }
+              },
+              "description": "Redis Streams（配了连接才生效，与 RabbitMQ 只能二选一）"
             }
           },
-          "description": "消息：不配 RabbitMQ 时用进程内消息（单机）；配了绑定 queue 或 RabbitMQ:Configuration 即换成 RabbitMQ"
+          "description": "消息：不配消息代理时用进程内消息（单机）；配了类型为 cache:distributed 的绑定 queue 或 Redis:Configuration 即换成 Redis Streams，配了其余的绑定 queue 或 RabbitMQ:Configuration 即换成 RabbitMQ，两个都配了启动即报错"
         },
         "MultiTenancy": {
           "type": "object",

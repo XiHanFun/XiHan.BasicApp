@@ -4,6 +4,7 @@
 using XiHan.Framework.Caching.Redis;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Messaging.RabbitMQ;
+using XiHan.Framework.Messaging.Redis;
 using XiHan.Framework.Security.WebAuthn;
 
 namespace XiHan.BasicApp.Host;
@@ -12,9 +13,10 @@ namespace XiHan.BasicApp.Host;
 /// 按配置装配的 Provider
 /// </summary>
 /// <remarks>
-/// 方案 5.13：配了连接才装 Redis（连同两级缓存）与 RabbitMQ，没配即 Full Profile 的内存实现，单机零外部依赖；配了依赖方 ID 才装 WebAuthn（通行密钥）
-/// 连接的来源与框架 Provider 读取时同一套：显式的 <c>XiHan:Caching:Redis:Configuration</c> / <c>XiHan:Messaging:RabbitMQ:Configuration</c>，
+/// 方案 5.13：配了连接才装 Redis（连同两级缓存）与消息代理，没配即 Full Profile 的内存实现，单机零外部依赖；配了依赖方 ID 才装 WebAuthn（通行密钥）
+/// 连接的来源与框架 Provider 读取时同一套：显式的 <c>XiHan:Caching:Redis:Configuration</c> / <c>XiHan:Messaging:RabbitMQ:Configuration</c> / <c>XiHan:Messaging:Redis:Configuration</c>，
 /// 或绑定 <c>cache</c> / <c>queue</c>（<c>XiHan:Bindings</c> 与 <c>SERVICE_BINDING_ROOT</c> 目录）；值为空白即没配
+/// 消息代理只装一个：绑定 <c>queue</c> 的类型是 <c>cache:distributed</c> 或配了 <c>XiHan:Messaging:Redis:Configuration</c> 即 Redis Streams，其余配了的是 RabbitMQ；两个都配了启动即报错
 /// 配了而连不上时由 Provider 在启动时报错中断，不退回内存实现
 /// </remarks>
 public sealed record HostProviders
@@ -28,6 +30,14 @@ public sealed record HostProviders
     /// 是否装配 RabbitMQ 消息代理
     /// </summary>
     public bool RabbitMQ { get; init; }
+
+    /// <summary>
+    /// 是否装配 Redis Streams 消息代理
+    /// </summary>
+    /// <remarks>
+    /// 与 <see cref="RabbitMQ"/> 互斥：发件箱派发、CloudEvents 的发布模式与各包的消息处理方经 Redis 的流与消费组竞争消费
+    /// </remarks>
+    public bool RedisMessaging { get; init; }
 
     /// <summary>
     /// 是否装配 WebAuthn（通行密钥）
@@ -46,13 +56,31 @@ public sealed record HostProviders
         ArgumentNullException.ThrowIfNull(configuration);
         // 与 AddXiHan 解析绑定用同一个解析器：配置节与 Service Binding 目录都算
         var bindings = BindingResolver.Resolve(configuration);
+        var queue = bindings.TryGetValue(RabbitMQMessagingFeature.ConnectionBinding, out var bound) && !string.IsNullOrWhiteSpace(bound.Value) ? bound : null;
+        var redisQueue = queue is not null && string.Equals(queue.Type, RedisQueueBindingType, StringComparison.Ordinal);
+        var redisMessaging = redisQueue || !string.IsNullOrWhiteSpace(configuration[$"{RedisMessagingOptions.ConfigurationSection}:Configuration"]);
+        var rabbitMQ = (queue is not null && !redisQueue) || !string.IsNullOrWhiteSpace(configuration[$"{RabbitMQMessagingOptions.ConfigurationSection}:Configuration"]);
+        if (redisMessaging && rabbitMQ)
+        {
+            throw new ArgumentException($"Only one message broker can be configured, but both RabbitMQ and Redis Streams are: a 'queue' binding of type '{RedisQueueBindingType}' or {RedisMessagingOptions.ConfigurationSection}:Configuration selects Redis, any other 'queue' binding or {RabbitMQMessagingOptions.ConfigurationSection}:Configuration selects RabbitMQ.");
+        }
+
         return new HostProviders
         {
             Redis = Configured(configuration, RedisCachingOptions.ConfigurationSection, bindings, RedisCachingFeature.ConnectionBinding),
-            RabbitMQ = Configured(configuration, RabbitMQMessagingOptions.ConfigurationSection, bindings, RabbitMQMessagingFeature.ConnectionBinding),
+            RabbitMQ = rabbitMQ,
+            RedisMessaging = redisMessaging,
             WebAuthn = !string.IsNullOrWhiteSpace(configuration[$"{WebAuthnOptions.ConfigurationSection}:RelyingPartyId"]),
         };
     }
+
+    /// <summary>
+    /// 选中 Redis Streams 的 <c>queue</c> 绑定类型
+    /// </summary>
+    /// <remarks>
+    /// 与框架 <see cref="RedisMessagingFeature"/> 清单里登记的绑定类型一致；RabbitMQ 的是 <c>queue</c>
+    /// </remarks>
+    public const string RedisQueueBindingType = "cache:distributed";
 
     /// <summary>
     /// 判断某个 Provider 的连接是否配了
