@@ -24,6 +24,7 @@ import {
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocale } from '~/hooks'
+import { additionalLanguages } from '~/locales'
 import { useAppStore } from '~/stores'
 
 /**
@@ -64,7 +65,7 @@ const appStore = useAppStore()
 const { setLocale } = useLocale()
 const { t } = useI18n()
 
-// 已上架语言。新增语言时此处与 locales/xihan-ui 的 xhLocales（组件库有该语言包时）两处需同步
+// 内置语言；二开的附加语言（src/languages/<区域>/）登记后排在后面，组件库没有它的语言包时组件文案用英文
 // 每种语言用它自己的名字，不随界面语言翻译：看不懂当前界面的人也认得出自己的语言
 const LOCALES = [
   { value: 'zh-CN', label: '简体中文' },
@@ -84,10 +85,16 @@ const current = computed(() => (props.apply
   ? appStore.locale
   : (props.value ?? appStore.locale)))
 
-const options: MenuNode[] = LOCALES.map(l => ({
-  value: l.value,
-  label: l.label,
-}))
+const options: MenuNode[] = [
+  ...LOCALES.map(l => ({
+    value: l.value,
+    label: l.label,
+  })),
+  ...additionalLanguages().map(l => ({
+    value: l.code,
+    label: l.name,
+  })),
+]
 
 /** 选中值：组件库的选中值恒为数组，单选也是长度 1 */
 const selected = computed(() => [current.value])

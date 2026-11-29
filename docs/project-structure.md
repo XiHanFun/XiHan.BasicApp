@@ -123,6 +123,7 @@ frontend/
 │  └─ <包>/tests/               # 该包的单测（*.spec.ts），按被测文件的子路径摆放
 └─ src/                         # 别名 @，应用侧
    ├─ main.ts  App.vue  app/context.ts  router/  styles/
+   ├─ languages/<区域>/          # 二开的附加语言（可以没有），见国际化
    └─ modules/<包>/             # 与后端能力包一一对应
       ├─ views/<页面>/index.vue
       ├─ locales/<区域>.ts × 10
@@ -155,6 +156,7 @@ frontend/
 | 调用后端操作 | `import { users } from '~/contracts'`，不手写 URL |
 | 列表页 | `SchemaPage` + 资源适配器（`packages/contracts/paging.ts`） |
 | 新增模块的文案 | `src/modules/<包>/locales/<区域>.ts`，10 种区域键集一致 |
+| 加一种附加语言 | 前端 `src/languages/<区域>/`，后端资源工程加 `AddLanguagePack`（见[国际化](./frontend/i18n#附加语言)） |
 | 壳层注入的接口实现 | `src/app/context.ts`（`AppContextApis`） |
 | 主题与令牌 | `packages/design/` |
 

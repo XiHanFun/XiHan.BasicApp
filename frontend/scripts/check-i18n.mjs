@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 门禁：文案按 10 种区域（与后端一致）各一份，键集完全对称；源码里静态引用的 t('…') 键必须存在
+// 门禁：文案按 10 种内置区域（与后端一致）各一份，键集完全对称；源码里静态引用的 t('…') 键必须存在
 // 文案根：packages/locales/langs/<区域>.ts（壳层）与 src/modules/<包>/locales/<区域>.ts（各能力包），都是 `export default { … }` 的字面量对象
+// 二开的附加语言在 src/languages/<区域>/：language.ts 给出语言名，shell.ts 与 <包>.ts 可以只翻一部分，但不能有 en-US 里没有的键
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
@@ -72,6 +73,7 @@ catch {}
 
 let failures = 0
 const known = new Set()
+const referenceByRoot = new Map()
 for (const root of roots) {
   const keysByLocale = new Map()
   for (const locale of LOCALES) {
@@ -95,7 +97,61 @@ for (const root of roots) {
   }
   for (const key of reference)
     known.add(key)
+  referenceByRoot.set(root, reference)
 }
+
+// 附加语言：目录名是区域且不与内置区域重名；文件只能是 language.ts、shell.ts 或某个能力包的 <包>.ts，键都要在对应的 en-US 里
+const languagesDir = join(ROOT, 'src', 'languages')
+let additional = 0
+try {
+  for (const code of readdirSync(languagesDir)) {
+    const dir = join(languagesDir, code)
+    if (!statSync(dir).isDirectory())
+      continue
+    additional++
+    const where = relative(ROOT, dir)
+    if (!/^[a-z]{2,3}-[A-Z]{2}$/.test(code) || LOCALES.includes(code)) {
+      failures++
+      console.error(`[i18n:check] ${where} 不是可用的附加语言区域（形如 hi-IN，且不能与内置区域重名）`)
+      continue
+    }
+    try {
+      const meta = loadModule(join(dir, 'language.ts'))
+      if (typeof meta?.name !== 'string' || meta.name.trim() === '')
+        throw new Error('没有 name')
+    }
+    catch (error) {
+      failures++
+      console.error(`[i18n:check] ${where}/language.ts 要默认导出 { name }（${error.message}）`)
+    }
+    for (const file of readdirSync(dir).filter(name => name.endsWith('.ts') && name !== 'language.ts')) {
+      const name = file.slice(0, -'.ts'.length)
+      const root = name === 'shell'
+        ? join(ROOT, 'packages', 'locales', 'langs')
+        : join(modules, name, 'locales')
+      const reference = referenceByRoot.get(root)
+      if (!reference) {
+        failures++
+        console.error(`[i18n:check] ${where}/${file} 既不是 shell.ts，也对不上 src/modules 里的能力包`)
+        continue
+      }
+      try {
+        const extra = [
+          ...flatten(loadModule(join(dir, file))),
+        ].filter(k => !reference.has(k))
+        if (extra.length > 0) {
+          failures++
+          console.error(`[i18n:check] ${where}/${file} 有 en-US 里没有的键：[${extra.join(', ')}]`)
+        }
+      }
+      catch (error) {
+        failures++
+        console.error(`[i18n:check] ${where}/${file} 读不出来（${error.message}）`)
+      }
+    }
+  }
+}
+catch {}
 
 const T_CALL = /\b\$?t\(\s*['"`]([a-z][\w-]*(?:\.[\w-]+)+)['"`]/g
 for (const file of SCAN.flatMap(dir => files(join(ROOT, dir)))) {
@@ -115,4 +171,4 @@ for (const file of SCAN.flatMap(dir => files(join(ROOT, dir)))) {
 
 if (failures > 0)
   process.exit(1)
-console.log(`[i18n:check] 通过（${roots.length} 个文案根，${known.size} 个键，${LOCALES.length} 种区域）`)
+console.log(`[i18n:check] 通过（${roots.length} 个文案根，${known.size} 个键，${LOCALES.length} 种内置区域，${additional} 种附加语言）`)

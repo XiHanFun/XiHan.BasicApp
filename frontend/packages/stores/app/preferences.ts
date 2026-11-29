@@ -48,7 +48,7 @@ import {
   WIDGET_TIMEZONE_PLACEMENT_KEY,
   WIDGETS_SYNC_KEY,
 } from '~/constants'
-import { setLocale as applyLocale, i18n, isLocale } from '~/locales'
+import { setLocale as applyLocale, availableLocales, i18n, isLocale } from '~/locales'
 import { isTimeZone, LocalStorage, resolveBrowserLocale, resolveInitialLocale, setDisplayTimeZone } from '~/utils'
 import { bindPersist, save } from '../helpers'
 
@@ -74,7 +74,7 @@ function readWidgetPlacement(key: string, legacyKey: string): WidgetPlacement {
 
 /** 通用偏好、Widget、快捷键、底栏相关状态 */
 export function createPreferencesSlice() {
-  const locale = ref<string>(resolveInitialLocale())
+  const locale = ref<string>(resolveInitialLocale(availableLocales()))
   const dynamicTitle = ref<boolean>(LocalStorage.get<boolean>(DYNAMIC_TITLE_KEY) ?? true)
   // 各类后端同步开关：默认开启（保存时上行后端并实时推送多端），关闭后仅本地存储
   // 偏好、收藏、SchemaPage 的搜索设置 / 表格设置 / 条件预设与看板布局都已接 Identity 的 user-settings，缺省开
@@ -137,7 +137,7 @@ export function createPreferencesSlice() {
   // ---- 持久化绑定 ----
   // 重置偏好回落的默认语言：优先跟随浏览器语言，浏览器语言不可用时才落到 DEFAULT_LOCALE，
   // 否则「重置偏好」会把浏览器是德语等非中文的用户强行拉回 zh-CN
-  bindPersist(LOCALE_KEY, locale, resolveBrowserLocale() ?? DEFAULT_LOCALE)
+  bindPersist(LOCALE_KEY, locale, resolveBrowserLocale(undefined, availableLocales()) ?? DEFAULT_LOCALE)
 
   bindPersist(DYNAMIC_TITLE_KEY, dynamicTitle, true)
   bindPersist(PREFERENCE_SYNC_KEY, preferenceSyncEnabled, true)

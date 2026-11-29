@@ -15,6 +15,7 @@ import { useAppStore, useAuthStore, useSiteStore } from '~/stores'
 import { resetSetupStorePlugin } from '~/stores/plugins'
 import App from './App.vue'
 import { registerApplicationContext } from './app/context'
+import { registerLanguages } from './app/languages'
 import { router } from './router'
 import './styles/index.css'
 
@@ -29,6 +30,9 @@ async function bootstrap() {
   pinia.use(resetSetupStorePlugin())
   app.use(pinia)
   setupI18n(app)
+
+  // 二开的附加语言（src/languages/<区域>/）：读界面语言偏好之前登记，切换器与浏览器语言协商都认它
+  registerLanguages()
 
   // 能力包的启动钩子（src/modules/<包>/setup.ts 的默认导出）：登记文案、壳层扩展等；删除模块目录即随之消失
   for (const mod of Object.values(import.meta.glob<{ default?: () => void }>('/src/modules/*/setup.ts', { eager: true })))

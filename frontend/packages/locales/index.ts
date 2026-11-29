@@ -6,7 +6,7 @@
 import type { App } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-/** 与后端一致的 10 种内置区域；默认 en-US */
+/** 与后端一致的 10 种内置区域，文案齐全；默认 en-US */
 export const LOCALES = [
   'en-US',
   'zh-CN',
@@ -19,16 +19,31 @@ export const LOCALES = [
   'pt-BR',
   'ru-RU',
 ] as const
-export type Locale = (typeof LOCALES)[number]
-export const DEFAULT_LOCALE: Locale = 'en-US'
+export type BuiltInLocale = (typeof LOCALES)[number]
+/** 区域：内置的，或二开登记的附加语言 */
+export type Locale = string
+export const DEFAULT_LOCALE: BuiltInLocale = 'en-US'
 
 type Messages = Record<string, unknown>
 type Loader = () => Promise<{ default: Messages }>
 
+/** 一种附加语言 */
+export interface AdditionalLanguage {
+  /** 区域（如 `hi-IN`），不能与内置区域重名 */
+  code: string
+  /** 语言自己的名字，切换器里显示 */
+  name: string
+  /** 文案加载器（壳层与各能力包的，可以只翻一部分） */
+  loaders: Loader[]
+}
+
 // 壳层文案按区域懒加载；各能力包的文案由 registerModuleLocales 以同样的方式登记
 const shellLoaders = import.meta.glob<{ default: Messages }>('./langs/*.ts')
 const moduleLoaders = new Map<string, Loader[]>()
+const additional = new Map<string, AdditionalLanguage>()
 const loaded = new Set<string>()
+
+const LOCALE_CODE = /^[a-z]{2,3}-[A-Z]{2}$/
 
 export const i18n = createI18n({
   legacy: false,
@@ -37,8 +52,12 @@ export const i18n = createI18n({
   messages: {},
 })
 
+function isBuiltIn(value: string): value is BuiltInLocale {
+  return LOCALES.includes(value as BuiltInLocale)
+}
+
 export function isLocale(value: string | null | undefined): value is Locale {
-  return LOCALES.includes(value as Locale)
+  return !!value && (isBuiltIn(value) || additional.has(value))
 }
 
 /** 登记能力包的文案加载器（`import.meta.glob('./locales/*.ts')` 的结果） */
@@ -53,20 +72,51 @@ export function registerModuleLocales(loaders: Record<string, Loader>): void {
   }
 }
 
-/** 装载并切换区域：壳层与各能力包的文案一次合并进同一实例 */
+/**
+ * 登记一种附加语言
+ * 二开放在 `src/languages/<区域>/` 里，启动时由应用登记；只翻一部分也行，缺的键回落 en-US
+ */
+export function registerLanguage(language: AdditionalLanguage): void {
+  if (!LOCALE_CODE.test(language.code))
+    throw new Error(`Invalid language code '${language.code}': use the form 'hi-IN'.`)
+  if (isBuiltIn(language.code) || additional.has(language.code))
+    throw new Error(`Language '${language.code}' is already registered.`)
+  additional.set(language.code, language)
+}
+
+/** 登记过的附加语言（区域与它自己的名字） */
+export function additionalLanguages(): ReadonlyArray<{ code: string, name: string }> {
+  return [
+    ...additional.values(),
+  ].map(({ code, name }) => ({ code, name }))
+}
+
+/** 可选的区域：内置的在前，附加语言随后 */
+export function availableLocales(): string[] {
+  return [
+    ...LOCALES,
+    ...additional.keys(),
+  ]
+}
+
+async function load(locale: Locale): Promise<void> {
+  if (loaded.has(locale))
+    return
+  const loaders = additional.get(locale)?.loaders ?? [
+    shellLoaders[`./langs/${locale}.ts`],
+    ...(moduleLoaders.get(locale) ?? []),
+  ].filter(loader => !!loader)
+  const parts = await Promise.all(loaders.map(loader => loader()))
+  for (const part of parts)
+    i18n.global.mergeLocaleMessage(locale, part.default)
+  loaded.add(locale)
+}
+
+/** 装载并切换区域：壳层与各能力包的文案一次合并进同一实例；附加语言先装上 en-US，缺的键回落到它 */
 export async function setLocale(locale: Locale): Promise<void> {
-  if (!loaded.has(locale)) {
-    const shell = shellLoaders[`./langs/${locale}.ts`]
-    const parts = await Promise.all([
-      shell?.(),
-      ...(moduleLoaders.get(locale) ?? []).map(load => load()),
-    ])
-    for (const part of parts) {
-      if (part)
-        i18n.global.mergeLocaleMessage(locale, part.default)
-    }
-    loaded.add(locale)
-  }
+  if (additional.has(locale))
+    await load(DEFAULT_LOCALE)
+  await load(locale)
   i18n.global.locale.value = locale
   document.documentElement.lang = locale
 }

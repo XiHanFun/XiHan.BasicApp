@@ -20,6 +20,13 @@ afterEach(() => {
 })
 
 describe('resolveBrowserLocale', () => {
+  it('登记了附加语言时按传入的可选区域比对', () => {
+    const supported = ['en-US', 'zh-CN', 'hi-IN']
+    expect(resolveBrowserLocale(['hi-IN'], supported)).toBe('hi-IN')
+    expect(resolveBrowserLocale(['hi'], supported)).toBe('hi-IN')
+    expect(resolveBrowserLocale(['hi-IN'])).toBe(FALLBACK_LOCALE)
+  })
+
   it('完全相符的语言原样采用', () => {
     expect(resolveBrowserLocale(['de-DE'])).toBe('de-DE')
     expect(resolveBrowserLocale(['ko-KR'])).toBe('ko-KR')
