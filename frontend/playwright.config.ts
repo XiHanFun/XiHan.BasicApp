@@ -2,6 +2,7 @@ import process from 'node:process'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 import { BACKEND_GRPC_PORT, BACKEND_URL, DATABASE, FRONTEND_PORT, FRONTEND_URL, SUPER_ADMIN } from './e2e/env.ts'
+import { PLUGIN_PUBLISHER, trustedPublicKey } from './e2e/plugin-signing.ts'
 
 const hostDir = fileURLToPath(new URL('../backend/src/XiHan.BasicApp.Host', import.meta.url))
 const ci = !!process.env.CI
@@ -68,6 +69,9 @@ export default defineConfig({
         Kestrel__Endpoints__Grpc__Url: `http://127.0.0.1:${BACKEND_GRPC_PORT}`,
         BasicApp__Auth__CaptchaEnabled: 'false',
         BasicApp__Seed__SuperAdminPassword: SUPER_ADMIN.password,
+        // 示例插件带脚本页面，要受信任的签名：信任端到端的发布者密钥（plugin-package.ts 用它签包）
+        BasicApp__Plugins__TrustedPublishers__0__Name: PLUGIN_PUBLISHER,
+        BasicApp__Plugins__TrustedPublishers__0__PublicKey: trustedPublicKey(),
       },
     },
     {

@@ -3,19 +3,25 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
+import type { Component } from 'vue'
 import type { ResponseOf } from '~/contracts'
+import type { PluginContext } from '~/plugin-runtime/context'
 import type { RouteDef } from '~/request'
 import type { ViewSource } from '~/router'
 import { defineComponent, h, shallowRef, watch } from 'vue'
 import { pluginViews } from '~/contracts'
 import { i18n } from '~/locales'
-import { invoke } from '~/request'
+import { createPluginContext } from '~/plugin-runtime/context'
+import { endpointUrl, invoke } from '~/request'
 
 export type PluginView = ResponseOf<'plugin-views.list'>['plugins'][number]
 export type PluginViewPage = PluginView['pages'][number]
 
 /** 插件页面的组件路径前缀：`plugins/<短名>/<页>/index` */
 const COMPONENT_PREFIX = 'plugins/'
+
+/** 脚本页面的视图种类；其余（`schema`）是声明式页面 */
+export const SCRIPT_VIEW = 'script'
 
 /** 本会话能打开的插件页面：装路由之前取一次，换语言时重取（文案随区域） */
 const plugins = shallowRef<readonly PluginView[]>([])
@@ -106,6 +112,36 @@ export function invokePlugin<TResponse>(plugin: PluginView, operationId: string,
   return invoke<Record<string, unknown>, TResponse>(operationId, pluginRoute(plugin, operationId), request)
 }
 
+/** 脚本页面的上下文：调插件操作走 `plugin-views.list` 给出的路由表，找不到路由同样以失败的 Promise 给出 */
+export function pluginContext(plugin: PluginView): PluginContext {
+  return createPluginContext(plugin.name, plugin.version, async <TResponse>(operationId: string, request?: Record<string, unknown>) =>
+    invokePlugin<TResponse>(plugin, operationId, request ?? {}))
+}
+
+/** 脚本页面模块的完整地址；不是脚本页面为 undefined */
+export function scriptUrl(page: PluginViewPage): string | undefined {
+  return page.viewKind === SCRIPT_VIEW && page.script
+    ? endpointUrl(page.script)
+    : undefined
+}
+
+/** 动态导入脚本模块；单列出来，测试里替换 */
+export const scriptImporter = {
+  import: (url: string): Promise<unknown> => import(/* @vite-ignore */ url),
+}
+
+/**
+ * 加载脚本页面的模块：缺省导出是页面组件
+ * 模块地址带版本，浏览器按地址缓存同一个模块实例
+ */
+export async function loadScriptPage(url: string): Promise<Component> {
+  const loaded = await scriptImporter.import(url) as { default?: unknown } | null
+  const page = loaded?.default
+  if (!page || (typeof page !== 'object' && typeof page !== 'function'))
+    throw new Error(`The script page module '${url}' has no default export of a component`)
+  return page as Component
+}
+
 /** 插件操作要的权限码；没有权限要求为 undefined */
 export function pluginPermission(plugin: PluginView, operationId: string | null | undefined): string | undefined {
   if (!operationId)
@@ -130,14 +166,18 @@ export const pluginViewSource: ViewSource = {
     }
   },
   resolve(component) {
-    if (!findPluginPage(component))
+    const found = findPluginPage(component)
+    if (!found)
       return undefined
+    const view = found.page.viewKind === SCRIPT_VIEW
+      ? () => import('./components/PluginScriptView.vue')
+      : () => import('./components/PluginSchemaView.vue')
     return async () => {
-      const { default: PluginSchemaView } = await import('./components/PluginSchemaView.vue')
+      const { default: View } = await view()
       return {
         default: defineComponent({
           name: 'PluginPageView',
-          setup: () => () => h(PluginSchemaView, { component }),
+          setup: () => () => h(View, { component }),
         }),
       }
     }

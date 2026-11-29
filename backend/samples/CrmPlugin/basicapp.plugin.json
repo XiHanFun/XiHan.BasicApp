@@ -18,6 +18,15 @@
       "order": 10,
       "permission": "crm.crm-customers.read",
       "view": { "kind": "schema", "file": "pages/customers.json" }
+    },
+    {
+      "code": "crm.board",
+      "route": "/plugins/crm/board",
+      "titleKey": "crm.board.title",
+      "icon": "lucide:layout-grid",
+      "order": 20,
+      "permission": "crm.crm-customers.read",
+      "view": { "kind": "script", "file": "web/board.js" }
     }
   ],
   "callbacks": [],

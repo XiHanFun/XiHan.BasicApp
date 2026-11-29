@@ -19,5 +19,7 @@
   <ItemGroup>
     <None Include="xihan.manifest.json;basicapp.plugin.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="locales/*.json;pages/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 脚本页面的构建产物：frontend/ 由 plugin-kit 构建进 web/（不入库），在时一并复制 -->
+    <None Include="web/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -5,6 +5,13 @@
       "name": "Nom",
       "email": "E-mail",
       "email_help": "Facultatif ; l’adresse à laquelle joindre le client."
+    },
+    "board": {
+      "title": "Tableau des clients",
+      "summary": "{total} clients, dont {reachable} joignables par e-mail",
+      "refresh": "Actualiser",
+      "empty": "Aucun client pour l’instant",
+      "no_email": "Pas d’e-mail"
     }
   }
 }

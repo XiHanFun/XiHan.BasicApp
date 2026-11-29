@@ -97,6 +97,7 @@ export default {
         binding: 'Usa a vinculação {name}',
         capability: 'Usa a capacidade do framework {id}',
         other: 'Permissão do framework solicitada pelo manifesto',
+        script: 'Executar as páginas de script do próprio plugin',
         save: 'Salvar concessões',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: 'Escolha um pacote .xhplugin',
         untrusted_risk: 'Este pacote não está assinado por um publicador confiável, portanto sua origem e seu conteúdo não podem ser verificados. Instale-o apenas se souber de onde ele veio.',
         callbacks_risk: 'O plugin chama o host com {count} permissões do host; aprove apenas para um plugin confiável',
+        script_risk: 'O plugin tem páginas de script: os scripts rodam neste site como o usuário conectado e podem fazer tudo o que esse usuário pode fazer no navegador. Aprove apenas plugins de editores confiáveis.',
         required_grants: 'Aprovadas junto com a instalação (todas necessárias):',
         no_required_grants: 'O plugin não precisa de concessões',
         optional_grants: 'Concessões opcionais',
@@ -173,6 +175,10 @@ export default {
       edit_title: 'Editar',
       unavailable: 'Esta página de plugin não está mais disponível',
       unavailable_hint: 'O plugin pode ter sido desabilitado ou descarregado; recarregue o aplicativo para atualizar o menu.',
+      script_unsupported: 'Esta página do plugin precisa da API de plugins {required}, mas este aplicativo oferece {provided}',
+      script_unsupported_hint: 'Atualize o plugin ou o aplicativo para a mesma versão principal e abra a página novamente.',
+      script_failed: 'Não foi possível carregar a página do plugin',
+      script_failed_hint: 'O script da página não pôde ser obtido ou gerou um erro; veja os detalhes no console do navegador. Atualize para tentar de novo e fale com o administrador se continuar falhando.',
     },
   },
 }

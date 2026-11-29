@@ -97,6 +97,7 @@ export default {
         binding: '바인딩 {name} 사용',
         capability: '프레임워크 기능 {id} 사용',
         other: '매니페스트가 요청한 프레임워크 권한',
+        script: '플러그인 자체 스크립트 페이지 실행',
         save: '부여 저장',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: '.xhplugin 패키지를 하나 선택하세요',
         untrusted_risk: '이 패키지에는 신뢰할 수 있는 게시자의 서명이 없어 출처와 내용을 확인할 수 없습니다. 출처를 알고 있을 때만 설치하세요.',
         callbacks_risk: '이 플러그인은 호스트 권한 {count}개로 호스트를 호출합니다. 신뢰하는 플러그인에만 승인하세요',
+        script_risk: '이 플러그인에는 스크립트 페이지가 있습니다. 스크립트는 이 사이트에서 로그인한 사용자로 실행되며 그 사용자가 브라우저에서 할 수 있는 모든 일을 할 수 있습니다. 신뢰할 수 있는 게시자의 플러그인만 승인하세요.',
         required_grants: '설치와 함께 승인됩니다(모두 필요):',
         no_required_grants: '이 플러그인은 부여가 필요하지 않습니다',
         optional_grants: '선택 부여',
@@ -173,6 +175,10 @@ export default {
       edit_title: '편집',
       unavailable: '이 플러그인 페이지는 더 이상 사용할 수 없습니다',
       unavailable_hint: '플러그인이 사용 중지되었거나 언로드되었을 수 있습니다. 앱을 새로 고치면 메뉴가 갱신됩니다.',
+      script_unsupported: '이 플러그인 페이지는 플러그인 API {required}이(가) 필요하지만 이 앱은 {provided}을(를) 제공합니다',
+      script_unsupported_hint: '플러그인이나 앱을 같은 주 버전으로 업그레이드한 뒤 다시 여세요.',
+      script_failed: '플러그인 페이지를 불러오지 못했습니다',
+      script_failed_hint: '페이지 스크립트를 가져오지 못했거나 실행 중 오류가 발생했습니다. 자세한 내용은 브라우저 콘솔을 확인하세요. 새로 고친 뒤에도 계속 실패하면 관리자에게 문의하세요.',
     },
   },
 }

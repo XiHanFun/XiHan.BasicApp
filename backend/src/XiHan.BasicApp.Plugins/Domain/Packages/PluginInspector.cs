@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Plugins.Domain.Entities;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Primitives;
@@ -55,6 +56,24 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 声明式页面的视图种类
     /// </summary>
     public const string SchemaView = "schema";
+
+    /// <summary>
+    /// 脚本页面的视图种类
+    /// </summary>
+    public const string ScriptView = "script";
+
+    /// <summary>
+    /// 脚本页面要的授予
+    /// </summary>
+    /// <remarks>
+    /// 同源脚本拥有当前用户的全部前端权限：带脚本页面的插件必须批准它，包还要已签名、发布者受信任
+    /// </remarks>
+    public const string ScriptGrant = "ui:script";
+
+    /// <summary>
+    /// 脚本页面与它的前端资源在包里的目录
+    /// </summary>
+    public const string WebDirectory = "web/";
 
     /// <summary>
     /// 插件页面路由的前缀
@@ -158,14 +177,30 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             }
         }
 
+        if (HasScriptPages(descriptor) && signer.Status != PluginSignatureStatus.Trusted)
+        {
+            return Error.Denied(PluginsErrors.ScriptUntrusted, PluginsMessages.ScriptUntrusted);
+        }
+
         return new PluginInspection(package, signer, RequiredGrantsOf(manifest, descriptor), [DataScopeAll]);
+    }
+
+    /// <summary>
+    /// 是否带脚本页面
+    /// </summary>
+    /// <param name="descriptor">旁挂清单</param>
+    public static bool HasScriptPages(PluginDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        return descriptor.Pages.Any(static p => p.View.IsScript);
     }
 
     /// <summary>
     /// 插件申请、必须全部批准的授予
     /// </summary>
     /// <remarks>
-    /// 框架清单的 <c>permissions</c> 与它要读的配置节、绑定（框架的 <see cref="PluginPermissions"/> 按空授予算出缺的项），加上每个回调权限码的 <c>callback:</c>；去重后按序数排序
+    /// 框架清单的 <c>permissions</c> 与它要读的配置节、绑定（框架的 <see cref="PluginPermissions"/> 按空授予算出缺的项），加上每个回调权限码的 <c>callback:</c>，
+    /// 带脚本页面时再加 <see cref="ScriptGrant"/>；去重后按序数排序
     /// </remarks>
     /// <param name="manifest">框架清单</param>
     /// <param name="descriptor">旁挂清单</param>
@@ -176,6 +211,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
         return PluginPermissions.Empty.Missing(manifest)
             .Concat(PluginPermissions.Empty.MissingConfigurationGrants(manifest))
             .Concat(descriptor.Callbacks.Select(static code => CallbackPrefix + code))
+            .Concat(HasScriptPages(descriptor) ? [ScriptGrant] : [])
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -280,7 +316,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 页面码 <c>&lt;短名&gt;.&lt;页&gt;</c>、路由 <c>/plugins/&lt;短名&gt;/&lt;页&gt;</c>、标题键、视图与所需权限码都合规则
     /// </summary>
     /// <remarks>
-    /// 页面描述绑的是插件自己的操作；页面标题与页面描述用到的文案键都要在 en-US 的文案里（前端缺键时按 en-US 回退）
+    /// 声明式页面的描述绑的是插件自己的操作，脚本页面的模块是 <c>web/</c> 下的 <c>.js</c> 文件；页面标题与页面描述用到的文案键都要在 en-US 的文案里（前端缺键时按 en-US 回退）
     /// </remarks>
     private Error? CheckPages(PluginPackage package, string name)
     {
@@ -295,7 +331,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
                 && string.Equals(page.Route, RoutePrefix + page.Code.Replace('.', '/'), StringComparison.Ordinal)
                 && !string.IsNullOrWhiteSpace(page.TitleKey)
                 && (page.Permission is null || pluginCodes.Contains(page.Permission) || permissions.Find(page.Permission).HasValue)
-                && string.Equals(page.View.Kind, SchemaView, StringComparison.Ordinal)
+                && (page.View.IsSchema || IsScriptFile(page.View))
                 && package.Entries.Contains(page.View.File)
                 && IsMenuPage(page);
             if (!valid)
@@ -303,7 +339,10 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
                 return Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.PageInvalid, MessageArguments.Of(("code", page.Code)));
             }
 
-            if (CheckView(package, page, source!) is { } error)
+            var checkedView = page.View.IsSchema
+                ? CheckView(package, page, source!)
+                : source!.ContainsKey(page.TitleKey) ? null : Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.PageTextMissing, MessageArguments.Of(("code", page.Code), ("key", page.TitleKey)));
+            if (checkedView is { } error)
             {
                 return error;
             }
@@ -311,6 +350,15 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
 
         return null;
     }
+
+    /// <summary>
+    /// 脚本页面的模块在 <c>web/</c> 下、是 <c>.js</c> 文件
+    /// </summary>
+    private static bool IsScriptFile(PluginViewDescriptor view)
+        => view.IsScript
+            && view.File.StartsWith(WebDirectory, StringComparison.Ordinal)
+            && view.File.Length > WebDirectory.Length
+            && view.File.EndsWith(".js", StringComparison.Ordinal);
 
     /// <summary>
     /// 声明式页面的描述合规则、用到的文案键都有

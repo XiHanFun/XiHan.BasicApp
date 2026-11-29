@@ -83,5 +83,7 @@
   "plugins.version.current": "バージョン {version} はすでに現在のバージョンです。",
   "plugins.upgrade.other_plugin": "このパッケージはプラグイン '{id}'（{name}）で、アップグレード対象のプラグイン（'{expected}'）ではありません。",
   "plugins.upgrade.not_newer": "バージョン {version} は現在のバージョン {current} より新しくありません。アップロード済みのバージョンに戻すにはロールバックを使ってください。",
-  "plugins.upgrade.version_uploaded": "このプラグインのバージョン {version} は以前にアップロードされています。切り替えるにはロールバックを使ってください。"
+  "plugins.upgrade.version_uploaded": "このプラグインのバージョン {version} は以前にアップロードされています。切り替えるにはロールバックを使ってください。",
+  "plugins.script.untrusted": "スクリプトページはサインイン中のユーザーのフロントエンド権限をすべて持つため、スクリプトページを含むプラグインは信頼された発行元の署名が必要です。",
+  "plugins.web.not_found": "プラグイン '{name}' {version} のフロントエンドファイル '{path}' が見つかりません。"
 }

@@ -45,9 +45,9 @@ public sealed record PluginRelease(
     /// 交给框架插件宿主的授予
     /// </summary>
     /// <remarks>
-    /// 去掉 BasicApp 自己解释的两类：<c>callback:</c>（插件主体持有的宿主权限码）与 <c>data-scope:</c>（插件主体的数据范围）
+    /// 去掉 BasicApp 自己解释的三类：<c>callback:</c>（插件主体持有的宿主权限码）、<c>data-scope:</c>（插件主体的数据范围）与 <c>ui:script</c>（前端的脚本页面）
     /// </remarks>
-    public PluginPermissions HostGrant => new(Grants.Where(static g => !g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.DataScopeAll, StringComparison.Ordinal)));
+    public PluginPermissions HostGrant => new(Grants.Where(static g => !g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.DataScopeAll, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.ScriptGrant, StringComparison.Ordinal)));
 
     /// <summary>
     /// 与另一份是否同一个版本、同一组授予
@@ -72,10 +72,12 @@ public sealed record PluginRelease(
     /// <remarks>
     /// 权限码的作用侧与审计取旁挂清单，显示名与说明取插件消息目录里 en-US 的 <c>permissions.&lt;码&gt;.name</c> / <c>.description</c>，没有显示名就用权限码本身
     /// </remarks>
-    /// <param name="files">前端文件的原文：页面描述与 10 种区域的文案，按包里的路径</param>
+    /// <param name="files">前端文件的原文：声明式页面的描述与 10 种区域的文案，按包里的路径</param>
     /// <param name="text">按消息键取 en-US 模板，没有为空</param>
-    public LoadedPlugin ToLoaded(IReadOnlyDictionary<string, string> files, Func<string, string?> text)
+    /// <param name="directory">解开的包所在的本地目录</param>
+    public LoadedPlugin ToLoaded(IReadOnlyDictionary<string, string> files, Func<string, string?> text, string directory)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(text);
         var descriptor = ReadDescriptor();
@@ -83,11 +85,13 @@ public sealed record PluginRelease(
             ManifestId,
             Name,
             Version,
+            descriptor.PluginApi,
             [.. descriptor.Permissions.Select(p => new PermissionDescriptor(p.Code, text(PermissionKey(p.Code, "name")) ?? p.Code, p.Scope, p.Audited, text(PermissionKey(p.Code, "description"))))],
-            [.. descriptor.Pages.Select(p => new LoadedPluginPage(p.Code, p.Route, p.TitleKey, p.Icon, p.Order, p.Permission, p.View.Kind, files[p.View.File]))],
+            [.. descriptor.Pages.Select(p => new LoadedPluginPage(p.Code, p.Route, p.TitleKey, p.Icon, p.Order, p.Permission, p.View.Kind, p.View.IsSchema ? files[p.View.File] : null, p.View.IsScript ? p.View.File : null))],
             PluginInspector.Locales.ToDictionary(static locale => locale, locale => TextsOf(files[PluginTexts.EntryOf(locale)], locale), StringComparer.Ordinal),
             [.. Grants.Where(static g => g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal)).Select(static g => g[PluginInspector.CallbackPrefix.Length..])],
-            Grants.Contains(PluginInspector.DataScopeAll, StringComparer.Ordinal));
+            Grants.Contains(PluginInspector.DataScopeAll, StringComparer.Ordinal),
+            PluginInspector.HasScriptPages(descriptor) ? Path.Combine(directory, PluginInspector.WebDirectory.TrimEnd('/')) : null);
     }
 
     /// <summary>

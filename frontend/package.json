@@ -36,6 +36,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "gen:contracts": "node scripts/gen-contracts.mjs",
+    "plugin:build": "node packages/plugin-kit/cli.ts",
     "contracts:check": "node scripts/gen-contracts.mjs --check",
     "permissions:check": "node scripts/check-permissions.mjs",
     "px:check": "node scripts/check-px.mjs",

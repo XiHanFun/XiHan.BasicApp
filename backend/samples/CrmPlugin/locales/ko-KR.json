@@ -5,6 +5,13 @@
       "name": "이름",
       "email": "이메일",
       "email_help": "선택 사항입니다. 이 고객에게 연락할 주소입니다."
+    },
+    "board": {
+      "title": "고객 보드",
+      "summary": "고객 {total}명, 이메일 등록 {reachable}명",
+      "refresh": "새로 고침",
+      "empty": "아직 고객이 없습니다",
+      "no_email": "이메일 없음"
     }
   }
 }

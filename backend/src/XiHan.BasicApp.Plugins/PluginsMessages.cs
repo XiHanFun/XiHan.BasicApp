@@ -365,6 +365,19 @@ public static class PluginsMessages
     public const string SignatureUntrusted = "plugins.signature.untrusted";
 
     /// <summary>
+    /// 带脚本页面的插件没有受信任的签名
+    /// </summary>
+    public const string ScriptUntrusted = "plugins.script.untrusted";
+
+    /// <summary>
+    /// 插件的前端文件不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>name</c>、<c>version</c>、<c>path</c>（<c>web/</c> 之后的路径）
+    /// </remarks>
+    public const string WebFileNotFound = "plugins.web.not_found";
+
+    /// <summary>
     /// 插件没有这个版本
     /// </summary>
     /// <remarks>

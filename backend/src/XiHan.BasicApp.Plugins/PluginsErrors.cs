@@ -23,6 +23,14 @@ public static class PluginsErrors
     public const string VersionNotFound = "PLUGINS_NOTFOUND_102";
 
     /// <summary>
+    /// 插件的前端文件不存在
+    /// </summary>
+    /// <remarks>
+    /// 插件没加载、版本不是当前加载的、没有脚本页面，或者 <c>web/</c> 下没有这个文件，都按不存在
+    /// </remarks>
+    public const string WebFileNotFound = "PLUGINS_NOTFOUND_103";
+
+    /// <summary>
     /// 插件包读不出、过大或结构不对
     /// </summary>
     public const string PackageInvalid = "PLUGINS_VALIDATION_101";
@@ -111,6 +119,14 @@ public static class PluginsErrors
     /// 签名的公钥不在受信任的发布者里，且不放行
     /// </summary>
     public const string PublisherUntrusted = "PLUGINS_DENIED_103";
+
+    /// <summary>
+    /// 带脚本页面的插件没有受信任的签名
+    /// </summary>
+    /// <remarks>
+    /// 放行没有签名的包时也一样：脚本页面一律要求已签名、发布者受信任
+    /// </remarks>
+    public const string ScriptUntrusted = "PLUGINS_DENIED_104";
 
     /// <summary>
     /// 宿主没有装这个隔离级别的插件宿主

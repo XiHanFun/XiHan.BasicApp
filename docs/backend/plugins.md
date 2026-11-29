@@ -1,6 +1,6 @@
 # 插件
 
-本页说明插件包的格式、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
+本页说明插件包的格式、脚本页面、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
 
 Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省开）：平台一侧上传 `.xhplugin` 包，核对通过、批准授予后登记安装。插件由框架的插件宿主隔离运行（缺省只允许进程外），宿主不编译、不执行插件源码；核对只读包，插件代码一行不跑。安装只登记包与授予，装好的插件缺省停用；启用后各节点按库加载，没有任何启用的插件时不起插件进程。
 
@@ -16,6 +16,7 @@ Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省
 | `<entry>` | Wasm 插件的模块，在包根上 |
 | `locales/<区域>.json` | 10 种区域的前端文案，写法见[前端文案与页面描述](#前端文案与页面描述) |
 | `pages/*.json` | 声明式页面的描述，由旁挂清单的 `pages[].view.file` 指向，写法见[前端文案与页面描述](#前端文案与页面描述) |
+| `web/` | 脚本页面的模块与它们引用的前端资源（构建产物），见[脚本页面](#脚本页面) |
 | `basicapp.signature.json` | 发布者签名（可选），见[签名与可信发布者](#签名与可信发布者) |
 
 读包的限制：包不超过 `BasicApp:Plugins:MaxPackageSizeMegabytes`；条目不超过 10000 个，解压后合计不超过包上限的 4 倍；条目只收相对的正斜杠路径，不许 `.`、`..`、反斜杠、盘符与重名；两份清单、前端文案、页面描述与签名文件各不超过 1 MB、须是合法 UTF-8。
@@ -88,6 +89,36 @@ Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省
 | `columns` | 至少一列。`key` 是行里的字段名（驼峰），`type` 取 `text`（缺省）、`number`、`boolean`、`datetime` |
 | `form` | 有新建或修改时至少一个字段。`type` 取 `text`（缺省）、`textarea`、`number`、`switch`；`helpKey` 的说明显示在字段名后面的问号提示里；选填的空文本交 `null` |
 
+### 脚本页面
+
+声明式页面画不出的界面写成脚本页面：页面的 `view` 写 `{ "kind": "script", "file": "web/<页>.js" }`，文件是包里 `web/` 下的 ES 模块，缺省导出一个 Vue 组件。脚本在本站以当前登录用户的身份运行，能做这个用户在前端能做的一切，所以带脚本页面的插件：
+
+- 包要有受信任发布者的签名，放行没有签名的包时也一样，否则 403 `PLUGINS_DENIED_104`；
+- 申请的授予多一项必须批准的 `ui:script`（见[授予](#授予)）。
+
+页面模块不打包 Vue 与组件库，用宿主的那一份：宿主的 `index.html` 带一张 import map，把下面这些模块名指到宿主构建里的入口，插件拿到的就是应用正在用的实例。
+
+| 模块 | 内容 |
+| --- | --- |
+| `vue`、`vue-router`、`pinia`、`vue-i18n` | 宿主的同一份运行时 |
+| `@xihan-ui/vue` | 组件库；颜色、间距、圆角用它的语义令牌（CSS 变量），宿主的 Tailwind 工具类不保证有 |
+| `@xihan-basicapp/plugin-runtime` | 插件运行时，见下表 |
+
+| 插件运行时 | 用途 |
+| --- | --- |
+| `usePlugin()` | 当前页面的插件上下文：`name` / `version`；`invoke(operationId, request)` 调本插件发布到 HTTP 的操作，与内置操作同一个请求层（认证、区域、错误解包）；`can(code)` 判当前用户的权限码，只用来隐藏按钮；`t(key, params)` 按短名取前端文案，键不带短名 |
+| `useTenant()` / `useTheme()` | 当前租户（平台一侧为空）、是否暗色 |
+| `SchemaPage` / `XEditModal` | 宿主的列表页引擎与编辑弹窗 |
+| `PLUGIN_API` | 运行时的插件接口大版本；旁挂清单的 `pluginApi` 大版本与它不同时，页面显示错误态、不加载脚本 |
+
+页面用前端工程里的 `plugin-kit` 构建：源码目录里每个 `pages/<页>.vue` 出一个 `<页>.js`，上面这些模块不打进产物，模板里的 `Xh*` 按需从 `@xihan-ui/vue` 引入，样式并进脚本、页面第一次打开时写进 `<style data-xihan-plugin="<短名>">`。产物目录就是包里的 `web/`：
+
+```bash
+pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/frontend --out ../backend/samples/CrmPlugin/web
+```
+
+模块由普通端点 `GET /api/plugins/{name}/{version}/web/{path}` 读出。动态 `import()` 带不了认证头，这个端点匿名可读，只放前端代码与资源、不含数据：只有本节点加载着、带脚本页面的插件的当前版本可读，扩展名只收 `.js`、`.mjs`、`.css`、`.json`、`.map` 与常见图片、字体（不提供 HTML 与 SVG），越出 `web/` 的路径、停用后与别的版本一律 404 `PLUGINS_NOTFOUND_103`；内容按版本不变，长期缓存。
+
 ## 签名与可信发布者
 
 发布者用 ECDSA P-256 私钥给包签名，签名文件 `basicapp.signature.json` 放在包根上，有未知字段即当读不出：
@@ -137,10 +168,11 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | 文案 | 10 种区域的 `locales/<区域>.json` 都在，根上只有短名、各段合文法、叶子是文本 | `PLUGINS_VALIDATION_101` |
 | 操作 | 资源段等于短名或以 `<短名>-` 开头 | `PLUGINS_VALIDATION_105` |
 | 权限码 | 与框架清单的 `contributes.permissions` 是同一组；合 `<短名>.<资源>.<动作>`，资源段是本插件某个操作的资源段 | `PLUGINS_VALIDATION_105` |
-| 页面 | 码 `<短名>.<页>`、路由 `/plugins/<短名>/<页>`、有标题键；视图种类 `schema` 且文件在包里；所需权限码是本插件的或宿主已登记的；页面描述合上节的规则，标题与描述用到的文案键 en-US 里都有 | `PLUGINS_VALIDATION_105` |
+| 页面 | 码 `<短名>.<页>`、路由 `/plugins/<短名>/<页>`、有标题键；视图种类 `schema`（文件在包里，描述合上节的规则）或 `script`（`web/` 下的 `.js`，在包里）；所需权限码是本插件的或宿主已登记的；标题与描述用到的文案键 en-US 里都有 | `PLUGINS_VALIDATION_105` |
 | 回调 | 码是宿主已登记的；有回调时框架清单的 `permissions` 要申请 `capability:kernel.pipeline` | `PLUGINS_VALIDATION_105` |
 | 扩展点 | `extends` 为空 | `PLUGINS_VALIDATION_105` |
 | 登记冲突 | 操作与权限码都还没被登记 | `PLUGINS_CONFLICT_102` |
+| 脚本页面 | 带脚本页面的包是受信任的发布者签的 | `PLUGINS_DENIED_104` |
 | 已安装 | 清单 ID 与短名都没被已安装的插件占用 | `PLUGINS_CONFLICT_101` |
 
 核对通过返回清单 ID、短名、版本、发布方、隔离级别、包的 SHA-256 与大小、签名结论、贡献的操作 / 权限码 / 页面 / 回调，以及申请的授予。
@@ -153,6 +185,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | `config:<配置节>` | 框架清单 `contributes.config.section` | 必须 |
 | `binding:<绑定名>` | 框架清单 `bindings` 的每一项 | 必须 |
 | `callback:<权限码>` | 旁挂清单 `callbacks` 的每一项 | 必须 |
+| `ui:script` | 旁挂清单有脚本页面 | 必须 |
 | `data-scope:all` | 插件主体看租户的全部数据（缺省数据范围为无） | 可选 |
 
 安装（`plugins.install`）、改授予（`plugins.grant`）、升级与回退交回的授予要含全部必须项，缺了即 403 `PLUGINS_DENIED_101`；另外只能有可选项，其余即 400 `PLUGINS_VALIDATION_106`；重复的合并。改授予是整组替换，要交回读到的 `concurrencyStamp`，与当前的不同即 409 `PERSISTENCE_CONFLICT_*`。
@@ -183,6 +216,8 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | `plugins.delete` | `DELETE /api/plugins?ids=` | `delete` |
 | `plugin-views.list` | `GET /api/plugin-views` | 登录即可 |
 
+另有普通端点 `plugins.web`（`GET /api/plugins/{name}/{version}/web/{path}`，匿名）读脚本页面的模块与资源，见[脚本页面](#脚本页面)。
+
 权限码 `plugins.plugins.{read,install,update,grant,delete}` 只在平台一侧，写操作记审计。`fileId` 是平台一侧经 `POST /api/files/upload` 上传的包。详情含贡献、申请与已批准的授予、全部版本（新的在前）。列表可筛选 `name`、`manifestId`（`eq` / `contains`）、`isEnabled`、`isolation`，排序 `name`、`manifestId`、`version`、`createdAt`。删除是软删除，连同版本与授予，并清掉对插件权限码的引用（见[卸载](#卸载)）；删了可以重装。接口文档分组 `plugins`。
 
 插件、版本与授予分别存 `sys_plugin`、`sys_plugin_version`（包文件、SHA-256、大小、两份清单原文与签名结论）、`sys_plugin_grant`，都在平台库。
@@ -195,9 +230,9 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 | 环节 | 规则 |
 | --- | --- |
-| 信任复核 | 按版本的签名结论与当时的 `TrustedPublishers`、`AllowUnsigned` 再判一次，不过即记 `PLUGINS_DENIED_102` / `PLUGINS_DENIED_103`，不起插件 |
+| 信任复核 | 按版本的签名结论与当时的 `TrustedPublishers`、`AllowUnsigned` 再判一次，不过即记 `PLUGINS_DENIED_102` / `PLUGINS_DENIED_103`，不起插件；带脚本页面的还要此刻受信任（放行开关不算），不过即 `PLUGINS_DENIED_104` |
 | 解包 | 每个版本解到 `<CacheDirectory>/<清单 ID>/<版本 ID>/`，目录在就直接用；不在时从 Files 取包，按安装时的 SHA-256 核对后解开，对不上或存储读不出即 `PLUGINS_UNAVAILABLE_102`。当前平台的 `runtimes/<运行时标识>/` 铺到目录的根上，别的平台的不解 |
-| 加载 | 按隔离级别交给对应的插件宿主（没装该宿主即 `PLUGINS_UNAVAILABLE_101`），带上批准的授予（`callback:` 与 `data-scope:` 由 BasicApp 自己解释，不交给宿主）。宿主把握手的消息目录、权限码与代理操作一次登记，插件的操作随即有 HTTP 路由；成功后贡献的权限码等接进来（见下节） |
+| 加载 | 按隔离级别交给对应的插件宿主（没装该宿主即 `PLUGINS_UNAVAILABLE_101`），带上批准的授予（`callback:`、`data-scope:` 与 `ui:script` 由 BasicApp 自己解释，不交给宿主）。宿主把握手的消息目录、权限码与代理操作一次登记，插件的操作随即有 HTTP 路由；成功后贡献的权限码等接进来（见下节） |
 | 文案核对 | 加载成功后核对插件的消息目录：接口文档的分组名与说明 `openapi.groups.<短名>.name` / `.description`、插件每个资源的标签名 `openapi.tags.<资源>.name` 要有 en-US（键里的连字符写成下划线），缺了即卸掉、记 `PLUGINS_VALIDATION_108` |
 | 重新加载 | 版本或授予变了先卸后载；换版本失败即重载旧版本，新版本的错误码留着 |
 | 停用、卸载 | 先撤回权限码与回调授予，再让宿主停掉插件；在途调用照常完成或以框架的 `PLUGINS_UNAVAILABLE_001` 结束 |
@@ -221,13 +256,13 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 ## 插件的页面与接口文档
 
-`plugin-views.list` 给前端运行期用：本节点加载成功、调用方能打开的插件页面。每个插件给出短名、清单 ID 与加载的版本，每个页面给出页面码、路由、组件路径（与菜单节点上的一致）、标题键、图标、次序、所需权限码、视图种类与视图描述的 JSON 原文（包里 `view.file` 的内容，加载时读入），以及插件发布到 HTTP 的操作的路由与调用方区域的前端文案（键按点号摊平，en-US 打底）。页面要的权限码按调用方当前的有效权限判定，没有可见页面的插件不列出。前端怎样接进路由见[路由](../frontend/routing)。
+`plugin-views.list` 给前端运行期用：本节点加载成功、调用方能打开的插件页面。每个插件给出短名、清单 ID、加载的版本与插件接口大版本 `pluginApi`，每个页面给出页面码、路由、组件路径（与菜单节点上的一致）、标题键、图标、次序、所需权限码与视图种类：声明式页面带视图描述的 JSON 原文 `viewJson`（包里 `view.file` 的内容，加载时读入），脚本页面带模块地址 `script`（如 `/api/plugins/crm/1.0.0/web/board.js`）；另有插件发布到 HTTP 的操作的路由与调用方区域的前端文案（键按点号摊平，en-US 打底）。页面要的权限码按调用方当前的有效权限判定，没有可见页面的插件不列出。前端怎样接进路由见[路由](../frontend/routing)。
 
 插件管理页 `/plugins/installed`（组件路径 `plugins/installed/index`，要 `plugins.plugins.read`）在「系统服务」目录下：列表、安装向导（上传 → 检查报告与批准授予 → 安装）、详情抽屉（概览与运行状态、贡献、授予、版本）与卸载预览。
 
 每个加载成功的插件在接口文档里单独一组：组名是短名，归属是清单 ID，排在各包的分组之后（序号从 1000 起）。全量 `/openapi.json` 的 `x-tagGroups` 多出这一组，`/openapi/<短名>.json` 只含这个插件的操作，标题与说明取插件的消息目录；停用或卸载即撤回。导出的契约快照（`frontend/contracts`）不加载插件，只有内置操作。
 
-`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案与页面描述怎样写；集成测试用它走安装到卸载的全程，前端端到端用它在插件页面里增删改查。
+`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述与脚本页面（客户看板）怎样写；集成测试用它走安装到卸载的全程，前端端到端用它在插件页面里增删改查、打开客户看板。
 
 ## 卸载
 

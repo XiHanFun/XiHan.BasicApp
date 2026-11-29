@@ -83,5 +83,7 @@
   "plugins.version.current": "版本 {version} 已經是目前版本。",
   "plugins.upgrade.other_plugin": "這個套件是外掛 '{id}'（{name}），不是要升級的外掛（'{expected}'）。",
   "plugins.upgrade.not_newer": "版本 {version} 不比目前版本 {current} 新；要換回已上傳過的版本請用回退。",
-  "plugins.upgrade.version_uploaded": "這個外掛的 {version} 版本以前上傳過；要換上它請用回退。"
+  "plugins.upgrade.version_uploaded": "這個外掛的 {version} 版本以前上傳過；要換上它請用回退。",
+  "plugins.script.untrusted": "腳本頁面擁有目前登入使用者的全部前端權限，帶腳本頁面的外掛必須由受信任的發行者簽署。",
+  "plugins.web.not_found": "外掛 '{name}' {version} 的前端檔案 '{path}' 不存在。"
 }

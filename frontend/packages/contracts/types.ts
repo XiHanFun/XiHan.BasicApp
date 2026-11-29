@@ -7384,6 +7384,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plugins/{name}/{version}/web/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a front-end file of a loaded plugin with script pages anonymously, so the browser can import the page module. */
+        get: operations["plugins.web"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plugins:disable": {
         parameters: {
             query?: never;
@@ -16123,10 +16140,12 @@ export interface components {
             order: number;
             /** @description 打开页面要的权限码；为空即登录可见 */
             permission?: string | null;
-            /** @description 视图种类 */
+            /** @description 视图种类：声明式页面 schema 或脚本页面 script */
             viewKind: string;
-            /** @description 视图描述的 JSON 原文 */
-            viewJson: string;
+            /** @description 声明式页面的视图描述 JSON 原文；脚本页面为空 */
+            viewJson?: string | null;
+            /** @description 脚本页面的模块地址（含前缀，如 /api/plugins/crm/1.0.0/web/board.js）；声明式页面为空 */
+            script?: string | null;
         };
         /** @description 一个已加载插件的页面与操作路由 */
         PluginViewResponse: {
@@ -16136,6 +16155,8 @@ export interface components {
             manifestId: string;
             /** @description 本节点加载的版本 */
             version: string;
+            /** @description 插件接口大版本：与前端运行时的大版本不一致时，脚本页面显示错误态、不加载脚本 */
+            pluginApi: string;
             /** @description 调用方能打开的页面，按次序与页面码 */
             pages: components["schemas"]["PluginViewPageResponse"][];
             /** @description 插件发布到 HTTP 的操作，按操作 ID */
@@ -41676,6 +41697,39 @@ export interface operations {
                         /** @description 全部版本，新的在前 */
                         versions: components["schemas"]["PluginVersionResponse"][];
                     };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "plugins.web": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                version: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/javascript": string;
                 };
             };
             /** @description Error */

@@ -38,11 +38,13 @@ public sealed class PluginRuntimeCatalogTests : IDisposable
         ManifestId,
         "weather",
         "1.0.0",
+        "1",
         [new PermissionDescriptor(Read, Read, PermissionScope.Tenant, audited: true), new PermissionDescriptor(Manage, Manage, PermissionScope.Platform)],
         [],
         new Dictionary<string, IReadOnlyDictionary<string, string>>(),
         callbacks ?? [],
-        unrestricted);
+        unrestricted,
+        null);
 
     private static async Task<string> RoleAsync(BasicAppTestServer server, string token, string code)
     {

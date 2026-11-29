@@ -5,6 +5,13 @@
       "name": "Nombre",
       "email": "Correo electrónico",
       "email_help": "Opcional; la dirección para contactar al cliente."
+    },
+    "board": {
+      "title": "Panel de clientes",
+      "summary": "{total} clientes, {reachable} con correo electrónico",
+      "refresh": "Actualizar",
+      "empty": "Aún no hay clientes",
+      "no_email": "Sin correo"
     }
   }
 }

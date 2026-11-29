@@ -83,5 +83,7 @@
   "plugins.version.current": "版本 {version} 已经是当前版本。",
   "plugins.upgrade.other_plugin": "这个包是插件 '{id}'（{name}），不是要升级的插件（'{expected}'）。",
   "plugins.upgrade.not_newer": "版本 {version} 不比当前版本 {current} 新；要换回已上传过的版本请用回退。",
-  "plugins.upgrade.version_uploaded": "这个插件的 {version} 版本以前上传过；要换上它请用回退。"
+  "plugins.upgrade.version_uploaded": "这个插件的 {version} 版本以前上传过；要换上它请用回退。",
+  "plugins.script.untrusted": "脚本页面拥有当前登录用户的全部前端权限，带脚本页面的插件必须由受信任的发布者签名。",
+  "plugins.web.not_found": "插件 '{name}' {version} 的前端文件 '{path}' 不存在。"
 }

@@ -83,5 +83,7 @@
   "plugins.version.current": "버전 {version}은(는) 이미 현재 버전입니다.",
   "plugins.upgrade.other_plugin": "이 패키지는 플러그인 '{id}'({name})이며, 업그레이드할 플러그인('{expected}')이 아닙니다.",
   "plugins.upgrade.not_newer": "버전 {version}은(는) 현재 버전 {current}보다 새롭지 않습니다. 업로드한 버전으로 돌아가려면 되돌리기를 사용하세요.",
-  "plugins.upgrade.version_uploaded": "이 플러그인의 {version} 버전은 이전에 업로드되었습니다. 그 버전으로 바꾸려면 되돌리기를 사용하세요."
+  "plugins.upgrade.version_uploaded": "이 플러그인의 {version} 버전은 이전에 업로드되었습니다. 그 버전으로 바꾸려면 되돌리기를 사용하세요.",
+  "plugins.script.untrusted": "스크립트 페이지는 로그인한 사용자의 모든 프런트엔드 권한으로 실행되므로, 스크립트 페이지가 있는 플러그인은 신뢰할 수 있는 게시자의 서명이 있어야 합니다.",
+  "plugins.web.not_found": "플러그인 '{name}' {version}의 프런트엔드 파일 '{path}'을(를) 찾을 수 없습니다."
 }

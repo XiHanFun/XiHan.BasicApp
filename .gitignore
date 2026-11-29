@@ -412,5 +412,8 @@ App_Data/
 
 appsettings.Production.json
 
+# 示例插件的脚本页面产物：frontend/ 由 plugin-kit 构建进 web/
+/backend/samples/CrmPlugin/web/
+
 # docker compose 变量文件，含数据库口令；模板见 .env.example
 /.env

@@ -5,6 +5,13 @@
       "name": "Name",
       "email": "Email",
       "email_help": "Optional; the address the customer is reached at."
+    },
+    "board": {
+      "title": "Customer board",
+      "summary": "{total} customers, {reachable} reachable by email",
+      "refresh": "Refresh",
+      "empty": "No customers yet",
+      "no_email": "No email"
     }
   }
 }

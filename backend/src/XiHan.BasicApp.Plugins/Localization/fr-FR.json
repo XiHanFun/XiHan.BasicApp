@@ -83,5 +83,7 @@
   "plugins.version.current": "La version {version} est déjà la version actuelle.",
   "plugins.upgrade.other_plugin": "Le paquet est le plugin '{id}' ({name}), et non le plugin à mettre à niveau ('{expected}').",
   "plugins.upgrade.not_newer": "La version {version} n’est pas plus récente que la version actuelle {current} ; pour revenir à une version téléversée, utilisez le retour arrière.",
-  "plugins.upgrade.version_uploaded": "La version {version} de ce plugin a déjà été téléversée ; pour y passer, utilisez le retour arrière."
+  "plugins.upgrade.version_uploaded": "La version {version} de ce plugin a déjà été téléversée ; pour y passer, utilisez le retour arrière.",
+  "plugins.script.untrusted": "Les pages de script s’exécutent avec toutes les autorisations frontend de l’utilisateur connecté : un plugin qui en contient doit être signé par un éditeur de confiance.",
+  "plugins.web.not_found": "Le fichier frontend '{path}' du plugin '{name}' {version} est introuvable."
 }

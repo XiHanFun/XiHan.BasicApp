@@ -46780,6 +46780,64 @@
         }
       }
     },
+    "/api/plugins/{name}/{version}/web/{path}": {
+      "get": {
+        "operationId": "plugins.web",
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Read a front-end file of a loaded plugin with script pages anonymously, so the browser can import the page module.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/plugins:disable": {
       "post": {
         "operationId": "plugins.disable",
@@ -78806,12 +78864,22 @@
             ]
           },
           "viewKind": {
-            "description": "\u89C6\u56FE\u79CD\u7C7B",
+            "description": "\u89C6\u56FE\u79CD\u7C7B\uFF1A\u58F0\u660E\u5F0F\u9875\u9762 schema \u6216\u811A\u672C\u9875\u9762 script",
             "type": "string"
           },
           "viewJson": {
-            "description": "\u89C6\u56FE\u63CF\u8FF0\u7684 JSON \u539F\u6587",
-            "type": "string"
+            "description": "\u58F0\u660E\u5F0F\u9875\u9762\u7684\u89C6\u56FE\u63CF\u8FF0 JSON \u539F\u6587\uFF1B\u811A\u672C\u9875\u9762\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "script": {
+            "description": "\u811A\u672C\u9875\u9762\u7684\u6A21\u5757\u5730\u5740\uFF08\u542B\u524D\u7F00\uFF0C\u5982 /api/plugins/crm/1.0.0/web/board.js\uFF09\uFF1B\u58F0\u660E\u5F0F\u9875\u9762\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -78820,8 +78888,7 @@
           "component",
           "titleKey",
           "order",
-          "viewKind",
-          "viewJson"
+          "viewKind"
         ]
       },
       "PluginViewResponse": {
@@ -78838,6 +78905,10 @@
           },
           "version": {
             "description": "\u672C\u8282\u70B9\u52A0\u8F7D\u7684\u7248\u672C",
+            "type": "string"
+          },
+          "pluginApi": {
+            "description": "\u63D2\u4EF6\u63A5\u53E3\u5927\u7248\u672C\uFF1A\u4E0E\u524D\u7AEF\u8FD0\u884C\u65F6\u7684\u5927\u7248\u672C\u4E0D\u4E00\u81F4\u65F6\uFF0C\u811A\u672C\u9875\u9762\u663E\u793A\u9519\u8BEF\u6001\u3001\u4E0D\u52A0\u8F7D\u811A\u672C",
             "type": "string"
           },
           "pages": {
@@ -78866,6 +78937,7 @@
           "name",
           "manifestId",
           "version",
+          "pluginApi",
           "pages",
           "operations",
           "texts"

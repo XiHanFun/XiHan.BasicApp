@@ -97,6 +97,7 @@ export default {
         binding: 'Usa el enlace {name}',
         capability: 'Usa la capacidad del framework {id}',
         other: 'Permiso del framework pedido por el manifiesto',
+        script: 'Ejecutar las páginas de script propias del complemento',
         save: 'Guardar concesiones',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: 'Elija un paquete .xhplugin',
         untrusted_risk: 'Este paquete no está firmado por un editor de confianza, por lo que no se pueden verificar su origen ni su contenido. Instálelo solo si conoce su procedencia.',
         callbacks_risk: 'El complemento llama al host con {count} permisos del host; apruébelo solo si confía en él',
+        script_risk: 'El complemento tiene páginas de script: sus scripts se ejecutan en este sitio como el usuario que ha iniciado sesión y pueden hacer todo lo que ese usuario puede hacer en el navegador. Apruebe solo complementos de editores de confianza.',
         required_grants: 'Se aprueban con la instalación (todas son necesarias):',
         no_required_grants: 'El complemento no necesita concesiones',
         optional_grants: 'Concesiones opcionales',
@@ -173,6 +175,10 @@ export default {
       edit_title: 'Editar',
       unavailable: 'Esta página del complemento ya no está disponible',
       unavailable_hint: 'Puede que el complemento se haya deshabilitado o descargado; recargue la aplicación para actualizar el menú.',
+      script_unsupported: 'Esta página del complemento necesita la API de complementos {required}, pero esta aplicación ofrece {provided}',
+      script_unsupported_hint: 'Actualice el complemento o la aplicación a la misma versión principal y vuelva a abrir la página.',
+      script_failed: 'No se pudo cargar la página del complemento',
+      script_failed_hint: 'No se pudo obtener el script de la página o produjo un error; consulte los detalles en la consola del navegador. Actualice para reintentar y contacte con el administrador si sigue fallando.',
     },
   },
 }

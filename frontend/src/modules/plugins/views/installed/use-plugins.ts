@@ -118,8 +118,13 @@ export function referenceKindLabel(t: Translate, kind: PermissionReferenceKind):
   }
 }
 
+/** 脚本页面要的授予：页面脚本以当前用户的身份在本站运行 */
+export const SCRIPT_GRANT = 'ui:script'
+
 /** 一项授予的含义：按前缀分，其余是插件清单申请的框架权限 */
 export function grantLabel(t: Translate, grant: string): string {
+  if (grant === SCRIPT_GRANT)
+    return t('plugins.installed.grants.script')
   if (grant === 'data-scope:all')
     return t('plugins.installed.grants.data_scope_all')
   if (grant.startsWith('callback:')) {

@@ -97,6 +97,7 @@ export default {
         binding: 'Uses the binding {name}',
         capability: 'Uses the framework capability {id}',
         other: 'Framework permission requested by the manifest',
+        script: 'Run the plugin\'s own script pages',
         save: 'Save grants',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: 'Choose one .xhplugin package',
         untrusted_risk: 'This package is not signed by a trusted publisher, so its origin and content cannot be verified. Install it only if you know where it came from.',
         callbacks_risk: 'The plugin calls back into the host holding {count} host permission codes; approve them only for a plugin you trust',
+        script_risk: 'The plugin has script pages: their scripts run on this site as the signed-in user and can do anything that user can do in the browser. Approve only plugins from publishers you trust.',
         required_grants: 'Approved together with the install (the plugin needs all of them):',
         no_required_grants: 'The plugin needs no grants',
         optional_grants: 'Optional grants',
@@ -173,6 +175,10 @@ export default {
       edit_title: 'Edit',
       unavailable: 'This plugin page is no longer available',
       unavailable_hint: 'The plugin may have been disabled or unloaded; reload the app to refresh the menu.',
+      script_unsupported: 'This plugin page needs plugin API {required}, but this app provides {provided}',
+      script_unsupported_hint: 'Upgrade the plugin or the app to the same major version, then open the page again.',
+      script_failed: 'The plugin page failed to load',
+      script_failed_hint: 'The page script could not be fetched or threw an error; see the browser console for details. Refresh to retry, and contact the administrator if it keeps failing.',
     },
   },
 }

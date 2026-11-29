@@ -83,5 +83,7 @@
   "plugins.version.current": "Version {version} ist bereits die aktuelle Version.",
   "plugins.upgrade.other_plugin": "Das Paket ist das Plugin '{id}' ({name}), nicht das zu aktualisierende Plugin ('{expected}').",
   "plugins.upgrade.not_newer": "Version {version} ist nicht neuer als die aktuelle Version {current}; wechseln Sie zu einer hochgeladenen Version stattdessen per Zurücksetzen.",
-  "plugins.upgrade.version_uploaded": "Version {version} dieses Plugins wurde bereits hochgeladen; wechseln Sie stattdessen per Zurücksetzen zu ihr."
+  "plugins.upgrade.version_uploaded": "Version {version} dieses Plugins wurde bereits hochgeladen; wechseln Sie stattdessen per Zurücksetzen zu ihr.",
+  "plugins.script.untrusted": "Skriptseiten laufen mit allen Frontend-Berechtigungen des angemeldeten Benutzers; ein Plugin mit Skriptseiten muss daher von einem vertrauenswürdigen Herausgeber signiert sein.",
+  "plugins.web.not_found": "Die Frontend-Datei '{path}' des Plugins '{name}' {version} wurde nicht gefunden."
 }

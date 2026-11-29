@@ -5,6 +5,13 @@
       "name": "名稱",
       "email": "電子郵件",
       "email_help": "選填，聯絡這位客戶用的地址。"
+    },
+    "board": {
+      "title": "客戶看板",
+      "summary": "共 {total} 位客戶，{reachable} 位留了電子郵件",
+      "refresh": "重新整理",
+      "empty": "還沒有客戶",
+      "no_email": "沒有電子郵件"
     }
   }
 }

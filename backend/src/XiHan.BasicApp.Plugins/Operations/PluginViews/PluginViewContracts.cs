@@ -23,6 +23,7 @@ public sealed record PluginViewsResponse(IReadOnlyList<PluginViewResponse> Plugi
 /// <param name="Name">短名</param>
 /// <param name="ManifestId">清单 ID</param>
 /// <param name="Version">本节点加载的版本</param>
+/// <param name="PluginApi">插件接口大版本：与前端运行时的大版本不一致时，脚本页面显示错误态、不加载脚本</param>
 /// <param name="Pages">调用方能打开的页面，按次序与页面码</param>
 /// <param name="Operations">插件发布到 HTTP 的操作，按操作 ID</param>
 /// <param name="Texts">调用方区域的前端文案，键是点号连接的路径；缺的键按 en-US 补上</param>
@@ -30,6 +31,7 @@ public sealed record PluginViewResponse(
     string Name,
     string ManifestId,
     string Version,
+    string PluginApi,
     IReadOnlyList<PluginViewPageResponse> Pages,
     IReadOnlyList<PluginViewOperationResponse> Operations,
     IReadOnlyDictionary<string, string> Texts);
@@ -44,8 +46,9 @@ public sealed record PluginViewResponse(
 /// <param name="Icon">图标</param>
 /// <param name="Order">次序</param>
 /// <param name="Permission">打开页面要的权限码；为空即登录可见</param>
-/// <param name="ViewKind">视图种类</param>
-/// <param name="ViewJson">视图描述的 JSON 原文</param>
+/// <param name="ViewKind">视图种类：声明式页面 <c>schema</c> 或脚本页面 <c>script</c></param>
+/// <param name="ViewJson">声明式页面的视图描述 JSON 原文；脚本页面为空</param>
+/// <param name="Script">脚本页面的模块地址（含前缀，如 <c>/api/plugins/crm/1.0.0/web/board.js</c>）；声明式页面为空</param>
 public sealed record PluginViewPageResponse(
     string Code,
     string Route,
@@ -55,7 +58,8 @@ public sealed record PluginViewPageResponse(
     int Order,
     string? Permission,
     string ViewKind,
-    string ViewJson);
+    string? ViewJson,
+    string? Script);
 
 /// <summary>
 /// 插件一个操作的 HTTP 路由

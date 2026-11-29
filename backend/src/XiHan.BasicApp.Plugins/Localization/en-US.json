@@ -83,5 +83,7 @@
   "plugins.version.current": "Version {version} is already the current version.",
   "plugins.upgrade.other_plugin": "The package is plugin '{id}' ({name}), not the plugin being upgraded ('{expected}').",
   "plugins.upgrade.not_newer": "Version {version} is not newer than the current version {current}; switch to an uploaded version with rollback instead.",
-  "plugins.upgrade.version_uploaded": "Version {version} of this plugin was uploaded before; switch to it with rollback instead."
+  "plugins.upgrade.version_uploaded": "Version {version} of this plugin was uploaded before; switch to it with rollback instead.",
+  "plugins.script.untrusted": "Script pages run with all the front-end permissions of the signed-in user, so a plugin with script pages must be signed by a trusted publisher.",
+  "plugins.web.not_found": "Front-end file '{path}' of plugin '{name}' {version} was not found."
 }

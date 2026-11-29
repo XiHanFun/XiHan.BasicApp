@@ -5,6 +5,13 @@
       "name": "Name",
       "email": "E-Mail",
       "email_help": "Optional; die Adresse, unter der der Kunde erreichbar ist."
+    },
+    "board": {
+      "title": "Kundenübersicht",
+      "summary": "{total} Kunden, {reachable} per E-Mail erreichbar",
+      "refresh": "Aktualisieren",
+      "empty": "Noch keine Kunden",
+      "no_email": "Keine E-Mail"
     }
   }
 }

@@ -97,6 +97,7 @@ export default {
         binding: '使用繫結 {name}',
         capability: '使用框架能力 {id}',
         other: '清單申請的框架權限',
+        script: '執行外掛自帶的腳本頁面',
         save: '儲存授予',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: '請選擇一個 .xhplugin 外掛套件',
         untrusted_risk: '這個套件沒有受信任的發佈者簽章，來源與內容都無從核實；確知來源時再安裝。',
         callbacks_risk: '外掛會持有 {count} 個主機權限碼回呼主機操作，只給信得過的外掛核准',
+        script_risk: '外掛帶腳本頁面：頁面腳本在本站以目前登入使用者的身分執行，能做這個使用者在瀏覽器裡能做的一切。只給受信任的發行者核准。',
         required_grants: '隨安裝一起核准（外掛缺一不可）：',
         no_required_grants: '外掛不需要任何授予',
         optional_grants: '可選的授予',
@@ -173,6 +175,10 @@ export default {
       edit_title: '編輯',
       unavailable: '這個外掛頁面已無法使用',
       unavailable_hint: '外掛可能已停用或卸下，重新整理應用後選單會更新。',
+      script_unsupported: '這個外掛頁面需要外掛介面 {required}，目前提供的是 {provided}',
+      script_unsupported_hint: '把外掛或應用程式升級到同一大版本後再開啟。',
+      script_failed: '外掛頁面載入失敗',
+      script_failed_hint: '頁面腳本取不到或執行出錯，詳情見瀏覽器主控台；重新整理後重試，一直失敗請聯絡管理員。',
     },
   },
 }

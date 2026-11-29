@@ -25,7 +25,7 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const found = computed(() => findPluginPage(props.component))
-const view = computed(() => found.value
+const view = computed(() => found.value?.page.viewJson
   ? parseSchemaView(found.value.page.viewJson)
   : null)
 const rowKey = computed(() => view.value

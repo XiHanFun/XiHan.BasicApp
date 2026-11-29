@@ -5,6 +5,13 @@
       "name": "名称",
       "email": "邮箱",
       "email_help": "选填，联系这位客户用的地址。"
+    },
+    "board": {
+      "title": "客户看板",
+      "summary": "共 {total} 位客户，{reachable} 位留了邮箱",
+      "refresh": "刷新",
+      "empty": "还没有客户",
+      "no_email": "没有邮箱"
     }
   }
 }

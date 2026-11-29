@@ -50,7 +50,7 @@ import { plugins as pluginsApi } from '~/contracts'
 import { uploadFile } from '~/files'
 import { ApiError } from '~/request'
 import { formatFileSize } from '~/utils'
-import { approvedGrants, carriedOptional, grantLabel, isolationLabel, signatureLabel, signatureTone } from '../use-plugins'
+import { approvedGrants, carriedOptional, grantLabel, isolationLabel, SCRIPT_GRANT, signatureLabel, signatureTone } from '../use-plugins'
 import PluginContributionsView from './PluginContributionsView.vue'
 import PluginUpgradeChanges from './PluginUpgradeChanges.vue'
 
@@ -295,6 +295,14 @@ async function install() {
               </XhAlertIndicator>
               <XhAlertContent>
                 <XhAlertDescription>{{ t('plugins.installed.wizard.callbacks_risk', { count: inspection.contributions.callbacks.length }) }}</XhAlertDescription>
+              </XhAlertContent>
+            </XhAlertRoot>
+            <XhAlertRoot v-if="inspection.requiredGrants.includes(SCRIPT_GRANT)" tone="warning">
+              <XhAlertIndicator>
+                <Icon icon="lucide:file-code" width="16" height="16" />
+              </XhAlertIndicator>
+              <XhAlertContent>
+                <XhAlertDescription>{{ t('plugins.installed.wizard.script_risk') }}</XhAlertDescription>
               </XhAlertContent>
             </XhAlertRoot>
             <div class="plugin-wizard__grants">

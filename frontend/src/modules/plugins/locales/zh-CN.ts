@@ -97,6 +97,7 @@ export default {
         binding: '使用绑定 {name}',
         capability: '使用框架能力 {id}',
         other: '清单申请的框架权限',
+        script: '运行插件自带的脚本页面',
         save: '保存授予',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: '请选择一个 .xhplugin 插件包',
         untrusted_risk: '这个包没有受信任的发布者签名，来源与内容都无从核实；确知来源时再安装。',
         callbacks_risk: '插件会持有 {count} 个宿主权限码回调宿主操作，只给信得过的插件批准',
+        script_risk: '插件带脚本页面：页面脚本在本站以当前登录用户的身份运行，能做这个用户在浏览器里能做的一切。只给受信任的发布者批准。',
         required_grants: '随安装一起批准（插件缺一不可）：',
         no_required_grants: '插件不需要任何授予',
         optional_grants: '可选的授予',
@@ -173,6 +175,10 @@ export default {
       edit_title: '编辑',
       unavailable: '这个插件页面已不可用',
       unavailable_hint: '插件可能已停用或卸下，刷新应用后菜单会更新。',
+      script_unsupported: '这个插件页面需要插件接口 {required}，当前提供的是 {provided}',
+      script_unsupported_hint: '把插件或应用升级到同一大版本后再打开。',
+      script_failed: '插件页面加载失败',
+      script_failed_hint: '页面脚本取不到或运行出错，详情见浏览器控制台；刷新后重试，一直失败请联系管理员。',
     },
   },
 }

@@ -97,6 +97,7 @@ export default {
         binding: 'Nutzt die Bindung {name}',
         capability: 'Nutzt die Framework-Fähigkeit {id}',
         other: 'Vom Manifest angeforderte Framework-Berechtigung',
+        script: 'Eigene Skriptseiten des Plugins ausführen',
         save: 'Freigaben speichern',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: 'Wählen Sie ein .xhplugin-Paket',
         untrusted_risk: 'Dieses Paket ist nicht von einem vertrauenswürdigen Herausgeber signiert; Herkunft und Inhalt lassen sich nicht prüfen. Installieren Sie es nur, wenn Sie die Herkunft kennen.',
         callbacks_risk: 'Das Plugin ruft mit {count} Host-Berechtigungen den Host auf; genehmigen Sie das nur für vertrauenswürdige Plugins',
+        script_risk: 'Das Plugin hat Skriptseiten: Ihre Skripte laufen auf dieser Website als angemeldeter Benutzer und können alles tun, was dieser Benutzer im Browser tun kann. Genehmigen Sie nur Plugins vertrauenswürdiger Herausgeber.',
         required_grants: 'Werden mit der Installation genehmigt (alle erforderlich):',
         no_required_grants: 'Das Plugin braucht keine Freigaben',
         optional_grants: 'Optionale Freigaben',
@@ -173,6 +175,10 @@ export default {
       edit_title: 'Bearbeiten',
       unavailable: 'Diese Plugin-Seite ist nicht mehr verfügbar',
       unavailable_hint: 'Das Plugin wurde möglicherweise deaktiviert oder entladen; laden Sie die App neu, um das Menü zu aktualisieren.',
+      script_unsupported: 'Diese Plugin-Seite benötigt die Plugin-API {required}, diese App stellt {provided} bereit',
+      script_unsupported_hint: 'Aktualisieren Sie das Plugin oder die App auf dieselbe Hauptversion und öffnen Sie die Seite dann erneut.',
+      script_failed: 'Die Plugin-Seite konnte nicht geladen werden',
+      script_failed_hint: 'Das Seitenskript konnte nicht abgerufen werden oder hat einen Fehler ausgelöst; Details stehen in der Browserkonsole. Laden Sie die Seite neu und wenden Sie sich an den Administrator, wenn der Fehler bleibt.',
     },
   },
 }

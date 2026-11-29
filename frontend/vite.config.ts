@@ -8,6 +8,7 @@ import vue from '@vitejs/plugin-vue'
 import { XiHanUIResolver } from '@xihan-ui/vue/resolver'
 import Components from 'unplugin-vue-components/vite'
 import { defineConfig, loadEnv } from 'vite'
+import { pluginRuntimeHost } from './packages/plugin-kit/host.ts'
 
 const { version, dependencies, devDependencies } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string
@@ -104,6 +105,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       releaseManifest(),
+      pluginRuntimeHost(rootDir),
       tailwindcss(),
       // 设计器是 Web Components（<xh-print-designer> 等），模板里的 xh- 标签交给浏览器，不当组件解析；
       // 应用里的组件库组件一律写 PascalCase 的 Xh*，不受影响

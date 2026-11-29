@@ -134,12 +134,27 @@ public sealed record PluginPageDescriptor
 public sealed record PluginViewDescriptor
 {
     /// <summary>
-    /// 视图种类：当前只有声明式页面 <c>schema</c>
+    /// 视图种类：声明式页面 <c>schema</c> 或脚本页面 <c>script</c>
     /// </summary>
     public string Kind { get; set; } = string.Empty;
 
     /// <summary>
-    /// 页面描述在包里的路径，如 <c>pages/customers.json</c>
+    /// 视图文件在包里的路径
     /// </summary>
+    /// <remarks>
+    /// 声明式页面是页面描述，如 <c>pages/customers.json</c>；脚本页面是构建出的 ES 模块，在 <c>web/</c> 下，如 <c>web/board.js</c>
+    /// </remarks>
     public string File { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 是否声明式页面
+    /// </summary>
+    [JsonIgnore]
+    public bool IsSchema => string.Equals(Kind, PluginInspector.SchemaView, StringComparison.Ordinal);
+
+    /// <summary>
+    /// 是否脚本页面
+    /// </summary>
+    [JsonIgnore]
+    public bool IsScript => string.Equals(Kind, PluginInspector.ScriptView, StringComparison.Ordinal);
 }

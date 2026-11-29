@@ -5,6 +5,13 @@
       "name": "名前",
       "email": "メール",
       "email_help": "任意。この顧客への連絡先アドレスです。"
+    },
+    "board": {
+      "title": "顧客ボード",
+      "summary": "顧客 {total} 件、うちメールあり {reachable} 件",
+      "refresh": "再読み込み",
+      "empty": "まだ顧客がいません",
+      "no_email": "メールなし"
     }
   }
 }

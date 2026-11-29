@@ -62,6 +62,20 @@ public sealed class PluginTrust(PluginsOptions options)
         return admitted.IsSuccess ? Result.Success() : admitted.Error!;
     }
 
+    /// <summary>
+    /// 按此刻的配置，签名是否受信任
+    /// </summary>
+    /// <remarks>
+    /// 与放行开关无关：脚本页面只认受信任的签名
+    /// </remarks>
+    /// <param name="publisher">旁挂清单的发布者</param>
+    /// <param name="signer">装这个版本时的签名结论</param>
+    public bool IsTrusted(string? publisher, PluginSigner signer)
+    {
+        ArgumentNullException.ThrowIfNull(signer);
+        return signer.Status == PluginSignatureStatus.Trusted && TrustedKeyOf(publisher, signer.KeyId) is not null;
+    }
+
     private Result<PluginSigner> Admit(string? publisher, PluginSigner signer) => signer.Status switch
     {
         PluginSignatureStatus.Trusted => signer,

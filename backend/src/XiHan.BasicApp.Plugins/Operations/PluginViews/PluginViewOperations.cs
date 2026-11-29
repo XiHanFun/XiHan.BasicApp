@@ -60,7 +60,7 @@ public sealed class ListPluginViews(PluginRuntimeCatalog catalog, OperationRegis
                     }
                 }
 
-                pages.Add(new PluginViewPageResponse(page.Code, page.Route, page.Component, page.TitleKey, page.Icon, page.Order, page.Permission, page.ViewKind, page.ViewJson));
+                pages.Add(new PluginViewPageResponse(page.Code, page.Route, page.Component, page.TitleKey, page.Icon, page.Order, page.Permission, page.ViewKind, page.ViewJson, page.Script is { } script ? PluginWeb.UrlOf(plugin, script) : null));
             }
 
             if (pages.Count == 0)
@@ -77,7 +77,7 @@ public sealed class ListPluginViews(PluginRuntimeCatalog catalog, OperationRegis
                     return new PluginViewOperationResponse(d.Id, route.Method, route.Template, d.Contract.Permission);
                 })
                 .ToList();
-            plugins.Add(new PluginViewResponse(plugin.Name, plugin.ManifestId, plugin.Version, pages, operations, TextsFor(plugin, locale)));
+            plugins.Add(new PluginViewResponse(plugin.Name, plugin.ManifestId, plugin.Version, plugin.PluginApi, pages, operations, TextsFor(plugin, locale)));
         }
 
         return new PluginViewsResponse(plugins);

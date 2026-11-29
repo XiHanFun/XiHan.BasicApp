@@ -4,7 +4,8 @@ import { INITIAL_PASSWORD, SUPER_ADMIN } from './env.ts'
 import { crmPluginPackage } from './plugin-package.ts'
 import { expectToast, login, openPage, RUN, search } from './support.ts'
 
-// 一条主干：超管装示例插件并启用 → 套餐放行插件的权限码、开通租户 → 租户管理员从菜单进插件页面增删改查 → 超管升级再换回旧版本 → 超管看过卸载预览后卸载
+// 一条主干：超管装示例插件并启用 → 套餐放行插件的权限码、开通租户 → 租户管理员从菜单进插件页面增删改查、打开脚本页面的客户看板 → 超管升级再换回旧版本 → 超管看过卸载预览后卸载
+// 示例插件带脚本页面：包由端到端的发布者密钥签名（plugin-package.ts），要批准 ui:script；看板在前端生产构建里经 import map 共用宿主的 Vue 与组件库
 // 后一步用前一步的结果，串行跑；库在本机保留，上一次没走完留下的示例插件先卸掉
 test.describe.configure({ mode: 'serial' })
 
@@ -46,10 +47,12 @@ test('超管上传示例插件，看过检查报告后安装并启用', async ({
   await page.getByRole('button', { name: '安装插件' }).click()
   const wizard = page.getByRole('dialog', { name: '安装插件' })
   await wizard.locator('input[type="file"]').setInputFiles({ name: 'crm.xhplugin', mimeType: 'application/zip', buffer: plugin })
-  // 检查报告：插件的身份、四个操作与要批准的授予
+  // 检查报告：插件的身份与签名、四个操作与要批准的授予（脚本页面的 ui:script 带风险提示）
   await expect(wizard.getByText(MANIFEST_ID)).toBeVisible()
+  await expect(wizard.getByText('受信任的发布者签名', { exact: true })).toBeVisible()
   await expect(wizard.getByText('crm-customers.update', { exact: true })).toBeVisible()
-  await expect(wizard.getByText('插件不需要任何授予')).toBeVisible()
+  await expect(wizard.getByText('运行插件自带的脚本页面')).toBeVisible()
+  await expect(wizard.getByText(/插件带脚本页面：页面脚本在本站以当前登录用户的身份运行/)).toBeVisible()
   await wizard.getByRole('button', { name: '安装', exact: true }).click()
   await expect(wizard.getByText('crm 1.0.0 已安装，当前是停用的；准备好后在列表里启用')).toBeVisible()
   await wizard.getByRole('button', { name: '关闭', exact: true }).last().click()
@@ -133,6 +136,16 @@ test('租户管理员从「插件应用」菜单进客户页面，增删改查�
   // 查：关键字在各列里找
   await expect(await search(page, 'Lovelace', '关键词')).toHaveCount(1)
 
+  // 客户看板是脚本页面：插件自己的模块调插件操作，文案按插件短名取
+  await sidebar.getByText('客户看板', { exact: true }).click()
+  await expect(page).toHaveURL(/#\/plugins\/crm\/board/)
+  await expect(page.getByRole('heading', { name: '客户看板' })).toBeVisible()
+  await expect(page.getByText('共 1 位客户，1 位留了邮箱')).toBeVisible()
+  // 客户页留在标签页缓存里，同一个邮箱在页面上不止一处：只看看板的卡片
+  await expect(page.getByRole('listitem').filter({ hasText: 'ada@crm.e2e.test' })).toContainText('Ada Lovelace')
+  await sidebar.getByText('客户', { exact: true }).click()
+  await expect(page).toHaveURL(/#\/plugins\/crm\/customers/)
+
   // 删除
   await ada.getByRole('button', { name: '更多' }).click()
   await page.getByRole('menuitem', { name: '删除' }).click()
@@ -149,11 +162,11 @@ test('超管把示例插件升级到 1.1.0，再从版本页换回 1.0.0', async
   await page.getByRole('menuitem', { name: '升级' }).click()
   const wizard = page.getByRole('dialog', { name: '升级 crm' })
   await wizard.locator('input[type="file"]').setInputFiles({ name: 'crm-1.1.0.xhplugin', mimeType: 'application/zip', buffer: upgraded })
-  // 对照当前版本：只改了版本号，贡献不变；开发环境放行没签名的包，但要提示来源无从核实
+  // 对照当前版本：只改了版本号，贡献不变；新版本同样是受信任的发布者签的
   await expect(wizard.getByText('相对 1.0.0 的变化')).toBeVisible()
   await expect(wizard.getByText('贡献没有变化')).toBeVisible()
-  await expect(wizard.getByText('没有签名', { exact: true })).toBeVisible()
-  await expect(wizard.getByText(/没有受信任的发布者签名/)).toBeVisible()
+  await expect(wizard.getByText('受信任的发布者签名', { exact: true })).toBeVisible()
+  await expect(wizard.getByText(/没有受信任的发布者签名/)).toHaveCount(0)
   await wizard.getByRole('button', { name: '升级', exact: true }).click()
   await expect(wizard.getByText(/crm 已升级到 1\.1\.0/)).toBeVisible()
   await wizard.getByRole('button', { name: '关闭', exact: true }).last().click()
@@ -170,7 +183,7 @@ test('超管把示例插件升级到 1.1.0，再从版本页换回 1.0.0', async
   await previous.getByRole('button', { name: '更多' }).click()
   await page.getByRole('menuitem', { name: '换到这个版本' }).click()
   const confirm = page.getByRole('dialog', { name: '换到 1.0.0' })
-  await expect(confirm.getByText('插件不需要任何授予')).toBeVisible()
+  await expect(confirm.getByText('运行插件自带的脚本页面')).toBeVisible()
   await confirm.getByRole('button', { name: '换版本', exact: true }).click()
   await expectToast(page, '已换到 1.0.0')
   await expect(confirm).toBeHidden()

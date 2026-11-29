@@ -5,9 +5,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, URL } from 'node:url'
 import zlib from 'node:zlib'
+import { SIGNATURE_ENTRY, signatureOf } from './plugin-signing.ts'
 
 const sampleDir = fileURLToPath(new URL('../../backend/samples/CrmPlugin', import.meta.url))
 const outputDir = fileURLToPath(new URL('../test-results/crm-plugin', import.meta.url))
+const pluginKitCli = fileURLToPath(new URL('../packages/plugin-kit/cli.ts', import.meta.url))
 
 /** 留在包根上的文件与目录，其余构建产物放进 runtimes/<运行时标识>/ */
 const ROOT_ENTRIES = [
@@ -15,6 +17,7 @@ const ROOT_ENTRIES = [
   'basicapp.plugin.json',
   'locales/',
   'pages/',
+  'web/',
 ]
 
 /** 当前平台的运行时标识，与后端 RuntimeInformation.RuntimeIdentifier 同形 */
@@ -82,7 +85,8 @@ function zip(entries: ReadonlyArray<readonly [string, Buffer]>): Buffer {
 
 /**
  * 构建示例插件 CrmPlugin 并装成 .xhplugin
- * 旁挂清单的 runtimes 换成当前运行时标识，与包里有的一致（集成测试的 CrmPluginPackage 同一做法）
+ * 插件进程由 dotnet build 构建，脚本页面由 plugin-kit 构建进包里的 web/；旁挂清单的 runtimes 换成当前运行时标识，与包里有的一致（集成测试的 CrmPluginPackage 同一做法）
+ * 包用端到端的发布者密钥签名（脚本页面要受信任的签名），后端起来时信任它的公钥
  * @param version 给了即改写框架清单的版本号，造出升级用的新版本（插件握手不报清单版本，宿主按目录里的清单认）
  */
 export function crmPluginPackage(version?: string): Buffer {
@@ -97,6 +101,15 @@ export function crmPluginPackage(version?: string): Buffer {
     '--nologo',
     '-v',
     'quiet',
+  ], { stdio: 'inherit' })
+  execFileSync(process.execPath, [
+    pluginKitCli,
+    '--name',
+    'crm',
+    '--root',
+    path.join(sampleDir, 'frontend'),
+    '--out',
+    path.join(outputDir, 'web'),
   ], { stdio: 'inherit' })
   const runtime = runtimeIdentifier()
   const entries = filesUnder(outputDir).map((file): [string, Buffer] => {
@@ -121,5 +134,11 @@ export function crmPluginPackage(version?: string): Buffer {
       content,
     ]
   })
-  return zip(entries)
+  return zip([
+    ...entries,
+    [
+      SIGNATURE_ENTRY,
+      signatureOf(entries),
+    ],
+  ])
 }

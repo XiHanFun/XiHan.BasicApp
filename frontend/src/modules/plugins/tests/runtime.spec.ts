@@ -1,7 +1,9 @@
 import type { PluginView } from '@/modules/plugins/runtime'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findPluginPage, loadedPlugins, nestTexts, pluginPermission, pluginRoute, pluginViewSource } from '@/modules/plugins/runtime'
+import { findPluginPage, loadedPlugins, loadScriptPage, nestTexts, pluginContext, pluginPermission, pluginRoute, pluginViewSource, scriptImporter, scriptUrl } from '@/modules/plugins/runtime'
 import { i18n } from '~/locales'
+import { configureRequest } from '~/request'
 
 const ops = vi.hoisted(() => ({
   list: vi.fn(),
@@ -19,12 +21,14 @@ afterEach(() => {
 // 示例插件的权限码：插件加载后才登记，不在导出的契约里
 const READ = 'crm.crm-customers.read'
 const DELETE = 'crm.crm-customers.delete'
+const BOARD_TITLE = 'board.title'
 
 function crm(): PluginView {
   return {
     name: 'crm',
     manifestId: 'xihan.samples.crm',
     version: '1.0.0',
+    pluginApi: '1',
     pages: [
       {
         code: 'crm.customers',
@@ -35,6 +39,18 @@ function crm(): PluginView {
         permission: READ,
         viewKind: 'schema',
         viewJson: '{"list":"crm-customers.list","columns":[{"key":"name","titleKey":"crm.customers.name"}]}',
+        script: null,
+      },
+      {
+        code: 'crm.board',
+        route: '/plugins/crm/board',
+        component: 'plugins/crm/board/index',
+        titleKey: 'crm.board.title',
+        order: 20,
+        permission: READ,
+        viewKind: 'script',
+        viewJson: null,
+        script: '/api/plugins/crm/1.0.0/web/board.js',
       },
     ],
     operations: [
@@ -133,5 +149,52 @@ describe('插件页面的视图来源', () => {
     expect(pluginViewSource.resolve('plugins/crm/customers/index')).toBeUndefined()
     expect(logged).toHaveBeenCalledOnce()
     logged.mockRestore()
+  })
+})
+
+describe('脚本页面', () => {
+  afterEach(() => {
+    configureRequest({ baseUrl: '' })
+  })
+
+  it('模块地址补上接口前缀，声明式页面没有', () => {
+    configureRequest({ baseUrl: 'https://api.contoso.test' })
+    const [customers, board] = crm().pages
+    expect(scriptUrl(board!)).toBe('https://api.contoso.test/api/plugins/crm/1.0.0/web/board.js')
+    expect(scriptUrl(customers!)).toBeUndefined()
+  })
+
+  it('取到描述后脚本页面同样给出加载器', async () => {
+    ops.list.mockResolvedValue({
+      plugins: [
+        crm(),
+      ],
+    })
+    await pluginViewSource.prepare(['plugins/crm/board/index'])
+    expect(typeof pluginViewSource.resolve('plugins/crm/board/index')).toBe('function')
+  })
+
+  it('模块的缺省导出是页面组件，没有就报错', async () => {
+    const page = { name: 'CrmBoard' }
+    const imported = vi.spyOn(scriptImporter, 'import').mockResolvedValueOnce({ default: page })
+    await expect(loadScriptPage('/api/plugins/crm/1.0.0/web/board.js')).resolves.toBe(page)
+    expect(imported).toHaveBeenCalledWith('/api/plugins/crm/1.0.0/web/board.js')
+
+    imported.mockResolvedValueOnce({ board: page })
+    await expect(loadScriptPage('/api/plugins/crm/1.0.0/web/board.js')).rejects.toThrow(/no default export/)
+    imported.mockRestore()
+  })
+
+  it('上下文的文案落在插件短名下，操作按插件的路由表调', async () => {
+    setActivePinia(createPinia())
+    i18n.global.mergeLocaleMessage(i18n.global.locale.value, {
+      crm: {
+        board: { title: '看板' },
+      },
+    })
+    const context = pluginContext(crm())
+    expect([context.name, context.version]).toEqual(['crm', '1.0.0'])
+    expect(context.t(BOARD_TITLE)).toBe('看板')
+    await expect(context.invoke('crm-customers.export')).rejects.toThrow(/not published over HTTP/)
   })
 })

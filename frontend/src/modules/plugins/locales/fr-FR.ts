@@ -97,6 +97,7 @@ export default {
         binding: 'Utilise la liaison {name}',
         capability: 'Utilise la capacité du framework {id}',
         other: 'Autorisation du framework demandée par le manifeste',
+        script: 'Exécuter les pages de script du plugin',
         save: 'Enregistrer les autorisations',
       },
       versions: {
@@ -136,6 +137,7 @@ export default {
         file_rejected: 'Choisissez un paquet .xhplugin',
         untrusted_risk: 'Ce paquet n’est pas signé par un éditeur de confiance : son origine et son contenu ne peuvent pas être vérifiés. Ne l’installez que si vous en connaissez la provenance.',
         callbacks_risk: 'Le plugin rappelle l’hôte avec {count} autorisations hôte ; approuvez-les seulement pour un plugin de confiance',
+        script_risk: 'Le plugin contient des pages de script : leurs scripts s’exécutent sur ce site en tant qu’utilisateur connecté et peuvent faire tout ce que cet utilisateur peut faire dans le navigateur. N’approuvez que les plugins d’éditeurs de confiance.',
         required_grants: 'Approuvées avec l’installation (toutes nécessaires) :',
         no_required_grants: 'Le plugin n’a besoin d’aucune autorisation',
         optional_grants: 'Autorisations facultatives',
@@ -173,6 +175,10 @@ export default {
       edit_title: 'Modifier',
       unavailable: 'Cette page de plugin n’est plus disponible',
       unavailable_hint: 'Le plugin a peut-être été désactivé ou déchargé ; rechargez l’application pour mettre le menu à jour.',
+      script_unsupported: 'Cette page de plugin nécessite l’API de plugin {required}, mais cette application fournit {provided}',
+      script_unsupported_hint: 'Mettez à jour le plugin ou l’application vers la même version majeure, puis rouvrez la page.',
+      script_failed: 'La page du plugin n’a pas pu être chargée',
+      script_failed_hint: 'Le script de la page est introuvable ou a levé une erreur ; voir la console du navigateur. Actualisez pour réessayer et contactez l’administrateur si l’erreur persiste.',
     },
   },
 }

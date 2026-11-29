@@ -5,6 +5,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Plugins.Domain.Packages;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -35,12 +36,13 @@ public sealed class PluginEndToEndTests : IDisposable
         [
             new("BasicApp:Files:LocalRootPath", Path.Combine(_root, "files")),
             new("BasicApp:Plugins:CacheDirectory", Path.Combine(_root, "cache")),
+            .. CrmPluginPackage.Trust,
         ]));
         await using var _ = server;
 
-        // 安装：示例插件不要框架授予，装好是停用的；启用即在本节点起插件进程
+        // 安装：示例插件不要框架授予，带脚本页面要批准 ui:script，装好是停用的；启用即在本节点起插件进程
         var fileId = await PluginsTests.UploadAsync(server, platform, CrmPluginPackage.Build());
-        var (installed, installedBody) = await PluginsTests.InstallAsync(server, platform, fileId);
+        var (installed, installedBody) = await PluginsTests.InstallAsync(server, platform, fileId, PluginInspector.ScriptGrant);
         Assert.True(installed.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created, installedBody.GetRawText());
         var id = installedBody.GetProperty("plugin").GetProperty("id").GetString()!;
         var (enabled, enabledBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/plugins:enable", JsonSerializer.Serialize(new { ids = new[] { id } }), platform));
@@ -83,9 +85,20 @@ public sealed class PluginEndToEndTests : IDisposable
         Assert.True(viewed.StatusCode == HttpStatusCode.OK, views.GetRawText());
         var crm = Assert.Single(views.GetProperty("plugins").EnumerateArray());
         Assert.Equal((CrmPluginPackage.Name, CrmPluginPackage.ManifestId, "1.0.0"), (crm.GetProperty("name").GetString(), crm.GetProperty("manifestId").GetString(), crm.GetProperty("version").GetString()));
-        var page = Assert.Single(crm.GetProperty("pages").EnumerateArray());
+        Assert.Equal(PluginInspector.PluginApi, crm.GetProperty("pluginApi").GetString());
+        var pages = crm.GetProperty("pages").EnumerateArray().ToList();
+        Assert.Equal(2, pages.Count);
+        var page = pages[0];
         Assert.Equal(("crm.customers", "plugins/crm/customers/index", "schema"), (page.GetProperty("code").GetString(), page.GetProperty("component").GetString(), page.GetProperty("viewKind").GetString()));
         Assert.Equal("crm-customers.list", JsonElement.Parse(page.GetProperty("viewJson").GetString()!).GetProperty("list").GetString());
+        var board = pages[1];
+        Assert.Equal(("crm.board", "plugins/crm/board/index", "script", "/api/plugins/crm/1.0.0/web/board.js"), (board.GetProperty("code").GetString(), board.GetProperty("component").GetString(), board.GetProperty("viewKind").GetString(), board.GetProperty("script").GetString()));
+        using (var module = await server.Client.GetAsync(board.GetProperty("script").GetString()))
+        {
+            Assert.Equal(HttpStatusCode.OK, module.StatusCode);
+            Assert.Equal("text/javascript", module.Content.Headers.ContentType?.MediaType);
+        }
+
         Assert.Equal(
             ["crm-customers.create POST /api/crm-customers", "crm-customers.delete DELETE /api/crm-customers/{id}", "crm-customers.list GET /api/crm-customers", "crm-customers.update PUT /api/crm-customers/{id}"],
             crm.GetProperty("operations").EnumerateArray().Select(static o => $"{o.GetProperty("id").GetString()} {o.GetProperty("method").GetString()} {o.GetProperty("path").GetString()}"));
@@ -124,7 +137,7 @@ public sealed class PluginEndToEndTests : IDisposable
         var (deleted, deletedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/plugins?ids={id}", token: platform));
         Assert.True(deleted.StatusCode == HttpStatusCode.OK && deletedBody.GetProperty("failed").GetArrayLength() == 0, deletedBody.GetRawText());
         Assert.Equal(HttpStatusCode.NotFound, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/plugins/{id}", token: platform))).Response.StatusCode);
-        var (again, againBody) = await PluginsTests.InstallAsync(server, platform, await PluginsTests.UploadAsync(server, platform, CrmPluginPackage.Build()));
+        var (again, againBody) = await PluginsTests.InstallAsync(server, platform, await PluginsTests.UploadAsync(server, platform, CrmPluginPackage.Build()), PluginInspector.ScriptGrant);
         Assert.True(again.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created, againBody.GetRawText());
     }
 

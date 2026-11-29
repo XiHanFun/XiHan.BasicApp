@@ -276,10 +276,17 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// </remarks>
     private async Task<Result> LoadAsync(PluginRelease release, CancellationToken cancellationToken)
     {
-        var trusted = trust.Recheck(release.ReadDescriptor().Publisher, release.Signer);
+        var descriptor = release.ReadDescriptor();
+        var trusted = trust.Recheck(descriptor.Publisher, release.Signer);
         if (trusted.IsFailure)
         {
             return Fail(release, trusted.Error!);
+        }
+
+        // 放行没有签名的包时复核也会过：脚本页面仍要求此刻受信任
+        if (PluginInspector.HasScriptPages(descriptor) && !trust.IsTrusted(descriptor.Publisher, release.Signer))
+        {
+            return Fail(release, Error.Denied(PluginsErrors.ScriptUntrusted, PluginsMessages.ScriptUntrusted));
         }
 
         if (services.GetKeyedService<IPluginHost>(release.Isolation) is not { } host)
@@ -315,13 +322,13 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         }
 
         Volatile.Write(ref _loaded, _loaded.SetItem(release.ManifestId, release));
-        catalog.Put(release.ToLoaded(files, key => localizer.Find(key, SourceLocale).TryGetValue(out var template) ? template : null));
+        catalog.Put(release.ToLoaded(files, key => localizer.Find(key, SourceLocale).TryGetValue(out var template) ? template : null, path));
         LogLoaded(logger, release.ManifestId, release.Version, status.State);
         return Result.Success();
     }
 
     /// <summary>
-    /// 读入前端文件：页面的视图描述与 10 种区域的文案
+    /// 读入前端文件：声明式页面的视图描述与 10 种区域的文案
     /// </summary>
     /// <remarks>
     /// 安装时核对过文件在包里，这里读不出同样当包不可用
@@ -329,7 +336,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     private async Task<Result<IReadOnlyDictionary<string, string>>> ReadFrontendAsync(PluginRelease release, string directory, CancellationToken cancellationToken)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        var paths = release.ReadDescriptor().Pages.Select(static p => p.View.File).Concat(PluginInspector.Locales.Select(PluginTexts.EntryOf)).Distinct(StringComparer.Ordinal);
+        var paths = release.ReadDescriptor().Pages.Where(static p => p.View.IsSchema).Select(static p => p.View.File).Concat(PluginInspector.Locales.Select(PluginTexts.EntryOf)).Distinct(StringComparer.Ordinal);
         foreach (var file in paths)
         {
             try
