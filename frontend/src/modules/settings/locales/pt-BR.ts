@@ -120,6 +120,8 @@ export default {
         serial_length: 'Dígitos da sequência',
         reset_cycle: 'Ciclo de reinício',
         time_zone: 'Fuso horário da regra',
+        allocation_mode: 'Modo de atribuição',
+        segment_size: 'Tamanho do bloco',
         template: 'Formato do número',
         current_period: 'Período atual',
         current_value: 'Sequência atual',
@@ -149,6 +151,10 @@ export default {
         monthly: 'Mensal',
         yearly: 'Anual',
       },
+      allocation_modes: {
+        strict: 'Estritamente sequencial',
+        segment: 'Bloco',
+      },
       status: {
         active: 'Ativo',
         disabled: 'Desativado',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: 'Sem data',
       allow_tenant_use_tip: 'Quando ativado, locatários com permissão de emissão podem usar esta regra da plataforma e compartilham a mesma sequência. Quando desativado, somente a plataforma pode usá-la.',
+      allocation_mode_tip: 'O modo estritamente sequencial bloqueia a regra a cada atribuição, então nenhum número é pulado. O modo bloco pega uma faixa de números do banco de dados e os distribui em memória, sem fila sob alta concorrência, mas números ainda não distribuídos são pulados após um reinício, uma troca de período ou uma redefinição para um valor menor.',
+      segment_size_tip: 'Quantos números o modo bloco pega do banco de dados por vez; um pedido maior pega quantos pedir.',
       create_title: 'Nova regra de numeração',
       edit_title: 'Editar regra de numeração',
       format_frozen_tip: 'Esta regra já emitiu números. Prefixo, separador, formato de data, dígitos da sequência, ciclo de reinício e fuso horário estão congelados.',

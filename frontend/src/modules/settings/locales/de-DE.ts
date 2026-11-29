@@ -120,6 +120,8 @@ export default {
         serial_length: 'Laufnummernstellen',
         reset_cycle: 'Reset-Zyklus',
         time_zone: 'Regel-Zeitzone',
+        allocation_mode: 'Vergabeart',
+        segment_size: 'Blockgröße',
         template: 'Nummernformat',
         current_period: 'Aktuelle Periode',
         current_value: 'Aktuelle Laufnummer',
@@ -149,6 +151,10 @@ export default {
         monthly: 'Monatlich',
         yearly: 'Jährlich',
       },
+      allocation_modes: {
+        strict: 'Streng fortlaufend',
+        segment: 'Block',
+      },
       status: {
         active: 'Aktiv',
         disabled: 'Deaktiviert',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: 'Kein Datum',
       allow_tenant_use_tip: 'Wenn aktiviert, können Mandanten mit Generierungsberechtigung diese Plattformregel nutzen und sich eine Sequenz teilen. Wenn deaktiviert, kann nur die Plattform sie nutzen.',
+      allocation_mode_tip: 'Streng fortlaufend sperrt die Regel bei jeder Vergabe, Nummern werden nie übersprungen. Block holt einen Nummernblock aus der Datenbank und vergibt ihn im Speicher, sodass viele gleichzeitige Anfragen nicht warten; nach einem Neustart, einem Periodenwechsel oder einem Zurücksetzen auf einen kleineren Wert werden noch nicht vergebene Nummern übersprungen.',
+      segment_size_tip: 'Wie viele Nummern der Blockmodus auf einmal aus der Datenbank holt; eine größere Anfrage holt so viele, wie sie verlangt.',
       create_title: 'Neue Nummerierungsregel',
       edit_title: 'Nummerierungsregel bearbeiten',
       format_frozen_tip: 'Diese Regel hat bereits Nummern zugeteilt. Präfix, Trennzeichen, Datumsformat, Laufnummernstellen, Reset-Zyklus und Zeitzone sind eingefroren.',

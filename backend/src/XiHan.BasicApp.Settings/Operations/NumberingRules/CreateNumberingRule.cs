@@ -59,6 +59,8 @@ public sealed class CreateNumberingRule(IRepository<SysNumberingRule, Guid> rule
             SerialLength = request.SerialLength,
             ResetCycle = request.ResetCycle,
             TimeZoneId = timeZoneId,
+            AllocationMode = request.AllocationMode,
+            SegmentSize = request.SegmentSize,
             AllowTenantUse = SettingsScope.IsPlatform(owner) && request.AllowTenantUse,
             Order = request.Order,
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),

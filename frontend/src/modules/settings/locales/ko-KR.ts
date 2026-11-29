@@ -120,6 +120,8 @@ export default {
         serial_length: '일련번호 자릿수',
         reset_cycle: '재설정 주기',
         time_zone: '규칙 시간대',
+        allocation_mode: '발급 방식',
+        segment_size: '구간 크기',
         template: '채번 형식',
         current_period: '현재 주기',
         current_value: '현재 일련번호',
@@ -149,6 +151,10 @@ export default {
         monthly: '매월',
         yearly: '매년',
       },
+      allocation_modes: {
+        strict: '엄격한 연번',
+        segment: '구간',
+      },
       status: {
         active: '활성',
         disabled: '비활성',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: '날짜 없음',
       allow_tenant_use_tip: '활성화하면 채번 권한이 있는 테넌트가 이 플랫폼 규칙을 사용할 수 있고 모든 테넌트가 하나의 일련번호를 공유해요. 비활성화하면 테넌트는 사용할 수 없고 플랫폼에서만 사용할 수 있어요.',
+      allocation_mode_tip: '엄격한 연번은 발급할 때마다 규칙을 잠그고 일련번호를 진행해 번호가 건너뛰지 않아요. 구간은 데이터베이스에서 번호를 한 구간씩 가져와 메모리에서 발급해 동시 요청이 많아도 기다리지 않지만, 서비스 재시작, 주기 전환, 더 작은 값으로 초기화할 때 아직 발급하지 않은 번호는 건너뛰어요.',
+      segment_size_tip: '구간 방식에서 한 번에 데이터베이스에서 가져오는 번호 수예요. 한 번에 요청한 수가 더 많으면 그만큼 가져와요.',
       create_title: '업무 채번 규칙 추가',
       edit_title: '업무 채번 규칙 편집',
       format_frozen_tip: '이 규칙은 이미 채번했기 때문에 접두사, 구분자, 날짜 형식, 일련번호 자릿수, 재설정 주기, 시간대가 고정돼요.',

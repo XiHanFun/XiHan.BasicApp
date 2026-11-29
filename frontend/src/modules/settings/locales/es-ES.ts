@@ -120,6 +120,8 @@ export default {
         serial_length: 'Dígitos de la secuencia',
         reset_cycle: 'Ciclo de reinicio',
         time_zone: 'Zona horaria de la regla',
+        allocation_mode: 'Modo de asignación',
+        segment_size: 'Tamaño del bloque',
         template: 'Formato del número',
         current_period: 'Período actual',
         current_value: 'Secuencia actual',
@@ -149,6 +151,10 @@ export default {
         monthly: 'Mensual',
         yearly: 'Anual',
       },
+      allocation_modes: {
+        strict: 'Estrictamente consecutivo',
+        segment: 'Bloque',
+      },
       status: {
         active: 'Activo',
         disabled: 'Desactivado',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: 'Sin fecha',
       allow_tenant_use_tip: 'Si se activa, los inquilinos con permiso de emisión pueden usar esta regla de la plataforma y comparten una misma secuencia. Si se desactiva, solo la plataforma puede usarla.',
+      allocation_mode_tip: 'El modo estrictamente consecutivo bloquea la regla en cada asignación, así que no se saltan números. El modo bloque toma un tramo de números de la base de datos y los reparte en memoria, sin colas con mucha concurrencia, pero los números aún no repartidos se saltan tras un reinicio, un cambio de periodo o un reinicio a un valor menor.',
+      segment_size_tip: 'Cuántos números toma el modo bloque de la base de datos cada vez; una petición mayor toma tantos como pide.',
       create_title: 'Nueva regla de numeración',
       edit_title: 'Editar regla de numeración',
       format_frozen_tip: 'Esta regla ya ha emitido números. El prefijo, el separador, el formato de fecha, los dígitos de la secuencia, el ciclo de reinicio y la zona horaria están bloqueados.',

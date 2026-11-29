@@ -238,4 +238,63 @@ public sealed class SettingsNumberingTests : IDisposable
         Assert.True(behind.IsFailure);
         Assert.Equal("SETTINGS_CONFLICT_012", behind.Error!.Code);
     }
+
+    [Fact]
+    public async Task SegmentMode_HandsOutFromMemory_TakesTheNextSegment_AndDropsItWhenReset()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/numbering-rules", """{"code":"seg","name":"Segment","dateFormat":"None","resetCycle":"Never","serialLength":6,"allocationMode":"Segment","segmentSize":10}""", platform));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(("Segment", 10), (createdBody.GetProperty("allocationMode").GetString(), createdBody.GetProperty("segmentSize").GetInt32()));
+        var ruleId = createdBody.GetProperty("id").GetString()!;
+
+        Task<Result<NumberAllocation>> GenerateAsync(string key, int count)
+            => SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<INumberGenerator>().GenerateAsync(new NumberRequest("seg", key, count), ctx));
+        async Task<(long Start, long End, bool Replay)> TakeAsync(string key, int count)
+        {
+            var result = await GenerateAsync(key, count);
+            Assert.True(result.TryGetValue(out var allocation), result.Error?.Code);
+            return (allocation.StartValue, allocation.EndValue, allocation.IsReplay);
+        }
+
+        async Task<long> CurrentValueAsync()
+        {
+            var (_, rule) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/numbering-rules/{ruleId}", token: platform));
+            return long.Parse(rule.GetProperty("currentValue").ToString(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // 第一次取一段 1..10，之后在内存里接着发；规则行记的是段尾
+        Assert.Equal((1L, 3L, false), await TakeAsync("k1", 3));
+        Assert.Equal((4L, 7L, false), await TakeAsync("k2", 4));
+        Assert.Equal(10L, await CurrentValueAsync());
+
+        // 剩下的不够：8..10 跳过，取下一段 11..20；同键照旧重放
+        Assert.Equal((11L, 15L, false), await TakeAsync("k3", 5));
+        Assert.Equal(20L, await CurrentValueAsync());
+        Assert.Equal((1L, 3L, true), await TakeAsync("k1", 3));
+
+        // 往回重置到号段末尾之下：手上的号段作废，从重置值取新段
+        var (reset, resetBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/numbering-rules/{ruleId}:reset", """{"nextValue":"17","reason":"test","confirmCode":"seg"}""", platform));
+        Assert.True(reset.StatusCode == HttpStatusCode.OK, resetBody.ToString());
+        Assert.Equal((17L, 17L, false), await TakeAsync("k4", 1));
+
+        // 一次要的比号段大：按要的数量取
+        Assert.Equal((27L, 56L, false), await TakeAsync("k5", 30));
+        Assert.Equal(56L, await CurrentValueAsync());
+
+        // 改回严格连续：从规则行接着发，不再用内存里的号段
+        var update = """{"name":"Segment","dateFormat":"None","resetCycle":"Never","serialLength":6,"allocationMode":"Strict"}""";
+        var (strict, strictBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/numbering-rules/{ruleId}", update, platform));
+        Assert.True(strict.StatusCode == HttpStatusCode.OK, strictBody.ToString());
+        Assert.Equal((57L, 57L, false), await TakeAsync("k6", 1));
+
+        // 再改回号段：并发发号不重号
+        var (segment, segmentBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/numbering-rules/{ruleId}", update.Replace("Strict", "Segment", StringComparison.Ordinal), platform));
+        Assert.True(segment.StatusCode == HttpStatusCode.OK, segmentBody.ToString());
+        var concurrent = await Task.WhenAll(Enumerable.Range(0, 30).Select(i => TakeAsync($"c{i}", 2)));
+        var values = concurrent.SelectMany(static a => new[] { a.Start, a.End }).ToList();
+        Assert.Equal(values.Count, values.Distinct().Count());
+        Assert.All(concurrent, static a => Assert.True(a.Start > 57 && a.End == a.Start + 1));
+    }
 }

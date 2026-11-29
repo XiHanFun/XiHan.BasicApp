@@ -8,7 +8,7 @@
   职责：两侧都有——平台看平台规则，租户看自己的规则与供租户使用的平台规则（另一侧的只读）；规则管理、格式预览、安全重置和永久发号记录；页面不提供真实发号入口
 -->
 <script lang="ts" setup>
-import type { DateFormat, ResetCycle, RuleRow, RuleStatus } from './use-numbering-rules'
+import type { AllocationMode, DateFormat, ResetCycle, RuleRow, RuleStatus } from './use-numbering-rules'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
@@ -21,7 +21,7 @@ import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import NumberingAllocationDrawer from './components/NumberingAllocationDrawer.vue'
 import NumberingPreviewModal from './components/NumberingPreviewModal.vue'
-import { DATE_FORMATS, datePattern, numberingRulesResource, RESET_CYCLES, useNumberingReset, useNumberingRuleEditor } from './use-numbering-rules'
+import { ALLOCATION_MODES, DATE_FORMATS, datePattern, numberingRulesResource, RESET_CYCLES, useNumberingReset, useNumberingRuleEditor } from './use-numbering-rules'
 
 defineOptions({ name: 'SettingsNumberingRulesView' })
 
@@ -72,6 +72,16 @@ function ownerLabel(row: RuleRow): string {
 const dateFormatOptions = computed<SelectOption[]>(() => DATE_FORMATS.map(format => ({
   label: dateFormatLabel(format),
   value: format,
+})))
+function allocationModeLabel(mode: AllocationMode): string {
+  return mode === 'Segment'
+    ? t('settings.numbering_rules.allocation_modes.segment')
+    : t('settings.numbering_rules.allocation_modes.strict')
+}
+
+const allocationModeOptions = computed<SelectOption[]>(() => ALLOCATION_MODES.map(mode => ({
+  label: allocationModeLabel(mode),
+  value: mode,
 })))
 const resetCycleOptions = computed<SelectOption[]>(() => RESET_CYCLES.map(cycle => ({
   label: cycleLabel(cycle),
@@ -190,6 +200,17 @@ const fields = computed<ListFieldSchema[]>(() => [
     exportable: true,
     width: 140,
     order: 5,
+  },
+  {
+    key: 'allocationMode',
+    title: t('settings.numbering_rules.fields.allocation_mode'),
+    dataType: 'enum',
+    exportable: true,
+    options: allocationModeOptions.value,
+    render: row => allocationModeLabel(asRow(row).allocationMode),
+    ellipsis: true,
+    width: 100,
+    order: 5.1,
   },
   {
     key: 'currentPeriod',
@@ -528,6 +549,14 @@ function formatBoolean(value: boolean): string {
               <XhDescriptionsValue>{{ detail.timeZoneId }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
+              <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.allocation_mode') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ allocationModeLabel(detail.allocationMode) }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <XhDescriptionsItem v-if="detail.allocationMode === 'Segment'">
+              <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.segment_size') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ detail.segmentSize }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.current_period') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>{{ formatNullable(detail.currentPeriod) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
@@ -659,6 +688,28 @@ function formatBoolean(value: boolean): string {
           </XhFieldControl>
           <XhFieldErrorText v-if="editor.fieldError('timeZoneId')">
             {{ editor.fieldError('timeZoneId') }}
+          </XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot :invalid="!!editor.fieldError('allocationMode')">
+          <XFieldLabel :help="t('settings.numbering_rules.allocation_mode_tip')">
+            {{ t('settings.numbering_rules.fields.allocation_mode') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="editor.form.allocationMode" name="allocationMode" :options="allocationModeOptions" />
+          </XhFieldControl>
+          <XhFieldErrorText v-if="editor.fieldError('allocationMode')">
+            {{ editor.fieldError('allocationMode') }}
+          </XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot v-if="editor.form.allocationMode === 'Segment'" :invalid="!!editor.fieldError('segmentSize')">
+          <XFieldLabel :help="t('settings.numbering_rules.segment_size_tip')">
+            {{ t('settings.numbering_rules.fields.segment_size') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XNumberInput v-model:value="editor.form.segmentSize" name="segmentSize" :min="2" :max="100000" :precision="0" />
+          </XhFieldControl>
+          <XhFieldErrorText v-if="editor.fieldError('segmentSize')">
+            {{ editor.fieldError('segmentSize') }}
           </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="isPlatformCaller()">

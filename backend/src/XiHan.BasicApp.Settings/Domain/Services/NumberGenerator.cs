@@ -23,12 +23,15 @@ namespace XiHan.BasicApp.Settings.Domain.Services;
 /// </summary>
 /// <remarks>
 /// 在独立作用域与事务里（<see cref="StoreScope"/>）发号并提交，外层调用失败也不回收
-/// 先对规则行做一次加锁更新，同一规则的发号由此串行：之后再查幂等、翻转周期（只前进）、推进流水、写发号记录，按格式快照拼出号码
+/// 严格连续：先对规则行做一次加锁更新，同一规则的发号由此串行：之后再查幂等、翻转周期（只前进）、推进流水、写发号记录，按格式快照拼出号码
+/// 号段：查幂等之后从本进程的号段里发（<see cref="NumberSegments"/>），不够或作废时才锁规则行取下一段（独立事务提交），再写发号记录；
+/// 往大里重置流水时，各进程手里没发完的号段照常发完再取新段。同一幂等键在不同进程里同时发号时，后写的发号记录撞唯一索引失败
 /// </remarks>
 /// <param name="scopes">作用域工厂</param>
 /// <param name="clock">时间源</param>
 /// <param name="ids">标识生成器</param>
-public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider clock, IIdGenerator<Guid> ids) : INumberGenerator
+/// <param name="segments">号段模式在进程内持有的号段</param>
+public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider clock, IIdGenerator<Guid> ids, NumberSegments segments) : INumberGenerator
 {
     /// <inheritdoc />
     public async ValueTask<Result<NumberAllocation>> GenerateAsync(NumberRequest request, InvocationContext context)
@@ -92,6 +95,13 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         {
             return Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleCodeNotFound, MessageArguments.Of(("code", request.RuleCode)));
         }
+
+        if (found.AllocationMode == NumberingAllocationMode.Segment)
+        {
+            return await AllocateFromSegmentAsync(records, found, request, requester, cancellationToken).ConfigureAwait(false);
+        }
+
+        segments.Forget(found.Id);
 
         // 加锁：对规则行做一次不改值的更新，同一规则的并发发号在这里排队；锁持有到本事务提交
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -182,6 +192,158 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         };
         var added = await records.AddAsync(record, cancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : Rebuild(record, isReplay: false);
+    }
+
+    /// <summary>
+    /// 号段模式发号
+    /// </summary>
+    /// <remarks>
+    /// 规则行只读不锁；本进程的号段够用即直接发，否则取下一段。发出的号连同格式快照写进发号记录（随外层事务提交）
+    /// </remarks>
+    private async Task<Result<NumberAllocation>> AllocateFromSegmentAsync(IRepository<SysNumberingAllocation, Guid> records, SysNumberingRule rule, NumberRequest request, string requester, CancellationToken cancellationToken)
+    {
+        var fingerprint = FingerprintOf(rule, request);
+        var owner = rule.OwnerTenantId;
+        var ruleId = rule.Id;
+        var key = request.IdempotencyKey;
+        var previous = await records.ListAsync(
+            EntityQuery.All<SysNumberingAllocation>().Where(new Specification<SysNumberingAllocation>(a => a.OwnerTenantId == owner && a.RuleId == ruleId && a.RequestTenantId == requester && a.IdempotencyKey == key)).Page(0, 1),
+            cancellationToken).ConfigureAwait(false);
+        if (previous.Count > 0)
+        {
+            return string.Equals(previous[0].Fingerprint, fingerprint, StringComparison.Ordinal)
+                ? Rebuild(previous[0], isReplay: true)
+                : Error.Conflict(SettingsErrors.IdempotencyMismatch, SettingsMessages.IdempotencyMismatch, MessageArguments.Of(("key", key)));
+        }
+
+        if (rule.Status != SettingStatus.Active)
+        {
+            return Error.Conflict(SettingsErrors.NumberingRuleDisabled, SettingsMessages.NumberingRuleDisabled, MessageArguments.Of(("code", rule.Code)));
+        }
+
+        if (!NumberingFormatter.TryResolveTimeZone(rule.TimeZoneId, out var timeZone))
+        {
+            return Error.Validation(SettingsErrors.TimeZoneInvalid, SettingsMessages.TimeZoneInvalid, MessageArguments.Of(("timeZone", rule.TimeZoneId)));
+        }
+
+        var now = clock.GetUtcNow();
+        var local = NumberingFormatter.ToRuleTime(now, timeZone);
+        var ordinal = NumberingFormatter.PeriodOrdinal(local, rule.ResetCycle);
+        if (ordinal < rule.CurrentPeriodOrdinal)
+        {
+            return Error.Conflict(SettingsErrors.NumberingClockBehind, SettingsMessages.NumberingClockBehind, MessageArguments.Of(("code", rule.Code), ("period", rule.CurrentPeriod)));
+        }
+
+        var segment = segments.For(ruleId);
+        long start;
+        string periodKey;
+        await segment.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!segment.CanServe(ordinal, rule.CurrentPeriodOrdinal, rule.CurrentValue, request.Count))
+            {
+                var taken = await TakeSegmentAsync(ruleId, request.Count, ordinal, local, cancellationToken).ConfigureAwait(false);
+                if (!taken.TryGetValue(out var range))
+                {
+                    return taken.Error!;
+                }
+
+                segment.HasRange = true;
+                segment.PeriodOrdinal = ordinal;
+                segment.PeriodKey = range.PeriodKey;
+                segment.Next = range.Start;
+                segment.End = range.End;
+            }
+
+            start = segment.Next;
+            segment.Next += request.Count;
+            periodKey = segment.PeriodKey;
+        }
+        finally
+        {
+            segment.Gate.Release();
+        }
+
+        var record = new SysNumberingAllocation
+        {
+            Id = ids.NewId(),
+            OwnerTenantId = owner,
+            RuleId = ruleId,
+            RuleCode = rule.Code,
+            RequestTenantId = requester,
+            IdempotencyKey = key,
+            Fingerprint = fingerprint,
+            Count = request.Count,
+            StartValue = start,
+            EndValue = start + request.Count - 1,
+            PeriodKey = periodKey,
+            PrefixSnapshot = rule.Prefix,
+            SeparatorSnapshot = rule.Separator,
+            DateTextSnapshot = NumberingFormatter.DateText(local, rule.DateFormat),
+            SerialLengthSnapshot = rule.SerialLength,
+            GeneratedAt = now,
+            BusinessType = request.BusinessType,
+            BusinessId = request.BusinessId,
+        };
+        var added = await records.AddAsync(record, cancellationToken).ConfigureAwait(false);
+        return added.IsFailure ? added.Error! : Rebuild(record, isReplay: false);
+    }
+
+    /// <summary>
+    /// 从规则行取下一段号
+    /// </summary>
+    /// <remarks>
+    /// 独立事务：锁规则行、翻转周期（只前进）、把当前值推到段尾后提交，外层失败也不回收；一段取规则的号段大小与这次要的数量中较大的，到流水上限为止
+    /// </remarks>
+    private async Task<Result<(long Start, long End, string PeriodKey)>> TakeSegmentAsync(Guid ruleId, int count, long ordinal, DateTimeOffset local, CancellationToken cancellationToken)
+    {
+        (long Start, long End, string PeriodKey) taken = default;
+        var outcome = await StoreScope.WriteAsync(scopes, async (services, token) =>
+        {
+            var rules = services.GetRequiredService<IRepository<SysNumberingRule, Guid>>();
+            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(token).ConfigureAwait(false);
+            await unitOfWork.ConnectionFor(typeof(SysNumberingRule)).Updateable<SysNumberingRule>()
+                .SetColumns(static r => r.ConcurrencyStamp == r.ConcurrencyStamp)
+                .Where(r => r.Id == ruleId)
+                .ExecuteCommandAsync(token).ConfigureAwait(false);
+            if (!(await rules.FindAsync(ruleId, token).ConfigureAwait(false)).TryGetValue(out var rule))
+            {
+                return Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleNotFound, MessageArguments.Of(("id", ruleId)));
+            }
+
+            if (ordinal < rule.CurrentPeriodOrdinal)
+            {
+                return Error.Conflict(SettingsErrors.NumberingClockBehind, SettingsMessages.NumberingClockBehind, MessageArguments.Of(("code", rule.Code), ("period", rule.CurrentPeriod)));
+            }
+
+            if (ordinal > rule.CurrentPeriodOrdinal)
+            {
+                rule.CurrentValue = 0;
+                rule.CurrentPeriod = NumberingFormatter.PeriodKey(local, rule.ResetCycle);
+                rule.CurrentPeriodOrdinal = ordinal;
+            }
+
+            var maximum = NumberingFormatter.MaxValue(rule.SerialLength);
+            if (rule.CurrentValue > maximum - count)
+            {
+                return Error.Conflict(SettingsErrors.NumberingExhausted, SettingsMessages.NumberingExhausted, MessageArguments.Of(("code", rule.Code), ("max", maximum)));
+            }
+
+            var start = rule.CurrentValue + 1;
+            var end = Math.Min(rule.CurrentValue + Math.Max(rule.SegmentSize, count), maximum);
+            rule.CurrentValue = end;
+            rule.HasAllocated = true;
+            var updated = await rules.UpdateAsync(rule, token).ConfigureAwait(false);
+            if (updated.IsFailure)
+            {
+                return updated.Error!;
+            }
+
+            taken = (start, end, rule.CurrentPeriod);
+            return Result.Success();
+        }, cancellationToken).ConfigureAwait(false);
+        return outcome.IsFailure ? outcome.Error! : taken;
     }
 
     private static async Task<Maybe<SysNumberingRule>> ResolveAsync(IRepository<SysNumberingRule, Guid> rules, NumberRequest request, string requester, CancellationToken cancellationToken)

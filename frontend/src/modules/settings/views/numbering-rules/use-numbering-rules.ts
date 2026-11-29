@@ -13,6 +13,7 @@ export type RuleRow = ResponseOf<'numbering-rules.list'>['items'][number]
 export type AllocationRow = ResponseOf<'numbering-rules.allocations'>['items'][number]
 export type DateFormat = RuleRow['dateFormat']
 export type ResetCycle = RuleRow['resetCycle']
+export type AllocationMode = RuleRow['allocationMode']
 export type RuleStatus = RuleRow['status']
 
 export const DATE_FORMATS: readonly DateFormat[] = [
@@ -25,6 +26,10 @@ export const DATE_FORMATS: readonly DateFormat[] = [
   'MMdd',
 ]
 export const RESET_CYCLES: readonly ResetCycle[] = ['Never', 'Daily', 'Monthly', 'Yearly']
+export const ALLOCATION_MODES: readonly AllocationMode[] = ['Strict', 'Segment']
+
+/** 缺省号段大小（后端 SysNumberingRule.DefaultSegmentSize） */
+export const DEFAULT_SEGMENT_SIZE = 100
 
 /** 一次预览最多拼多少个号（后端 NumberingFormatter.MaxPreview） */
 export const PREVIEW_MAX_COUNT = 50
@@ -56,6 +61,9 @@ export interface RuleForm {
   serialLength: null | number
   resetCycle: ResetCycle
   timeZoneId: string
+  allocationMode: AllocationMode
+  /** 数字框清空时为 null，提交按缺省大小 */
+  segmentSize: null | number
   allowTenantUse: boolean
   /** 数字框清空时为 null，提交按 0 */
   order: null | number
@@ -87,6 +95,8 @@ function emptyRuleForm(): RuleForm {
     serialLength: 4,
     resetCycle: 'Daily',
     timeZoneId: 'UTC',
+    allocationMode: 'Strict',
+    segmentSize: DEFAULT_SEGMENT_SIZE,
     allowTenantUse: false,
     order: 0,
     description: '',
@@ -154,6 +164,8 @@ export function numberingRulesResource(): SchemaResource<RuleRow> {
         serialLength: row.serialLength,
         resetCycle: row.resetCycle,
         timeZoneId: row.timeZoneId,
+        allocationMode: row.allocationMode,
+        segmentSize: row.segmentSize,
         allowTenantUse: row.allowTenantUse,
         order: row.order,
         description: row.description,
@@ -237,6 +249,8 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
       serialLength: row.serialLength,
       resetCycle: row.resetCycle,
       timeZoneId: row.timeZoneId,
+      allocationMode: row.allocationMode,
+      segmentSize: row.segmentSize,
       allowTenantUse: row.allowTenantUse,
       order: row.order,
       description: row.description ?? '',
@@ -276,6 +290,8 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
       const common = {
         name: form.name.trim(),
         ...formatOf(form),
+        allocationMode: form.allocationMode,
+        segmentSize: form.segmentSize ?? DEFAULT_SEGMENT_SIZE,
         // 只有平台规则能供租户使用
         allowTenantUse: isPlatformCaller() && form.allowTenantUse,
         order: form.order ?? 0,

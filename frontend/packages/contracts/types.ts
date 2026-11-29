@@ -15125,6 +15125,11 @@ export interface components {
          * @enum {string}
          */
         NotificationType: "System" | "Security" | "Business" | "Todo" | "Emergency";
+        /**
+         * @description 发号方式
+         * @enum {string}
+         */
+        NumberingAllocationMode: "Strict" | "Segment";
         /** @description 一条发号记录 */
         NumberingAllocationResponse: {
             /**
@@ -15207,6 +15212,13 @@ export interface components {
             resetCycle: components["schemas"]["NumberingResetCycle"];
             /** @description 时区 */
             timeZoneId: string;
+            /** @description 发号方式 */
+            allocationMode: components["schemas"]["NumberingAllocationMode"];
+            /**
+             * Format: int32
+             * @description 号段大小
+             */
+            segmentSize: number;
             /** @description 格式示意（如 ORD-yyyyMMdd-0000） */
             template: string;
             /**
@@ -38058,6 +38070,13 @@ export interface operations {
                     order?: number;
                     /** @description 说明 */
                     description?: string | null;
+                    /** @description 发号方式 */
+                    allocationMode?: components["schemas"]["NumberingAllocationMode"];
+                    /**
+                     * Format: int32
+                     * @description 号段大小（号段模式一次取多少个号）
+                     */
+                    segmentSize?: number;
                 };
             };
         };
@@ -38097,6 +38116,13 @@ export interface operations {
                         resetCycle: components["schemas"]["NumberingResetCycle"];
                         /** @description 时区 */
                         timeZoneId: string;
+                        /** @description 发号方式 */
+                        allocationMode: components["schemas"]["NumberingAllocationMode"];
+                        /**
+                         * Format: int32
+                         * @description 号段大小
+                         */
+                        segmentSize: number;
                         /** @description 格式示意（如 ORD-yyyyMMdd-0000） */
                         template: string;
                         /**
@@ -38225,6 +38251,13 @@ export interface operations {
                         resetCycle: components["schemas"]["NumberingResetCycle"];
                         /** @description 时区 */
                         timeZoneId: string;
+                        /** @description 发号方式 */
+                        allocationMode: components["schemas"]["NumberingAllocationMode"];
+                        /**
+                         * Format: int32
+                         * @description 号段大小
+                         */
+                        segmentSize: number;
                         /** @description 格式示意（如 ORD-yyyyMMdd-0000） */
                         template: string;
                         /**
@@ -38318,6 +38351,13 @@ export interface operations {
                     description?: string | null;
                     /** @description 状态 */
                     status?: components["schemas"]["SettingStatus"];
+                    /** @description 发号方式 */
+                    allocationMode?: components["schemas"]["NumberingAllocationMode"];
+                    /**
+                     * Format: int32
+                     * @description 号段大小（号段模式一次取多少个号）
+                     */
+                    segmentSize?: number;
                 };
             };
         };
@@ -38357,6 +38397,13 @@ export interface operations {
                         resetCycle: components["schemas"]["NumberingResetCycle"];
                         /** @description 时区 */
                         timeZoneId: string;
+                        /** @description 发号方式 */
+                        allocationMode: components["schemas"]["NumberingAllocationMode"];
+                        /**
+                         * Format: int32
+                         * @description 号段大小
+                         */
+                        segmentSize: number;
                         /** @description 格式示意（如 ORD-yyyyMMdd-0000） */
                         template: string;
                         /**
@@ -38519,6 +38566,13 @@ export interface operations {
                         resetCycle: components["schemas"]["NumberingResetCycle"];
                         /** @description 时区 */
                         timeZoneId: string;
+                        /** @description 发号方式 */
+                        allocationMode: components["schemas"]["NumberingAllocationMode"];
+                        /**
+                         * Format: int32
+                         * @description 号段大小
+                         */
+                        segmentSize: number;
                         /** @description 格式示意（如 ORD-yyyyMMdd-0000） */
                         template: string;
                         /**

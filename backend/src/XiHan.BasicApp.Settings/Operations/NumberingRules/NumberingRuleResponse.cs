@@ -23,6 +23,8 @@ namespace XiHan.BasicApp.Settings.Operations.NumberingRules;
 /// <param name="SerialLength">流水位数</param>
 /// <param name="ResetCycle">重置周期</param>
 /// <param name="TimeZoneId">时区</param>
+/// <param name="AllocationMode">发号方式</param>
+/// <param name="SegmentSize">号段大小</param>
 /// <param name="Template">格式示意（如 <c>ORD-yyyyMMdd-0000</c>）</param>
 /// <param name="CurrentValue">当前周期最后发出的流水值</param>
 /// <param name="CurrentPeriod">当前周期键（还没有基线时为空串）</param>
@@ -45,6 +47,8 @@ public sealed record NumberingRuleResponse(
     int SerialLength,
     NumberingResetCycle ResetCycle,
     string TimeZoneId,
+    NumberingAllocationMode AllocationMode,
+    int SegmentSize,
     string Template,
     long CurrentValue,
     string CurrentPeriod,
@@ -74,6 +78,8 @@ public sealed record NumberingRuleResponse(
             rule.SerialLength,
             rule.ResetCycle,
             rule.TimeZoneId,
+            rule.AllocationMode,
+            rule.SegmentSize,
             NumberingFormatter.Template(rule),
             rule.CurrentValue,
             rule.CurrentPeriod,
@@ -122,6 +128,8 @@ public static class NumberingPatterns
 /// <param name="AllowTenantUse">平台规则是否供租户使用（租户规则忽略）</param>
 /// <param name="Order">排序号</param>
 /// <param name="Description">说明</param>
+/// <param name="AllocationMode">发号方式</param>
+/// <param name="SegmentSize">号段大小（号段模式一次取多少个号）</param>
 public sealed record CreateNumberingRuleRequest(
     [Required, StringLength(100, MinimumLength = 1), RegularExpression(NumberingPatterns.Code)] string Code,
     [Required, StringLength(100, MinimumLength = 1)] string Name,
@@ -133,7 +141,9 @@ public sealed record CreateNumberingRuleRequest(
     [StringLength(100, MinimumLength = 1)] string TimeZoneId = "UTC",
     bool AllowTenantUse = false,
     [Range(0, 100_000)] int Order = 0,
-    [StringLength(500)] string? Description = null);
+    [StringLength(500)] string? Description = null,
+    NumberingAllocationMode AllocationMode = NumberingAllocationMode.Strict,
+    [Range(2, SysNumberingRule.MaxSegmentSize)] int SegmentSize = SysNumberingRule.DefaultSegmentSize);
 
 /// <summary>
 /// <c>numbering-rules.get</c> 的请求
@@ -159,6 +169,8 @@ public sealed record GetNumberingRuleRequest(Guid Id);
 /// <param name="Order">排序号</param>
 /// <param name="Description">说明</param>
 /// <param name="Status">状态</param>
+/// <param name="AllocationMode">发号方式</param>
+/// <param name="SegmentSize">号段大小（号段模式一次取多少个号）</param>
 public sealed record UpdateNumberingRuleRequest(
     Guid Id,
     [Required, StringLength(100, MinimumLength = 1)] string Name,
@@ -171,7 +183,9 @@ public sealed record UpdateNumberingRuleRequest(
     bool AllowTenantUse = false,
     [Range(0, 100_000)] int Order = 0,
     [StringLength(500)] string? Description = null,
-    SettingStatus Status = SettingStatus.Active);
+    SettingStatus Status = SettingStatus.Active,
+    NumberingAllocationMode AllocationMode = NumberingAllocationMode.Strict,
+    [Range(2, SysNumberingRule.MaxSegmentSize)] int SegmentSize = SysNumberingRule.DefaultSegmentSize);
 
 /// <summary>
 /// <c>numbering-rules.delete</c> 的请求：集合入参

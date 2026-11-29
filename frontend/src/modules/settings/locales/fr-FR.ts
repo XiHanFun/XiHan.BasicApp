@@ -120,6 +120,8 @@ export default {
         serial_length: 'Chiffres de la séquence',
         reset_cycle: 'Cycle de remise à zéro',
         time_zone: 'Fuseau horaire de la règle',
+        allocation_mode: 'Mode d’attribution',
+        segment_size: 'Taille du bloc',
         template: 'Format du numéro',
         current_period: 'Période actuelle',
         current_value: 'Séquence actuelle',
@@ -149,6 +151,10 @@ export default {
         monthly: 'Mensuel',
         yearly: 'Annuel',
       },
+      allocation_modes: {
+        strict: 'Strictement séquentiel',
+        segment: 'Bloc',
+      },
       status: {
         active: 'Actif',
         disabled: 'Désactivé',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: 'Sans date',
       allow_tenant_use_tip: 'Activée, les locataires autorisés à attribuer des numéros peuvent utiliser cette règle de la plateforme et partagent une même séquence. Désactivée, seule la plateforme peut l’utiliser.',
+      allocation_mode_tip: 'Le mode strictement séquentiel verrouille la règle à chaque attribution : aucun numéro n’est sauté. Le mode bloc prend une plage de numéros dans la base et les distribue en mémoire, sans file d’attente sous forte concurrence, mais les numéros non distribués sont sautés après un redémarrage, un changement de période ou une réinitialisation à une valeur plus basse.',
+      segment_size_tip: 'Nombre de numéros que le mode bloc prend dans la base à chaque fois ; une demande plus grande en prend autant qu’elle en demande.',
       create_title: 'Nouvelle règle de numérotation',
       edit_title: 'Modifier la règle de numérotation',
       format_frozen_tip: 'Cette règle a déjà attribué des numéros. Le préfixe, le séparateur, le format de date, les chiffres de la séquence, le cycle de remise à zéro et le fuseau horaire sont figés.',

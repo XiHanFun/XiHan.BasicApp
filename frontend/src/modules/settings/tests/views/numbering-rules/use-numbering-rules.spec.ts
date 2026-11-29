@@ -23,6 +23,8 @@ function rule(id: string, code: string, isPlatform: boolean, extra: Record<strin
     serialLength: 4,
     resetCycle: 'Never',
     timeZoneId: 'UTC',
+    allocationMode: 'Strict',
+    segmentSize: 100,
     template: 'ORD-0000',
     currentValue: 3,
     currentPeriod: 'never',
@@ -171,6 +173,8 @@ describe('numberingRulesResource', () => {
       serialLength: 4,
       resetCycle: 'Daily',
       timeZoneId: 'UTC',
+      allocationMode: 'Strict',
+      segmentSize: 100,
       allowTenantUse: true,
       order: 2,
       description: null,
@@ -237,12 +241,19 @@ describe('useNumberingRuleEditor', () => {
       serialLength: 4,
       resetCycle: 'Daily',
       timeZoneId: 'UTC',
+      allocationMode: 'Strict',
+      segmentSize: 100,
       allowTenantUse: false,
       order: 0,
       description: null,
     })
 
-    tenant.startEdit(rule('r-2', 'invoice', false, { hasAllocated: true, description: 'Invoices' }) as never)
+    tenant.startEdit(rule('r-2', 'invoice', false, {
+      hasAllocated: true,
+      description: 'Invoices',
+      allocationMode: 'Segment',
+      segmentSize: 500,
+    }) as never)
     expect(tenant.isEdit.value).toBe(true)
     expect(tenant.formatFrozen.value).toBe(true)
     expect(tenant.form).toMatchObject({
@@ -261,6 +272,8 @@ describe('useNumberingRuleEditor', () => {
       status: 'Disabled',
       description: 'Invoices',
       allowTenantUse: false,
+      allocationMode: 'Segment',
+      segmentSize: 500,
     })
   })
 

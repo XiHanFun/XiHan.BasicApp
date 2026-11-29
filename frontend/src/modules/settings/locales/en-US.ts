@@ -120,6 +120,8 @@ export default {
         serial_length: 'Serial Digits',
         reset_cycle: 'Reset Cycle',
         time_zone: 'Rule Time Zone',
+        allocation_mode: 'Allocation Mode',
+        segment_size: 'Segment Size',
         template: 'Number Format',
         current_period: 'Current Period',
         current_value: 'Current Serial',
@@ -149,6 +151,10 @@ export default {
         monthly: 'Monthly',
         yearly: 'Yearly',
       },
+      allocation_modes: {
+        strict: 'Strictly sequential',
+        segment: 'Segment',
+      },
       status: {
         active: 'Active',
         disabled: 'Disabled',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: 'No date',
       allow_tenant_use_tip: 'When enabled, tenants with generation permission can use this platform rule and share one sequence. When disabled, only the platform can use it.',
+      allocation_mode_tip: 'Strictly sequential locks the rule for every allocation, so numbers never skip. Segment takes a block of numbers from the database and hands them out in memory, so heavy concurrency does not queue, but numbers not yet handed out are skipped after a restart, a period rollover or a reset to a lower value.',
+      segment_size_tip: 'How many numbers segment mode takes from the database at a time; a larger request takes as many as it asks for.',
       create_title: 'New Numbering Rule',
       edit_title: 'Edit Numbering Rule',
       format_frozen_tip: 'This rule has allocated numbers. Prefix, separator, date format, serial digits, reset cycle, and time zone are frozen.',

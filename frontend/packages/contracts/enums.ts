@@ -259,6 +259,9 @@ export type NotificationTargetType = (typeof NotificationTargetType)[number]
 export const NotificationType = ['System', 'Security', 'Business', 'Todo', 'Emergency'] as const
 export type NotificationType = (typeof NotificationType)[number]
 
+export const NumberingAllocationMode = ['Strict', 'Segment'] as const
+export type NumberingAllocationMode = (typeof NumberingAllocationMode)[number]
+
 export const NumberingDateFormat = ['None', 'Yyyy', 'YyyyMM', 'YyyyMMdd', 'YyMM', 'YyMMdd', 'MMdd'] as const
 export type NumberingDateFormat = (typeof NumberingDateFormat)[number]
 
@@ -480,6 +483,7 @@ export const enums = {
   NotificationRecipientFilter,
   NotificationTargetType,
   NotificationType,
+  NumberingAllocationMode,
   NumberingDateFormat,
   NumberingResetCycle,
   NumberingScope,

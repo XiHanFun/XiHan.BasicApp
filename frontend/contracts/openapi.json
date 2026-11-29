@@ -39470,6 +39470,17 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "allocationMode": {
+                    "description": "\u53D1\u53F7\u65B9\u5F0F",
+                    "$ref": "#/components/schemas/NumberingAllocationMode"
+                  },
+                  "segmentSize": {
+                    "description": "\u53F7\u6BB5\u5927\u5C0F\uFF08\u53F7\u6BB5\u6A21\u5F0F\u4E00\u6B21\u53D6\u591A\u5C11\u4E2A\u53F7\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 2,
+                    "maximum": 100000
                   }
                 },
                 "required": [
@@ -39539,6 +39550,15 @@
                       "description": "\u65F6\u533A",
                       "type": "string"
                     },
+                    "allocationMode": {
+                      "description": "\u53D1\u53F7\u65B9\u5F0F",
+                      "$ref": "#/components/schemas/NumberingAllocationMode"
+                    },
+                    "segmentSize": {
+                      "description": "\u53F7\u6BB5\u5927\u5C0F",
+                      "type": "integer",
+                      "format": "int32"
+                    },
                     "template": {
                       "description": "\u683C\u5F0F\u793A\u610F\uFF08\u5982 ORD-yyyyMMdd-0000\uFF09",
                       "type": "string"
@@ -39601,6 +39621,8 @@
                     "serialLength",
                     "resetCycle",
                     "timeZoneId",
+                    "allocationMode",
+                    "segmentSize",
                     "template",
                     "currentValue",
                     "currentPeriod",
@@ -39708,6 +39730,15 @@
                       "description": "\u65F6\u533A",
                       "type": "string"
                     },
+                    "allocationMode": {
+                      "description": "\u53D1\u53F7\u65B9\u5F0F",
+                      "$ref": "#/components/schemas/NumberingAllocationMode"
+                    },
+                    "segmentSize": {
+                      "description": "\u53F7\u6BB5\u5927\u5C0F",
+                      "type": "integer",
+                      "format": "int32"
+                    },
                     "template": {
                       "description": "\u683C\u5F0F\u793A\u610F\uFF08\u5982 ORD-yyyyMMdd-0000\uFF09",
                       "type": "string"
@@ -39770,6 +39801,8 @@
                     "serialLength",
                     "resetCycle",
                     "timeZoneId",
+                    "allocationMode",
+                    "segmentSize",
                     "template",
                     "currentValue",
                     "currentPeriod",
@@ -39898,6 +39931,17 @@
                   "status": {
                     "description": "\u72B6\u6001",
                     "$ref": "#/components/schemas/SettingStatus"
+                  },
+                  "allocationMode": {
+                    "description": "\u53D1\u53F7\u65B9\u5F0F",
+                    "$ref": "#/components/schemas/NumberingAllocationMode"
+                  },
+                  "segmentSize": {
+                    "description": "\u53F7\u6BB5\u5927\u5C0F\uFF08\u53F7\u6BB5\u6A21\u5F0F\u4E00\u6B21\u53D6\u591A\u5C11\u4E2A\u53F7\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 2,
+                    "maximum": 100000
                   }
                 },
                 "required": [
@@ -39967,6 +40011,15 @@
                       "description": "\u65F6\u533A",
                       "type": "string"
                     },
+                    "allocationMode": {
+                      "description": "\u53D1\u53F7\u65B9\u5F0F",
+                      "$ref": "#/components/schemas/NumberingAllocationMode"
+                    },
+                    "segmentSize": {
+                      "description": "\u53F7\u6BB5\u5927\u5C0F",
+                      "type": "integer",
+                      "format": "int32"
+                    },
                     "template": {
                       "description": "\u683C\u5F0F\u793A\u610F\uFF08\u5982 ORD-yyyyMMdd-0000\uFF09",
                       "type": "string"
@@ -40029,6 +40082,8 @@
                     "serialLength",
                     "resetCycle",
                     "timeZoneId",
+                    "allocationMode",
+                    "segmentSize",
                     "template",
                     "currentValue",
                     "currentPeriod",
@@ -40290,6 +40345,15 @@
                       "description": "\u65F6\u533A",
                       "type": "string"
                     },
+                    "allocationMode": {
+                      "description": "\u53D1\u53F7\u65B9\u5F0F",
+                      "$ref": "#/components/schemas/NumberingAllocationMode"
+                    },
+                    "segmentSize": {
+                      "description": "\u53F7\u6BB5\u5927\u5C0F",
+                      "type": "integer",
+                      "format": "int32"
+                    },
                     "template": {
                       "description": "\u683C\u5F0F\u793A\u610F\uFF08\u5982 ORD-yyyyMMdd-0000\uFF09",
                       "type": "string"
@@ -40352,6 +40416,8 @@
                     "serialLength",
                     "resetCycle",
                     "timeZoneId",
+                    "allocationMode",
+                    "segmentSize",
                     "template",
                     "currentValue",
                     "currentPeriod",
@@ -76493,6 +76559,14 @@
           "Emergency"
         ]
       },
+      "NumberingAllocationMode": {
+        "description": "\u53D1\u53F7\u65B9\u5F0F",
+        "type": "string",
+        "enum": [
+          "Strict",
+          "Segment"
+        ]
+      },
       "NumberingAllocationResponse": {
         "description": "\u4E00\u6761\u53D1\u53F7\u8BB0\u5F55",
         "type": "object",
@@ -76646,6 +76720,15 @@
             "description": "\u65F6\u533A",
             "type": "string"
           },
+          "allocationMode": {
+            "description": "\u53D1\u53F7\u65B9\u5F0F",
+            "$ref": "#/components/schemas/NumberingAllocationMode"
+          },
+          "segmentSize": {
+            "description": "\u53F7\u6BB5\u5927\u5C0F",
+            "type": "integer",
+            "format": "int32"
+          },
           "template": {
             "description": "\u683C\u5F0F\u793A\u610F\uFF08\u5982 ORD-yyyyMMdd-0000\uFF09",
             "type": "string"
@@ -76708,6 +76791,8 @@
           "serialLength",
           "resetCycle",
           "timeZoneId",
+          "allocationMode",
+          "segmentSize",
           "template",
           "currentValue",
           "currentPeriod",

@@ -120,6 +120,8 @@ export default {
         serial_length: '流水位數',
         reset_cycle: '重設週期',
         time_zone: '規則時區',
+        allocation_mode: '發號方式',
+        segment_size: '號段大小',
         template: '編號格式',
         current_period: '目前週期',
         current_value: '目前流水號',
@@ -149,6 +151,10 @@ export default {
         monthly: '每月',
         yearly: '每年',
       },
+      allocation_modes: {
+        strict: '嚴格連續',
+        segment: '號段',
+      },
       status: {
         active: '啟用',
         disabled: '停用',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: '不輸出日期',
       allow_tenant_use_tip: '啟用後，具備發號權限的租戶可使用此平台規則，所有租戶共用同一條流水序列；停用後租戶無法使用，僅平台可用。',
+      allocation_mode_tip: '嚴格連續每次發號都鎖住規則推進流水，號碼不跳；號段一次從資料庫取一段號在記憶體裡發，高並發時不排隊，但服務重新啟動、週期翻轉或往回重設時沒發出的號會跳過。',
+      segment_size_tip: '號段模式一次從資料庫取多少個號；一次要的號比它多時按要的數量取。',
       create_title: '新增業務編號規則',
       edit_title: '編輯業務編號規則',
       format_frozen_tip: '此規則已經發號，前綴、分隔符號、日期樣式、流水位數、重設週期與時區已凍結。',

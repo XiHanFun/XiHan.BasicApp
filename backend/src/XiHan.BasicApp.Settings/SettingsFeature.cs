@@ -74,6 +74,7 @@ public sealed class SettingsFeature : IFeature
         context.Services.AddScoped<IConfigValueReader, ConfigValueReader>();
         context.Services.AddScoped<DictService>();
         context.Services.AddScoped<NumberingRuleService>();
+        context.Services.AddSingleton<NumberSegments>();
         context.Services.AddScoped<INumberGenerator, NumberGenerator>();
         context.Services.AddScoped<ConfigQueries>();
         context.Services.AddScoped<SiteProfiles>();

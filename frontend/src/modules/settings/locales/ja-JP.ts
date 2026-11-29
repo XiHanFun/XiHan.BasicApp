@@ -120,6 +120,8 @@ export default {
         serial_length: '連番桁数',
         reset_cycle: 'リセット周期',
         time_zone: 'ルールのタイムゾーン',
+        allocation_mode: '採番方式',
+        segment_size: 'セグメントサイズ',
         template: '採番フォーマット',
         current_period: '現在の周期',
         current_value: '現在の連番',
@@ -149,6 +151,10 @@ export default {
         monthly: '毎月',
         yearly: '毎年',
       },
+      allocation_modes: {
+        strict: '厳密な連番',
+        segment: 'セグメント',
+      },
       status: {
         active: '有効',
         disabled: '停止',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: '日付なし',
       allow_tenant_use_tip: '有効にすると、採番権限を持つテナントがこのプラットフォームルールを利用でき、すべてのテナントが同一の連番を共有します。無効にするとテナントは利用できず、プラットフォームのみで利用できます。',
+      allocation_mode_tip: '厳密な連番は採番のたびにルールをロックして連番を進めるため、番号は飛びません。セグメントはデータベースからまとめて番号を取り、メモリ上で払い出すため高い同時実行でも待ちませんが、再起動、周期の切り替え、小さい値へのリセットで未払い出しの番号は飛ばされます。',
+      segment_size_tip: 'セグメント方式で一度にデータベースから取る番号の数です。一度に要求する数のほうが多い場合はその数を取ります。',
       create_title: '業務採番ルールの新規作成',
       edit_title: '業務採番ルールの編集',
       format_frozen_tip: 'このルールは採番済みのため、接頭辞、区切り文字、日付フォーマット、連番桁数、リセット周期、タイムゾーンは変更できません。',

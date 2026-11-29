@@ -89,6 +89,8 @@ public sealed class UpdateNumberingRule(IRepository<SysNumberingRule, Guid> rule
         rule.Order = request.Order;
         rule.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         rule.Status = request.Status;
+        rule.AllocationMode = request.AllocationMode;
+        rule.SegmentSize = request.SegmentSize;
         var updated = await rules.UpdateAsync(rule, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : NumberingRuleResponse.From(rule);
     }

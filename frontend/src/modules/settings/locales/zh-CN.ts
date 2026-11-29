@@ -120,6 +120,8 @@ export default {
         serial_length: '流水位数',
         reset_cycle: '重置周期',
         time_zone: '规则时区',
+        allocation_mode: '发号方式',
+        segment_size: '号段大小',
         template: '编号格式',
         current_period: '当前周期',
         current_value: '当前流水',
@@ -149,6 +151,10 @@ export default {
         monthly: '每月',
         yearly: '每年',
       },
+      allocation_modes: {
+        strict: '严格连续',
+        segment: '号段',
+      },
       status: {
         active: '启用',
         disabled: '停用',
@@ -166,6 +172,8 @@ export default {
       },
       no_date: '不输出日期',
       allow_tenant_use_tip: '开启后，具备发号权限的租户可使用这条平台规则，所有租户共享同一条流水序列；关闭后租户无法使用，只有平台可用。',
+      allocation_mode_tip: '严格连续每次发号都锁住规则推进流水，号码不跳；号段一次从库里取一段号在内存里发，高并发时不排队，但服务重启、周期翻转或往回重置时没发出的号会跳过。',
+      segment_size_tip: '号段模式一次从库里取多少个号；一次要的号比它多时按要的数量取。',
       create_title: '新增业务编号规则',
       edit_title: '编辑业务编号规则',
       format_frozen_tip: '该规则已经发号，前缀、分隔符、日期格式、流水位数、重置周期和时区已冻结。',

@@ -12,8 +12,9 @@ namespace XiHan.BasicApp.Settings.Domain.Entities;
 /// </summary>
 /// <remarks>
 /// 编号规则落平台库、用 <see cref="OwnerTenantId"/> 分平台规则与租户规则；平台规则 <see cref="AllowTenantUse"/> 时租户也能用它发号，与平台共享一条流水
-/// 规则行同时保存当前周期与最后发出的流水值，发号即推进这一行：先对规则行做一次加锁更新，同一规则的并发发号由此串行，不会重号
+/// 规则行同时保存当前周期与最后发出（号段模式下是已取走）的流水值，发号即推进这一行：先对规则行做一次加锁更新，同一规则的并发发号由此串行，不会重号
 /// 发号在独立事务里提交，行锁只持有到这次发号结束，外层调用失败也不回收：发出的号永久消耗，可以有空洞，不会重用
+/// 号段模式（<see cref="AllocationMode"/>）一次从规则行取 <see cref="SegmentSize"/> 个号放进进程内存，发完再取：不再每次发号都锁规则行，进程重启或号段作废时没发出的号跳过
 /// 周期只前进：翻转按单调递增的周期序号判断，时钟落后的节点不能把规则拉回旧周期重发号
 /// 日期格式必须能区分重置周期，否则不同周期会出同号；重置流水只能向前跳，不能低于本周期已发出的最大值
 /// 首次发号后格式（前缀、分隔符、日期格式、流水位数、重置周期、时区）冻结，规则也不能删：发号记录是永久事实，不用了即停用
@@ -30,6 +31,16 @@ public sealed class SysNumberingRule : AppAuditedEntity, IOwnedByTenant
     /// 任何真实序号都不小于 0，首次发号必能通过「只前进」的翻转判断
     /// </remarks>
     public const long NoPeriodBaseline = -1;
+
+    /// <summary>
+    /// 缺省号段大小
+    /// </summary>
+    public const int DefaultSegmentSize = 100;
+
+    /// <summary>
+    /// 号段大小上限
+    /// </summary>
+    public const int MaxSegmentSize = 100_000;
 
     /// <inheritdoc />
     [SugarColumn(ColumnName = "owner_tenant_id", Length = 64, IsNullable = false, ColumnDescription = "属主租户 ID")]
@@ -87,10 +98,25 @@ public sealed class SysNumberingRule : AppAuditedEntity, IOwnedByTenant
     public string TimeZoneId { get; set; } = "UTC";
 
     /// <summary>
+    /// 发号方式
+    /// </summary>
+    [SugarColumn(ColumnName = "allocation_mode", IsNullable = false, ColumnDescription = "发号方式：严格连续或号段")]
+    public NumberingAllocationMode AllocationMode { get; set; } = NumberingAllocationMode.Strict;
+
+    /// <summary>
+    /// 号段大小
+    /// </summary>
+    /// <remarks>
+    /// 只用于号段模式；一次要的号比它多时按要的数量取
+    /// </remarks>
+    [SugarColumn(ColumnName = "segment_size", IsNullable = false, ColumnDescription = "号段模式一次从库里取多少个号")]
+    public int SegmentSize { get; set; } = DefaultSegmentSize;
+
+    /// <summary>
     /// 当前周期里最后发出的流水值
     /// </summary>
     /// <remarks>
-    /// 0 表示本周期还没发号
+    /// 0 表示本周期还没发号；号段模式下是已取走的号段末尾，进程里还有没发出的号
     /// </remarks>
     [SugarColumn(ColumnName = "current_value", IsNullable = false, ColumnDescription = "当前周期里最后发出的流水值")]
     public long CurrentValue { get; set; }
@@ -183,6 +209,22 @@ public enum NumberingDateFormat
     /// 月份与日期，如 1028
     /// </summary>
     MMdd = 6,
+}
+
+/// <summary>
+/// 发号方式
+/// </summary>
+public enum NumberingAllocationMode
+{
+    /// <summary>
+    /// 严格连续：每次发号都锁规则行推进流水，不跳号（外层失败的除外）
+    /// </summary>
+    Strict = 0,
+
+    /// <summary>
+    /// 号段：一次取一段号在进程内发，高并发不排队，允许跳号
+    /// </summary>
+    Segment = 1,
 }
 
 /// <summary>
