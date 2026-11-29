@@ -138,7 +138,7 @@ public sealed class Refresh(
         var roles = await accounts.RolesOfAsync(user.Id, session.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         var active = await activators.RefreshAsync(session.Id, user.Id, session.ActiveTenantId, roles, context).ConfigureAwait(false);
         var access = issuer.Issue(user, session.Id, session.ActiveTenantId, active, session.ImpersonatorUserId, session.ImpersonatorUserId is null ? null : session.RefreshExpiresAt);
-        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName, impersonator);
+        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName, impersonator, session.IsTwoFactorEnrollmentRequired());
     }
 
     private async Task<bool> CanEnterAsync(string tenantId, Guid userId, CancellationToken cancellationToken)

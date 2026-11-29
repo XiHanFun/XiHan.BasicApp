@@ -73,4 +73,9 @@ public enum LoginEvent
     /// 本人在 <c>auth.activate-roles</c> 换激活集，或续签时按动态职责分离规则停掉了冲突的角色（说明里是激活与停用的角色）
     /// </remarks>
     RoleActivation = 11,
+
+    /// <summary>
+    /// 本人生成一组新的双因素恢复码（旧的一组作废）
+    /// </summary>
+    RecoveryCodesGenerate = 12,
 }

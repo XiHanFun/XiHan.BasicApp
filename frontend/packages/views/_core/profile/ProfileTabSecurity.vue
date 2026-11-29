@@ -7,16 +7,16 @@
 import type { FormRules } from '@xihan-ui/headless'
 
 import type { PasswordPolicy, UserProfile } from '~/types'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhMatrixCode, XhPinInputInput, XhPinInputRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { computed, onMounted, ref } from 'vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhMatrixCode, XhPinInputInput, XhPinInputRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XInput, XTooltip } from '~/components'
-import { prompt, toast } from '~/composables'
+import { dialog, prompt, toast } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useAccessStore, useAppContext, useUserStore } from '~/stores'
-import { copyToClipboard, formatDate, passwordPolicyError } from '~/utils'
+import { copyToClipboard, downloadBlob, formatDate, passwordPolicyError } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import ProfilePasskeys from './ProfilePasskeys.vue'
 
@@ -125,6 +125,63 @@ async function onSubmit() {
 
 const tfMethods = computed(() => props.profile?.twoFactorMethod ?? 0)
 const hasTotpEnabled = computed(() => (tfMethods.value & TF_TOTP) !== 0)
+
+// ==================== 恢复码 ====================
+
+/** 刚生成的一组恢复码：明文只在这一次的响应里，离开本页即不再显示 */
+const recoveryCodes = ref<string[] | null>(null)
+const recoveryLoading = ref(false)
+const recoveryRemaining = computed(() => props.profile?.recoveryCodesRemaining ?? 0)
+const recoveryGenerated = computed(() => Boolean(props.profile?.recoveryCodesGeneratedAt))
+
+// 双因素整体关掉时恢复码已在服务端作废，刚生成的这组也收起
+watch(() => props.profile?.twoFactorEnabled, (enabled) => {
+  if (!enabled)
+    recoveryCodes.value = null
+})
+
+async function generateRecoveryCodes() {
+  recoveryLoading.value = true
+  try {
+    recoveryCodes.value = (await apis.generateRecoveryCodesApi()).codes
+    toast.success(t('component.profile.security.msg_recovery_generated'))
+    emit('updated')
+  }
+  catch (e: unknown) {
+    toast.danger(messageOf(e) || t('component.profile.security.err_recovery_failed'))
+  }
+  finally {
+    recoveryLoading.value = false
+  }
+}
+
+/** 已经有过一组时先确认：重新生成即作废旧的那组 */
+function startGenerateRecoveryCodes() {
+  if (!recoveryGenerated.value) {
+    void generateRecoveryCodes()
+    return
+  }
+  void dialog.confirm({
+    badge: 'warning',
+    title: t('component.profile.security.recovery_regenerate_title'),
+    content: t('component.profile.security.recovery_regenerate_content'),
+    okText: t('component.profile.security.recovery_regenerate'),
+    cancelText: t('common.actions.cancel'),
+    onOk: generateRecoveryCodes,
+  })
+}
+
+function copyRecoveryCodes() {
+  if (!recoveryCodes.value)
+    return
+  void copyToClipboard(recoveryCodes.value.join('\n')).then(() => toast.success(t('component.profile.security.msg_copied')))
+}
+
+function downloadRecoveryCodes() {
+  if (!recoveryCodes.value)
+    return
+  downloadBlob(new Blob([`${recoveryCodes.value.join('\n')}\n`], { type: 'text/plain;charset=utf-8' }), 'recovery-codes.txt')
+}
 const hasEmailEnabled = computed(() => (tfMethods.value & TF_EMAIL) !== 0)
 const hasPhoneEnabled = computed(() => (tfMethods.value & TF_PHONE) !== 0)
 const enabledCount = computed(() => {
@@ -887,6 +944,57 @@ function handleDeleteAccount() {
             </div>
           </template>
         </div>
+
+        <!-- 恢复码：开着双因素时才有；认证器丢了、联系方式换了也能凭它完成登录的第二步 -->
+        <div v-if="profile?.twoFactorEnabled" class="pf-setting-row pf-setting-row--wrap pf-2fa-method">
+          <span class="pf-2fa-icon"><Icon icon="lucide:life-buoy" width="18" /></span>
+          <div class="pf-setting-row__main">
+            <div class="pf-setting-row__label">
+              <span>{{ t('component.profile.security.recovery_codes') }}</span>
+              <XhTagRoot v-if="recoveryGenerated" variant="subtle" :tone="recoveryRemaining > 0 ? 'success' : 'warning'" size="sm">
+                <XhTagLabel>
+                  {{ t('component.profile.security.recovery_remaining', { count: recoveryRemaining }) }}
+                </XhTagLabel>
+              </XhTagRoot>
+            </div>
+            <div class="pf-setting-row__desc">
+              {{ t('component.profile.security.recovery_desc') }}
+            </div>
+          </div>
+          <div class="pf-setting-row__control">
+            <XhButton size="sm" variant="subtle" :loading="recoveryLoading" @click="startGenerateRecoveryCodes">
+              <XhButtonIndicator />
+              <XhButtonLabel>{{ recoveryGenerated ? t('component.profile.security.recovery_regenerate') : t('component.profile.security.recovery_generate') }}</XhButtonLabel>
+            </XhButton>
+          </div>
+
+          <XhAlertRoot v-if="recoveryCodes" tone="warning" class="pf-recovery-alert">
+            <XhAlertIndicator>
+              <Icon icon="lucide:triangle-alert" width="16" height="16" />
+            </XhAlertIndicator>
+            <XhAlertContent>
+              <XhAlertTitle>{{ t('component.profile.security.recovery_alert_title') }}</XhAlertTitle>
+              <XhAlertDescription>
+                <ul class="pf-recovery-codes" :aria-label="t('component.profile.security.recovery_codes')">
+                  <li v-for="code in recoveryCodes" :key="code">
+                    <code>{{ code }}</code>
+                  </li>
+                </ul>
+                <div class="pf-recovery-actions">
+                  <XhButton size="sm" variant="subtle" @click="copyRecoveryCodes">
+                    <XhButtonLabel>{{ t('component.profile.security.recovery_copy') }}</XhButtonLabel>
+                  </XhButton>
+                  <XhButton size="sm" variant="subtle" @click="downloadRecoveryCodes">
+                    <XhButtonLabel>{{ t('component.profile.security.recovery_download') }}</XhButtonLabel>
+                  </XhButton>
+                  <XhButton size="sm" variant="ghost" @click="recoveryCodes = null">
+                    <XhButtonLabel>{{ t('component.profile.security.recovery_saved') }}</XhButtonLabel>
+                  </XhButton>
+                </div>
+              </XhAlertDescription>
+            </XhAlertContent>
+          </XhAlertRoot>
+        </div>
       </div>
     </section>
 
@@ -1126,5 +1234,30 @@ function handleDeleteAccount() {
   .pf-pwd {
     gap: var(--xh-space-4);
   }
+}
+
+/* 刚生成的恢复码独占一行铺在设置行下方：两列排开，等宽字便于抄写 */
+.pf-recovery-alert {
+  flex-basis: 100%;
+}
+
+.pf-recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: var(--xh-space-1_5) var(--xh-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--xh-font-family-mono);
+  font-size: var(--xh-font-size-sm);
+  color: var(--xh-fg-default);
+  user-select: all;
+}
+
+.pf-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--xh-space-2);
+  margin-block-start: var(--xh-space-3);
 }
 </style>

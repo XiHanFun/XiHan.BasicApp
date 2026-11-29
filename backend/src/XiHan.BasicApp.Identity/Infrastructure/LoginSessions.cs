@@ -21,6 +21,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// 作用域服务。密码登录与两步验证的最后一步共用——清零失败计数与锁定、记最近登录、开会话、取角色并签发令牌对
 /// 会话记下客户端地址与 User-Agent；登录日志补上会话 ID。开会话之前先过登录守卫（<see cref="ILoginGuard"/>，Access 按登录时机的访问策略判定），被拒绝时什么都不写
 /// 用密码登录时按系统参数 <see cref="PasswordSettings.ConfigKey"/>：密码由他人设置且打开了强制改密，或密码超过有效期，会话一开即锁定到改密为止并提醒本人（验证码、通行密钥与第三方登录不走这一步）
+/// 账号被要求开启双因素（<see cref="TwoFactorEnforcement"/>）而还没开时，不论怎么登录，会话一开即锁定到开启为止；同时要先改密的先锁改密，改完再锁这一种
 /// 会话记下客户端报的设备标识。账号别的设备上还登录着时只提醒、不踢：给那些会话所在的侧各发一条安全通知，这台设备以前登录过即「其他设备登录」、否则「新设备登录」；别处都没登录着即在这一侧记一条「登录成功」
 /// 用户的登录策略（不允许多端、限设备数）挤掉的会话也算别的设备：先收到这条提醒，再被吊销并强制下线
 /// 提醒在会失败的读取之后、第一次写入之前发出，登录提醒排在改密提醒之前：跨侧的投递另起一次那一侧的调用、独立提交，前面有本次调用的写入时 SQLite 上会等自己的写锁
@@ -36,6 +37,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// <param name="ids">标识生成器</param>
 /// <param name="clock">时间源</param>
 /// <param name="notices">发给本人的安全通知（登录提醒、改密提醒）</param>
+/// <param name="enforcement">强制双因素的判定</param>
 public sealed class LoginSessions(
     UserAccountService accounts,
     IRepository<SysUser, Guid> users,
@@ -47,7 +49,8 @@ public sealed class LoginSessions(
     IdentityOptions options,
     IIdGenerator<Guid> ids,
     TimeProvider clock,
-    SecurityNotices notices)
+    SecurityNotices notices,
+    TwoFactorEnforcement enforcement)
 {
     /// <summary>
     /// 为已通过全部验证的账号开会话
@@ -89,6 +92,17 @@ public sealed class LoginSessions(
         }
 
         var locked = mustChange || expiredAfterDays.HasValue;
+        var enroll = false;
+        if (!security.TwoFactorEnabled)
+        {
+            var required = await enforcement.RequiredAsync(user.Id, tenantId, roles, context).ConfigureAwait(false);
+            if (!required.TryGetValue(out enroll))
+            {
+                return required.Error!;
+            }
+        }
+
+        var lockReason = locked ? SessionLockReasons.PasswordChangeRequired : enroll ? SessionLockReasons.TwoFactorEnrollmentRequired : null;
         var refreshToken = RefreshTokens.Generate();
         var session = new SysUserSession
         {
@@ -100,8 +114,8 @@ public sealed class LoginSessions(
             RefreshExpiresAt = now + options.RefreshTokenLifetime,
             IpAddress = SessionClient.AddressOf(context),
             ClientInfo = SessionClient.AgentOf(context),
-            LockReason = locked ? SessionLockReasons.PasswordChangeRequired : null,
-            LockedAt = locked ? now : null,
+            LockReason = lockReason,
+            LockedAt = lockReason is null ? null : now,
             SecurityStamp = security.SecurityStamp,
             DeviceId = deviceId,
         };
@@ -150,6 +164,6 @@ public sealed class LoginSessions(
         log.SessionId = session.Id;
         var active = await activators.StartAsync(session.Id, user.Id, session.ActiveTenantId, roles, context).ConfigureAwait(false);
         var access = issuer.Issue(user, session.Id, session.ActiveTenantId, active);
-        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, locked, UserResponse.From(user), tenantName);
+        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, locked, UserResponse.From(user), tenantName, TwoFactorEnrollmentRequired: session.IsTwoFactorEnrollmentRequired());
     }
 }

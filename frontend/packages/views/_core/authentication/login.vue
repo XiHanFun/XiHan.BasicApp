@@ -81,6 +81,8 @@ const tfStage = ref<'code-input' | 'credentials' | 'method-select'>('credentials
 const availableMethods = ref<string[]>([])
 const selectedMethod = ref('')
 const twoFactorCode = ref<string[]>([])
+/** 恢复码（`XXXXX-XXXXX`）：不是六位数字，单独一个文本框 */
+const recoveryCode = ref('')
 const codeSent = ref(false)
 const sendingCode = ref(false)
 /**
@@ -100,17 +102,24 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
-// 键名对齐服务端 ResolveTwoFactorMethods 给出的方式标识：totp / email / phone
+// 键名对齐 auth 存储换出的方式标识：totp / email / phone / recovery
 const methodLabels = computed<Record<string, string>>(() => ({
   totp: t('page.auth.two_factor_method_totp'),
   email: t('page.auth.two_factor_method_email'),
   phone: t('page.auth.two_factor_method_phone'),
+  recovery: t('page.auth.two_factor_method_recovery'),
 }))
 
 const methodIcons: Record<string, string> = {
   totp: 'lucide:smartphone',
   email: 'lucide:mail',
   phone: 'lucide:phone',
+  recovery: 'lucide:life-buoy',
+}
+
+/** 不用发码、直接输入的方式：认证器算码，恢复码在手里 */
+function isOfflineMethod(method: string) {
+  return method === 'totp' || method === 'recovery'
 }
 
 // 按访问的域名找到了租户（站点设置）即预填进租户框，只是方便，登录仍由后端按账号判定
@@ -251,7 +260,9 @@ function buildLoginParams() {
       ? captchaCodeStr.value || undefined
       : undefined,
     twoFactorCode: tfStage.value === 'code-input'
-      ? twoFactorCode.value.join('')
+      ? selectedMethod.value === 'recovery'
+        ? recoveryCode.value.trim()
+        : twoFactorCode.value.join('')
       : undefined,
     twoFactorMethod: selectedMethod.value || undefined,
     twoFactorTicket: twoFactorTicket.value || undefined,
@@ -277,6 +288,7 @@ function handleTicketExpired(error: unknown) {
   tfStage.value = 'credentials'
   twoFactorTicket.value = ''
   twoFactorCode.value = []
+  recoveryCode.value = ''
   availableMethods.value = []
   selectedMethod.value = ''
   codeSent.value = false
@@ -372,8 +384,8 @@ async function handleSelectMethod() {
     return
   }
 
-  // TOTP 不需要发送验证码，直接进入输入界面
-  if (selectedMethod.value === 'totp') {
+  // 认证器与恢复码不需要发送验证码，直接进入输入界面
+  if (isOfflineMethod(selectedMethod.value)) {
     codeSent.value = false
     tfStage.value = 'code-input'
     return
@@ -438,6 +450,7 @@ function handleOtpComplete(codes: string[]) {
 function handleBackToMethodSelect() {
   tfStage.value = 'method-select'
   twoFactorCode.value = []
+  recoveryCode.value = ''
   codeSent.value = false
 }
 
@@ -514,10 +527,40 @@ const onAuthInvalid = useAuthFormInvalid()
             <template v-else-if="selectedMethod === 'phone'">
               {{ t('page.auth.two_factor_code_sent_phone') }}
             </template>
+            <template v-else-if="selectedMethod === 'recovery'">
+              {{ t('page.auth.two_factor_recovery_subtitle') }}
+            </template>
           </p>
         </div>
 
-        <div class="flex flex-col items-center py-4" @keydown.enter="onSubmit">
+        <div v-if="selectedMethod === 'recovery'" class="py-4" @keydown.enter="onSubmit">
+          <XhFieldRoot>
+            <XhFieldLabel class="sr-only">
+              {{ t('page.auth.two_factor_method_recovery') }}
+            </XhFieldLabel>
+            <XhFieldControl>
+              <XInput
+                v-model:value="recoveryCode"
+                size="lg"
+                placeholder="XXXXX-XXXXX"
+                autocomplete="one-time-code"
+                spellcheck="false"
+              >
+                <template #prefix>
+                  <Icon icon="lucide:life-buoy" />
+                </template>
+              </XInput>
+            </XhFieldControl>
+          </XhFieldRoot>
+          <p
+            class="mt-4 auth-helper"
+            :class="isDark ? 'text-gray-500' : 'text-[hsl(var(--muted-foreground))]'"
+          >
+            {{ t('page.auth.two_factor_recovery_hint') }}
+          </p>
+        </div>
+
+        <div v-else class="flex flex-col items-center py-4" @keydown.enter="onSubmit">
           <XhPinInputRoot
             v-model:value="twoFactorCode"
             :length="6"
@@ -553,7 +596,7 @@ const onAuthInvalid = useAuthFormInvalid()
 
         <div class="flex gap-2 mt-3">
           <XhButton
-            v-if="selectedMethod !== 'totp'"
+            v-if="!isOfflineMethod(selectedMethod)"
             class="flex-1"
             variant="ghost"
             size="lg"

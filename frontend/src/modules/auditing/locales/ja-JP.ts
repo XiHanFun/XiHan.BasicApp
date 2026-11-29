@@ -136,6 +136,7 @@ export default {
         two_factor_disable: '二要素認証を無効化',
         two_factor_reset: '二要素認証をリセット',
         role_activation: 'ロールの切り替え',
+        recovery_codes_generate: 'リカバリーコード生成',
       },
       account_tenant: 'アカウントのテナント',
       impersonator: '代理ログインの実行者',

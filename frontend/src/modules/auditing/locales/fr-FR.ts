@@ -136,6 +136,7 @@ export default {
         two_factor_disable: 'Désactiver la double authentification',
         two_factor_reset: 'Réinitialiser la double authentification',
         role_activation: 'Activation de rôles',
+        recovery_codes_generate: 'Génération des codes de récupération',
       },
       account_tenant: 'Locataire du compte',
       impersonator: 'Auteur de l’usurpation',

@@ -19,6 +19,7 @@ namespace XiHan.BasicApp.Access.Operations.Roles;
 /// <param name="DataScope">数据范围；不写即保持。平台角色只能全部</param>
 /// <param name="CustomDepartments">自定义数据范围的部门；DataScope 为 Custom 时至少一个，整体替换；不写即保持</param>
 /// <param name="Status">状态；停用的角色不进入成员的令牌</param>
+/// <param name="RequireTwoFactor">是否要求成员开启双因素；不写即保持</param>
 public sealed record UpdateRoleRequest(
     Guid Id,
     [Required, StringLength(64, MinimumLength = 1)] string Name,
@@ -26,4 +27,5 @@ public sealed record UpdateRoleRequest(
     [Range(0, 100_000)] int Order = 0,
     RoleStatus Status = RoleStatus.Active,
     DataScope? DataScope = null,
-    IReadOnlyList<DataScopeDepartmentRequest>? CustomDepartments = null);
+    IReadOnlyList<DataScopeDepartmentRequest>? CustomDepartments = null,
+    bool? RequireTwoFactor = null);

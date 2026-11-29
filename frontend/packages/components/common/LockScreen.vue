@@ -4,9 +4,9 @@
 -->
 
 <script lang="ts" setup>
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhMatrixCode, XhPinInputInput, XhPinInputRoot, XhToggleGroupItem, XhToggleGroupRoot } from '@xihan-ui/vue'
 import { useI18n } from 'vue-i18n'
-import { useLockScreen, usePageScrollLock } from '~/composables'
+import { ENROLL_EMAIL, ENROLL_PHONE, ENROLL_TOTP, useLockScreen, usePageScrollLock } from '~/composables'
 import { Icon } from '~/iconify'
 import { useUserStore } from '~/stores'
 import UserAvatar from './UserAvatar.vue'
@@ -31,12 +31,43 @@ const {
   changePwdConfirm,
   changePwdError,
   changePwdLoading,
+  enrollMethods,
+  enrollMethod,
+  enrollTotp,
+  enrollCode,
+  enrollCodeSent,
+  enrollError,
+  enrollLoading,
   confirmLock,
   cancelLock,
   doUnlock,
   doChangePassword,
+  selectEnrollMethod,
+  sendEnrollCode,
+  doEnroll,
   logoutAndRelogin,
 } = useLockScreen()
+
+function enrollMethodLabel(method: number) {
+  if (method === ENROLL_EMAIL)
+    return t('component.lock_screen.two_factor_method_email')
+  if (method === ENROLL_PHONE)
+    return t('component.lock_screen.two_factor_method_phone')
+  return t('component.lock_screen.two_factor_method_totp')
+}
+
+function onEnrollMethodChange(value: string | string[] | null) {
+  // 单选且不许清空，这里只会收到一个值
+  if (typeof value === 'string')
+    void selectEnrollMethod(Number(value))
+}
+
+/** 认证器在取到密钥之后、邮箱与手机在发出码之后才能输码 */
+function enrollReady() {
+  return enrollMethod.value === ENROLL_TOTP
+    ? Boolean(enrollTotp.value)
+    : enrollCodeSent.value
+}
 
 // 锁屏期间背后的内容不该还能滚
 usePageScrollLock(() => lockMode.value !== 'off')
@@ -196,6 +227,98 @@ usePageScrollLock(() => lockMode.value !== 'off')
               <XhButtonLabel>{{ t('component.lock_screen.change_password_btn') }}</XhButtonLabel>
             </XhButton>
             <!-- 不想改密的出口：结束会话回登录页（下次登录仍会被锁定，直到改密为止） -->
+            <XhButton type="button" variant="ghost" size="sm" class="lock-screen-text-action" :loading="logoutLoading" @click="logoutAndRelogin">
+              <XhButtonIndicator />
+              <XhButtonPrefix><Icon icon="lucide:log-out" /></XhButtonPrefix>
+              <XhButtonLabel>{{ t('component.lock_screen.logout_btn') }}</XhButtonLabel>
+            </XhButton>
+          </form>
+        </template>
+
+        <!-- ④ 强制双因素：平台或角色要求开启而账号还没开时被服务端锁定（只放行读资料与开启那几步），开启成功自动解锁 -->
+        <template v-else-if="lockMode === 'two-factor-enrollment'">
+          <div class="lock-screen-hint">
+            {{ t('component.lock_screen.two_factor_enrollment_hint') }}
+          </div>
+          <form class="lock-screen-input-wrap lock-screen-enroll" @submit.prevent="doEnroll">
+            <XhToggleGroupRoot
+              v-if="enrollMethods.length > 1"
+              size="sm"
+              :value="String(enrollMethod)"
+              disallow-empty
+              :aria-label="t('component.lock_screen.two_factor_method_label')"
+              @update:value="onEnrollMethodChange"
+            >
+              <XhToggleGroupItem v-for="method in enrollMethods" :key="method" :value="String(method)">
+                {{ enrollMethodLabel(method) }}
+              </XhToggleGroupItem>
+            </XhToggleGroupRoot>
+
+            <div v-if="enrollMethod === ENROLL_TOTP && enrollTotp" class="lock-screen-enroll-totp">
+              <!-- 容器自带白底，码自己的底色让开；宽度经 pixelSize 给，静区归容器内边距 -->
+              <div class="lock-screen-enroll-qr">
+                <XhMatrixCode
+                  :value="enrollTotp.authenticatorUri"
+                  :pixel-size="120"
+                  :margin="0"
+                  level="M"
+                  :label="t('component.lock_screen.two_factor_scan_qr')"
+                  style="--xh-matrix-code-bg: transparent"
+                />
+              </div>
+              <span class="lock-screen-enroll-note">{{ t('component.lock_screen.two_factor_scan_qr') }}</span>
+              <code class="lock-screen-enroll-key">{{ enrollTotp.sharedKey }}</code>
+            </div>
+            <XhButton
+              v-else-if="enrollMethod !== ENROLL_TOTP && !enrollCodeSent"
+              type="button"
+              variant="subtle"
+              tone="brand"
+              size="lg"
+              full-width
+              :loading="enrollLoading"
+              @click="sendEnrollCode"
+            >
+              <XhButtonIndicator />
+              <XhButtonPrefix><Icon :icon="enrollMethod === ENROLL_EMAIL ? 'lucide:mail' : 'lucide:phone'" /></XhButtonPrefix>
+              <XhButtonLabel>{{ t('component.lock_screen.two_factor_send_code') }}</XhButtonLabel>
+            </XhButton>
+
+            <template v-if="enrollReady()">
+              <span class="lock-screen-enroll-note">
+                {{ enrollMethod === ENROLL_TOTP ? t('component.lock_screen.two_factor_enter_totp') : t('component.lock_screen.two_factor_enter_code') }}
+              </span>
+              <XhPinInputRoot
+                v-model:value="enrollCode"
+                :length="6"
+                otp
+                :aria-label="t('component.lock_screen.two_factor_code_label')"
+                @value-complete="doEnroll"
+              >
+                <!-- 格间距长在格子自己身上，这层包裹只负责排成一行 -->
+                <div style="display: flex">
+                  <XhPinInputInput v-for="i in 6" :key="i" :index="i - 1" />
+                </div>
+              </XhPinInputRoot>
+            </template>
+            <div v-if="enrollError" class="lock-screen-error">
+              {{ enrollError }}
+            </div>
+            <XhButton
+              v-if="enrollReady()"
+              type="submit"
+              variant="solid"
+              tone="brand"
+              size="lg"
+              full-width
+              class="lock-screen-submit"
+              :loading="enrollLoading"
+            >
+              <XhButtonIndicator />
+              <XhButtonPrefix><Icon icon="lucide:shield-check" /></XhButtonPrefix>
+              <XhButtonLabel>{{ t('component.lock_screen.two_factor_enable_btn') }}</XhButtonLabel>
+            </XhButton>
+            <!-- 暂时开不了的出口：结束会话回登录页（下次登录仍会被锁定，直到开启为止） -->
             <XhButton type="button" variant="ghost" size="sm" class="lock-screen-text-action" :loading="logoutLoading" @click="logoutAndRelogin">
               <XhButtonIndicator />
               <XhButtonPrefix><Icon icon="lucide:log-out" /></XhButtonPrefix>
@@ -390,5 +513,37 @@ usePageScrollLock(() => lockMode.value !== 'off')
 .lock-screen-text-action {
   align-self: center;
   margin-block-start: var(--xh-space-2);
+}
+
+/* 强制双因素：方式、二维码、密钥与六位码自上而下排，各自居中 */
+.lock-screen-enroll {
+  align-items: center;
+  gap: var(--xh-space-2);
+}
+
+.lock-screen-enroll-totp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--xh-space-2);
+}
+
+/* 二维码要白底黑码才扫得出，暗色下也不跟主题反色 */
+.lock-screen-enroll-qr {
+  padding: var(--xh-space-2);
+  border-radius: var(--xh-shape-inset);
+  background: #fff;
+}
+
+.lock-screen-enroll-note {
+  font-size: var(--xh-font-size-xs);
+  color: var(--xh-fg-muted);
+}
+
+.lock-screen-enroll-key {
+  font-family: var(--xh-font-family-mono);
+  font-size: var(--xh-font-size-sm);
+  color: var(--xh-fg-default);
+  user-select: all;
 }
 </style>

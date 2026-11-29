@@ -64,8 +64,13 @@ function deviceId(): Promise<string> {
 /** 登录 / 刷新返回的会话：访问令牌、刷新令牌、会话 ID、当前租户与用户资料（后端 `TokenResponse`） */
 export type Session = ResponseOf<'auth.refresh'>
 
-/** 双因素方式：契约是 `Totp` / `Email` / `Phone`，登录页按小写标识 `totp` / `email` / `phone` 认 */
-const PAGE_METHODS: Record<TwoFactorMethod, string> = { Totp: 'totp', Email: 'email', Phone: 'phone' }
+/** 双因素方式：契约是 `Totp` / `Email` / `Phone` / `RecoveryCode`，登录页按小写标识 `totp` / `email` / `phone` / `recovery` 认 */
+const PAGE_METHODS: Record<TwoFactorMethod, string> = {
+  Totp: 'totp',
+  Email: 'email',
+  Phone: 'phone',
+  RecoveryCode: 'recovery',
+}
 
 function contractMethodOf(method: string | undefined): TwoFactorMethod {
   const found = (Object.keys(PAGE_METHODS) as TwoFactorMethod[]).find(key => PAGE_METHODS[key] === method)

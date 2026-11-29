@@ -82,8 +82,13 @@ function toShellSetting(setting: ResponseOf<'user-settings.get'>) {
   }
 }
 
-/** 双因素方式：壳层按位标志 1 = 认证器、2 = 邮箱、4 = 手机传，契约是字面量 */
-const TWO_FACTOR_FLAGS: Record<TwoFactorMethod, number> = { Totp: 1, Email: 2, Phone: 4 }
+/** 双因素方式：壳层按位标志 1 = 认证器、2 = 邮箱、4 = 手机、8 = 恢复码传，契约是字面量；恢复码只在登录第二步出现，账号上开不了 */
+const TWO_FACTOR_FLAGS: Record<TwoFactorMethod, number> = {
+  Totp: 1,
+  Email: 2,
+  Phone: 4,
+  RecoveryCode: 8,
+}
 
 function twoFactorMethodOf(flag: number | string): TwoFactorMethod {
   const found = (Object.keys(TWO_FACTOR_FLAGS) as TwoFactorMethod[]).find(method => TWO_FACTOR_FLAGS[method] === Number(flag))
@@ -162,6 +167,10 @@ function toShellProfile(profile: ProfileResponse): UserProfile {
     ...(profile.lastFailedLoginAt
       ? { lastFailedLoginTime: profile.lastFailedLoginAt }
       : {}),
+    recoveryCodesRemaining: profile.recoveryCodesRemaining,
+    ...(profile.recoveryCodesGeneratedAt
+      ? { recoveryCodesGeneratedAt: profile.recoveryCodesGeneratedAt }
+      : {}),
   }
 }
 
@@ -232,6 +241,7 @@ const LOGIN_EVENT_RESULTS: Record<Exclude<LoginEvent, 'Login'>, LoginAuditResult
   TwoFactorDisable: 'MfaUnbound',
   TwoFactorReset: 'MfaUnbound',
   RoleActivation: 'RolesActivated',
+  RecoveryCodesGenerate: 'RecoveryCodesGenerated',
 }
 
 /** 登录失败按错误码细分成壳层的结果：账号或密码不对、双因素验证码不对，其余是 Failed */
@@ -527,6 +537,13 @@ export function registerApplicationContext(router: Router): void {
     send2FASetupCodeApi: method => profileOps.sendTwoFactorCode({
       method: twoFactorMethodOf(method),
     }),
+    generateRecoveryCodesApi: async () => {
+      const result = await profileOps.generateRecoveryCodes({})
+      return {
+        codes: [...result.codes],
+        generatedAt: result.generatedAt,
+      }
+    },
     deactivateAccountApi: async (password) => {
       await profileOps.deactivateAccount({ password })
     },

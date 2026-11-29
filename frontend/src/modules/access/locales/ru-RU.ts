@@ -11,6 +11,7 @@ export default {
       search: 'Ключевое слово',
       keyword_placeholder: 'Поиск по имени / коду роли',
       name_placeholder: 'Введите имя роли',
+      require_two_factor_help: 'Если включено, участники этой роли без двухфакторной аутентификации должны включить её после входа здесь и не могут отключить последний способ',
       code_placeholder: 'например, auditor (начинается со строчной буквы; допустимы цифры и дефисы)',
       description_placeholder: 'Введите описание роли',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: 'Описание',
         status: 'Состояние',
         built_in: 'Встроенная',
+        require_two_factor: 'Требовать двухфакторную',
         data_scope: 'Область данных',
         order: 'Порядок',
         created_at: 'Создана',

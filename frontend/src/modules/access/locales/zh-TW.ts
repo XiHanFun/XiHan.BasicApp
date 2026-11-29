@@ -11,6 +11,7 @@ export default {
       search: '關鍵字',
       keyword_placeholder: '搜尋角色名稱 / 角色碼',
       name_placeholder: '請輸入角色名稱',
+      require_two_factor_help: '勾選後，持有此角色的成員在這一側登入時若尚未開啟雙因素，須先開啟才能繼續，已開啟的也不能關閉最後一種方式',
       code_placeholder: '例如：auditor（小寫字母開頭，可含數字與連字號）',
       description_placeholder: '請輸入角色說明',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: '說明',
         status: '狀態',
         built_in: '內建',
+        require_two_factor: '要求開啟雙因素',
         data_scope: '資料範圍',
         order: '排列順序',
         created_at: '建立時間',

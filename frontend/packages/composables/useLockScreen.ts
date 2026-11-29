@@ -3,6 +3,7 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
+import type { TwoFactorSetupResult } from '~/types'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { HOME_PATH, LOCK_STATE_KEY } from '~/constants'
@@ -14,9 +15,18 @@ import {
   lockedReason,
   SESSION_LOCK_CHANGED_EVENT,
   SESSION_LOCK_REASON_PASSWORD_CHANGE,
+  SESSION_LOCK_REASON_TWO_FACTOR_ENROLLMENT,
 } from './session-lock'
 
-export type LockMode = 'off' | 'setting' | 'locked' | 'password-change'
+export type LockMode = 'off' | 'setting' | 'locked' | 'password-change' | 'two-factor-enrollment'
+
+/** 强制双因素可选的方式：壳层的位标志 1 = 认证器、2 = 邮箱、4 = 手机 */
+export const ENROLL_TOTP = 1
+export const ENROLL_EMAIL = 2
+export const ENROLL_PHONE = 4
+
+/** 服务端解锁之后要收起的锁定引导 */
+const SERVER_LOCK_MODES: ReadonlySet<LockMode> = new Set(['locked', 'password-change', 'two-factor-enrollment'])
 
 /** 后端错误只显示文案（不带错误码前缀），其他错误照旧显示消息 */
 function errorText(error: unknown): string | undefined {
@@ -67,6 +77,14 @@ export function useLockScreen() {
   const changePwdConfirm = ref('')
   const changePwdError = ref('')
   const changePwdLoading = ref(false)
+  // 强制双因素态：可选方式（认证器总在，邮箱、手机要已验证）、当前方式、认证器的待确认密钥与六位码
+  const enrollMethods = ref<number[]>([ENROLL_TOTP])
+  const enrollMethod = ref(ENROLL_TOTP)
+  const enrollTotp = ref<TwoFactorSetupResult | null>(null)
+  const enrollCode = ref<string[]>([])
+  const enrollCodeSent = ref(false)
+  const enrollError = ref('')
+  const enrollLoading = ref(false)
 
   function doLock() {
     lockMode.value = 'setting'
@@ -203,6 +221,97 @@ export function useLockScreen() {
     }
   }
 
+  /** 进入强制双因素：按个人资料列出可选方式，先备好认证器的密钥 */
+  async function startEnrollment() {
+    enrollMethods.value = [ENROLL_TOTP]
+    enrollTotp.value = null
+    enrollError.value = ''
+    try {
+      const profile = await ctx.apis.getProfileApi()
+      enrollMethods.value = [
+        ENROLL_TOTP,
+        ...(profile.emailVerified
+          ? [ENROLL_EMAIL]
+          : []),
+        ...(profile.phoneVerified
+          ? [ENROLL_PHONE]
+          : []),
+      ]
+    }
+    catch (error) {
+      if (!accessStore.accessToken) {
+        releaseLock()
+        return
+      }
+      enrollError.value = errorText(error) || t('component.lock_screen.two_factor_enroll_failed')
+    }
+    await selectEnrollMethod(ENROLL_TOTP)
+  }
+
+  /** 换一种方式：认证器第一次选中时取密钥，邮箱与手机等用户点发码 */
+  async function selectEnrollMethod(method: number) {
+    enrollMethod.value = method
+    enrollCode.value = []
+    enrollCodeSent.value = false
+    if (method !== ENROLL_TOTP || enrollTotp.value)
+      return
+    enrollLoading.value = true
+    try {
+      enrollTotp.value = await ctx.apis.setup2FAApi()
+    }
+    catch (error) {
+      enrollError.value = errorText(error) || t('component.lock_screen.two_factor_enroll_failed')
+    }
+    finally {
+      enrollLoading.value = false
+    }
+  }
+
+  /** 给已验证的邮箱或手机发开启用的验证码 */
+  async function sendEnrollCode() {
+    enrollLoading.value = true
+    enrollError.value = ''
+    try {
+      await ctx.apis.send2FASetupCodeApi(enrollMethod.value)
+      enrollCodeSent.value = true
+    }
+    catch (error) {
+      enrollError.value = errorText(error) || t('component.lock_screen.two_factor_enroll_failed')
+    }
+    finally {
+      enrollLoading.value = false
+    }
+  }
+
+  /** 强制双因素：开启成功即由服务端解除会话锁定，前端随后收起引导（与强制改密同一条路） */
+  async function doEnroll() {
+    const code = enrollCode.value.join('')
+    if (code.length < 6) {
+      enrollError.value = t('component.lock_screen.two_factor_code_required')
+      return
+    }
+
+    enrollLoading.value = true
+    enrollError.value = ''
+    try {
+      await ctx.apis.enable2FAApi(enrollMethod.value, code)
+      releaseLock()
+      const router = await ctx.getRouter()
+      await router.replace({ path: HOME_PATH, force: true })
+    }
+    catch (error) {
+      if (!accessStore.accessToken) {
+        releaseLock()
+        return
+      }
+      enrollCode.value = []
+      enrollError.value = errorText(error) || t('component.lock_screen.two_factor_enroll_failed')
+    }
+    finally {
+      enrollLoading.value = false
+    }
+  }
+
   /** 锁屏页的「退出登录」：不解锁，直接结束会话回登录页 */
   async function logoutAndRelogin() {
     logoutLoading.value = true
@@ -242,9 +351,13 @@ export function useLockScreen() {
       releaseLock()
       return
     }
-    if (locked && lockMode.value !== 'locked' && lockMode.value !== 'password-change') {
-      // 按锁定原因分派引导：锁屏 → 口令框；强制改密 → 改密表单
-      if (lockedReason() === SESSION_LOCK_REASON_PASSWORD_CHANGE) {
+    if (locked && !SERVER_LOCK_MODES.has(lockMode.value)) {
+      // 按锁定原因分派引导：锁屏 → 口令框；强制改密 → 改密表单；强制双因素 → 开启双因素的表单
+      if (lockedReason() === SESSION_LOCK_REASON_TWO_FACTOR_ENROLLMENT) {
+        lockMode.value = 'two-factor-enrollment'
+        void startEnrollment()
+      }
+      else if (lockedReason() === SESSION_LOCK_REASON_PASSWORD_CHANGE) {
         lockMode.value = 'password-change'
         changePwdOld.value = ''
         changePwdNew.value = ''
@@ -258,7 +371,12 @@ export function useLockScreen() {
         unlockError.value = ''
       }
     }
-    else if (!locked && (lockMode.value === 'locked' || lockMode.value === 'password-change')) {
+    else if (locked && lockMode.value === 'password-change' && lockedReason() === SESSION_LOCK_REASON_TWO_FACTOR_ENROLLMENT) {
+      // 改完密码紧接着要开双因素：服务端把锁换成了强制双因素
+      lockMode.value = 'two-factor-enrollment'
+      void startEnrollment()
+    }
+    else if (!locked && SERVER_LOCK_MODES.has(lockMode.value)) {
       lockMode.value = 'off'
       unlockPwd.value = ''
       unlockError.value = ''
@@ -328,10 +446,20 @@ export function useLockScreen() {
     changePwdConfirm,
     changePwdError,
     changePwdLoading,
+    enrollMethods,
+    enrollMethod,
+    enrollTotp,
+    enrollCode,
+    enrollCodeSent,
+    enrollError,
+    enrollLoading,
     confirmLock,
     cancelLock,
     doUnlock,
     doChangePassword,
+    selectEnrollMethod,
+    sendEnrollCode,
+    doEnroll,
     logoutAndRelogin,
     releaseLock,
   }

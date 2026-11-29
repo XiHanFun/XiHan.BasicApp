@@ -45,7 +45,7 @@ namespace XiHan.BasicApp.Access;
 /// </summary>
 /// <remarks>
 /// 角色与成员、角色授予（写框架 <c>PermissionGrantRecord</c>，判定仍由框架 <c>PermissionChecker</c> 完成）、权限目录（汇总各包登记）、菜单（种子汇总各包页面登记，<c>menus.*</c> 调展示、建目录与外链）、<c>auth.permissions</c>
-/// 给 Identity 提供 <see cref="IUserRoleResolver"/>：登录 / 刷新把用户的角色 ID 放进令牌。套餐门控：<see cref="EditionPermissionFilter"/> 接进框架的权限判定，<c>auth.permissions</c> 与权限目录同样按套餐白名单收窄
+/// 给 Identity 提供 <see cref="IUserRoleResolver"/>（登录 / 刷新把用户的角色 ID 放进令牌）与 <see cref="ITwoFactorRequirement"/>（角色上的「要求开启双因素」）。套餐门控：<see cref="EditionPermissionFilter"/> 接进框架的权限判定，<c>auth.permissions</c> 与权限目录同样按套餐白名单收窄
 /// Deny、授予与指派的有效期、用户直接授权与用户级数据范围由 <see cref="AccessPermissionFilter"/> 与 <see cref="DataScopeResolver"/> 接进判定；字段安全由 <see cref="FieldSecurityResolver"/> 实现 <see cref="IFieldSecurity"/>，各包在投影、查询与写入处套用；角色继承、委托、ABAC 随后续批次加入
 /// </remarks>
 public sealed class AccessFeature : IFeature
@@ -154,6 +154,7 @@ public sealed class AccessFeature : IFeature
         context.Services.AddSingleton<IPermissionFilter, EditionPermissionFilter>();
         context.Services.AddScoped<RoleQueries>();
         context.Services.AddScoped<IUserRoleResolver, UserRoleResolver>();
+        context.Services.AddScoped<ITwoFactorRequirement, RoleTwoFactorRequirement>();
         context.Services.AddScoped<RoleDataScopeService>();
         context.Services.AddScoped<IDataScopeResolver, DataScopeResolver>();
         // 通知按角色找人（此刻有效的直接指派）

@@ -22,7 +22,7 @@ import type {
   VerificationCodeResult,
 } from './auth'
 import type { NotificationContentFormat, NotificationPriority, NotificationStatus, NotificationType, TenantMemberType } from './enums'
-import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, ChangeEmailParams, ChangePasswordParams, ChangePhoneParams, ChangeUserNameParams, ExternalLoginItem, LoginLogPage, MyOAuthAppCreateInput, MyOAuthAppItem, MyOAuthAppSecret, MyOAuthAppUpdateInput, NotificationPreference, OAuthConsentItem, PasskeyItem, TwoFactorSetupResult, UpdateProfileParams, UserActivity, UserProfile, UserSessionItem } from './profile'
+import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, ChangeEmailParams, ChangePasswordParams, ChangePhoneParams, ChangeUserNameParams, ExternalLoginItem, LoginLogPage, MyOAuthAppCreateInput, MyOAuthAppItem, MyOAuthAppSecret, MyOAuthAppUpdateInput, NotificationPreference, OAuthConsentItem, PasskeyItem, RecoveryCodesResult, TwoFactorSetupResult, UpdateProfileParams, UserActivity, UserProfile, UserSessionItem } from './profile'
 /**
  * 租户切换器条目（`tenants.mine` 的投影）：控制中心按它画卡片，个人中心「我的租户」按它列表
  * 注册地租户 `isHome`（没有成员类型），成员租户带 `memberType`（Member 普通成员 / Support 运维支持）；
@@ -142,6 +142,8 @@ export interface AppContextApis {
   disable2FAApi: (method: number | string, code: string) => Promise<unknown>
   /** 双因素：给邮箱 / 手机方式发开关用的验证码 */
   send2FASetupCodeApi: (method: number | string) => Promise<VerificationCodeResult>
+  /** 双因素：生成一组新的恢复码（要先开着双因素，旧的一组作废） */
+  generateRecoveryCodesApi: () => Promise<RecoveryCodesResult>
   /** 停用本人账号（凭当前密码） */
   deactivateAccountApi: (password: string) => Promise<unknown>
   /** 注销本人账号（凭当前密码） */

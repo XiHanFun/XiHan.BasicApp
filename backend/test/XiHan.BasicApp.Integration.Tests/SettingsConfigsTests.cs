@@ -184,7 +184,7 @@ public sealed class SettingsConfigsTests : IDisposable
         // 每个代码读取的参数都登记了，种子建成内建参数、值留空
         var registered = server.Services.GetServices<ConfigCatalogSection>().SelectMany(static s => s.Configs).ToList();
         Assert.Equal(
-            ["access.security.login-auto-ban", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "settings.site"],
+            ["access.security.login-auto-ban", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.two-factor", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "settings.site"],
             registered.Select(static c => c.Key).Order(StringComparer.Ordinal));
         foreach (var descriptor in registered)
         {
@@ -198,6 +198,7 @@ public sealed class SettingsConfigsTests : IDisposable
         var read = await SettingsTestHost.InvokeAsync(server, null, async ctx => (
             Methods: (await LoginMethods.ReadAsync(ctx)).ValueOrThrow(),
             Password: (await PasswordSettings.ReadAsync(ctx)).ValueOrThrow(),
+            TwoFactor: (await TwoFactorPolicy.ReadAsync(ctx)).ValueOrThrow(),
             Impersonation: (await ImpersonationSettings.ReadAsync(ctx)).ValueOrThrow(),
             Ban: (await LoginDefense.SettingsAsync(ctx)).ValueOrThrow(),
             Telegram: (await TelegramSettings.LoadAsync(ctx)).ValueOrThrow(),
@@ -207,6 +208,7 @@ public sealed class SettingsConfigsTests : IDisposable
             Site: (await ctx.Services.GetRequiredService<SiteProfiles>().OwnAsync(TenantIds.Platform, ctx.CancellationToken)).ValueOrThrow()));
         Assert.Equal([LoginMethods.Password], read.Methods);
         Assert.Equal(PasswordSettings.Default, read.Password);
+        Assert.Equal(TwoFactorPolicy.Default, read.TwoFactor);
         Assert.Equal(SiteSettings.Default, read.Site);
         Assert.Equal(ImpersonationSettings.Default, read.Impersonation);
         Assert.Equal(LoginAutoBanSettings.Default, read.Ban);

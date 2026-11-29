@@ -11,6 +11,7 @@ export default {
       search: 'キーワード',
       keyword_placeholder: 'ロール名 / コードを検索',
       name_placeholder: 'ロール名を入力してください',
+      require_two_factor_help: 'オンにすると、このロールのメンバーは二要素認証が未設定ならここでのログイン後に有効にしないと続行できず、最後の方法を無効にすることもできません',
       code_placeholder: '例: auditor（英小文字で始まり、数字とハイフンを使用可）',
       description_placeholder: 'ロールの説明を入力してください',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: '説明',
         status: 'ステータス',
         built_in: '組み込み',
+        require_two_factor: '二要素認証を必須にする',
         data_scope: 'データ範囲',
         order: '並び順',
         created_at: '作成日時',

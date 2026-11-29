@@ -11,6 +11,7 @@ export default {
       search: '키워드',
       keyword_placeholder: '역할 이름 / 코드 검색',
       name_placeholder: '역할 이름을 입력하세요',
+      require_two_factor_help: '켜면 이 역할의 구성원은 2단계 인증을 켜지 않았을 경우 이쪽에 로그인한 뒤 먼저 켜야 계속할 수 있고, 마지막 방식을 끌 수도 없습니다',
       code_placeholder: '예: auditor(영문 소문자로 시작, 숫자와 하이픈 사용 가능)',
       description_placeholder: '역할 설명을 입력하세요',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: '설명',
         status: '상태',
         built_in: '내장',
+        require_two_factor: '2단계 인증 필수',
         data_scope: '데이터 범위',
         order: '정렬',
         created_at: '생성 시각',

@@ -71,6 +71,15 @@ public sealed class SysRole : AppAuditedEntity, IOwnedByTenant
     /// </remarks>
     [SugarColumn(ColumnName = "data_scope", IsNullable = false, ColumnDescription = "数据范围")]
     public DataScope DataScope { get; set; } = DataScope.SelfOnly;
+
+    /// <summary>
+    /// 是否要求成员开启双因素
+    /// </summary>
+    /// <remarks>
+    /// 启用着的角色勾上之后，持有它的账号在这一侧登录（或切换进来）而还没开双因素时，会话锁定到开启为止，开着的也不能关掉最后一种方式（Identity 经 <c>ITwoFactorRequirement</c> 判定）
+    /// </remarks>
+    [SugarColumn(ColumnName = "require_two_factor", IsNullable = false, ColumnDescription = "是否要求成员开启双因素")]
+    public bool RequireTwoFactor { get; set; }
 }
 
 /// <summary>

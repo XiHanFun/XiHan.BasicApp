@@ -764,6 +764,7 @@ export const operationPolicy: Partial<Record<OperationId, string>> = {
   'profile.disable-two-factor': 'authenticated',
   'profile.enable-two-factor': 'authenticated',
   'profile.external-logins': 'authenticated',
+  'profile.generate-recovery-codes': 'authenticated',
   'profile.get': 'authenticated',
   'profile.link-external': 'authenticated',
   'profile.notification-preference': 'authenticated',

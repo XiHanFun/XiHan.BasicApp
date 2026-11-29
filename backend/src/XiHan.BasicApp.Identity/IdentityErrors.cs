@@ -530,4 +530,22 @@ public static class IdentityErrors
     /// 这个通行密钥已经登记过
     /// </summary>
     public const string PasskeyTaken = "IDENTITY_CONFLICT_018";
+
+    /// <summary>
+    /// 系统参数里的强制双因素策略写得不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>（系统参数的键）
+    /// </remarks>
+    public const string TwoFactorPolicyInvalid = "IDENTITY_VALIDATION_029";
+
+    /// <summary>
+    /// 强制双因素的策略要求开着双因素，不能关掉最后一种方式
+    /// </summary>
+    public const string TwoFactorRequiredByPolicy = "IDENTITY_DENIED_023";
+
+    /// <summary>
+    /// 没开双因素，不能生成恢复码
+    /// </summary>
+    public const string RecoveryCodesNeedTwoFactor = "IDENTITY_CONFLICT_019";
 }

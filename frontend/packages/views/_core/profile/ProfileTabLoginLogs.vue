@@ -44,6 +44,7 @@ const RESULT_LABELS: Record<LoginAuditResult, () => string> = {
   MfaUnbound: () => t('component.profile.login_logs.results.mfa_unbound'),
   PasswordChanged: () => t('component.profile.login_logs.results.password_changed'),
   PasswordReset: () => t('component.profile.login_logs.results.password_reset'),
+  RecoveryCodesGenerated: () => t('component.profile.login_logs.results.recovery_codes_generated'),
   RequiresTwoFactor: () => t('component.profile.login_logs.results.requires_two_factor'),
   RolesActivated: () => t('component.profile.login_logs.results.roles_activated'),
   SessionRevoked: () => t('component.profile.login_logs.results.session_revoked'),
@@ -85,7 +86,7 @@ function resultIcon(result: LoginAuditResult) {
     return 'lucide:shield-off'
   if (result === 'ImpersonationStarted' || result === 'ImpersonationEnded')
     return 'lucide:user-round-cog'
-  if (result === 'PasswordChanged' || result === 'PasswordReset' || result === 'MfaBound' || result === 'MfaUnbound')
+  if (result === 'PasswordChanged' || result === 'PasswordReset' || result === 'MfaBound' || result === 'MfaUnbound' || result === 'RecoveryCodesGenerated')
     return 'lucide:key-round'
   return 'lucide:shield-alert'
 }

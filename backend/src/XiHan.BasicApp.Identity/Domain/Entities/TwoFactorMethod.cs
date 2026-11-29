@@ -8,6 +8,7 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 /// </summary>
 /// <remarks>
 /// JSON 上是字符串枚举。邮箱与短信要本人已验证的联系方式，码经 Notification 发出
+/// 恢复码只在登录的第二步用：开了双因素、手里还有没用过的恢复码即可选，不能单独开启或关闭
 /// </remarks>
 public enum TwoFactorMethod
 {
@@ -25,4 +26,9 @@ public enum TwoFactorMethod
     /// 手机短信验证码
     /// </summary>
     Phone = 4,
+
+    /// <summary>
+    /// 一次性恢复码
+    /// </summary>
+    RecoveryCode = 8,
 }

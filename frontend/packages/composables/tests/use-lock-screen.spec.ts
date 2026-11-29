@@ -1,11 +1,11 @@
 /**
- * useLockScreen 锁屏 / 强制改密引导单元测试
+ * useLockScreen 锁屏 / 强制改密 / 强制双因素引导单元测试
  * 职责：锁定前端校验的各条分支与文案、服务端置位后的本地 UI 标记、
  * 「会话已失效就直接收起遮罩而不是把用户困在打不开的锁上」「连续失败达上限直接登出」
  * 这两条注释里写明的坑，以及跨标签页 / 本标签页事件同步与卸载后监听器必须被摘干净
  */
 import type { App } from 'vue'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
@@ -343,6 +343,110 @@ describe('doUnlock 解锁', () => {
     await lock.doUnlock()
 
     expect(lock.unlockLoading.value).toBe(false)
+  })
+})
+
+describe('doEnroll 强制双因素', () => {
+  let getProfileApi = vi.fn()
+  let setup2FAApi = vi.fn()
+  let enable2FAApi = vi.fn()
+  let send2FASetupCodeApi = vi.fn()
+
+  beforeEach(() => {
+    getProfileApi = vi.fn(async () => ({ emailVerified: true, phoneVerified: false }))
+    setup2FAApi = vi.fn(async () => ({ sharedKey: 'ABCD EFGH', authenticatorUri: 'otpauth://totp/x?secret=ABCDEFGH' }))
+    enable2FAApi = vi.fn(async () => ({}))
+    send2FASetupCodeApi = vi.fn(async () => ({ expiresInSeconds: 600 }))
+    registerAppContext({
+      apis: {
+        lockSessionApi,
+        unlockSessionApi,
+        changePasswordApi,
+        getProfileApi,
+        setup2FAApi,
+        enable2FAApi,
+        send2FASetupCodeApi,
+      } as never,
+      getRouter: () => Promise.resolve({ replace: replaceSpy } as never),
+    })
+    localStorage.setItem(LOCK_STATE_KEY, '1')
+    localStorage.setItem(LOCK_REASON_KEY, 'TwoFactorEnrollmentRequired')
+  })
+
+  it('锁定原因为强制双因素时进入开启引导：按资料列出可选方式，先备好认证器的密钥', async () => {
+    const { lock } = mountLockScreen()
+    await flushPromises()
+
+    expect(lock.lockMode.value).toBe('two-factor-enrollment')
+    // 认证器总在，邮箱已验证才列，手机没验证不列
+    expect(lock.enrollMethods.value).toEqual([1, 2])
+    expect(lock.enrollMethod.value).toBe(1)
+    expect(lock.enrollTotp.value?.sharedKey).toBe('ABCD EFGH')
+  })
+
+  it('不满六位时拦下，不调接口', async () => {
+    const { lock } = mountLockScreen()
+    await flushPromises()
+    lock.enrollCode.value = ['1', '2', '3']
+
+    await lock.doEnroll()
+
+    expect(enable2FAApi).not.toHaveBeenCalled()
+    expect(lock.enrollError.value).toBe(i18n.global.t('component.lock_screen.two_factor_code_required'))
+  })
+
+  it('开启成功后收起引导并重新导航，与强制改密同一条路', async () => {
+    const { lock } = mountLockScreen()
+    await flushPromises()
+    lock.enrollCode.value = ['1', '2', '3', '4', '5', '6']
+
+    await lock.doEnroll()
+
+    expect(enable2FAApi).toHaveBeenCalledWith(1, '123456')
+    expect(localStorage.getItem(LOCK_STATE_KEY)).toBeNull()
+    expect(lock.lockMode.value).toBe('off')
+    expect(replaceSpy).toHaveBeenCalledWith({ path: HOME_PATH, force: true })
+  })
+
+  it('换成邮箱：先发码再输入，开启时带邮箱的位标志', async () => {
+    const { lock } = mountLockScreen()
+    await flushPromises()
+
+    await lock.selectEnrollMethod(2)
+    expect(lock.enrollCodeSent.value).toBe(false)
+    await lock.sendEnrollCode()
+    expect(send2FASetupCodeApi).toHaveBeenCalledWith(2)
+    expect(lock.enrollCodeSent.value).toBe(true)
+    lock.enrollCode.value = ['6', '5', '4', '3', '2', '1']
+    await lock.doEnroll()
+
+    expect(enable2FAApi).toHaveBeenCalledWith(2, '654321')
+  })
+
+  it('码不对时清空输入并展示错误，引导仍在', async () => {
+    enable2FAApi.mockRejectedValueOnce(new Error('验证码不正确'))
+    const { lock } = mountLockScreen()
+    await flushPromises()
+    lock.enrollCode.value = ['1', '2', '3', '4', '5', '6']
+
+    await lock.doEnroll()
+
+    expect(lock.enrollError.value).toBe('验证码不正确')
+    expect(lock.enrollCode.value).toEqual([])
+    expect(lock.lockMode.value).toBe('two-factor-enrollment')
+  })
+
+  it('改完密码服务端紧接着换成强制双因素锁：从改密引导切到开启引导', async () => {
+    localStorage.setItem(LOCK_REASON_KEY, 'PasswordChangeRequired')
+    const { lock } = mountLockScreen()
+    expect(lock.lockMode.value).toBe('password-change')
+
+    localStorage.setItem(LOCK_REASON_KEY, 'TwoFactorEnrollmentRequired')
+    window.dispatchEvent(new CustomEvent(SESSION_LOCK_CHANGED_EVENT))
+    await flushPromises()
+
+    expect(lock.lockMode.value).toBe('two-factor-enrollment')
+    expect(getProfileApi).toHaveBeenCalled()
   })
 })
 

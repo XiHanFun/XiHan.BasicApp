@@ -11,6 +11,7 @@ export default {
       search: 'Mot-clé',
       keyword_placeholder: 'Rechercher un nom / code de rôle',
       name_placeholder: 'Saisissez le nom du rôle',
+      require_two_factor_help: 'Activé, les membres de ce rôle sans double authentification doivent l’activer après s’être connectés ici avant de continuer, et ne peuvent pas désactiver leur dernière méthode',
       code_placeholder: 'ex. auditor (commence par une minuscule ; chiffres et tirets autorisés)',
       description_placeholder: 'Saisissez la description du rôle',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: 'Description',
         status: 'État',
         built_in: 'Intégré',
+        require_two_factor: 'Exiger la double authentification',
         data_scope: 'Périmètre de données',
         order: 'Ordre',
         created_at: 'Créé le',

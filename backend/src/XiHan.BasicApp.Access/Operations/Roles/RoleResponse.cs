@@ -17,6 +17,7 @@ namespace XiHan.BasicApp.Access.Operations.Roles;
 /// <param name="IsBuiltIn">是否内建</param>
 /// <param name="DataScope">数据范围</param>
 /// <param name="Status">状态</param>
+/// <param name="RequireTwoFactor">是否要求成员开启双因素</param>
 /// <param name="CreatedAt">创建时间（UTC）</param>
 public sealed record RoleResponse(
     Guid Id,
@@ -28,7 +29,8 @@ public sealed record RoleResponse(
     bool IsBuiltIn,
     RoleStatus Status,
     DataScope DataScope,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt,
+    bool RequireTwoFactor)
 {
     /// <summary>
     /// 由实体投影
@@ -36,6 +38,6 @@ public sealed record RoleResponse(
     public static RoleResponse From(SysRole role)
     {
         ArgumentNullException.ThrowIfNull(role);
-        return new RoleResponse(role.Id, role.OwnerTenantId, role.Code, role.Name, role.Description, role.Order, role.IsBuiltIn, role.Status, role.DataScope, role.CreatedAt);
+        return new RoleResponse(role.Id, role.OwnerTenantId, role.Code, role.Name, role.Description, role.Order, role.IsBuiltIn, role.Status, role.DataScope, role.CreatedAt, role.RequireTwoFactor);
     }
 }

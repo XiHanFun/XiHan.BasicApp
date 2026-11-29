@@ -114,6 +114,6 @@ public sealed class StopImpersonation(
             return resolvedName.Error!;
         }
 
-        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, origin.RefreshExpiresAt, origin.Id, origin.ActiveTenantId, origin.IsPasswordChangeRequired(), UserResponse.From(actor), tenantName.TryGetValue(out var displayName) ? displayName : null);
+        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, origin.RefreshExpiresAt, origin.Id, origin.ActiveTenantId, origin.IsPasswordChangeRequired(), UserResponse.From(actor), tenantName.TryGetValue(out var displayName) ? displayName : null, TwoFactorEnrollmentRequired: origin.IsTwoFactorEnrollmentRequired());
     }
 }

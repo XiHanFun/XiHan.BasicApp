@@ -125,18 +125,24 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 ### 双因素
 
-方式有认证器（`Totp`）、邮箱（`Email`）与短信（`Phone`）。启用双因素的账号在第一步只得到挑战：
+方式有认证器（`Totp`）、邮箱（`Email`）与短信（`Phone`），另有一次性恢复码（`RecoveryCode`，只在第二步用）。启用双因素的账号在第一步只得到挑战：
 
 ```json
 { "token": null, "twoFactor": { "ticket": "…", "methods": ["Totp", "Email"], "method": null, "codeSent": false, "expiresAt": "…" } }
 ```
 
-- `method` 只在唯一可用的方式是认证器时预先选定，否则为 `null`，由用户选。
+- `method` 只在恢复码之外唯一可用的方式是认证器时预先选定，否则为 `null`，由用户选；手里还有恢复码时 `methods` 末尾另有 `RecoveryCode`。
 - `auth.send-two-factor-code` 凭票据把码发到账号已验证的邮箱或手机号（认证器不发码），`auth.verify-two-factor` 凭票据与码换令牌；第二步重新核对账号状态、锁定期与租户。
 - 票据有效期 `TwoFactorTicketMinutes`（10 分钟，从签发起算、不顺延），输错 `TwoFactorTicketMaxFailures`（5）次即作废、须重新登录（`IDENTITY_DENIED_008`）；码错同时计入账号的失败计数与登录节流。认证器的码按时间步防重放。
 - 验证码登录的第二步不能用同一种渠道（`IDENTITY_DENIED_017`）。
 
-个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。不提供恢复码：丢了认证器由管理员 `users.reset-two-factor` 清掉（不能重置自己）。
+个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
+
+恢复码：开着双因素时 `profile.generate-recovery-codes` 一次生成 10 个（`XXXXX-XXXXX`，各用一次），明文只在响应里给一次，库里只存散列，重新生成即作废旧的一组；`profile.get` 给出剩余个数。登录第二步以 `RecoveryCode` 方式提交，不分大小写、不要连字符，用掉即删、随登录提交，登录日志的说明记为 `RecoveryCode`；输错与别的方式一样计数。关闭最后一种方式或管理员 `users.reset-two-factor`（不能重置自己）时恢复码一并作废。
+
+### 强制双因素
+
+系统参数 `identity.two-factor` 的 `requiredForAll` 要求所有账号开启；只对部分账号要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
 
 ## 刷新、注销、切换
 

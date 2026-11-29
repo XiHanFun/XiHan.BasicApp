@@ -136,6 +136,7 @@ export default {
         two_factor_disable: 'Disable two-factor',
         two_factor_reset: 'Reset two-factor',
         role_activation: 'Role activation',
+        recovery_codes_generate: 'Generate recovery codes',
       },
       account_tenant: 'Account tenant',
       impersonator: 'Impersonator',

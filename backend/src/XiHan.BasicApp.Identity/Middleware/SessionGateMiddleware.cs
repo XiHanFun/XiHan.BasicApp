@@ -16,7 +16,7 @@ namespace XiHan.BasicApp.Identity.Middleware;
 /// Authenticate 阶段、排在框架 JWT 认证之后
 /// 令牌带 <c>sid</c> 声明时核对会话仍有效，已吊销 / 已过期 / 用户非正常即以 <c>IDENTITY_DENIED_001</c> 拒绝（前端据此登出）
 /// 没有 <c>sid</c> 的令牌（非本应用签发）不经门禁，由授权阶段按授予判定
-/// 锁定的会话（<c>IDENTITY_DENIED_002</c>）只放行 <c>auth.unlock</c> 与 <c>auth.logout</c>，强制改密锁另放行 <c>profile.change-password</c>（解开它的办法就是改密）；刷新是匿名调用，本来就不经门禁
+/// 锁定的会话（<c>IDENTITY_DENIED_002</c>）只放行 <c>auth.unlock</c> 与 <c>auth.logout</c>，强制改密锁另放行 <c>profile.change-password</c>（解开它的办法就是改密），强制双因素锁另放行读个人资料与开启双因素那几步；刷新是匿名调用，本来就不经门禁
 /// </remarks>
 public sealed class SessionGateMiddleware : IPipelineMiddleware
 {
@@ -49,6 +49,20 @@ public sealed class SessionGateMiddleware : IPipelineMiddleware
         await nextStep(context).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 强制双因素锁放行的操作
+    /// </summary>
+    /// <remarks>
+    /// 读个人资料（看哪些联系方式已验证）、绑定认证器、给已验证的联系方式发码与开启
+    /// </remarks>
+    private static readonly HashSet<string> _enrollmentOperations = new(StringComparer.Ordinal)
+    {
+        Operations.Profile.GetProfile.Id,
+        Operations.Profile.SetupTotp.Id,
+        Operations.Profile.SendTwoFactorSetupCode.Id,
+        Operations.Profile.EnableTwoFactor.Id,
+    };
+
     private static bool AllowedWhileLocked(Error error, InvocationContext context)
     {
         if (!string.Equals(error.Code, IdentityErrors.SessionLocked, StringComparison.Ordinal) || !context.FindOperation().TryGetValue(out var operation))
@@ -57,6 +71,7 @@ public sealed class SessionGateMiddleware : IPipelineMiddleware
         }
 
         return operation.Id is Operations.Auth.Unlock.Id or Operations.Auth.Logout.Id
-            || (string.Equals(operation.Id, Operations.Profile.ChangePassword.Id, StringComparison.Ordinal) && SessionGate.IsPasswordChangeLock(error));
+            || (string.Equals(operation.Id, Operations.Profile.ChangePassword.Id, StringComparison.Ordinal) && SessionGate.IsPasswordChangeLock(error))
+            || (_enrollmentOperations.Contains(operation.Id) && SessionGate.IsTwoFactorEnrollmentLock(error));
     }
 }

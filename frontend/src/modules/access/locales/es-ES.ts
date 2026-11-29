@@ -11,6 +11,7 @@ export default {
       search: 'Palabra clave',
       keyword_placeholder: 'Buscar nombre / código del rol',
       name_placeholder: 'Introduzca el nombre del rol',
+      require_two_factor_help: 'Si se activa, los miembros de este rol sin dos pasos deben activarlo al iniciar sesión aquí antes de continuar y no pueden desactivar su último método',
       code_placeholder: 'p. ej. auditor (empieza por minúscula; admite dígitos y guiones)',
       description_placeholder: 'Introduzca la descripción del rol',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: 'Descripción',
         status: 'Estado',
         built_in: 'Integrado',
+        require_two_factor: 'Exigir dos pasos',
         data_scope: 'Ámbito de datos',
         order: 'Orden',
         created_at: 'Creado el',

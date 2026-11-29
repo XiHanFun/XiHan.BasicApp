@@ -119,6 +119,6 @@ public sealed class ActivateRoles(
             return resolvedName.Error!;
         }
 
-        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName.TryGetValue(out var displayName) ? displayName : null);
+        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName.TryGetValue(out var displayName) ? displayName : null, TwoFactorEnrollmentRequired: session.IsTwoFactorEnrollmentRequired());
     }
 }

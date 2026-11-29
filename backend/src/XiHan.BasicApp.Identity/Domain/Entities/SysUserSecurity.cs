@@ -16,6 +16,7 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 /// 失败计数与锁定在独立作用域里提交：登录以失败结束时调用的工作单元整体回滚，不这样就永远锁不住；锁定到 <see cref="LockoutEndAt"/> 自动解除，不改 <c>SysUser.Status</c>
 /// 开了双因素的账号等第二步通过才清零计数：只知道密码的人不能靠反复登录把计数清掉
 /// 认证器密钥经 <c>ISecretProtector</c> 加密存，校验验证码要明文、不能存散列；<see cref="TwoFactorLastStep"/> 记最近通过的时间步，同一步的码不能再用
+/// 恢复码只存散列（<see cref="RecoveryCodeHashes"/>），用掉一个删一个；关闭双因素或管理员重置时一并清掉
 /// 密码由他人设置时记下 <see cref="MustChangePassword"/>，逼不逼改看登录时的系统参数 <c>identity.password</c>：标记随密码写下，策略事后打开也对已有账号生效
 /// 多端登录与设备数、开放接口的签名算法与 IP 白名单放在这里而不是各会话或各凭证上：按人设一次，作用于本人全部会话与凭证
 /// 安全戳在设密码、开关或重置双因素、本人停用账号时换新；会话签发时记下当时的戳，门禁与续签时对不上即失效，换新的同时照常吊销旧会话（本人当前会话改记新戳）
@@ -130,6 +131,21 @@ public sealed class SysUserSecurity : AppAuditedEntity
     public long? TwoFactorLastStep { get; set; }
 
     /// <summary>
+    /// 没用过的恢复码的散列
+    /// </summary>
+    /// <remarks>
+    /// JSON 字符串数组，每项是恢复码规范化（去掉连字符与空白、转大写）之后的 SHA-256 十六进制散列；没生成过或已用完为空
+    /// </remarks>
+    [SugarColumn(ColumnName = "recovery_code_hashes", Length = 1024, IsNullable = true, ColumnDescription = "没用过的恢复码的散列")]
+    public string? RecoveryCodeHashes { get; set; }
+
+    /// <summary>
+    /// 恢复码的生成时间
+    /// </summary>
+    [SugarColumn(ColumnName = "recovery_codes_generated_at", IsNullable = true, ColumnDescription = "恢复码的生成时间")]
+    public DateTimeOffset? RecoveryCodesGeneratedAt { get; set; }
+
+    /// <summary>
     /// 开放接口的签名算法
     /// </summary>
     /// <remarks>
@@ -195,4 +211,12 @@ public enum TwoFactorMethods
     /// 手机短信验证码
     /// </summary>
     Phone = 4,
+
+    /// <summary>
+    /// 一次性恢复码
+    /// </summary>
+    /// <remarks>
+    /// 只出现在登录的两步验证票据里（签发时手里还有恢复码），账号上不开启这一位
+    /// </remarks>
+    RecoveryCode = 8,
 }

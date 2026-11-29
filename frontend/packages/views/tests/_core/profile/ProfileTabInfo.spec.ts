@@ -68,6 +68,7 @@ const saved: UserProfile = {
   canChangeUserName: true,
   isLocked: false,
   failedLoginAttempts: 0,
+  recoveryCodesRemaining: 0,
 }
 
 beforeEach(() => {

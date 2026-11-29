@@ -18,6 +18,7 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// <param name="User">用户资料</param>
 /// <param name="TenantName">当前租户的显示名；平台为 <see langword="null"/></param>
 /// <param name="ImpersonatorUserName">模仿会话的发起人登录名；普通会话为 <see langword="null"/></param>
+/// <param name="TwoFactorEnrollmentRequired">本会话是否因为要先开启双因素而锁定（系统参数 <c>identity.two-factor</c> 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销</param>
 public sealed record TokenResponse(
     string AccessToken,
     DateTimeOffset AccessExpiresAt,
@@ -28,4 +29,5 @@ public sealed record TokenResponse(
     bool MustChangePassword,
     UserResponse User,
     string? TenantName = null,
-    string? ImpersonatorUserName = null);
+    string? ImpersonatorUserName = null,
+    bool TwoFactorEnrollmentRequired = false);

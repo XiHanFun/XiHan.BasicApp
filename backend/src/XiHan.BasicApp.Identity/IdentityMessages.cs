@@ -530,6 +530,34 @@ public static class IdentityMessages
     public const string PasswordChangeRequired = "identity.password.change_required";
 
     /// <summary>
+    /// 会话因为要先开启双因素而锁定
+    /// </summary>
+    public const string TwoFactorEnrollmentRequired = "identity.two_factor.enrollment_required";
+
+    /// <summary>
+    /// 系统参数里的强制双因素策略写得不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string TwoFactorPolicyInvalid = "identity.two_factor.policy_invalid";
+
+    /// <summary>
+    /// 策略要求开着双因素
+    /// </summary>
+    public const string TwoFactorRequiredByPolicy = "identity.two_factor.required_by_policy";
+
+    /// <summary>
+    /// 没开双因素，不能生成恢复码
+    /// </summary>
+    public const string RecoveryCodesNeedTwoFactor = "identity.two_factor.recovery_codes_need_two_factor";
+
+    /// <summary>
+    /// 操作 <c>profile.generate-recovery-codes</c> 的说明
+    /// </summary>
+    public const string GenerateRecoveryCodesDescription = "profile.generate_recovery_codes.description";
+
+    /// <summary>
     /// 提醒本人先改密的通知的标题
     /// </summary>
     public const string PasswordChangeNoticeTitle = "identity.password.notice_title";

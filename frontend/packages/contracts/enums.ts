@@ -223,7 +223,7 @@ export type KnowledgeSourceType = (typeof KnowledgeSourceType)[number]
 export const LifecycleState = ['Declared', 'Resolved', 'Configured', 'Started', 'Ready', 'Degraded', 'Draining', 'Stopped', 'Failed'] as const
 export type LifecycleState = (typeof LifecycleState)[number]
 
-export const LoginEvent = ['Login', 'Refresh', 'Logout', 'SwitchTenant', 'ImpersonationStart', 'ImpersonationStop', 'ChangePassword', 'TwoFactorChallenge', 'TwoFactorEnable', 'TwoFactorDisable', 'TwoFactorReset', 'RoleActivation'] as const
+export const LoginEvent = ['Login', 'Refresh', 'Logout', 'SwitchTenant', 'ImpersonationStart', 'ImpersonationStop', 'ChangePassword', 'TwoFactorChallenge', 'TwoFactorEnable', 'TwoFactorDisable', 'TwoFactorReset', 'RoleActivation', 'RecoveryCodesGenerate'] as const
 export type LoginEvent = (typeof LoginEvent)[number]
 
 export const MenuKind = ['Page', 'Directory', 'Link', 'Embed'] as const
@@ -352,7 +352,7 @@ export type TraceLogType = (typeof TraceLogType)[number]
 export const TriggerState = ['Waiting', 'Paused', 'Acquired', 'Blocked', 'Complete', 'Error'] as const
 export type TriggerState = (typeof TriggerState)[number]
 
-export const TwoFactorMethod = ['Totp', 'Email', 'Phone'] as const
+export const TwoFactorMethod = ['Totp', 'Email', 'Phone', 'RecoveryCode'] as const
 export type TwoFactorMethod = (typeof TwoFactorMethod)[number]
 
 export const UserGender = ['Unknown', 'Male', 'Female'] as const

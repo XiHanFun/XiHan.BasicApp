@@ -136,6 +136,7 @@ export default {
         two_factor_disable: 'Desativar dois fatores',
         two_factor_reset: 'Redefinir dois fatores',
         role_activation: 'Ativação de funções',
+        recovery_codes_generate: 'Gerar códigos de recuperação',
       },
       account_tenant: 'Locatário da conta',
       impersonator: 'Personificador',

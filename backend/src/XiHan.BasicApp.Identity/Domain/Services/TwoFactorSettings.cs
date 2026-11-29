@@ -53,6 +53,7 @@ public static class TwoFactorSettings
     /// </summary>
     /// <remarks>
     /// 认证器要有密钥；邮箱与短信要绑定且已验证（管理员改了联系方式即复位，须本人重新验证）
+    /// 手里还有没用过的恢复码时另加 <see cref="TwoFactorMethod.RecoveryCode"/>，排在最后：认证器丢了、联系方式换了也能进来
     /// </remarks>
     public static IReadOnlyList<TwoFactorMethod> UsableAt(SysUser user, SysUserSecurity security)
     {
@@ -63,24 +64,30 @@ public static class TwoFactorSettings
             return [];
         }
 
-        return MethodsOf(security.TwoFactorMethods).Where(m => m switch
+        var usable = MethodsOf(security.TwoFactorMethods).Where(m => m switch
         {
             TwoFactorMethod.Totp => !string.IsNullOrEmpty(security.TwoFactorSecret),
             TwoFactorMethod.Email => user.EmailVerified && !string.IsNullOrWhiteSpace(user.Email),
             TwoFactorMethod.Phone => user.PhoneVerified && !string.IsNullOrWhiteSpace(user.PhoneNumber),
             _ => false,
         }).ToList();
+        if (RecoveryCodes.RemainingOf(security) > 0)
+        {
+            usable.Add(TwoFactorMethod.RecoveryCode);
+        }
+
+        return usable;
     }
 
     /// <summary>
     /// 挑战里预先选定的方式
     /// </summary>
     /// <remarks>
-    /// 只有一种方式且是认证器时就是它；邮箱与短信要先调 <c>auth.send-two-factor-code</c> 发码，不预先选定
+    /// 恢复码之外只有一种方式且是认证器时就是它；邮箱与短信要先调 <c>auth.send-two-factor-code</c> 发码，不预先选定
     /// </remarks>
     public static TwoFactorMethod? PreselectedOf(IReadOnlyList<TwoFactorMethod> methods)
     {
         ArgumentNullException.ThrowIfNull(methods);
-        return methods is [TwoFactorMethod.Totp] ? TwoFactorMethod.Totp : null;
+        return methods.Where(static m => m != TwoFactorMethod.RecoveryCode).ToList() is [TwoFactorMethod.Totp] ? TwoFactorMethod.Totp : null;
     }
 }

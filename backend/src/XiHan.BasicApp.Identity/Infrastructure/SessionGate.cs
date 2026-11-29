@@ -60,7 +60,13 @@ public sealed class SessionGate
         }
 
         var reason = state[LockedPrefix.Length..];
-        return Error.Denied(IdentityErrors.SessionLocked, string.Equals(reason, SessionLockReasons.PasswordChangeRequired, StringComparison.Ordinal) ? IdentityMessages.PasswordChangeRequired : IdentityMessages.SessionLocked, MessageArguments.Of(("reason", reason)));
+        var message = reason switch
+        {
+            SessionLockReasons.PasswordChangeRequired => IdentityMessages.PasswordChangeRequired,
+            SessionLockReasons.TwoFactorEnrollmentRequired => IdentityMessages.TwoFactorEnrollmentRequired,
+            _ => IdentityMessages.SessionLocked,
+        };
+        return Error.Denied(IdentityErrors.SessionLocked, message, MessageArguments.Of(("reason", reason)));
     }
 
     /// <summary>
@@ -68,13 +74,14 @@ public sealed class SessionGate
     /// </summary>
     /// <param name="error">门禁返回的错误</param>
     /// <returns>是强制改密锁为真</returns>
-    public static bool IsPasswordChangeLock(Error error)
-    {
-        ArgumentNullException.ThrowIfNull(error);
-        return string.Equals(error.Code, IdentityErrors.SessionLocked, StringComparison.Ordinal)
-            && error.Details?.GetValueOrDefault("reason") is string reason
-            && string.Equals(reason, SessionLockReasons.PasswordChangeRequired, StringComparison.Ordinal);
-    }
+    public static bool IsPasswordChangeLock(Error error) => IsLock(error, SessionLockReasons.PasswordChangeRequired);
+
+    /// <summary>
+    /// 这个门禁错误是不是强制双因素锁
+    /// </summary>
+    /// <param name="error">门禁返回的错误</param>
+    /// <returns>是强制双因素锁为真</returns>
+    public static bool IsTwoFactorEnrollmentLock(Error error) => IsLock(error, SessionLockReasons.TwoFactorEnrollmentRequired);
 
     /// <summary>
     /// 吊销、锁屏或解锁后让会话的缓存失效
@@ -84,6 +91,14 @@ public sealed class SessionGate
     /// 共享缓存是进程内实现时只对本实例生效，其他实例最迟在存活时间后生效
     /// </remarks>
     public ValueTask InvalidateAsync(Guid sessionId, CancellationToken cancellationToken) => CacheInvalidation.RemoveAsync(_cache, KeyOf(sessionId), cancellationToken);
+
+    private static bool IsLock(Error error, string expected)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return string.Equals(error.Code, IdentityErrors.SessionLocked, StringComparison.Ordinal)
+            && error.Details?.GetValueOrDefault("reason") is string reason
+            && string.Equals(reason, expected, StringComparison.Ordinal);
+    }
 
     private static CacheKey KeyOf(Guid sessionId) => new($"identity:session:{sessionId:N}");
 

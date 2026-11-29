@@ -11,6 +11,7 @@ export default {
       search: 'Palavra-chave',
       keyword_placeholder: 'Pesquisar nome / código do papel',
       name_placeholder: 'Informe o nome do papel',
+      require_two_factor_help: 'Ativado, membros desta função sem dois fatores precisam ativá-lo ao entrar aqui antes de continuar e não podem desativar o último método',
       code_placeholder: 'ex.: auditor (começa com letra minúscula; aceita dígitos e hífens)',
       description_placeholder: 'Informe a descrição do papel',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: 'Descrição',
         status: 'Status',
         built_in: 'Interno',
+        require_two_factor: 'Exigir dois fatores',
         data_scope: 'Escopo de dados',
         order: 'Ordem',
         created_at: 'Criado em',

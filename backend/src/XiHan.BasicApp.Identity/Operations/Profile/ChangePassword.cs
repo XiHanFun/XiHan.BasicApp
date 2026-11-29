@@ -19,7 +19,7 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// </summary>
 /// <remarks>
 /// 自助操作，只要求已认证。<c>POST /api/profile:change-password</c>。校验当前密码后设新密码，吊销除当前会话外的其他会话
-/// 当前会话处于强制改密锁定时一并解开（门禁单独放行本操作）；改完给本人发一条「密码已修改」的安全通知
+/// 当前会话处于强制改密锁定时一并解开（门禁单独放行本操作）；账号同时被要求开启双因素而还没开时，改成强制双因素锁。改完给本人发一条「密码已修改」的安全通知
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="sessions">会话仓储</param>
@@ -27,8 +27,9 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// <param name="notices">发给本人的安全通知</param>
 /// <param name="gate">会话门禁</param>
 /// <param name="clock">时间源</param>
+/// <param name="enforcement">强制双因素的判定</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository<SysUserSession, Guid> sessions, UserAccountService accounts, SecurityNotices notices, SessionGate gate, TimeProvider clock) : IOperation<ChangePasswordRequest, PasswordChangedResponse>
+public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository<SysUserSession, Guid> sessions, UserAccountService accounts, SecurityNotices notices, SessionGate gate, TimeProvider clock, TwoFactorEnforcement enforcement) : IOperation<ChangePasswordRequest, PasswordChangedResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -74,8 +75,18 @@ public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository
 
         if (current is { } id && (await sessions.FindAsync(id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var session) && session.IsPasswordChangeRequired())
         {
-            session.LockReason = null;
-            session.LockedAt = null;
+            var enroll = false;
+            if (!security.TwoFactorEnabled)
+            {
+                var required = await enforcement.RequiredAsync(user.Id, session.ActiveTenantId, null, context).ConfigureAwait(false);
+                if (!required.TryGetValue(out enroll))
+                {
+                    return required.Error!;
+                }
+            }
+
+            session.LockReason = enroll ? SessionLockReasons.TwoFactorEnrollmentRequired : null;
+            session.LockedAt = enroll ? clock.GetUtcNow() : null;
             var released = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);
             if (released.IsFailure)
             {

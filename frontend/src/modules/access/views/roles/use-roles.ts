@@ -40,7 +40,7 @@ function blankToNull(value: string): null | string {
     : value.trim()
 }
 
-/** 修改角色是整体覆盖名称 / 说明 / 排序 / 状态；数据范围与自定义部门不传即保留 */
+/** 修改角色是整体覆盖名称 / 说明 / 排序 / 状态；数据范围、自定义部门与是否要求双因素不传即保留 */
 function updateBody(role: RoleDetail['role'], patch: { status?: RoleStatus } = {}) {
   return {
     id: role.id,
@@ -94,6 +94,7 @@ export interface RoleForm {
   description: string
   order: number
   status: RoleStatus
+  requireTwoFactor: boolean
 }
 
 export type RoleEditorMode = 'create' | 'edit'
@@ -105,6 +106,7 @@ function emptyForm(): RoleForm {
     description: '',
     order: 0,
     status: 'Active',
+    requireTwoFactor: false,
   }
 }
 
@@ -145,6 +147,7 @@ export function useRoleEditor() {
       description: row.description ?? '',
       order: row.order,
       status: row.status,
+      requireTwoFactor: row.requireTwoFactor,
     })
     open.value = true
   }
@@ -166,6 +169,7 @@ export function useRoleEditor() {
           description: blankToNull(form.description),
           order: form.order,
           status: form.status,
+          requireTwoFactor: form.requireTwoFactor,
         })
       }
       else {
@@ -174,6 +178,7 @@ export function useRoleEditor() {
           name: form.name.trim(),
           description: blankToNull(form.description),
           order: form.order,
+          requireTwoFactor: form.requireTwoFactor,
         })
       }
       open.value = false

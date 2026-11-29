@@ -136,6 +136,7 @@ export default {
         two_factor_disable: 'Desactivar dos factores',
         two_factor_reset: 'Restablecer dos factores',
         role_activation: 'Activación de roles',
+        recovery_codes_generate: 'Generar códigos de recuperación',
       },
       account_tenant: 'Inquilino de la cuenta',
       impersonator: 'Suplantador',

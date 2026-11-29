@@ -8042,6 +8042,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile:generate-recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate recovery codes
+         * @description Generates a new set of 10 single-use two-factor recovery codes. The codes are returned only this once and the previous set stops working. Two-factor must be on; not available in impersonated sessions.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["profile.generate-recovery-codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile:link-external": {
         parameters: {
             query?: never;
@@ -14358,7 +14380,7 @@ export interface components {
             remainingSeconds: number;
         };
         /** @enum {string} */
-        LoginEvent: "Login" | "Refresh" | "Logout" | "SwitchTenant" | "ImpersonationStart" | "ImpersonationStop" | "ChangePassword" | "TwoFactorChallenge" | "TwoFactorEnable" | "TwoFactorDisable" | "TwoFactorReset" | "RoleActivation";
+        LoginEvent: "Login" | "Refresh" | "Logout" | "SwitchTenant" | "ImpersonationStart" | "ImpersonationStop" | "ChangePassword" | "TwoFactorChallenge" | "TwoFactorEnable" | "TwoFactorDisable" | "TwoFactorReset" | "RoleActivation" | "RecoveryCodesGenerate";
         /** @description 一条登录日志 */
         LoginLogResponse: {
             /**
@@ -16087,6 +16109,16 @@ export interface components {
              * @description 最近一次登录失败的时间；没失败过为空
              */
             lastFailedLoginAt?: string | null;
+            /**
+             * Format: int32
+             * @description 还没用过的恢复码个数；没生成过或已用完为 0
+             */
+            recoveryCodesRemaining: number;
+            /**
+             * Format: date-time
+             * @description 恢复码的生成时间；没生成过为空
+             */
+            recoveryCodesGeneratedAt?: string | null;
         };
         /** @description 一个成员 */
         RoleMemberResponse: {
@@ -16175,6 +16207,8 @@ export interface components {
              * @description 创建时间（UTC）
              */
             createdAt: string;
+            /** @description 是否要求成员开启双因素 */
+            requireTwoFactor: boolean;
         };
         /**
          * @description 角色状态
@@ -16858,6 +16892,8 @@ export interface components {
             tenantName?: string | null;
             /** @description 模仿会话的发起人登录名；普通会话为 null */
             impersonatorUserName?: string | null;
+            /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+            twoFactorEnrollmentRequired?: boolean;
         };
         /**
          * @description 链路聚合的维度
@@ -16957,7 +16993,7 @@ export interface components {
          * @description 一种双因素方式
          * @enum {string}
          */
-        TwoFactorMethod: "Totp" | "Email" | "Phone";
+        TwoFactorMethod: "Totp" | "Email" | "Phone" | "RecoveryCode";
         /**
          * @description 性别
          * @enum {string}
@@ -19972,6 +20008,8 @@ export interface operations {
                         tenantName?: string | null;
                         /** @description 模仿会话的发起人登录名；普通会话为 null */
                         impersonatorUserName?: string | null;
+                        /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+                        twoFactorEnrollmentRequired?: boolean;
                     };
                 };
             };
@@ -20529,6 +20567,8 @@ export interface operations {
                         tenantName?: string | null;
                         /** @description 模仿会话的发起人登录名；普通会话为 null */
                         impersonatorUserName?: string | null;
+                        /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+                        twoFactorEnrollmentRequired?: boolean;
                     };
                 };
             };
@@ -20870,6 +20910,8 @@ export interface operations {
                         tenantName?: string | null;
                         /** @description 模仿会话的发起人登录名；普通会话为 null */
                         impersonatorUserName?: string | null;
+                        /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+                        twoFactorEnrollmentRequired?: boolean;
                     };
                 };
             };
@@ -20983,6 +21025,8 @@ export interface operations {
                         tenantName?: string | null;
                         /** @description 模仿会话的发起人登录名；普通会话为 null */
                         impersonatorUserName?: string | null;
+                        /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+                        twoFactorEnrollmentRequired?: boolean;
                     };
                 };
             };
@@ -32532,6 +32576,8 @@ export interface operations {
                         tenantName?: string | null;
                         /** @description 模仿会话的发起人登录名；普通会话为 null */
                         impersonatorUserName?: string | null;
+                        /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+                        twoFactorEnrollmentRequired?: boolean;
                     };
                 };
             };
@@ -32596,6 +32642,8 @@ export interface operations {
                         tenantName?: string | null;
                         /** @description 模仿会话的发起人登录名；普通会话为 null */
                         impersonatorUserName?: string | null;
+                        /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+                        twoFactorEnrollmentRequired?: boolean;
                     };
                 };
             };
@@ -42847,6 +42895,16 @@ export interface operations {
                          * @description 最近一次登录失败的时间；没失败过为空
                          */
                         lastFailedLoginAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 还没用过的恢复码个数；没生成过或已用完为 0
+                         */
+                        recoveryCodesRemaining: number;
+                        /**
+                         * Format: date-time
+                         * @description 恢复码的生成时间；没生成过为空
+                         */
+                        recoveryCodesGeneratedAt?: string | null;
                     };
                 };
             };
@@ -42938,6 +42996,16 @@ export interface operations {
                          * @description 最近一次登录失败的时间；没失败过为空
                          */
                         lastFailedLoginAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 还没用过的恢复码个数；没生成过或已用完为 0
+                         */
+                        recoveryCodesRemaining: number;
+                        /**
+                         * Format: date-time
+                         * @description 恢复码的生成时间；没生成过为空
+                         */
+                        recoveryCodesGeneratedAt?: string | null;
                     };
                 };
             };
@@ -43185,6 +43253,16 @@ export interface operations {
                          * @description 最近一次登录失败的时间；没失败过为空
                          */
                         lastFailedLoginAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 还没用过的恢复码个数；没生成过或已用完为 0
+                         */
+                        recoveryCodesRemaining: number;
+                        /**
+                         * Format: date-time
+                         * @description 恢复码的生成时间；没生成过为空
+                         */
+                        recoveryCodesGeneratedAt?: string | null;
                     };
                 };
             };
@@ -43351,6 +43429,16 @@ export interface operations {
                          * @description 最近一次登录失败的时间；没失败过为空
                          */
                         lastFailedLoginAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 还没用过的恢复码个数；没生成过或已用完为 0
+                         */
+                        recoveryCodesRemaining: number;
+                        /**
+                         * Format: date-time
+                         * @description 恢复码的生成时间；没生成过为空
+                         */
+                        recoveryCodesGeneratedAt?: string | null;
                     };
                 };
             };
@@ -43431,6 +43519,16 @@ export interface operations {
                          * @description 最近一次登录失败的时间；没失败过为空
                          */
                         lastFailedLoginAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 还没用过的恢复码个数；没生成过或已用完为 0
+                         */
+                        recoveryCodesRemaining: number;
+                        /**
+                         * Format: date-time
+                         * @description 恢复码的生成时间；没生成过为空
+                         */
+                        recoveryCodesGeneratedAt?: string | null;
                     };
                 };
             };
@@ -43463,6 +43561,48 @@ export interface operations {
                     "application/json": {
                         /** @description 绑定 */
                         items: components["schemas"]["ExternalLoginResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "profile.generate-recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 个人中心没有输入的请求 */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 新生成的一组恢复码 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 恢复码（XXXXX-XXXXX，各用一次） */
+                        codes: string[];
+                        /**
+                         * Format: date-time
+                         * @description 生成时间（UTC）
+                         */
+                        generatedAt: string;
                     };
                 };
             };
@@ -43636,6 +43776,16 @@ export interface operations {
                          * @description 最近一次登录失败的时间；没失败过为空
                          */
                         lastFailedLoginAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 还没用过的恢复码个数；没生成过或已用完为 0
+                         */
+                        recoveryCodesRemaining: number;
+                        /**
+                         * Format: date-time
+                         * @description 恢复码的生成时间；没生成过为空
+                         */
+                        recoveryCodesGeneratedAt?: string | null;
                     };
                 };
             };
@@ -44105,6 +44255,16 @@ export interface operations {
                          * @description 最近一次登录失败的时间；没失败过为空
                          */
                         lastFailedLoginAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 还没用过的恢复码个数；没生成过或已用完为 0
+                         */
+                        recoveryCodesRemaining: number;
+                        /**
+                         * Format: date-time
+                         * @description 恢复码的生成时间；没生成过为空
+                         */
+                        recoveryCodesGeneratedAt?: string | null;
                     };
                 };
             };
@@ -44143,6 +44303,8 @@ export interface operations {
                     order?: number;
                     /** @description 数据范围；不写即平台角色全部、租户角色只看自己。平台角色只能全部 */
                     dataScope?: components["schemas"]["DataScope"] | null;
+                    /** @description 是否要求成员开启双因素：成员还没开时，在这一侧登录后先开好才能继续 */
+                    requireTwoFactor?: boolean;
                 };
             };
         };
@@ -44183,6 +44345,8 @@ export interface operations {
                          * @description 创建时间（UTC）
                          */
                         createdAt: string;
+                        /** @description 是否要求成员开启双因素 */
+                        requireTwoFactor: boolean;
                     };
                 };
             };
@@ -44312,6 +44476,8 @@ export interface operations {
                     dataScope?: components["schemas"]["DataScope"] | null;
                     /** @description 自定义数据范围的部门；DataScope 为 Custom 时至少一个，整体替换；不写即保持 */
                     customDepartments?: components["schemas"]["DataScopeDepartmentRequest"][] | null;
+                    /** @description 是否要求成员开启双因素；不写即保持 */
+                    requireTwoFactor?: boolean | null;
                 };
             };
         };
@@ -44352,6 +44518,8 @@ export interface operations {
                          * @description 创建时间（UTC）
                          */
                         createdAt: string;
+                        /** @description 是否要求成员开启双因素 */
+                        requireTwoFactor: boolean;
                     };
                 };
             };

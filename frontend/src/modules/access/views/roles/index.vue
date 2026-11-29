@@ -9,10 +9,10 @@ import type { ChangeOutcome, DataScopeValue, MemberCandidate, RoleMember, RolePe
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
 import type { PermissionAction } from '~/contracts'
 import type { SelectOption } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerFooter, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSpinner, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerFooter, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSpinner, XhSwitch, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect } from '~/components'
+import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect } from '~/components'
 import { toast } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
@@ -706,6 +706,10 @@ async function saveScope() {
                     <XhDescriptionsValue>{{ dataScopeLabel(detailView.detail.value.role.dataScope) }}</XhDescriptionsValue>
                   </XhDescriptionsItem>
                   <XhDescriptionsItem>
+                    <XhDescriptionsLabel>{{ t('access.roles.fields.require_two_factor') }}</XhDescriptionsLabel>
+                    <XhDescriptionsValue>{{ formatBoolean(detailView.detail.value.role.requireTwoFactor) }}</XhDescriptionsValue>
+                  </XhDescriptionsItem>
+                  <XhDescriptionsItem>
                     <XhDescriptionsLabel>{{ t('access.roles.fields.built_in') }}</XhDescriptionsLabel>
                     <XhDescriptionsValue>{{ formatBoolean(detailView.detail.value.role.isBuiltIn) }}</XhDescriptionsValue>
                   </XhDescriptionsItem>
@@ -965,6 +969,17 @@ async function saveScope() {
           </XhFieldControl>
           <XhFieldErrorText v-if="editor.fieldError('status')">
             {{ editor.fieldError('status') }}
+          </XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot :invalid="!!editor.fieldError('requireTwoFactor')">
+          <XFieldLabel :help="t('access.roles.require_two_factor_help')">
+            {{ t('access.roles.fields.require_two_factor') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XhSwitch v-model:checked="editor.form.requireTwoFactor" name="requireTwoFactor" />
+          </XhFieldControl>
+          <XhFieldErrorText v-if="editor.fieldError('requireTwoFactor')">
+            {{ editor.fieldError('requireTwoFactor') }}
           </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">

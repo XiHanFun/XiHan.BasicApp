@@ -49,6 +49,7 @@ public sealed class CreateRole(IRepository<SysRole, Guid> roles, RoleService ser
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
             Order = request.Order,
             DataScope = request.DataScope ?? (RoleService.IsPlatform(owner) ? DataScope.All : DataScope.SelfOnly),
+            RequireTwoFactor = request.RequireTwoFactor,
         };
         var validated = await scopes.ValidateAsync(role, role.DataScope, [], context.CancellationToken).ConfigureAwait(false);
         if (validated.IsFailure)

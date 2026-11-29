@@ -23,6 +23,7 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// 通过才把密钥加密落库、开启双因素（这一步就算用过一次，同一步的码不能再用来登录）
 /// 邮箱与短信要本人已验证的联系方式，用 <c>profile.send-two-factor-code</c> 发出的码确认；已开着即原样返回
 /// 安全戳随之换新：本人其余会话下线，当前会话照常可用。登录日志记为 <see cref="LoginEvent.TwoFactorEnable"/>。模仿会话不能做
+/// 当前会话处于强制双因素锁定时，开启成功即解开（门禁在这把锁下放行本操作）。恢复码不是能单独开启的方式
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="securities">账号安全仓储</param>
@@ -31,6 +32,8 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// <param name="codes">邮件与短信验证码</param>
 /// <param name="protector">密钥加密</param>
 /// <param name="clock">时间源</param>
+/// <param name="sessions">会话仓储</param>
+/// <param name="gate">会话门禁（解锁之后让缓存失效）</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
 public sealed class EnableTwoFactor(
     IRepository<SysUser, Guid> users,
@@ -39,7 +42,9 @@ public sealed class EnableTwoFactor(
     TotpEnrollments enrollments,
     VerificationCodes codes,
     ISecretProtector protector,
-    TimeProvider clock) : IOperation<TwoFactorChangeRequest, ProfileResponse>
+    TimeProvider clock,
+    IRepository<SysUserSession, Guid> sessions,
+    SessionGate gate) : IOperation<TwoFactorChangeRequest, ProfileResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -51,6 +56,11 @@ public sealed class EnableTwoFactor(
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        if (request.Method == TwoFactorMethod.RecoveryCode)
+        {
+            return Error.Validation(IdentityErrors.TwoFactorMethodUnavailable, IdentityMessages.TwoFactorMethodUnavailable, MessageArguments.Of(("method", request.Method.ToString())));
+        }
+
         var log = new LoginLogEntry(LoginEvent.TwoFactorEnable) { Detail = request.Method.ToString() };
         context.AddAuditLog(log);
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: true).ConfigureAwait(false);
@@ -84,7 +94,13 @@ public sealed class EnableTwoFactor(
             }
 
             var ended = await accounts.EndStaleSessionsAsync(security, "two-factor-enabled", context.CancellationToken, SessionQueries.CurrentSessionOf(context)).ConfigureAwait(false);
-            return ended.IsFailure ? ended.Error! : ProfileResponse.From(user, security);
+            if (ended.IsFailure)
+            {
+                return ended.Error!;
+            }
+
+            var released = await ReleaseEnrollmentLockAsync(context).ConfigureAwait(false);
+            return released.IsFailure ? released.Error! : ProfileResponse.From(user, security);
         }
 
         if (security.TwoFactorMethods.HasFlag(TwoFactorMethods.Totp))
@@ -120,6 +136,31 @@ public sealed class EnableTwoFactor(
         }
 
         await enrollments.DiscardAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
-        return ProfileResponse.From(user, security);
+        var unlocked = await ReleaseEnrollmentLockAsync(context).ConfigureAwait(false);
+        return unlocked.IsFailure ? unlocked.Error! : ProfileResponse.From(user, security);
+    }
+
+    /// <summary>
+    /// 当前会话处于强制双因素锁定时解开
+    /// </summary>
+    private async ValueTask<Result> ReleaseEnrollmentLockAsync(InvocationContext context)
+    {
+        if (SessionQueries.CurrentSessionOf(context) is not { } id
+            || !(await sessions.FindAsync(id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var session)
+            || !session.IsTwoFactorEnrollmentRequired())
+        {
+            return Result.Success();
+        }
+
+        session.LockReason = null;
+        session.LockedAt = null;
+        var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);
+        if (updated.IsFailure)
+        {
+            return updated.Error!;
+        }
+
+        await gate.InvalidateAsync(id, context.CancellationToken).ConfigureAwait(false);
+        return Result.Success();
     }
 }

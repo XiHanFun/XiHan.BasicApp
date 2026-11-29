@@ -11,6 +11,7 @@ export default {
       search: '关键词',
       keyword_placeholder: '搜索角色名称 / 角色码',
       name_placeholder: '请输入角色名称',
+      require_two_factor_help: '勾上之后，持有这个角色的成员在这一侧登录时还没开双因素，要先开好才能继续，开着的也不能关掉最后一种方式',
       code_placeholder: '如：auditor（小写字母开头，可含数字与连字符）',
       description_placeholder: '请输入角色说明',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: '说明',
         status: '状态',
         built_in: '内建',
+        require_two_factor: '要求开启双因素',
         data_scope: '数据范围',
         order: '排序',
         created_at: '创建时间',

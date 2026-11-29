@@ -11,6 +11,7 @@ export default {
       search: 'Keyword',
       keyword_placeholder: 'Search role name / code',
       name_placeholder: 'Enter the role name',
+      require_two_factor_help: 'When on, members of this role who have not set up two-factor must turn it on after signing in here before they can continue, and cannot turn off their last method',
       code_placeholder: 'e.g. auditor (starts with a lowercase letter; digits and hyphens allowed)',
       description_placeholder: 'Enter the role description',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: 'Description',
         status: 'Status',
         built_in: 'Built-in',
+        require_two_factor: 'Require two-factor',
         data_scope: 'Data scope',
         order: 'Order',
         created_at: 'Created at',

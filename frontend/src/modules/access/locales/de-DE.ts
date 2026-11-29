@@ -11,6 +11,7 @@ export default {
       search: 'Stichwort',
       keyword_placeholder: 'Rollenname / -code suchen',
       name_placeholder: 'Bitte Rollennamen eingeben',
+      require_two_factor_help: 'Wenn aktiv, müssen Mitglieder dieser Rolle ohne Zwei-Faktor sie nach der Anmeldung hier zuerst aktivieren und können ihre letzte Methode nicht deaktivieren',
       code_placeholder: 'z. B. auditor (beginnt mit Kleinbuchstaben; Ziffern und Bindestriche erlaubt)',
       description_placeholder: 'Bitte Rollenbeschreibung eingeben',
       fields: {
@@ -19,6 +20,7 @@ export default {
         description: 'Beschreibung',
         status: 'Status',
         built_in: 'Eingebaut',
+        require_two_factor: 'Zwei-Faktor verlangen',
         data_scope: 'Datenbereich',
         order: 'Reihenfolge',
         created_at: 'Erstellt am',

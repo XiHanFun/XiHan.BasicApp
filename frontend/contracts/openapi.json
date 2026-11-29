@@ -5064,6 +5064,10 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "twoFactorEnrollmentRequired": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -6115,6 +6119,10 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "twoFactorEnrollmentRequired": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -6736,6 +6744,10 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "twoFactorEnrollmentRequired": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -6947,6 +6959,10 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "twoFactorEnrollmentRequired": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -29063,6 +29079,10 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "twoFactorEnrollmentRequired": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -29176,6 +29196,10 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "twoFactorEnrollmentRequired": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -49607,6 +49631,19 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "recoveryCodesRemaining": {
+                      "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "recoveryCodesGeneratedAt": {
+                      "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -49615,7 +49652,8 @@
                     "twoFactorMethods",
                     "failedAccessCount",
                     "emailVerified",
-                    "phoneVerified"
+                    "phoneVerified",
+                    "recoveryCodesRemaining"
                   ]
                 }
               }
@@ -49780,6 +49818,19 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "recoveryCodesRemaining": {
+                      "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "recoveryCodesGeneratedAt": {
+                      "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -49788,7 +49839,8 @@
                     "twoFactorMethods",
                     "failedAccessCount",
                     "emailVerified",
-                    "phoneVerified"
+                    "phoneVerified",
+                    "recoveryCodesRemaining"
                   ]
                 }
               }
@@ -50196,6 +50248,19 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "recoveryCodesRemaining": {
+                      "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "recoveryCodesGeneratedAt": {
+                      "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -50204,7 +50269,8 @@
                     "twoFactorMethods",
                     "failedAccessCount",
                     "emailVerified",
-                    "phoneVerified"
+                    "phoneVerified",
+                    "recoveryCodesRemaining"
                   ]
                 }
               }
@@ -50479,6 +50545,19 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "recoveryCodesRemaining": {
+                      "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "recoveryCodesGeneratedAt": {
+                      "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -50487,7 +50566,8 @@
                     "twoFactorMethods",
                     "failedAccessCount",
                     "emailVerified",
-                    "phoneVerified"
+                    "phoneVerified",
+                    "recoveryCodesRemaining"
                   ]
                 }
               }
@@ -50622,6 +50702,19 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "recoveryCodesRemaining": {
+                      "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "recoveryCodesGeneratedAt": {
+                      "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -50630,7 +50723,8 @@
                     "twoFactorMethods",
                     "failedAccessCount",
                     "emailVerified",
-                    "phoneVerified"
+                    "phoneVerified",
+                    "recoveryCodesRemaining"
                   ]
                 }
               }
@@ -50679,6 +50773,74 @@
                   },
                   "required": [
                     "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profile:generate-recovery-codes": {
+      "post": {
+        "operationId": "profile.generate-recovery-codes",
+        "tags": [
+          "profile"
+        ],
+        "summary": "Generate recovery codes",
+        "description": "Generates a new set of 10 single-use two-factor recovery codes. The codes are returned only this once and the previous set stops working. Two-factor must be on; not available in impersonated sessions.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u4E2A\u4EBA\u4E2D\u5FC3\u6CA1\u6709\u8F93\u5165\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ProfileRequest",
+                "description": "\u4E2A\u4EBA\u4E2D\u5FC3\u6CA1\u6709\u8F93\u5165\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u65B0\u751F\u6210\u7684\u4E00\u7EC4\u6062\u590D\u7801",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "RecoveryCodesResponse",
+                  "description": "\u65B0\u751F\u6210\u7684\u4E00\u7EC4\u6062\u590D\u7801",
+                  "type": "object",
+                  "properties": {
+                    "codes": {
+                      "description": "\u6062\u590D\u7801\uFF08XXXXX-XXXXX\uFF0C\u5404\u7528\u4E00\u6B21\uFF09",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "generatedAt": {
+                      "description": "\u751F\u6210\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "codes",
+                    "generatedAt"
                   ]
                 }
               }
@@ -50972,6 +51134,19 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "recoveryCodesRemaining": {
+                      "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "recoveryCodesGeneratedAt": {
+                      "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -50980,7 +51155,8 @@
                     "twoFactorMethods",
                     "failedAccessCount",
                     "emailVerified",
-                    "phoneVerified"
+                    "phoneVerified",
+                    "recoveryCodesRemaining"
                   ]
                 }
               }
@@ -51773,6 +51949,19 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "recoveryCodesRemaining": {
+                      "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "recoveryCodesGeneratedAt": {
+                      "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -51781,7 +51970,8 @@
                     "twoFactorMethods",
                     "failedAccessCount",
                     "emailVerified",
-                    "phoneVerified"
+                    "phoneVerified",
+                    "recoveryCodesRemaining"
                   ]
                 }
               }
@@ -51927,6 +52117,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "requireTwoFactor": {
+                    "description": "\u662F\u5426\u8981\u6C42\u6210\u5458\u5F00\u542F\u53CC\u56E0\u7D20\uFF1A\u6210\u5458\u8FD8\u6CA1\u5F00\u65F6\uFF0C\u5728\u8FD9\u4E00\u4FA7\u767B\u5F55\u540E\u5148\u5F00\u597D\u624D\u80FD\u7EE7\u7EED",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -51992,6 +52186,10 @@
                       "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "requireTwoFactor": {
+                      "description": "\u662F\u5426\u8981\u6C42\u6210\u5458\u5F00\u542F\u53CC\u56E0\u7D20",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -52003,7 +52201,8 @@
                     "isBuiltIn",
                     "status",
                     "dataScope",
-                    "createdAt"
+                    "createdAt",
+                    "requireTwoFactor"
                   ]
                 }
               }
@@ -52189,6 +52388,13 @@
                     "items": {
                       "$ref": "#/components/schemas/DataScopeDepartmentRequest"
                     }
+                  },
+                  "requireTwoFactor": {
+                    "description": "\u662F\u5426\u8981\u6C42\u6210\u5458\u5F00\u542F\u53CC\u56E0\u7D20\uFF1B\u4E0D\u5199\u5373\u4FDD\u6301",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -52254,6 +52460,10 @@
                       "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "requireTwoFactor": {
+                      "description": "\u662F\u5426\u8981\u6C42\u6210\u5458\u5F00\u542F\u53CC\u56E0\u7D20",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -52265,7 +52475,8 @@
                     "isBuiltIn",
                     "status",
                     "dataScope",
-                    "createdAt"
+                    "createdAt",
+                    "requireTwoFactor"
                   ]
                 }
               }
@@ -74078,7 +74289,8 @@
           "TwoFactorEnable",
           "TwoFactorDisable",
           "TwoFactorReset",
-          "RoleActivation"
+          "RoleActivation",
+          "RecoveryCodesGenerate"
         ]
       },
       "LoginLogResponse": {
@@ -78056,6 +78268,19 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "recoveryCodesRemaining": {
+            "description": "\u8FD8\u6CA1\u7528\u8FC7\u7684\u6062\u590D\u7801\u4E2A\u6570\uFF1B\u6CA1\u751F\u6210\u8FC7\u6216\u5DF2\u7528\u5B8C\u4E3A 0",
+            "type": "integer",
+            "format": "int32"
+          },
+          "recoveryCodesGeneratedAt": {
+            "description": "\u6062\u590D\u7801\u7684\u751F\u6210\u65F6\u95F4\uFF1B\u6CA1\u751F\u6210\u8FC7\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         },
         "required": [
@@ -78064,7 +78289,8 @@
           "twoFactorMethods",
           "failedAccessCount",
           "emailVerified",
-          "phoneVerified"
+          "phoneVerified",
+          "recoveryCodesRemaining"
         ]
       },
       "RoleMemberResponse": {
@@ -78225,6 +78451,10 @@
             "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
             "type": "string",
             "format": "date-time"
+          },
+          "requireTwoFactor": {
+            "description": "\u662F\u5426\u8981\u6C42\u6210\u5458\u5F00\u542F\u53CC\u56E0\u7D20",
+            "type": "boolean"
           }
         },
         "required": [
@@ -78236,7 +78466,8 @@
           "isBuiltIn",
           "status",
           "dataScope",
-          "createdAt"
+          "createdAt",
+          "requireTwoFactor"
         ]
       },
       "RoleStatus": {
@@ -79728,6 +79959,10 @@
               "string",
               "null"
             ]
+          },
+          "twoFactorEnrollmentRequired": {
+            "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+            "type": "boolean"
           }
         },
         "required": [
@@ -79961,7 +80196,8 @@
         "enum": [
           "Totp",
           "Email",
-          "Phone"
+          "Phone",
+          "RecoveryCode"
         ]
       },
       "UserGender": {

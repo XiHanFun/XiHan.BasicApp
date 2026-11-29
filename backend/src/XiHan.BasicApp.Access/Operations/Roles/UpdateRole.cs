@@ -42,6 +42,7 @@ public sealed class UpdateRole(IRepository<SysRole, Guid> roles, RoleService ser
         role.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         role.Order = request.Order;
         role.Status = request.Status;
+        role.RequireTwoFactor = request.RequireTwoFactor ?? role.RequireTwoFactor;
         var scope = request.DataScope ?? role.DataScope;
         var customDepartments = request.CustomDepartments ?? (scope == DataScope.Custom ? (await scopes.ListAsync(role.Id, context.CancellationToken).ConfigureAwait(false)).Select(static s => new DataScopeDepartmentRequest(s.DepartmentId, s.IncludeChildren)).ToList() : []);
         var validated = await scopes.ValidateAsync(role, scope, customDepartments, context.CancellationToken).ConfigureAwait(false);

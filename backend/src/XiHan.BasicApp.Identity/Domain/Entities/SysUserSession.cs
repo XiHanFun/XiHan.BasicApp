@@ -163,7 +163,7 @@ public sealed class SysUserSession : AppAuditedEntity
     /// 锁定原因
     /// </summary>
     /// <remarks>
-    /// 为空即没锁，取值见 <see cref="SessionLockReasons"/>。锁定的会话只放行解锁与注销，强制改密锁另放行改密
+    /// 为空即没锁，取值见 <see cref="SessionLockReasons"/>。锁定的会话只放行解锁与注销，强制改密锁另放行改密，强制双因素锁另放行开启双因素那几步
     /// </remarks>
     [SugarColumn(ColumnName = "lock_reason", Length = 32, IsNullable = true, ColumnDescription = "锁定原因")]
     public string? LockReason { get; set; }
@@ -206,6 +206,11 @@ public sealed class SysUserSession : AppAuditedEntity
     public bool IsPasswordChangeRequired() => string.Equals(LockReason, SessionLockReasons.PasswordChangeRequired, StringComparison.Ordinal);
 
     /// <summary>
+    /// 当前是否因为要先开启双因素而锁定
+    /// </summary>
+    public bool IsTwoFactorEnrollmentRequired() => string.Equals(LockReason, SessionLockReasons.TwoFactorEnrollmentRequired, StringComparison.Ordinal);
+
+    /// <summary>
     /// 签发时的安全戳是否还是账号当前的
     /// </summary>
     /// <param name="security">会话用户的账号安全</param>
@@ -237,6 +242,14 @@ public static class SessionLockReasons
     /// 登录时写入（系统参数 <c>identity.password</c> 打开、密码由他人设置），解开它的办法就是改密
     /// </remarks>
     public const string PasswordChangeRequired = "PasswordChangeRequired";
+
+    /// <summary>
+    /// 强制双因素
+    /// </summary>
+    /// <remarks>
+    /// 登录时写入（系统参数 <c>identity.two-factor</c> 要求这个账号开启、而它还没开），解开它的办法就是开启一种双因素方式；同时要先改密时先锁改密，改完再锁这一种
+    /// </remarks>
+    public const string TwoFactorEnrollmentRequired = "TwoFactorEnrollmentRequired";
 
     /// <summary>
     /// 锁屏连错几次即吊销会话

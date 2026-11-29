@@ -23,6 +23,7 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// <remarks>
 /// 操作 <c>auth.switch-tenant</c>（自助操作，只要求已认证）。当前会话换到目标上下文——注册地租户、生效中的成员租户（含运维支持），或平台（平台账号）
 /// 会话续用（同一 <c>sid</c>），刷新令牌轮换，访问令牌按新租户重算角色；客户端换令牌后整页重载。模仿态的会话不能切换。换上下文之前先过登录守卫（目标一侧的登录时机访问策略）
+/// 目标一侧要求开启双因素（<see cref="TwoFactorEnforcement"/>）而账号还没开时，切过去即锁定到开启为止，与在那一侧登录一样
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="sessions">会话仓储</param>
@@ -34,6 +35,8 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// <param name="options">身份配置</param>
 /// <param name="clock">时间源</param>
 /// <param name="tenants">框架租户目录</param>
+/// <param name="enforcement">强制双因素的判定</param>
+/// <param name="gate">会话门禁（锁定之后让缓存失效）</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
 public sealed class SwitchTenant(
     IRepository<SysUser, Guid> users,
@@ -45,7 +48,9 @@ public sealed class SwitchTenant(
     IEnumerable<ISessionRoleActivator> activators,
     IdentityOptions options,
     TimeProvider clock,
-    ITenantStore tenants) : IOperation<SwitchTenantRequest, TokenResponse>
+    ITenantStore tenants,
+    TwoFactorEnforcement enforcement,
+    SessionGate gate) : IOperation<SwitchTenantRequest, TokenResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -116,6 +121,25 @@ public sealed class SwitchTenant(
             return guarded.Error!;
         }
 
+        var enroll = false;
+        if (session.LockReason is null)
+        {
+            var security = await accounts.SecurityOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
+            if (!security.TryGetValue(out var account))
+            {
+                return security.Error!;
+            }
+
+            if (!account.TwoFactorEnabled)
+            {
+                var required = await enforcement.RequiredAsync(user.Id, target, roles, context).ConfigureAwait(false);
+                if (!required.TryGetValue(out enroll))
+                {
+                    return required.Error!;
+                }
+            }
+        }
+
         log.TenantId = target ?? TenantIds.Platform;
         log.Detail = session.ActiveTenantId ?? TenantIds.Platform;
 
@@ -125,15 +149,26 @@ public sealed class SwitchTenant(
         session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
         session.LastSeenAt = now;
         session.RefreshExpiresAt = now + options.RefreshTokenLifetime;
+        if (enroll)
+        {
+            session.LockReason = SessionLockReasons.TwoFactorEnrollmentRequired;
+            session.LockedAt = now;
+        }
+
         var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
             return updated.Error!;
         }
 
+        if (enroll)
+        {
+            await gate.InvalidateAsync(session.Id, context.CancellationToken).ConfigureAwait(false);
+        }
+
         var active = await activators.StartAsync(session.Id, user.Id, target, roles, context).ConfigureAwait(false);
         var access = issuer.Issue(user, session.Id, target, active);
-        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, target, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName);
+        return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, target, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName, TwoFactorEnrollmentRequired: session.IsTwoFactorEnrollmentRequired());
     }
 
     private async Task<bool> CanEnterAsync(string tenantId, Guid userId, CancellationToken cancellationToken)

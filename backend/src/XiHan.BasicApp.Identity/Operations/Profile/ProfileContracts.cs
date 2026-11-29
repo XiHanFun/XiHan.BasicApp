@@ -30,6 +30,8 @@ public sealed record ProfileRequest;
 /// <param name="EmailVerified">邮箱是否已验证</param>
 /// <param name="PhoneVerified">手机号是否已验证</param>
 /// <param name="LastFailedLoginAt">最近一次登录失败的时间；没失败过为空</param>
+/// <param name="RecoveryCodesRemaining">还没用过的恢复码个数；没生成过或已用完为 0</param>
+/// <param name="RecoveryCodesGeneratedAt">恢复码的生成时间；没生成过为空</param>
 public sealed record ProfileResponse(
     UserResponse User,
     bool TwoFactorEnabled,
@@ -41,7 +43,9 @@ public sealed record ProfileResponse(
     DateTimeOffset? UserNameChangeableAt,
     bool EmailVerified,
     bool PhoneVerified,
-    DateTimeOffset? LastFailedLoginAt)
+    DateTimeOffset? LastFailedLoginAt,
+    int RecoveryCodesRemaining,
+    DateTimeOffset? RecoveryCodesGeneratedAt)
 {
     /// <summary>
     /// 由账号与账号安全构造
@@ -61,7 +65,9 @@ public sealed record ProfileResponse(
             security.UserNameChangedAt?.Add(UserNameChange.Cooldown),
             user.EmailVerified,
             user.PhoneVerified,
-            security.LastFailedLoginAt);
+            security.LastFailedLoginAt,
+            RecoveryCodes.RemainingOf(security),
+            security.RecoveryCodesGeneratedAt);
     }
 }
 
@@ -96,3 +102,13 @@ public sealed record TwoFactorChangeRequest(
 /// </remarks>
 /// <param name="Method">方式（邮箱或短信）</param>
 public sealed record TwoFactorMethodRequest(TwoFactorMethod Method);
+
+/// <summary>
+/// 新生成的一组恢复码
+/// </summary>
+/// <remarks>
+/// <c>profile.generate-recovery-codes</c> 的响应。明文只在这里给一次，库里只存散列；旧的一组随之作废
+/// </remarks>
+/// <param name="Codes">恢复码（<c>XXXXX-XXXXX</c>，各用一次）</param>
+/// <param name="GeneratedAt">生成时间（UTC）</param>
+public sealed record RecoveryCodesResponse(IReadOnlyList<string> Codes, DateTimeOffset GeneratedAt);

@@ -92,6 +92,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<ContactCodes>();
         context.Services.AddSingleton<TotpEnrollments>();
         context.Services.AddScoped<LoginSessions>();
+        context.Services.AddScoped<TwoFactorEnforcement>();
         context.Services.AddScoped<SecurityNotices>();
         context.Services.AddScoped<UserAccountService>();
         context.Services.AddScoped<SideUsers>();
@@ -132,7 +133,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddCacheNamespace("identity", CacheValueAccess.Hidden);
         context.Services.AddPageCatalog("identity", IdentityPages.All);
         // 内建参数：Settings 据此写参数种子
-        context.Services.AddConfigCatalog("identity", [LoginMethods.Config, PasswordSettings.Config, ImpersonationSettings.Config]);
+        context.Services.AddConfigCatalog("identity", [LoginMethods.Config, PasswordSettings.Config, TwoFactorPolicy.Config, ImpersonationSettings.Config]);
         IdentityFieldSecurity.Register(context.Services);
         // 权限码先登记，操作契约才能引用；未登记的权限码在装配时报错
         foreach (var permission in IdentityPermissions.All)

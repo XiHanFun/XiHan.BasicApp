@@ -73,6 +73,8 @@ function profileOf(userPatch: object = {}) {
     userNameChangeableAt: null,
     emailVerified: true,
     phoneVerified: false,
+    recoveryCodesRemaining: 0,
+    recoveryCodesGeneratedAt: null,
   }
 }
 
@@ -1065,6 +1067,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       canChangeUserName: false,
       isLocked: false,
       failedLoginAttempts: 0,
+      recoveryCodesRemaining: 0,
     })
     expect(calls).toEqual([
       { method: 'GET', url: '/api/profile', body: null },

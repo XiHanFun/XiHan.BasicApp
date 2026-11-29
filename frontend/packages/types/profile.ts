@@ -39,6 +39,10 @@ export interface UserProfile {
   failedLoginAttempts: number
   /** 最后失败登录时间 */
   lastFailedLoginTime?: string
+  /** 还没用过的双因素恢复码个数，没生成过或已用完为 0 */
+  recoveryCodesRemaining: number
+  /** 恢复码的生成时间 */
+  recoveryCodesGeneratedAt?: string
 }
 
 /**
@@ -85,6 +89,7 @@ export type LoginAuditResult
     | 'MfaUnbound'
     | 'PasswordChanged'
     | 'PasswordReset'
+    | 'RecoveryCodesGenerated'
     | 'RequiresTwoFactor'
     | 'RolesActivated'
     | 'SessionRevoked'
@@ -124,6 +129,14 @@ export interface UserSessionItem {
   loginTime: string
   lastActivityTime: string
   isCurrent: boolean
+}
+
+/**
+ * 新生成的一组双因素恢复码（后端 `profile.generate-recovery-codes`）：明文只给这一次，旧的一组作废
+ */
+export interface RecoveryCodesResult {
+  codes: string[]
+  generatedAt: string
 }
 
 export interface TwoFactorSetupResult {

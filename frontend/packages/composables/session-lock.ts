@@ -21,6 +21,15 @@ export const SESSION_LOCK_REASON_SCREEN = 'ScreenLock'
 export const SESSION_LOCK_REASON_PASSWORD_CHANGE = 'PasswordChangeRequired'
 
 /**
+ * 强制双因素：平台（系统参数 identity.two-factor）或角色要求开启、账号还没开时，登录或切进这一侧即锁定会话
+ * （服务端只放行读个人资料、绑定认证器、发码与开启），开启成功自动解锁。与后端 SessionLockReasons.TwoFactorEnrollmentRequired 对齐
+ */
+export const SESSION_LOCK_REASON_TWO_FACTOR_ENROLLMENT = 'TwoFactorEnrollmentRequired'
+
+/** 前端有对应引导的锁定原因 */
+const KNOWN_REASONS: ReadonlySet<string> = new Set([SESSION_LOCK_REASON_SCREEN, SESSION_LOCK_REASON_PASSWORD_CHANGE, SESSION_LOCK_REASON_TWO_FACTOR_ENROLLMENT])
+
+/**
  * 本标签页内的锁定态变更事件
  *
  * `storage` 事件只在**其他**标签页触发，所以同一个标签页里改动 localStorage 后
@@ -37,7 +46,7 @@ export function isLockedState() {
   return localStorage.getItem(LOCK_STATE_KEY) === '1'
 }
 
-/** 当前锁定原因（ScreenLock / PasswordChangeRequired），未锁定或未知返回 null */
+/** 当前锁定原因（ScreenLock / PasswordChangeRequired / TwoFactorEnrollmentRequired），未锁定或未知返回 null */
 export function lockedReason(): string | null {
   return localStorage.getItem(LOCK_REASON_KEY)
 }
@@ -55,8 +64,8 @@ export function clearLockState() {
  * localStorage 标记只是 UI 状态，**不是安全边界**：锁定位存在 `SysUserSession.IsLocked`，中间件以 423 拒绝该会话的一切请求
  */
 export function markLockedFromServer(reason?: string | null) {
-  // 只接管已知原因：锁屏 → 口令解锁框；强制改密 → 改密表单。未知原因不接管，交由调用方错误提示
-  if (!reason || (reason !== SESSION_LOCK_REASON_SCREEN && reason !== SESSION_LOCK_REASON_PASSWORD_CHANGE)) {
+  // 只接管已知原因：锁屏 → 口令解锁框；强制改密 → 改密表单；强制双因素 → 开启双因素的表单。未知原因不接管，交由调用方错误提示
+  if (!reason || !KNOWN_REASONS.has(reason)) {
     return
   }
   localStorage.setItem(LOCK_STATE_KEY, '1')
