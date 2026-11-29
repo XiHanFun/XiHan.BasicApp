@@ -135,6 +135,14 @@ public sealed class FilesTests : IDisposable
 
         // 声明的类型不合法时按扩展名推，不把控制字符写进响应头
         Assert.Equal("text/plain", XiHan.BasicApp.Files.Domain.Services.FileKinds.ContentTypeOf("text/plain\r\nX-Evil: 1", "note.txt"));
+
+        // 存下的是规范写法：参数之间一律 "; "，S3 兼容存储收得下；参数里有非 ASCII 字符的存储写不了，按扩展名推
+        foreach (var declared in new[] { "text/plain;charset=utf-8", "text/plain ;  charset=utf-8 ", " text/plain; charset=utf-8" })
+        {
+            Assert.Equal("text/plain; charset=utf-8", XiHan.BasicApp.Files.Domain.Services.FileKinds.ContentTypeOf(declared, "note.bin"));
+        }
+
+        Assert.Equal("text/csv", XiHan.BasicApp.Files.Domain.Services.FileKinds.ContentTypeOf("text/plain; name=\"报告\"", "data.csv"));
     }
 
     [Fact]

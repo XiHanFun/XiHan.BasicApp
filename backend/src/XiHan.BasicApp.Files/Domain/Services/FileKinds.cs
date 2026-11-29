@@ -4,6 +4,7 @@
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.StaticFiles;
 using XiHan.BasicApp.Files.Domain.Entities;
+using XiHan.Framework.ObjectStorage.Abstractions.Blobs;
 
 namespace XiHan.BasicApp.Files.Domain.Services;
 
@@ -46,20 +47,34 @@ public static class FileKinds
     }
 
     /// <summary>
-    /// 内容类型：上传方给了就用它，没有按扩展名推
+    /// 内容类型：上传方给了就用它的规范写法，没有或不合法按扩展名推
     /// </summary>
     /// <param name="declared">上传方给的内容类型</param>
     /// <param name="fileName">文件名</param>
     /// <returns>内容类型</returns>
     public static string ContentTypeOf(string? declared, string fileName)
     {
-        if (!string.IsNullOrWhiteSpace(declared) && declared.Length <= 100 && !string.Equals(declared, "application/octet-stream", StringComparison.OrdinalIgnoreCase) && MediaTypeHeaderValue.TryParse(declared.Trim(), out _))
+        if (CanonicalOf(declared) is { } canonical && !string.Equals(canonical, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
         {
-            return declared.Trim();
+            return canonical;
         }
 
         return _contentTypes.TryGetContentType(fileName, out var guessed) ? guessed : "application/octet-stream";
     }
+
+    /// <summary>
+    /// 内容类型的规范写法
+    /// </summary>
+    /// <remarks>
+    /// 按 HTTP 媒体类型解析后重写：参数之间一律是 <c>; </c>，去掉多余的空白。S3 兼容存储只收 SDK 写得出原值的写法，<c>text/plain;charset=utf-8</c> 这类会被拒收
+    /// 解析不了、重写后不合 <see cref="BlobPutOptions.IsValidContentType"/>（参数里有非 ASCII 字符等）或超过 100 个字符（内容类型列的长度）时为 <see langword="null"/>
+    /// </remarks>
+    /// <param name="contentType">内容类型</param>
+    /// <returns>规范写法</returns>
+    public static string? CanonicalOf(string? contentType)
+        => !string.IsNullOrWhiteSpace(contentType) && MediaTypeHeaderValue.TryParse(contentType.Trim(), out var parsed) && parsed.ToString() is { Length: <= 100 } text && BlobPutOptions.IsValidContentType(text)
+            ? text
+            : null;
 
     /// <summary>
     /// 这个内容类型能不能在浏览器里内联打开
