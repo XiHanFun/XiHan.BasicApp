@@ -72,6 +72,7 @@ public sealed class SettingsFeature : IFeature
         context.Services.AddSingleton<DictCatalog>();
         context.Services.AddCacheNamespace("settings", CacheValueAccess.ReadOnly);
         context.Services.AddScoped<IConfigValueReader, ConfigValueReader>();
+        context.Services.AddScoped<IBusinessClock, BusinessClock>();
         context.Services.AddScoped<DictService>();
         context.Services.AddScoped<NumberingRuleService>();
         context.Services.AddSingleton<NumberSegments>();
@@ -79,7 +80,7 @@ public sealed class SettingsFeature : IFeature
         context.Services.AddScoped<ConfigQueries>();
         context.Services.AddScoped<SiteProfiles>();
         context.Services.AddScoped<ISiteBrand, SiteBrand>();
-        context.Services.AddConfigCatalog("settings", [SiteSettings.Config]);
+        context.Services.AddConfigCatalog("settings", [SiteSettings.Config, BusinessClock.Config]);
         context.Services.AddScoped<DictQueries>();
         context.Services.AddScoped<DictItemQueries>();
         context.Services.AddScoped<NumberingRuleQueries>();

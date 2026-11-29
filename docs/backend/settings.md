@@ -32,6 +32,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号三类「运�
 | --- | --- | --- | --- |
 | `identity.login-methods` | Identity | 数组 | 登录页开放的方式（只认平台的，不许租户覆盖）：`password`、`email`、`phone`、`passkey`（还要宿主配了 `XiHan:Security:WebAuthn`）；缺省 `["password"]` 即只有密码登录，写错即登录配置报错 |
 | `settings.site` | Settings | JSON | 站点设置（允许租户覆盖：租户的同键参数是它的品牌，只写要改的字段）：缺省系统名 `XiHan.BasicApp`、版权方 `XiHanFun`，写错的值保存时即拒绝，见下文[站点设置与租户品牌](#站点设置与租户品牌) |
+| `settings.business-time-zone` | Settings | 文本 | 业务时区（租户可覆盖，缺省 `UTC`）：业务日按它切，经 Contracts 的 `IBusinessClock` 读（`DayOfAsync` 给出某一时刻所在业务日的日期与 UTC 起止）；验证码的每日上限按它清零。写 IANA 时区名，认不出的保存即拒绝 |
 | `identity.password` | Identity | JSON | 密码策略（只认平台的）：最短长度、须含的字符、历史深度、有效天数与强制改密，写错的值保存时即拒绝，见[统一认证](./authentication#密码策略) |
 | `identity.two-factor` | Identity | JSON | 强制双因素（只认平台的）：`requiredForAll` 缺省 `false`，打开后所有账号都要开启双因素；只对部分账号要求时在角色上勾选，写错的值保存时即拒绝，见[统一认证](./authentication#强制双因素) |
 | `identity.impersonation` | Identity | JSON | 模仿登录（租户可覆盖）：`sessionMinutes` 缺省 30、`notifyTarget` 缺省 `true`；写错即不能发起，见[统一认证](./authentication#模仿登录) |

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using XiHan.BasicApp.Contracts.Notification;
+using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.Framework.Primitives;
 
@@ -30,11 +31,13 @@ public enum ContactChannel
 /// <remarks>
 /// 码由 <see cref="VerificationCodes"/> 签发并限频，经 Notification 的 <see cref="IMessageSender"/> 在本次调用的工作单元里入发件箱（调用失败即不发）；
 /// 邮件 / 短信配置与模板按调用所在的一侧取，租户没有自己启用的缺省配置时由平台代发（修订（五十二）拍板）
-/// 没有可用的配置或模板（或没装 Notification）即 <c>IDENTITY_UNAVAILABLE_006</c>，不签发码
+/// 没有可用的配置或模板（或没装 Notification）即 <c>IDENTITY_UNAVAILABLE_006</c>，不签发码；每日上限按调用所在一侧的业务日计（没装 Settings 按 UTC 日）
 /// </remarks>
 /// <param name="codes">验证码</param>
 /// <param name="senders">消息发送（装了 Notification 才有）</param>
-public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSender> senders)
+/// <param name="businessClocks">业务时钟（装了 Settings 才有）</param>
+/// <param name="clock">时间源</param>
+public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSender> senders, IEnumerable<IBusinessClock> businessClocks, TimeProvider clock)
 {
     /// <summary>
     /// 发件箱记录的业务类型
@@ -64,7 +67,16 @@ public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSe
             return Error.Unavailable(IdentityErrors.CodeChannelUnavailable, IdentityMessages.CodeChannelUnavailable, MessageArguments.Of(("channel", channel)));
         }
 
-        var issued = await codes.IssueAsync(code.Purpose, code.Subject, to, code.Payload, SessionClient.AddressOf(context), context.CancellationToken).ConfigureAwait(false);
+        var now = clock.GetUtcNow();
+        Result<BusinessDay> day = businessClocks.FirstOrDefault() is { } businessClock
+            ? await businessClock.DayOfAsync(now, context).ConfigureAwait(false)
+            : BusinessDay.Of(now, TimeZoneInfo.Utc);
+        if (!day.TryGetValue(out var today))
+        {
+            return day.Error!;
+        }
+
+        var issued = await codes.IssueAsync(code.Purpose, code.Subject, to, code.Payload, SessionClient.AddressOf(context), today, context.CancellationToken).ConfigureAwait(false);
         if (!issued.TryGetValue(out var sent))
         {
             return issued.Error!;

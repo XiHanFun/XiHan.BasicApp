@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Locking;
@@ -18,7 +19,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// <remarks>
 /// 单例服务，状态都在共享缓存里（多实例共用）。规则：6 位数字、有效期 <see cref="IdentityOptions.VerificationCodeLifetime"/>，
 /// 同一用途同一主体再发即覆盖旧码；同一用途同一目标两次发码至少隔 <see cref="IdentityOptions.VerificationCodeInterval"/>，
-/// 一个目标（邮箱 / 手机号）与一个客户端地址每天（UTC）各有上限、不分用途；输错 <see cref="IdentityOptions.VerificationCodeMaxFailures"/> 次即作废，
+/// 一个目标（邮箱 / 手机号）与一个客户端地址每个业务日（按业务时区切，见 <see cref="BusinessDay"/>）各有上限、不分用途；输错 <see cref="IdentityOptions.VerificationCodeMaxFailures"/> 次即作废，
 /// 这一用途这一主体锁定 <see cref="IdentityOptions.VerificationCodeLockout"/>。校验成功即删（先删再算成功，并发的两次只有一次过）
 /// 码连同次数、到期与随码内容经 <see cref="ISecretProtector"/> 加密后才进缓存：6 位码的散列几秒就能穷举，能看缓存的人不能借它代收找回密码与登录的码
 /// </remarks>
@@ -51,14 +52,16 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
     /// <param name="target">收码的邮箱或手机号（限频与每日上限按它算）</param>
     /// <param name="payload">随码保存、校验成功时取回的内容（如要换成的新邮箱）</param>
     /// <param name="address">客户端地址；没有即不计地址的每日上限</param>
+    /// <param name="day">当前业务日（每日上限按它计、到它结束清零）</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>验证码与有效秒数；被锁定或超出频率时失败</returns>
-    public async Task<Result<(string Code, int ExpiresInSeconds)>> IssueAsync(string purpose, string subject, string target, string payload, string? address, CancellationToken cancellationToken)
+    public async Task<Result<(string Code, int ExpiresInSeconds)>> IssueAsync(string purpose, string subject, string target, string payload, string? address, BusinessDay day, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(target);
         ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(day);
         if ((await cache.GetAsync<string>(LockKey(purpose, subject), cancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Locked();
@@ -71,15 +74,15 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
         }
 
         var now = clock.GetUtcNow();
-        var day = now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        var untilTomorrow = now.Date.AddDays(1) - now.UtcDateTime;
-        var targetKey = new CacheKey($"identity:code-daily:{day}:target:{HashOf(Normalize(target))}");
+        var date = day.Date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var untilTomorrow = day.End > now ? day.End - now : TimeSpan.FromSeconds(1);
+        var targetKey = new CacheKey($"identity:code-daily:{date}:target:{HashOf(Normalize(target))}");
         if (await CountAsync(targetKey, cancellationToken).ConfigureAwait(false) >= options.VerificationCodeDailyPerTarget)
         {
             return Error.Unavailable(IdentityErrors.CodeTargetDailyLimit, IdentityMessages.CodeTargetDailyLimit);
         }
 
-        var addressKey = string.IsNullOrWhiteSpace(address) ? (CacheKey?)null : new CacheKey($"identity:code-daily:{day}:address:{HashOf(address.Trim())}");
+        var addressKey = string.IsNullOrWhiteSpace(address) ? (CacheKey?)null : new CacheKey($"identity:code-daily:{date}:address:{HashOf(address.Trim())}");
         if (addressKey is { } byAddress && await CountAsync(byAddress, cancellationToken).ConfigureAwait(false) >= options.VerificationCodeDailyPerAddress)
         {
             return Error.Unavailable(IdentityErrors.CodeAddressDailyLimit, IdentityMessages.CodeAddressDailyLimit);

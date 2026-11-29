@@ -87,8 +87,8 @@
 | --- | --- |
 | 码的有效期 | `VerificationCodeMinutes`（10 分钟） |
 | 同一用途、同一目标两次发码的间隔 | `VerificationCodeIntervalSeconds`（60 秒） |
-| 每个目标每天（UTC） | `VerificationCodeDailyPerTarget`（10 次） |
-| 每个客户端地址每天（UTC） | `VerificationCodeDailyPerAddress`（50 次） |
+| 每个目标每个业务日（按业务时区 `settings.business-time-zone` 切，缺省 UTC） | `VerificationCodeDailyPerTarget`（10 次） |
+| 每个客户端地址每个业务日 | `VerificationCodeDailyPerAddress`（50 次） |
 | 输错即作废 | `VerificationCodeMaxFailures`（5 次），之后锁定 `VerificationCodeLockoutMinutes`（10 分钟） |
 
 这组限制对找回密码、个人中心验证联系方式与双因素的邮件 / 短信码同样适用。码对、发码之后联系方式没变才认账号，再核对状态与锁定期；账号开了双因素照样要第二步。码连同错误次数加密后存在共享缓存里（数据保护密钥），缓存管理里 `identity:` 命名空间不回显值；同一个码的核对排队，并发的猜测不会少记次数。
