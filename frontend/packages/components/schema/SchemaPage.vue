@@ -629,13 +629,13 @@ function onExportSelect(key: string) {
 
 /** 导出按钮权限门控（严格）：仅在页面声明了 exportPermission 且当前用户拥有该权限时才显示导出 */
 const canExportPermitted = computed(() => !!props.schema.exportPermission && hasPermission(props.schema.exportPermission))
-/** 导入按钮权限门控：声明了 importPermission 则需有权限才显示（导入仅在有导入字段、resource.create 或 importMany 时存在） */
+/** 导入按钮权限门控：声明了 importPermission 则需有权限才显示（导入仅在有导入字段、resource.create 或 importCenter 时存在） */
 const canImportPermitted = computed(() => !props.schema.importPermission || hasPermission(props.schema.importPermission))
 
-/** 导入：有导入字段（显式的 importFields 或 importable 字段）、resource.create 或 importMany 存在、导入权限通过时，工具栏出现内置导入按钮 */
+/** 导入：有导入字段（显式的 importFields 或 importable 字段）、resource.create 或 importCenter 存在、导入权限通过时，工具栏出现内置导入按钮 */
 const importFields = computed(() => toImportFields(resolvedSchema.value, hasPermission))
 const canImport = computed(() => importFields.value.length > 0
-  && (!!props.schema.resource.create || !!props.schema.resource.importMany)
+  && (!!props.schema.resource.create || !!props.schema.resource.importCenter)
   && canImportPermitted.value)
 const importVisible = ref(false)
 
@@ -820,7 +820,7 @@ const skeletonColumns = computed(() => {
               v-if="canImport"
               icon="lucide:upload"
               data-guide="schema.import"
-              :label="t('component.schema_page.import_csv')"
+              :label="schema.resource.importCenter ? t('component.schema_page.import_file') : t('component.schema_page.import_csv')"
               @click="importVisible = true"
             />
             <!-- 导出按钮：仅在页面声明 exportPermission 且用户有该权限时显示（精准门控）；
@@ -1009,7 +1009,7 @@ const skeletonColumns = computed(() => {
       v-if="canImport"
       v-model:show="importVisible"
       :create="schema.resource.create"
-      :import-many="schema.resource.importMany"
+      :import-center="schema.resource.importCenter"
       :ready="schema.importReady"
       :fields="importFields"
       :page-code="schema.pageCode"

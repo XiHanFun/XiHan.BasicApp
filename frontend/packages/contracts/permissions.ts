@@ -721,6 +721,8 @@ export const operationPolicy: Partial<Record<OperationId, string>> = {
   'impersonation.stop': 'authenticated',
   'import-histories.create': 'authenticated',
   'import-histories.recent': 'authenticated',
+  'import-tasks.get': 'authenticated',
+  'import-tasks.submit': 'authenticated',
   'inbox.banners': 'authenticated',
   'inbox.confirm': 'authenticated',
   'inbox.delete': 'authenticated',

@@ -8,6 +8,7 @@ using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Files.Operations.ExportTasks;
 using XiHan.BasicApp.Files.Operations.Files;
 using XiHan.BasicApp.Files.Operations.ImportHistories;
+using XiHan.BasicApp.Files.Operations.ImportTasks;
 using XiHan.BasicApp.Files.Operations.StorageConfigs;
 
 namespace XiHan.BasicApp.Files;
@@ -54,6 +55,10 @@ namespace XiHan.BasicApp.Files;
 [JsonSerializable(typeof(ExportTaskIdsRequest))]
 [JsonSerializable(typeof(TaskProgressPayload))]
 [JsonSerializable(typeof(List<ExportColumnSnapshot>))]
+[JsonSerializable(typeof(SubmitImportTaskRequest))]
+[JsonSerializable(typeof(ImportTaskIdRequest))]
+[JsonSerializable(typeof(ImportTaskResponse))]
+[JsonSerializable(typeof(List<ImportRowError>))]
 [JsonSerializable(typeof(CreateImportHistoryRequest))]
 [JsonSerializable(typeof(ImportHistoryResponse))]
 [JsonSerializable(typeof(RecentImportHistoriesRequest))]

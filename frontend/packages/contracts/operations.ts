@@ -246,6 +246,8 @@ export const routes = {
   'impersonation.stop': { method: 'POST', template: '/api/impersonation:stop', path: [], query: [], success: 200 },
   'import-histories.create': { method: 'POST', template: '/api/import-histories', path: [], query: [], success: 201 },
   'import-histories.recent': { method: 'GET', template: '/api/import-histories:recent', path: [], query: ['pageCode', 'count'], success: 200 },
+  'import-tasks.get': { method: 'GET', template: '/api/import-tasks/{id}', path: ['id'], query: [], success: 200 },
+  'import-tasks.submit': { method: 'POST', template: '/api/import-tasks:submit', path: [], query: [], success: 200 },
   'inbox.banners': { method: 'GET', template: '/api/inbox:banners', path: [], query: [], success: 200 },
   'inbox.confirm': { method: 'POST', template: '/api/inbox/{id}:confirm', path: ['id'], query: [], success: 200 },
   'inbox.delete': { method: 'DELETE', template: '/api/inbox', path: [], query: ['ids'], success: 200 },
@@ -946,6 +948,12 @@ export const impersonation = {
 export const importHistories = {
   create: (request: RequestOf<'import-histories.create'>, options?: CallOptions) => invoke<RequestOf<'import-histories.create'>, ResponseOf<'import-histories.create'>>('import-histories.create', routes['import-histories.create'], request, options),
   recent: (request: RequestOf<'import-histories.recent'>, options?: CallOptions) => invoke<RequestOf<'import-histories.recent'>, ResponseOf<'import-histories.recent'>>('import-histories.recent', routes['import-histories.recent'], request, options),
+}
+
+/** 资源 `import-tasks` 的操作 */
+export const importTasks = {
+  get: (request: RequestOf<'import-tasks.get'>, options?: CallOptions) => invoke<RequestOf<'import-tasks.get'>, ResponseOf<'import-tasks.get'>>('import-tasks.get', routes['import-tasks.get'], request, options),
+  submit: (request: RequestOf<'import-tasks.submit'>, options?: CallOptions) => invoke<RequestOf<'import-tasks.submit'>, ResponseOf<'import-tasks.submit'>>('import-tasks.submit', routes['import-tasks.submit'], request, options),
 }
 
 /** 资源 `inbox` 的操作 */

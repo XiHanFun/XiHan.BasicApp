@@ -88,7 +88,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | `remove` | 删除单条；行删除与批量删除都调它 |
 | `updateStatus(id, enabled)` | 启停单条；批量启停调它 |
 | `create(record)` | 导入时逐行新建 |
-| `importMany(records)` | 导入时按批交给后端的批量导入操作，返回其中不能导入的记录（与 `create` 二选一） |
+| `importCenter` | 服务端导入：批量导入操作 ID、交给它的其余字段与字段的取值形状（与 `create` 二选一） |
 | `export` | 接入导出中心：用 `~/contracts` 的 `exportCenter(列表操作 ID, 筛选登记或请求构造, { wholeList?, columnPaths? })` 生成 |
 
 `toPageRequest(params, mapping)`：
@@ -119,12 +119,12 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 `files/tests/views/export-center/page-columns.spec.ts` 挂载每个声明了导出的页面，核对导出的列都能在列表操作的响应里取到值、业务类型都登记在导出中心页的 `KNOWN_BUSINESS_TYPES` 里（导出中心按它把业务类型显示成页面或页签的标题）。
 
-有导入字段且资源实现了 `create` 或 `importMany` 时出导入按钮，声明了 `importPermission` 的还要有该权限（导入用新建权限）。导入字段缺省是标了 `importable` 的字段；模板与列表列对不上时（列表一列合并显示了几个字段，或导入要的字段列表里没有）在页面上写 `importFields` 显式给出，选项直接写 `options`。导入时下载按导入字段生成的 CSV 模板，上传 CSV 后前端解析、校验必填与取值，再交给资源：
+有导入字段且资源实现了 `create` 或 `importCenter` 时出导入按钮，声明了 `importPermission` 的还要有该权限（导入用新建权限）。导入字段缺省是标了 `importable` 的字段；模板与列表列对不上时（列表一列合并显示了几个字段，或导入要的字段列表里没有）在页面上写 `importFields` 显式给出，选项直接写 `options`。导入时可下载按导入字段生成的 CSV 模板：
 
-- `create`：并发 4 逐行新建；
-- `importMany`：每批 100 条、一批接一批地交给后端（后一批能看到前一批写入的结果），后端逐行校验，返回的失败按字段挂回各行；整批被拒（如缺少权限）时这一批每行都记为失败。
+- `create`：只收 CSV，前端解析、校验必填与取值，并发 4 逐行新建；失败行可下载错误明细，导入完由前端记一条导入历史（`import-histories.create`，记下 `pageCode` 与页面声明的 `resourceCode`）。
+- `importCenter`：收 CSV 与 Excel（XLSX），文件上传后交给服务端导入（`import-tasks.submit`，见[导入任务](../backend/file#导入任务)），对话框按秒查进度，结束后列出前 200 条行错误，失败行连同原因在结果文件里下载；导入历史由后端记。导入字段按 `dataType` 换成列的取值形状（数字、布尔、日期、日期时间、JSON，其余是文本），一格多个编码的在 `valueTypes` 里写 `List`；`parameters` 是与行一起交过去的其余字段，日期按当前的显示时区换算。
 
-导入前要页面自己补的输入（如用户导入共用的初始密码）放进 `#import-options` 插槽，`importReady` 返回是否已填好，没填好时「开始导入」不可点。失败行可下载错误明细；每次导入记一条导入历史（`import-histories.create`，记下 `pageCode` 与页面声明的 `resourceCode`），对话框里显示最近几次。
+导入前要页面自己补的输入（如用户导入共用的初始密码）放进 `#import-options` 插槽，`importReady` 返回是否已填好，没填好时「开始导入」不可点。对话框里显示本人在这一页最近几次导入。
 
 ## 个人设置
 

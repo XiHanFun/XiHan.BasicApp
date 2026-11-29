@@ -199,6 +199,12 @@ export type FileUploadStatus = (typeof FileUploadStatus)[number]
 export const GrantSubjectKind = ['Role', 'User'] as const
 export type GrantSubjectKind = (typeof GrantSubjectKind)[number]
 
+export const ImportTaskStatus = ['Pending', 'Processing', 'Success', 'Failed'] as const
+export type ImportTaskStatus = (typeof ImportTaskStatus)[number]
+
+export const ImportValueType = ['Text', 'Number', 'Boolean', 'Date', 'DateTime', 'Json', 'List'] as const
+export type ImportValueType = (typeof ImportValueType)[number]
+
 export const JobRetryBackoff = ['Fixed', 'Exponential'] as const
 export type JobRetryBackoff = (typeof JobRetryBackoff)[number]
 
@@ -454,6 +460,8 @@ export const enums = {
   FileStorageStatus,
   FileUploadStatus,
   GrantSubjectKind,
+  ImportTaskStatus,
+  ImportValueType,
   JobRetryBackoff,
   JobRunState,
   JobScheduleKind,

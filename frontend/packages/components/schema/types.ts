@@ -6,6 +6,7 @@
 import type { Tone } from '@xihan-ui/core'
 import type { VNodeChild } from 'vue'
 import type { SchemaGuide } from './guide'
+import type { ImportValueType } from '~/types'
 import type { ApiId, PageResult, QueryFilter } from '~/types/contracts'
 
 /**
@@ -172,11 +173,17 @@ export interface SchemaQueryParams {
   conditionFilters?: QueryFilter[]
 }
 
-/** 按批导入里不能导入的一条：index 是这一批记录里的序号，field 是导入字段的 key（整条的问题不带） */
-export interface ImportManyFailure {
-  index: number
-  field?: string
-  message: string
+/**
+ * 服务端导入（导入中心）的声明：上传 CSV 或 XLSX，后台以发起人的身份逐格换算、按批调批量导入操作
+ * 失败行连同原因写成结果文件，导入历史由后端记
+ */
+export interface SchemaImportCenter {
+  /** 批量导入操作 ID（如 `users.import`）：请求 `{ rows, …其余字段 }`，响应的 `failed` 列出不能导入的行 */
+  businessType: string
+  /** 与行一起交给批量导入操作的其余字段（如初始密码），提交时取值 */
+  parameters?: () => Record<string, unknown>
+  /** 字段的取值形状，缺省按 dataType 推断（数字、布尔、日期、日期时间、JSON，其余是文本）；一格多个编码的写 `List` */
+  valueTypes?: Readonly<Record<string, ImportValueType>>
 }
 
 /**
@@ -204,10 +211,9 @@ export interface SchemaResource<TRow> {
    */
   create?: (record: Record<string, unknown>) => Promise<unknown>
   /**
-   * 按批导入（导入闭环依赖，与 create 二选一）—— 一次交一批按导入字段组装的记录，返回其中不能导入的记录与原因（index 为这一批里的序号）；
-   * 后端有批量导入操作时用它：校验与写入在后端一次完成
+   * 服务端导入（导入闭环依赖，与 create 二选一）—— 后端有批量导入操作时用它：解析、校验与写入都在后端，支持 CSV 与 XLSX
    */
-  importMany?: (records: Record<string, unknown>[]) => Promise<ImportManyFailure[]>
+  importCenter?: SchemaImportCenter
   /**
    * 导出中心提交（可选）—— 存在时 SchemaPage 导出按钮提供「提交到导出中心」异步入口（CSV 与 Excel）
    * 后台以发起人的身份逐页调列表操作，导出的列按字段键从响应的一行里取值；用 `~/contracts` 的 `exportCenter()` 生成

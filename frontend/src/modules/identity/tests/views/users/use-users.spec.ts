@@ -169,87 +169,14 @@ describe('usersResource', () => {
   })
 })
 
-describe('usersResource 的批量导入', () => {
-  it('记录换成 users.import 的行（没填的为 null、角色码拆开去重、生日按本地日历日），带上导入弹窗的初始密码；失败按批内序号与字段交回', async () => {
-    const calls = record(() => json(200, {
-      succeeded: [
-        { index: 0, id: 'u-1' },
-      ],
-      failed: [
-        {
-          index: 1,
-          field: 'userName',
-          code: 'IDENTITY_CONFLICT_001',
-          message: '用户名已被占用',
-        },
-        {
-          index: 1,
-          field: null,
-          code: 'KERNEL_VALIDATION_004',
-          message: '整行的问题',
-        },
-      ],
-    }))
-    const failures = await usersResource(() => 'Init@2026').importMany!([
-      {
-        userName: 'carol',
-        displayName: 'Carol',
-        gender: 'Female',
-        birthday: '1990/5/1',
-        departmentCode: 'rd',
-        roleCodes: 'auditor， viewer;auditor',
-      },
-      { userName: 'bob', displayName: 'Bob' },
-    ])
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/users:import' })
-    expect(calls[0]!.body).toEqual({
-      password: 'Init@2026',
-      rows: [
-        {
-          userName: 'carol',
-          displayName: 'Carol',
-          email: null,
-          phoneNumber: null,
-          realName: null,
-          gender: 'Female',
-          birthday: new Date(1990, 4, 1).toISOString(),
-          country: null,
-          remark: null,
-          departmentCode: 'rd',
-          roleCodes: ['auditor', 'viewer'],
-        },
-        {
-          userName: 'bob',
-          displayName: 'Bob',
-          email: null,
-          phoneNumber: null,
-          realName: null,
-          gender: null,
-          birthday: null,
-          country: null,
-          remark: null,
-          departmentCode: null,
-          roleCodes: [],
-        },
-      ],
-    })
-    expect(failures).toEqual([
-      { index: 1, field: 'userName', message: '用户名已被占用' },
-      { index: 1, field: undefined, message: '整行的问题' },
-    ])
-  })
-
-  it('整批被拒（如缺少指派角色的权限）时带着后端的说明抛出', async () => {
-    record(() => json(403, {
-      code: 'SECURITY_DENIED_004',
-      status: 403,
-      detail: '缺少权限 access.roles.assign',
-      traceId: 'x',
-    }, 'application/problem+json'))
-    await expect(usersResource(() => 'Init@2026').importMany!([
-      { userName: 'carol', displayName: 'Carol', roleCodes: 'auditor' },
-    ])).rejects.toThrow('缺少权限 access.roles.assign')
+describe('usersResource 的导入', () => {
+  it('走服务端导入：批量导入操作是 users.import，初始密码作其余字段交过去，角色码一格多个按列表换算', () => {
+    let password = 'Init@2026'
+    const center = usersResource(() => password).importCenter!
+    expect(center.businessType).toBe('users.import')
+    expect(center.valueTypes).toEqual({ roleCodes: 'List' })
+    password = 'Next@2026'
+    expect(center.parameters!()).toEqual({ password: 'Next@2026' })
   })
 })
 

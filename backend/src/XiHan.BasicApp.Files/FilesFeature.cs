@@ -40,7 +40,7 @@ namespace XiHan.BasicApp.Files;
 /// </summary>
 /// <remarks>
 /// Tier 2：存储配置（平台库实体，随所属侧）、文件与副本（租户库实体，平台一侧以 <c>platform</c> 为租户）
-/// 导出中心与导入历史也在这里：导出由后台循环（<see cref="ExportRunner"/>）以发起人的身份执行
+/// 导出中心、导入任务与导入历史也在这里：导出与导入由后台循环（<see cref="ExportRunner"/>、<see cref="ImportRunner"/>）以发起人的身份执行
 /// 大文件走分片上传（<see cref="FileUploadService"/>，各分片经签名地址直传存储），过了时限的由作业 <see cref="FileUploadExpiryJob"/> 记为过期
 /// 操作只管元数据；上传（<c>POST /api/files/upload</c>）与按身份读（<c>GET /api/files/{id}/content</c>）是宿主映射的普通端点，调用这里的 <see cref="FileService"/>
 /// 对象存储用框架的命名存储实例（<see cref="StorageInstances"/>）；签名地址要宿主装上代收发的签名端点（<c>HostedBlobUrlFeature</c> 与 <c>MapXiHanBlobs()</c>），本地存储的地址由它收发
@@ -48,8 +48,10 @@ namespace XiHan.BasicApp.Files;
 public sealed class FilesFeature : IHostedFeature, IDisposable
 {
     private ExportRunner? _runner;
+    private ImportRunner? _importer;
     private CancellationTokenSource? _stopping;
     private Task? _loop;
+    private Task? _importLoop;
 
     /// <inheritdoc />
     public Manifest Manifest { get; } = new()
@@ -107,6 +109,9 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<ExportRunner>();
         context.Services.AddScoped<ExportTaskService>();
         context.Services.AddScoped<ExportTaskQueries>();
+        context.Services.AddSingleton<ImportJobs>();
+        context.Services.AddSingleton<ImportRunner>();
+        context.Services.AddScoped<ImportTaskService>();
         context.Services.AddSeeder<StorageConfigSeeder>();
         context.Services.AddPermissionCatalog("files", FilesPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
@@ -132,26 +137,32 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
         }
 
         _runner = services.GetRequiredService<ExportRunner>();
-        // 上个进程没执行完的导出：凭据随进程丢了，记为中断
+        _importer = services.GetRequiredService<ImportRunner>();
+        // 上个进程没执行完的导出与导入：凭据（与导入的其余字段）随进程丢了，记为中断
         await _runner.InterruptLeftoversAsync(cancellationToken).ConfigureAwait(false);
+        await _importer.InterruptLeftoversAsync(cancellationToken).ConfigureAwait(false);
         _stopping = new CancellationTokenSource();
         _loop = _runner.RunAsync(_stopping.Token);
+        _importLoop = _importer.RunAsync(_stopping.Token);
     }
 
     /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        if (_stopping is null || _loop is null)
+        if (_stopping is null || _loop is null || _importLoop is null)
         {
             return;
         }
 
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _loop.ConfigureAwait(false);
+        await _importLoop.ConfigureAwait(false);
         _stopping.Dispose();
         _stopping = null;
         _loop = null;
+        _importLoop = null;
         _runner = null;
+        _importer = null;
     }
 
     /// <inheritdoc />

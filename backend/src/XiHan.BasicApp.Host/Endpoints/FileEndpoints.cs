@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http.Features;
 using XiHan.BasicApp.Files;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
+using XiHan.BasicApp.Files.Infrastructure;
 using XiHan.BasicApp.Files.Operations.Files;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Hosting.AspNetCore.Endpoints;
@@ -25,6 +26,7 @@ namespace XiHan.BasicApp.Host.Endpoints;
 /// <list type="bullet">
 /// <item><c>POST /api/files/upload</c>：multipart 表单上传一个文件（字段 <c>file</c>，可选 <c>accessLevel</c>、<c>isTemporary</c>、<c>expiresAt</c>、<c>tags</c>、<c>remark</c>），要 <c>files.files.create</c>，返回文件</item>
 /// <item><c>GET /api/files/{id}/content</c>：已登录调用方按访问级别读当前一侧的文件内容（接口客户端用），支持单个区间的 <c>Range</c> 请求（206，不可满足 416）</item>
+/// <item><c>POST /api/import-tasks/upload</c>：已登录调用方上传导入的源文件（CSV 或 XLSX，字段 <c>file</c>），存成本人的临时文件（1 天），返回文件；再经 <c>import-tasks.submit</c> 提交导入</item>
 /// </list>
 /// 内容类型是上传方给的，只有 <see cref="FileKinds.IsInlineSafe"/> 放行的类型内联显示，别的类型与查询 <c>download=true</c> 时一样以附件下载（带原始文件名）。两者都登记了审计身份，访问日志按 <c>files.upload</c>、<c>files.content</c> 记录
 /// 浏览器的图片、链接与新窗口用 <c>files.presign</c> 换的签名地址：对象存储签出，本地存储的由框架的签名端点（<c>MapXiHanBlobs()</c>，访问日志记 <c>xihan.objectstorage.blob.download</c>）收发
@@ -53,6 +55,15 @@ internal static class FileEndpoints
             .WithSummary("Upload one file as multipart form data (field `file`).")
             .WithTags("files")
             .AddEndpointFilter(new AuditedEndpointFilter("files.upload", audited: true));
+        endpoints.MapPost("/api/import-tasks/upload", UploadImportSourceAsync)
+            .RequireXiHanAuthentication()
+            .DisableAntiforgery()
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<FileResponse>()
+            .WithName("import-tasks.upload")
+            .WithSummary("Upload the source file of an import (CSV or XLSX) as multipart form data (field `file`).")
+            .WithTags("import-tasks")
+            .AddEndpointFilter(new AuditedEndpointFilter("import-tasks.upload", audited: true));
         endpoints.MapGet("/api/files/{id:guid}/content", ContentAsync)
             .RequireXiHanAuthentication()
             .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream")
@@ -84,6 +95,36 @@ internal static class FileEndpoints
         await using (content.ConfigureAwait(false))
         {
             var uploaded = await files.UploadAsync(context, content, file.FileName, file.ContentType, details).ConfigureAwait(false);
+            if (!uploaded.TryGetValue(out var created))
+            {
+                return Fail(context, uploaded.Error!);
+            }
+
+            return Results.Json(FileResponse.From(created), FilesJsonContext.Default.FileResponse);
+        }
+    }
+
+    private static async Task<IResult> UploadImportSourceAsync(HttpContext http, FileService files, FilesOptions options, TimeProvider clock)
+    {
+        var context = ContextOf(http);
+        var read = await ReadFormFileAsync(http, options).ConfigureAwait(false);
+        if (!read.TryGetValue(out var upload))
+        {
+            return Fail(context, read.Error!);
+        }
+
+        var (_, file) = upload;
+        if (!ImportTables.IsSupported(file.FileName))
+        {
+            return Fail(context, Error.Validation(FilesErrors.ImportFileUnsupported, FilesMessages.ImportFileUnsupported, MessageArguments.Of(("name", file.FileName))));
+        }
+
+        // 只有本人在 import-tasks.submit 里用得上：需要授权的临时文件，到期由临时文件清理作业删掉
+        var details = new FileDetails(FileAccessLevel.Authorized, IsTemporary: true, clock.GetUtcNow().Add(ImportTaskService.SourceLifetime), ImportTaskService.SourceTag, null);
+        var content = file.OpenReadStream();
+        await using (content.ConfigureAwait(false))
+        {
+            var uploaded = await files.UploadAsync(context, content, file.FileName, file.ContentType, details, source: ImportTaskService.SourceTag).ConfigureAwait(false);
             if (!uploaded.TryGetValue(out var created))
             {
                 return Fail(context, uploaded.Error!);

@@ -4700,6 +4700,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import-tasks/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload the source file of an import (CSV or XLSX) as multipart form data (field `file`).
+         * @description Requires sign-in.
+         */
+        post: operations["import-tasks.upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get import task
+         * @description Get one of your import tasks.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["import-tasks.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-tasks:submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit import
+         * @description Submit an import: convert an uploaded CSV or XLSX row by row as yourself in the background and hand it in batches to the bulk import operation the page declares; failed rows and their reasons are kept as a result file for 7 days. The operation checks its own permission as usual.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["import-tasks.submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox": {
         parameters: {
             query?: never;
@@ -13931,6 +13995,19 @@ export interface components {
             /** @description 注册地租户 */
             homeTenantId: string;
         };
+        /** @description 导入的一列（请求） */
+        ImportColumnRequest: {
+            /** @description 批量导入操作一行里的字段名 */
+            key: string;
+            /** @description 表头：文件按表头或字段名认列 */
+            title: string;
+            /** @description 取值形状 */
+            type?: components["schemas"]["ImportValueType"];
+            /** @description 必填 */
+            required?: boolean;
+            /** @description 选项：单元格按显示文字或值反查 */
+            options?: components["schemas"]["ImportOptionRequest"][] | null;
+        };
         /** @description 一条导入历史 */
         ImportHistoryResponse: {
             /**
@@ -13967,6 +14044,30 @@ export interface components {
              */
             createdAt: string;
         };
+        /** @description 导入列的一个选项（请求） */
+        ImportOptionRequest: {
+            /** @description 显示文字 */
+            label: string;
+            /** @description 值 */
+            value: string;
+        };
+        /** @description 一条行错误 */
+        ImportRowError: {
+            /**
+             * Format: int32
+             * @description 数据行号（从 1 起，不含表头与说明行）
+             */
+            row: number;
+            /** @description 出错列的表头；整行的错误为空 */
+            field?: string | null;
+            /** @description 原因 */
+            message: string;
+        };
+        /**
+         * @description 导入任务的状态
+         * @enum {string}
+         */
+        ImportTaskStatus: "Pending" | "Processing" | "Success" | "Failed";
         /** @description 不能导入的一行 */
         ImportUserFailure: {
             /**
@@ -14009,6 +14110,11 @@ export interface components {
             /** @description 要指派的角色码；导入人要有指派角色的权限，新成员照常过约束规则 */
             roleCodes?: string[] | null;
         };
+        /**
+         * @description 导入列的取值形状
+         * @enum {string}
+         */
+        ImportValueType: "Text" | "Number" | "Boolean" | "Date" | "DateTime" | "Json" | "List";
         /** @description 导入成功的一行 */
         ImportedUser: {
             /**
@@ -32882,6 +32988,260 @@ export interface operations {
             };
         };
     };
+    "import-tasks.upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "import-tasks.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 一个导入任务 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 任务 ID
+                         */
+                        id: string;
+                        /** @description 批量导入操作 ID */
+                        businessType: string;
+                        /** @description 页面码 */
+                        pageCode: string;
+                        /** @description 任务名称 */
+                        taskName: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["ImportTaskStatus"];
+                        /**
+                         * Format: int32
+                         * @description 进度（0–100）
+                         */
+                        progress: number;
+                        /**
+                         * Format: int32
+                         * @description 数据行总数
+                         */
+                        totalCount: number;
+                        /**
+                         * Format: int32
+                         * @description 已处理的行数
+                         */
+                        processedCount: number;
+                        /**
+                         * Format: int32
+                         * @description 成功行数
+                         */
+                        successCount: number;
+                        /**
+                         * Format: int32
+                         * @description 失败行数
+                         */
+                        failCount: number;
+                        /** @description 源文件名 */
+                        sourceFileName: string;
+                        /**
+                         * Format: uuid
+                         * @description 结果文件 ID（失败行与原因；下载经 files.presign）
+                         */
+                        resultFileId?: string | null;
+                        /** @description 结果文件名 */
+                        resultFileName?: string | null;
+                        /** @description 前若干条行错误（全部在结果文件里） */
+                        rowErrors: components["schemas"]["ImportRowError"][];
+                        /** @description 整个任务的失败原因 */
+                        errorMessage?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 开始时间
+                         */
+                        startedAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 结束时间
+                         */
+                        finishedAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 提交时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "import-tasks.submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description import-tasks.submit 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 批量导入操作 ID（如 users.import） */
+                    businessType: string;
+                    /** @description 发起导入的页面码（记进导入历史） */
+                    pageCode: string;
+                    /**
+                     * Format: uuid
+                     * @description 经 POST /api/import-tasks/upload 上传的源文件 ID
+                     */
+                    fileId: string;
+                    /** @description 导入的列 */
+                    columns: components["schemas"]["ImportColumnRequest"][];
+                    /** @description 导入时区（IANA 名，如 Asia/Shanghai）：没写时差的日期与时间按它换算 */
+                    timeZone: string;
+                    /** @description 与行一起交给批量导入操作的其余字段（JSON 对象，如初始密码）：只在作业里，不落库 */
+                    parameters?: unknown;
+                    /** @description 任务名称；不填按「源文件名」起名 */
+                    taskName?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个导入任务 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 任务 ID
+                         */
+                        id: string;
+                        /** @description 批量导入操作 ID */
+                        businessType: string;
+                        /** @description 页面码 */
+                        pageCode: string;
+                        /** @description 任务名称 */
+                        taskName: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["ImportTaskStatus"];
+                        /**
+                         * Format: int32
+                         * @description 进度（0–100）
+                         */
+                        progress: number;
+                        /**
+                         * Format: int32
+                         * @description 数据行总数
+                         */
+                        totalCount: number;
+                        /**
+                         * Format: int32
+                         * @description 已处理的行数
+                         */
+                        processedCount: number;
+                        /**
+                         * Format: int32
+                         * @description 成功行数
+                         */
+                        successCount: number;
+                        /**
+                         * Format: int32
+                         * @description 失败行数
+                         */
+                        failCount: number;
+                        /** @description 源文件名 */
+                        sourceFileName: string;
+                        /**
+                         * Format: uuid
+                         * @description 结果文件 ID（失败行与原因；下载经 files.presign）
+                         */
+                        resultFileId?: string | null;
+                        /** @description 结果文件名 */
+                        resultFileName?: string | null;
+                        /** @description 前若干条行错误（全部在结果文件里） */
+                        rowErrors: components["schemas"]["ImportRowError"][];
+                        /** @description 整个任务的失败原因 */
+                        errorMessage?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 开始时间
+                         */
+                        startedAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 结束时间
+                         */
+                        finishedAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 提交时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "inbox.delete": {
         parameters: {
             query: {
@@ -39610,8 +39970,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description 列表项的各列 */
-                        log: components["schemas"]["OutboundCallLogResponse"];
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /**
+                         * Format: date-time
+                         * @description 发起时间
+                         */
+                        occurredAt: string;
+                        /** @description trace-id */
+                        traceId: string;
+                        /**
+                         * Format: uuid
+                         * @description 用户
+                         */
+                        userId?: string | null;
+                        /** @description 登录名 */
+                        userName?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description 会话
+                         */
+                        sessionId?: string | null;
+                        /** @description 发起调用的具名 HttpClient */
+                        client: string;
+                        /** @description 请求方法 */
+                        method: string;
+                        /** @description 目标主机 */
+                        host: string;
+                        /** @description 请求地址（查询串已打码） */
+                        url: string;
+                        /**
+                         * Format: int32
+                         * @description 响应状态码；没拿到响应为空
+                         */
+                        statusCode?: number | null;
+                        /** @description 是否拿到了 2xx 的响应 */
+                        succeeded: boolean;
+                        /**
+                         * Format: int64
+                         * @description 耗时（毫秒）
+                         */
+                        durationMs: number;
+                        /** @description 没拿到响应时的异常 */
+                        error?: string | null;
+                        /** @description 业务键 */
+                        businessKey?: string | null;
                         /** @description 请求正文摘要（打码、截断） */
                         requestBody?: string | null;
                         /** @description 响应正文摘要（打码、截断） */

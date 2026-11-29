@@ -433,6 +433,156 @@ public static class FilesMessages
     /// </summary>
     public const string TemporaryPurgeJobDescription = "jobs.files.temporary.purge.description";
 
+    /// <summary>
+    /// 操作 <c>import-tasks.submit</c> 的说明
+    /// </summary>
+    public const string SubmitImportTaskDescription = "import_tasks.submit.description";
+
+    /// <summary>
+    /// 操作 <c>import-tasks.get</c> 的说明
+    /// </summary>
+    public const string GetImportTaskDescription = "import_tasks.get.description";
+
+    /// <summary>
+    /// 导入任务不存在（{id}）
+    /// </summary>
+    public const string ImportTaskNotFound = "files.import.not_found";
+
+    /// <summary>
+    /// 不是批量导入操作（{businessType}）
+    /// </summary>
+    public const string ImportTargetInvalid = "files.import.target_invalid";
+
+    /// <summary>
+    /// 导入的列里有重复的字段名
+    /// </summary>
+    public const string ImportColumnsInvalid = "files.import.columns_invalid";
+
+    /// <summary>
+    /// 不认得导入时区（{timeZone}）
+    /// </summary>
+    public const string ImportTimeZoneInvalid = "files.import.time_zone_invalid";
+
+    /// <summary>
+    /// 其余字段不是 JSON 对象
+    /// </summary>
+    public const string ImportParametersInvalid = "files.import.parameters_invalid";
+
+    /// <summary>
+    /// 导入文件不是 CSV 或 XLSX（{name}）
+    /// </summary>
+    public const string ImportFileUnsupported = "files.import.file_unsupported";
+
+    /// <summary>
+    /// 导入文件读不出来（{name}）
+    /// </summary>
+    public const string ImportFileUnreadable = "files.import.file_unreadable";
+
+    /// <summary>
+    /// 导入文件没有表头
+    /// </summary>
+    public const string ImportFileEmpty = "files.import.file_empty";
+
+    /// <summary>
+    /// 导入文件超过数据行上限（{max}）
+    /// </summary>
+    public const string ImportTooManyRows = "files.import.too_many_rows";
+
+    /// <summary>
+    /// 导入文件缺少必填列（{columns}）
+    /// </summary>
+    public const string ImportColumnsMissing = "files.import.columns_missing";
+
+    /// <summary>
+    /// 导入文件的表头一列都认不出
+    /// </summary>
+    public const string ImportNoColumns = "files.import.no_columns";
+
+    /// <summary>
+    /// 没有可带给后台导入的登录凭据
+    /// </summary>
+    public const string ImportCredentialMissing = "files.import.credential_missing";
+
+    /// <summary>
+    /// 行错误：必填项为空
+    /// </summary>
+    public const string ImportCellRequired = "files.import.cell_required";
+
+    /// <summary>
+    /// 行错误：不在可选值里（{value}、{options}）
+    /// </summary>
+    public const string ImportCellInvalidOption = "files.import.cell_invalid_option";
+
+    /// <summary>
+    /// 行错误：不是数字（{value}）
+    /// </summary>
+    public const string ImportCellInvalidNumber = "files.import.cell_invalid_number";
+
+    /// <summary>
+    /// 行错误：不是是或否（{value}）
+    /// </summary>
+    public const string ImportCellInvalidBoolean = "files.import.cell_invalid_boolean";
+
+    /// <summary>
+    /// 行错误：不是日期（{value}）
+    /// </summary>
+    public const string ImportCellInvalidDate = "files.import.cell_invalid_date";
+
+    /// <summary>
+    /// 行错误：不是合法的 JSON
+    /// </summary>
+    public const string ImportCellInvalidJson = "files.import.cell_invalid_json";
+
+    /// <summary>
+    /// 列名之间的分隔
+    /// </summary>
+    public const string ImportColumnJoin = "files.import.column_join";
+
+    /// <summary>
+    /// 结果文件里原因一列的表头
+    /// </summary>
+    public const string ImportReasonColumn = "files.import.reason_column";
+
+    /// <summary>
+    /// 结果文件里的一条原因（{field}、{message}）
+    /// </summary>
+    public const string ImportReasonItem = "files.import.reason_item";
+
+    /// <summary>
+    /// 结果文件里原因之间的分隔
+    /// </summary>
+    public const string ImportReasonJoin = "files.import.reason_join";
+
+    /// <summary>
+    /// 导入结果文件名（{name}：源文件名去掉扩展名）
+    /// </summary>
+    public const string ImportResultFileName = "files.import.result_file_name";
+
+    /// <summary>
+    /// 导入结果文件的备注（{name}）
+    /// </summary>
+    public const string ImportResultRemark = "files.import.result_remark";
+
+    /// <summary>
+    /// 导入进度：进行中（{name}）
+    /// </summary>
+    public const string ImportProgressRunning = "files.import.progress_running";
+
+    /// <summary>
+    /// 导入进度：完成（{name}）
+    /// </summary>
+    public const string ImportProgressSucceeded = "files.import.progress_succeeded";
+
+    /// <summary>
+    /// 导入进度：完成的说明（{success}、{failed}）
+    /// </summary>
+    public const string ImportProgressSucceededDetail = "files.import.progress_succeeded_detail";
+
+    /// <summary>
+    /// 导入进度：失败（{name}）
+    /// </summary>
+    public const string ImportProgressFailed = "files.import.progress_failed";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(FilesMessages)));
 
     /// <summary>

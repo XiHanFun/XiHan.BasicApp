@@ -5,9 +5,9 @@
 
 import type { Router } from 'vue-router'
 import type { components, LoginEvent, ResponseOf, TwoFactorMethod, UserGender } from '~/contracts'
-import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, LoginAuditResult, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, NotificationPreference, OAuthConsentItem, PasskeyItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
+import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, ImportCenterTask, LoginAuditResult, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, NotificationPreference, OAuthConsentItem, PasskeyItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
 import type { NotificationContentFormat, NotificationPriority, NotificationStatus, NotificationType } from '~/types/enums'
-import { auth as authOps, dicts as dictOps, exportTasks as exportTaskOps, files as fileOps, impersonation as impersonationOps, importHistories as importHistoryOps, inbox as inboxOps, myActivity as myActivityOps, myApiCredentials as myApiCredentialOps, myLoginLogs as myLoginLogOps, myOauthApps as myOAuthAppOps, myPasskeys as myPasskeyOps, oauthConsents as oauthConsentOps, profile as profileOps, tenants as tenantOps, userSettings as userSettingOps } from '~/contracts'
+import { auth as authOps, dicts as dictOps, exportTasks as exportTaskOps, files as fileOps, impersonation as impersonationOps, importHistories as importHistoryOps, importTasks as importTaskOps, inbox as inboxOps, myActivity as myActivityOps, myApiCredentials as myApiCredentialOps, myLoginLogs as myLoginLogOps, myOauthApps as myOAuthAppOps, myPasskeys as myPasskeyOps, oauthConsents as oauthConsentOps, profile as profileOps, tenants as tenantOps, userSettings as userSettingOps } from '~/contracts'
 import { uploadFile } from '~/files'
 import { endpointUrl, throwOnFailed, uploadForm } from '~/request'
 import { registerAppContext, useAuthStore } from '~/stores'
@@ -15,6 +15,21 @@ import { createPasskey, getDisplayTimeZone } from '~/utils'
 
 /** 壳层导出菜单的范围编号（0 当前页、1 搜索结果、2 全部）对应的契约名称 */
 const EXPORT_SCOPES: Record<number, 'All' | 'CurrentPage' | 'SearchResult'> = { 0: 'CurrentPage', 1: 'SearchResult', 2: 'All' }
+
+/** import-tasks 的响应换成壳层导入对话框用的形状 */
+function toImportTask(task: ResponseOf<'import-tasks.get'>): ImportCenterTask {
+  return {
+    id: task.id,
+    status: task.status,
+    progress: task.progress,
+    totalCount: task.totalCount,
+    successCount: task.successCount,
+    failCount: task.failCount,
+    resultFileId: task.resultFileId ?? null,
+    rowErrors: task.rowErrors.map(error => ({ row: error.row, field: error.field ?? null, message: error.message })),
+    errorMessage: task.errorMessage ?? null,
+  }
+}
 
 /** 顶栏通知中心一次取的条数 */
 const INBOX_PANEL_SIZE = 100
@@ -698,6 +713,38 @@ export function registerApplicationContext(router: Router): void {
         errorSummary: item.errorSummary,
         createdTime: item.createdAt,
       })),
+    },
+    // 服务端导入：源文件走普通端点（multipart 字段 file），提交与进度是 import-tasks；结果文件经签名地址以附件下载
+    importTaskApi: {
+      upload: async (file) => {
+        const form = new FormData()
+        form.append('file', file, file.name)
+        return (await uploadForm<{ id: string }>('/api/import-tasks/upload', form)).id
+      },
+      submit: async input => toImportTask(await importTaskOps.submit({
+        businessType: input.businessType,
+        pageCode: input.pageCode,
+        fileId: input.fileId,
+        columns: input.columns.map(column => ({
+          key: column.key,
+          title: column.title,
+          type: column.type,
+          required: column.required,
+          options: column.options ?? null,
+        })),
+        timeZone: input.timeZone,
+        parameters: input.parameters ?? null,
+        taskName: null,
+      })),
+      get: async id => toImportTask(await importTaskOps.get({ id })),
+      downloadResult: async (fileId) => {
+        const anchor = document.createElement('a')
+        anchor.href = endpointUrl((await fileOps.presign({ id: fileId, download: true })).url)
+        anchor.rel = 'noopener'
+        document.body.append(anchor)
+        anchor.click()
+        anchor.remove()
+      },
     },
     // 导出中心：export-tasks.submit，后台以发起人的身份逐页调页面声明的列表操作；壳层的范围与格式是数字，换成契约的名称
     exportTaskApi: {

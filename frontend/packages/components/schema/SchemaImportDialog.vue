@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { FileUploadFileRejectDetails } from '@xihan-ui/headless'
 import type { XDataTableColumn } from '../common/XDataTable.vue'
-import type { ImportManyFailure, ListFieldSchema } from './types'
+import type { ListFieldSchema, SchemaImportCenter } from './types'
 import type { ImportSummary } from './useSchemaImport'
 import {
   XhAlertContent,
@@ -37,6 +37,7 @@ import { useAppContext } from '~/stores'
 import { formatDate } from '~/utils'
 import { dialogWidthStyle } from '../common/dialog-width'
 import XDataTable from '../common/XDataTable.vue'
+import { useImportCenter } from './useImportCenter'
 import { useSchemaImport } from './useSchemaImport'
 
 defineOptions({ name: 'SchemaImportDialog' })
@@ -48,10 +49,10 @@ const props = defineProps<{
   pageCode: string
   /** 后端资源码（留痕用，可空） */
   resourceCode?: string
-  /** 创建单条（来自 resource.create）；与 importMany 二选一 */
+  /** 创建单条（来自 resource.create）：浏览器里解析 CSV、逐行创建；与 importCenter 二选一 */
   create?: (record: Record<string, unknown>) => Promise<unknown>
-  /** 按批导入（来自 resource.importMany） */
-  importMany?: (records: Record<string, unknown>[]) => Promise<ImportManyFailure[]>
+  /** 服务端导入（来自 resource.importCenter）：CSV 与 XLSX 都交给后端解析与写入 */
+  importCenter?: SchemaImportCenter
   /** 页面自己的导入条件是否满足（options 插槽里的必填项）；缺省即满足 */
   ready?: () => boolean
 }>()
@@ -74,10 +75,30 @@ const importHistoryApi = useAppContext().apis.importHistoryApi
 const importer = useSchemaImport({
   fields: () => props.fields,
   fileName: () => props.pageCode,
-  create: props.create && (record => props.create!(record)),
-  importMany: props.importMany && (records => props.importMany!(records)),
+  create: record => props.create!(record),
 })
-const { phase, rows, fileErrors, validRows, errorRows, progress, summary } = importer
+const { rows, fileErrors, validRows, errorRows, progress, summary } = importer
+
+/** 服务端导入：文件交给后端解析，进度与行错误来自导入任务 */
+const center = useImportCenter({
+  center: () => props.importCenter!,
+  fields: () => props.fields,
+  pageCode: () => props.pageCode,
+})
+const onServer = computed(() => !!props.importCenter)
+const task = center.task
+const selectedFile = center.file
+const phase = computed(() => onServer.value
+  ? center.phase.value
+  : importer.phase.value)
+
+/** 服务端导入的汇总（结束且成功时有值） */
+const serverSummary = computed<ImportSummary | null>(() => task.value?.status === 'Success'
+  ? { total: task.value.totalCount, success: task.value.successCount, failed: task.value.failCount }
+  : null)
+const doneSummary = computed(() => onServer.value
+  ? serverSummary.value
+  : summary.value)
 
 /** 选择时被组件拒收的文件（类型不对、一次拖了多份）：与文件级错误并排列出 */
 const rejectErrors = ref<string[]>([])
@@ -99,6 +120,7 @@ async function loadRecent(): Promise<void> {
 watch(show, (value) => {
   if (value) {
     importer.reset()
+    center.reset()
     rejectErrors.value = []
     void loadRecent()
   }
@@ -132,12 +154,15 @@ function reportHistory(result: ImportSummary): void {
  */
 const NO_FILES: File[] = []
 
-/** 选择文件即解析校验；不给 upload 回调即不会发起任何真实上传 */
+/** 选择文件：浏览器里导入的即解析校验，服务端导入的只记下文件、开始导入时才上传；不给 upload 回调即组件自己不上传 */
 function onFileAccept(details: { files: File[] }): void {
   const file = details.files[0]
   if (file) {
     rejectErrors.value = []
-    void importer.loadFile(file)
+    if (onServer.value)
+      center.select(file)
+    else
+      void importer.loadFile(file)
   }
 }
 
@@ -145,14 +170,27 @@ function onFileReject(details: FileUploadFileRejectDetails): void {
   rejectErrors.value = details.files.map(({ file, reasons }) =>
     reasons.includes('too-many-files')
       ? t('component.schema_import.err_reject_count', { name: file.name })
-      : t('component.schema_import.err_reject_type', { name: file.name }),
+      : t(onServer.value
+          ? 'component.schema_import.err_reject_type_center'
+          : 'component.schema_import.err_reject_type', { name: file.name }),
   )
 }
+
+/** 服务端导入整个失败的原因（重启打断的换成说明） */
+const taskFailure = computed(() => {
+  if (task.value?.status !== 'Failed')
+    return ''
+  return task.value.errorMessage === 'interrupted'
+    ? t('component.schema_import.interrupted')
+    : (task.value.errorMessage ?? '')
+})
 
 /** 选择被拒的理由在前，已载入文件的问题在后 */
 const fileProblems = computed(() => [
   ...rejectErrors.value,
-  ...fileErrors.value,
+  ...(onServer.value
+    ? [center.error.value, taskFailure.value].filter(problem => problem !== '')
+    : fileErrors.value),
 ])
 
 interface ErrorItem {
@@ -162,17 +200,22 @@ interface ErrorItem {
   message: string
 }
 
-/** 校验/创建错误平铺为表格行 */
-const errorItems = computed<ErrorItem[]>(() =>
-  errorRows.value.flatMap(row =>
-    row.errors.map((error, index) => ({
-      key: `${row.row}-${index}`,
-      row: row.row,
+/** 校验/创建错误平铺为表格行；服务端导入的取任务里的前若干条（全部在结果文件里） */
+const errorItems = computed<ErrorItem[]>(() => onServer.value
+  ? (task.value?.rowErrors ?? []).map((error, index) => ({
+      key: `${error.row}-${index}`,
+      row: error.row,
       field: error.field ?? '-',
       message: error.message,
-    })),
-  ),
-)
+    }))
+  : errorRows.value.flatMap(row =>
+      row.errors.map((error, index) => ({
+        key: `${row.row}-${index}`,
+        row: row.row,
+        field: error.field ?? '-',
+        message: error.message,
+      })),
+    ))
 
 /** 每列都给确定宽度：表头与各行各自排版，缺了宽度的列按各行内容分宽，列边界就对不齐 */
 const errorColumns = computed<XDataTableColumn<ErrorItem>[]>(() => [
@@ -193,16 +236,43 @@ const errorColumns = computed<XDataTableColumn<ErrorItem>[]>(() => [
   },
 ])
 
-const importPercent = computed(() =>
-  validRows.value.length === 0
+const importPercent = computed(() => {
+  if (onServer.value)
+    return task.value?.progress ?? 0
+  return validRows.value.length === 0
     ? 0
-    : Math.round((progress.value / validRows.value.length) * 100),
-)
+    : Math.round((progress.value / validRows.value.length) * 100)
+})
 
-const canRun = computed(() => phase.value === 'ready' && fileErrors.value.length === 0 && validRows.value.length > 0 && (props.ready?.() ?? true))
+const canRun = computed(() => phase.value === 'ready'
+  && (onServer.value
+    ? !!selectedFile.value
+    : fileErrors.value.length === 0 && validRows.value.length > 0)
+  && (props.ready?.() ?? true))
+
+/** 有可下载的失败行：浏览器里导入的就地生成，服务端导入的是任务的结果文件 */
+const hasErrorFile = computed(() => onServer.value
+  ? !!task.value?.resultFileId
+  : errorRows.value.length > 0)
+
+function downloadErrors(): void {
+  if (onServer.value)
+    void center.downloadResult()
+  else
+    importer.downloadErrors()
+}
 
 async function handleRun(): Promise<void> {
   if (!canRun.value) {
+    return
+  }
+  if (onServer.value) {
+    // 导入历史由后端记
+    await center.run()
+    if (serverSummary.value) {
+      void loadRecent()
+      emit('finished', serverSummary.value)
+    }
     return
   }
   const result = await importer.run()
@@ -238,7 +308,7 @@ function handleClose(): void {
             <XhAlertContent>
               <XhAlertDescription>
                 <div class="xh-import-tip">
-                  <span>{{ t('component.schema_import.tip') }}</span>
+                  <span>{{ onServer ? t('component.schema_import.tip_center') : t('component.schema_import.tip') }}</span>
                   <XhButton size="sm" variant="ghost" @click="importer.downloadTemplate">
                     <Icon icon="lucide:file-down" />
                     {{ t('component.schema_import.download_template') }}
@@ -254,7 +324,7 @@ function handleClose(): void {
           <!-- 选择文件（idle / ready 可重选） -->
           <XhFileUploadRoot
             v-if="phase === 'idle' || phase === 'ready'"
-            accept=".csv,text/csv"
+            :accept="onServer ? '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : '.csv,text/csv'"
             :max-files="1"
             :files="NO_FILES"
             @file-accept="onFileAccept"
@@ -263,7 +333,7 @@ function handleClose(): void {
             <XhFileUploadDropzone>
               <div class="xh-import-dragger">
                 <Icon icon="lucide:upload" class="xh-import-dragger__icon" />
-                <span>{{ t('component.schema_import.dragger') }}</span>
+                <span>{{ onServer ? t('component.schema_import.dragger_center') : t('component.schema_import.dragger') }}</span>
               </div>
             </XhFileUploadDropzone>
             <XhFileUploadHiddenInput />
@@ -288,8 +358,27 @@ function handleClose(): void {
             </XhAlertContent>
           </XhAlertRoot>
 
+          <!-- 服务端导入：选中的文件，结束后换成汇总 -->
+          <div v-if="onServer && selectedFile" class="xh-import-summary">
+            <XhTagRoot variant="subtle" size="sm" tone="neutral">
+              <XhTagLabel>
+                {{ serverSummary ? t('component.schema_import.total_rows', { count: serverSummary.total }) : t('component.schema_import.selected_file', { name: selectedFile.name }) }}
+              </XhTagLabel>
+            </XhTagRoot>
+            <XhTagRoot v-if="serverSummary" variant="subtle" size="sm" tone="success">
+              <XhTagLabel>
+                {{ t('component.schema_import.success_rows', { count: serverSummary.success }) }}
+              </XhTagLabel>
+            </XhTagRoot>
+            <XhTagRoot v-if="serverSummary && serverSummary.failed > 0" variant="subtle" size="sm" tone="danger">
+              <XhTagLabel>
+                {{ t('component.schema_import.failed_rows', { count: serverSummary.failed }) }}
+              </XhTagLabel>
+            </XhTagRoot>
+          </div>
+
           <!-- 解析结果汇总 -->
-          <div v-if="phase !== 'idle' && rows.length > 0" class="xh-import-summary">
+          <div v-if="!onServer && phase !== 'idle' && rows.length > 0" class="xh-import-summary">
             <XhTagRoot variant="subtle" size="sm" tone="neutral">
               <XhTagLabel>
                 {{ t('component.schema_import.total_rows', { count: rows.length }) }}
@@ -322,16 +411,16 @@ function handleClose(): void {
 
           <!-- 完成汇总 -->
           <XhAlertRoot
-            v-if="phase === 'done' && summary"
-            :tone="summary.failed === 0 ? 'success' : 'warning'"
+            v-if="phase === 'done' && doneSummary"
+            :tone="doneSummary.failed === 0 ? 'success' : 'warning'"
           >
             <XhAlertIndicator>
-              <Icon :icon="summary.failed === 0 ? 'lucide:circle-check' : 'lucide:triangle-alert'" width="16" height="16" />
+              <Icon :icon="doneSummary.failed === 0 ? 'lucide:circle-check' : 'lucide:triangle-alert'" width="16" height="16" />
             </XhAlertIndicator>
             <XhAlertContent>
               <XhAlertDescription>
-                {{ t('component.schema_import.import_done', { success: summary.success, failed: summary.failed }) }}
-                <template v-if="summary.failed > 0">
+                {{ t('component.schema_import.import_done', { success: doneSummary.success, failed: doneSummary.failed }) }}
+                <template v-if="doneSummary.failed > 0">
                   {{ t('component.schema_import.redownload_hint') }}
                 </template>
               </XhAlertDescription>
@@ -363,10 +452,10 @@ function handleClose(): void {
 
       <XhDialogFooter>
         <XhButton
-          v-if="errorRows.length > 0"
+          v-if="hasErrorFile"
           size="sm"
           variant="outline"
-          @click="importer.downloadErrors"
+          @click="downloadErrors"
         >
           <Icon icon="lucide:file-x" />
           {{ t('component.schema_import.download_errors') }}

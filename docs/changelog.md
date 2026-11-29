@@ -18,6 +18,7 @@
 - **调整** 二开加包少改上游文件：包在自己的 `<包>Feature.cs` 里声明层级，架构测试从宿主引用到的程序集里收集，包前缀不限；前端模块门禁不再有模块清单；推送方法随 Hub 登记导出。**二次开发要跟着改**：自建的包写上 `[assembly: AppPackage("<包名>", AppPackageRanks.Module)]`（按依赖到的层取值）；自建的 Hub 登记改为 `AddRealtimeHub<THub>(路径, 推送方法, 可调方法)`；架构测试的 `Model/Packages.cs` 与前端 `check-modules.mjs` 里原来加的那一行删掉
 - **修复** 代码生成出的前端文件（页面、schema、启动钩子与文案）带上版权头，生成到项目之后能直接过前端门禁
 - **新增** 强制双因素：系统参数 `identity.two-factor` 可要求所有账号开启，角色上也可以单独勾「要求开启双因素」；还没开的账号登录后在锁屏层里先开好才能继续，被要求时不能关掉最后一种方式
+- **新增** 服务端导入：用户页的导入改为上传 CSV 或 Excel（.xlsx）文件交给后台执行，以发起人的身份按批写入，进度推到灵动岛；失败行连同原因存成与源文件同格式的结果文件（7 天）可下载修正，导入历史由后端记。二开有批量导入操作（请求 `{ rows, …其余字段 }`、响应列出 `failed`）的页面，资源写 `importCenter` 即接上。**二次开发要跟着改**：SchemaPage 资源的 `importMany` 去掉了，改写 `importCenter`
 - **新增** 出站调用日志：本系统调第三方 HTTP 接口（第三方登录、AI 模型）的方法、地址、状态码、耗时与正文摘要都记下来，查询串与正文里的密码、密钥、令牌打码；在审计里单独一页，也进链路时间线。二开的具名 `HttpClient` 加 `.AddOutboundCallLog()` 即记
 - **新增** 反向代理的转发头可以改读 CDN 带来的客户端地址头：`BasicApp:ForwardedHeaders:ClientIpHeader` 写头名（如 `CF-Connecting-IP`）即改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；访问策略、登录防护与审计拿到的都是这一个地址
 - **新增** 消息代理可以用 Redis Streams：绑定 `queue` 的类型写 `cache:distributed`（或配 `XiHan:Messaging:Redis:Configuration`）即接上，不再只能用 RabbitMQ；两个都配了启动即失败

@@ -200,4 +200,64 @@ public static class FilesErrors
     /// 上传目标的存储不支持分片上传
     /// </summary>
     public const string MultipartUnsupported = "FILES_UNAVAILABLE_004";
+
+    /// <summary>
+    /// 导入任务不存在（或不是自己的）
+    /// </summary>
+    public const string ImportTaskNotFound = "FILES_NOTFOUND_007";
+
+    /// <summary>
+    /// 要导入的不是登记过的批量导入操作
+    /// </summary>
+    public const string ImportTargetInvalid = "FILES_VALIDATION_016";
+
+    /// <summary>
+    /// 导入的列里有重复的字段名
+    /// </summary>
+    public const string ImportColumnsInvalid = "FILES_VALIDATION_017";
+
+    /// <summary>
+    /// 不认得导入时区
+    /// </summary>
+    public const string ImportTimeZoneInvalid = "FILES_VALIDATION_018";
+
+    /// <summary>
+    /// 交给批量导入操作的其余字段不是 JSON 对象
+    /// </summary>
+    public const string ImportParametersInvalid = "FILES_VALIDATION_019";
+
+    /// <summary>
+    /// 导入文件不是 CSV 或 XLSX
+    /// </summary>
+    public const string ImportFileUnsupported = "FILES_VALIDATION_020";
+
+    /// <summary>
+    /// 导入文件读不出来
+    /// </summary>
+    public const string ImportFileUnreadable = "FILES_VALIDATION_021";
+
+    /// <summary>
+    /// 导入文件没有表头
+    /// </summary>
+    public const string ImportFileEmpty = "FILES_VALIDATION_022";
+
+    /// <summary>
+    /// 导入文件的数据行超过上限
+    /// </summary>
+    public const string ImportTooManyRows = "FILES_VALIDATION_023";
+
+    /// <summary>
+    /// 导入文件缺少必填列
+    /// </summary>
+    public const string ImportColumnsMissing = "FILES_VALIDATION_024";
+
+    /// <summary>
+    /// 导入文件的表头一列都认不出
+    /// </summary>
+    public const string ImportNoColumns = "FILES_VALIDATION_025";
+
+    /// <summary>
+    /// 这次调用没有可以带给后台导入的登录凭据
+    /// </summary>
+    public const string ImportCredentialMissing = "FILES_UNAVAILABLE_005";
 }

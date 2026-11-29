@@ -181,6 +181,11 @@
       "description": "Record import results and view your recent imports on each page."
     },
     {
+      "name": "import-tasks",
+      "x-displayName": "Import tasks",
+      "description": "Server-side imports: upload the source file, submit the import and view your own import tasks."
+    },
+    {
       "name": "inbox",
       "x-displayName": "My inbox",
       "description": "Your own inbox: view entries, banners and popups, mark them read, confirm and delete them."
@@ -29471,6 +29476,439 @@
         }
       }
     },
+    "/api/import-tasks/upload": {
+      "post": {
+        "operationId": "import-tasks.upload",
+        "tags": [
+          "import-tasks"
+        ],
+        "summary": "Upload the source file of an import (CSV or XLSX) as multipart form data (field \u0060file\u0060).",
+        "description": "Requires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import-tasks/{id}": {
+      "get": {
+        "operationId": "import-tasks.get",
+        "tags": [
+          "import-tasks"
+        ],
+        "summary": "Get import task",
+        "description": "Get one of your import tasks.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4EFB\u52A1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u4EFB\u52A1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A\u5BFC\u5165\u4EFB\u52A1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ImportTaskResponse",
+                  "description": "\u4E00\u4E2A\u5BFC\u5165\u4EFB\u52A1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4EFB\u52A1 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "businessType": {
+                      "description": "\u6279\u91CF\u5BFC\u5165\u64CD\u4F5C ID",
+                      "type": "string"
+                    },
+                    "pageCode": {
+                      "description": "\u9875\u9762\u7801",
+                      "type": "string"
+                    },
+                    "taskName": {
+                      "description": "\u4EFB\u52A1\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ImportTaskStatus"
+                    },
+                    "progress": {
+                      "description": "\u8FDB\u5EA6\uFF080\u2013100\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "totalCount": {
+                      "description": "\u6570\u636E\u884C\u603B\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "processedCount": {
+                      "description": "\u5DF2\u5904\u7406\u7684\u884C\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "successCount": {
+                      "description": "\u6210\u529F\u884C\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "failCount": {
+                      "description": "\u5931\u8D25\u884C\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "sourceFileName": {
+                      "description": "\u6E90\u6587\u4EF6\u540D",
+                      "type": "string"
+                    },
+                    "resultFileId": {
+                      "description": "\u7ED3\u679C\u6587\u4EF6 ID\uFF08\u5931\u8D25\u884C\u4E0E\u539F\u56E0\uFF1B\u4E0B\u8F7D\u7ECF files.presign\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "resultFileName": {
+                      "description": "\u7ED3\u679C\u6587\u4EF6\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rowErrors": {
+                      "description": "\u524D\u82E5\u5E72\u6761\u884C\u9519\u8BEF\uFF08\u5168\u90E8\u5728\u7ED3\u679C\u6587\u4EF6\u91CC\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ImportRowError"
+                      }
+                    },
+                    "errorMessage": {
+                      "description": "\u6574\u4E2A\u4EFB\u52A1\u7684\u5931\u8D25\u539F\u56E0",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "startedAt": {
+                      "description": "\u5F00\u59CB\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "finishedAt": {
+                      "description": "\u7ED3\u675F\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "createdAt": {
+                      "description": "\u63D0\u4EA4\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "businessType",
+                    "pageCode",
+                    "taskName",
+                    "status",
+                    "progress",
+                    "totalCount",
+                    "processedCount",
+                    "successCount",
+                    "failCount",
+                    "sourceFileName",
+                    "rowErrors",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import-tasks:submit": {
+      "post": {
+        "operationId": "import-tasks.submit",
+        "tags": [
+          "import-tasks"
+        ],
+        "summary": "Submit import",
+        "description": "Submit an import: convert an uploaded CSV or XLSX row by row as yourself in the background and hand it in batches to the bulk import operation the page declares; failed rows and their reasons are kept as a result file for 7 days. The operation checks its own permission as usual.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "import-tasks.submit \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SubmitImportTaskRequest",
+                "description": "import-tasks.submit \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "businessType": {
+                    "description": "\u6279\u91CF\u5BFC\u5165\u64CD\u4F5C ID\uFF08\u5982 users.import\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "pageCode": {
+                    "description": "\u53D1\u8D77\u5BFC\u5165\u7684\u9875\u9762\u7801\uFF08\u8BB0\u8FDB\u5BFC\u5165\u5386\u53F2\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "fileId": {
+                    "description": "\u7ECF POST /api/import-tasks/upload \u4E0A\u4F20\u7684\u6E90\u6587\u4EF6 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "columns": {
+                    "description": "\u5BFC\u5165\u7684\u5217",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ImportColumnRequest"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  },
+                  "timeZone": {
+                    "description": "\u5BFC\u5165\u65F6\u533A\uFF08IANA \u540D\uFF0C\u5982 Asia/Shanghai\uFF09\uFF1A\u6CA1\u5199\u65F6\u5DEE\u7684\u65E5\u671F\u4E0E\u65F6\u95F4\u6309\u5B83\u6362\u7B97",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "parameters": {
+                    "description": "\u4E0E\u884C\u4E00\u8D77\u4EA4\u7ED9\u6279\u91CF\u5BFC\u5165\u64CD\u4F5C\u7684\u5176\u4F59\u5B57\u6BB5\uFF08JSON \u5BF9\u8C61\uFF0C\u5982\u521D\u59CB\u5BC6\u7801\uFF09\uFF1A\u53EA\u5728\u4F5C\u4E1A\u91CC\uFF0C\u4E0D\u843D\u5E93"
+                  },
+                  "taskName": {
+                    "description": "\u4EFB\u52A1\u540D\u79F0\uFF1B\u4E0D\u586B\u6309\u300C\u6E90\u6587\u4EF6\u540D\u300D\u8D77\u540D",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "businessType",
+                  "pageCode",
+                  "fileId",
+                  "columns",
+                  "timeZone"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A\u5BFC\u5165\u4EFB\u52A1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ImportTaskResponse",
+                  "description": "\u4E00\u4E2A\u5BFC\u5165\u4EFB\u52A1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4EFB\u52A1 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "businessType": {
+                      "description": "\u6279\u91CF\u5BFC\u5165\u64CD\u4F5C ID",
+                      "type": "string"
+                    },
+                    "pageCode": {
+                      "description": "\u9875\u9762\u7801",
+                      "type": "string"
+                    },
+                    "taskName": {
+                      "description": "\u4EFB\u52A1\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ImportTaskStatus"
+                    },
+                    "progress": {
+                      "description": "\u8FDB\u5EA6\uFF080\u2013100\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "totalCount": {
+                      "description": "\u6570\u636E\u884C\u603B\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "processedCount": {
+                      "description": "\u5DF2\u5904\u7406\u7684\u884C\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "successCount": {
+                      "description": "\u6210\u529F\u884C\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "failCount": {
+                      "description": "\u5931\u8D25\u884C\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "sourceFileName": {
+                      "description": "\u6E90\u6587\u4EF6\u540D",
+                      "type": "string"
+                    },
+                    "resultFileId": {
+                      "description": "\u7ED3\u679C\u6587\u4EF6 ID\uFF08\u5931\u8D25\u884C\u4E0E\u539F\u56E0\uFF1B\u4E0B\u8F7D\u7ECF files.presign\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "resultFileName": {
+                      "description": "\u7ED3\u679C\u6587\u4EF6\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rowErrors": {
+                      "description": "\u524D\u82E5\u5E72\u6761\u884C\u9519\u8BEF\uFF08\u5168\u90E8\u5728\u7ED3\u679C\u6587\u4EF6\u91CC\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ImportRowError"
+                      }
+                    },
+                    "errorMessage": {
+                      "description": "\u6574\u4E2A\u4EFB\u52A1\u7684\u5931\u8D25\u539F\u56E0",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "startedAt": {
+                      "description": "\u5F00\u59CB\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "finishedAt": {
+                      "description": "\u7ED3\u675F\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "createdAt": {
+                      "description": "\u63D0\u4EA4\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "businessType",
+                    "pageCode",
+                    "taskName",
+                    "status",
+                    "progress",
+                    "totalCount",
+                    "processedCount",
+                    "successCount",
+                    "failCount",
+                    "sourceFileName",
+                    "rowErrors",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/inbox": {
       "delete": {
         "operationId": "inbox.delete",
@@ -42873,9 +43311,89 @@
                   "description": "\u51FA\u7AD9\u8C03\u7528\u65E5\u5FD7\u8BE6\u60C5",
                   "type": "object",
                   "properties": {
-                    "log": {
-                      "description": "\u5217\u8868\u9879\u7684\u5404\u5217",
-                      "$ref": "#/components/schemas/OutboundCallLogResponse"
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "occurredAt": {
+                      "description": "\u53D1\u8D77\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "traceId": {
+                      "description": "trace-id",
+                      "type": "string"
+                    },
+                    "userId": {
+                      "description": "\u7528\u6237",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "userName": {
+                      "description": "\u767B\u5F55\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sessionId": {
+                      "description": "\u4F1A\u8BDD",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "client": {
+                      "description": "\u53D1\u8D77\u8C03\u7528\u7684\u5177\u540D HttpClient",
+                      "type": "string"
+                    },
+                    "method": {
+                      "description": "\u8BF7\u6C42\u65B9\u6CD5",
+                      "type": "string"
+                    },
+                    "host": {
+                      "description": "\u76EE\u6807\u4E3B\u673A",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "\u8BF7\u6C42\u5730\u5740\uFF08\u67E5\u8BE2\u4E32\u5DF2\u6253\u7801\uFF09",
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "description": "\u54CD\u5E94\u72B6\u6001\u7801\uFF1B\u6CA1\u62FF\u5230\u54CD\u5E94\u4E3A\u7A7A",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "succeeded": {
+                      "description": "\u662F\u5426\u62FF\u5230\u4E86 2xx \u7684\u54CD\u5E94",
+                      "type": "boolean"
+                    },
+                    "durationMs": {
+                      "description": "\u8017\u65F6\uFF08\u6BEB\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "error": {
+                      "description": "\u6CA1\u62FF\u5230\u54CD\u5E94\u65F6\u7684\u5F02\u5E38",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "businessKey": {
+                      "description": "\u4E1A\u52A1\u952E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "requestBody": {
                       "description": "\u8BF7\u6C42\u6B63\u6587\u6458\u8981\uFF08\u6253\u7801\u3001\u622A\u65AD\uFF09",
@@ -42893,7 +43411,15 @@
                     }
                   },
                   "required": [
-                    "log"
+                    "id",
+                    "occurredAt",
+                    "traceId",
+                    "client",
+                    "method",
+                    "host",
+                    "url",
+                    "succeeded",
+                    "durationMs"
                   ]
                 }
               }
@@ -73397,6 +73923,47 @@
           "homeTenantId"
         ]
       },
+      "ImportColumnRequest": {
+        "description": "\u5BFC\u5165\u7684\u4E00\u5217\uFF08\u8BF7\u6C42\uFF09",
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "\u6279\u91CF\u5BFC\u5165\u64CD\u4F5C\u4E00\u884C\u91CC\u7684\u5B57\u6BB5\u540D",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "description": "\u8868\u5934\uFF1A\u6587\u4EF6\u6309\u8868\u5934\u6216\u5B57\u6BB5\u540D\u8BA4\u5217",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "type": {
+            "description": "\u53D6\u503C\u5F62\u72B6",
+            "$ref": "#/components/schemas/ImportValueType"
+          },
+          "required": {
+            "description": "\u5FC5\u586B",
+            "type": "boolean"
+          },
+          "options": {
+            "description": "\u9009\u9879\uFF1A\u5355\u5143\u683C\u6309\u663E\u793A\u6587\u5B57\u6216\u503C\u53CD\u67E5",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ImportOptionRequest"
+            },
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "key",
+          "title"
+        ]
+      },
       "ImportHistoryResponse": {
         "description": "\u4E00\u6761\u5BFC\u5165\u5386\u53F2",
         "type": "object",
@@ -73457,6 +74024,64 @@
           "successCount",
           "failCount",
           "createdAt"
+        ]
+      },
+      "ImportOptionRequest": {
+        "description": "\u5BFC\u5165\u5217\u7684\u4E00\u4E2A\u9009\u9879\uFF08\u8BF7\u6C42\uFF09",
+        "type": "object",
+        "properties": {
+          "label": {
+            "description": "\u663E\u793A\u6587\u5B57",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "value": {
+            "description": "\u503C",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
+      "ImportRowError": {
+        "description": "\u4E00\u6761\u884C\u9519\u8BEF",
+        "type": "object",
+        "properties": {
+          "row": {
+            "description": "\u6570\u636E\u884C\u53F7\uFF08\u4ECE 1 \u8D77\uFF0C\u4E0D\u542B\u8868\u5934\u4E0E\u8BF4\u660E\u884C\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "description": "\u51FA\u9519\u5217\u7684\u8868\u5934\uFF1B\u6574\u884C\u7684\u9519\u8BEF\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "\u539F\u56E0",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "message"
+        ]
+      },
+      "ImportTaskStatus": {
+        "description": "\u5BFC\u5165\u4EFB\u52A1\u7684\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Processing",
+          "Success",
+          "Failed"
         ]
       },
       "ImportUserFailure": {
@@ -73580,6 +74205,19 @@
             }
           }
         }
+      },
+      "ImportValueType": {
+        "description": "\u5BFC\u5165\u5217\u7684\u53D6\u503C\u5F62\u72B6",
+        "type": "string",
+        "enum": [
+          "Text",
+          "Number",
+          "Boolean",
+          "Date",
+          "DateTime",
+          "Json",
+          "List"
+        ]
       },
       "ImportedUser": {
         "description": "\u5BFC\u5165\u6210\u529F\u7684\u4E00\u884C",
@@ -83576,6 +84214,7 @@
         "export-tasks",
         "files",
         "import-histories",
+        "import-tasks",
         "storage-configs"
       ]
     },

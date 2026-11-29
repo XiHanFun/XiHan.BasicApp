@@ -86,6 +86,38 @@ export interface AppUserInboxDisplayItem extends AppUserInboxItem {
   isPopup: boolean
 }
 
+/** 服务端导入的取值形状（与后端一致）：List 是一格多个编码，Date 换成导入时区那天零点 */
+export type ImportValueType = 'Boolean' | 'Date' | 'DateTime' | 'Json' | 'List' | 'Number' | 'Text'
+
+/** 服务端导入的一列（交给 import-tasks.submit） */
+export interface ImportCenterColumn {
+  /** 批量导入操作一行里的字段名 */
+  key: string
+  /** 表头：文件按表头或字段名认列 */
+  title: string
+  type: ImportValueType
+  required: boolean
+  /** 选项：单元格按显示文字或值反查 */
+  options?: Array<{ label: string, value: string }>
+}
+
+/** 服务端导入任务的进度与结果 */
+export interface ImportCenterTask {
+  id: string
+  status: 'Failed' | 'Pending' | 'Processing' | 'Success'
+  /** 0–100 */
+  progress: number
+  totalCount: number
+  successCount: number
+  failCount: number
+  /** 失败行与原因的结果文件；没有失败行为空 */
+  resultFileId: null | string
+  /** 前若干条行错误（row 为数据行号，从 1 起；field 为表头） */
+  rowErrors: Array<{ row: number, field: null | string, message: string }>
+  /** 整个任务的失败原因（重启打断的为字面量 interrupted） */
+  errorMessage: null | string
+}
+
 // 刻意**不带**索引签名（`extends Record<string, unknown>`）：带上之后任何未声明的 key 都能塞进
 // ctx.apis 且类型检查通过（历史上 createMenuPageApis 的整块死注册就是这么活下来的），
 // 同时 `apis.typo` 也不报错（推成 unknown）。去掉后 packages 侧上百个 ctx.apis.* 调用点获得拼写保护
@@ -231,6 +263,15 @@ export interface AppContextApis {
   importHistoryApi: {
     create: (input: { pageCode: string, resourceCode?: null | string, fileName: string, totalCount: number, successCount: number, failCount: number, errorSummary?: null | string }) => Promise<unknown>
     recent: (pageCode: string, count?: number) => Promise<Array<{ basicId: number | string, pageCode: string, resourceCode?: null | string, fileName: string, totalCount: number, successCount: number, failCount: number, errorSummary?: null | string, createdTime: string }>>
+  }
+  /** 服务端导入（上传源文件、提交导入任务、查进度与下载结果文件；导入历史由后端记） */
+  importTaskApi: {
+    /** 上传源文件，返回文件 ID */
+    upload: (file: File) => Promise<string>
+    submit: (input: { businessType: string, pageCode: string, fileId: string, columns: ImportCenterColumn[], timeZone: string, parameters?: Record<string, unknown> }) => Promise<ImportCenterTask>
+    get: (id: string) => Promise<ImportCenterTask>
+    /** 以附件下载结果文件 */
+    downloadResult: (fileId: string) => Promise<void>
   }
   /** 导出中心（提交异步导出任务，后台 worker 执行；进度经灵动岛、产物在导出中心下载） */
   exportTaskApi: {
