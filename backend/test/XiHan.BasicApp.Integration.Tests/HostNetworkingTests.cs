@@ -40,13 +40,13 @@ public sealed class HostNetworkingTests : IDisposable
                 await next();
             }));
 
-    private static async Task<string?> FailLoginAsync(BasicAppTestServer server, string connection, string? forwardedFor)
+    private static async Task<string?> FailLoginAsync(BasicAppTestServer server, string connection, string? forwardedFor, string forwardedHeader = "X-Forwarded-For")
     {
         var request = BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", JsonSerializer.Serialize(new { userName = $"ghost-{Guid.NewGuid():N}", password = "wrong" }));
         request.Headers.Add(ConnectionIpHeader, connection);
         if (forwardedFor is not null)
         {
-            request.Headers.Add("X-Forwarded-For", forwardedFor);
+            request.Headers.Add(forwardedHeader, forwardedFor);
         }
 
         return (await server.SendAsync(request)).Body.GetProperty("code").GetString();
@@ -73,6 +73,39 @@ public sealed class HostNetworkingTests : IDisposable
 
         var (_, bans) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/login-bans", token: admin));
         Assert.Equal(["198.51.100.30", "203.0.113.7"], bans.GetProperty("items").EnumerateArray().Select(static b => b.GetProperty("ip").GetString()).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ClientIpHeader_ReplacesForwardedFor_ButOnlyFromKnownProxies()
+    {
+        const string header = "CF-Connecting-IP";
+        var server = await StartAsync(($"{ForwardedHeadersSettings.ConfigurationSection}:KnownProxies:0", Proxy), ($"{ForwardedHeadersSettings.ConfigurationSection}:ClientIpHeader", header));
+        await using var running = server;
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var admin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var settings = JsonSerializer.Serialize(new { isEnabled = true, windowMinutes = 10, maxFailures = 2, banMinutes = 5, maxBanMinutes = 20 });
+        Assert.Equal(HttpStatusCode.OK, (await SettingsTestHost.SetBuiltInConfigAsync(server, admin, "access.security.login-auto-ban", settings)).Status);
+
+        // 受信代理带来的 CDN 头：封的是它给出的客户端
+        Assert.Equal("IDENTITY_DENIED_003", await FailLoginAsync(server, Proxy, "203.0.113.9", header));
+        Assert.Equal("IDENTITY_DENIED_003", await FailLoginAsync(server, Proxy, "203.0.113.9", header));
+
+        // 配了这个头之后 X-Forwarded-For 不再读；不受信来源写的 CDN 头也不认：封的都是连接上的地址
+        Assert.Equal("IDENTITY_DENIED_003", await FailLoginAsync(server, "198.51.100.31", "203.0.113.10"));
+        Assert.Equal("IDENTITY_DENIED_003", await FailLoginAsync(server, "198.51.100.31", "203.0.113.10"));
+        Assert.Equal("IDENTITY_DENIED_003", await FailLoginAsync(server, "198.51.100.32", "203.0.113.11", header));
+        Assert.Equal("IDENTITY_DENIED_003", await FailLoginAsync(server, "198.51.100.32", "203.0.113.11", header));
+
+        var (_, bans) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/login-bans", token: admin));
+        Assert.Equal(["198.51.100.31", "198.51.100.32", "203.0.113.9"], bans.GetProperty("items").EnumerateArray().Select(static b => b.GetProperty("ip").GetString()).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ClientIpHeader_WithCharactersOutsideAHeaderName_FailsTheStart()
+    {
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => StartAsync(($"{ForwardedHeadersSettings.ConfigurationSection}:ClientIpHeader", "CF Connecting IP")));
+        Assert.Contains("ClientIpHeader", failure.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

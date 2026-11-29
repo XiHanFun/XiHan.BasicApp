@@ -12,6 +12,7 @@ namespace XiHan.BasicApp.Host;
 /// <remarks>
 /// 宿主在管道最前面还原 <c>X-Forwarded-For</c> / <c>-Proto</c> / <c>-Host</c>：访问日志、会话与登录地点、登录节流与自动封禁、访问策略的地址与地区条件拿到的是客户端地址，而不是代理的地址
 /// 只信本机回环与这里列出的代理（<c>KnownProxies</c>，单个地址）和网段（<c>KnownNetworks</c>，CIDR 且主机位为 0）；<c>ForwardLimit</c> 是从右往左认几层转发，缺省 1。配置写错启动即报错
+/// CDN 把客户端地址放在自己的头里（如 <c>CF-Connecting-IP</c>）时写 <c>ClientIpHeader</c>：改读这个头、不再读 <c>X-Forwarded-For</c>，同样只认来自受信代理的请求；访问策略、登录防护与审计拿到的都是这一个结果
 /// </remarks>
 public sealed record ForwardedHeadersSettings
 {
@@ -34,6 +35,14 @@ public sealed record ForwardedHeadersSettings
     /// 认几层转发
     /// </summary>
     public int ForwardLimit { get; init; } = 1;
+
+    /// <summary>
+    /// 代替 <c>X-Forwarded-For</c> 读客户端地址的头
+    /// </summary>
+    /// <remarks>
+    /// 为空即读 <c>X-Forwarded-For</c>；头名只许字母、数字与 <c>-</c>
+    /// </remarks>
+    public string? ClientIpHeader { get; init; }
 
     /// <summary>
     /// 从配置读取转发头设置
@@ -68,7 +77,13 @@ public sealed record ForwardedHeadersSettings
             throw new ArgumentException($"'{ConfigurationSection}:{nameof(ForwardLimit)}' must be a positive integer, but was '{rawLimit}'.");
         }
 
-        return new ForwardedHeadersSettings { KnownProxies = proxies, KnownNetworks = networks, ForwardLimit = limit };
+        var header = section[nameof(ClientIpHeader)]?.Trim();
+        if (!string.IsNullOrEmpty(header) && (header.Length > MaxHeaderLength || !header.All(static c => char.IsAsciiLetterOrDigit(c) || c == '-')))
+        {
+            throw new ArgumentException($"'{ConfigurationSection}:{nameof(ClientIpHeader)}' must be a header name of letters, digits and '-' (at most {MaxHeaderLength}), but was '{header}'.");
+        }
+
+        return new ForwardedHeadersSettings { KnownProxies = proxies, KnownNetworks = networks, ForwardLimit = limit, ClientIpHeader = string.IsNullOrEmpty(header) ? null : header };
     }
 
     /// <summary>
@@ -82,6 +97,11 @@ public sealed record ForwardedHeadersSettings
         ArgumentNullException.ThrowIfNull(options);
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
         options.ForwardLimit = ForwardLimit;
+        if (ClientIpHeader is { } header)
+        {
+            options.ForwardedForHeaderName = header;
+        }
+
         foreach (var proxy in KnownProxies)
         {
             options.KnownProxies.Add(proxy);
@@ -92,6 +112,11 @@ public sealed record ForwardedHeadersSettings
             options.KnownIPNetworks.Add(network);
         }
     }
+
+    /// <summary>
+    /// 客户端地址头名的长度上限
+    /// </summary>
+    private const int MaxHeaderLength = 64;
 
     private static IEnumerable<string> Values(IConfigurationSection section, string key)
         => section.GetSection(key).GetChildren().Select(static child => child.Value?.Trim()).Where(static value => !string.IsNullOrEmpty(value))!;

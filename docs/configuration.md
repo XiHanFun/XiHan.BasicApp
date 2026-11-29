@@ -525,6 +525,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `KnownProxies` | `[]` | 受信代理的单个地址，如 `10.0.0.5` |
 | `KnownNetworks` | `[]` | 受信代理的网段（CIDR，主机位必须为 0，如 `10.0.0.0/8`） |
 | `ForwardLimit` | `1` | 从右往左认几层转发（正整数） |
+| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时写这个头名（如 `CF-Connecting-IP`）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-` |
 
 ## `BasicApp:Cors`
 
