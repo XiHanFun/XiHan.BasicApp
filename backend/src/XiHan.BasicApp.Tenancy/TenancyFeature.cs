@@ -26,6 +26,8 @@ using XiHan.Framework.Scheduling.Abstractions;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Tenancy", AppPackageRanks.Tenancy)]
+
 namespace XiHan.BasicApp.Tenancy;
 
 /// <summary>

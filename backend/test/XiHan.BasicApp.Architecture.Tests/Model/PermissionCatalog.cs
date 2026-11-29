@@ -16,8 +16,7 @@ public static class PermissionCatalog
 {
     public static IReadOnlyList<PermissionDescriptor> Of(string package)
     {
-        var assembly = Packages.Assemblies.Single(a => string.Equals(Packages.ShortName(a.GetName().Name!), package, StringComparison.Ordinal));
-        var type = assembly.GetType($"{Packages.Prefix}{package}.{package}Permissions");
+        var type = Packages.TypeOf(package, "Permissions");
         if (type is null)
         {
             return [];

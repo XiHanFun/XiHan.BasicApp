@@ -27,6 +27,8 @@ using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Security.Abstractions;
 using FrameworkAuditing = XiHan.Framework.Auditing.Abstractions.AuditingCapabilities;
 
+[assembly: AppPackage("Auditing", AppPackageRanks.Platform)]
+
 namespace XiHan.BasicApp.Auditing;
 
 /// <summary>

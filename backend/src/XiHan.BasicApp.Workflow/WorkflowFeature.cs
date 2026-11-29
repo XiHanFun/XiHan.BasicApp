@@ -30,6 +30,8 @@ using XiHan.Framework.Workflow.Abstractions;
 using XiHan.Framework.Workflow.Abstractions.Events;
 using EngineCapabilities = XiHan.Framework.Workflow.Abstractions.WorkflowCapabilities;
 
+[assembly: AppPackage("Workflow", AppPackageRanks.Module)]
+
 namespace XiHan.BasicApp.Workflow;
 
 /// <summary>

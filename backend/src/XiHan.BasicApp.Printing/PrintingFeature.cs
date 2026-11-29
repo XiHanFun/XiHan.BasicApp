@@ -22,6 +22,8 @@ using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Printing", AppPackageRanks.Module)]
+
 namespace XiHan.BasicApp.Printing;
 
 /// <summary>

@@ -26,6 +26,8 @@ using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Organization", AppPackageRanks.Organization)]
+
 namespace XiHan.BasicApp.Organization;
 
 /// <summary>

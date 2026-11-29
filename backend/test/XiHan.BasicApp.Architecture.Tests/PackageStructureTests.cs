@@ -45,9 +45,7 @@ public sealed class PackageStructureTests
         foreach (var (package, path) in Packages.Projects)
         {
             var localization = Path.Combine(Path.GetDirectoryName(path)!, "Localization");
-            var messagesType = Packages.Assemblies
-                .Select(a => a.GetType($"{Packages.Prefix}{package}.{package}Messages"))
-                .FirstOrDefault(static t => t is not null);
+            var messagesType = Packages.TypeOf(package, "Messages");
             if (!Directory.Exists(localization))
             {
                 Assert.True(messagesType is null, $"{package}: {package}Messages exists but Localization/ is missing");
@@ -133,7 +131,7 @@ public sealed class PackageStructureTests
         foreach (var assembly in Packages.Assemblies)
         {
             var package = Packages.ShortName(assembly.GetName().Name!);
-            var errorsType = assembly.GetType($"{Packages.Prefix}{package}.{package}Errors");
+            var errorsType = Packages.TypeOf(package, "Errors");
             if (errorsType is null)
             {
                 continue;
@@ -156,7 +154,7 @@ public sealed class PackageStructureTests
         foreach (var assembly in Packages.Assemblies)
         {
             var package = Packages.ShortName(assembly.GetName().Name!);
-            var errorsType = assembly.GetType($"{Packages.Prefix}{package}.{package}Errors");
+            var errorsType = Packages.TypeOf(package, "Errors");
             if (errorsType is null)
             {
                 continue;
@@ -182,7 +180,7 @@ public sealed class PackageStructureTests
         foreach (var assembly in Packages.Assemblies)
         {
             var package = Packages.ShortName(assembly.GetName().Name!);
-            var errorsType = assembly.GetType($"{Packages.Prefix}{package}.{package}Errors");
+            var errorsType = Packages.TypeOf(package, "Errors");
             if (errorsType is null)
             {
                 continue;

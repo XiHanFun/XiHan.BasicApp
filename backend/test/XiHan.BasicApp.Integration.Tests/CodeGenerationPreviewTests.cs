@@ -240,6 +240,8 @@ public sealed class CodeGenerationPreviewTests : IDisposable
         Assert.Contains("\"SHOP_CONFLICT_001\"", files[Package + "ShopErrors.cs"], StringComparison.Ordinal);
         Assert.Contains("new(\"shop.products\", \"/shop/products\", \"shop.products.title\"", files[Package + "ShopPages.cs"], StringComparison.Ordinal);
         Assert.Contains("AddPrintDataSource(ProductPrintDataSource.Definition)", files[Package + "ShopFeature.cs"], StringComparison.Ordinal);
+        // 包自己声明层级：架构测试从宿主引用到的程序集里收集，登记片段里不再有层级表与前端模块清单
+        Assert.Contains("[assembly: AppPackage(\"Shop\", AppPackageRanks.Module)]", files[Package + "ShopFeature.cs"], StringComparison.Ordinal);
         var locales = files.Keys.Where(static k => k.StartsWith(Package + "Localization/", StringComparison.Ordinal)).ToList();
         Assert.Equal(10, locales.Count);
         using (var zh = JsonDocument.Parse(files[Package + "Localization/zh-CN.json"]))
@@ -257,7 +259,8 @@ public sealed class CodeGenerationPreviewTests : IDisposable
 
         var registration = files["_registration/products.md"];
         Assert.Contains("## 新建包 `XiHan.BasicApp.Shop`", registration, StringComparison.Ordinal);
-        Assert.Contains("[\"Shop\"] = 30,", registration, StringComparison.Ordinal);
+        Assert.DoesNotContain("Packages.cs", registration, StringComparison.Ordinal);
+        Assert.DoesNotContain("KNOWN", registration, StringComparison.Ordinal);
 
         // 树表：树操作与上级的校验，删除时有下级逐项拒绝
         var tree = await PreviewAsync(server, admin, category);

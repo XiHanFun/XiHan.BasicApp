@@ -91,7 +91,7 @@ public sealed class CodeGenerationCompileTests : IDisposable
             }
         }
 
-        // 照生成的登记片段登记：宿主的工程引用、UseFeature、OpenAPI 分组（序号按现有分组往后排），前端模块门禁的 KNOWN
+        // 照生成的登记片段登记：宿主的工程引用、UseFeature、OpenAPI 分组（序号按现有分组往后排）；包的层级与前端模块不另登记
         var snippets = Directory.GetFiles(Path.Combine(backend, "_registration"), "*.md").Order(StringComparer.Ordinal).ToList();
         Assert.Equal(4, snippets.Count);
         var host = Path.Combine(backend, "src", "XiHan.BasicApp.Host");
@@ -104,8 +104,6 @@ public sealed class CodeGenerationCompileTests : IDisposable
             var group = Regex.Replace(Block(blocks, "csharp", "Group("), @",\s*\d+\)", $", {order})");
             order += 10;
             Insert(Path.Combine(host, "BasicAppOpenApi.cs"), "        ],\n    };", "            " + group + "\n");
-            // KNOWN 一项一行：片段给的就是带尾逗号的一整项，插成新的一行
-            Insert(Path.Combine(frontend, "scripts", "check-modules.mjs"), "  'codegeneration',\n", "  " + Block(blocks, "js", "'") + "\n");
         }
 
         // 后端：宿主连同四个新包 Release 构建，警告即失败

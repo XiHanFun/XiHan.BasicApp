@@ -4,8 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using XiHan.BasicApp.Contracts;
-using XiHan.BasicApp.Chat;
-using XiHan.BasicApp.Contracts.Realtime;
+using XiHan.BasicApp.Realtime.Infrastructure;
 using XiHan.Framework.Protocols.Http.OpenApi;
 
 namespace XiHan.BasicApp.Host.Contracts;
@@ -83,7 +82,7 @@ public static class ContractsExporter
         File.WriteAllBytes(path, document);
         Console.Out.WriteLine(Path.GetFullPath(path));
         var realtime = Path.Combine(outputDirectory, RealtimeFileName);
-        File.WriteAllBytes(realtime, BuildRealtime());
+        File.WriteAllBytes(realtime, BuildRealtime(app.Services));
         Console.Out.WriteLine(Path.GetFullPath(realtime));
         return 0;
     }
@@ -93,21 +92,19 @@ public static class ContractsExporter
     /// </summary>
     /// <remarks>
     /// 格式 <c>{"hubs":[{"path":"/hubs/chat","methods":[...],"invocations":[...]}, ...]}</c>：Hub 按路径排序，<c>methods</c> 是服务端推送的方法、
-    /// <c>invocations</c> 是客户端可调的方法（没有即不写），都按字母序，缩进两格、LF 换行。聊天 Hub 不论聊天模块开没开都列出（它是契约的一部分）
+    /// <c>invocations</c> 是客户端可调的方法（没有即不写），都按字母序，缩进两格、LF 换行
+    /// Hub 与方法名取自各包登记 Hub 时给的清单（<see cref="RealtimeHubContracts.Of"/>）：二开的包登记了 Hub 即一并导出，宿主不另列
     /// </remarks>
-    public static byte[] BuildRealtime()
+    /// <param name="services">宿主的服务</param>
+    public static byte[] BuildRealtime(IServiceProvider services)
     {
-        (string Path, IReadOnlyList<string> Methods, IReadOnlyList<string> Invocations)[] hubs =
-        [
-            (RealtimeHubs.Chat, ChatRealtimeMethods.All, ChatRealtimeMethods.Invocations),
-            (RealtimeHubs.Notification, RealtimeMethods.All, []),
-        ];
+        var hubs = RealtimeHubContracts.Of(services);
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
         {
             writer.WriteStartObject();
             writer.WriteStartArray("hubs");
-            foreach (var (path, methods, invocations) in hubs.OrderBy(static h => h.Path, StringComparer.Ordinal))
+            foreach (var (path, methods, invocations) in hubs)
             {
                 writer.WriteStartObject();
                 writer.WriteString("path", path);

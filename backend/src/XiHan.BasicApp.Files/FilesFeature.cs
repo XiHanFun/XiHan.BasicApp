@@ -31,6 +31,8 @@ using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Files", AppPackageRanks.Platform)]
+
 namespace XiHan.BasicApp.Files;
 
 /// <summary>

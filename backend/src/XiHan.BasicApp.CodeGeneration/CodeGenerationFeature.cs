@@ -20,6 +20,8 @@ using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("CodeGeneration", AppPackageRanks.Module)]
+
 namespace XiHan.BasicApp.CodeGeneration;
 
 /// <summary>

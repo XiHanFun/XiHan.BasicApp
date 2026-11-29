@@ -2,6 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Reflection;
+using XiHan.BasicApp.Contracts;
+
+[assembly: AppPackage("Contracts", AppPackageRanks.Contracts, StructureExempt = true)]
 
 namespace XiHan.BasicApp.Contracts;
 

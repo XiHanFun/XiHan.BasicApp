@@ -14,18 +14,17 @@ namespace XiHan.BasicApp.Architecture.Tests;
 public sealed class TierDependencyTests
 {
     [Fact]
-    public void EverySourceProject_IsAKnownPackage()
+    public void EverySourceProject_IsADeclaredPackageTheHostReferences()
     {
         var unknown = Packages.Projects.Keys.Where(static name => !Packages.Ranks.ContainsKey(name)).ToList();
-        Assert.True(unknown.Count == 0, "Unknown packages (add them to the catalog in Model/Packages.cs with their tier): " + string.Join(", ", unknown));
+        Assert.True(unknown.Count == 0, "Projects that are not packages the Host references (declare [assembly: AppPackage(name, rank)] in <name>Feature.cs and UseFeature it in BasicAppHost): " + string.Join(", ", unknown));
     }
 
     [Fact]
-    public void EverySourceProject_IsReferencedByArchitectureTests()
+    public void EveryPackage_IsASourceProject()
     {
-        var loaded = Packages.Assemblies.Select(static a => Packages.ShortName(a.GetName().Name!)).ToHashSet(StringComparer.Ordinal);
-        var missing = Packages.Projects.Keys.Where(name => !loaded.Contains(name)).ToList();
-        Assert.True(missing.Count == 0, "Packages not loaded by the architecture tests (add a ProjectReference and the assembly to Model/Packages.cs): " + string.Join(", ", missing));
+        var outside = Packages.All.Where(static p => !Packages.Projects.ContainsKey(p.Name)).Select(static p => $"{p.Name} ({p.Namespace})").ToList();
+        Assert.True(outside.Count == 0, "Packages without a project named after their assembly under src/: " + string.Join(", ", outside));
     }
 
     [Fact]

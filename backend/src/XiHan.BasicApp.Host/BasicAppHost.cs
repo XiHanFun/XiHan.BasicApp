@@ -57,6 +57,8 @@ using XiHan.Framework.Security.Ip2Region;
 using XiHan.Framework.Security.Jwt;
 using XiHan.Framework.Security.WebAuthn;
 
+[assembly: AppPackage("Host", AppPackageRanks.Host, StructureExempt = true)]
+
 namespace XiHan.BasicApp.Host;
 
 /// <summary>

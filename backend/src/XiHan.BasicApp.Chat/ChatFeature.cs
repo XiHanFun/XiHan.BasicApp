@@ -26,6 +26,8 @@ using XiHan.Framework.Scheduling.Abstractions;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Chat", AppPackageRanks.Module)]
+
 namespace XiHan.BasicApp.Chat;
 
 /// <summary>
@@ -85,7 +87,7 @@ public sealed class ChatFeature : IFeature
         context.Services.AddScoped<ChatCallService>();
         context.Services.AddScoped<ChatQueries>();
         context.Services.AddScoped<ChatAuditQueries>();
-        context.Services.AddRealtimeHub<ChatHub>(RealtimeHubs.Chat);
+        context.Services.AddRealtimeHub<ChatHub>(RealtimeHubs.Chat, ChatRealtimeMethods.All, ChatRealtimeMethods.Invocations);
         // 部门群同步：订阅 Organization 的部门归属事件（竞争消费，按处理时的归属核对）
         context.Services.AddMessageHandler<MembershipChangedHandler>(Topics.OrganizationMembershipChanged);
         // 在线状态：订阅 Realtime 的上线与离线（竞争消费，按处理时的在线状态推）

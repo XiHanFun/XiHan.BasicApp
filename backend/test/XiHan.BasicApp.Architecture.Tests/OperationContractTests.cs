@@ -58,7 +58,7 @@ public sealed class OperationContractTests
         foreach (var (type, attribute, package) in Operations())
         {
             var resource = ToPascal(OperationId.ResourceOf(attribute.Id));
-            var expected = $"{Packages.Prefix}{package}.Operations.{resource}";
+            var expected = $"{Packages.NamespaceOf(package)}.Operations.{resource}";
             Assert.True(string.Equals(type.Namespace, expected, StringComparison.Ordinal), $"{type.FullName}: operation '{attribute.Id}' must live in namespace {expected} (Operations/{resource}/)");
         }
     }

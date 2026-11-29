@@ -30,6 +30,8 @@ using XiHan.Framework.Protocols.Http.OpenApi;
 using XiHan.Framework.Security.Abstractions;
 using XiHan.Framework.Security.Abstractions.Permissions;
 
+[assembly: AppPackage("Plugins", AppPackageRanks.Module)]
+
 namespace XiHan.BasicApp.Plugins;
 
 /// <summary>

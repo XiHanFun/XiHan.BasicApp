@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Architecture.Tests.Model;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Primitives;
 
@@ -16,16 +17,11 @@ namespace XiHan.BasicApp.Architecture.Tests;
 /// </remarks>
 public sealed class StabilityTests
 {
-    /// <summary>
-    /// 可选模块的起始秩
-    /// </summary>
-    private const int OptionalModuleRank = 30;
-
     [Fact]
     public void Manifests_AreStableUpToTier2_AndPreviewForOptionalModules()
     {
         var mismatches = Manifests()
-            .Select(static m => (m.Package, m.Stability, Expected: Packages.Ranks[m.Package] < OptionalModuleRank ? Stability.Stable : Stability.Preview))
+            .Select(static m => (m.Package, m.Stability, Expected: Packages.Ranks[m.Package] < AppPackageRanks.Module ? Stability.Stable : Stability.Preview))
             .Where(static m => m.Stability != m.Expected)
             .Select(static m => $"{m.Package}: Stability = {m.Stability}, expected {m.Expected}")
             .ToList();
@@ -50,6 +46,6 @@ public sealed class StabilityTests
             .SelectMany(static a => a.GetTypes())
             .Where(static t => typeof(IFeature).IsAssignableFrom(t) && t is { IsAbstract: false, IsClass: true })
             .Select(static t => (Package: Packages.ShortName(t.Assembly.GetName().Name!), Feature: (IFeature)Activator.CreateInstance(t)!))
-            .Where(static f => Packages.Ranks[f.Package] < Packages.Ranks["Host"])
+            .Where(static f => Packages.Ranks[f.Package] < AppPackageRanks.Host)
             .Select(static f => (f.Package, f.Feature.Manifest.Stability));
 }

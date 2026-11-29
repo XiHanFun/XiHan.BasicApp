@@ -35,6 +35,8 @@ using XiHan.Framework.Scheduling.Abstractions;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Notification", AppPackageRanks.Platform)]
+
 namespace XiHan.BasicApp.Notification;
 
 /// <summary>

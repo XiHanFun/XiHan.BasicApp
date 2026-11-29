@@ -27,6 +27,8 @@ using XiHan.Framework.Scheduling.Abstractions.Schedules;
 using XiHan.Framework.Security.Abstractions;
 using XiHan.Framework.Security.Abstractions.Authentication;
 
+[assembly: AppPackage("OpenPlatform", AppPackageRanks.Platform)]
+
 namespace XiHan.BasicApp.OpenPlatform;
 
 /// <summary>

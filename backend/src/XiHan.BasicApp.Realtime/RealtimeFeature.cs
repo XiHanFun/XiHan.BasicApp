@@ -23,6 +23,8 @@ using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Realtime", AppPackageRanks.Platform)]
+
 namespace XiHan.BasicApp.Realtime;
 
 /// <summary>
@@ -108,7 +110,7 @@ public sealed class RealtimeFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton(RealtimePresenceOptions.FromConfiguration(context.Configuration));
         context.Services.AddSingleton<PresenceAnnouncer>();
         context.Services.AddSingleton(static services => new RealtimeHubServices(services.GetRequiredService<ConnectionRegistry>(), services.GetRequiredService<RealtimeHubCatalog>(), services.GetRequiredService<PresenceAnnouncer>()));
-        context.Services.AddRealtimeHub<NotificationHub>(RealtimeHubs.Notification);
+        context.Services.AddRealtimeHub<NotificationHub>(RealtimeHubs.Notification, RealtimeMethods.All);
         context.Services.AddScoped<RealtimeOutbox>();
         context.Services.AddScoped<IRealtimePush>(static services => services.GetRequiredService<RealtimeOutbox>());
         // 断开连接：每个实例都要断自己的连接，以广播方式订阅（发布的实例自己那份按来源跳过）

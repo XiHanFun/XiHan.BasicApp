@@ -10,7 +10,7 @@
 
 ## Hub
 
-Realtime 自己登记通知 Hub，别的包的 Hub 继承 `RealtimeHub` 并在自己的 Feature 里 `AddRealtimeHub<THub>(路径)` 登记，宿主的 `MapRealtimeHubs()` 把登记过的 Hub 一并映射（包没装配即不映射）。路径必须在 `/hubs` 下，同一路径或类型重复登记即启动失败。
+Realtime 自己登记通知 Hub，别的包的 Hub 继承 `RealtimeHub` 并在自己的 Feature 里 `AddRealtimeHub<THub>(路径, 推送方法, 可调方法)` 登记，宿主的 `MapRealtimeHubs()` 把登记过的 Hub 一并映射（包没装配即不映射）。路径必须在 `/hubs` 下，同一路径或类型重复登记即启动失败；可调方法必须是 Hub 的公开实例方法。`contracts export` 按这份登记写出 `realtime.json`，加 Hub 不改宿主。
 
 | 项 | 值 |
 | --- | --- |

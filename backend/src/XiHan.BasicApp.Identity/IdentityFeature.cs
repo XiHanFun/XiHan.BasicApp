@@ -31,6 +31,8 @@ using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Security.Abstractions;
 using XiHan.Framework.Security.Abstractions.Authentication;
 
+[assembly: AppPackage("Identity", AppPackageRanks.Identity)]
+
 namespace XiHan.BasicApp.Identity;
 
 /// <summary>

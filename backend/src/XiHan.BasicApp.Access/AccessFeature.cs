@@ -36,6 +36,8 @@ using XiHan.Framework.Security.Abstractions.Authorization;
 using XiHan.Framework.Security.Abstractions.Conditions;
 using XiHan.Framework.Security.Abstractions.Permissions;
 
+[assembly: AppPackage("Access", AppPackageRanks.Access)]
+
 namespace XiHan.BasicApp.Access;
 
 /// <summary>

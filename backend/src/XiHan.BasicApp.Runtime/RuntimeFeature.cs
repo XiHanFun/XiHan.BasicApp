@@ -26,6 +26,8 @@ using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 
+[assembly: AppPackage("Runtime", AppPackageRanks.Runtime, StructureExempt = true)]
+
 namespace XiHan.BasicApp.Runtime;
 
 /// <summary>

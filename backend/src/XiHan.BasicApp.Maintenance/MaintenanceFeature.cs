@@ -17,6 +17,8 @@ using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Scheduling.Abstractions;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Maintenance", AppPackageRanks.Platform)]
+
 namespace XiHan.BasicApp.Maintenance;
 
 /// <summary>

@@ -16,7 +16,7 @@ src/XiHan.BasicApp.<包>/
 ├─ Domain/  Operations/<资源 Pascal>/  Queries/  Handlers/  Middleware/  Jobs/  Infrastructure/  Seeds/  Schema/
 ```
 
-- 目录只许上面这些（`PackageStructureTests`，`Contracts`、`Runtime`、`Host` 例外）。新包要进 `XiHan.BasicApp.slnx`、`Architecture.Tests` 的项目引用与 `Model/Packages.cs` 的 Tier 表，并在宿主 `UseFeature`。
+- 目录只许上面这些（`PackageStructureTests`，`Contracts`、`Runtime`、`Host` 例外）。新包要进 `XiHan.BasicApp.slnx`（联调框架另进 `XiHanFun.Local.slnx`）与宿主的工程引用，在宿主 `UseFeature`，并在 `<包>Feature.cs` 写 `[assembly: AppPackage(名称, AppPackageRanks.<层>)]` 声明层级：架构测试只引用宿主，从它引用到的程序集里收集包，不另设层级表；包前缀不限。Hub 用 `AddRealtimeHub<THub>(路径, 推送方法, 可调方法)` 登记，推送方法随登记导出进 `realtime.json`。
 - Tier 3 可选模块照 Printing 的接法（方案修订（八十五））：`HostModules` 加开关、宿主 `if (modules.<名>) UseFeature`、OpenAPI 加分组、一条开关用例（关掉后页面与权限码不下发、操作 404、`/openapi.json` 照常、写错值启动即失败）。
 - 审批接入（方案修订（九十七））：业务包实现 Contracts `Workflow/IWorkflowBusinessHandler`（描述、办理前校验、改动前校验、结论回写、中止回写、单据数据；改动前校验在转办、加签、撤回与管理员实例控制之前，批量里不过的那一项不交给引擎，方案修订（一百零三）），`Configure` 里 `services.AddWorkflowBusiness<THandler>()`，业务码即流程定义名、重复即启动失败；发起、撤回与进度经 `IEnumerable<IWorkflowBusinessService>` 注入（Workflow 关掉时没有实现）。流程定义与实例在框架的引擎表里，列表交给框架查询（过滤、排序、分页都在存储里）：排序支持多列，请求的排序项按顺序把响应字段名映射到框架的排序白名单（第一项为主），别的列 400 `WORKFLOW_VALIDATION_104`，同一列两次或超过可排序列数由框架报 `WORKFLOW_VALIDATION_002`，不在 BasicApp 内存排序；我发起的与待办顺序固定。结论在结束节点经结果处理器同事务回写；只要「至少一次、按消息幂等」做不到状态核对的处理器（如通知），照 Workflow 的 `WorkflowNotifier` 在同一事务里先写回执表（租户 + 消息 ID 唯一，方案修订（九十九））。
 - 操作命名空间按资源名逐段转 Pascal：`oauth-apps` → `Operations/OauthApps`；共用 DTO 可放 `Operations/<主题>/XxxContracts.cs`。

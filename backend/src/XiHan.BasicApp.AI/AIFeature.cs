@@ -26,6 +26,8 @@ using ModelCapabilities = XiHan.Framework.AI.Abstractions.AICapabilities;
 using XiHan.Framework.AI.OpenAI;
 using XiHan.Framework.Kernel.Security;
 
+[assembly: AppPackage("AI", AppPackageRanks.Module)]
+
 namespace XiHan.BasicApp.AI;
 
 /// <summary>

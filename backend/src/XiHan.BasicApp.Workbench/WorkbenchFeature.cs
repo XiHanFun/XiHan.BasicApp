@@ -13,6 +13,8 @@ using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Security.Abstractions;
 
+[assembly: AppPackage("Workbench", AppPackageRanks.Module)]
+
 namespace XiHan.BasicApp.Workbench;
 
 /// <summary>
