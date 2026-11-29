@@ -321,8 +321,9 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             return Fail(release, Error.Validation(PluginsErrors.CatalogIncomplete, PluginsMessages.CatalogIncomplete, MessageArguments.Of(("name", release.Name), ("key", missing))));
         }
 
-        Volatile.Write(ref _loaded, _loaded.SetItem(release.ManifestId, release));
+        // 先放贡献、再记成已加载：看到已加载的一方查得到它的权限码与页面（卸载反过来，先撤贡献）
         catalog.Put(release.ToLoaded(files, key => localizer.Find(key, SourceLocale).TryGetValue(out var template) ? template : null, path));
+        Volatile.Write(ref _loaded, _loaded.SetItem(release.ManifestId, release));
         LogLoaded(logger, release.ManifestId, release.Version, status.State);
         return Result.Success();
     }
