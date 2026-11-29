@@ -827,3 +827,90 @@ export function conditionHitDetailSchema(t: Translate): LogDetailSchema {
     ],
   }
 }
+
+/** 出站调用：没有客户端地址与 User-Agent（是本系统发出去的），按主机、业务键看一串调用 */
+export function outboundCallLogDetailSchema(t: Translate): LogDetailSchema {
+  return {
+    header: {
+      title: ['method', 'host'],
+      status: 'succeeded',
+      badges: ['statusCode', 'durationMs'],
+      meta: [
+        'client',
+        'userName',
+        'occurredAt',
+        'businessKey',
+      ],
+      timeKey: 'occurredAt',
+    },
+    fields: [
+      {
+        key: 'method',
+        label: t('auditing.common.method'),
+      },
+      {
+        key: 'url',
+        label: t('auditing.outbound_call_logs.url'),
+        mono: true,
+      },
+      {
+        key: 'succeeded',
+        label: t('auditing.common.succeeded'),
+        type: 'boolean',
+        trueText: t('auditing.common.success'),
+        falseText: t('auditing.common.failed'),
+        tone: booleanTone,
+      },
+      {
+        key: 'statusCode',
+        label: t('auditing.common.status_code'),
+      },
+      {
+        key: 'durationMs',
+        label: t('auditing.common.duration'),
+        type: 'duration',
+      },
+      {
+        key: 'client',
+        label: t('auditing.outbound_call_logs.client'),
+        mono: true,
+      },
+      {
+        key: 'host',
+        label: t('auditing.outbound_call_logs.host'),
+        mono: true,
+      },
+      {
+        key: 'businessKey',
+        label: t('auditing.outbound_call_logs.business_key'),
+        mono: true,
+      },
+      {
+        key: 'userName',
+        label: t('auditing.common.user_name'),
+        trace: 'UserName',
+      },
+      {
+        key: 'occurredAt',
+        label: t('auditing.common.occurred_at'),
+        type: 'date',
+      },
+      ...traceFields(t),
+      {
+        key: 'error',
+        label: t('auditing.outbound_call_logs.error'),
+        type: 'code',
+      },
+      {
+        key: 'requestBody',
+        label: t('auditing.outbound_call_logs.request_body'),
+        type: 'code',
+      },
+      {
+        key: 'responseBody',
+        label: t('auditing.outbound_call_logs.response_body'),
+        type: 'code',
+      },
+    ],
+  }
+}

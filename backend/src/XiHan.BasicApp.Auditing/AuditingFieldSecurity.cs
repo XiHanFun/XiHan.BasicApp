@@ -8,6 +8,7 @@ using XiHan.BasicApp.Auditing.Operations.DiffLogs;
 using XiHan.BasicApp.Auditing.Operations.ExceptionLogs;
 using XiHan.BasicApp.Auditing.Operations.LoginLogs;
 using XiHan.BasicApp.Auditing.Operations.OpenApiLogs;
+using XiHan.BasicApp.Auditing.Operations.OutboundCallLogs;
 using XiHan.BasicApp.Auditing.Operations.OperationLogs;
 using XiHan.BasicApp.Contracts.Security;
 
@@ -39,6 +40,9 @@ public static class AuditingFieldSecurity
             .Entity<OpenApiLogDetailResponse>("auditing.open-api-logs", "auditing.open_api_logs.title", Common)
                 .Reads(ListOpenApiLogs.Id, GetOpenApiLog.Id)
                 .Keyword("path", "clientId", "appName")
+            .Entity<OutboundCallLogDetailResponse>("auditing.outbound-call-logs", "auditing.outbound_call_logs.title", Common)
+                .Reads(ListOutboundCallLogs.Id, GetOutboundCallLog.Id)
+                .Keyword("url", "host", "client", "businessKey")
             .Entity<OperationLogDetailResponse>("auditing.operation-logs", "auditing.operation_logs.title", Common)
                 .Reads(ListOperationLogs.Id, GetOperationLog.Id)
                 .Keyword("operationId", "resource", "errorCode")

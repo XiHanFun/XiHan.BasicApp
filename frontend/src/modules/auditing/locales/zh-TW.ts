@@ -77,6 +77,7 @@ export default {
         diff: '資料變更',
         permission_change: '權限變更',
         condition_hit: '條件命中',
+        outbound: '外呼呼叫',
       },
       statuses: {
         success: '成功',
@@ -270,6 +271,18 @@ export default {
       response_size: '回應大小',
       request_body: '請求本文',
       response_body: '回應本文',
+    },
+    outbound_call_logs: {
+      title: '外呼呼叫日誌',
+      detail_title: '外呼呼叫日誌詳情',
+      keyword_placeholder: '搜尋網址、主機、用戶端或業務鍵',
+      client: '用戶端',
+      host: '目標主機',
+      url: '請求網址',
+      business_key: '業務鍵',
+      error: '例外',
+      request_body: '請求內文',
+      response_body: '回應內文',
     },
   },
 }

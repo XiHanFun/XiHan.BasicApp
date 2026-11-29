@@ -18,6 +18,7 @@ using XiHan.BasicApp.Identity.Middleware;
 using XiHan.BasicApp.Identity.Queries;
 using XiHan.BasicApp.Identity.Seeds;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.Http;
 using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Caching.Abstractions;
 using XiHan.Framework.Kernel;
@@ -118,7 +119,7 @@ public sealed class IdentityFeature : IFeature
             // GitHub 不带 User-Agent 即 403
             client.DefaultRequestHeaders.UserAgent.ParseAdd("XiHan.BasicApp");
             client.Timeout = TimeSpan.FromSeconds(15);
-        }).UseSocketsHttpHandler(static (handler, services) => services.GetRequiredService<OutboundAddressPolicy>().Apply(handler));
+        }).UseSocketsHttpHandler(static (handler, services) => services.GetRequiredService<OutboundAddressPolicy>().Apply(handler)).AddOutboundCallLog();
         foreach (var provider in (IExternalLoginProvider[])[new GoogleProvider(), new GitHubProvider(), new GiteeProvider(), new QqProvider(), new WeChatProvider(), new WeComProvider(), new LarkProvider(), new DingTalkProvider()])
         {
             context.Services.AddSingleton(provider);

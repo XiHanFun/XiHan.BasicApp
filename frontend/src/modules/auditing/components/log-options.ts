@@ -132,6 +132,7 @@ export function traceLogTypeLabel(t: Translate, value: TraceLogType): string {
     case 'Diff': return t('auditing.traces.log_types.diff')
     case 'PermissionChange': return t('auditing.traces.log_types.permission_change')
     case 'ConditionHit': return t('auditing.traces.log_types.condition_hit')
+    case 'Outbound': return t('auditing.traces.log_types.outbound')
   }
 }
 

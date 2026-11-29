@@ -181,7 +181,7 @@ public sealed class ExportImportTests : IDisposable
     [
         "users.list", "sessions.list", "roles.list", "permissions.list", "menus.list", "delegations.list", "permission-requests.list", "field-security.list", "constraint-rules.list",
         "tenants.list", "editions.list",
-        "operation-logs.list", "access-logs.list", "login-logs.list", "exception-logs.list", "diff-logs.list", "open-api-logs.list", "permission-change-logs.list", "condition-hits.list",
+        "operation-logs.list", "access-logs.list", "login-logs.list", "exception-logs.list", "diff-logs.list", "open-api-logs.list", "outbound-call-logs.list", "permission-change-logs.list", "condition-hits.list",
         "files.list", "oauth-apps.list", "message-templates.list", "emails.list", "sms.list", "notifications.list",
         "configs.list", "dicts.list", "dict-items.list", "numbering-rules.list", "jobs.list", "versions.list",
     ];

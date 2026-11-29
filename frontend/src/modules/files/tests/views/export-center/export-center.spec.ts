@@ -159,6 +159,7 @@ describe('导出任务的文案', () => {
       'auditing.exception_logs.title',
       'auditing.diff_logs.title',
       'auditing.open_api_logs.title',
+      'auditing.outbound_call_logs.title',
       'auditing.permission_change_logs.title',
       'auditing.condition_hits.title',
       'files.library.title',

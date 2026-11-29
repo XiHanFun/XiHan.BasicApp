@@ -77,6 +77,7 @@ export default {
         diff: 'Datenänderung',
         permission_change: 'Berechtigungsänderung',
         condition_hit: 'Bedingungstreffer',
+        outbound: 'Ausgehend',
       },
       statuses: {
         success: 'Erfolgreich',
@@ -270,6 +271,18 @@ export default {
       response_size: 'Antwortgröße',
       request_body: 'Anfragetext',
       response_body: 'Antworttext',
+    },
+    outbound_call_logs: {
+      title: 'Ausgehende Aufrufprotokolle',
+      detail_title: 'Details des ausgehenden Aufrufs',
+      keyword_placeholder: 'Adresse, Host, Client oder Geschäftsschlüssel suchen',
+      client: 'Client',
+      host: 'Host',
+      url: 'URL',
+      business_key: 'Geschäftsschlüssel',
+      error: 'Fehler',
+      request_body: 'Anfrageinhalt',
+      response_body: 'Antwortinhalt',
     },
   },
 }

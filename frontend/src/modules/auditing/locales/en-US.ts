@@ -77,6 +77,7 @@ export default {
         diff: 'Data change',
         permission_change: 'Permission change',
         condition_hit: 'Condition hit',
+        outbound: 'Outbound call',
       },
       statuses: {
         success: 'Succeeded',
@@ -270,6 +271,18 @@ export default {
       response_size: 'Response size',
       request_body: 'Request body',
       response_body: 'Response body',
+    },
+    outbound_call_logs: {
+      title: 'Outbound Call Logs',
+      detail_title: 'Outbound Call Log Details',
+      keyword_placeholder: 'Search address, host, client or business key',
+      client: 'Client',
+      host: 'Host',
+      url: 'URL',
+      business_key: 'Business Key',
+      error: 'Error',
+      request_body: 'Request Body',
+      response_body: 'Response Body',
     },
   },
 }

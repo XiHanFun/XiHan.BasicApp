@@ -14,6 +14,8 @@ import {
   openApiLogsResource,
   OPERATION_LOG_QUERY,
   operationLogsResource,
+  OUTBOUND_CALL_LOG_QUERY,
+  outboundCallLogsResource,
   PERMISSION_CHANGE_LOG_QUERY,
   permissionChangeLogsResource,
 } from '@/modules/auditing/components/log-resources'
@@ -98,8 +100,10 @@ describe('日志列表的后端筛选登记', () => {
     ]
     expect(toPageRequest(params, ACCESS_LOG_QUERY).filters).toEqual(bounds)
     expect(toPageRequest(params, OPEN_API_LOG_QUERY).filters).toEqual(bounds)
+    expect(toPageRequest(params, OUTBOUND_CALL_LOG_QUERY).filters).toEqual(bounds)
     expect(accessLogsResource().export?.buildQuery?.(params)).toMatchObject({ filters: bounds })
     expect(openApiLogsResource().export?.buildQuery?.(params)).toMatchObject({ filters: bounds })
+    expect(outboundCallLogsResource().export?.buildQuery?.(params)).toMatchObject({ filters: bounds })
   })
 
   it('异常日志按发生位置包含匹配', () => {
@@ -164,6 +168,11 @@ describe('日志列表的后端筛选登记', () => {
         openApiLogsResource(),
         'open-api-logs.list',
         OPEN_API_LOG_QUERY,
+      ],
+      [
+        outboundCallLogsResource(),
+        'outbound-call-logs.list',
+        OUTBOUND_CALL_LOG_QUERY,
       ],
       [
         permissionChangeLogsResource(),

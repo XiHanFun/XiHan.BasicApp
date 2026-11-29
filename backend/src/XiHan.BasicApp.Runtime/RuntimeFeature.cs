@@ -66,6 +66,7 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
             [
                 new PipelineContribution(typeof(CacheInvalidationMiddleware).FullName!, PipelineStage.Transaction) { Before = [typeof(UnitOfWorkMiddleware).FullName!] },
                 new PipelineContribution(typeof(AuditorStampMiddleware).FullName!, PipelineStage.Transaction),
+                new PipelineContribution(typeof(AmbientInvocationMiddleware).FullName!, PipelineStage.Transaction),
                 new PipelineContribution(typeof(TenantSchemaGateMiddleware).FullName!, PipelineStage.Tenant) { After = [typeof(TenantResolutionMiddleware).FullName!] },
             ],
             Permissions = RuntimePermissions.All.Select(static p => p.Code).ToList(),
@@ -111,6 +112,8 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<ITenantShardResolver, ProtectedTenantShardResolver>();
         // 持久化 Provider 的工作单元中间件也在 Transaction 阶段；本包依赖 persistence.relational@1，按拓扑序排在它之后
         context.AddMiddleware<AuditorStampMiddleware>(PipelineStage.Transaction);
+        // 出站调用日志处理器等不在调用作用域里的代码经异步本地值取当前调用
+        context.AddMiddleware<AmbientInvocationMiddleware>(PipelineStage.Transaction);
         // 失效要落在工作单元提交或回滚之后：排在 Transaction 阶段开头，并显式排在框架工作单元中间件之前
         context.AddMiddleware<CacheInvalidationMiddleware>(PipelineStage.Transaction, Placement.Beginning);
         context.Pipeline.Before<CacheInvalidationMiddleware, UnitOfWorkMiddleware>();

@@ -354,6 +354,8 @@ export const routes = {
   'open.ping': { method: 'GET', template: '/api/open:ping', path: [], query: [], success: 200 },
   'operation-logs.get': { method: 'GET', template: '/api/operation-logs/{id}', path: ['id'], query: [], success: 200 },
   'operation-logs.list': { method: 'POST', template: '/api/operation-logs:list', path: [], query: [], success: 200 },
+  'outbound-call-logs.get': { method: 'GET', template: '/api/outbound-call-logs/{id}', path: ['id'], query: [], success: 200 },
+  'outbound-call-logs.list': { method: 'POST', template: '/api/outbound-call-logs:list', path: [], query: [], success: 200 },
   'permission-change-logs.get': { method: 'GET', template: '/api/permission-change-logs/{id}', path: ['id'], query: [], success: 200 },
   'permission-change-logs.list': { method: 'POST', template: '/api/permission-change-logs:list', path: [], query: [], success: 200 },
   'permission-conditions.attributes': { method: 'GET', template: '/api/permission-conditions:attributes', path: [], query: [], success: 200 },
@@ -1144,6 +1146,12 @@ export const open = {
 export const operationLogs = {
   get: (request: RequestOf<'operation-logs.get'>, options?: CallOptions) => invoke<RequestOf<'operation-logs.get'>, ResponseOf<'operation-logs.get'>>('operation-logs.get', routes['operation-logs.get'], request, options),
   list: (request: RequestOf<'operation-logs.list'>, options?: CallOptions) => invoke<RequestOf<'operation-logs.list'>, ResponseOf<'operation-logs.list'>>('operation-logs.list', routes['operation-logs.list'], request, options),
+}
+
+/** 资源 `outbound-call-logs` 的操作 */
+export const outboundCallLogs = {
+  get: (request: RequestOf<'outbound-call-logs.get'>, options?: CallOptions) => invoke<RequestOf<'outbound-call-logs.get'>, ResponseOf<'outbound-call-logs.get'>>('outbound-call-logs.get', routes['outbound-call-logs.get'], request, options),
+  list: (request: RequestOf<'outbound-call-logs.list'>, options?: CallOptions) => invoke<RequestOf<'outbound-call-logs.list'>, ResponseOf<'outbound-call-logs.list'>>('outbound-call-logs.list', routes['outbound-call-logs.list'], request, options),
 }
 
 /** 资源 `permission-change-logs` 的操作 */

@@ -104,6 +104,7 @@ public sealed class TraceQueries(SqlSugarUnitOfWork unitOfWork, OperationLogQuer
         await CollectAsync<SysDiffLog>(TraceLogType.Diff, DiffItem).ConfigureAwait(false);
         await CollectAsync<SysPermissionChangeLog>(TraceLogType.PermissionChange, PermissionChangeItem).ConfigureAwait(false);
         await CollectAsync<SysConditionHit>(TraceLogType.ConditionHit, ConditionHitItem).ConfigureAwait(false);
+        await CollectAsync<SysOutboundCallLog>(TraceLogType.Outbound, OutboundItem).ConfigureAwait(false);
 
         if (wanted.Contains(TraceLogType.Operation))
         {
@@ -172,6 +173,9 @@ public sealed class TraceQueries(SqlSugarUnitOfWork unitOfWork, OperationLogQuer
             AccessResult.ServerError => TraceItemStatus.Failure,
             _ => TraceItemStatus.Warning,
         }, log.Method, log.Path, log.StatusCode, log.DurationMs);
+
+    private static TraceTimelineItem OutboundItem(SysOutboundCallLog log)
+        => Item(TraceLogType.Outbound, log, log.Host, log.Error ?? log.Client, log.Succeeded ? TraceItemStatus.Success : TraceItemStatus.Failure, log.Method, log.Url, log.StatusCode, log.DurationMs);
 
     private static TraceTimelineItem OpenApiItem(SysOpenApiLog log)
         => Item(TraceLogType.OpenApi, log, log.Path, log.ErrorCode ?? log.ClientId, log.Succeeded ? TraceItemStatus.Success : TraceItemStatus.Failure, log.Method, log.Path, log.StatusCode, log.DurationMs);

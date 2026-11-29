@@ -296,6 +296,11 @@
       "description": "Query operation logs: audited business operations with their results and durations."
     },
     {
+      "name": "outbound-call-logs",
+      "x-displayName": "Outbound call logs",
+      "description": "Query outbound call logs: addresses, status codes, durations and body summaries of HTTP calls this system made to third-party services."
+    },
+    {
       "name": "permission-change-logs",
       "x-displayName": "Permission change logs",
       "description": "Query permission change logs: grants, revocations, role membership, data scope and edition changes."
@@ -42836,6 +42841,169 @@
         }
       }
     },
+    "/api/outbound-call-logs/{id}": {
+      "get": {
+        "operationId": "outbound-call-logs.get",
+        "tags": [
+          "outbound-call-logs"
+        ],
+        "summary": "Get outbound call log",
+        "description": "Get an outbound call log of the caller\u2019s side, with request and response body summaries.\n\nRequires permission auditing.outbound-call-logs.read (Read outbound call logs).",
+        "x-xihan-permission": "auditing.outbound-call-logs.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u65E5\u5FD7\u4E3B\u952E",
+            "required": true,
+            "schema": {
+              "description": "\u65E5\u5FD7\u4E3B\u952E",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u51FA\u7AD9\u8C03\u7528\u65E5\u5FD7\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "OutboundCallLogDetailResponse",
+                  "description": "\u51FA\u7AD9\u8C03\u7528\u65E5\u5FD7\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "log": {
+                      "description": "\u5217\u8868\u9879\u7684\u5404\u5217",
+                      "$ref": "#/components/schemas/OutboundCallLogResponse"
+                    },
+                    "requestBody": {
+                      "description": "\u8BF7\u6C42\u6B63\u6587\u6458\u8981\uFF08\u6253\u7801\u3001\u622A\u65AD\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "responseBody": {
+                      "description": "\u54CD\u5E94\u6B63\u6587\u6458\u8981\uFF08\u6253\u7801\u3001\u622A\u65AD\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "log"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/outbound-call-logs:list": {
+      "post": {
+        "operationId": "outbound-call-logs.list",
+        "tags": [
+          "outbound-call-logs"
+        ],
+        "summary": "List outbound call logs",
+        "description": "List outbound call logs page by page: HTTP calls the caller\u2019s side made to third-party services, with masked addresses and bodies.\n\nRequires permission auditing.outbound-call-logs.read (Read outbound call logs).",
+        "x-xihan-permission": "auditing.outbound-call-logs.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfOutboundCallLogResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OutboundCallLogResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/permission-change-logs/{id}": {
       "get": {
         "operationId": "permission-change-logs.get",
@@ -76597,6 +76765,107 @@
           "Disabled"
         ]
       },
+      "OutboundCallLogResponse": {
+        "description": "\u51FA\u7AD9\u8C03\u7528\u65E5\u5FD7\u5217\u8868\u9879",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "description": "\u53D1\u8D77\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "description": "trace-id",
+            "type": "string"
+          },
+          "userId": {
+            "description": "\u7528\u6237",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "userName": {
+            "description": "\u767B\u5F55\u540D",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessionId": {
+            "description": "\u4F1A\u8BDD",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "client": {
+            "description": "\u53D1\u8D77\u8C03\u7528\u7684\u5177\u540D HttpClient",
+            "type": "string"
+          },
+          "method": {
+            "description": "\u8BF7\u6C42\u65B9\u6CD5",
+            "type": "string"
+          },
+          "host": {
+            "description": "\u76EE\u6807\u4E3B\u673A",
+            "type": "string"
+          },
+          "url": {
+            "description": "\u8BF7\u6C42\u5730\u5740\uFF08\u67E5\u8BE2\u4E32\u5DF2\u6253\u7801\uFF09",
+            "type": "string"
+          },
+          "statusCode": {
+            "description": "\u54CD\u5E94\u72B6\u6001\u7801\uFF1B\u6CA1\u62FF\u5230\u54CD\u5E94\u4E3A\u7A7A",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "succeeded": {
+            "description": "\u662F\u5426\u62FF\u5230\u4E86 2xx \u7684\u54CD\u5E94",
+            "type": "boolean"
+          },
+          "durationMs": {
+            "description": "\u8017\u65F6\uFF08\u6BEB\u79D2\uFF09",
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "description": "\u6CA1\u62FF\u5230\u54CD\u5E94\u65F6\u7684\u5F02\u5E38",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "businessKey": {
+            "description": "\u4E1A\u52A1\u952E",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "occurredAt",
+          "traceId",
+          "client",
+          "method",
+          "host",
+          "url",
+          "succeeded",
+          "durationMs"
+        ]
+      },
       "PageFilter": {
         "type": "object",
         "properties": {
@@ -80007,7 +80276,8 @@
           "Exception",
           "Diff",
           "PermissionChange",
-          "ConditionHit"
+          "ConditionHit",
+          "Outbound"
         ]
       },
       "TraceTimelineItem": {
@@ -82384,6 +82654,11 @@
         "displayName": "Read operation logs",
         "description": "View audited business operations of the caller\u0027s side with their results."
       },
+      "auditing.outbound-call-logs.read": {
+        "code": "auditing.outbound-call-logs.read",
+        "displayName": "Read outbound call logs",
+        "description": "View the HTTP calls this system made to third-party services on the caller\u0027s side, with masked addresses and body summaries."
+      },
       "auditing.permission-change-logs.read": {
         "code": "auditing.permission-change-logs.read",
         "displayName": "Read permission change logs",
@@ -83330,6 +83605,7 @@
         "my-login-logs",
         "open-api-logs",
         "operation-logs",
+        "outbound-call-logs",
         "permission-change-logs",
         "traces"
       ]

@@ -80,7 +80,7 @@
 | Access | `SysPermissionRequest` | 授权申请 |
 | Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入历史 |
 | Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
-| Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog` | 七类日志，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
+| Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
 | Workflow | `SysWorkflowTaskRecord`、`SysWorkflowMessageReceipt` | 审批记录（办理、转办、加签、抄送）与已处理的工作流事件回执 |
 | Chat | `SysChatConversation`、`SysChatConversationMember`、`SysChatMessage`、`SysChatMessageReaction` | 会话、成员、消息、表情回应 |
 | AI | `SysKnowledgeDocument` | 知识文档 |

@@ -54,6 +54,11 @@ public static class AuditingPages
     public static PageDescriptor ConditionHits { get; } = new("auditing.condition-hits", "/auditing/condition-hits", "auditing.condition_hits.title", "lucide:filter", 570, AuditingPermissions.ConditionHitsRead, directory: MenuDirectories.SystemLogs);
 
     /// <summary>
+    /// 出站调用日志
+    /// </summary>
+    public static PageDescriptor OutboundCallLogs { get; } = new("auditing.outbound-call-logs", "/auditing/outbound-call-logs", "auditing.outbound_call_logs.title", "lucide:send", 580, AuditingPermissions.OutboundCallLogsRead, directory: MenuDirectories.SystemLogs);
+
+    /// <summary>
     /// 开放接口日志
     /// </summary>
     public static PageDescriptor OpenApiLogs { get; } = new("auditing.open-api-logs", "/auditing/open-api-logs", "auditing.open_api_logs.title", "lucide:plug", 610, AuditingPermissions.OpenApiLogsRead, directory: MenuDirectories.OpenApi);
@@ -61,5 +66,5 @@ public static class AuditingPages
     /// <summary>
     /// 全部顶层页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Traces, OperationLogs, LoginLogs, AccessLogs, ExceptionLogs, DiffLogs, PermissionChangeLogs, ConditionHits, OpenApiLogs];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Traces, OperationLogs, LoginLogs, AccessLogs, ExceptionLogs, DiffLogs, PermissionChangeLogs, ConditionHits, OutboundCallLogs, OpenApiLogs];
 }

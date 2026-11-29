@@ -141,4 +141,9 @@ public enum TraceLogType
     /// 条件命中
     /// </summary>
     ConditionHit = 7,
+
+    /// <summary>
+    /// 出站调用
+    /// </summary>
+    Outbound = 8,
 }

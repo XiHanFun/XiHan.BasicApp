@@ -14,6 +14,7 @@ import {
   loginLogs,
   openApiLogs,
   operationLogs,
+  outboundCallLogs,
   permissionChangeLogs,
   toPageRequest,
   toSchemaPageResult,
@@ -27,6 +28,7 @@ export type DiffLogRow = ResponseOf<'diff-logs.list'>['items'][number]
 export type PermissionChangeLogRow = ResponseOf<'permission-change-logs.list'>['items'][number]
 export type ConditionHitRow = ResponseOf<'condition-hits.list'>['items'][number]
 export type OpenApiLogRow = ResponseOf<'open-api-logs.list'>['items'][number]
+export type OutboundCallLogRow = ResponseOf<'outbound-call-logs.list'>['items'][number]
 
 /** 各日志共有的筛选：发生时间按区间（拆成 ge / le，后端据此限定扫描的月表），链路、会话、用户、地址精确匹配 */
 const COMMON: PageQueryMapping = {
@@ -145,6 +147,17 @@ export const OPEN_API_LOG_QUERY = mapping({
     signatureValid: 'eq',
   },
 })
+export const OUTBOUND_CALL_LOG_QUERY = mapping({
+  bounds: DURATION_BOUNDS,
+  filters: {
+    client: 'eq',
+    method: 'eq',
+    host: 'eq',
+    businessKey: 'eq',
+    statusCode: 'eq',
+    succeeded: 'eq',
+  },
+})
 /** 操作日志查的是框架的审计表：没有会话与地址列，按用户主键筛 */
 export const OPERATION_LOG_QUERY: PageQueryMapping = {
   ranges: ['occurredAt'],
@@ -164,4 +177,5 @@ export const diffLogsResource = () => exportable<DiffLogRow>('diff-logs.list', r
 export const permissionChangeLogsResource = () => exportable<PermissionChangeLogRow>('permission-change-logs.list', request => permissionChangeLogs.list(request), PERMISSION_CHANGE_LOG_QUERY)
 export const conditionHitsResource = () => exportable<ConditionHitRow>('condition-hits.list', request => conditionHits.list(request), CONDITION_HIT_QUERY)
 export const openApiLogsResource = () => exportable<OpenApiLogRow>('open-api-logs.list', request => openApiLogs.list(request), OPEN_API_LOG_QUERY)
+export const outboundCallLogsResource = () => exportable<OutboundCallLogRow>('outbound-call-logs.list', request => outboundCallLogs.list(request), OUTBOUND_CALL_LOG_QUERY)
 export const operationLogsResource = () => exportable<OperationLogRow>('operation-logs.list', request => operationLogs.list(request), OPERATION_LOG_QUERY)

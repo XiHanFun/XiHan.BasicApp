@@ -49,6 +49,7 @@ export const KNOWN_BUSINESS_TYPES = [
   'exception-logs.list',
   'diff-logs.list',
   'open-api-logs.list',
+  'outbound-call-logs.list',
   'permission-change-logs.list',
   'condition-hits.list',
   'files.list',
@@ -202,6 +203,7 @@ export function businessTypeLabel(t: Translate, businessType: string): string {
     case 'exception-logs.list': return t('auditing.exception_logs.title')
     case 'diff-logs.list': return t('auditing.diff_logs.title')
     case 'open-api-logs.list': return t('auditing.open_api_logs.title')
+    case 'outbound-call-logs.list': return t('auditing.outbound_call_logs.title')
     case 'permission-change-logs.list': return t('auditing.permission_change_logs.title')
     case 'condition-hits.list': return t('auditing.condition_hits.title')
     case 'files.list': return t('files.library.title')

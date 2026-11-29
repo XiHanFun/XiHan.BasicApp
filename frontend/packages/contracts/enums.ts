@@ -346,7 +346,7 @@ export type TraceDimension = (typeof TraceDimension)[number]
 export const TraceItemStatus = ['Success', 'Info', 'Warning', 'Failure'] as const
 export type TraceItemStatus = (typeof TraceItemStatus)[number]
 
-export const TraceLogType = ['Access', 'OpenApi', 'Operation', 'Login', 'Exception', 'Diff', 'PermissionChange', 'ConditionHit'] as const
+export const TraceLogType = ['Access', 'OpenApi', 'Operation', 'Login', 'Exception', 'Diff', 'PermissionChange', 'ConditionHit', 'Outbound'] as const
 export type TraceLogType = (typeof TraceLogType)[number]
 
 export const TriggerState = ['Waiting', 'Paused', 'Acquired', 'Blocked', 'Complete', 'Error'] as const

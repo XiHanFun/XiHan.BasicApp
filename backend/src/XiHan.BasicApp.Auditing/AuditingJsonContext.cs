@@ -10,6 +10,7 @@ using XiHan.BasicApp.Auditing.Operations.LoginLogs;
 using XiHan.BasicApp.Auditing.Operations.MyActivity;
 using XiHan.BasicApp.Auditing.Operations.MyLoginLogs;
 using XiHan.BasicApp.Auditing.Operations.OpenApiLogs;
+using XiHan.BasicApp.Auditing.Operations.OutboundCallLogs;
 using XiHan.BasicApp.Auditing.Operations.OperationLogs;
 using XiHan.BasicApp.Auditing.Operations.PermissionChangeLogs;
 using XiHan.BasicApp.Auditing.Operations.Traces;
@@ -56,6 +57,9 @@ namespace XiHan.BasicApp.Auditing;
 [JsonSerializable(typeof(ConditionHitResponse))]
 [JsonSerializable(typeof(PageResult<ConditionHitResponse>))]
 [JsonSerializable(typeof(GetOpenApiLogRequest))]
+[JsonSerializable(typeof(PageResult<OutboundCallLogResponse>))]
+[JsonSerializable(typeof(OutboundCallLogDetailResponse))]
+[JsonSerializable(typeof(GetOutboundCallLogRequest))]
 [JsonSerializable(typeof(OpenApiLogDetailResponse))]
 [JsonSerializable(typeof(PageResult<OpenApiLogResponse>))]
 [JsonSerializable(typeof(TraceTimelineRequest))]

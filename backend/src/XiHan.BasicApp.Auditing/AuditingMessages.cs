@@ -99,6 +99,16 @@ public static class AuditingMessages
     public const string GetOpenApiLogDescription = "open_api_logs.get.description";
 
     /// <summary>
+    /// 操作 <c>outbound-call-logs.list</c> 的说明
+    /// </summary>
+    public const string ListOutboundCallLogsDescription = "outbound_call_logs.list.description";
+
+    /// <summary>
+    /// 操作 <c>outbound-call-logs.get</c> 的说明
+    /// </summary>
+    public const string GetOutboundCallLogDescription = "outbound_call_logs.get.description";
+
+    /// <summary>
     /// 操作 <c>traces.timeline</c> 的说明
     /// </summary>
     public const string TraceTimelineDescription = "traces.timeline.description";

@@ -54,6 +54,11 @@ public static class AuditingPermissions
     public const string OpenApiLogsRead = "auditing.open-api-logs.read";
 
     /// <summary>
+    /// 查看出站调用日志
+    /// </summary>
+    public const string OutboundCallLogsRead = "auditing.outbound-call-logs.read";
+
+    /// <summary>
     /// 按链路聚合各类日志
     /// </summary>
     public const string TracesRead = "auditing.traces.read";
@@ -71,6 +76,7 @@ public static class AuditingPermissions
         new(PermissionChangeLogsRead, "Read permission change logs", PermissionScope.Both, description: "View grants, revocations, role membership, data scope and edition changes of the caller's side."),
         new(ConditionHitsRead, "Read condition hits", PermissionScope.Both, description: "View access policy and permission condition hits of the caller's side."),
         new(OpenApiLogsRead, "Read open API logs", PermissionScope.Both, description: "View signed open API calls of the caller's side with their signature checks."),
+        new(OutboundCallLogsRead, "Read outbound call logs", PermissionScope.Both, description: "View the HTTP calls this system made to third-party services on the caller's side, with masked addresses and body summaries."),
         new(TracesRead, "Read traces", PermissionScope.Both, description: "Aggregate the logs of the caller's side by trace, user, session or client address into one timeline."),
     ];
 }

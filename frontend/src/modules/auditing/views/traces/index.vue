@@ -15,7 +15,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SchemaSearchPanel } from '~/components'
 import { toast } from '~/composables'
-import { accessLogs, conditionHits, diffLogs, exceptionLogs, LoginEvent as LOGIN_EVENTS, loginLogs, openApiLogs, operationLogs, PermissionChangeType as PERMISSION_CHANGE_TYPES, permissionChangeLogs, TraceLogType as TRACE_LOG_TYPES, traces } from '~/contracts'
+import { accessLogs, conditionHits, diffLogs, exceptionLogs, LoginEvent as LOGIN_EVENTS, loginLogs, openApiLogs, operationLogs, outboundCallLogs, PermissionChangeType as PERMISSION_CHANGE_TYPES, permissionChangeLogs, TraceLogType as TRACE_LOG_TYPES, traces } from '~/contracts'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { formatDate } from '~/utils'
@@ -27,6 +27,7 @@ import {
   loginLogDetailSchema,
   openApiLogDetailSchema,
   operationLogDetailSchema,
+  outboundCallLogDetailSchema,
   permissionChangeLogDetailSchema,
 } from '../../components/log-detail-fields'
 import { loginEventLabel, permissionChangeLabel, traceDimensionOptions, traceLogTypeLabel, traceLogTypeOptions, traceStatusLabel } from '../../components/log-options'
@@ -374,6 +375,7 @@ const detailFetchers: Record<TraceLogType, (id: string) => Promise<object>> = {
   Diff: id => diffLogs.get({ id }),
   PermissionChange: id => permissionChangeLogs.get({ id }),
   ConditionHit: id => conditionHits.get({ id }),
+  Outbound: id => outboundCallLogs.get({ id }),
 }
 
 async function openDetail(item: TraceItem) {
@@ -404,6 +406,7 @@ const DETAIL_SCHEMA_BY_TYPE: Record<TraceLogType, (t: Translate) => LogDetailSch
   Diff: diffLogDetailSchema,
   PermissionChange: permissionChangeLogDetailSchema,
   ConditionHit: conditionHitDetailSchema,
+  Outbound: outboundCallLogDetailSchema,
 }
 
 const detailSchema = computed<LogDetailSchema>(() =>

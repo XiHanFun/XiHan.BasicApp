@@ -52,7 +52,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
     private static readonly DateTimeOffset _earliest = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
-    /// 七类分表日志各自的清理
+    /// 八类分表日志各自的清理
     /// </summary>
     private static readonly Func<AuditRetentionJob, string, DateTimeOffset, CancellationToken, Task<long>>[] _purges =
     [
@@ -63,6 +63,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
         static (job, tenant, cutoff, ct) => job.PurgeAsync<SysPermissionChangeLog>(tenant, cutoff, ct),
         static (job, tenant, cutoff, ct) => job.PurgeAsync<SysConditionHit>(tenant, cutoff, ct),
         static (job, tenant, cutoff, ct) => job.PurgeAsync<SysOpenApiLog>(tenant, cutoff, ct),
+        static (job, tenant, cutoff, ct) => job.PurgeAsync<SysOutboundCallLog>(tenant, cutoff, ct),
     ];
 
     /// <inheritdoc />

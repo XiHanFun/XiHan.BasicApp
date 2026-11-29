@@ -79,7 +79,7 @@ BasicApp 没有自建的后台任务框架，异步工作分下面几类：
 | --- | --- | --- |
 | 定时作业 | 框架 `Scheduling.Database`：Feature 里 `AddJob<T>(名称, 计划)` 代码登记；运行时作业经 Maintenance 的作业管理登记 | 见下表 |
 | 后台循环 | 能力包里的由 `IHostedFeature` 随特性启停；与特性无关的宿主级循环可以直接登记成 `BackgroundService`，它在特性就绪之后才开始、特性停止之前停下 | Notification 的发送循环与 Telegram 机器人；Auditing 的日志批量写入；Files 的导出执行；Realtime 的在线状态心跳（配了 Redis 时） |
-| 有界队列 | 调用里只入队，后台批量落库 | 七类分表日志（`BasicApp:Auditing:QueueCapacity` / `BatchSize` / `FlushIntervalSeconds`）；操作日志走框架的 `XiHan:Auditing:Database` 队列 |
+| 有界队列 | 调用里只入队，后台批量落库 | 八类分表日志（`BasicApp:Auditing:QueueCapacity` / `BatchSize` / `FlushIntervalSeconds`）；操作日志走框架的 `XiHan:Auditing:Database` 队列 |
 | 提交后推送 | `IRealtimePush.SendAsync` 在调用里暂存，`RealtimeDispatchMiddleware` 在调用成功、事务提交之后发出 | `ForceLogout`、`ReceiveNotification`、`TaskProgress` |
 | 提交后失效 | `CacheInvalidation` 暂存，`CacheInvalidationMiddleware` 在工作单元结束后删键 | Access 的授权类缓存、会话门禁、套餐白名单、参数、字典选项、用户设置、部门、消息模板 |
 | 领域事件 | 发件箱随业务写入同一事务，后台投递给订阅方 | 见[实体基类](./entity#领域事件) |

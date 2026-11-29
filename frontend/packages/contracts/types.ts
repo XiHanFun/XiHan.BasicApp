@@ -6752,6 +6752,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/outbound-call-logs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get outbound call log
+         * @description Get an outbound call log of the caller’s side, with request and response body summaries.
+         *
+         *     Requires permission auditing.outbound-call-logs.read (Read outbound call logs).
+         */
+        get: operations["outbound-call-logs.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outbound-call-logs:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List outbound call logs
+         * @description List outbound call logs page by page: HTTP calls the caller’s side made to third-party services, with masked addresses and bodies.
+         *
+         *     Requires permission auditing.outbound-call-logs.read (Read outbound call logs).
+         */
+        post: operations["outbound-call-logs.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/permission-change-logs/{id}": {
         parameters: {
             query?: never;
@@ -15406,6 +15450,57 @@ export interface components {
          * @enum {string}
          */
         OrganizationStatus: "Active" | "Disabled";
+        /** @description 出站调用日志列表项 */
+        OutboundCallLogResponse: {
+            /**
+             * Format: uuid
+             * @description 主键
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description 发起时间
+             */
+            occurredAt: string;
+            /** @description trace-id */
+            traceId: string;
+            /**
+             * Format: uuid
+             * @description 用户
+             */
+            userId?: string | null;
+            /** @description 登录名 */
+            userName?: string | null;
+            /**
+             * Format: uuid
+             * @description 会话
+             */
+            sessionId?: string | null;
+            /** @description 发起调用的具名 HttpClient */
+            client: string;
+            /** @description 请求方法 */
+            method: string;
+            /** @description 目标主机 */
+            host: string;
+            /** @description 请求地址（查询串已打码） */
+            url: string;
+            /**
+             * Format: int32
+             * @description 响应状态码；没拿到响应为空
+             */
+            statusCode?: number | null;
+            /** @description 是否拿到了 2xx 的响应 */
+            succeeded: boolean;
+            /**
+             * Format: int64
+             * @description 耗时（毫秒）
+             */
+            durationMs: number;
+            /** @description 没拿到响应时的异常 */
+            error?: string | null;
+            /** @description 业务键 */
+            businessKey?: string | null;
+        };
         PageFilter: {
             field: string;
             operator: string;
@@ -16909,7 +17004,7 @@ export interface components {
          * @description 时间线上的日志类型
          * @enum {string}
          */
-        TraceLogType: "Access" | "OpenApi" | "Operation" | "Login" | "Exception" | "Diff" | "PermissionChange" | "ConditionHit";
+        TraceLogType: "Access" | "OpenApi" | "Operation" | "Login" | "Exception" | "Diff" | "PermissionChange" | "ConditionHit" | "Outbound";
         /** @description 时间线上的一条 */
         TraceTimelineItem: {
             /** @description 日志类型 */
@@ -39479,6 +39574,88 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["OperationLogResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "outbound-call-logs.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 日志主键 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 出站调用日志详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 列表项的各列 */
+                        log: components["schemas"]["OutboundCallLogResponse"];
+                        /** @description 请求正文摘要（打码、截断） */
+                        requestBody?: string | null;
+                        /** @description 响应正文摘要（打码、截断） */
+                        responseBody?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "outbound-call-logs.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["OutboundCallLogResponse"][];
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];

@@ -35,7 +35,8 @@ namespace XiHan.BasicApp.Auditing;
 /// 审计能力包（Tier 2）
 /// </summary>
 /// <remarks>
-/// 七类按月分表的日志（访问、异常、登录、数据变更、权限变更、条件命中、开放接口）与操作日志的查询面，按链路聚合，保留清理作业
+/// 八类按月分表的日志（访问、异常、登录、数据变更、权限变更、条件命中、开放接口、出站调用）与操作日志的查询面，按链路聚合，保留清理作业
+/// 出站调用日志经 Contracts 的 <see cref="IOutboundCallLog"/> 登记：各包给具名 <c>HttpClient</c> 挂上 Runtime 的出站调用日志处理器即记
 /// 操作审计由框架 <c>Auditing.Database</c> 落库（ADR-0028），本包的 Observe 阶段中间件排在框架审计中间件里面：按权限的审计标记声明动作、补充细节，并写访问与异常日志、
 /// 取走 Tier 1 各包在调用里登记的登录与权限变更日志。分表日志经有界队列后台批量落库，启动时开刷写循环，停止时把队列刷完
 /// </remarks>
@@ -90,6 +91,8 @@ public sealed class AuditingFeature : IHostedFeature, IDisposable
         context.Services.AddScoped<PermissionChangeLogQueries>();
         context.Services.AddScoped<ConditionHitQueries>();
         context.Services.AddScoped<OpenApiLogQueries>();
+        context.Services.AddScoped<OutboundCallLogQueries>();
+        context.Services.AddSingleton<IOutboundCallLog, OutboundCallLog>();
         context.Services.AddScoped<IWorkbenchWidgetProvider, AuditingWidgets>();
         // 用户详情的今日统计（Identity 经 Contracts 取）
         context.Services.AddScoped<IUserActivityReader, UserActivityReader>();
