@@ -93,6 +93,6 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
         return Result.Success();
     }
 
-    private Task<IReadOnlyList<SysUserDataScopeDepartment>> DepartmentsAsync(string owner, Guid userId, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysUserDataScopeDepartment>> DepartmentsAsync(string owner, Guid userId, CancellationToken cancellationToken)
         => departments.ListAsync(EntityQuery.All<SysUserDataScopeDepartment>().Where(new Specification<SysUserDataScopeDepartment>(d => d.OwnerTenantId == owner && d.UserId == userId)), cancellationToken);
 }

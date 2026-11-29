@@ -920,7 +920,7 @@ public sealed class ChatTests : IDisposable
         var (createdOps, operatorUser) = await CallAsync(server, HttpMethod.Post, "/api/users", new { userName = "ops", displayName = "Ops", password = Password }, platform);
         Assert.True(createdOps == HttpStatusCode.Created, operatorUser.ToString());
         var opsId = operatorUser.GetProperty("id").GetString()!;
-        await server.SeedAsync([], [.. ChatPermissions.All.Select(p => new PermissionGrant(GrantSubject.ForUser(opsId), p.Code))]);
+        await server.SeedAsync([], [.. ChatPermissions.All.Select(p => new PermissionGrant { Subject = GrantSubject.ForUser(opsId), Permission = p.Code })]);
         var superadmin = (await CallAsync(server, HttpMethod.Get, "/api/auth:me", null, platform)).Body.GetProperty("user").GetProperty("id").GetString()!;
         var root = TestTokens.Issue(superadmin, null, Chatter);
         var (_, group) = await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:create-group", new { conversationName = "Platform", memberUserIds = new[] { opsId } }, root);

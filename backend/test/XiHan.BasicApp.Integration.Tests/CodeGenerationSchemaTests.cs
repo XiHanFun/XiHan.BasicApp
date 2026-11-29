@@ -80,7 +80,7 @@ public sealed class CodeGenerationSchemaTests : IDisposable
 
         await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.SeedDefaultsAsync();
-        await server.SeedAsync([], [.. CodeGenerationPermissions.All.Select(static p => new PermissionGrant(GrantSubject.ForRole(Admin), p.Code))]);
+        await server.SeedAsync([], [.. CodeGenerationPermissions.All.Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Admin), Permission = p.Code })]);
         var admin = TestTokens.Issue("root", null, Admin);
 
         var (created, source) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/codegen-datasources", JsonSerializer.Serialize(new { sourceName = databaseType, databaseType = database.DatabaseType, host = "explicit", port = 0, databaseName = "explicit", userName = "explicit", connectionString = database.ConnectionString }), admin));

@@ -102,7 +102,7 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types) : 
         }
 
         var name = new JobName(request.Name);
-        var existing = await scheduler.StatusAsync(name, context.CancellationToken).ConfigureAwait(false);
+        var existing = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         if (!existing.TryGetValue(out var maybe))
         {
             return existing.Error!;
@@ -128,7 +128,7 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types) : 
             return scheduled.Error!;
         }
 
-        var created = await scheduler.StatusAsync(name, context.CancellationToken).ConfigureAwait(false);
+        var created = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var after) && after.TryGetValue(out var status) ? JobViews.From(status, context) : JobViews.NotFound(request.Name);
     }
 }
@@ -164,7 +164,7 @@ public sealed class DeleteJobs(IJobScheduler scheduler) : IOperation<JobIdsReque
         var removable = new List<JobName>();
         foreach (var id in request.Ids.Distinct(StringComparer.Ordinal))
         {
-            var found = JobName.IsValid(id) ? await scheduler.StatusAsync(new JobName(id), context.CancellationToken).ConfigureAwait(false) : Result.Success(Maybe.None<JobStatus>());
+            var found = JobName.IsValid(id) ? await scheduler.FindStatusAsync(new JobName(id), context.CancellationToken).ConfigureAwait(false) : Result.Success(Maybe.None<JobStatus>());
             if (!found.TryGetValue(out var maybe))
             {
                 failed.Add(JobBatchFailure.From(id, found.Error!));

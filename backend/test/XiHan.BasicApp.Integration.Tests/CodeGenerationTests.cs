@@ -40,8 +40,8 @@ public sealed class CodeGenerationTests : IDisposable
         var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: settings);
         await server.SeedDefaultsAsync();
         await server.SeedAsync([], [
-            .. CodeGenerationPermissions.All.Select(static p => new PermissionGrant(GrantSubject.ForRole(Admin), p.Code)),
-            .. CodeGenerationPermissions.All.Where(static p => p.Code.EndsWith(".read", StringComparison.Ordinal)).Select(static p => new PermissionGrant(GrantSubject.ForRole(Reader), p.Code)),
+            .. CodeGenerationPermissions.All.Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Admin), Permission = p.Code }),
+            .. CodeGenerationPermissions.All.Where(static p => p.Code.EndsWith(".read", StringComparison.Ordinal)).Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Reader), Permission = p.Code }),
         ]);
         return server;
     }

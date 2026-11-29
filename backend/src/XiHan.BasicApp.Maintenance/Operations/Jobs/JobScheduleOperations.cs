@@ -78,7 +78,7 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
         }
 
         var name = new JobName(request.Id);
-        var found = await scheduler.StatusAsync(name, context.CancellationToken).ConfigureAwait(false);
+        var found = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var maybe))
         {
             return found.Error!;
@@ -119,7 +119,7 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
             return scheduled.Error!;
         }
 
-        var updated = await scheduler.StatusAsync(name, context.CancellationToken).ConfigureAwait(false);
+        var updated = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         return updated.TryGetValue(out var after) && after.TryGetValue(out var current) ? JobViews.From(current, context) : JobViews.NotFound(request.Id);
     }
 

@@ -51,7 +51,7 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// <summary>
     /// 全部菜单行
     /// </summary>
-    public Task<IReadOnlyList<SysMenu>> ListAsync(CancellationToken cancellationToken) => menus.ListAsync(EntityQuery.All<SysMenu>(), cancellationToken);
+    public ValueTask<IReadOnlyList<SysMenu>> ListAsync(CancellationToken cancellationToken) => menus.ListAsync(EntityQuery.All<SysMenu>(), cancellationToken);
 
     /// <summary>
     /// 在页面登记里找页面

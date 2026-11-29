@@ -26,7 +26,7 @@ public sealed class RoleDataScopeService(IRepository<SysRoleDataScope, Guid> cus
     /// <summary>
     /// 角色的自定义部门行
     /// </summary>
-    public Task<IReadOnlyList<SysRoleDataScope>> ListAsync(Guid roleId, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<SysRoleDataScope>> ListAsync(Guid roleId, CancellationToken cancellationToken)
         => customs.ListAsync(EntityQuery.All<SysRoleDataScope>().Where(new Specification<SysRoleDataScope>(s => s.RoleId == roleId)), cancellationToken);
 
     /// <summary>

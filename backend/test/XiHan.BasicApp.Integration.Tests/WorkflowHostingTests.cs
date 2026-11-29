@@ -165,7 +165,7 @@ public sealed class WorkflowHostingTests : IDisposable
     private sealed class RecordingHandler(ConcurrentQueue<MessageDelivery> received) : IMessageHandler
     {
         /// <inheritdoc />
-        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
         {
             received.Enqueue(delivery);
             return ValueTask.FromResult(Result.Success());

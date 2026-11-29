@@ -129,11 +129,11 @@ public sealed class RolesTests : IDisposable
     {
         await using var server = await StartAsync();
         await server.SeedAsync([], [
-            new PermissionGrant(GrantSubject.ForRole("admin"), "access.roles.create", "acme"),
-            new PermissionGrant(GrantSubject.ForRole("admin"), "access.roles.read", "acme"),
-            new PermissionGrant(GrantSubject.ForRole("admin"), "access.roles.grant", "acme"),
-            new PermissionGrant(GrantSubject.ForRole("admin"), "access.roles.assign", "acme"),
-            new PermissionGrant(GrantSubject.ForRole("admin"), "access.roles.read", "globex"),
+            new PermissionGrant { Subject = GrantSubject.ForRole("admin"), Permission = "access.roles.create", TenantId = "acme" },
+            new PermissionGrant { Subject = GrantSubject.ForRole("admin"), Permission = "access.roles.read", TenantId = "acme" },
+            new PermissionGrant { Subject = GrantSubject.ForRole("admin"), Permission = "access.roles.grant", TenantId = "acme" },
+            new PermissionGrant { Subject = GrantSubject.ForRole("admin"), Permission = "access.roles.assign", TenantId = "acme" },
+            new PermissionGrant { Subject = GrantSubject.ForRole("admin"), Permission = "access.roles.read", TenantId = "globex" },
         ]);
         var acme = TestTokens.Issue("alice", "acme", "admin");
         var globex = TestTokens.Issue("carol", "globex", "admin");

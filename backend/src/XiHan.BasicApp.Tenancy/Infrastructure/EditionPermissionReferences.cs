@@ -65,8 +65,8 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
         return Result.Success();
     }
 
-    private Task<IReadOnlyList<SysEditionGrant>> ListAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysEditionGrant>> ListAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => codes.Count == 0
-            ? Task.FromResult<IReadOnlyList<SysEditionGrant>>([])
+            ? ValueTask.FromResult<IReadOnlyList<SysEditionGrant>>([])
             : grants.ListAsync(EntityQuery.All<SysEditionGrant>().Where(new Specification<SysEditionGrant>(g => codes.Contains(g.PermissionCode))), cancellationToken);
 }

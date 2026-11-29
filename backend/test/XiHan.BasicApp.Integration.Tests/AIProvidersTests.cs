@@ -42,7 +42,7 @@ public sealed class AIProvidersTests : IDisposable
     {
         var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: _model.Attach);
         await server.SeedDefaultsAsync();
-        await server.SeedAsync([], [.. AIPermissions.All.Select(static p => new PermissionGrant(GrantSubject.ForRole(Admin), p.Code))]);
+        await server.SeedAsync([], [.. AIPermissions.All.Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Admin), Permission = p.Code })]);
         return server;
     }
 
@@ -266,7 +266,7 @@ public sealed class AIProvidersTests : IDisposable
         await using var first = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: settings, configure: _model.Attach);
         await using var second = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: settings, configure: _model.Attach);
         await first.SeedDefaultsAsync();
-        await first.SeedAsync([], [.. AIPermissions.All.Select(static p => new PermissionGrant(GrantSubject.ForRole(Admin), p.Code))]);
+        await first.SeedAsync([], [.. AIPermissions.All.Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Admin), Permission = p.Code })]);
         var remote = second.Services.GetRequiredService<IAIProviderCatalog>();
         Assert.Empty(remote.Providers);
 

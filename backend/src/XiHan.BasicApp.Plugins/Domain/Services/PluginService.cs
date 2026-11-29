@@ -410,7 +410,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// </summary>
     /// <param name="pluginId">插件 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
-    public Task<IReadOnlyList<SysPluginGrant>> GrantsOfAsync(Guid pluginId, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<SysPluginGrant>> GrantsOfAsync(Guid pluginId, CancellationToken cancellationToken)
         => grants.ListAsync(EntityQuery.All<SysPluginGrant>().Where(new Specification<SysPluginGrant>(g => g.PluginId == pluginId)), cancellationToken);
 
     /// <summary>

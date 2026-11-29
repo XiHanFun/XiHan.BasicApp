@@ -141,7 +141,7 @@ public sealed class CodeGenerationCompileTests : IDisposable
             ],
             args: ["--environment", Environments.Development]);
         await server.SeedDefaultsAsync();
-        await server.SeedAsync([], [.. CodeGenerationPermissions.All.Select(static p => new PermissionGrant(GrantSubject.ForRole(Admin), p.Code))]);
+        await server.SeedAsync([], [.. CodeGenerationPermissions.All.Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Admin), Permission = p.Code })]);
         await server.RunSeedersAsync(["codegeneration.templates"]);
         return server;
     }

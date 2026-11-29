@@ -29,8 +29,8 @@ public sealed class AIPromptsTests : IDisposable
         var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.SeedDefaultsAsync();
         await server.SeedAsync([], [
-            .. AIPermissions.All.Select(static p => new PermissionGrant(GrantSubject.ForRole(Admin), p.Code)),
-            new PermissionGrant(GrantSubject.ForRole(Reader), AIPermissions.AiPromptsRead),
+            .. AIPermissions.All.Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Admin), Permission = p.Code }),
+            new PermissionGrant { Subject = GrantSubject.ForRole(Reader), Permission = AIPermissions.AiPromptsRead },
         ]);
         return server;
     }

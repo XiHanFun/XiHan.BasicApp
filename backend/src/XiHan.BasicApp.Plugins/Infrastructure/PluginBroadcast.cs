@@ -66,12 +66,12 @@ public sealed partial class PluginBroadcast(IServiceScopeFactory scopes, ILogger
 public sealed class PluginChangedHandler(PluginBroadcast broadcast, PluginReconciler reconciler) : IMessageHandler
 {
     /// <inheritdoc />
-    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         if (!string.Equals(delivery.Envelope.Source, broadcast.Source, StringComparison.Ordinal))
         {
-            await reconciler.ReconcileAsync(cancellationToken).ConfigureAwait(false);
+            await reconciler.ReconcileAsync(context.CancellationToken).ConfigureAwait(false);
         }
 
         return Result.Success();

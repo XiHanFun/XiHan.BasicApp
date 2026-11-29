@@ -494,7 +494,7 @@ public sealed class SecurityBoundaryTests : IDisposable
     private sealed class TenantRecordingHandler(ConcurrentQueue<string?> received) : IMessageHandler
     {
         /// <inheritdoc />
-        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
         {
             received.Enqueue(context.GetSecurity().Tenant?.Id);
             return ValueTask.FromResult(Result.Success());

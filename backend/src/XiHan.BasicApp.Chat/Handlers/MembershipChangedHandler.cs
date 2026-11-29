@@ -27,14 +27,14 @@ namespace XiHan.BasicApp.Chat.Handlers;
 public sealed class MembershipChangedHandler(ChatStore store, ChatConversationService conversations, ChatPush push) : IMessageHandler
 {
     /// <inheritdoc />
-    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
         var changed = JsonSerializer.Deserialize(delivery.Envelope.Data.Span, ChatJsonContext.Default.MembershipChanged)
             ?? throw new InvalidOperationException($"Message '{delivery.Envelope.Id}' on '{delivery.Topic}' has no data.");
         var side = SideRows.SideOf(context);
-        var conversation = await conversations.DepartmentConversationAsync(side, changed.DepartmentId, cancellationToken).ConfigureAwait(false);
+        var conversation = await conversations.DepartmentConversationAsync(side, changed.DepartmentId, context.CancellationToken).ConfigureAwait(false);
         if (conversation is null)
         {
             return Result.Success();
@@ -42,34 +42,34 @@ public sealed class MembershipChangedHandler(ChatStore store, ChatConversationSe
 
         var userId = changed.UserId;
         var departmentId = changed.DepartmentId;
-        var inDepartment = await TenantScopedQuery.For<SysUserDepartment>(context).Where(m => m.DepartmentId == departmentId && m.UserId == userId).AnyAsync(cancellationToken).ConfigureAwait(false);
-        var member = await store.MemberAsync(side, conversation.Id, userId, cancellationToken).ConfigureAwait(false);
+        var inDepartment = await TenantScopedQuery.For<SysUserDepartment>(context).Where(m => m.DepartmentId == departmentId && m.UserId == userId).AnyAsync(context.CancellationToken).ConfigureAwait(false);
+        var member = await store.MemberAsync(side, conversation.Id, userId, context.CancellationToken).ConfigureAwait(false);
         if (inDepartment && member is null)
         {
-            await conversations.AddMemberRowsAsync(side, conversation.Id, [userId], ownerUserId: null, cancellationToken).ConfigureAwait(false);
-            var recounted = await conversations.RecountAsync(side, conversation.Id, cancellationToken).ConfigureAwait(false);
+            await conversations.AddMemberRowsAsync(side, conversation.Id, [userId], ownerUserId: null, context.CancellationToken).ConfigureAwait(false);
+            var recounted = await conversations.RecountAsync(side, conversation.Id, context.CancellationToken).ConfigureAwait(false);
             if (recounted.IsFailure)
             {
                 return recounted.Error!;
             }
 
             // 推给入群后的全体成员：其余成员的成员列表与人数同样要刷新
-            var recipients = await store.MemberIdsAsync(side, conversation.Id, cancellationToken).ConfigureAwait(false);
-            await push.ChangedAsync(side, conversation.Id, ChatRealtimeMethods.ChangeTypes.DepartmentJoined, recipients, cancellationToken).ConfigureAwait(false);
+            var recipients = await store.MemberIdsAsync(side, conversation.Id, context.CancellationToken).ConfigureAwait(false);
+            await push.ChangedAsync(side, conversation.Id, ChatRealtimeMethods.ChangeTypes.DepartmentJoined, recipients, context.CancellationToken).ConfigureAwait(false);
         }
         else if (!inDepartment && member is not null)
         {
-            await store.Rows.SoftDeleteAsync(member, cancellationToken).ConfigureAwait(false);
-            var recounted = await conversations.RecountAsync(side, conversation.Id, cancellationToken).ConfigureAwait(false);
+            await store.Rows.SoftDeleteAsync(member, context.CancellationToken).ConfigureAwait(false);
+            var recounted = await conversations.RecountAsync(side, conversation.Id, context.CancellationToken).ConfigureAwait(false);
             if (recounted.IsFailure)
             {
                 return recounted.Error!;
             }
 
             // 剩下的成员刷新列表；被移出的人另收一种，端上直接把会话拿掉
-            var recipients = await store.MemberIdsAsync(side, conversation.Id, cancellationToken).ConfigureAwait(false);
-            await push.ChangedAsync(side, conversation.Id, ChatRealtimeMethods.ChangeTypes.DepartmentKicked, recipients, cancellationToken).ConfigureAwait(false);
-            await push.ChangedAsync(side, conversation.Id, ChatRealtimeMethods.ChangeTypes.Removed, [userId], cancellationToken).ConfigureAwait(false);
+            var recipients = await store.MemberIdsAsync(side, conversation.Id, context.CancellationToken).ConfigureAwait(false);
+            await push.ChangedAsync(side, conversation.Id, ChatRealtimeMethods.ChangeTypes.DepartmentKicked, recipients, context.CancellationToken).ConfigureAwait(false);
+            await push.ChangedAsync(side, conversation.Id, ChatRealtimeMethods.ChangeTypes.Removed, [userId], context.CancellationToken).ConfigureAwait(false);
         }
 
         return Result.Success();

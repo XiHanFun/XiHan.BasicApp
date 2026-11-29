@@ -159,7 +159,7 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
                 return new PageResult<JobRunResponse>([], total, request.Page);
             }
 
-            var page = await scheduler.RunsAsync(query with { Skip = (int)skip, Take = Math.Min(take, JobRunQuery.MaxTake) }, context.CancellationToken).ConfigureAwait(false);
+            var page = await scheduler.ListRunsAsync(query with { Skip = (int)skip, Take = Math.Min(take, JobRunQuery.MaxTake) }, context.CancellationToken).ConfigureAwait(false);
             if (!page.TryGetValue(out var rows))
             {
                 return page.Error!;
@@ -173,7 +173,7 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
         var matched = new List<JobRunView>();
         for (var offset = 0; ; offset += JobRunQuery.MaxTake)
         {
-            var batch = await scheduler.RunsAsync(query with { Skip = offset, Take = JobRunQuery.MaxTake }, context.CancellationToken).ConfigureAwait(false);
+            var batch = await scheduler.ListRunsAsync(query with { Skip = offset, Take = JobRunQuery.MaxTake }, context.CancellationToken).ConfigureAwait(false);
             if (!batch.TryGetValue(out var runs))
             {
                 return batch.Error!;

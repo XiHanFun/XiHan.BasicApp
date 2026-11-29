@@ -172,6 +172,6 @@ public sealed class RoleHierarchyService(IRepository<SysRoleInheritance, Guid> e
         return true;
     }
 
-    private Task<IReadOnlyList<SysRoleInheritance>> ListAsync(string owner, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysRoleInheritance>> ListAsync(string owner, CancellationToken cancellationToken)
         => edges.ListAsync(EntityQuery.All<SysRoleInheritance>().Where(new Specification<SysRoleInheritance>(e => e.OwnerTenantId == owner)), cancellationToken);
 }

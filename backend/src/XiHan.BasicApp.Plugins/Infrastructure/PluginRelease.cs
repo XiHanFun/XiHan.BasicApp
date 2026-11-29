@@ -5,7 +5,7 @@ using System.Text.Json;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Plugins.Domain.Packages;
 using XiHan.Framework.Primitives.Manifests;
-using KernelGrant = XiHan.Framework.Kernel.Plugins.PermissionGrant;
+using PluginPermissions = XiHan.Framework.Kernel.Plugins.PluginPermissions;
 
 namespace XiHan.BasicApp.Plugins.Infrastructure;
 
@@ -47,7 +47,7 @@ public sealed record PluginRelease(
     /// <remarks>
     /// 去掉 BasicApp 自己解释的两类：<c>callback:</c>（插件主体持有的宿主权限码）与 <c>data-scope:</c>（插件主体的数据范围）
     /// </remarks>
-    public KernelGrant HostGrant => new(Grants.Where(static g => !g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.DataScopeAll, StringComparison.Ordinal)));
+    public PluginPermissions HostGrant => new(Grants.Where(static g => !g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.DataScopeAll, StringComparison.Ordinal)));
 
     /// <summary>
     /// 与另一份是否同一个版本、同一组授予

@@ -51,7 +51,7 @@ public sealed class MembershipService(
     /// <summary>
     /// 用户的全部归属行
     /// </summary>
-    public Task<IReadOnlyList<SysUserDepartment>> OfUserAsync(Guid userId, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<SysUserDepartment>> OfUserAsync(Guid userId, CancellationToken cancellationToken)
         => memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId)), cancellationToken);
 
     /// <summary>

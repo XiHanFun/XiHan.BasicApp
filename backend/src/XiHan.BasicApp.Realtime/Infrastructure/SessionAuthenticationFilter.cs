@@ -23,10 +23,10 @@ internal sealed class SessionAuthenticationFilter(ISessionStatus sessions) : IIn
     private const string SessionClaim = "sid";
 
     /// <inheritdoc />
-    public async ValueTask<Result> AuthenticatedAsync(Principal principal, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> AuthenticatedAsync(Principal principal, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(principal);
-        return Guid.TryParse(principal.ClaimValues(SessionClaim).FirstOrDefault(), out var sessionId) && await sessions.IsActiveAsync(sessionId, cancellationToken).ConfigureAwait(false)
+        return Guid.TryParse(principal.ClaimValues(SessionClaim).FirstOrDefault(), out var sessionId) && await sessions.IsActiveAsync(sessionId, context.CancellationToken).ConfigureAwait(false)
             ? Result.Success()
             : Error.Denied(SecurityErrors.InvalidCredential, SecurityMessages.InvalidToken);
     }

@@ -17,10 +17,10 @@ public static class TestGrants
     /// <summary>
     /// 每个租户的授予
     /// </summary>
-    public static PermissionGrant AnyTenant(GrantSubject subject, string permission) => new(subject, permission, PermissionGrant.AnyTenant);
+    public static PermissionGrant AnyTenant(GrantSubject subject, string permission) => new() { Subject = subject, Permission = permission, TenantId = PermissionGrant.AnyTenant };
 
     /// <summary>
     /// 平台与每个租户各一条
     /// </summary>
-    public static PermissionGrant[] BothSides(GrantSubject subject, string permission) => [new(subject, permission), AnyTenant(subject, permission)];
+    public static PermissionGrant[] BothSides(GrantSubject subject, string permission) => [new() { Subject = subject, Permission = permission }, AnyTenant(subject, permission)];
 }

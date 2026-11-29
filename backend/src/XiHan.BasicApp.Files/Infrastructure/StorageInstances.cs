@@ -150,7 +150,7 @@ public sealed class StorageInstances(BlobStores stores, HostedBlobUrlSigner host
         ArgumentNullException.ThrowIfNull(config);
         if (config.Type != StorageType.Local)
         {
-            await stores.RemoveAsync(NameOf(config), cancellationToken).ConfigureAwait(false);
+            _ = await stores.RemoveAsync([NameOf(config)], cancellationToken).ConfigureAwait(false);
         }
     }
 }

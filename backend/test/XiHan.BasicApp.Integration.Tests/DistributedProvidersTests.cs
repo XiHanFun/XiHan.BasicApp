@@ -103,7 +103,7 @@ public sealed class DistributedProvidersTests : IDisposable
             configure: builder => builder.Services.AddSingleton(received).AddMessageHandler<RecordingHandler>(Topic));
 
         // 入站权限码只授给平台的服务角色
-        await server.SeedAsync([], [new PermissionGrant(GrantSubject.ForRole("event-relay"), RuntimePermissions.CloudEventsDeliver)]);
+        await server.SeedAsync([], [new PermissionGrant { Subject = GrantSubject.ForRole("event-relay"), Permission = RuntimePermissions.CloudEventsDeliver }]);
 
         var (anonymous, anonymousBody) = await server.SendAsync(CloudEvent(token: null));
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
@@ -234,7 +234,7 @@ public sealed class DistributedProvidersTests : IDisposable
     private sealed class RecordingHandler(ConcurrentQueue<MessageDelivery> received) : IMessageHandler
     {
         /// <inheritdoc />
-        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
         {
             received.Enqueue(delivery);
             return ValueTask.FromResult(Result.Success());

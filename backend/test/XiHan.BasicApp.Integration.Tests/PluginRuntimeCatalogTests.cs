@@ -76,7 +76,7 @@ public sealed class PluginRuntimeCatalogTests : IDisposable
         await using var scope = server.Services.CreateAsyncScope();
         var baggage = tenant is null ? null : new Dictionary<string, string> { [BaggageKeys.Tenant] = tenant };
         var context = App.CreateContext(scope.ServiceProvider, new InvocationContextOptions { Baggage = baggage }, CancellationToken.None);
-        context.SetSecurity(new SecurityContext(new Principal(ManifestId, PluginPrincipal.Scheme), null));
+        context.SetSecurity(new SecurityContext { Principal = new Principal(ManifestId, PluginPrincipal.Scheme), Tenant = null });
         return await scope.ServiceProvider.GetRequiredService<IOperationInvoker>().InvokeAsync(context, new OperationRequest(operationId, Encoding.UTF8.GetBytes(payload)));
     }
 

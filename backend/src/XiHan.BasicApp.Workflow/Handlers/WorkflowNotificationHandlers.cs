@@ -129,7 +129,7 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
 public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRecords records, WorkflowTexts texts) : IMessageHandler
 {
     /// <inheritdoc />
-    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
@@ -160,7 +160,7 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
 
         var side = SideRows.SideOf(context);
         var instanceId = WorkflowIds.ToContract(data.InstanceId);
-        var copied = await records.CopiedAsync(side, instanceId, data.NodeId, cancellationToken).ConfigureAwait(false);
+        var copied = await records.CopiedAsync(side, instanceId, data.NodeId, context.CancellationToken).ConfigureAwait(false);
         var recipients = cc.Where(u => !copied.Contains(u)).ToList();
         if (recipients.Count == 0)
         {
@@ -168,7 +168,7 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
         }
 
         var snapshot = new WorkflowTaskSnapshot(taskId, instanceId, data.DefinitionId, data.DefinitionName, instanceTitle, data.NodeId, title, data.CorrelationId);
-        await records.AppendAsync(side, snapshot, recipients, WorkflowTaskRecordAction.CarbonCopied, null, null, null, cancellationToken).ConfigureAwait(false);
+        await records.AppendAsync(side, snapshot, recipients, WorkflowTaskRecordAction.CarbonCopied, null, null, null, context.CancellationToken).ConfigureAwait(false);
         await notifier.DeliverAsync(context, recipients, locale => (texts.Render(locale, WorkflowMessages.NotifyCcTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyCcContent, ("instance", instanceTitle))), WorkflowNotifier.CcLink, taskId).ConfigureAwait(false);
         return Result.Success();
     }
@@ -185,7 +185,7 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
 public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTexts texts) : IMessageHandler
 {
     /// <inheritdoc />
-    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
@@ -228,7 +228,7 @@ public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTe
 public sealed class InstanceFaultedHandler(WorkflowNotifier notifier, WorkflowTexts texts, IMessageResolver resolver) : IMessageHandler
 {
     /// <inheritdoc />
-    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);

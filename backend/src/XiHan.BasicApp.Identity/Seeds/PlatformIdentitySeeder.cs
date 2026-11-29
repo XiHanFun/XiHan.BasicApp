@@ -99,7 +99,7 @@ public sealed class PlatformIdentitySeeder(
             return Result.Success();
         }
 
-        foreach (var outcome in await grants.GrantAsync([new PermissionGrant(subject, PermissionGrant.All)], context.CancellationToken).ConfigureAwait(false))
+        foreach (var outcome in await grants.GrantAsync([new PermissionGrant { Subject = subject, Permission = PermissionGrant.All }], context.CancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)
             {

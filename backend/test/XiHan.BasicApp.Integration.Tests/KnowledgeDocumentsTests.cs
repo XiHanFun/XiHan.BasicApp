@@ -385,7 +385,7 @@ public sealed class KnowledgeDocumentsTests : IDisposable
     private static ConnectionConfig Configure(string connectionString, string provider = DatabaseProviders.Sqlite)
     {
         var config = new ConnectionConfig();
-        SqlSugarRuntime.Configure(Maybe.Some(new BindingValue("db", "connection:relational", connectionString, new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = provider })), config);
+        SqlSugarRuntime.Configure(Maybe.Some(new BindingValue { Name = "db", Type = "connection:relational", Value = connectionString, Properties = new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = provider } }), config);
         return config;
     }
 

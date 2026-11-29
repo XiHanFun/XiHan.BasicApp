@@ -11,7 +11,7 @@ using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
-using PluginGrant = XiHan.Framework.Kernel.Plugins.PermissionGrant;
+using PluginPermissions = XiHan.Framework.Kernel.Plugins.PluginPermissions;
 
 namespace XiHan.BasicApp.Plugins.Domain.Packages;
 
@@ -165,7 +165,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 插件申请、必须全部批准的授予
     /// </summary>
     /// <remarks>
-    /// 框架清单的 <c>permissions</c> 与它要读的配置节、绑定（框架的 <see cref="PluginGrant"/> 按空授予算出缺的项），加上每个回调权限码的 <c>callback:</c>；去重后按序数排序
+    /// 框架清单的 <c>permissions</c> 与它要读的配置节、绑定（框架的 <see cref="PluginPermissions"/> 按空授予算出缺的项），加上每个回调权限码的 <c>callback:</c>；去重后按序数排序
     /// </remarks>
     /// <param name="manifest">框架清单</param>
     /// <param name="descriptor">旁挂清单</param>
@@ -173,8 +173,8 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(descriptor);
-        return PluginGrant.Empty.Missing(manifest)
-            .Concat(PluginGrant.Empty.MissingConfigurationGrants(manifest))
+        return PluginPermissions.Empty.Missing(manifest)
+            .Concat(PluginPermissions.Empty.MissingConfigurationGrants(manifest))
             .Concat(descriptor.Callbacks.Select(static code => CallbackPrefix + code))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)

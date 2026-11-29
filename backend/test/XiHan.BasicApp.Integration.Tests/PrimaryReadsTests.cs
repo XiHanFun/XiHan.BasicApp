@@ -35,7 +35,7 @@ public sealed class PrimaryReadsTests
         // 两种作用域读到的不是同一个库：种子只写进了主库
         var scopes = server.Services.GetRequiredService<IServiceScopeFactory>();
         var cancellationToken = TestContext.Current.CancellationToken;
-        Task<long> CountAsync(IServiceProvider services, CancellationToken ct) => services.GetRequiredService<IRepository<SysUser, Guid>>().CountAsync(EntityQuery.All<SysUser>(), ct);
+        Task<long> CountAsync(IServiceProvider services, CancellationToken ct) => services.GetRequiredService<IRepository<SysUser, Guid>>().CountAsync(EntityQuery.All<SysUser>(), ct).AsTask();
         Assert.True(await StoreScope.ReadPrimaryAsync(scopes, CountAsync, cancellationToken) > 0);
         Assert.Equal(0, await StoreScope.ReadAsync(scopes, CountAsync, cancellationToken));
 

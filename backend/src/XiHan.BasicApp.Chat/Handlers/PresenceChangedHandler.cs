@@ -29,7 +29,7 @@ namespace XiHan.BasicApp.Chat.Handlers;
 public sealed class PresenceChangedHandler(ChatStore store, IRealtimePresence presence, ChatPush push, ChatCallService calls) : IMessageHandler
 {
     /// <inheritdoc />
-    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
@@ -37,7 +37,7 @@ public sealed class PresenceChangedHandler(ChatStore store, IRealtimePresence pr
             ?? throw new InvalidOperationException($"Message '{delivery.Envelope.Id}' on '{delivery.Topic}' has no data.");
         var side = SideRows.SideOf(context);
         var userId = changed.UserId;
-        var online = (await presence.ConnectedUsersAsync(side, [userId], cancellationToken).ConfigureAwait(false)).Contains(userId);
+        var online = (await presence.ConnectedUsersAsync(side, [userId], context.CancellationToken).ConfigureAwait(false)).Contains(userId);
         if (!online)
         {
             var ended = await calls.EndForOfflineAsync(context, side, userId).ConfigureAwait(false);
@@ -47,19 +47,19 @@ public sealed class PresenceChangedHandler(ChatStore store, IRealtimePresence pr
             }
         }
 
-        var joined = await store.Members(side).Where(m => m.UserId == userId).Select(static m => m.ConversationId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var joined = await store.Members(side).Where(m => m.UserId == userId).Select(static m => m.ConversationId).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         if (joined.Count == 0)
         {
             return Result.Success();
         }
 
-        var conversations = await store.Conversations(side).Where(c => joined.Contains(c.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var conversations = await store.Conversations(side).Where(c => joined.Contains(c.Id)).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         var singles = conversations.Where(static c => c.Type == ChatConversationType.Single).Select(static c => c.Id).ToList();
         var groups = conversations.Where(static c => c.Type is ChatConversationType.Group or ChatConversationType.Department).Select(static c => c.Id).ToList();
         var peers = singles.Count == 0
             ? []
-            : await store.Members(side).Where(m => singles.Contains(m.ConversationId) && m.UserId != userId).Select(static m => m.UserId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        await push.PresenceAsync(side, new ChatPresenceChangedPayload(userId, online), peers, groups, cancellationToken).ConfigureAwait(false);
+            : await store.Members(side).Where(m => singles.Contains(m.ConversationId) && m.UserId != userId).Select(static m => m.UserId).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        await push.PresenceAsync(side, new ChatPresenceChangedPayload(userId, online), peers, groups, context.CancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 }

@@ -50,7 +50,7 @@ public sealed class UserGrants(PermissionGrantRecordStore store)
     /// <returns>逐项结果与入参同序</returns>
     public async ValueTask<IReadOnlyList<PermissionOutcome>> GrantAsync(Guid userId, string owner, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
-        var grants = permissions.Select(p => new PermissionGrant(SubjectOf(userId), p, TenantOf(owner))).ToList();
+        var grants = permissions.Select(p => new PermissionGrant { Subject = SubjectOf(userId), Permission = p, TenantId = TenantOf(owner) }).ToList();
         return PermissionOutcome.Zip(grants, await store.GrantAsync(grants, cancellationToken).ConfigureAwait(false));
     }
 
@@ -60,7 +60,7 @@ public sealed class UserGrants(PermissionGrantRecordStore store)
     /// <returns>逐项结果与入参同序（没有的授予是 NotFound）</returns>
     public async ValueTask<IReadOnlyList<PermissionOutcome>> RevokeAsync(Guid userId, string owner, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
-        var grants = permissions.Select(p => new PermissionGrant(SubjectOf(userId), p, TenantOf(owner))).ToList();
+        var grants = permissions.Select(p => new PermissionGrant { Subject = SubjectOf(userId), Permission = p, TenantId = TenantOf(owner) }).ToList();
         return PermissionOutcome.Zip(grants, await store.RevokeAsync(grants, cancellationToken).ConfigureAwait(false));
     }
 }

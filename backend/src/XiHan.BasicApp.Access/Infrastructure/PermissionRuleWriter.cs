@@ -25,7 +25,7 @@ public sealed class PermissionRuleWriter(IRepository<SysPermissionRule, Guid> ru
     /// <summary>
     /// 主体的全部规则
     /// </summary>
-    public Task<IReadOnlyList<SysPermissionRule>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<SysPermissionRule>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
         => rules.ListAsync(EntityQuery.All<SysPermissionRule>().Where(new Specification<SysPermissionRule>(r => r.OwnerTenantId == owner && r.SubjectKind == kind && r.SubjectId == subjectId)), cancellationToken);
 
     /// <summary>

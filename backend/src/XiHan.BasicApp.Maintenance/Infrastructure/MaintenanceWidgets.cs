@@ -62,7 +62,7 @@ public sealed class MaintenanceWidgets(IJobScheduler scheduler, TimeProvider clo
         var runs = new JobRunQuery { From = first, To = now, States = [JobRunState.Succeeded, JobRunState.Failed, JobRunState.Lost], Take = JobRunQuery.MaxTake };
         for (var page = 0; page < MaxPages; page++)
         {
-            var batch = await scheduler.RunsAsync(runs with { Skip = page * JobRunQuery.MaxTake }, context.CancellationToken).ConfigureAwait(false);
+            var batch = await scheduler.ListRunsAsync(runs with { Skip = page * JobRunQuery.MaxTake }, context.CancellationToken).ConfigureAwait(false);
             if (!batch.TryGetValue(out var records))
             {
                 return batch.Error!;

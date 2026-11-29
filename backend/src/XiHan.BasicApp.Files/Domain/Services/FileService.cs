@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts.Batch;
@@ -250,7 +251,7 @@ public sealed partial class FileService(
             return located.Error!;
         }
 
-        var request = BlobUrlRequest.ForDownload(span, download || !FileKinds.IsInlineSafe(file.ContentType) ? file.OriginalName : null);
+        var request = BlobUrlRequest.ForDownload(span, download || !FileKinds.IsInlineSafe(file.ContentType) ? DownloadNameOf(file.OriginalName) : null);
         var signed = await stores.SignerOf(target.Config, target.Store).SignAsync(new ContainerName(target.Storage.Bucket), new BlobKey(target.Storage.Key), request, cancellationToken).ConfigureAwait(false);
         if (!signed.TryGetValue(out var url))
         {
@@ -844,6 +845,39 @@ public sealed partial class FileService(
         // 过长的名字截掉主名，保留扩展名
         var extension = FileKinds.ExtensionOf(name) ?? string.Empty;
         return name[..(255 - extension.Length)] + extension;
+    }
+
+    /// <summary>
+    /// 签名下载地址里保存的文件名
+    /// </summary>
+    /// <remarks>
+    /// 签名地址的文件名按 UTF-8 计长、不超过 <see cref="BlobUrlRequest.MaxDownloadFileNameBytes"/> 字节，原始文件名按字符存：超出的截掉主名、保留扩展名，不拆开代理对
+    /// </remarks>
+    internal static string DownloadNameOf(string originalName)
+    {
+        if (Encoding.UTF8.GetByteCount(originalName) <= BlobUrlRequest.MaxDownloadFileNameBytes)
+        {
+            return originalName;
+        }
+
+        // 扩展名只有 ASCII（FileKinds.ExtensionOf），字节数即长度
+        var split = originalName.Length - (FileKinds.ExtensionOf(originalName)?.Length ?? 0);
+        var stem = originalName[..split];
+        var extension = originalName[split..];
+        var budget = BlobUrlRequest.MaxDownloadFileNameBytes - extension.Length;
+        var length = 0;
+        foreach (var rune in stem.EnumerateRunes())
+        {
+            budget -= rune.Utf8SequenceLength;
+            if (budget < 0)
+            {
+                break;
+            }
+
+            length += rune.Utf16SequenceLength;
+        }
+
+        return stem[..length] + extension;
     }
 
     /// <summary>

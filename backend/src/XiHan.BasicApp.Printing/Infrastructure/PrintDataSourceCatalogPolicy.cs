@@ -24,12 +24,12 @@ public sealed class PrintDataSourceCatalogPolicy(IPermissionChecker permissions)
     public string Name => PrintingPolicies.DataSourceCatalog;
 
     /// <inheritdoc />
-    public async ValueTask<Result<AuthorizationResult>> EvaluateAsync(AuthorizationRequest request, CancellationToken cancellationToken)
+    public async ValueTask<Result<AuthorizationDecision>> EvaluateAsync(AuthorizationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!request.Security.Principal.IsAuthenticated)
         {
-            return AuthorizationResult.Deny(Error.Denied(SecurityErrors.NotAuthenticated, SecurityMessages.AuthenticationRequired));
+            return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.NotAuthenticated, SecurityMessages.AuthenticationRequired));
         }
 
         foreach (var permission in _anyOf)
@@ -42,10 +42,10 @@ public sealed class PrintDataSourceCatalogPolicy(IPermissionChecker permissions)
 
             if (granted)
             {
-                return AuthorizationResult.Allow();
+                return AuthorizationDecision.Allow();
             }
         }
 
-        return AuthorizationResult.Deny(Error.Denied(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, MessageArguments.Of(("permission", PrintingPermissions.PrintTemplatesRead))));
+        return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, MessageArguments.Of(("permission", PrintingPermissions.PrintTemplatesRead))));
     }
 }

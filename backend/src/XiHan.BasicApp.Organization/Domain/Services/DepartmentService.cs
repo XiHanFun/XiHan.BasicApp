@@ -137,13 +137,13 @@ public sealed class DepartmentService(
     /// <summary>
     /// 直接子部门数
     /// </summary>
-    public Task<long> ChildCountAsync(Guid departmentId, CancellationToken cancellationToken)
+    public ValueTask<long> ChildCountAsync(Guid departmentId, CancellationToken cancellationToken)
         => hierarchy.CountAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => h.AncestorId == departmentId && h.Depth == 1)), cancellationToken);
 
     /// <summary>
     /// 成员数
     /// </summary>
-    public Task<long> MemberCountAsync(Guid departmentId, CancellationToken cancellationToken)
+    public ValueTask<long> MemberCountAsync(Guid departmentId, CancellationToken cancellationToken)
         => memberships.CountAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.DepartmentId == departmentId)), cancellationToken);
 
     /// <summary>
@@ -161,7 +161,7 @@ public sealed class DepartmentService(
         return rows.Select(h => found.GetValueOrDefault(h.AncestorId)).Where(static d => d is not null).Select(static d => d!).ToList();
     }
 
-    private Task<IReadOnlyList<SysDepartmentHierarchy>> AncestorRowsAsync(Guid departmentId, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysDepartmentHierarchy>> AncestorRowsAsync(Guid departmentId, CancellationToken cancellationToken)
         => hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => h.DescendantId == departmentId)), cancellationToken);
 
     private static Result Collect(IReadOnlyList<Result> outcomes)

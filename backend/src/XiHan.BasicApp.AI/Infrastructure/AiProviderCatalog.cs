@@ -259,7 +259,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
         {
             var rows = await StoreScope.ReadAsync(
                 _scopes,
-                static (services, ct) => services.GetRequiredService<IRepository<SysAiProvider, Guid>>().ListAsync(EntityQuery.All<SysAiProvider>().Where(new Specification<SysAiProvider>(p => p.Status == AiStatus.Active)), ct),
+                static (services, ct) => services.GetRequiredService<IRepository<SysAiProvider, Guid>>().ListAsync(EntityQuery.All<SysAiProvider>().Where(new Specification<SysAiProvider>(p => p.Status == AiStatus.Active)), ct).AsTask(),
                 cancellationToken).ConfigureAwait(false);
             var options = new Dictionary<string, AIProviderOptions>(StringComparer.Ordinal);
             var tunings = new Dictionary<string, ChatTuning>(StringComparer.Ordinal);

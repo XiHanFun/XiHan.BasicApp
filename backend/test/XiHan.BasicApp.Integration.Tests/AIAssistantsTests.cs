@@ -42,7 +42,7 @@ public sealed class AIAssistantsTests : IDisposable
             }
         });
         await server.SeedDefaultsAsync();
-        await server.SeedAsync([], [.. AIPermissions.All.Select(static p => new PermissionGrant(GrantSubject.ForRole(Admin), p.Code))]);
+        await server.SeedAsync([], [.. AIPermissions.All.Select(static p => new PermissionGrant { Subject = GrantSubject.ForRole(Admin), Permission = p.Code })]);
         return server;
     }
 

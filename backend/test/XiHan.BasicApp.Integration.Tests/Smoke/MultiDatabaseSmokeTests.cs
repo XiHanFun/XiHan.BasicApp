@@ -143,7 +143,7 @@ public sealed class MultiDatabaseSmokeTests
     private static ConnectionConfig Configure(string connectionString)
     {
         var config = new ConnectionConfig();
-        SqlSugarRuntime.Configure(Maybe.Some(new BindingValue("db", "connection:relational", connectionString, new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = DatabaseProviders.PostgreSql })), config);
+        SqlSugarRuntime.Configure(Maybe.Some(new BindingValue { Name = "db", Type = "connection:relational", Value = connectionString, Properties = new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = DatabaseProviders.PostgreSql } }), config);
         return config;
     }
 

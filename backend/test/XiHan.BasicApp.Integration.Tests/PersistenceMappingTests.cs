@@ -91,7 +91,7 @@ public sealed class PersistenceMappingTests
     private static ConnectionConfig Configure()
     {
         var config = new ConnectionConfig();
-        var binding = new BindingValue("db", "connection:relational", "Host=127.0.0.1;Database=mapping", new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = DatabaseProviders.PostgreSql });
+        var binding = new BindingValue { Name = "db", Type = "connection:relational", Value = "Host=127.0.0.1;Database=mapping", Properties = new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = DatabaseProviders.PostgreSql } };
         SqlSugarRuntime.Configure(Maybe.Some(binding), config);
         return config;
     }

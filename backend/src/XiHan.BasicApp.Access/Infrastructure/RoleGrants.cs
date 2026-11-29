@@ -41,7 +41,7 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
     {
         ArgumentNullException.ThrowIfNull(role);
         ArgumentNullException.ThrowIfNull(permissions);
-        var grants = permissions.Select(p => new PermissionGrant(RoleService.SubjectOf(role), p, RoleService.GrantTenantOf(role))).ToList();
+        var grants = permissions.Select(p => new PermissionGrant { Subject = RoleService.SubjectOf(role), Permission = p, TenantId = RoleService.GrantTenantOf(role) }).ToList();
         return PermissionOutcome.Zip(grants, await store.GrantAsync(grants, cancellationToken).ConfigureAwait(false));
     }
 
@@ -53,7 +53,7 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
     {
         ArgumentNullException.ThrowIfNull(role);
         ArgumentNullException.ThrowIfNull(permissions);
-        var grants = permissions.Select(p => new PermissionGrant(RoleService.SubjectOf(role), p, RoleService.GrantTenantOf(role))).ToList();
+        var grants = permissions.Select(p => new PermissionGrant { Subject = RoleService.SubjectOf(role), Permission = p, TenantId = RoleService.GrantTenantOf(role) }).ToList();
         return PermissionOutcome.Zip(grants, await store.RevokeAsync(grants, cancellationToken).ConfigureAwait(false));
     }
 

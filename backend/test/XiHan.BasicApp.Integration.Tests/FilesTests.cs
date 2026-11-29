@@ -179,6 +179,26 @@ public sealed class FilesTests : IDisposable
         Assert.Equal(("attachment", "photo.png"), (attachment.Content.Headers.ContentDisposition?.DispositionType, attachment.Content.Headers.ContentDisposition?.FileName?.Trim('"')));
     }
 
+    [Fact]
+    public async Task SignedDownloads_TrimLongNamesToTheByteLimit()
+    {
+        var (server, platform, _) = await StartAsync();
+        await using var running = server;
+        var content = Encoding.UTF8.GetBytes("hello");
+        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(server, platform, "hello.txt", content)).Status);
+
+        // 原始文件名按字符存、签名地址的文件名按 UTF-8 字节计：长的中文名与表情名截掉主名、保留扩展名，代理对不拆开
+        foreach (var (name, saved) in new[] { (new string('报', 200) + ".TXT", new string('报', 83) + ".TXT"), (string.Concat(Enumerable.Repeat("😀", 100)) + ".txt", string.Concat(Enumerable.Repeat("😀", 62)) + ".txt") })
+        {
+            var (status, body) = await SendAsync(server, HttpMethod.Post, "/api/files:fast-upload", JsonSerializer.Serialize(new { hash = Sha256(content), size = content.Length, originalName = name }), platform);
+            Assert.Equal(HttpStatusCode.OK, status);
+            Assert.Equal(name, body.GetProperty("file").GetProperty("originalName").GetString());
+            var (opened, _, response) = await GetRawAsync(server, await PresignAsync(server, platform, body.GetProperty("file").GetProperty("id").GetString()!, download: true));
+            Assert.Equal(HttpStatusCode.OK, opened);
+            Assert.Equal(("attachment", saved), (response.Content.Headers.ContentDisposition?.DispositionType, response.Content.Headers.ContentDisposition?.FileNameStar));
+        }
+    }
+
     private static async Task<List<JsonElement>> StoragesAsync(BasicAppTestServer server, string token, string fileId)
         => [.. (await SendAsync(server, HttpMethod.Get, $"/api/files/{fileId}:storages", null, token)).Body.GetProperty("items").EnumerateArray()];
 

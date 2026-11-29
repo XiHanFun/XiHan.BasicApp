@@ -190,19 +190,19 @@ public sealed partial class AccessPermissionReferences(
     /// </summary>
     private static string SideOf(string tenantId) => tenantId.Length == 0 ? PlatformSide : tenantId;
 
-    private Task<IReadOnlyList<PermissionGrantRecord>> GrantsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<PermissionGrantRecord>> GrantsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => records.ListAsync(EntityQuery.All<PermissionGrantRecord>().Where(new Specification<PermissionGrantRecord>(r => codes.Contains(r.Permission))), cancellationToken);
 
-    private Task<IReadOnlyList<SysPermissionRule>> RulesOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysPermissionRule>> RulesOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => permissionRules.ListAsync(EntityQuery.All<SysPermissionRule>().Where(new Specification<SysPermissionRule>(r => codes.Contains(r.Permission))), cancellationToken);
 
-    private Task<IReadOnlyList<SysPermissionCondition>> ConditionsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysPermissionCondition>> ConditionsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => conditions.ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => codes.Contains(c.Permission))), cancellationToken);
 
-    private Task<IReadOnlyList<SysPermissionDelegation>> DelegationsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysPermissionDelegation>> DelegationsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => delegations.ListAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.Permission != null && codes.Contains(d.Permission))), cancellationToken);
 
-    private Task<IReadOnlyList<SysMenu>> MenusOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private ValueTask<IReadOnlyList<SysMenu>> MenusOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => menus.ListAsync(EntityQuery.All<SysMenu>().Where(new Specification<SysMenu>(m => m.Kind != MenuKind.Page && m.Permission != null && codes.Contains(m.Permission))), cancellationToken);
 
     /// <summary>

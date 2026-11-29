@@ -80,7 +80,7 @@ public sealed class PermissionConditionService(
     /// <summary>
     /// 主体上的全部子句（含停用的）
     /// </summary>
-    public Task<IReadOnlyList<SysPermissionCondition>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<SysPermissionCondition>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
         => conditions.ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => c.OwnerTenantId == owner && c.SubjectKind == kind && c.SubjectId == subjectId)), cancellationToken);
 
     /// <summary>

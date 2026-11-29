@@ -121,33 +121,27 @@ internal static class JobViews
     public static TimeSpan? TimeoutOf(long? seconds) => seconds is { } value ? TimeSpan.FromSeconds(value) : null;
 
     /// <summary>
-    /// 计划的文本写法：Cron 表达式补上 <c>cron</c> 前缀与时区
-    /// </summary>
-    public static string TextOf(string expression, string? timeZone)
-    {
-        var text = expression.Trim();
-        var first = text.Split(' ', 2)[0].ToLowerInvariant();
-        if (first is "cron" or "every" or "once" or "manual")
-        {
-            return text;
-        }
-
-        return "cron " + text + (string.IsNullOrWhiteSpace(timeZone) ? string.Empty : " tz=" + timeZone.Trim());
-    }
-
-    /// <summary>
     /// 解析计划写法
     /// </summary>
     /// <remarks>
-    /// 时区不认识也算解析失败
+    /// 以 <c>cron</c> / <c>every</c> / <c>once</c> / <c>manual</c> 开头的是框架计划的文本形式，按框架的文法读（时区写在文本里）；
+    /// 其余当作 Cron 表达式，连同时区交给 <see cref="JobSchedule.FromCron(string, string?)"/>：用户输入不拼成计划文本，段之间多打的空格照收
+    /// 时区只认 IANA 名字，不认识也算解析失败
     /// </remarks>
     public static bool TryParse(string expression, string? timeZone, [NotNullWhen(true)] out JobSchedule? schedule)
     {
+        var text = expression.Trim();
+        if (text.Split(' ', 2)[0].ToLowerInvariant() is "cron" or "every" or "once" or "manual")
+        {
+            return JobSchedule.TryParse(text, out schedule);
+        }
+
         try
         {
-            return JobSchedule.TryParse(TextOf(expression, timeZone), out schedule);
+            schedule = JobSchedule.FromCron(text, string.IsNullOrWhiteSpace(timeZone) ? null : timeZone.Trim());
+            return true;
         }
-        catch (TimeZoneNotFoundException)
+        catch (ArgumentException)
         {
             schedule = null;
             return false;

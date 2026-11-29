@@ -36,7 +36,7 @@ public sealed class SqlSugarRuntimeTests : IDisposable
     {
         var values = properties.ToDictionary(static p => p.Key, static p => p.Value, StringComparer.Ordinal);
         values.TryAdd(TenantShardKeys.ProviderProperty, "postgresql");
-        return Maybe.Some(new BindingValue(SqlSugarRuntime.BindingName, "connection:relational", connectionString, values));
+        return Maybe.Some(new BindingValue { Name = SqlSugarRuntime.BindingName, Type = "connection:relational", Value = connectionString, Properties = values });
     }
 
     private static ConnectionConfig ConfigFor(Action<Maybe<BindingValue>, ConnectionConfig> configure, string configId, Maybe<BindingValue> binding)

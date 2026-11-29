@@ -266,7 +266,7 @@ public sealed class WorkflowApprovalsTests : IDisposable
             });
             var envelope = new MessageEnvelope { Id = created.MessageId, Source = WorkflowTopics.Source, Type = WorkflowTopics.TaskCreated, Data = data };
             var handler = ActivatorUtilities.CreateInstance<TaskCreatedHandler>(ctx.Services);
-            return await handler.HandleAsync(new MessageDelivery { Topic = WorkflowTopics.TaskCreated, Envelope = envelope, Attempt = 2, Mode = SubscriptionMode.Competing }, ctx, ctx.CancellationToken);
+            return await handler.HandleAsync(new MessageDelivery { Topic = WorkflowTopics.TaskCreated, Envelope = envelope, Attempt = 2, Mode = SubscriptionMode.Competing }, ctx);
         });
         Assert.True(replayed.IsSuccess);
         Assert.Equal(inbox, (await InboxAsync(server, platform)).Count);

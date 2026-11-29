@@ -127,7 +127,7 @@ public sealed class GetJob(IJobScheduler scheduler) : IOperation<JobIdRequest, J
             return JobViews.NotFound(request.Id);
         }
 
-        var status = await scheduler.StatusAsync(new JobName(request.Id), context.CancellationToken).ConfigureAwait(false);
+        var status = await scheduler.FindStatusAsync(new JobName(request.Id), context.CancellationToken).ConfigureAwait(false);
         if (!status.TryGetValue(out var found))
         {
             return status.Error!;
@@ -217,7 +217,7 @@ public sealed class TriggerJob(IJobScheduler scheduler) : IOperation<JobIdReques
         }
 
         var name = new JobName(request.Id);
-        var status = await scheduler.StatusAsync(name, context.CancellationToken).ConfigureAwait(false);
+        var status = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         if (!status.TryGetValue(out var found))
         {
             return status.Error!;

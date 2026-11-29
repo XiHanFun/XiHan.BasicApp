@@ -36,7 +36,7 @@ internal sealed class DisconnectHandler(RealtimeNode node, ConnectionCloser clos
     public static string SourceOf(RealtimeNode node) => "/basicapp/realtime/" + node.Id;
 
     /// <inheritdoc />
-    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         if (string.Equals(delivery.Envelope.Source, SourceOf(node), StringComparison.Ordinal))

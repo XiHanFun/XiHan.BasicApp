@@ -120,7 +120,7 @@ public sealed class DenyUser(SideUsers users, PermissionCatalog catalog, Infrast
             await grants.RevokeAsync(user.Id, owner, permissions, ct).ConfigureAwait(false);
             (await rules.SetAsync(owner, GrantSubjectKind.User, user.Id, permissions, PermissionAction.Deny, request.EffectiveAt, request.ExpiresAt, request.Reason, ct).ConfigureAwait(false)).ThrowIfFailure();
             (await conditions.RemoveBindingsAsync(owner, GrantSubjectKind.User, user.Id, permissions, PermissionAction.Grant, ct).ConfigureAwait(false)).ThrowIfFailure();
-            return permissions.Select(p => new PermissionOutcome(new XiHan.Framework.Security.Abstractions.Permissions.PermissionGrant(Infrastructure.UserGrants.SubjectOf(user.Id), p, Infrastructure.UserGrants.TenantOf(owner)), Result.Success())).ToList();
+            return permissions.Select(p => new PermissionOutcome(new XiHan.Framework.Security.Abstractions.Permissions.PermissionGrant { Subject = Infrastructure.UserGrants.SubjectOf(user.Id), Permission = p, TenantId = Infrastructure.UserGrants.TenantOf(owner) }, Result.Success())).ToList();
         }).ConfigureAwait(false);
     }
 }

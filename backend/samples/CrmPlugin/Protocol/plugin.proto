@@ -191,6 +191,10 @@ message Binding {
   string type = 2;
   // 连接串或地址。
   string value = 3;
+  // 绑定的其余属性，键是属性名（区分大小写）、值是属性值；没有其余属性时为空。来源只给了属性、没有主值的绑定照常下发，
+  // `value` 为空。属性名的文法、数量与大小的上限见 lifecycle.md §2；属性值可能是凭据，宿主与插件都不得写进日志。
+  // 较早的宿主不发这个字段，较早的插件忽略它。
+  map<string, string> properties = 4;
 }
 
 // 配置结果。
@@ -355,6 +359,8 @@ message Envelope {
   bytes data = 9;
   // 扩展属性。
   map<string, string> extensions = 10;
+  // `dataschema`（URI，取值规则见 RFC-0009「信封」）；可空。同一协议版本里的新增字段，较早的对端忽略它（invocation.md §4）。
+  string data_schema = 11;
 }
 
 // 插件 → 宿主：发布消息。
