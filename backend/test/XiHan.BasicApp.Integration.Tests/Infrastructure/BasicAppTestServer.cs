@@ -102,6 +102,9 @@ public sealed class BasicAppTestServer : IAsyncDisposable
         new("XiHan:Bindings:db:type", "connection:relational"),
         new("XiHan:Bindings:db:value", connectionString),
         new("XiHan:Bindings:db:provider", provider),
+        // 宿主的 Development 配置绑着开发者本机的 Redis：换成开发环境的用例也不连外部的缓存与队列，要连的用例在自己的设置里给连接
+        new("XiHan:Bindings:cache:value", ""),
+        new("XiHan:Bindings:queue:value", ""),
         new("XiHan:Persistence:SqlSugar:InitTables", "true"),
         // 本地存储跟着库走：不同用例的宿主不共用根目录（启动扫描会删掉别的宿主写到一半的临时文件），用例自己给了目录的照用自己的
         new("BasicApp:Files:LocalRootPath", TestFileStorage.FilesOf(connectionString)),

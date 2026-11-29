@@ -61,6 +61,9 @@ export default defineConfig({
       env: {
         ASPNETCORE_ENVIRONMENT: 'Development',
         XiHan__Bindings__db__value: DATABASE,
+        // Development 配置绑着本机的 Redis：冒烟不连外部的缓存与队列，CI 上没有，本机的也不与开发服务器共用缓存
+        XiHan__Bindings__cache__value: '',
+        XiHan__Bindings__queue__value: '',
         Kestrel__Endpoints__Http__Url: BACKEND_URL,
         Kestrel__Endpoints__Grpc__Url: `http://127.0.0.1:${BACKEND_GRPC_PORT}`,
         BasicApp__Auth__CaptchaEnabled: 'false',
