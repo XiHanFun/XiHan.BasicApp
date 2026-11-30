@@ -6,7 +6,7 @@
 <script lang="ts" setup>
 import type { StepUpMethod } from '~/contracts'
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhFormRoot, XhPinInputInput, XhPinInputRoot, XhTimerDisplay, XhTimerRoot } from '@xihan-ui/vue'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { settleStepUp, toast, useStepUpPrompt } from '~/composables'
 import { auth as authApi } from '~/contracts'
@@ -42,6 +42,7 @@ const methods = ref<StepUpMethod[]>([])
 const method = ref<null | StepUpMethod>(null)
 const code = ref<string[]>([])
 const password = ref('')
+const passwordInput = useTemplateRef<InstanceType<typeof XInput>>('passwordInput')
 const fieldError = ref<null | string>(null)
 const resendSeconds = ref(0)
 
@@ -122,6 +123,12 @@ watch(method, () => {
   resendSeconds.value = 0
 })
 
+// 框弹出时方式还没取回、没有密码框，初始焦点落不到它上面：选定密码、框渲染出来之后再聚焦
+watch(usesPassword, (next) => {
+  if (next)
+    passwordInput.value?.focus()
+}, { flush: 'post' })
+
 async function sendCode() {
   if (!method.value || !sendsCode.value)
     return
@@ -200,6 +207,7 @@ function onShowChange(value: boolean) {
     :save-disabled="loading || !method"
     :save-text="t('component.step_up.verify')"
     :form-id="formId"
+    :initial-focus="usesPassword ? 'input[name=password]' : undefined"
     @update:show="onShowChange"
   >
     <XhFormRoot :id="formId" class="step-up-form" novalidate @submit="verify">
@@ -229,7 +237,7 @@ function onShowChange(value: boolean) {
             {{ t('component.step_up.password') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="password" name="password" type="password" autocomplete="current-password" />
+            <XInput ref="passwordInput" v-model:value="password" name="password" type="password" autocomplete="current-password" />
           </XhFieldControl>
           <XhFieldErrorText v-if="fieldError">
             {{ fieldError }}
