@@ -41,7 +41,8 @@ public sealed class SysInboundWebhook : AppEntity
     /// <summary>
     /// 请求路径（含 PathBase，不含查询串）
     /// </summary>
-    [SugarColumn(ColumnName = "path", Length = 2048, IsNullable = false, ColumnDescription = "请求路径（含 PathBase，不含查询串）")]
+    [SugarColumn(ColumnName = "path", IsNullable = false, ColumnDescription = "请求路径（含 PathBase，不含查询串）")]
+    [LongText]
     public string Path { get; set; } = string.Empty;
 
     /// <summary>
@@ -53,7 +54,8 @@ public sealed class SysInboundWebhook : AppEntity
     /// <summary>
     /// 查询串（已打码）
     /// </summary>
-    [SugarColumn(ColumnName = "query_string", Length = 2048, IsNullable = false, ColumnDescription = "查询串（已打码）")]
+    [SugarColumn(ColumnName = "query_string", IsNullable = false, ColumnDescription = "查询串（已打码）")]
+    [LongText]
     public string QueryString { get; set; } = string.Empty;
 
     /// <summary>
