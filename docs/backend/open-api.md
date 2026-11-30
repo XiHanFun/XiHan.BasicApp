@@ -23,6 +23,18 @@
 
 凭证停用、或归属人账号不正常时验签一律失败；验签通过即记下凭证的最近使用时间。
 
+管理员在「API 凭证」页（`identity.api-credentials`，开放接口目录下）看这一侧用户的凭证（平台看全部，租户侧再按数据范围收窄，不回显密钥），可以停用、启用，并设调用额度：
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `api-credentials.list` | `identity.api-credentials.read` | 带归属人、最近使用时间与额度 |
+| `api-credentials.set-rate-limit` | `identity.api-credentials.update` | 批量：取系统参数、单独设（次数 1 到 1000000、周期 1 到 86400 秒）或不限 |
+| `api-credentials.set-status` | `identity.api-credentials.update` | 批量启停 |
+
+### 调用额度
+
+验签通过后，`ApiCredentialRateLimitMiddleware` 在 Authorize 阶段按凭证计数：单独设了额度的用它，不限的放行，其余取系统参数 `openplatform.api-credential-rate-limit`（JSON `{"permits": 次数, "periodSeconds": 秒数}`，缺省 `permits` 为 0 即不限，租户可覆盖，按签名调用落在的那一侧读）。超出返回 429 `KERNEL_UNAVAILABLE_002` 并带 `Retry-After`。计数用框架的分区限流存储，多实例共用。
+
 ### 验签中间件
 
 `RequestSigningMiddleware` 在 Authenticate 阶段、只对 `open.*` 操作生效，依次校验：请求头 → 时间窗（`BasicApp:OpenPlatform:TimestampToleranceSeconds`，缺省 300 秒，随机串保留它的两倍）→ 凭证 → IP 白名单 → 算法 → 请求体（超限 `MaxRequestBodyBytes`、解密）→ 内容签名 → 请求签名，最后才占用随机串防重放（伪造的请求不能把正常请求的随机串占掉）。签名用恒定时间比较；失败按类别给 400 / 403 / 409。
