@@ -1,12 +1,13 @@
 # 开放平台
 
-本页说明 OpenPlatform 包（Tier 2）提供的三种对外接入方式，适用于后端开发者与第三方对接方。
+本页说明 OpenPlatform 包（Tier 2）提供的四种对外接入方式，适用于后端开发者与第三方对接方。
 
 | 方式 | 适合 | 凭据 |
 | --- | --- | --- |
 | 签名开放接口 | 服务端到服务端，调用 `open.*` 操作 | 个人中心申请的 AppKey / 密钥，HMAC 签名，可加密请求与响应 |
 | OAuth 2.0 / OIDC 服务端 | 第三方应用以用户身份登录、取用户信息 | OAuth 应用的客户端 ID / 密钥，授权码 + PKCE |
 | 入站 Webhook | 第三方回调本系统（支付通知、短信回执、Telegram 等） | 各家自己的签名或密钥，由接收方核对 |
+| 出站 Webhook | 本系统把事件推给订阅方 | 订阅自带的签名密钥，HMAC-SHA256 签名 |
 
 本页的「开放接口」与接口文档的 `/openapi.json`（OpenAPI 规范文档）不是一回事。
 
@@ -177,6 +178,67 @@ Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/w
 | `inbound-webhooks.replay` | `openplatform.inbound-webhooks.replay` | 批量重放（一次最多 100 条）：用存下的原值再走一遍接收方，重新验签、处理次数加 1，逐项给出结果（找不到、类型没有接收方、验签不过与处理失败都是失败项） |
 
 页面在「集成中心 → 开放接口 → 入站 Webhook」，只在平台一侧。
+
+## 出站 Webhook
+
+事件发生时，本系统把它 `POST` 到订阅方给的地址。管理员在「集成中心 → 开放接口 → Webhook 订阅」管本侧的订阅，订阅方在个人中心「Webhook 订阅」页签管自己的；两侧各管各的，互相看不到。
+
+### 订阅
+
+订阅（平台库 `SysWebhookSubscription`，按 `OwnerTenantId` 分侧）记下推送地址、要的事件类型、成功判定与自动停用的阈值：
+
+- 事件类型只能选公开事件（Contracts 的 `PublicEvents`，与插件订阅的是同一批，`webhook-subscriptions.event-types` 列出），至少一个。
+- 推送地址须是 `http` / `https` 的绝对地址，不带用户信息与片段。主机是字面 IP 时新建就按出站地址策略核对（回环、内网、云元数据地址 `OPENPLATFORM_VALIDATION_018`）；主机名到发送时才解析，连接回调只连策略允许的地址，不跟重定向。要推到内网，按 `XiHan:Security:Outbound` 放行。
+- 每个订阅自带签名密钥（256 位随机数，加密存储），只在新建与重置时返回一次；重置后还在重试的投递按新密钥签。
+- 成功判定：响应 2xx 即成功；填了约定文本的，还要响应体包含它（对方回 `200` 加 `fail` 这类写法）。
+- 连续失败按尝试计，成功即清零；达到阈值（缺省 10）自动停用，给所属账号发一条站内通知。重新启用即清零，停用期间轮到的投递取消、不补发，要补就重推。
+- 所属账号：订阅方自管的就是本人；管理员建的缺省是本人，接口里可以指定本侧的另一个账号。
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `webhook-subscriptions.list` / `get` | `openplatform.webhook-subscriptions.read` | 本侧全部，含订阅方自管的；按状态、事件类型、所属账号筛选 |
+| `webhook-subscriptions.create` | `openplatform.webhook-subscriptions.create` | 返回签名密钥，要近期验证过身份 |
+| `webhook-subscriptions.update` / `set-status` / `reset-secret` | `openplatform.webhook-subscriptions.update` | 修改内容、启停、重置签名密钥 |
+| `webhook-subscriptions.delete` | `openplatform.webhook-subscriptions.delete` | 软删除，投递记录保留 |
+| `webhook-subscriptions.event-types` | 已登录 | 可订阅的事件 |
+| `my-webhook-subscriptions.*` | 已登录 | 本人在当前一侧的订阅：列表、取、建、改、启停、重置密钥、删除；模仿会话只能看 |
+
+### 投递
+
+公开事件发生时，OpenPlatform 为事件所在一侧（信封里的租户，没有即平台）订阅了它的启用中的订阅各入队一条投递；业务包要自己推，经 Contracts 的 `IWebhookDispatcher`：
+
+```csharp
+// 投递记录写在当前调用的工作单元里，随业务一起提交；只匹配调用所在一侧的订阅
+var queued = await dispatcher.EnqueueAsync(context, WebhookOwner.User(userId), Topics.WorkflowApprovalCompleted, payload, urlOverride: callbackUri);
+```
+
+- `WebhookOwner.Side` 投给这一侧的全部订阅，`WebhookOwner.User(id)` 只投给这个账号的；`urlOverride` 只改这一次的目标地址，签名照用订阅的密钥。事件类型同样只能是公开事件。
+- 每次尝试经框架的延迟消息（`IMessageScheduler`，清单依赖 `messaging.delayed@1`）排期：在调用里进发件箱、随事务提交，内存、Redis、RabbitMQ 三种代理都提供。失败后按 `BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds`（缺省 `60,300,1800,7200,21600` 秒）依次重试，用完即放弃；一次请求的超时是 `TimeoutSeconds`（缺省 10 秒）。
+- 投递记录在平台库按月分表的 `SysWebhookDelivery`：请求体原样存下，重试与重推发同一份字节；最近一次的状态码、耗时、响应体（截断到 2000 个字符）与失败原因（非 2xx、缺约定文本、超时、连接失败、被出站策略拦下）回写同一行。请求也记进[出站调用日志](./logging)，业务键相同。
+- 公开事件的投递以消息 ID 为事件 ID、以信封的主题标识（如用户 ID）为业务键；同一条消息重投时不会重复入队。
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `webhook-deliveries.list` / `get` | `openplatform.webhook-deliveries.read` | 按入队时间、状态、事件类型、事件 ID、业务键、订阅筛选；详情带请求体与最近一次的响应 |
+| `webhook-deliveries.redeliver` | `openplatform.webhook-deliveries.redeliver` | 批量重推（一次最多 100 条）：另起一条投递立即发出，事件 ID、目标地址与请求体不变；还在等待的、订阅已删除或没启用的逐项失败 |
+
+### 接收方核对
+
+每次推送带这些请求头，请求体是事件信封：
+
+| 请求头 | 内容 |
+| --- | --- |
+| `X-Timestamp` | 发出时的 Unix 秒 |
+| `X-Signature` | 签名：用订阅密钥（UTF-8）对「`X-Timestamp` 原文 + `\n` + 请求体原始字节」做 HMAC-SHA256，小写十六进制 |
+| `X-Event-Id` | 事件 ID，重试与重推不变，按它去重 |
+| `X-Event-Type` | 事件类型（主题） |
+| `X-Delivery-Id` | 投递 ID，重推时是新的 |
+
+```json
+{ "id": "…", "type": "basicapp.identity.user-created", "time": "2026-11-30T08:00:00+00:00", "data": { "userId": "…", "userName": "ann" } }
+```
+
+接收方按原始字节重算签名、恒定时间比较，核对时间戳在自己的时间窗内（如五分钟），再按 `X-Event-Id` 去重：同一个事件可能因重试、网络抖动或重推到达不止一次。签名写法与[签名开放接口](#签名开放接口)同一套算法与编码。
 
 ## 第三方登录
 

@@ -391,6 +391,15 @@ export type UserSettingScene = (typeof UserSettingScene)[number]
 export const UserStatus = ['Active', 'Disabled', 'Locked'] as const
 export type UserStatus = (typeof UserStatus)[number]
 
+export const WebhookDeliveryFailure = ['Status', 'Text', 'Timeout', 'Network', 'Blocked', 'Secret'] as const
+export type WebhookDeliveryFailure = (typeof WebhookDeliveryFailure)[number]
+
+export const WebhookDeliveryStatus = ['Pending', 'Succeeded', 'Failed', 'Canceled'] as const
+export type WebhookDeliveryStatus = (typeof WebhookDeliveryStatus)[number]
+
+export const WebhookSubscriptionStatus = ['Enabled', 'Disabled', 'AutoDisabled'] as const
+export type WebhookSubscriptionStatus = (typeof WebhookSubscriptionStatus)[number]
+
 export const WorkbenchWidgetKind = ['Metric', 'Chart', 'List'] as const
 export type WorkbenchWidgetKind = (typeof WorkbenchWidgetKind)[number]
 
@@ -542,6 +551,9 @@ export const enums = {
   UserNotificationStatus,
   UserSettingScene,
   UserStatus,
+  WebhookDeliveryFailure,
+  WebhookDeliveryStatus,
+  WebhookSubscriptionStatus,
   WorkbenchWidgetKind,
   WorkflowApprovalTimelineKind,
   WorkflowBusinessStatus,

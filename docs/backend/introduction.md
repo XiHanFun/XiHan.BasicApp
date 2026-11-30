@@ -158,7 +158,7 @@ builder.AddXiHan(xihan =>
 | Auditing | `basicapp.auditing@1` | 链路追踪与八类日志 | `AuditLogMiddleware`（Observe）、日志写入循环、`auditing.retention` |
 | Realtime | `basicapp.realtime@1` | — | `/hubs/notification`、`RealtimeDispatchMiddleware`（Transaction 开头） |
 | Maintenance | `basicapp.maintenance@1` | 任务调度、缓存管理、服务监控、版本管理、升级记录 | — |
-| OpenPlatform | `basicapp.openplatform@1` | 应用管理（OAuth 应用）、入站 Webhook | `RequestSigningMiddleware`（Authenticate）、入站报文存储、`openplatform.oauth-cleanup`、`openplatform.inbound-webhooks.cleanup` |
+| OpenPlatform | `basicapp.openplatform@1` | 应用管理（OAuth 应用）、入站 Webhook、Webhook 订阅与投递记录 | `RequestSigningMiddleware`（Authenticate）、入站报文存储、`openplatform.oauth-cleanup`、`openplatform.inbound-webhooks.cleanup`、公开事件转出站 Webhook 的处理器 |
 | Workbench | `basicapp.workbench@1` | 工作台 | — |
 | Printing | `basicapp.printing@1` | 打印模板 | — |
 | Chat | `basicapp.chat@1` | 在线聊天（含语音与视频通话、屏幕共享）、聊天审计 | `/hubs/chat`、`chat.messages.cleanup`、`chat.calls.sweep` |

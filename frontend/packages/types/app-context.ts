@@ -22,7 +22,7 @@ import type {
   VerificationCodeResult,
 } from './auth'
 import type { NotificationContentFormat, NotificationPriority, NotificationStatus, NotificationType, TenantMemberType } from './enums'
-import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, ChangeEmailParams, ChangePasswordParams, ChangePhoneParams, ChangeUserNameParams, ExternalLoginItem, LoginLogPage, MyOAuthAppCreateInput, MyOAuthAppItem, MyOAuthAppSecret, MyOAuthAppUpdateInput, NotificationPreference, OAuthConsentItem, PasskeyItem, RecoveryCodesResult, TwoFactorSetupResult, UpdateProfileParams, UserActivity, UserProfile, UserSessionItem } from './profile'
+import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, ChangeEmailParams, ChangePasswordParams, ChangePhoneParams, ChangeUserNameParams, ExternalLoginItem, LoginLogPage, MyOAuthAppCreateInput, MyOAuthAppItem, MyOAuthAppSecret, MyOAuthAppUpdateInput, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, MyWebhookSubscriptionSecret, NotificationPreference, OAuthConsentItem, PasskeyItem, RecoveryCodesResult, TwoFactorSetupResult, UpdateProfileParams, UserActivity, UserProfile, UserSessionItem, WebhookEventTypeItem } from './profile'
 /**
  * 租户切换器条目（`tenants.mine` 的投影）：控制中心按它画卡片，个人中心「我的租户」按它列表
  * 注册地租户 `isHome`（没有成员类型），成员租户带 `memberType`（Member 普通成员 / Support 运维支持）；
@@ -296,6 +296,15 @@ export interface AppContextApis {
   /** 已授权的第三方应用（本人同意过的 OAuth 客户端）；撤销即吊销它拿到的令牌，下次登录要重新授权 */
   getOAuthConsentsApi: () => Promise<OAuthConsentItem[]>
   revokeOAuthConsentApi: (clientId: string) => Promise<unknown>
+  /** 我的 Webhook 订阅（开发者设置，只看本人在当前一侧的；签名密钥明文只在新建与重置时返回一次） */
+  getMyWebhookSubscriptionsApi: () => Promise<MyWebhookSubscriptionItem[]>
+  getWebhookEventTypesApi: () => Promise<WebhookEventTypeItem[]>
+  createMyWebhookSubscriptionApi: (input: MyWebhookSubscriptionInput) => Promise<MyWebhookSubscriptionSecret>
+  updateMyWebhookSubscriptionApi: (id: string, input: MyWebhookSubscriptionInput) => Promise<MyWebhookSubscriptionItem>
+  /** 启用会把连续失败清零，自动停用的也由此恢复 */
+  updateMyWebhookSubscriptionStatusApi: (id: string, enabled: boolean) => Promise<MyWebhookSubscriptionItem>
+  resetMyWebhookSubscriptionSecretApi: (id: string) => Promise<MyWebhookSubscriptionSecret>
+  deleteMyWebhookSubscriptionApi: (id: string) => Promise<unknown>
   /** 系统字典选项（业务表单下拉；值为字典项编码，树形字典按深度优先展平） */
   dictApi: {
     options: (dictCode: string) => Promise<Array<{ value: string, label: string, parentValue?: null | string, isDefault: boolean, disabled: boolean }>>

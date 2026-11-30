@@ -6514,6 +6514,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-webhook-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my webhook subscriptions
+         * @description List your own webhook subscriptions on the current side.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["my-webhook-subscriptions.list"];
+        put?: never;
+        /**
+         * Create my webhook subscription
+         * @description Create one of your webhook subscriptions, enabled at once; the signing secret is returned this once only. Not available in impersonation sessions.
+         *
+         *     Requires sign-in.
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["my-webhook-subscriptions.create"];
+        /**
+         * Delete my webhook subscriptions
+         * @description Delete your webhook subscriptions. Not available in impersonation sessions.
+         *
+         *     Requires sign-in.
+         */
+        delete: operations["my-webhook-subscriptions.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-webhook-subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get my webhook subscription
+         * @description Get one of your webhook subscriptions.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["my-webhook-subscriptions.get"];
+        /**
+         * Update my webhook subscription
+         * @description Update one of your webhook subscriptions (the status and signing secret stay). Not available in impersonation sessions.
+         *
+         *     Requires sign-in.
+         */
+        put: operations["my-webhook-subscriptions.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-webhook-subscriptions/{id}:reset-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset my webhook signing secret
+         * @description Reset the signing secret of one of your webhook subscriptions; the new one is returned this once only. Not available in impersonation sessions.
+         *
+         *     Requires sign-in.
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["my-webhook-subscriptions.reset-secret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-webhook-subscriptions/{id}:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable my webhook subscription
+         * @description Enable or disable one of your webhook subscriptions; enabling resets the consecutive failures. Not available in impersonation sessions.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["my-webhook-subscriptions.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -11126,6 +11236,220 @@ export interface paths {
          *     Requires permission maintenance.versions.read (Read versions).
          */
         post: operations["versions.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-deliveries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get webhook delivery
+         * @description Get one webhook delivery with its payload and the last response.
+         *
+         *     Requires permission openplatform.webhook-deliveries.read (Read webhook deliveries).
+         */
+        get: operations["webhook-deliveries.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-deliveries:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List webhook deliveries
+         * @description Page through the webhook deliveries of this side. The keyword matches the event ID, event type, business key and target URL; filter by enqueue time, status, event type, event ID, business key and subscription. Payloads and response bodies are left out.
+         *
+         *     Requires permission openplatform.webhook-deliveries.read (Read webhook deliveries).
+         */
+        post: operations["webhook-deliveries.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-deliveries:redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeliver webhooks
+         * @description Redeliver finished webhook deliveries in a batch: each one is sent again at once as a new delivery with the same event ID, target URL and payload, signed with the subscription’s current secret, with a result per item. Pending deliveries and those of deleted or disabled subscriptions fail.
+         *
+         *     Requires permission openplatform.webhook-deliveries.redeliver (Redeliver webhooks).
+         */
+        post: operations["webhook-deliveries.redeliver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create webhook subscription
+         * @description Create a webhook subscription that pushes the chosen public events to an http or https address; the signing secret is returned this once only and the owner defaults to the caller.
+         *
+         *     Requires permission openplatform.webhook-subscriptions.create (Create webhook subscriptions).
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["webhook-subscriptions.create"];
+        /**
+         * Delete webhook subscriptions
+         * @description Delete webhook subscriptions in bulk (soft delete; their deliveries stay and pending ones are canceled).
+         *
+         *     Requires permission openplatform.webhook-subscriptions.delete (Delete webhook subscriptions).
+         */
+        delete: operations["webhook-subscriptions.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get webhook subscription
+         * @description Get one webhook subscription of this side (the signing secret is never shown).
+         *
+         *     Requires permission openplatform.webhook-subscriptions.read (Read webhook subscriptions).
+         */
+        get: operations["webhook-subscriptions.get"];
+        /**
+         * Update webhook subscription
+         * @description Update a webhook subscription: name, URL, event types, success text, failure threshold, owner and remark are replaced; the status and signing secret stay.
+         *
+         *     Requires permission openplatform.webhook-subscriptions.update (Update webhook subscriptions).
+         */
+        put: operations["webhook-subscriptions.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-subscriptions/{id}:reset-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset webhook signing secret
+         * @description Reset the signing secret of a webhook subscription: the old secret stops signing at once and the new one is returned this once only.
+         *
+         *     Requires permission openplatform.webhook-subscriptions.update (Update webhook subscriptions).
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["webhook-subscriptions.reset-secret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-subscriptions/{id}:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable webhook subscription
+         * @description Enable or disable a webhook subscription. Enabling resets the consecutive failures and also restores one disabled automatically; pending deliveries of a disabled subscription are canceled when their turn comes.
+         *
+         *     Requires permission openplatform.webhook-subscriptions.update (Update webhook subscriptions).
+         */
+        post: operations["webhook-subscriptions.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-subscriptions:event-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List webhook event types
+         * @description List the public events a webhook subscription can choose from.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["webhook-subscriptions.event-types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhook-subscriptions:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List webhook subscriptions
+         * @description List the webhook subscriptions of this side page by page, including those subscribers manage in their profiles; the keyword matches name, URL and remark, with filters for status, event type and owner. Signing secrets are never shown.
+         *
+         *     Requires permission openplatform.webhook-subscriptions.read (Read webhook subscriptions).
+         */
+        post: operations["webhook-subscriptions.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18596,6 +18920,146 @@ export interface components {
             name: string;
             displayName: string;
         };
+        /**
+         * @description Webhook 投递一次尝试失败的原因
+         * @enum {string}
+         */
+        WebhookDeliveryFailure: "Status" | "Text" | "Timeout" | "Network" | "Blocked" | "Secret";
+        /** @description Webhook 投递列表项 */
+        WebhookDeliveryResponse: {
+            /**
+             * Format: uuid
+             * @description 投递 ID
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description 订阅 ID
+             */
+            subscriptionId: string;
+            /** @description 订阅名称（订阅删了也照样显示） */
+            subscriptionName?: string | null;
+            /** @description 事件 ID */
+            eventId: string;
+            /** @description 事件类型 */
+            eventType: string;
+            /** @description 目标地址 */
+            targetUrl: string;
+            /** @description 业务键 */
+            businessKey?: string | null;
+            /** @description 状态 */
+            status: components["schemas"]["WebhookDeliveryStatus"];
+            /**
+             * Format: int32
+             * @description 已尝试次数
+             */
+            attempts: number;
+            /**
+             * Format: date-time
+             * @description 下一次尝试的时间；等待中才有
+             */
+            nextAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 最近一次尝试的时间
+             */
+            lastAttemptAt?: string | null;
+            /**
+             * Format: int32
+             * @description 最近一次响应的状态码
+             */
+            responseStatus?: number | null;
+            /**
+             * Format: int32
+             * @description 最近一次尝试的耗时（毫秒）
+             */
+            elapsedMs?: number | null;
+            /** @description 最近一次失败的原因；成功为空 */
+            failure?: components["schemas"]["WebhookDeliveryFailure"] | null;
+            /** @description 最近一次失败的说明（异常信息） */
+            errorMessage?: string | null;
+            /**
+             * Format: uuid
+             * @description 重推自哪条投递
+             */
+            redeliveryOf?: string | null;
+            /**
+             * Format: date-time
+             * @description 入队时间
+             */
+            createdAt: string;
+        };
+        /**
+         * @description Webhook 投递的状态
+         * @enum {string}
+         */
+        WebhookDeliveryStatus: "Pending" | "Succeeded" | "Failed" | "Canceled";
+        /** @description 一种可订阅的事件 */
+        WebhookEventTypeResponse: {
+            /** @description 事件类型（主题） */
+            type: string;
+            /** @description 发出它的包 */
+            package: string;
+            /** @description 说明（英文） */
+            description: string;
+        };
+        /** @description 一个 Webhook 订阅（密钥不回显） */
+        WebhookSubscriptionResponse: {
+            /**
+             * Format: uuid
+             * @description 订阅 ID
+             */
+            id: string;
+            /** @description 名称 */
+            name: string;
+            /** @description 推送地址 */
+            url: string;
+            /** @description 订阅的事件类型（公开事件的主题） */
+            eventTypes: string[];
+            /** @description 状态 */
+            status: components["schemas"]["WebhookSubscriptionStatus"];
+            /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+            successText?: string | null;
+            /**
+             * Format: int32
+             * @description 自动停用的连续失败阈值
+             */
+            failureThreshold: number;
+            /**
+             * Format: int32
+             * @description 当前的连续失败次数
+             */
+            consecutiveFailures: number;
+            /**
+             * Format: uuid
+             * @description 所属账号
+             */
+            userId: string;
+            /** @description 所属账号的登录名 */
+            userName?: string | null;
+            /**
+             * Format: date-time
+             * @description 自动停用的时间
+             */
+            autoDisabledAt?: string | null;
+            /** @description 备注 */
+            remark?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 修改时间
+             */
+            modifiedAt?: string | null;
+        };
+        /**
+         * @description Webhook 订阅的状态
+         * @enum {string}
+         */
+        WebhookSubscriptionStatus: "Enabled" | "Disabled" | "AutoDisabled";
         WorkbenchItem: {
             id: string;
             title: string;
@@ -39403,6 +39867,467 @@ export interface operations {
             };
         };
     };
+    "my-webhook-subscriptions.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人在当前一侧的全部订阅（按创建先后） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 订阅 */
+                        items: components["schemas"]["WebhookSubscriptionResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-webhook-subscriptions.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description my-webhook-subscriptions.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 推送地址（http / https，不带用户信息与片段） */
+                    url: string;
+                    /** @description 订阅的事件类型（公开事件的主题，至少一个） */
+                    eventTypes: string[];
+                    /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+                    successText?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 自动停用的连续失败阈值（1 到 1000）
+                     */
+                    failureThreshold: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 新建或重置密钥后的订阅：签名密钥只在这一次返回 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 签名密钥明文 */
+                        secret: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-webhook-subscriptions.delete": {
+        parameters: {
+            query: {
+                /** @description 订阅 ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-webhook-subscriptions.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 一个 Webhook 订阅（密钥不回显） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 推送地址 */
+                        url: string;
+                        /** @description 订阅的事件类型（公开事件的主题） */
+                        eventTypes: string[];
+                        /** @description 状态 */
+                        status: components["schemas"]["WebhookSubscriptionStatus"];
+                        /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+                        successText?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 自动停用的连续失败阈值
+                         */
+                        failureThreshold: number;
+                        /**
+                         * Format: int32
+                         * @description 当前的连续失败次数
+                         */
+                        consecutiveFailures: number;
+                        /**
+                         * Format: uuid
+                         * @description 所属账号
+                         */
+                        userId: string;
+                        /** @description 所属账号的登录名 */
+                        userName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 自动停用的时间
+                         */
+                        autoDisabledAt?: string | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-webhook-subscriptions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description my-webhook-subscriptions.update 的请求（整体覆盖内容，状态与密钥不变） */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 订阅 ID
+                     */
+                    id: string;
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 推送地址 */
+                    url: string;
+                    /** @description 订阅的事件类型 */
+                    eventTypes: string[];
+                    /** @description 成功判定的约定文本 */
+                    successText?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 自动停用的连续失败阈值（1 到 1000）
+                     */
+                    failureThreshold: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个 Webhook 订阅（密钥不回显） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 推送地址 */
+                        url: string;
+                        /** @description 订阅的事件类型（公开事件的主题） */
+                        eventTypes: string[];
+                        /** @description 状态 */
+                        status: components["schemas"]["WebhookSubscriptionStatus"];
+                        /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+                        successText?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 自动停用的连续失败阈值
+                         */
+                        failureThreshold: number;
+                        /**
+                         * Format: int32
+                         * @description 当前的连续失败次数
+                         */
+                        consecutiveFailures: number;
+                        /**
+                         * Format: uuid
+                         * @description 所属账号
+                         */
+                        userId: string;
+                        /** @description 所属账号的登录名 */
+                        userName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 自动停用的时间
+                         */
+                        autoDisabledAt?: string | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-webhook-subscriptions.reset-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 按 ID 取或重置一个订阅的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 订阅 ID
+                     */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 新建或重置密钥后的订阅：签名密钥只在这一次返回 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 签名密钥明文 */
+                        secret: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-webhook-subscriptions.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 启用或停用一个订阅的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 订阅 ID
+                     */
+                    id: string;
+                    /** @description 启用；启用会把连续失败清零 */
+                    isEnabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个 Webhook 订阅（密钥不回显） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 推送地址 */
+                        url: string;
+                        /** @description 订阅的事件类型（公开事件的主题） */
+                        eventTypes: string[];
+                        /** @description 状态 */
+                        status: components["schemas"]["WebhookSubscriptionStatus"];
+                        /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+                        successText?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 自动停用的连续失败阈值
+                         */
+                        failureThreshold: number;
+                        /**
+                         * Format: int32
+                         * @description 当前的连续失败次数
+                         */
+                        consecutiveFailures: number;
+                        /**
+                         * Format: uuid
+                         * @description 所属账号
+                         */
+                        userId: string;
+                        /** @description 所属账号的登录名 */
+                        userName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 自动停用的时间
+                         */
+                        autoDisabledAt?: string | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "notifications.create": {
         parameters: {
             query?: never;
@@ -53814,6 +54739,703 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["SchemaVersionResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-deliveries.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 投递 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Webhook 投递详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 投递 ID
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        subscriptionId: string;
+                        /** @description 订阅名称 */
+                        subscriptionName?: string | null;
+                        /** @description 事件 ID */
+                        eventId: string;
+                        /** @description 事件类型 */
+                        eventType: string;
+                        /** @description 目标地址 */
+                        targetUrl: string;
+                        /** @description 业务键 */
+                        businessKey?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["WebhookDeliveryStatus"];
+                        /**
+                         * Format: int32
+                         * @description 已尝试次数
+                         */
+                        attempts: number;
+                        /**
+                         * Format: date-time
+                         * @description 下一次尝试的时间
+                         */
+                        nextAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近一次尝试的时间
+                         */
+                        lastAttemptAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 最近一次响应的状态码
+                         */
+                        responseStatus?: number | null;
+                        /**
+                         * Format: int32
+                         * @description 最近一次尝试的耗时（毫秒）
+                         */
+                        elapsedMs?: number | null;
+                        /** @description 最近一次失败的原因 */
+                        failure?: components["schemas"]["WebhookDeliveryFailure"] | null;
+                        /** @description 最近一次失败的说明 */
+                        errorMessage?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description 重推自哪条投递
+                         */
+                        redeliveryOf?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 入队时间
+                         */
+                        createdAt: string;
+                        /** @description 请求体（事件信封 JSON） */
+                        payload: string;
+                        /** @description 最近一次响应体（截断） */
+                        responseBody?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-deliveries.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WebhookDeliveryResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-deliveries.redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 批量重推的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 投递 ID，1 到 100 个 */
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description webhook-subscriptions.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 推送地址（http / https，不带用户信息与片段） */
+                    url: string;
+                    /** @description 订阅的事件类型（公开事件的主题，至少一个） */
+                    eventTypes: string[];
+                    /** @description 成功判定的约定文本；为空即响应 2xx 算成功，不为空时还要响应体包含它 */
+                    successText?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 自动停用的连续失败阈值（1 到 1000）
+                     */
+                    failureThreshold: number;
+                    /** @description 建好即启用 */
+                    isEnabled: boolean;
+                    /**
+                     * Format: uuid
+                     * @description 所属账号；为空即调用人
+                     */
+                    userId?: string | null;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 新建或重置密钥后的订阅：签名密钥只在这一次返回 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 签名密钥明文 */
+                        secret: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.delete": {
+        parameters: {
+            query: {
+                /** @description 订阅 ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 一个 Webhook 订阅（密钥不回显） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 推送地址 */
+                        url: string;
+                        /** @description 订阅的事件类型（公开事件的主题） */
+                        eventTypes: string[];
+                        /** @description 状态 */
+                        status: components["schemas"]["WebhookSubscriptionStatus"];
+                        /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+                        successText?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 自动停用的连续失败阈值
+                         */
+                        failureThreshold: number;
+                        /**
+                         * Format: int32
+                         * @description 当前的连续失败次数
+                         */
+                        consecutiveFailures: number;
+                        /**
+                         * Format: uuid
+                         * @description 所属账号
+                         */
+                        userId: string;
+                        /** @description 所属账号的登录名 */
+                        userName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 自动停用的时间
+                         */
+                        autoDisabledAt?: string | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description webhook-subscriptions.update 的请求（整体覆盖内容，状态与密钥不变） */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 订阅 ID
+                     */
+                    id: string;
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 推送地址 */
+                    url: string;
+                    /** @description 订阅的事件类型 */
+                    eventTypes: string[];
+                    /** @description 成功判定的约定文本 */
+                    successText?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 自动停用的连续失败阈值（1 到 1000）
+                     */
+                    failureThreshold: number;
+                    /**
+                     * Format: uuid
+                     * @description 所属账号；为空即不变
+                     */
+                    userId?: string | null;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个 Webhook 订阅（密钥不回显） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 推送地址 */
+                        url: string;
+                        /** @description 订阅的事件类型（公开事件的主题） */
+                        eventTypes: string[];
+                        /** @description 状态 */
+                        status: components["schemas"]["WebhookSubscriptionStatus"];
+                        /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+                        successText?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 自动停用的连续失败阈值
+                         */
+                        failureThreshold: number;
+                        /**
+                         * Format: int32
+                         * @description 当前的连续失败次数
+                         */
+                        consecutiveFailures: number;
+                        /**
+                         * Format: uuid
+                         * @description 所属账号
+                         */
+                        userId: string;
+                        /** @description 所属账号的登录名 */
+                        userName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 自动停用的时间
+                         */
+                        autoDisabledAt?: string | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.reset-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 按 ID 取或重置一个订阅的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 订阅 ID
+                     */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 新建或重置密钥后的订阅：签名密钥只在这一次返回 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 签名密钥明文 */
+                        secret: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 订阅 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 启用或停用一个订阅的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 订阅 ID
+                     */
+                    id: string;
+                    /** @description 启用；启用会把连续失败清零 */
+                    isEnabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个 Webhook 订阅（密钥不回显） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 订阅 ID
+                         */
+                        id: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 推送地址 */
+                        url: string;
+                        /** @description 订阅的事件类型（公开事件的主题） */
+                        eventTypes: string[];
+                        /** @description 状态 */
+                        status: components["schemas"]["WebhookSubscriptionStatus"];
+                        /** @description 成功判定的约定文本；为空即响应 2xx 算成功 */
+                        successText?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 自动停用的连续失败阈值
+                         */
+                        failureThreshold: number;
+                        /**
+                         * Format: int32
+                         * @description 当前的连续失败次数
+                         */
+                        consecutiveFailures: number;
+                        /**
+                         * Format: uuid
+                         * @description 所属账号
+                         */
+                        userId: string;
+                        /** @description 所属账号的登录名 */
+                        userName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 自动停用的时间
+                         */
+                        autoDisabledAt?: string | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.event-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 可订阅的事件（按主题） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 事件 */
+                        items: components["schemas"]["WebhookEventTypeResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "webhook-subscriptions.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WebhookSubscriptionResponse"][];
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];

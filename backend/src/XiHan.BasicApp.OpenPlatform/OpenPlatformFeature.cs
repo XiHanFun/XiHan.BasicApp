@@ -6,10 +6,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Caching;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Settings;
+using XiHan.BasicApp.Contracts.Webhooks;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
+using XiHan.BasicApp.OpenPlatform.Handlers;
 using XiHan.BasicApp.OpenPlatform.Infrastructure;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
@@ -17,11 +20,14 @@ using XiHan.BasicApp.OpenPlatform.Jobs;
 using XiHan.BasicApp.OpenPlatform.Middleware;
 using XiHan.BasicApp.OpenPlatform.Queries;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.Http;
 using XiHan.Framework.Caching.Abstractions;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Kernel.Pipeline;
+using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions;
+using XiHan.Framework.Messaging.Abstractions;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
@@ -45,6 +51,7 @@ namespace XiHan.BasicApp.OpenPlatform;
 /// Authenticate 阶段的 <see cref="RequestSigningMiddleware"/> 验签、解密与加密响应，凭证经 Contracts 的 <see cref="Contracts.Security.IApiCredentialDirectory"/> 取（Identity 实现），
 /// 开放接口日志经 <see cref="Contracts.Auditing.OpenApiLogEntry"/> 交给 Auditing 落库。OAuth 应用（平台库实体）：平台的「应用管理」与个人中心的「我的应用」；OAuth 2.0 / OIDC 服务端（宿主映射 <see cref="OAuthEndpoints.MapOAuthServer"/>，同意经 <c>oauth-consents.*</c>，令牌只用于身份，id_token 的签名密钥经 <c>oauth-signing-keys.*</c> 轮换与停用）
 /// 入站 Webhook 报文：替换框架适配器缺省的内存存储为平台库按月分表的 <see cref="InboundWebhookStore"/>，平台经 <c>inbound-webhooks.*</c> 查看与批量重放，过了保留期由作业清理
+/// 出站 Webhook：两侧的订阅（<c>webhook-subscriptions.*</c>，个人中心的 <c>my-webhook-subscriptions.*</c>）与按月分表的投递记录（<c>webhook-deliveries.*</c>）；公开事件与 Contracts 的 <see cref="IWebhookDispatcher"/> 入队，每次尝试经框架的延迟消息排期，签名发出，按退避重试，连续失败达到阈值自动停用
 /// </remarks>
 public sealed class OpenPlatformFeature : IFeature
 {
@@ -68,6 +75,8 @@ public sealed class OpenPlatformFeature : IFeature
             new CapabilityRequirement(CachingCapabilities.Distributed, CachingCapabilities.Version),
             new CapabilityRequirement(SchedulingCapabilities.Jobs, SchedulingCapabilities.Version),
             new CapabilityRequirement(WebhooksProtocolCapabilities.Webhooks, WebhooksProtocolCapabilities.Version),
+            new CapabilityRequirement(MessagingCapabilities.Queue, MessagingCapabilities.Version),
+            new CapabilityRequirement(MessagingCapabilities.Delayed, MessagingCapabilities.Version),
         ],
         Contributes = new Contributions
         {
@@ -101,6 +110,31 @@ public sealed class OpenPlatformFeature : IFeature
         context.Services.AddScoped<InboundWebhookQueries>();
         context.Services.AddJob<InboundWebhookRetentionJob>(new JobName(InboundWebhookRetentionJob.Name), InboundWebhookRetentionJob.Schedule);
         context.Services.AddConfigCatalog("openplatform", [InboundWebhookRetentionJob.RetentionDaysConfig]);
+        // 出站 Webhook：配置在装配时读（写错即启动失败）；投递记录随业务写入，每次尝试经延迟消息排期，公开事件转成投递
+        var webhooks = OutboundWebhookOptions.FromConfiguration(context.Configuration);
+        context.Services.AddSingleton(webhooks);
+        context.Services.AddScoped<WebhookUrls>();
+        context.Services.AddScoped<WebhookSubscriptionService>();
+        context.Services.AddScoped<WebhookQueries>();
+        context.Services.AddScoped<WebhookDispatcher>();
+        context.Services.AddScoped<IWebhookDispatcher>(static sp => sp.GetRequiredService<WebhookDispatcher>());
+        context.Services.AddScoped<WebhookSender>();
+        // 推送地址是用户填的：连接过出站地址策略、不跟重定向，挂出站调用日志
+        context.Services.AddHttpClient(WebhookSender.HttpClientName, client =>
+        {
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("XiHan.BasicApp-Webhooks");
+            client.Timeout = webhooks.Timeout;
+        }).UseSocketsHttpHandler(static (handler, services) =>
+        {
+            handler.AllowAutoRedirect = false;
+            services.GetRequiredService<OutboundAddressPolicy>().Apply(handler);
+        }).AddOutboundCallLog();
+        context.Services.AddMessageHandler<WebhookDeliveryHandler>(WebhookDispatcher.DeliverTopic);
+        foreach (var item in PublicEvents.All)
+        {
+            context.Services.AddMessageHandler<PublicEventWebhookRelay>(item.Topic);
+        }
+
         context.Services.AddPermissionCatalog("openplatform", OpenPlatformPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         OpenPlatformFieldSecurity.Register(context.Services);

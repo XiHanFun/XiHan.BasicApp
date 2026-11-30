@@ -287,3 +287,41 @@ export interface MyOAuthAppUpdateInput {
   redirectUris: string
   logo?: string | null
 }
+
+/** 我的 Webhook 订阅（个人中心「Webhook 订阅」页签；与后端 WebhookSubscriptionResponse 对应，时间沿用壳层的 *Time 命名） */
+export interface MyWebhookSubscriptionItem {
+  id: string
+  name: string
+  url: string
+  eventTypes: string[]
+  /** AutoDisabled：连续失败达到阈值被自动停用 */
+  status: 'AutoDisabled' | 'Disabled' | 'Enabled'
+  successText: string | null
+  failureThreshold: number
+  consecutiveFailures: number
+  autoDisabledTime: string | null
+  remark: string | null
+  createdTime: string
+}
+
+/** 新建或重置后的签名密钥（明文只此一次） */
+export interface MyWebhookSubscriptionSecret {
+  id: string
+  secret: string
+}
+
+/** 新建与修改我的 Webhook 订阅的内容（状态与密钥不在其中） */
+export interface MyWebhookSubscriptionInput {
+  name: string
+  url: string
+  eventTypes: string[]
+  successText?: string | null
+  failureThreshold: number
+  remark?: string | null
+}
+
+/** 可订阅的事件（平台的公开领域事件；说明是英文） */
+export interface WebhookEventTypeItem {
+  type: string
+  description: string
+}

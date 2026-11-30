@@ -1,6 +1,6 @@
 /**
  * 个人中心的错误提示：后端错误只显示本地化后的 detail，不带错误码；不是 ApiError 的异常保持 message
- * 开发者、OAuth、安全三个页签与个人中心页本身，别的页签各自的测试里有
+ * 开发者、OAuth、Webhook、安全四个页签与个人中心页本身，别的页签各自的测试里有
  */
 import type { AppContextApis } from '~/types'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -15,6 +15,7 @@ import ProfilePage from '~/views/_core/profile/index.vue'
 import ProfileTabDeveloper from '~/views/_core/profile/ProfileTabDeveloper.vue'
 import ProfileTabOAuth from '~/views/_core/profile/ProfileTabOAuth.vue'
 import ProfileTabSecurity from '~/views/_core/profile/ProfileTabSecurity.vue'
+import ProfileTabWebhooks from '~/views/_core/profile/ProfileTabWebhooks.vue'
 
 const rejected = vi.fn()
 const problem = new ApiError(403, { code: 'IDENTITY_DENIED_021', detail: '没有权限。' })
@@ -29,8 +30,10 @@ beforeEach(() => {
     'getApiCallSettingsApi',
     'getLoginConfigApi',
     'getMyOAuthAppsApi',
+    'getMyWebhookSubscriptionsApi',
     'getOAuthConsentsApi',
     'getProfileApi',
+    'getWebhookEventTypesApi',
     'setup2FAApi',
   ]
   registerAppContext({
@@ -52,7 +55,7 @@ async function failuresOf(error: unknown, run: () => Promise<void>) {
   return danger.mock.calls.map(call => call[0])
 }
 
-function renderTab(component: typeof ProfileTabDeveloper | typeof ProfileTabOAuth) {
+function renderTab(component: typeof ProfileTabDeveloper | typeof ProfileTabOAuth | typeof ProfileTabWebhooks) {
   return async () => {
     mounted.push(mount(component, {
       global: {
@@ -103,6 +106,10 @@ describe('个人中心的错误提示', () => {
     [
       'OAuth',
       renderTab(ProfileTabOAuth),
+    ],
+    [
+      'Webhook',
+      renderTab(ProfileTabWebhooks),
     ],
     ['安全', renderSecurityAndStartTotp],
     ['个人中心页', renderPage],

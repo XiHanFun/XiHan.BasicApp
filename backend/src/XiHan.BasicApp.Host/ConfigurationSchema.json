@@ -2490,6 +2490,22 @@
               "type": "integer",
               "description": "id_token 有效期（秒，60–3600）",
               "default": 600
+            },
+            "Webhooks": {
+              "type": "object",
+              "description": "出站 Webhook 的投递；写错即启动失败",
+              "properties": {
+                "RetryDelaySeconds": {
+                  "type": "string",
+                  "description": "失败后的重试间隔，逗号分隔的秒数（每项 1–604800，至多 20 项）：第 n 次尝试失败后隔第 n 项再试，用完即不再试；空串即不重试",
+                  "default": "60,300,1800,7200,21600"
+                },
+                "TimeoutSeconds": {
+                  "type": "integer",
+                  "description": "一次推送请求的超时（秒，1–120）",
+                  "default": 10
+                }
+              }
             }
           }
         },

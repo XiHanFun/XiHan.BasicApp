@@ -16,7 +16,7 @@ Auditing 包（Tier 2）负责日志的写入队列与查询面。九类日志�
 | 权限变更日志 | `sys_permission_change_log_{year}{month}{day}` | Access / Tenancy 在调用里登记，成功才落库 | `permission-change-logs.*` / `auditing.permission-change-logs.read` |
 | 条件命中日志 | `sys_condition_hit_{year}{month}{day}` | 访问策略与权限条件，与调用成败无关 | `condition-hits.*` / `auditing.condition-hits.read` |
 | 开放接口日志 | `sys_open_api_log_{year}{month}{day}` | OpenPlatform 的验签中间件，每次调用无论成败 | `open-api-logs.*` / `auditing.open-api-logs.read` |
-| 出站调用日志 | `sys_outbound_call_log_{year}{month}{day}` | 挂了出站调用日志处理器的具名 `HttpClient`（第三方登录、AI 模型），每次调用无论成败 | `outbound-call-logs.*` / `auditing.outbound-call-logs.read` |
+| 出站调用日志 | `sys_outbound_call_log_{year}{month}{day}` | 挂了出站调用日志处理器的具名 `HttpClient`（第三方登录、AI 模型、出站 Webhook），每次调用无论成败 | `outbound-call-logs.*` / `auditing.outbound-call-logs.read` |
 
 每类都是 `list`（`POST /api/<资源>:list`，分页筛选）与 `get`（`GET /api/<资源>/{id}`）两个操作。
 

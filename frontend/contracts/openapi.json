@@ -281,6 +281,11 @@
       "description": "Register, rename and delete your own passkeys."
     },
     {
+      "name": "my-webhook-subscriptions",
+      "x-displayName": "My webhook subscriptions",
+      "description": "Webhook subscriptions you manage in your profile."
+    },
+    {
       "name": "notifications",
       "x-displayName": "Announcements",
       "description": "Create, read, update and delete announcements; publish them, remind recipients and view read statistics."
@@ -489,6 +494,16 @@
       "name": "versions",
       "x-displayName": "Versions",
       "description": "The version ledger of each database, schema status, upgrade preview, retries and upgrade locks."
+    },
+    {
+      "name": "webhook-deliveries",
+      "x-displayName": "Webhook deliveries",
+      "description": "Deliveries of outbound webhooks: review their results and redeliver them in batches."
+    },
+    {
+      "name": "webhook-subscriptions",
+      "x-displayName": "Webhook subscriptions",
+      "description": "Webhook subscriptions of this side: create, read, update, enable, disable, delete and reset signing secrets, and the event types to choose from."
     },
     {
       "name": "workbench",
@@ -39837,6 +39852,848 @@
         }
       }
     },
+    "/api/my-webhook-subscriptions": {
+      "delete": {
+        "operationId": "my-webhook-subscriptions.delete",
+        "tags": [
+          "my-webhook-subscriptions"
+        ],
+        "summary": "Delete my webhook subscriptions",
+        "description": "Delete your webhook subscriptions. Not available in impersonation sessions.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u8BA2\u9605 ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "my-webhook-subscriptions.list",
+        "tags": [
+          "my-webhook-subscriptions"
+        ],
+        "summary": "List my webhook subscriptions",
+        "description": "List your own webhook subscriptions on the current side.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u672C\u4EBA\u5728\u5F53\u524D\u4E00\u4FA7\u7684\u5168\u90E8\u8BA2\u9605\uFF08\u6309\u521B\u5EFA\u5148\u540E\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyWebhookSubscriptionsResponse",
+                  "description": "\u672C\u4EBA\u5728\u5F53\u524D\u4E00\u4FA7\u7684\u5168\u90E8\u8BA2\u9605\uFF08\u6309\u521B\u5EFA\u5148\u540E\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u8BA2\u9605",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookSubscriptionResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "my-webhook-subscriptions.create",
+        "tags": [
+          "my-webhook-subscriptions"
+        ],
+        "summary": "Create my webhook subscription",
+        "description": "Create one of your webhook subscriptions, enabled at once; the signing secret is returned this once only. Not available in impersonation sessions.\n\nRequires sign-in.\n\nRequires identity verification within the last 300 seconds.",
+        "x-xihan-policy": "authenticated",
+        "x-xihan-step-up-max-age": 300,
+        "parameters": [],
+        "requestBody": {
+          "description": "my-webhook-subscriptions.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateMyWebhookSubscriptionRequest",
+                "description": "my-webhook-subscriptions.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "url": {
+                    "description": "\u63A8\u9001\u5730\u5740\uFF08http / https\uFF0C\u4E0D\u5E26\u7528\u6237\u4FE1\u606F\u4E0E\u7247\u6BB5\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "eventTypes": {
+                    "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF0C\u81F3\u5C11\u4E00\u4E2A\uFF09",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  },
+                  "successText": {
+                    "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "failureThreshold": {
+                    "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C\uFF081 \u5230 1000\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "eventTypes",
+                  "failureThreshold"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionSecretResponse",
+                  "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "secret": {
+                      "description": "\u7B7E\u540D\u5BC6\u94A5\u660E\u6587",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-webhook-subscriptions/{id}": {
+      "get": {
+        "operationId": "my-webhook-subscriptions.get",
+        "tags": [
+          "my-webhook-subscriptions"
+        ],
+        "summary": "Get my webhook subscription",
+        "description": "Get one of your webhook subscriptions.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionResponse",
+                  "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "\u63A8\u9001\u5730\u5740",
+                      "type": "string"
+                    },
+                    "eventTypes": {
+                      "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF09",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WebhookSubscriptionStatus"
+                    },
+                    "successText": {
+                      "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "failureThreshold": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "consecutiveFailures": {
+                      "description": "\u5F53\u524D\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "userId": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "userName": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7\u7684\u767B\u5F55\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "autoDisabledAt": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "eventTypes",
+                    "status",
+                    "failureThreshold",
+                    "consecutiveFailures",
+                    "userId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "my-webhook-subscriptions.update",
+        "tags": [
+          "my-webhook-subscriptions"
+        ],
+        "summary": "Update my webhook subscription",
+        "description": "Update one of your webhook subscriptions (the status and signing secret stay). Not available in impersonation sessions.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "my-webhook-subscriptions.update \u7684\u8BF7\u6C42\uFF08\u6574\u4F53\u8986\u76D6\u5185\u5BB9\uFF0C\u72B6\u6001\u4E0E\u5BC6\u94A5\u4E0D\u53D8\uFF09",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateMyWebhookSubscriptionRequest",
+                "description": "my-webhook-subscriptions.update \u7684\u8BF7\u6C42\uFF08\u6574\u4F53\u8986\u76D6\u5185\u5BB9\uFF0C\u72B6\u6001\u4E0E\u5BC6\u94A5\u4E0D\u53D8\uFF09",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u8BA2\u9605 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "url": {
+                    "description": "\u63A8\u9001\u5730\u5740",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "eventTypes": {
+                    "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  },
+                  "successText": {
+                    "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "failureThreshold": {
+                    "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C\uFF081 \u5230 1000\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "url",
+                  "eventTypes",
+                  "failureThreshold"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionResponse",
+                  "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "\u63A8\u9001\u5730\u5740",
+                      "type": "string"
+                    },
+                    "eventTypes": {
+                      "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF09",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WebhookSubscriptionStatus"
+                    },
+                    "successText": {
+                      "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "failureThreshold": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "consecutiveFailures": {
+                      "description": "\u5F53\u524D\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "userId": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "userName": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7\u7684\u767B\u5F55\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "autoDisabledAt": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "eventTypes",
+                    "status",
+                    "failureThreshold",
+                    "consecutiveFailures",
+                    "userId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-webhook-subscriptions/{id}:reset-secret": {
+      "post": {
+        "operationId": "my-webhook-subscriptions.reset-secret",
+        "tags": [
+          "my-webhook-subscriptions"
+        ],
+        "summary": "Reset my webhook signing secret",
+        "description": "Reset the signing secret of one of your webhook subscriptions; the new one is returned this once only. Not available in impersonation sessions.\n\nRequires sign-in.\n\nRequires identity verification within the last 300 seconds.",
+        "x-xihan-policy": "authenticated",
+        "x-xihan-step-up-max-age": 300,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u6309 ID \u53D6\u6216\u91CD\u7F6E\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "WebhookSubscriptionIdRequest",
+                "description": "\u6309 ID \u53D6\u6216\u91CD\u7F6E\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u8BA2\u9605 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionSecretResponse",
+                  "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "secret": {
+                      "description": "\u7B7E\u540D\u5BC6\u94A5\u660E\u6587",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-webhook-subscriptions/{id}:set-status": {
+      "post": {
+        "operationId": "my-webhook-subscriptions.set-status",
+        "tags": [
+          "my-webhook-subscriptions"
+        ],
+        "summary": "Enable or disable my webhook subscription",
+        "description": "Enable or disable one of your webhook subscriptions; enabling resets the consecutive failures. Not available in impersonation sessions.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u542F\u7528\u6216\u505C\u7528\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetWebhookSubscriptionStatusRequest",
+                "description": "\u542F\u7528\u6216\u505C\u7528\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u8BA2\u9605 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "isEnabled": {
+                    "description": "\u542F\u7528\uFF1B\u542F\u7528\u4F1A\u628A\u8FDE\u7EED\u5931\u8D25\u6E05\u96F6",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "isEnabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionResponse",
+                  "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "\u63A8\u9001\u5730\u5740",
+                      "type": "string"
+                    },
+                    "eventTypes": {
+                      "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF09",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WebhookSubscriptionStatus"
+                    },
+                    "successText": {
+                      "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "failureThreshold": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "consecutiveFailures": {
+                      "description": "\u5F53\u524D\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "userId": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "userName": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7\u7684\u767B\u5F55\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "autoDisabledAt": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "eventTypes",
+                    "status",
+                    "failureThreshold",
+                    "consecutiveFailures",
+                    "userId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notifications": {
       "delete": {
         "operationId": "notifications.delete",
@@ -68198,6 +69055,1317 @@
         }
       }
     },
+    "/api/webhook-deliveries/{id}": {
+      "get": {
+        "operationId": "webhook-deliveries.get",
+        "tags": [
+          "webhook-deliveries"
+        ],
+        "summary": "Get webhook delivery",
+        "description": "Get one webhook delivery with its payload and the last response.\n\nRequires permission openplatform.webhook-deliveries.read (Read webhook deliveries).",
+        "x-xihan-permission": "openplatform.webhook-deliveries.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6295\u9012 ID",
+            "required": true,
+            "schema": {
+              "description": "\u6295\u9012 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Webhook \u6295\u9012\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookDeliveryDetailResponse",
+                  "description": "Webhook \u6295\u9012\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u6295\u9012 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "subscriptionId": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "subscriptionName": {
+                      "description": "\u8BA2\u9605\u540D\u79F0",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "eventId": {
+                      "description": "\u4E8B\u4EF6 ID",
+                      "type": "string"
+                    },
+                    "eventType": {
+                      "description": "\u4E8B\u4EF6\u7C7B\u578B",
+                      "type": "string"
+                    },
+                    "targetUrl": {
+                      "description": "\u76EE\u6807\u5730\u5740",
+                      "type": "string"
+                    },
+                    "businessKey": {
+                      "description": "\u4E1A\u52A1\u952E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WebhookDeliveryStatus"
+                    },
+                    "attempts": {
+                      "description": "\u5DF2\u5C1D\u8BD5\u6B21\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "nextAt": {
+                      "description": "\u4E0B\u4E00\u6B21\u5C1D\u8BD5\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "lastAttemptAt": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u5C1D\u8BD5\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "responseStatus": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u54CD\u5E94\u7684\u72B6\u6001\u7801",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "elapsedMs": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u5C1D\u8BD5\u7684\u8017\u65F6\uFF08\u6BEB\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "failure": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u5931\u8D25\u7684\u539F\u56E0",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/WebhookDeliveryFailure"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "errorMessage": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u5931\u8D25\u7684\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "redeliveryOf": {
+                      "description": "\u91CD\u63A8\u81EA\u54EA\u6761\u6295\u9012",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "description": "\u5165\u961F\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "payload": {
+                      "description": "\u8BF7\u6C42\u4F53\uFF08\u4E8B\u4EF6\u4FE1\u5C01 JSON\uFF09",
+                      "type": "string"
+                    },
+                    "responseBody": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u54CD\u5E94\u4F53\uFF08\u622A\u65AD\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "subscriptionId",
+                    "eventId",
+                    "eventType",
+                    "targetUrl",
+                    "status",
+                    "attempts",
+                    "createdAt",
+                    "payload"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-deliveries:list": {
+      "post": {
+        "operationId": "webhook-deliveries.list",
+        "tags": [
+          "webhook-deliveries"
+        ],
+        "summary": "List webhook deliveries",
+        "description": "Page through the webhook deliveries of this side. The keyword matches the event ID, event type, business key and target URL; filter by enqueue time, status, event type, event ID, business key and subscription. Payloads and response bodies are left out.\n\nRequires permission openplatform.webhook-deliveries.read (Read webhook deliveries).",
+        "x-xihan-permission": "openplatform.webhook-deliveries.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfWebhookDeliveryResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookDeliveryResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-deliveries:redeliver": {
+      "post": {
+        "operationId": "webhook-deliveries.redeliver",
+        "tags": [
+          "webhook-deliveries"
+        ],
+        "summary": "Redeliver webhooks",
+        "description": "Redeliver finished webhook deliveries in a batch: each one is sent again at once as a new delivery with the same event ID, target URL and payload, signed with the subscription\u2019s current secret, with a result per item. Pending deliveries and those of deleted or disabled subscriptions fail.\n\nRequires permission openplatform.webhook-deliveries.redeliver (Redeliver webhooks).",
+        "x-xihan-permission": "openplatform.webhook-deliveries.redeliver",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u6279\u91CF\u91CD\u63A8\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "RedeliverWebhookDeliveriesRequest",
+                "description": "\u6279\u91CF\u91CD\u63A8\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "\u6295\u9012 ID\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-subscriptions": {
+      "delete": {
+        "operationId": "webhook-subscriptions.delete",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "Delete webhook subscriptions",
+        "description": "Delete webhook subscriptions in bulk (soft delete; their deliveries stay and pending ones are canceled).\n\nRequires permission openplatform.webhook-subscriptions.delete (Delete webhook subscriptions).",
+        "x-xihan-permission": "openplatform.webhook-subscriptions.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u8BA2\u9605 ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "webhook-subscriptions.create",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "Create webhook subscription",
+        "description": "Create a webhook subscription that pushes the chosen public events to an http or https address; the signing secret is returned this once only and the owner defaults to the caller.\n\nRequires permission openplatform.webhook-subscriptions.create (Create webhook subscriptions).\n\nRequires identity verification within the last 300 seconds.",
+        "x-xihan-permission": "openplatform.webhook-subscriptions.create",
+        "x-xihan-step-up-max-age": 300,
+        "parameters": [],
+        "requestBody": {
+          "description": "webhook-subscriptions.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateWebhookSubscriptionRequest",
+                "description": "webhook-subscriptions.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "url": {
+                    "description": "\u63A8\u9001\u5730\u5740\uFF08http / https\uFF0C\u4E0D\u5E26\u7528\u6237\u4FE1\u606F\u4E0E\u7247\u6BB5\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "eventTypes": {
+                    "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF0C\u81F3\u5C11\u4E00\u4E2A\uFF09",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  },
+                  "successText": {
+                    "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F\uFF0C\u4E0D\u4E3A\u7A7A\u65F6\u8FD8\u8981\u54CD\u5E94\u4F53\u5305\u542B\u5B83",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "failureThreshold": {
+                    "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C\uFF081 \u5230 1000\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "isEnabled": {
+                    "description": "\u5EFA\u597D\u5373\u542F\u7528",
+                    "type": "boolean"
+                  },
+                  "userId": {
+                    "description": "\u6240\u5C5E\u8D26\u53F7\uFF1B\u4E3A\u7A7A\u5373\u8C03\u7528\u4EBA",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "eventTypes",
+                  "failureThreshold",
+                  "isEnabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionSecretResponse",
+                  "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "secret": {
+                      "description": "\u7B7E\u540D\u5BC6\u94A5\u660E\u6587",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-subscriptions/{id}": {
+      "get": {
+        "operationId": "webhook-subscriptions.get",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "Get webhook subscription",
+        "description": "Get one webhook subscription of this side (the signing secret is never shown).\n\nRequires permission openplatform.webhook-subscriptions.read (Read webhook subscriptions).",
+        "x-xihan-permission": "openplatform.webhook-subscriptions.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionResponse",
+                  "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "\u63A8\u9001\u5730\u5740",
+                      "type": "string"
+                    },
+                    "eventTypes": {
+                      "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF09",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WebhookSubscriptionStatus"
+                    },
+                    "successText": {
+                      "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "failureThreshold": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "consecutiveFailures": {
+                      "description": "\u5F53\u524D\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "userId": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "userName": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7\u7684\u767B\u5F55\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "autoDisabledAt": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "eventTypes",
+                    "status",
+                    "failureThreshold",
+                    "consecutiveFailures",
+                    "userId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "webhook-subscriptions.update",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "Update webhook subscription",
+        "description": "Update a webhook subscription: name, URL, event types, success text, failure threshold, owner and remark are replaced; the status and signing secret stay.\n\nRequires permission openplatform.webhook-subscriptions.update (Update webhook subscriptions).",
+        "x-xihan-permission": "openplatform.webhook-subscriptions.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "webhook-subscriptions.update \u7684\u8BF7\u6C42\uFF08\u6574\u4F53\u8986\u76D6\u5185\u5BB9\uFF0C\u72B6\u6001\u4E0E\u5BC6\u94A5\u4E0D\u53D8\uFF09",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateWebhookSubscriptionRequest",
+                "description": "webhook-subscriptions.update \u7684\u8BF7\u6C42\uFF08\u6574\u4F53\u8986\u76D6\u5185\u5BB9\uFF0C\u72B6\u6001\u4E0E\u5BC6\u94A5\u4E0D\u53D8\uFF09",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u8BA2\u9605 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "url": {
+                    "description": "\u63A8\u9001\u5730\u5740",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "eventTypes": {
+                    "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  },
+                  "successText": {
+                    "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "failureThreshold": {
+                    "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C\uFF081 \u5230 1000\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "userId": {
+                    "description": "\u6240\u5C5E\u8D26\u53F7\uFF1B\u4E3A\u7A7A\u5373\u4E0D\u53D8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "url",
+                  "eventTypes",
+                  "failureThreshold"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionResponse",
+                  "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "\u63A8\u9001\u5730\u5740",
+                      "type": "string"
+                    },
+                    "eventTypes": {
+                      "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF09",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WebhookSubscriptionStatus"
+                    },
+                    "successText": {
+                      "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "failureThreshold": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "consecutiveFailures": {
+                      "description": "\u5F53\u524D\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "userId": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "userName": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7\u7684\u767B\u5F55\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "autoDisabledAt": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "eventTypes",
+                    "status",
+                    "failureThreshold",
+                    "consecutiveFailures",
+                    "userId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-subscriptions/{id}:reset-secret": {
+      "post": {
+        "operationId": "webhook-subscriptions.reset-secret",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "Reset webhook signing secret",
+        "description": "Reset the signing secret of a webhook subscription: the old secret stops signing at once and the new one is returned this once only.\n\nRequires permission openplatform.webhook-subscriptions.update (Update webhook subscriptions).\n\nRequires identity verification within the last 300 seconds.",
+        "x-xihan-permission": "openplatform.webhook-subscriptions.update",
+        "x-xihan-step-up-max-age": 300,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u6309 ID \u53D6\u6216\u91CD\u7F6E\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "WebhookSubscriptionIdRequest",
+                "description": "\u6309 ID \u53D6\u6216\u91CD\u7F6E\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u8BA2\u9605 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionSecretResponse",
+                  "description": "\u65B0\u5EFA\u6216\u91CD\u7F6E\u5BC6\u94A5\u540E\u7684\u8BA2\u9605\uFF1A\u7B7E\u540D\u5BC6\u94A5\u53EA\u5728\u8FD9\u4E00\u6B21\u8FD4\u56DE",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "secret": {
+                      "description": "\u7B7E\u540D\u5BC6\u94A5\u660E\u6587",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-subscriptions/{id}:set-status": {
+      "post": {
+        "operationId": "webhook-subscriptions.set-status",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "Enable or disable webhook subscription",
+        "description": "Enable or disable a webhook subscription. Enabling resets the consecutive failures and also restores one disabled automatically; pending deliveries of a disabled subscription are canceled when their turn comes.\n\nRequires permission openplatform.webhook-subscriptions.update (Update webhook subscriptions).",
+        "x-xihan-permission": "openplatform.webhook-subscriptions.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u8BA2\u9605 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BA2\u9605 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u542F\u7528\u6216\u505C\u7528\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetWebhookSubscriptionStatusRequest",
+                "description": "\u542F\u7528\u6216\u505C\u7528\u4E00\u4E2A\u8BA2\u9605\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u8BA2\u9605 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "isEnabled": {
+                    "description": "\u542F\u7528\uFF1B\u542F\u7528\u4F1A\u628A\u8FDE\u7EED\u5931\u8D25\u6E05\u96F6",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "isEnabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookSubscriptionResponse",
+                  "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u8BA2\u9605 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "\u63A8\u9001\u5730\u5740",
+                      "type": "string"
+                    },
+                    "eventTypes": {
+                      "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF09",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WebhookSubscriptionStatus"
+                    },
+                    "successText": {
+                      "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "failureThreshold": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "consecutiveFailures": {
+                      "description": "\u5F53\u524D\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "userId": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "userName": {
+                      "description": "\u6240\u5C5E\u8D26\u53F7\u7684\u767B\u5F55\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "autoDisabledAt": {
+                      "description": "\u81EA\u52A8\u505C\u7528\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "eventTypes",
+                    "status",
+                    "failureThreshold",
+                    "consecutiveFailures",
+                    "userId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-subscriptions:event-types": {
+      "get": {
+        "operationId": "webhook-subscriptions.event-types",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "List webhook event types",
+        "description": "List the public events a webhook subscription can choose from.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u53EF\u8BA2\u9605\u7684\u4E8B\u4EF6\uFF08\u6309\u4E3B\u9898\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WebhookEventTypesResponse",
+                  "description": "\u53EF\u8BA2\u9605\u7684\u4E8B\u4EF6\uFF08\u6309\u4E3B\u9898\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u4E8B\u4EF6",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookEventTypeResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhook-subscriptions:list": {
+      "post": {
+        "operationId": "webhook-subscriptions.list",
+        "tags": [
+          "webhook-subscriptions"
+        ],
+        "summary": "List webhook subscriptions",
+        "description": "List the webhook subscriptions of this side page by page, including those subscribers manage in their profiles; the keyword matches name, URL and remark, with filters for status, event type and owner. Signing secrets are never shown.\n\nRequires permission openplatform.webhook-subscriptions.read (Read webhook subscriptions).",
+        "x-xihan-permission": "openplatform.webhook-subscriptions.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfWebhookSubscriptionResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookSubscriptionResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workbench:widget-data": {
       "get": {
         "operationId": "workbench.widget-data",
@@ -86110,6 +88278,282 @@
           "displayName"
         ]
       },
+      "WebhookDeliveryFailure": {
+        "description": "Webhook \u6295\u9012\u4E00\u6B21\u5C1D\u8BD5\u5931\u8D25\u7684\u539F\u56E0",
+        "type": "string",
+        "enum": [
+          "Status",
+          "Text",
+          "Timeout",
+          "Network",
+          "Blocked",
+          "Secret"
+        ]
+      },
+      "WebhookDeliveryResponse": {
+        "description": "Webhook \u6295\u9012\u5217\u8868\u9879",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u6295\u9012 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "description": "\u8BA2\u9605 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionName": {
+            "description": "\u8BA2\u9605\u540D\u79F0\uFF08\u8BA2\u9605\u5220\u4E86\u4E5F\u7167\u6837\u663E\u793A\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventId": {
+            "description": "\u4E8B\u4EF6 ID",
+            "type": "string"
+          },
+          "eventType": {
+            "description": "\u4E8B\u4EF6\u7C7B\u578B",
+            "type": "string"
+          },
+          "targetUrl": {
+            "description": "\u76EE\u6807\u5730\u5740",
+            "type": "string"
+          },
+          "businessKey": {
+            "description": "\u4E1A\u52A1\u952E",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "\u72B6\u6001",
+            "$ref": "#/components/schemas/WebhookDeliveryStatus"
+          },
+          "attempts": {
+            "description": "\u5DF2\u5C1D\u8BD5\u6B21\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextAt": {
+            "description": "\u4E0B\u4E00\u6B21\u5C1D\u8BD5\u7684\u65F6\u95F4\uFF1B\u7B49\u5F85\u4E2D\u624D\u6709",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptAt": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5C1D\u8BD5\u7684\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "responseStatus": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u54CD\u5E94\u7684\u72B6\u6001\u7801",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "elapsedMs": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5C1D\u8BD5\u7684\u8017\u65F6\uFF08\u6BEB\u79D2\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "failure": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5931\u8D25\u7684\u539F\u56E0\uFF1B\u6210\u529F\u4E3A\u7A7A",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebhookDeliveryFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errorMessage": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5931\u8D25\u7684\u8BF4\u660E\uFF08\u5F02\u5E38\u4FE1\u606F\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redeliveryOf": {
+            "description": "\u91CD\u63A8\u81EA\u54EA\u6761\u6295\u9012",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "description": "\u5165\u961F\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "subscriptionId",
+          "eventId",
+          "eventType",
+          "targetUrl",
+          "status",
+          "attempts",
+          "createdAt"
+        ]
+      },
+      "WebhookDeliveryStatus": {
+        "description": "Webhook \u6295\u9012\u7684\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Succeeded",
+          "Failed",
+          "Canceled"
+        ]
+      },
+      "WebhookEventTypeResponse": {
+        "description": "\u4E00\u79CD\u53EF\u8BA2\u9605\u7684\u4E8B\u4EF6",
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "\u4E8B\u4EF6\u7C7B\u578B\uFF08\u4E3B\u9898\uFF09",
+            "type": "string"
+          },
+          "package": {
+            "description": "\u53D1\u51FA\u5B83\u7684\u5305",
+            "type": "string"
+          },
+          "description": {
+            "description": "\u8BF4\u660E\uFF08\u82F1\u6587\uFF09",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "package",
+          "description"
+        ]
+      },
+      "WebhookSubscriptionResponse": {
+        "description": "\u4E00\u4E2A Webhook \u8BA2\u9605\uFF08\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u8BA2\u9605 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "description": "\u540D\u79F0",
+            "type": "string"
+          },
+          "url": {
+            "description": "\u63A8\u9001\u5730\u5740",
+            "type": "string"
+          },
+          "eventTypes": {
+            "description": "\u8BA2\u9605\u7684\u4E8B\u4EF6\u7C7B\u578B\uFF08\u516C\u5F00\u4E8B\u4EF6\u7684\u4E3B\u9898\uFF09",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "description": "\u72B6\u6001",
+            "$ref": "#/components/schemas/WebhookSubscriptionStatus"
+          },
+          "successText": {
+            "description": "\u6210\u529F\u5224\u5B9A\u7684\u7EA6\u5B9A\u6587\u672C\uFF1B\u4E3A\u7A7A\u5373\u54CD\u5E94 2xx \u7B97\u6210\u529F",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failureThreshold": {
+            "description": "\u81EA\u52A8\u505C\u7528\u7684\u8FDE\u7EED\u5931\u8D25\u9608\u503C",
+            "type": "integer",
+            "format": "int32"
+          },
+          "consecutiveFailures": {
+            "description": "\u5F53\u524D\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "userId": {
+            "description": "\u6240\u5C5E\u8D26\u53F7",
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "description": "\u6240\u5C5E\u8D26\u53F7\u7684\u767B\u5F55\u540D",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "autoDisabledAt": {
+            "description": "\u81EA\u52A8\u505C\u7528\u7684\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedAt": {
+            "description": "\u4FEE\u6539\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "eventTypes",
+          "status",
+          "failureThreshold",
+          "consecutiveFailures",
+          "userId",
+          "createdAt"
+        ]
+      },
+      "WebhookSubscriptionStatus": {
+        "description": "Webhook \u8BA2\u9605\u7684\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Enabled",
+          "Disabled",
+          "AutoDisabled"
+        ]
+      },
       "WorkbenchItem": {
         "type": "object",
         "properties": {
@@ -88146,6 +90590,36 @@
         "displayName": "Rotate signing keys",
         "description": "Generate a new id_token signing key; it is published at once and takes over signing after a short lead."
       },
+      "openplatform.webhook-deliveries.read": {
+        "code": "openplatform.webhook-deliveries.read",
+        "displayName": "Read webhook deliveries",
+        "description": "View the webhook deliveries of this side with their payloads and the last response of each."
+      },
+      "openplatform.webhook-deliveries.redeliver": {
+        "code": "openplatform.webhook-deliveries.redeliver",
+        "displayName": "Redeliver webhooks",
+        "description": "Send finished webhook deliveries again as new deliveries with the same event."
+      },
+      "openplatform.webhook-subscriptions.create": {
+        "code": "openplatform.webhook-subscriptions.create",
+        "displayName": "Create webhook subscriptions",
+        "description": "Create webhook subscriptions that push public events to an address."
+      },
+      "openplatform.webhook-subscriptions.delete": {
+        "code": "openplatform.webhook-subscriptions.delete",
+        "displayName": "Delete webhook subscriptions",
+        "description": "Delete webhook subscriptions; their pending deliveries are canceled."
+      },
+      "openplatform.webhook-subscriptions.read": {
+        "code": "openplatform.webhook-subscriptions.read",
+        "displayName": "Read webhook subscriptions",
+        "description": "View the webhook subscriptions of this side, including those subscribers manage in their profiles; signing secrets are never shown."
+      },
+      "openplatform.webhook-subscriptions.update": {
+        "code": "openplatform.webhook-subscriptions.update",
+        "displayName": "Update webhook subscriptions",
+        "description": "Edit, enable and disable webhook subscriptions and reset their signing secrets."
+      },
       "organization.departments.create": {
         "code": "organization.departments.create",
         "displayName": "Create departments",
@@ -88634,10 +91108,13 @@
       "tags": [
         "inbound-webhooks",
         "my-oauth-apps",
+        "my-webhook-subscriptions",
         "oauth-apps",
         "oauth-consents",
         "oauth-signing-keys",
-        "open"
+        "open",
+        "webhook-deliveries",
+        "webhook-subscriptions"
       ]
     },
     {

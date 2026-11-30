@@ -543,6 +543,127 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     })
   })
 
+  it('我的 Webhook 订阅：my-webhook-subscriptions.* 投影成壳层条目；空白的约定文本与备注写 null，启停走 set-status，删除被拒即报错', async () => {
+    const calls: Call[] = []
+    const subscription = {
+      id: 'w-1',
+      name: '订单系统',
+      url: 'https://a.example/hooks',
+      eventTypes: ['basicapp.identity.user-created'],
+      status: 'AutoDisabled',
+      successText: null,
+      failureThreshold: 10,
+      consecutiveFailures: 10,
+      userId: 'u-1',
+      userName: 'alice',
+      autoDisabledAt: '2026-11-30T00:00:00Z',
+      remark: null,
+      createdAt: '2026-11-01T00:00:00Z',
+      modifiedAt: null,
+    }
+    let deleteFails = false
+    record(calls, (url) => {
+      if (url.endsWith(':event-types')) {
+        return json(200, {
+          items: [
+            { type: 'basicapp.identity.user-created', package: 'identity', description: 'A user was created.' },
+          ],
+        })
+      }
+      if (url.endsWith('/api/my-webhook-subscriptions') && calls.at(-1)?.method === 'GET') {
+        return json(200, {
+          items: [subscription],
+        })
+      }
+      if (url.endsWith('/api/my-webhook-subscriptions') || url.endsWith(':reset-secret')) {
+        return json(url.endsWith(':reset-secret')
+          ? 200
+          : 201, { id: 'w-1', secret: 'ws_1' })
+      }
+      if (url.includes('?ids=')) {
+        return json(200, deleteFails
+          ? {
+              succeeded: [],
+              failed: [
+                { id: 'w-1', code: 'OPENPLATFORM_NOTFOUND_005', message: 'OPENPLATFORM_NOTFOUND_005 的原因' },
+              ],
+            }
+          : {
+              succeeded: ['w-1'],
+              failed: [],
+            })
+      }
+      return json(200, { ...subscription, status: 'Enabled', consecutiveFailures: 0 })
+    })
+    const apis = useAppContext().apis
+    expect(await apis.getMyWebhookSubscriptionsApi()).toEqual([
+      {
+        id: 'w-1',
+        name: '订单系统',
+        url: 'https://a.example/hooks',
+        eventTypes: ['basicapp.identity.user-created'],
+        status: 'AutoDisabled',
+        successText: null,
+        failureThreshold: 10,
+        consecutiveFailures: 10,
+        autoDisabledTime: '2026-11-30T00:00:00Z',
+        remark: null,
+        createdTime: '2026-11-01T00:00:00Z',
+      },
+    ])
+    expect(calls[0]).toEqual({ method: 'GET', url: '/api/my-webhook-subscriptions', body: null })
+    expect(await apis.getWebhookEventTypesApi()).toEqual([
+      { type: 'basicapp.identity.user-created', description: 'A user was created.' },
+    ])
+    expect(calls[1]).toEqual({ method: 'GET', url: '/api/webhook-subscriptions:event-types', body: null })
+    const input = {
+      name: '订单系统',
+      url: 'https://a.example/hooks',
+      eventTypes: ['basicapp.identity.user-created'],
+      successText: ' ',
+      failureThreshold: 5,
+      remark: ' ',
+    }
+    expect(await apis.createMyWebhookSubscriptionApi(input)).toEqual({ id: 'w-1', secret: 'ws_1' })
+    expect(calls[2]).toEqual({
+      method: 'POST',
+      url: '/api/my-webhook-subscriptions',
+      body: {
+        name: '订单系统',
+        url: 'https://a.example/hooks',
+        eventTypes: ['basicapp.identity.user-created'],
+        successText: null,
+        failureThreshold: 5,
+        remark: null,
+      },
+    })
+    await apis.updateMyWebhookSubscriptionApi('w-1', { ...input, successText: 'ok', remark: '备注' })
+    expect(calls[3]).toEqual({
+      method: 'PUT',
+      url: '/api/my-webhook-subscriptions/w-1',
+      body: {
+        name: '订单系统',
+        url: 'https://a.example/hooks',
+        eventTypes: ['basicapp.identity.user-created'],
+        successText: 'ok',
+        failureThreshold: 5,
+        remark: '备注',
+      },
+    })
+    expect(await apis.updateMyWebhookSubscriptionStatusApi('w-1', true)).toMatchObject({ id: 'w-1', status: 'Enabled', consecutiveFailures: 0 })
+    expect(calls[4]).toEqual({
+      method: 'POST',
+      url: '/api/my-webhook-subscriptions/w-1:set-status',
+      body: { isEnabled: true },
+    })
+    expect(await apis.resetMyWebhookSubscriptionSecretApi('w-1')).toEqual({ id: 'w-1', secret: 'ws_1' })
+    expect(calls[5]).toMatchObject({ method: 'POST', url: '/api/my-webhook-subscriptions/w-1:reset-secret' })
+    await apis.deleteMyWebhookSubscriptionApi('w-1')
+    expect(calls[6]).toEqual({ method: 'DELETE', url: '/api/my-webhook-subscriptions?ids=w-1', body: null })
+    deleteFails = true
+    await expect(apis.deleteMyWebhookSubscriptionApi('w-1')).rejects.toThrow('OPENPLATFORM_NOTFOUND_005 的原因')
+  })
+
   it('登录配置：第三方登录提供方原样给登录页（名称、显示名与类型），注册开关与密码规则一并带上', async () => {
     const calls: Call[] = []
     record(calls, () => json(200, {

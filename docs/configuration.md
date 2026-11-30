@@ -733,6 +733,13 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `ConsentPageUrl` | `/#/oauth/authorize` | 授权同意页（前端路由），授权端点把查询串原样带过去 |
 | `IdTokenLifetimeSeconds` | `600` | `id_token` 有效期（60–3600） |
 
+出站 Webhook 的投递在子节 `Webhooks`，写错即启动失败（见[开放平台](./backend/open-api#出站-webhook)）：
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Webhooks:RetryDelaySeconds` | `60,300,1800,7200,21600` | 失败后的重试间隔，逗号分隔的秒数（每项 1–604800，至多 20 项）：第 n 次尝试失败后隔第 n 项再试，用完即放弃；空串即不重试 |
+| `Webhooks:TimeoutSeconds` | `10` | 一次推送请求的超时（1–120） |
+
 ## `BasicApp:CodeGeneration`
 
 | 键 | 缺省 | 说明 |

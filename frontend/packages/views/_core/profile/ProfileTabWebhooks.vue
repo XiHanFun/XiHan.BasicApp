@@ -1,0 +1,462 @@
+<!--
+  Copyright (c) 2021-Present XiHanFun and contributors.
+  Licensed under the MIT License. See LICENSE in the project root for license information.
+-->
+
+<script lang="ts" setup>
+import type { MyWebhookSubscriptionItem, MyWebhookSubscriptionSecret, WebhookEventTypeItem } from '~/types'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhInputGroupRoot, XhSpinner, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTooltip } from '~/components'
+import { dialog, toast } from '~/composables'
+import { Icon } from '~/iconify'
+import { ApiError } from '~/request'
+import { useAppContext } from '~/stores'
+import { copyToClipboard, formatDate } from '~/utils'
+
+/**
+ * 个人中心「Webhook 订阅」：本人在当前一侧的订阅，新建即启用
+ * 签名密钥只在新建与重置后显示一次；连续失败达到阈值被自动停用的，修好接收方后打开开关即恢复
+ */
+defineOptions({ name: 'ProfileTabWebhooks' })
+
+const { apis } = useAppContext()
+const { t } = useI18n()
+
+/** 失败阈值的取值范围与缺省值（与后端一致） */
+const THRESHOLD = { min: 1, max: 1000, initial: 10 } as const
+
+const loading = ref(false)
+const subscriptions = ref<MyWebhookSubscriptionItem[]>([])
+const eventTypes = ref<WebhookEventTypeItem[]>([])
+/** 一次性签名密钥（新建或重置后展示，离开页面即不可再见） */
+const newSecret = ref<MyWebhookSubscriptionSecret | null>(null)
+
+const modalVisible = ref(false)
+const submitting = ref(false)
+/** null = 新建；否则为编辑中的订阅 */
+const editingId = ref<string | null>(null)
+const form = reactive({
+  name: '',
+  url: '',
+  eventTypes: [] as string[],
+  successText: '',
+  failureThreshold: THRESHOLD.initial as null | number,
+  remark: '',
+})
+
+const eventOptions = computed(() => eventTypes.value.map(item => ({
+  label: item.type,
+  value: item.type,
+})))
+
+/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
+function messageOf(error: unknown): string | undefined {
+  return error instanceof ApiError
+    ? error.detail
+    : (error as Error | undefined)?.message
+}
+
+/** http / https 的完整地址，不带用户信息与片段；内网与回环由后端按出站策略再核对 */
+function isWebhookUrl(value: string): boolean {
+  try {
+    const url = new URL(value.trim())
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password && !url.hash
+  }
+  catch {
+    return false
+  }
+}
+
+function statusTag(status: MyWebhookSubscriptionItem['status']): { label: string, tone: 'danger' | 'neutral' | 'success' } {
+  switch (status) {
+    case 'Enabled': return {
+      label: t('component.profile.webhooks.tag_enabled'),
+      tone: 'success',
+    }
+    case 'AutoDisabled': return {
+      label: t('component.profile.webhooks.tag_auto_disabled'),
+      tone: 'danger',
+    }
+    default: return {
+      label: t('component.profile.webhooks.tag_disabled'),
+      tone: 'neutral',
+    }
+  }
+}
+
+async function loadSubscriptions() {
+  loading.value = true
+  try {
+    subscriptions.value = await apis.getMyWebhookSubscriptionsApi()
+  }
+  catch (e) {
+    toast.danger(messageOf(e) || t('component.profile.webhooks.err_load_failed'))
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+async function loadEventTypes() {
+  try {
+    eventTypes.value = await apis.getWebhookEventTypesApi()
+  }
+  catch (e) {
+    toast.danger(messageOf(e) || t('component.profile.webhooks.err_events_load_failed'))
+  }
+}
+
+function openCreate() {
+  editingId.value = null
+  form.name = ''
+  form.url = ''
+  form.eventTypes = []
+  form.successText = ''
+  form.failureThreshold = THRESHOLD.initial
+  form.remark = ''
+  modalVisible.value = true
+}
+
+function openEdit(subscription: MyWebhookSubscriptionItem) {
+  editingId.value = subscription.id
+  form.name = subscription.name
+  form.url = subscription.url
+  form.eventTypes = [...subscription.eventTypes]
+  form.successText = subscription.successText ?? ''
+  form.failureThreshold = subscription.failureThreshold
+  form.remark = subscription.remark ?? ''
+  modalVisible.value = true
+}
+
+/** 表单的第一处问题；都好为空 */
+function problemOf(): string | null {
+  if (!form.name.trim())
+    return t('component.profile.webhooks.err_name_required')
+  if (!isWebhookUrl(form.url))
+    return t('component.profile.webhooks.err_url_invalid')
+  if (form.eventTypes.length === 0)
+    return t('component.profile.webhooks.err_events_required')
+  const threshold = form.failureThreshold
+  if (threshold === null || !Number.isInteger(threshold) || threshold < THRESHOLD.min || threshold > THRESHOLD.max)
+    return t('component.profile.webhooks.err_threshold_invalid', { min: THRESHOLD.min, max: THRESHOLD.max })
+  return null
+}
+
+async function handleSubmit() {
+  const problem = problemOf()
+  if (problem) {
+    toast.danger(problem)
+    return false
+  }
+
+  const input = {
+    name: form.name.trim(),
+    url: form.url.trim(),
+    eventTypes: [...form.eventTypes],
+    successText: form.successText || null,
+    failureThreshold: form.failureThreshold ?? THRESHOLD.initial,
+    remark: form.remark.trim() || null,
+  }
+  submitting.value = true
+  try {
+    if (editingId.value === null) {
+      newSecret.value = await apis.createMyWebhookSubscriptionApi(input)
+      toast.success(t('component.profile.webhooks.msg_created'))
+    }
+    else {
+      await apis.updateMyWebhookSubscriptionApi(editingId.value, input)
+      toast.success(t('component.profile.webhooks.msg_updated'))
+    }
+    modalVisible.value = false
+    await loadSubscriptions()
+    return true
+  }
+  catch (e) {
+    toast.danger(messageOf(e) || t('component.profile.webhooks.err_save_failed'))
+    return false
+  }
+  finally {
+    submitting.value = false
+  }
+}
+
+function handleRegenerate(subscription: MyWebhookSubscriptionItem) {
+  void dialog.confirm({
+    badge: 'warning',
+    title: t('component.profile.webhooks.regenerate_title'),
+    content: t('component.profile.webhooks.regenerate_content', { name: subscription.name }),
+    okText: t('component.profile.webhooks.confirm_regenerate'),
+    cancelText: t('common.actions.cancel'),
+    onOk: async () => {
+      try {
+        newSecret.value = await apis.resetMyWebhookSubscriptionSecretApi(subscription.id)
+        toast.success(t('component.profile.webhooks.msg_secret_regenerated'))
+      }
+      catch (e) {
+        toast.danger(messageOf(e) || t('component.profile.webhooks.err_save_failed'))
+      }
+    },
+  })
+}
+
+async function handleToggleStatus(subscription: MyWebhookSubscriptionItem, enabled: boolean) {
+  try {
+    await apis.updateMyWebhookSubscriptionStatusApi(subscription.id, enabled)
+    toast.success(enabled
+      ? t('component.profile.webhooks.msg_enabled')
+      : t('component.profile.webhooks.msg_disabled'))
+  }
+  catch (e) {
+    toast.danger(messageOf(e) || t('component.profile.webhooks.err_save_failed'))
+  }
+  await loadSubscriptions()
+}
+
+function handleDelete(subscription: MyWebhookSubscriptionItem) {
+  void dialog.confirm({
+    badge: 'error',
+    tone: 'danger',
+    title: t('component.profile.webhooks.delete_title'),
+    content: t('component.profile.webhooks.delete_content', { name: subscription.name }),
+    okText: t('component.profile.webhooks.confirm_delete'),
+    cancelText: t('common.actions.cancel'),
+    onOk: async () => {
+      try {
+        await apis.deleteMyWebhookSubscriptionApi(subscription.id)
+        if (newSecret.value?.id === subscription.id) {
+          newSecret.value = null
+        }
+        toast.success(t('component.profile.webhooks.msg_deleted'))
+        await loadSubscriptions()
+      }
+      catch (e) {
+        toast.danger(messageOf(e) || t('component.profile.webhooks.err_delete_failed'))
+      }
+    },
+  })
+}
+
+function copyText(text: string) {
+  void copyToClipboard(text).then(() => toast.success(t('component.profile.webhooks.msg_copied')))
+}
+
+onMounted(() => {
+  void loadSubscriptions()
+  void loadEventTypes()
+})
+</script>
+
+<template>
+  <div class="pf-tab-body">
+    <section class="pf-section">
+      <div class="pf-section__head">
+        <div class="pf-section__heading">
+          <div class="pf-section__title">
+            <Icon icon="lucide:send" width="16" />
+            <span>{{ t('component.profile.webhooks.section') }}</span>
+          </div>
+          <div class="pf-section__desc">
+            {{ t('component.profile.webhooks.section_desc') }}
+          </div>
+        </div>
+        <div class="pf-section__extra">
+          <XhButton variant="subtle" size="sm" tone="brand" @click="openCreate">
+            <span><Icon icon="lucide:plus" /></span>
+            {{ t('component.profile.webhooks.btn_create') }}
+          </XhButton>
+        </div>
+      </div>
+      <div class="pf-section__body">
+        <XhAlertRoot v-if="newSecret" tone="warning" class="pf-webhook-secret">
+          <XhAlertIndicator>
+            <Icon icon="lucide:triangle-alert" width="16" height="16" />
+          </XhAlertIndicator>
+          <XhAlertContent>
+            <XhAlertTitle>{{ t('component.profile.webhooks.secret_alert_title') }}</XhAlertTitle>
+            <XhAlertDescription>
+              <XhInputGroupRoot class="pf-webhook-secret__group">
+                <XInput :value="newSecret.secret" read-only size="sm" type="password" :aria-label="t('component.profile.webhooks.secret_label')" />
+                <XhButton variant="subtle" size="sm" icon-only :aria-label="t('common.actions.copy')" @click="copyText(newSecret.secret)">
+                  <span><Icon icon="lucide:copy" /></span>
+                </XhButton>
+              </XhInputGroupRoot>
+              <div class="pf-webhook-secret__hint">
+                {{ t('component.profile.webhooks.secret_alert_desc') }}
+              </div>
+            </XhAlertDescription>
+          </XhAlertContent>
+        </XhAlertRoot>
+
+        <div class="xh-loading-stage" :class="{ 'is-loading': loading }">
+          <div class="xh-loading-stage__veil">
+            <XhSpinner />
+          </div>
+          <XhEmptyStateRoot v-if="subscriptions.length === 0 && !loading" class="pf-empty">
+            <XhEmptyStateIndicator>
+              <Icon icon="lucide:inbox" width="28" height="28" />
+            </XhEmptyStateIndicator>
+            <XhEmptyStateTitle>{{ t('common.no_data') }}</XhEmptyStateTitle>
+            <XhEmptyStateDescription>{{ t('component.profile.webhooks.empty') }}</XhEmptyStateDescription>
+          </XhEmptyStateRoot>
+          <div v-else class="pf-list">
+            <div v-for="subscription in subscriptions" :key="subscription.id" class="pf-list-item pf-webhook">
+              <div class="pf-list-body">
+                <div class="pf-list-title pf-webhook__name">
+                  <span>{{ subscription.name }}</span>
+                  <XhTagRoot variant="subtle" size="sm" :tone="statusTag(subscription.status).tone">
+                    <XhTagLabel>{{ statusTag(subscription.status).label }}</XhTagLabel>
+                  </XhTagRoot>
+                </div>
+                <code class="pf-webhook__url">{{ subscription.url }}</code>
+                <div class="pf-list-desc pf-webhook__events">
+                  {{ subscription.eventTypes.join(', ') }}
+                </div>
+                <div v-if="subscription.status === 'AutoDisabled'" class="pf-list-desc pf-webhook__warning">
+                  {{ t('component.profile.webhooks.auto_disabled_hint', { count: subscription.failureThreshold, time: subscription.autoDisabledTime ? formatDate(subscription.autoDisabledTime) : '-' }) }}
+                </div>
+                <div class="pf-list-desc">
+                  {{ t('component.profile.webhooks.failures', { count: subscription.consecutiveFailures, threshold: subscription.failureThreshold }) }}
+                  · {{ t('component.profile.webhooks.created_at', { time: formatDate(subscription.createdTime) }) }}
+                </div>
+              </div>
+              <div class="pf-webhook__actions">
+                <XhSwitch
+                  :title="t('component.profile.webhooks.tooltip_toggle')"
+                  :aria-label="t('component.profile.webhooks.tooltip_toggle')"
+                  size="sm"
+                  :checked="subscription.status === 'Enabled'"
+                  @update:checked="(v: boolean) => handleToggleStatus(subscription, v)"
+                />
+                <XTooltip :content="t('component.profile.webhooks.tooltip_edit')">
+                  <XhButton size="sm" variant="ghost" icon-only :aria-label="t('component.profile.webhooks.tooltip_edit')" @click="openEdit(subscription)">
+                    <span><Icon icon="lucide:pencil" /></span>
+                  </XhButton>
+                </XTooltip>
+                <XTooltip :content="t('component.profile.webhooks.tooltip_regenerate')">
+                  <XhButton size="sm" variant="ghost" icon-only :aria-label="t('component.profile.webhooks.tooltip_regenerate')" @click="handleRegenerate(subscription)">
+                    <span><Icon icon="lucide:rotate-ccw" /></span>
+                  </XhButton>
+                </XTooltip>
+                <XTooltip :content="t('component.profile.webhooks.tooltip_delete')">
+                  <XhButton size="sm" variant="ghost" tone="danger" icon-only :aria-label="t('component.profile.webhooks.tooltip_delete')" @click="handleDelete(subscription)">
+                    <span><Icon icon="lucide:trash-2" /></span>
+                  </XhButton>
+                </XTooltip>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <XEditModal
+      v-model:show="modalVisible"
+      :title="editingId === null ? t('component.profile.webhooks.create_title') : t('component.profile.webhooks.edit_title')"
+      :save-text="t('component.profile.webhooks.btn_submit')"
+      :loading="submitting"
+      @save="handleSubmit"
+    >
+      <div class="xh-edit-form-grid">
+        <XhFieldRoot required>
+          <XhFieldLabel>{{ t('component.profile.webhooks.field_name') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="form.name" :placeholder="t('component.profile.webhooks.field_name_ph')" :max-length="100" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot required>
+          <XFieldLabel :help="t('component.profile.webhooks.help_threshold')">
+            {{ t('component.profile.webhooks.field_threshold') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XNumberInput v-model:value="form.failureThreshold" :precision="0" :min="THRESHOLD.min" :max="THRESHOLD.max" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot class="xh-span-2" required>
+          <XFieldLabel :help="t('component.profile.webhooks.help_url')">
+            {{ t('component.profile.webhooks.field_url') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="form.url" placeholder="https://example.com/webhooks" :max-length="2000" autocomplete="off" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot class="xh-span-2" required>
+          <XFieldLabel :help="t('component.profile.webhooks.help_events')">
+            {{ t('component.profile.webhooks.field_events') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="form.eventTypes" multiple clearable :options="eventOptions" :placeholder="t('component.profile.webhooks.field_events_ph')" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot class="xh-span-2">
+          <XFieldLabel :help="t('component.profile.webhooks.help_success_text')">
+            {{ t('component.profile.webhooks.field_success_text') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="form.successText" :placeholder="t('component.profile.webhooks.field_success_text_ph')" :max-length="256" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot class="xh-span-2">
+          <XhFieldLabel>{{ t('component.profile.webhooks.field_remark') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="form.remark" type="textarea" :rows="2" :max-length="500" />
+          </XhFieldControl>
+        </XhFieldRoot>
+      </div>
+    </XEditModal>
+  </div>
+</template>
+
+<style src="./profile-shared.css" />
+
+<style scoped>
+.pf-webhook-secret {
+  margin-block-end: var(--xh-space-4);
+}
+
+.pf-webhook-secret__group {
+  margin-block-start: var(--xh-space-2);
+}
+
+.pf-webhook-secret__hint {
+  margin-block-start: var(--xh-space-2);
+  font-size: var(--xh-font-size-xs);
+  color: var(--xh-fg-muted);
+}
+
+.pf-webhook {
+  align-items: center;
+}
+
+.pf-webhook__name {
+  display: flex;
+  align-items: center;
+  gap: var(--xh-space-2);
+}
+
+.pf-webhook__url {
+  display: block;
+  margin-block: var(--xh-space-0_5);
+  font-size: var(--xh-font-size-xs);
+  font-family: var(--xh-font-family-mono);
+  word-break: break-all;
+  color: var(--xh-fg-muted);
+}
+
+.pf-webhook__events {
+  font-family: var(--xh-font-family-mono);
+  word-break: break-all;
+}
+
+.pf-webhook__warning {
+  color: var(--xh-fg-danger);
+}
+
+.pf-webhook__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--xh-space-2);
+  flex-shrink: 0;
+}
+</style>

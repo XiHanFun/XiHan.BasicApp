@@ -5,9 +5,9 @@
 
 import type { Router } from 'vue-router'
 import type { components, LoginEvent, ResponseOf, TwoFactorMethod, UserGender } from '~/contracts'
-import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, ImportCenterTask, LoginAuditResult, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, NotificationPreference, OAuthConsentItem, PasskeyItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
+import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, ImportCenterTask, LoginAuditResult, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, NotificationPreference, OAuthConsentItem, PasskeyItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
 import type { NotificationContentFormat, NotificationPriority, NotificationStatus, NotificationType } from '~/types/enums'
-import { auth as authOps, dicts as dictOps, exportTasks as exportTaskOps, files as fileOps, impersonation as impersonationOps, importHistories as importHistoryOps, importTasks as importTaskOps, inbox as inboxOps, myActivity as myActivityOps, myApiCredentials as myApiCredentialOps, myLoginLogs as myLoginLogOps, myOauthApps as myOAuthAppOps, myPasskeys as myPasskeyOps, oauthConsents as oauthConsentOps, profile as profileOps, tenants as tenantOps, userSettings as userSettingOps } from '~/contracts'
+import { auth as authOps, dicts as dictOps, exportTasks as exportTaskOps, files as fileOps, impersonation as impersonationOps, importHistories as importHistoryOps, importTasks as importTaskOps, inbox as inboxOps, myActivity as myActivityOps, myApiCredentials as myApiCredentialOps, myLoginLogs as myLoginLogOps, myOauthApps as myOAuthAppOps, myPasskeys as myPasskeyOps, myWebhookSubscriptions as myWebhookSubscriptionOps, oauthConsents as oauthConsentOps, profile as profileOps, tenants as tenantOps, userSettings as userSettingOps, webhookSubscriptions as webhookSubscriptionOps } from '~/contracts'
 import { uploadFile } from '~/files'
 import { endpointUrl, throwOnFailed, uploadForm } from '~/request'
 import { registerAppContext, useAuthStore } from '~/stores'
@@ -404,6 +404,37 @@ function toShellOAuthSecret(secret: ResponseOf<'my-oauth-apps.create'>): MyOAuth
     clientId: secret.clientId,
     clientType: secret.clientType,
     clientSecret: secret.clientSecret ?? '',
+  }
+}
+
+/** Webhook 订阅 → 个人中心「Webhook 订阅」的条目 */
+function toShellWebhookSubscription(subscription: ResponseOf<'my-webhook-subscriptions.get'>): MyWebhookSubscriptionItem {
+  return {
+    id: subscription.id,
+    name: subscription.name,
+    url: subscription.url,
+    eventTypes: [...subscription.eventTypes],
+    status: subscription.status,
+    successText: subscription.successText ?? null,
+    failureThreshold: subscription.failureThreshold,
+    consecutiveFailures: subscription.consecutiveFailures,
+    autoDisabledTime: subscription.autoDisabledAt ?? null,
+    remark: subscription.remark ?? null,
+    createdTime: subscription.createdAt,
+  }
+}
+
+/** 订阅的内容：空白的约定文本与备注写 null */
+function toWebhookSubscriptionDraft(input: MyWebhookSubscriptionInput) {
+  return {
+    name: input.name,
+    url: input.url,
+    eventTypes: [...input.eventTypes],
+    successText: input.successText?.trim()
+      ? input.successText
+      : null,
+    failureThreshold: input.failureThreshold,
+    remark: input.remark?.trim() || null,
   }
 }
 
@@ -834,6 +865,29 @@ export function registerApplicationContext(router: Router): void {
     // 已授权的应用（OpenPlatform 的 oauth-consents.*，只要求已登录，模仿会话撤销被拒）：撤销按 ClientId，同时吊销该应用拿到的令牌
     getOAuthConsentsApi: async () => (await oauthConsentOps.list({})).items.map(toShellOAuthConsent),
     revokeOAuthConsentApi: clientId => oauthConsentOps.revoke({ clientId }),
+    // 我的 Webhook 订阅（OpenPlatform 的 my-webhook-subscriptions.*，只要求已登录，模仿会话写入被拒）：新建即启用，启停是单独的操作
+    getMyWebhookSubscriptionsApi: async () => (await myWebhookSubscriptionOps.list({})).items.map(toShellWebhookSubscription),
+    getWebhookEventTypesApi: async () => (await webhookSubscriptionOps.eventTypes({})).items.map(item => ({ type: item.type, description: item.description })),
+    createMyWebhookSubscriptionApi: async input => myWebhookSubscriptionOps.create(toWebhookSubscriptionDraft(input)),
+    updateMyWebhookSubscriptionApi: async (id, input) => toShellWebhookSubscription(await myWebhookSubscriptionOps.update({
+      id,
+      ...toWebhookSubscriptionDraft(input),
+    })),
+    updateMyWebhookSubscriptionStatusApi: async (id, enabled) => toShellWebhookSubscription(await myWebhookSubscriptionOps.setStatus({
+      id,
+      isEnabled: enabled,
+    })),
+    resetMyWebhookSubscriptionSecretApi: async id => myWebhookSubscriptionOps.resetSecret({ id }),
+    // 删除按批量结果判定：被拒的（不存在或不是本人的）抛错带原因，不当成删除成功
+    deleteMyWebhookSubscriptionApi: async (id) => {
+      const result = await myWebhookSubscriptionOps.delete({
+        ids: [
+          id,
+        ],
+      })
+      throwOnFailed(result)
+      return result
+    },
     // 字典选项（Settings 的 dicts.options，只要求已登录）：树形字典已按深度优先展平
     dictApi: {
       options: async code => (await dictOps.options({ code })).items,

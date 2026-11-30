@@ -339,6 +339,13 @@ export const routes = {
   'my-passkeys.delete': { method: 'DELETE', template: '/api/my-passkeys', path: [], query: ['ids'], success: 200 },
   'my-passkeys.list': { method: 'GET', template: '/api/my-passkeys', path: [], query: [], success: 200 },
   'my-passkeys.update': { method: 'PUT', template: '/api/my-passkeys/{id}', path: ['id'], query: [], success: 200 },
+  'my-webhook-subscriptions.create': { method: 'POST', template: '/api/my-webhook-subscriptions', path: [], query: [], success: 201 },
+  'my-webhook-subscriptions.delete': { method: 'DELETE', template: '/api/my-webhook-subscriptions', path: [], query: ['ids'], success: 200 },
+  'my-webhook-subscriptions.get': { method: 'GET', template: '/api/my-webhook-subscriptions/{id}', path: ['id'], query: [], success: 200 },
+  'my-webhook-subscriptions.list': { method: 'GET', template: '/api/my-webhook-subscriptions', path: [], query: [], success: 200 },
+  'my-webhook-subscriptions.reset-secret': { method: 'POST', template: '/api/my-webhook-subscriptions/{id}:reset-secret', path: ['id'], query: [], success: 200 },
+  'my-webhook-subscriptions.set-status': { method: 'POST', template: '/api/my-webhook-subscriptions/{id}:set-status', path: ['id'], query: [], success: 200 },
+  'my-webhook-subscriptions.update': { method: 'PUT', template: '/api/my-webhook-subscriptions/{id}', path: ['id'], query: [], success: 200 },
   'notifications.create': { method: 'POST', template: '/api/notifications', path: [], query: [], success: 201 },
   'notifications.delete': { method: 'DELETE', template: '/api/notifications', path: [], query: ['ids'], success: 200 },
   'notifications.get': { method: 'GET', template: '/api/notifications/{id}', path: ['id'], query: [], success: 200 },
@@ -570,6 +577,17 @@ export const routes = {
   'versions.plan': { method: 'GET', template: '/api/versions/{id}:plan', path: ['id'], query: [], success: 200 },
   'versions.release-lock': { method: 'POST', template: '/api/versions/{id}:release-lock', path: ['id'], query: [], success: 200 },
   'versions.upgrade': { method: 'POST', template: '/api/versions/{id}:upgrade', path: ['id'], query: [], success: 200 },
+  'webhook-deliveries.get': { method: 'GET', template: '/api/webhook-deliveries/{id}', path: ['id'], query: [], success: 200 },
+  'webhook-deliveries.list': { method: 'POST', template: '/api/webhook-deliveries:list', path: [], query: [], success: 200 },
+  'webhook-deliveries.redeliver': { method: 'POST', template: '/api/webhook-deliveries:redeliver', path: [], query: [], success: 200 },
+  'webhook-subscriptions.create': { method: 'POST', template: '/api/webhook-subscriptions', path: [], query: [], success: 201 },
+  'webhook-subscriptions.delete': { method: 'DELETE', template: '/api/webhook-subscriptions', path: [], query: ['ids'], success: 200 },
+  'webhook-subscriptions.event-types': { method: 'GET', template: '/api/webhook-subscriptions:event-types', path: [], query: [], success: 200 },
+  'webhook-subscriptions.get': { method: 'GET', template: '/api/webhook-subscriptions/{id}', path: ['id'], query: [], success: 200 },
+  'webhook-subscriptions.list': { method: 'POST', template: '/api/webhook-subscriptions:list', path: [], query: [], success: 200 },
+  'webhook-subscriptions.reset-secret': { method: 'POST', template: '/api/webhook-subscriptions/{id}:reset-secret', path: ['id'], query: [], success: 200 },
+  'webhook-subscriptions.set-status': { method: 'POST', template: '/api/webhook-subscriptions/{id}:set-status', path: ['id'], query: [], success: 200 },
+  'webhook-subscriptions.update': { method: 'PUT', template: '/api/webhook-subscriptions/{id}', path: ['id'], query: [], success: 200 },
   'workbench.widget-data': { method: 'GET', template: '/api/workbench:widget-data', path: [], query: ['key', 'days', 'offset'], success: 200 },
   'workbench.widgets': { method: 'GET', template: '/api/workbench:widgets', path: [], query: [], success: 200 },
   'workflow-assignees.departments': { method: 'GET', template: '/api/workflow-assignees:departments', path: [], query: [], success: 200 },
@@ -1157,6 +1175,17 @@ export const myPasskeys = {
   update: (request: RequestOf<'my-passkeys.update'>, options?: CallOptions) => invoke<RequestOf<'my-passkeys.update'>, ResponseOf<'my-passkeys.update'>>('my-passkeys.update', routes['my-passkeys.update'], request, options),
 }
 
+/** 资源 `my-webhook-subscriptions` 的操作 */
+export const myWebhookSubscriptions = {
+  create: (request: RequestOf<'my-webhook-subscriptions.create'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.create'>, ResponseOf<'my-webhook-subscriptions.create'>>('my-webhook-subscriptions.create', routes['my-webhook-subscriptions.create'], request, options),
+  delete: (request: RequestOf<'my-webhook-subscriptions.delete'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.delete'>, ResponseOf<'my-webhook-subscriptions.delete'>>('my-webhook-subscriptions.delete', routes['my-webhook-subscriptions.delete'], request, options),
+  get: (request: RequestOf<'my-webhook-subscriptions.get'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.get'>, ResponseOf<'my-webhook-subscriptions.get'>>('my-webhook-subscriptions.get', routes['my-webhook-subscriptions.get'], request, options),
+  list: (request: RequestOf<'my-webhook-subscriptions.list'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.list'>, ResponseOf<'my-webhook-subscriptions.list'>>('my-webhook-subscriptions.list', routes['my-webhook-subscriptions.list'], request, options),
+  resetSecret: (request: RequestOf<'my-webhook-subscriptions.reset-secret'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.reset-secret'>, ResponseOf<'my-webhook-subscriptions.reset-secret'>>('my-webhook-subscriptions.reset-secret', routes['my-webhook-subscriptions.reset-secret'], request, options),
+  setStatus: (request: RequestOf<'my-webhook-subscriptions.set-status'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.set-status'>, ResponseOf<'my-webhook-subscriptions.set-status'>>('my-webhook-subscriptions.set-status', routes['my-webhook-subscriptions.set-status'], request, options),
+  update: (request: RequestOf<'my-webhook-subscriptions.update'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.update'>, ResponseOf<'my-webhook-subscriptions.update'>>('my-webhook-subscriptions.update', routes['my-webhook-subscriptions.update'], request, options),
+}
+
 /** 资源 `notifications` 的操作 */
 export const notifications = {
   create: (request: RequestOf<'notifications.create'>, options?: CallOptions) => invoke<RequestOf<'notifications.create'>, ResponseOf<'notifications.create'>>('notifications.create', routes['notifications.create'], request, options),
@@ -1554,6 +1583,25 @@ export const versions = {
   plan: (request: RequestOf<'versions.plan'>, options?: CallOptions) => invoke<RequestOf<'versions.plan'>, ResponseOf<'versions.plan'>>('versions.plan', routes['versions.plan'], request, options),
   releaseLock: (request: RequestOf<'versions.release-lock'>, options?: CallOptions) => invoke<RequestOf<'versions.release-lock'>, ResponseOf<'versions.release-lock'>>('versions.release-lock', routes['versions.release-lock'], request, options),
   upgrade: (request: RequestOf<'versions.upgrade'>, options?: CallOptions) => invoke<RequestOf<'versions.upgrade'>, ResponseOf<'versions.upgrade'>>('versions.upgrade', routes['versions.upgrade'], request, options),
+}
+
+/** 资源 `webhook-deliveries` 的操作 */
+export const webhookDeliveries = {
+  get: (request: RequestOf<'webhook-deliveries.get'>, options?: CallOptions) => invoke<RequestOf<'webhook-deliveries.get'>, ResponseOf<'webhook-deliveries.get'>>('webhook-deliveries.get', routes['webhook-deliveries.get'], request, options),
+  list: (request: RequestOf<'webhook-deliveries.list'>, options?: CallOptions) => invoke<RequestOf<'webhook-deliveries.list'>, ResponseOf<'webhook-deliveries.list'>>('webhook-deliveries.list', routes['webhook-deliveries.list'], request, options),
+  redeliver: (request: RequestOf<'webhook-deliveries.redeliver'>, options?: CallOptions) => invoke<RequestOf<'webhook-deliveries.redeliver'>, ResponseOf<'webhook-deliveries.redeliver'>>('webhook-deliveries.redeliver', routes['webhook-deliveries.redeliver'], request, options),
+}
+
+/** 资源 `webhook-subscriptions` 的操作 */
+export const webhookSubscriptions = {
+  create: (request: RequestOf<'webhook-subscriptions.create'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.create'>, ResponseOf<'webhook-subscriptions.create'>>('webhook-subscriptions.create', routes['webhook-subscriptions.create'], request, options),
+  delete: (request: RequestOf<'webhook-subscriptions.delete'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.delete'>, ResponseOf<'webhook-subscriptions.delete'>>('webhook-subscriptions.delete', routes['webhook-subscriptions.delete'], request, options),
+  eventTypes: (request: RequestOf<'webhook-subscriptions.event-types'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.event-types'>, ResponseOf<'webhook-subscriptions.event-types'>>('webhook-subscriptions.event-types', routes['webhook-subscriptions.event-types'], request, options),
+  get: (request: RequestOf<'webhook-subscriptions.get'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.get'>, ResponseOf<'webhook-subscriptions.get'>>('webhook-subscriptions.get', routes['webhook-subscriptions.get'], request, options),
+  list: (request: RequestOf<'webhook-subscriptions.list'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.list'>, ResponseOf<'webhook-subscriptions.list'>>('webhook-subscriptions.list', routes['webhook-subscriptions.list'], request, options),
+  resetSecret: (request: RequestOf<'webhook-subscriptions.reset-secret'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.reset-secret'>, ResponseOf<'webhook-subscriptions.reset-secret'>>('webhook-subscriptions.reset-secret', routes['webhook-subscriptions.reset-secret'], request, options),
+  setStatus: (request: RequestOf<'webhook-subscriptions.set-status'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.set-status'>, ResponseOf<'webhook-subscriptions.set-status'>>('webhook-subscriptions.set-status', routes['webhook-subscriptions.set-status'], request, options),
+  update: (request: RequestOf<'webhook-subscriptions.update'>, options?: CallOptions) => invoke<RequestOf<'webhook-subscriptions.update'>, ResponseOf<'webhook-subscriptions.update'>>('webhook-subscriptions.update', routes['webhook-subscriptions.update'], request, options),
 }
 
 /** 资源 `workbench` 的操作 */

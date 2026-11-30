@@ -27,6 +27,7 @@ import ProfileTabOAuth from './ProfileTabOAuth.vue'
 import ProfileTabSecurity from './ProfileTabSecurity.vue'
 import ProfileTabStats from './ProfileTabStats.vue'
 import ProfileTabTenants from './ProfileTabTenants.vue'
+import ProfileTabWebhooks from './ProfileTabWebhooks.vue'
 
 defineOptions({ name: 'ProfilePage' })
 
@@ -125,6 +126,11 @@ const navGroups = computed<ProfileNavGroup[]>(() => [
         label: t('component.profile.nav.tab_oauth'),
         icon: 'lucide:blocks',
       },
+      {
+        key: 'webhooks',
+        label: t('component.profile.nav.tab_webhooks'),
+        icon: 'lucide:send',
+      },
     ],
   },
 ])
@@ -140,6 +146,7 @@ const tabComponents: Record<string, Component> = {
   notifications: markRaw(ProfileTabNotifications),
   developer: markRaw(ProfileTabDeveloper),
   oauth: markRaw(ProfileTabOAuth),
+  webhooks: markRaw(ProfileTabWebhooks),
 }
 
 // 初始选中页签：URL ?tab=（深链兼容）> 会话记忆 > 默认「个人资料」
