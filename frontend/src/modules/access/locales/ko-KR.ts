@@ -447,6 +447,7 @@ export default {
       ph_delegatee: '수임자를 검색해 선택',
       ph_role: '역할을 검색해 선택',
       ph_permission: '권한을 검색해 선택',
+      help_permission: '수임자가 외부 계정이면 외부에 공개된 권한만 표시합니다. 바꿀 때 공개되지 않은 선택된 권한은 지워집니다.',
       ph_effective_at: '비우면 바로 시작',
       ph_reason: '위임 사유 입력',
       msg_created: '위임을 만들었습니다',

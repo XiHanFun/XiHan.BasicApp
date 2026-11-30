@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// 用户列表的一行
 /// </summary>
 /// <remarks>
-/// <see cref="UserResponse"/> 的字段，加上列表的角色、部门与安全标记：
+/// <see cref="UserResponse"/> 的字段，加上列表的角色、部门、安全标记与是否外部账号（选人时按它收窄可委托的权限码）：
 /// 角色与部门来自 Access 与 Organization（经 Contracts 按这一页的用户批量取），只算调用所在的一侧
 /// </remarks>
 /// <param name="Id">用户 ID</param>
@@ -36,6 +36,7 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="DepartmentName">主部门名称（没标主部门时取最早加入的）；平台一侧为空</param>
 /// <param name="IsLocked">是否锁定：管理员锁定或登录失败锁定期内</param>
 /// <param name="TwoFactorEnabled">是否开启了双因素</param>
+/// <param name="IsExternalAccount">是否外部账号：挂在外部主体下的主账号或子账号，只能持有对外开放的权限码（与 <c>IsExternalMember</c> 无关）</param>
 public sealed record UserListItemResponse(
     Guid Id,
     string UserName,
@@ -60,12 +61,13 @@ public sealed record UserListItemResponse(
     IReadOnlyList<string> RoleNames,
     string? DepartmentName,
     bool IsLocked,
-    bool TwoFactorEnabled)
+    bool TwoFactorEnabled,
+    bool IsExternalAccount)
 {
     /// <summary>
     /// 由用户响应加上列表的列
     /// </summary>
-    public static UserListItemResponse From(UserResponse user, IReadOnlyList<string> roleNames, string? departmentName, bool isLocked, bool twoFactorEnabled)
+    public static UserListItemResponse From(UserResponse user, IReadOnlyList<string> roleNames, string? departmentName, bool isLocked, bool twoFactorEnabled, bool isExternalAccount)
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(roleNames);
@@ -93,6 +95,7 @@ public sealed record UserListItemResponse(
             roleNames,
             departmentName,
             isLocked,
-            twoFactorEnabled);
+            twoFactorEnabled,
+            isExternalAccount);
     }
 }

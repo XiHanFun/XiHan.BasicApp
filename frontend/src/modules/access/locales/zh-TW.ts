@@ -447,6 +447,7 @@ export default {
       ph_delegatee: '搜尋並選擇受託人',
       ph_role: '搜尋並選擇角色',
       ph_permission: '搜尋並選擇權限',
+      help_permission: '接收人是外部帳號時，只列出對外開放的權限；換成外部帳號後，已選的不對外開放的權限會被清除。',
       ph_effective_at: '不填即立即生效',
       ph_reason: '請輸入委託原因',
       msg_created: '已建立委託',

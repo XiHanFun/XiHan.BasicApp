@@ -447,6 +447,7 @@ export default {
       ph_delegatee: '搜索并选择接收人',
       ph_role: '搜索并选择角色',
       ph_permission: '搜索并选择权限',
+      help_permission: '接收人是外部账号时，只列出对外开放的权限；换成外部账号后，已选的不对外开放的权限会被清掉。',
       ph_effective_at: '不填即立即生效',
       ph_reason: '请输入委托原因',
       msg_created: '已创建委托',

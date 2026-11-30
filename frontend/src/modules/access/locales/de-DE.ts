@@ -447,6 +447,7 @@ export default {
       ph_delegatee: 'Empfänger suchen und auswählen',
       ph_role: 'Rolle suchen und auswählen',
       ph_permission: 'Berechtigung suchen und auswählen',
+      help_permission: 'Ist der Empfänger ein externes Konto, werden nur nach außen freigegebene Berechtigungen angezeigt; eine bereits gewählte, nicht freigegebene wird beim Wechsel geleert.',
       ph_effective_at: 'Leer lassen, um sofort zu beginnen',
       ph_reason: 'Grund eingeben',
       msg_created: 'Delegierung angelegt',

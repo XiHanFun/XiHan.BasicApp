@@ -447,6 +447,7 @@ export default {
       ph_delegatee: 'Rechercher et choisir le délégataire',
       ph_role: 'Rechercher et choisir un rôle',
       ph_permission: 'Rechercher et choisir une permission',
+      help_permission: 'Si le délégataire est un compte externe, seules les permissions ouvertes aux comptes externes sont proposées ; une permission choisie qui ne l’est pas est effacée au changement.',
       ph_effective_at: 'Laisser vide pour commencer maintenant',
       ph_reason: 'Saisir le motif',
       msg_created: 'Délégation créée',

@@ -447,6 +447,7 @@ export default {
       ph_delegatee: 'Search and select the delegatee',
       ph_role: 'Search and select a role',
       ph_permission: 'Search and select a permission',
+      help_permission: 'When the delegatee is an external account, only permissions open to external accounts are listed; a selected permission that is not open is cleared when you switch.',
       ph_effective_at: 'Leave empty to start now',
       ph_reason: 'Enter the reason',
       msg_created: 'Delegation created',

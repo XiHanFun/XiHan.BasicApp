@@ -18723,6 +18723,8 @@ export interface components {
             isLocked: boolean;
             /** @description 是否开启了双因素 */
             twoFactorEnabled: boolean;
+            /** @description 是否外部账号：挂在外部主体下的主账号或子账号，只能持有对外开放的权限码（与 IsExternalMember 无关） */
+            isExternalAccount: boolean;
         };
         /**
          * @description 收件箱一条的阅读状态

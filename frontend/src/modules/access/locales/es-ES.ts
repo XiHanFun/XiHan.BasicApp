@@ -447,6 +447,7 @@ export default {
       ph_delegatee: 'Buscar y elegir el delegado',
       ph_role: 'Buscar y elegir un rol',
       ph_permission: 'Buscar y elegir un permiso',
+      help_permission: 'Si el delegado es una cuenta externa, solo se muestran los permisos abiertos a cuentas externas; el permiso elegido que no lo esté se borra al cambiar.',
       ph_effective_at: 'Déjelo vacío para empezar ya',
       ph_reason: 'Escriba el motivo',
       msg_created: 'Delegación creada',

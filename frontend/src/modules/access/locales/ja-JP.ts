@@ -447,6 +447,7 @@ export default {
       ph_delegatee: '受任者を検索して選択',
       ph_role: 'ロールを検索して選択',
       ph_permission: '権限を検索して選択',
+      help_permission: '受任者が外部アカウントの場合は外部に公開された権限だけを表示します。切り替えたとき、公開されていない選択済みの権限はクリアされます。',
       ph_effective_at: '空欄ならすぐに開始',
       ph_reason: '委任理由を入力',
       msg_created: '委任を作成しました',

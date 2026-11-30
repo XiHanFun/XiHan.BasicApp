@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canRevoke, delegationName, delegationsResource, delegationTarget, toCreateRequest, useDelegationEditor } from '@/modules/access/views/delegations/use-delegations'
+import { canRevoke, delegablePermissions, delegationName, delegationsResource, delegationTarget, toCreateRequest, useDelegationEditor } from '@/modules/access/views/delegations/use-delegations'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
 
@@ -151,6 +151,7 @@ describe('useDelegationEditor', () => {
               homeTenantId: 'platform',
               status: 'Active',
               createdAt: '2026-10-28T00:00:00Z',
+              isExternalAccount: false,
             },
           ],
           total: 1,
@@ -236,5 +237,145 @@ describe('useDelegationEditor', () => {
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/delegations' })
     expect(editor.submitError.value).toBe('not holding')
     expect(editor.open.value).toBe(true)
+  })
+
+  /** 一个员工、一个外部账号；目录里只有 identity.users.read 对外开放 */
+  function stubCandidates() {
+    return record((call) => {
+      if (call.url === '/api/users:list') {
+        return json(200, {
+          items: [
+            {
+              id: 'u-staff',
+              userName: 'staff',
+              displayName: 'Staff',
+              homeTenantId: 'acme',
+              status: 'Active',
+              createdAt: '2026-10-28T00:00:00Z',
+              isExternalAccount: false,
+            },
+            {
+              id: 'u-ext',
+              userName: 'partner',
+              displayName: 'Partner',
+              homeTenantId: 'acme',
+              status: 'Active',
+              createdAt: '2026-10-28T00:00:00Z',
+              isExternalAccount: true,
+            },
+          ],
+          total: 2,
+          page: { index: 1, size: 50 },
+        })
+      }
+      if (call.url === '/api/roles:list') {
+        return json(200, {
+          items: [],
+          total: 0,
+          page: { index: 1, size: 500 },
+        })
+      }
+      return json(200, {
+        items: [
+          {
+            code: 'identity.users.read',
+            displayName: '读取用户',
+            package: 'identity',
+            resource: 'users',
+            resourceName: '用户',
+            action: 'read',
+            scope: 'Both',
+            audited: false,
+            external: true,
+          },
+          {
+            code: 'identity.users.update',
+            displayName: '修改用户',
+            package: 'identity',
+            resource: 'users',
+            resourceName: '用户',
+            action: 'update',
+            scope: 'Both',
+            audited: false,
+            external: false,
+          },
+          {
+            code: 'identity.users.delete',
+            displayName: '删除用户',
+            package: 'identity',
+            resource: 'users',
+            resourceName: '用户',
+            action: 'delete',
+            scope: 'Both',
+            audited: true,
+          },
+        ],
+      })
+    })
+  }
+
+  it('接收人是外部账号时只列对外开放的权限码，员工照旧列全部', async () => {
+    stubCandidates()
+    const editor = useDelegationEditor(() => false)
+    await editor.start()
+    expect(editor.permissionOptions.value.map(o => o.value)).toEqual(['identity.users.read', 'identity.users.update', 'identity.users.delete'])
+
+    editor.setDelegatee('u-ext')
+    expect(editor.delegateeExternal.value).toBe(true)
+    expect(editor.permissionOptions.value).toEqual([
+      { value: 'identity.users.read', label: '读取用户', description: 'identity.users.read' },
+    ])
+
+    editor.setDelegatee('u-staff')
+    expect(editor.delegateeExternal.value).toBe(false)
+    expect(editor.permissionOptions.value).toHaveLength(3)
+  })
+
+  it('换成外部账号时清掉不对外开放的已选码，对外开放的留着；候选换批后仍认得已选的外部账号', async () => {
+    stubCandidates()
+    const editor = useDelegationEditor(() => false)
+    await editor.start()
+    editor.setDelegatee('u-staff')
+    editor.form.permission = 'identity.users.update'
+    editor.setDelegatee('u-ext')
+    expect(editor.form.permission).toBe('')
+
+    editor.form.permission = 'identity.users.read'
+    editor.setDelegatee('u-staff')
+    editor.setDelegatee('u-ext')
+    expect(editor.form.permission).toBe('identity.users.read')
+
+    // 候选换了一批（检索别的人），已选的接收人仍按外部账号收窄
+    editor.userOptions.value = []
+    expect(editor.delegateeExternal.value).toBe(true)
+    expect(editor.permissionOptions.value.map(o => o.value)).toEqual(['identity.users.read'])
+
+    // 重新打开弹窗即忘掉上一次的检索
+    await editor.start()
+    expect(editor.form.delegateeId).toBe('')
+    expect(editor.permissionOptions.value).toHaveLength(3)
+  })
+})
+
+describe('delegablePermissions', () => {
+  it('接收人是外部账号时去掉不对外开放的码，结果不带开放标记', () => {
+    const catalog = [
+      {
+        value: 'a.b.read',
+        label: 'Read',
+        description: 'a.b.read',
+        external: true,
+      },
+      {
+        value: 'a.b.write',
+        label: 'Write',
+        description: 'a.b.write',
+        external: false,
+      },
+    ]
+    expect(delegablePermissions(catalog, false).map(o => o.value)).toEqual(['a.b.read', 'a.b.write'])
+    expect(delegablePermissions(catalog, true)).toEqual([
+      { value: 'a.b.read', label: 'Read', description: 'a.b.read' },
+    ])
   })
 })

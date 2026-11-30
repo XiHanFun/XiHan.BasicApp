@@ -87727,6 +87727,10 @@
           "twoFactorEnabled": {
             "description": "\u662F\u5426\u5F00\u542F\u4E86\u53CC\u56E0\u7D20",
             "type": "boolean"
+          },
+          "isExternalAccount": {
+            "description": "\u662F\u5426\u5916\u90E8\u8D26\u53F7\uFF1A\u6302\u5728\u5916\u90E8\u4E3B\u4F53\u4E0B\u7684\u4E3B\u8D26\u53F7\u6216\u5B50\u8D26\u53F7\uFF0C\u53EA\u80FD\u6301\u6709\u5BF9\u5916\u5F00\u653E\u7684\u6743\u9650\u7801\uFF08\u4E0E IsExternalMember \u65E0\u5173\uFF09",
+            "type": "boolean"
           }
         },
         "required": [
@@ -87742,7 +87746,8 @@
           "isSupportMember",
           "roleNames",
           "isLocked",
-          "twoFactorEnabled"
+          "twoFactorEnabled",
+          "isExternalAccount"
         ]
       },
       "UserNotificationStatus": {

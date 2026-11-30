@@ -16,7 +16,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 夹具登记一个类别 <c>partner</c>（首页 <c>/partner/home</c>）与包 <c>crm</c> 的两个权限码，只有 <c>crm.orders.read</c> 对外开放：
 /// 外部账号只拿得到对外开放的码，子账号再以主账号此刻持有的为上限；直接授予不对外开放的码逐项被拒，委托它（或带着它的角色）写入即拒绝；
-/// 主体停用、主账号停用即不能登录；双因素可以只要求某个类别；首页按类别下发
+/// 主体停用、主账号停用即不能登录；双因素可以只要求某个类别；首页按类别下发；用户列表标出外部账号
 /// </remarks>
 public sealed class ExternalPartiesTests : IDisposable
 {
@@ -129,6 +129,44 @@ public sealed class ExternalPartiesTests : IDisposable
         Assert.Null(staff.Home);
         var (_, deletedAgain) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/external-parties?ids={partyId}", token: admin));
         Assert.Equal(partyId, Assert.Single(deletedAgain.GetProperty("succeeded").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task UserList_MarksExternalAccounts_AndTheCatalogMarksTheCodesOpenToThem()
+    {
+        // 委托弹窗选接收人用 users.list：外部账号带标记，权限目录给出对外开放的码，前端据此收窄可委托的码
+        var (server, _, admin) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Services.AddPermissionCatalog("crm", [
+                new PermissionDescriptor(OrdersRead, "Read orders", PermissionScope.Both, external: true),
+                new PermissionDescriptor(OrdersExport, "Export orders", PermissionScope.Both),
+            ]);
+            builder.Services.AddExternalCategory(new ExternalCategory("partner", "test.partner"));
+        });
+        await using var running = server;
+        async Task<string> CreateUser(string name) => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", $$"""{"userName":"{{name}}","displayName":"{{name}}","password":"User@123456"}""", admin))).Body.GetProperty("id").GetString()!;
+        var alice = await CreateUser("ext.alice");
+        var carol = await CreateUser("ext.carol");
+        var partyId = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", """{"code":"acme","name":"Acme","category":"partner"}""", admin))).Body.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/external-parties/{partyId}:attach-accounts", $$"""{"userIds":["{{carol}}"]}""", admin))).Response.StatusCode);
+
+        async Task<Dictionary<string, bool>> ExternalFlagsAsync()
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:list", """{"page":{"index":1,"size":50},"filters":[],"sorts":[],"keyword":"ext."}""", admin));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.ToString());
+            return body.GetProperty("items").EnumerateArray().ToDictionary(static u => u.GetProperty("id").GetString()!, static u => u.GetProperty("isExternalAccount").GetBoolean());
+        }
+
+        Assert.Equal(new Dictionary<string, bool> { [alice] = false, [carol] = true }, await ExternalFlagsAsync());
+
+        // 移出主体即回到员工
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/external-parties/{partyId}:detach-accounts", $$"""{"userIds":["{{carol}}"]}""", admin))).Response.StatusCode);
+        Assert.Equal(new Dictionary<string, bool> { [alice] = false, [carol] = false }, await ExternalFlagsAsync());
+
+        var (catalogResponse, catalog) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/permissions", token: admin));
+        Assert.True(catalogResponse.StatusCode == HttpStatusCode.OK, catalog.ToString());
+        var external = catalog.GetProperty("items").EnumerateArray().ToDictionary(static p => p.GetProperty("code").GetString()!, static p => p.TryGetProperty("external", out var value) && value.GetBoolean());
+        Assert.Equal((true, false), (external[OrdersRead], external[OrdersExport]));
     }
 
     [Fact]

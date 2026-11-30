@@ -165,7 +165,7 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
     }
 
     /// <summary>
-    /// 把这一页的用户配上角色、部门与安全标记
+    /// 把这一页的用户配上角色、部门、安全标记与是否外部账号
     /// </summary>
     /// <remarks>
     /// 每种各一次批量查询，不随行数增加；角色与部门没装对应的包即没有
@@ -195,7 +195,8 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
                 roleNames.GetValueOrDefault(user.Id) ?? [],
                 departments.GetValueOrDefault(user.Id),
                 user.Status == UserStatus.Locked || security?.LockoutEndAt > now,
-                security?.TwoFactorEnabled == true);
+                security?.TwoFactorEnabled == true,
+                user.ExternalPartyId is not null);
         }).ToList();
     }
 

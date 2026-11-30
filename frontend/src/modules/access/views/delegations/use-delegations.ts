@@ -6,7 +6,7 @@
 import type { PermissionNameOf } from '../permissions/permission-names'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { delegations as delegationsApi, exportCenter, permissions as permissionsApi, roles as rolesApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
@@ -54,8 +54,20 @@ function emptyForm(): DelegationForm {
   }
 }
 
+/** 权限码候选：记下是否对外开放 */
+export interface DelegationPermissionOption extends DelegationOption {
+  external: boolean
+}
+
 /** 候选一次取的上限（后端页大小上限） */
 const CANDIDATE_LIMIT = 500
+
+/** 可委托的权限码：接收人是外部账号时只列对外开放的（后端写入时同样拒绝其余的） */
+export function delegablePermissions(catalog: readonly DelegationPermissionOption[], delegateeExternal: boolean): DelegationOption[] {
+  return catalog
+    .filter(item => !delegateeExternal || item.external)
+    .map(({ value, label, description }) => ({ value, label, description }))
+}
 
 /** 委托对象的显示名：角色名，或权限在当前界面语言的显示名 */
 export function delegationTarget(row: Pick<DelegationRow, 'permission' | 'roleId' | 'roleName'>, nameOf: PermissionNameOf): string {
@@ -133,6 +145,7 @@ export function revokeDelegation(id: string): Promise<DelegationRow> {
 /**
  * 新建委托的弹窗
  * 委托人与接收人检索本侧用户（平台侧只列平台账号）；委托对象二选一：启用的非内置角色，或本侧权限目录
+ * 接收人是外部账号时权限码只列对外开放的，换成外部账号时已选的不对外开放的码清掉重选
  */
 export function useDelegationEditor(isPlatformCaller: () => boolean) {
   const open = ref(false)
@@ -143,8 +156,12 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
   const userOptions = ref<DelegationOption[]>([])
   const userLoading = ref(false)
   const roleOptions = ref<DelegationOption[]>([])
-  const permissionOptions = ref<DelegationOption[]>([])
+  const permissionCatalog = ref<DelegationPermissionOption[]>([])
   const targetLoading = ref(false)
+  /** 检索过的用户是不是外部账号：选中之后候选会换批，按 ID 记下 */
+  const externalAccounts = reactive(new Map<string, boolean>())
+  const delegateeExternal = computed(() => externalAccounts.get(form.delegateeId) === true)
+  const permissionOptions = computed(() => delegablePermissions(permissionCatalog.value, delegateeExternal.value))
   let userSeq = 0
 
   /**
@@ -164,6 +181,8 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
         sorts: [],
         keyword: keyword.trim() || null,
       })
+      for (const user of result.items)
+        externalAccounts.set(user.id, user.isExternalAccount)
       if (seq === userSeq)
         userOptions.value = result.items.map(user => ({ value: user.id, label: user.displayName, description: `@${user.userName}` }))
     }
@@ -191,11 +210,23 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
         permissionsApi.list({}),
       ])
       roleOptions.value = roles.items.filter(role => !role.isBuiltIn).map(role => ({ value: role.id, label: role.name, description: role.code }))
-      permissionOptions.value = catalog.items.map(item => ({ value: item.code, label: item.displayName, description: item.code }))
+      permissionCatalog.value = catalog.items.map(item => ({
+        value: item.code,
+        label: item.displayName,
+        description: item.code,
+        external: item.external === true,
+      }))
     }
     finally {
       targetLoading.value = false
     }
+  }
+
+  /** 选接收人：换成外部账号时，已选的码不在可委托的里面就清掉重选 */
+  function setDelegatee(id: string) {
+    form.delegateeId = id
+    if (form.permission && !permissionOptions.value.some(option => option.value === form.permission))
+      form.permission = ''
   }
 
   function start() {
@@ -203,6 +234,7 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
     fieldErrors.value = {}
     submitError.value = null
     userOptions.value = []
+    externalAccounts.clear()
     open.value = true
     return Promise.all([
       searchUsers(''),
@@ -249,8 +281,10 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
     userLoading,
     roleOptions,
     permissionOptions,
+    delegateeExternal,
     targetLoading,
     searchUsers,
+    setDelegatee,
     start,
     fieldError,
     submit,

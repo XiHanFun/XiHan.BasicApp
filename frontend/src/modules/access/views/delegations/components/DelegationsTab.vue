@@ -10,7 +10,7 @@ import type { SelectOption } from '~/types'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, XCombobox, XDatePicker, XEditModal, XInput, XSegmented } from '~/components'
+import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, XCombobox, XDatePicker, XEditModal, XFieldLabel, XInput, XSegmented } from '~/components'
 import { toast } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
@@ -314,7 +314,7 @@ async function onSubmit() {
               :loading="editor.userLoading.value"
               :placeholder="t('access.delegations.ph_delegatee')"
               @search="onSearchUsers"
-              @update:value="value => editor.form.delegateeId = typeof value === 'string' ? value : ''"
+              @update:value="value => editor.setDelegatee(typeof value === 'string' ? value : '')"
             />
           </XhFieldControl>
           <XhFieldErrorText v-if="editor.fieldError('delegateeId')">
@@ -344,7 +344,9 @@ async function onSubmit() {
           </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-else :invalid="!!editor.fieldError('permission')" required>
-          <XhFieldLabel>{{ t('access.delegations.fields.permission') }}</XhFieldLabel>
+          <XFieldLabel :help="t('access.delegations.help_permission')">
+            {{ t('access.delegations.fields.permission') }}
+          </XFieldLabel>
           <XhFieldControl>
             <XCombobox
               class="dlg-combobox"
