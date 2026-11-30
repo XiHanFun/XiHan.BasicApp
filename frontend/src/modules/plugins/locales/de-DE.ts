@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: 'Sieht alle Daten eines Mandanten, unabhängig vom Datenbereich',
+        event: 'Das öffentliche Ereignis {topic} empfangen',
         callback: 'Ruft Host-Operationen mit {code} auf',
         config: 'Liest den Konfigurationsabschnitt {section}',
         binding: 'Nutzt die Bindung {name}',

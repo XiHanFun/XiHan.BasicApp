@@ -3,6 +3,7 @@
 
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Entities;
+using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.Framework.Persistence.Abstractions;
 
 namespace XiHan.BasicApp.Tenancy.Domain.Entities;
@@ -25,7 +26,7 @@ namespace XiHan.BasicApp.Tenancy.Domain.Entities;
 [EntityIndex(nameof(Domain), IsUnique = true, Name = "ux_sys_tenant_domain")]
 [SugarIndex("ix_sys_tenant_edition_id", nameof(EditionId), OrderByType.Asc)]
 [SugarIndex("ix_sys_tenant_admin_user_id", nameof(AdminUserId), OrderByType.Asc)]
-public sealed class SysTenant : AppAuditedEntity
+public sealed class SysTenant : AppAggregateRoot
 {
     /// <summary>
     /// 租户 ID（目录键）：字母或数字开头，只含字母、数字、<c>.</c>、<c>_</c>、<c>-</c>，最长 64
@@ -152,6 +153,15 @@ public sealed class SysTenant : AppAuditedEntity
     /// </summary>
     [SugarColumn(ColumnName = "database_initialized_at", IsNullable = true, ColumnDescription = "独立库就绪的时间（UTC）")]
     public DateTimeOffset? DatabaseInitializedAt { get; set; }
+
+    /// <summary>
+    /// 记下开通了这个租户
+    /// </summary>
+    /// <remarks>
+    /// 平台开通时调，发 <see cref="TenantCreated"/>；种子建的不调
+    /// </remarks>
+    /// <param name="at">发生时间</param>
+    public void RecordCreated(DateTimeOffset at) => Raise(new TenantCreated(TenantId, Name, EditionId, at));
 }
 
 /// <summary>

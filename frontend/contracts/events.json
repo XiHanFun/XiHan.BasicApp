@@ -1,0 +1,179 @@
+{
+  "events": [
+    {
+      "topic": "basicapp.identity.user-created",
+      "type": "basicapp.identity.user-created",
+      "package": "identity",
+      "description": "A user was created by an administrator, an import, self-registration or the initialization of a tenant; users created by seeding are not included.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "homeTenantId": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "userId",
+          "homeTenantId",
+          "userName",
+          "displayName",
+          "occurredAt"
+        ]
+      }
+    },
+    {
+      "topic": "basicapp.identity.user-status-changed",
+      "type": "basicapp.identity.user-status-changed",
+      "package": "identity",
+      "description": "The account status of a user changed: disabled, enabled, locked, unlocked or closed by the user.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "homeTenantId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "userId",
+          "homeTenantId",
+          "status",
+          "occurredAt"
+        ]
+      }
+    },
+    {
+      "topic": "basicapp.organization.membership-changed",
+      "type": "basicapp.organization.membership-changed",
+      "package": "organization",
+      "description": "A user joined or left a department.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "departmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joined": {
+            "type": "boolean"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "userId",
+          "departmentId",
+          "joined",
+          "occurredAt"
+        ]
+      }
+    },
+    {
+      "topic": "basicapp.tenancy.tenant-created",
+      "type": "basicapp.tenancy.tenant-created",
+      "package": "tenancy",
+      "description": "A tenant was created on the platform side; the envelope carries no tenant.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "editionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "tenantId",
+          "name",
+          "editionId",
+          "occurredAt"
+        ]
+      }
+    },
+    {
+      "topic": "basicapp.workflow.approval-completed",
+      "type": "basicapp.workflow.approval-completed",
+      "package": "workflow",
+      "description": "The approval of a business document reached an outcome; only top-level instances of approval businesses.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "businessCode": {
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "starterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "businessCode",
+          "businessId",
+          "instanceId",
+          "outcome",
+          "starterId",
+          "occurredAt"
+        ]
+      }
+    }
+  ]
+}

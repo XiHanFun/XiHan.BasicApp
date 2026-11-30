@@ -104,5 +104,7 @@
   "plugins.contribution.approval_operation_published": "플러그인 '{name}'의 작업 '{operation}'은(는) 호스트가 결재 업무를 위해 호출하므로 어떤 프로토콜로도 공개할 수 없고 권한 코드도 요구할 수 없습니다.",
   "plugins.approval.not_owned": "결재 업무 '{code}'은(는) 호출한 플러그인이 제공한 것이 아닙니다. 이 결재를 상신하거나 회수할 수 있는 것은 제공한 플러그인뿐입니다.",
   "plugins.approval.unavailable": "이 호스트에서는 결재가 켜져 있지 않습니다. 워크플로 모듈이 꺼져 있습니다.",
-  "plugins.approval.data_unreadable": "결재 업무 '{code}'이(가) 돌려준 문서 '{id}'의 데이터가 JSON 객체가 아닙니다."
+  "plugins.approval.data_unreadable": "결재 업무 '{code}'이(가) 돌려준 문서 '{id}'의 데이터가 JSON 객체가 아닙니다.",
+  "plugins.contribution.event_unknown": "토픽 '{topic}'은(는) 플러그인이 구독할 수 있는 공개 이벤트가 아니거나 두 번 적혀 있습니다.",
+  "plugins.contribution.subscription_not_approved": "플러그인 '{name}'이(가) '{topic}'({mode})을(를) 구독했지만, 허용된 공개 이벤트만 경쟁 방식으로 구독할 수 있습니다."
 }

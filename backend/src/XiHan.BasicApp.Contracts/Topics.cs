@@ -8,7 +8,7 @@ namespace XiHan.BasicApp.Contracts;
 /// </summary>
 /// <remarks>
 /// 格式 <c>basicapp.&lt;包&gt;.&lt;事件&gt;</c>（方案 D7）。领域事件由发出的包经 <c>AddDomainEvent</c> 登记、随业务写入进发件箱，
-/// 订阅的包以 <c>AddMessageHandler</c> 订阅（竞争消费，按消息 ID 幂等）；载荷是 Contracts 里的记录。包内自用的主题（如 Realtime 的断开连接广播）不在这里
+/// 订阅的包以 <c>AddMessageHandler</c> 订阅（竞争消费，按消息 ID 幂等）；载荷是 Contracts 里的记录。给插件的公开事件另在 <see cref="Events.PublicEvents"/> 列出，包内自用的主题（如 Realtime 的断开连接广播）不在这里
 /// </remarks>
 public static class Topics
 {
@@ -19,6 +19,38 @@ public static class Topics
     /// Organization 发出，载荷 <see cref="Organization.MembershipChanged"/>；Chat 据此同步部门群成员
     /// </remarks>
     public const string OrganizationMembershipChanged = "basicapp.organization.membership-changed";
+
+    /// <summary>
+    /// 建了一个用户
+    /// </summary>
+    /// <remarks>
+    /// Identity 发出，载荷 <see cref="Users.UserCreated"/>
+    /// </remarks>
+    public const string IdentityUserCreated = "basicapp.identity.user-created";
+
+    /// <summary>
+    /// 用户的账号状态变了（停用、启用、锁定、解锁、注销）
+    /// </summary>
+    /// <remarks>
+    /// Identity 发出，载荷 <see cref="Users.UserStatusChanged"/>
+    /// </remarks>
+    public const string IdentityUserStatusChanged = "basicapp.identity.user-status-changed";
+
+    /// <summary>
+    /// 开通了一个租户
+    /// </summary>
+    /// <remarks>
+    /// Tenancy 发出，载荷 <see cref="MultiTenancy.TenantCreated"/>
+    /// </remarks>
+    public const string TenancyTenantCreated = "basicapp.tenancy.tenant-created";
+
+    /// <summary>
+    /// 一张单据的审批走到了结论
+    /// </summary>
+    /// <remarks>
+    /// Workflow 收到框架的实例完成事件后转发（不经发件箱），载荷 <see cref="Workflow.ApprovalCompleted"/>
+    /// </remarks>
+    public const string WorkflowApprovalCompleted = "basicapp.workflow.approval-completed";
 
     /// <summary>
     /// 用户的在线状态变了（在某一侧上线或离线）

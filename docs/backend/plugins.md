@@ -123,7 +123,7 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 
 ## 扩展点
 
-旁挂清单的 `extends` 把插件的操作接进宿主现有的能力，每一项按 `point` 分；还没开放的扩展点安装时即拒（`PLUGINS_VALIDATION_105`，错误参数带上已开放的扩展点）。现在开放的是工作台小组件、打印数据源与审批业务。
+旁挂清单的 `extends` 把插件的操作接进宿主现有的能力，每一项按 `point` 分；还没开放的扩展点安装时即拒（`PLUGINS_VALIDATION_105`，错误参数带上已开放的扩展点）。现在开放的是工作台小组件、打印数据源与审批业务；订阅宿主的事件另见[订阅公开事件](#订阅公开事件)。
 
 ### 工作台小组件
 
@@ -214,6 +214,19 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 
 两个回调是 `POST /api/plugin-approvals:start` 与 `:withdraw`，只有贡献这个业务的插件主体能调（别的主体拿到权限码也不行），业务不是调用方插件贡献的即 403 `PLUGINS_DENIED_105`，工作流模块关着即 503 `PLUGINS_UNAVAILABLE_105`。权限码 `plugins.plugin-approvals.{start,withdraw}` 两侧都有、写审计；插件主体在租户里回调还要过套餐门控，用插件审批的租户的套餐要含它们。插件交回的单据数据不是 JSON 对象即 `PLUGINS_UNAVAILABLE_106`。插件停用即业务撤出目录，已发起的实例留着，办理时回调不到插件即失败。
 
+## 订阅公开事件
+
+插件可以订阅宿主的公开事件（Contracts 的 `PublicEvents`，见[实体与领域事件](./entity#领域事件)；主题、载荷的 Schema 与说明导出在 `frontend/contracts/events.json`）。旁挂清单写要订阅的主题，握手里照常声明订阅：
+
+```json
+{ "events": [ "basicapp.identity.user-created" ] }
+```
+
+- 每一项都要是公开事件、不重复，否则 `PLUGINS_VALIDATION_105`；每一项要平台批准 `event:<主题>`（见[授予](#授予)）。
+- 宿主为每个公开事件预先以竞争方式订阅（插件都在运行期加载，宿主只在配置阶段向消息代理订阅），投给批准过它、握手里也订阅了它的插件：宿主有多个实例时只有一个实例的插件收到。
+- 加载之后按握手核对：订阅了没批准的主题，或者不是竞争方式，即卸掉、记 `PLUGINS_VALIDATION_114`。
+- 投递至少一次，插件按消息 ID 去重；元数据里的 `xihan.tenant` 是事件发生时的租户（平台一侧的改动不带）。插件处理失败或不可用时由消息代理按重试与死信策略处理，与宿主自己的订阅方共用一次投递，插件失败会让这条消息重投。
+
 ## 签名与可信发布者
 
 发布者用 ECDSA P-256 私钥给包签名，签名文件 `basicapp.signature.json` 放在包根上，有未知字段即当读不出：
@@ -265,6 +278,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | 权限码 | 与框架清单的 `contributes.permissions` 是同一组；合 `<短名>.<资源>.<动作>`，资源段是本插件某个操作的资源段 | `PLUGINS_VALIDATION_105` |
 | 页面 | 码 `<短名>.<页>`、路由 `/plugins/<短名>/<页>`、有标题键；视图种类 `schema`（文件在包里，描述合上节的规则）或 `script`（`web/` 下的 `.js`，在包里）；所需权限码是本插件的或宿主已登记的；标题与描述用到的文案键 en-US 里都有 | `PLUGINS_VALIDATION_105` |
 | 回调 | 码是宿主已登记的；有回调时框架清单的 `permissions` 要申请 `capability:kernel.pipeline` | `PLUGINS_VALIDATION_105` |
+| 事件 | `events` 每一项是公开事件、不重复，见[订阅公开事件](#订阅公开事件) | `PLUGINS_VALIDATION_105` |
 | 扩展点 | `extends` 每一项的扩展点已开放、合它的规则，见[扩展点](#扩展点) | `PLUGINS_VALIDATION_105`、`PLUGINS_VALIDATION_111`、`PLUGINS_VALIDATION_112`、`PLUGINS_CONFLICT_102` |
 | 登记冲突 | 操作与权限码都还没被登记 | `PLUGINS_CONFLICT_102` |
 | 脚本 | 带脚本页面或审批业务的包是受信任的发布者签的 | `PLUGINS_DENIED_104` |
@@ -280,6 +294,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | `config:<配置节>` | 框架清单 `contributes.config.section` | 必须 |
 | `binding:<绑定名>` | 框架清单 `bindings` 的每一项 | 必须 |
 | `callback:<权限码>` | 旁挂清单 `callbacks` 的每一项 | 必须 |
+| `event:<主题>` | 旁挂清单 `events` 的每一项 | 必须 |
 | `ui:script` | 旁挂清单有脚本页面或审批业务 | 必须 |
 | `data-scope:all` | 插件主体看租户的全部数据（缺省数据范围为无） | 可选 |
 
@@ -329,9 +344,10 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | --- | --- |
 | 信任复核 | 按版本的签名结论与当时的 `TrustedPublishers`、`AllowUnsigned` 再判一次，不过即记 `PLUGINS_DENIED_102` / `PLUGINS_DENIED_103`，不起插件；带脚本的还要此刻受信任（放行开关不算），不过即 `PLUGINS_DENIED_104` |
 | 解包 | 每个版本解到 `<CacheDirectory>/<清单 ID>/<版本 ID>/`，目录在就直接用；不在时从 Files 取包，按安装时的 SHA-256 核对后解开，对不上或存储读不出即 `PLUGINS_UNAVAILABLE_102`。当前平台的 `runtimes/<运行时标识>/` 铺到目录的根上，别的平台的不解 |
-| 加载 | 按隔离级别交给对应的插件宿主（没装该宿主即 `PLUGINS_UNAVAILABLE_101`），带上批准的授予（`callback:`、`data-scope:` 与 `ui:script` 由 BasicApp 自己解释，不交给宿主）。宿主把握手的消息目录、权限码与代理操作一次登记，插件的操作随即有 HTTP 路由；成功后贡献的权限码等接进来（见下节） |
+| 加载 | 按隔离级别交给对应的插件宿主（没装该宿主即 `PLUGINS_UNAVAILABLE_101`），带上批准的授予（`callback:`、`event:`、`data-scope:` 与 `ui:script` 由 BasicApp 自己解释，不交给宿主）。宿主把握手的消息目录、权限码与代理操作一次登记，插件的操作随即有 HTTP 路由；成功后贡献的权限码等接进来（见下节） |
 | 文案核对 | 加载成功后核对插件的消息目录：接口文档的分组名与说明 `openapi.groups.<短名>.name` / `.description`、插件每个资源的标签名 `openapi.tags.<资源>.name`（键里的连字符写成下划线）与小组件的标题、说明要有 en-US，缺了即卸掉、记 `PLUGINS_VALIDATION_108` |
 | 回调核对 | 审批业务的回调操作不对外发布、不要权限码，不合即卸掉、记 `PLUGINS_VALIDATION_113` |
+| 订阅核对 | 握手里的订阅都是批准过的公开事件、竞争方式，不合即卸掉、记 `PLUGINS_VALIDATION_114` |
 | 重新加载 | 版本或授予变了先卸后载；换版本失败即重载旧版本，新版本的错误码留着 |
 | 停用、卸载 | 先撤回权限码与回调授予，再让宿主停掉插件；在途调用照常完成或以框架的 `PLUGINS_UNAVAILABLE_001` 结束 |
 | 失败 | 只让这个插件失败：错误码记进 `lastErrorCode`，健康项 `basicapp.plugins` 降级；原因排除后再启用一次即重试 |
@@ -360,7 +376,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 每个加载成功的插件在接口文档里单独一组：组名是短名，归属是清单 ID，排在各包的分组之后（序号从 1000 起）。全量 `/openapi.json` 的 `x-tagGroups` 多出这一组，`/openapi/<短名>.json` 只含这个插件的操作，标题与说明取插件的消息目录；停用或卸载即撤回。导出的契约快照（`frontend/contracts`）不加载插件，只有内置操作。
 
-`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述、脚本页面（客户看板）、工作台小组件（最近的客户）、打印数据源（客户卡片）与审批业务（折扣申请：提交时回调宿主发起审批）怎样写；集成测试用它走安装到卸载的全程与折扣申请的审批全程，前端端到端用它在插件页面里增删改查、打开客户看板、把小组件摆上工作台。
+`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述、脚本页面（客户看板）、工作台小组件（最近的客户）、打印数据源（客户卡片）、审批业务（折扣申请：提交时回调宿主发起审批）与订阅公开事件（宿主里建了用户即记一条动态）怎样写；集成测试用它走安装到卸载的全程与折扣申请的审批全程，前端端到端用它在插件页面里增删改查、打开客户看板、把小组件摆上工作台。
 
 ## 卸载
 

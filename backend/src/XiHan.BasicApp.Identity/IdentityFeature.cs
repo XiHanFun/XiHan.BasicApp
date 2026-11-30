@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Caching;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
@@ -25,6 +26,7 @@ using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions;
+using XiHan.Framework.Messaging.Abstractions;
 using XiHan.Framework.MultiTenancy.Abstractions;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Primitives;
@@ -78,6 +80,10 @@ public sealed class IdentityFeature : IFeature
     {
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddMessageCatalog(IdentityMessages.Catalog);
+
+        // 公开事件（Contracts 的 PublicEvents）：随用户写入进发件箱，主体是用户 ID
+        context.Services.AddDomainEvent(Topics.IdentityUserCreated, Topics.IdentityUserCreated, PublicEventsJsonContext.Default.UserCreated, static e => e.UserId.ToString());
+        context.Services.AddDomainEvent(Topics.IdentityUserStatusChanged, Topics.IdentityUserStatusChanged, PublicEventsJsonContext.Default.UserStatusChanged, static e => e.UserId.ToString());
         context.Services.AddSingleton(IdentityOptions.FromConfiguration(context.Configuration));
         // 仓储登记由 Persistence.Generators 从实体类生成
         context.Services.AddGeneratedRepositories();

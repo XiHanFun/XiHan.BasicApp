@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: '在租戶裡看全部資料，不受資料範圍限制',
+        event: '接收公開事件 {topic}',
         callback: '持有 {code} 回呼主機操作',
         config: '讀取設定節 {section}',
         binding: '使用繫結 {name}',

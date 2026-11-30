@@ -55,6 +55,14 @@ public sealed record PluginDescriptor
     public IReadOnlyList<string> Callbacks { get; set; } = [];
 
     /// <summary>
+    /// 插件要订阅的公开事件的主题
+    /// </summary>
+    /// <remarks>
+    /// 每一项是 Contracts 的 <c>PublicEvents</c> 里的主题，平台批准 <c>event:&lt;主题&gt;</c> 之后才收得到；握手里的订阅不在这里或不是竞争方式即加载失败
+    /// </remarks>
+    public IReadOnlyList<string> Events { get; set; } = [];
+
+    /// <summary>
     /// 扩展点（还不支持，写了即拒绝）
     /// </summary>
     public IReadOnlyList<JsonElement> Extends { get; set; } = [];

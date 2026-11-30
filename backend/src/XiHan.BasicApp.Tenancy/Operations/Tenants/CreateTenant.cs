@@ -23,8 +23,9 @@ namespace XiHan.BasicApp.Tenancy.Operations.Tenants;
 /// <param name="editions">套餐域服务</param>
 /// <param name="domains">自定义域名</param>
 /// <param name="ids">标识生成器</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Permission = TenancyPermissions.TenantsCreate)]
-public sealed class CreateTenant(IRepository<SysTenant, Guid> tenants, TenantService service, EditionService editions, TenantDomains domains, IIdGenerator<Guid> ids) : IOperation<CreateTenantRequest, TenantResponse>
+public sealed class CreateTenant(IRepository<SysTenant, Guid> tenants, TenantService service, EditionService editions, TenantDomains domains, IIdGenerator<Guid> ids, TimeProvider clock) : IOperation<CreateTenantRequest, TenantResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -90,6 +91,7 @@ public sealed class CreateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
             UserLimit = request.UserLimit,
             StorageLimitMb = request.StorageLimitMb,
         };
+        tenant.RecordCreated(clock.GetUtcNow());
         var added = await tenants.AddAsync(tenant, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
         {

@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: 'Sees all data of a tenant, regardless of data scope',
+        event: 'Receive the public event {topic}',
         callback: 'Calls host operations holding {code}',
         config: 'Reads the configuration section {section}',
         binding: 'Uses the binding {name}',

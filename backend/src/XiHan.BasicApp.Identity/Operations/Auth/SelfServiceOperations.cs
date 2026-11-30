@@ -84,6 +84,7 @@ public sealed record PasswordResetResponse(string UserName);
 /// <param name="captchas">图形验证码</param>
 /// <param name="options">身份配置</param>
 /// <param name="senders">消息发送（装了 Notification 才有）</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http)]
 public sealed class Register(
     IRepository<SysUser, Guid> users,
@@ -91,7 +92,8 @@ public sealed class Register(
     IIdGenerator<Guid> ids,
     Captchas captchas,
     IdentityOptions options,
-    IEnumerable<IMessageSender> senders) : IOperation<RegisterRequest, RegisterResponse>
+    IEnumerable<IMessageSender> senders,
+    TimeProvider clock) : IOperation<RegisterRequest, RegisterResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -144,6 +146,7 @@ public sealed class Register(
             HomeTenantId = TenantIds.Platform,
             Status = UserStatus.Active,
         };
+        user.RecordCreated(clock.GetUtcNow());
         var added = await users.AddAsync(user, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
         {

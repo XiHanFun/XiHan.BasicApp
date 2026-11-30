@@ -104,5 +104,7 @@
   "plugins.contribution.approval_operation_published": "外掛 '{name}' 的操作 '{operation}' 由宿主為審批業務回呼，不能對外發布，也不能要求權限碼。",
   "plugins.approval.not_owned": "審批業務 '{code}' 不是呼叫方外掛貢獻的，只有貢獻它的外掛能發起與撤回它的審批。",
   "plugins.approval.unavailable": "宿主沒有開啟審批：工作流程模組關閉中。",
-  "plugins.approval.data_unreadable": "審批業務 '{code}' 交回的單據 '{id}' 的資料不是 JSON 物件。"
+  "plugins.approval.data_unreadable": "審批業務 '{code}' 交回的單據 '{id}' 的資料不是 JSON 物件。",
+  "plugins.contribution.event_unknown": "主題 '{topic}' 不是外掛能訂閱的公開事件，或者寫了兩次。",
+  "plugins.contribution.subscription_not_approved": "外掛 '{name}' 訂閱了 '{topic}'（{mode}），只能訂閱核准給它的公開事件，而且只能是競爭方式。"
 }

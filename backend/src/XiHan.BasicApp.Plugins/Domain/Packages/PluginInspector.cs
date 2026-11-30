@@ -5,6 +5,7 @@ using System.Collections.Frozen;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Contracts.Security;
@@ -43,6 +44,11 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 回调授予的前缀
     /// </summary>
     public const string CallbackPrefix = "callback:";
+
+    /// <summary>
+    /// 订阅公开事件授予的前缀
+    /// </summary>
+    public const string EventPrefix = "event:";
 
     /// <summary>
     /// 插件主体在租户里看全部数据的授予
@@ -176,6 +182,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             () => CheckPermissions(manifest, descriptor, name),
             () => CheckPages(package, name),
             () => CheckCallbacks(manifest, descriptor),
+            () => CheckEvents(descriptor),
             () => CheckExtensions(package, name),
             () => CheckConflicts(manifest, owned),
         };
@@ -213,7 +220,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 插件申请、必须全部批准的授予
     /// </summary>
     /// <remarks>
-    /// 框架清单的 <c>permissions</c> 与它要读的配置节、绑定（框架的 <see cref="PluginPermissions"/> 按空授予算出缺的项），加上每个回调权限码的 <c>callback:</c>，
+    /// 框架清单的 <c>permissions</c> 与它要读的配置节、绑定（框架的 <see cref="PluginPermissions"/> 按空授予算出缺的项），加上每个回调权限码的 <c>callback:</c>、每个订阅的公开事件的 <c>event:</c>，
     /// 带脚本（<see cref="HasScripts"/>）时再加 <see cref="ScriptGrant"/>；去重后按序数排序
     /// </remarks>
     /// <param name="manifest">框架清单</param>
@@ -225,6 +232,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
         return PluginPermissions.Empty.Missing(manifest)
             .Concat(PluginPermissions.Empty.MissingConfigurationGrants(manifest))
             .Concat(descriptor.Callbacks.Select(static code => CallbackPrefix + code))
+            .Concat(descriptor.Events.Select(static topic => EventPrefix + topic))
             .Concat(HasScripts(descriptor) ? [ScriptGrant] : [])
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
@@ -637,6 +645,17 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
 
     private static Error ExtensionInvalid(int index, string path)
         => Error.Validation(PluginsErrors.ExtensionInvalid, PluginsMessages.ExtensionInvalid, MessageArguments.Of(("index", index), ("path", path)));
+
+    /// <summary>
+    /// 要订阅的事件都是公开事件、不重复
+    /// </summary>
+    private static Error? CheckEvents(PluginDescriptor descriptor)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return descriptor.Events.FirstOrDefault(topic => PublicEvents.Find(topic) is null || !seen.Add(topic)) is { } invalid
+            ? Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.EventUnknown, MessageArguments.Of(("topic", invalid)))
+            : null;
+    }
 
     /// <summary>
     /// 回调要持有的码都是宿主已登记的，且清单申请了回调要的管道能力

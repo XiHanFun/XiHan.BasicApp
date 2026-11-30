@@ -104,6 +104,14 @@ public static class PluginsErrors
     public const string ApprovalOperationPublished = "PLUGINS_VALIDATION_113";
 
     /// <summary>
+    /// 握手里订阅了没批准的公开事件，或者不是竞争方式
+    /// </summary>
+    /// <remarks>
+    /// 订阅来自握手，安装时看不到，加载之后核对
+    /// </remarks>
+    public const string SubscriptionNotApproved = "PLUGINS_VALIDATION_114";
+
+    /// <summary>
     /// 清单 ID 或短名已经安装过
     /// </summary>
     public const string AlreadyInstalled = "PLUGINS_CONFLICT_101";

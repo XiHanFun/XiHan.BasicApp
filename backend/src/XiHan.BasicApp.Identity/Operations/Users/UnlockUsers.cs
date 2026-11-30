@@ -16,8 +16,9 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <c>POST /api/users:unlock</c>。状态由 <c>Locked</c> 回到 <c>Active</c>；本来就不是锁定状态的用户视为已解锁，算成功
 /// </remarks>
 /// <param name="users">用户仓储</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersLock)]
-public sealed class UnlockUsers(IRepository<SysUser, Guid> users) : IOperation<UserIdsRequest, BatchResult>
+public sealed class UnlockUsers(IRepository<SysUser, Guid> users, TimeProvider clock) : IOperation<UserIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -34,7 +35,7 @@ public sealed class UnlockUsers(IRepository<SysUser, Guid> users) : IOperation<U
         var untouched = targets.Where(static u => u.Status != UserStatus.Locked).Select(static u => u.Id).ToList();
         foreach (var user in locked)
         {
-            user.Status = UserStatus.Active;
+            user.ChangeStatus(UserStatus.Active, clock.GetUtcNow());
         }
 
         var outcomes = locked.Count == 0 ? [] : await users.UpdateRangeAsync(locked, context.CancellationToken).ConfigureAwait(false);

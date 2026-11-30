@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: 'データ範囲に関係なくテナントの全データを参照',
+        event: '公開イベント {topic} を受け取る',
         callback: '{code} を持ってホストの操作を呼び出す',
         config: '構成セクション {section} を読む',
         binding: 'バインド {name} を使う',

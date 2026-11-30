@@ -104,5 +104,7 @@
   "plugins.contribution.approval_operation_published": "La operación '{operation}' del plugin '{name}' la llama el host para un proceso de aprobación, así que no puede publicarse en ningún protocolo ni exigir un permiso.",
   "plugins.approval.not_owned": "El proceso de aprobación '{code}' no lo aporta el plugin que llama; solo el plugin que lo aporta puede iniciar o retirar sus aprobaciones.",
   "plugins.approval.unavailable": "Las aprobaciones no están habilitadas en este host: el módulo de flujos está desactivado.",
-  "plugins.approval.data_unreadable": "Los datos del documento '{id}' que devolvió el proceso de aprobación '{code}' no son un objeto JSON."
+  "plugins.approval.data_unreadable": "Los datos del documento '{id}' que devolvió el proceso de aprobación '{code}' no son un objeto JSON.",
+  "plugins.contribution.event_unknown": "El tema '{topic}' no es un evento público al que los plugins puedan suscribirse, o aparece dos veces.",
+  "plugins.contribution.subscription_not_approved": "El plugin '{name}' se suscribe a '{topic}' ({mode}), pero solo puede suscribirse a los eventos públicos aprobados para él y solo en modo competitivo."
 }

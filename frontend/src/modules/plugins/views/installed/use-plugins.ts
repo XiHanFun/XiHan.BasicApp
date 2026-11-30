@@ -132,6 +132,11 @@ export function grantLabel(t: Translate, grant: string): string {
       code: grant.slice('callback:'.length),
     })
   }
+  if (grant.startsWith('event:')) {
+    return t('plugins.installed.grants.event', {
+      topic: grant.slice('event:'.length),
+    })
+  }
   if (grant.startsWith('config:')) {
     return t('plugins.installed.grants.config', {
       section: grant.slice('config:'.length),

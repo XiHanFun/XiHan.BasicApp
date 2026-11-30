@@ -104,5 +104,7 @@
   "plugins.contribution.approval_operation_published": "L'opération '{operation}' du plugin '{name}' est appelée par l'hôte pour un processus d'approbation : elle ne peut être publiée sur aucun protocole ni exiger de permission.",
   "plugins.approval.not_owned": "Le processus d'approbation '{code}' n'est pas apporté par le plugin appelant ; seul le plugin qui l'apporte peut lancer ou retirer ses approbations.",
   "plugins.approval.unavailable": "Les approbations ne sont pas activées sur cet hôte : le module de workflow est désactivé.",
-  "plugins.approval.data_unreadable": "Les données de la pièce '{id}' renvoyées par le processus d'approbation '{code}' ne sont pas un objet JSON."
+  "plugins.approval.data_unreadable": "Les données de la pièce '{id}' renvoyées par le processus d'approbation '{code}' ne sont pas un objet JSON.",
+  "plugins.contribution.event_unknown": "Le sujet '{topic}' n'est pas un événement public auquel les plugins peuvent s'abonner, ou il est indiqué deux fois.",
+  "plugins.contribution.subscription_not_approved": "Le plugin '{name}' s'abonne à '{topic}' ({mode}), mais il ne peut s'abonner qu'aux événements publics qui lui sont approuvés, et seulement en mode concurrent."
 }

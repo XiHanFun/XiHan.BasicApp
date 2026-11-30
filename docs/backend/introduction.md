@@ -147,8 +147,8 @@ builder.AddXiHan(xihan =>
 | --- | --- | --- | --- |
 | Contracts | — | — | — |
 | Runtime | `basicapp.runtime@1` | — | `AuditorStampMiddleware`、`CacheInvalidationMiddleware`（Transaction）、`MaintenanceModeMiddleware`（ASP.NET Core）、表结构升级、种子执行 |
-| Identity | `basicapp.identity@1` | 用户、在线用户 | `SessionGateMiddleware`（Authenticate） |
-| Tenancy | `basicapp.tenancy@1` | 租户、套餐、我的订阅 | `tenancy.tenants.expire` |
+| Identity | `basicapp.identity@1` | 用户、在线用户 | `SessionGateMiddleware`（Authenticate）、领域事件 `basicapp.identity.user-created` / `user-status-changed` |
+| Tenancy | `basicapp.tenancy@1` | 租户、套餐、我的订阅 | `tenancy.tenants.expire`、领域事件 `basicapp.tenancy.tenant-created` |
 | Organization | `basicapp.organization@1` | 部门、岗位 | 领域事件 `basicapp.organization.membership-changed` |
 | Access | `basicapp.access@1` | 角色、权限目录、授权申请、字段安全、访问策略、约束规则、菜单 | `AccessPolicyMiddleware`（Tenant）、`PermissionConditionMiddleware`（Authorize）、`FieldSecurityMiddleware`（Handle）、权限过滤器与授予来源 |
 | Settings | `basicapp.settings@1` | 参数配置、字典、业务编号 | — |

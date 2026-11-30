@@ -45,6 +45,11 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// </summary>
     private const string SourceLocale = "en-US";
 
+    /// <summary>
+    /// 竞争订阅在协议里的写法
+    /// </summary>
+    private const string CompetingMode = "competing";
+
     private bool _menusStale;
     private string? _aligned;
 
@@ -321,6 +326,13 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             return Fail(release, Error.Validation(PluginsErrors.CatalogIncomplete, PluginsMessages.CatalogIncomplete, MessageArguments.Of(("name", release.Name), ("key", missing))));
         }
 
+        // 公开事件要平台批准：握手里订阅了没批准的主题，或者不是竞争方式（每条事件只交给一个实例的插件），卸掉
+        if (UnapprovedSubscription(release, status) is { } subscription)
+        {
+            await RemoveFromHostAsync(host, release.ManifestId, cancellationToken).ConfigureAwait(false);
+            return Fail(release, Error.Validation(PluginsErrors.SubscriptionNotApproved, PluginsMessages.SubscriptionNotApproved, MessageArguments.Of(("name", release.Name), ("topic", subscription.Topic), ("mode", subscription.Mode))));
+        }
+
         // 审批业务的回调以调用方的凭据嵌套调用：对外发布了或要了权限码，调用方就能自己伪造结论，或者审批人缺码时详情取不到单据
         if (PublishedApprovalOperation(release) is { } published)
         {
@@ -383,6 +395,18 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             .Concat(widgets.Select(static w => w.TitleKey))
             .Concat(widgets.Select(static w => w.DescriptionKey).OfType<string>())
             .FirstOrDefault(key => !localizer.Find(key, SourceLocale).HasValue);
+    }
+
+    /// <summary>
+    /// 握手里第一个没批准的订阅
+    /// </summary>
+    /// <remarks>
+    /// 宿主为全部公开事件预先以竞争方式订阅（<see cref="PluginsFeature"/>）：批准了的主题照常投递，别的不让插件带着加载
+    /// </remarks>
+    private static PluginEventSubscription? UnapprovedSubscription(PluginRelease release, PluginStatus status)
+    {
+        var approved = release.ApprovedEvents;
+        return status.Subscriptions.FirstOrDefault(s => !approved.Contains(s.Topic) || !string.Equals(s.Mode, CompetingMode, StringComparison.Ordinal));
     }
 
     /// <summary>

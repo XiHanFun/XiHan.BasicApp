@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: 'Ve todos los datos de un inquilino, sin importar el alcance',
+        event: 'Recibir el evento público {topic}',
         callback: 'Llama operaciones del host con {code}',
         config: 'Lee la sección de configuración {section}',
         binding: 'Usa el enlace {name}',

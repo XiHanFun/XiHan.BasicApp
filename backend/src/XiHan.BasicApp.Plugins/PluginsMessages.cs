@@ -304,6 +304,22 @@ public static class PluginsMessages
     public const string ApprovalOperationPublished = "plugins.contribution.approval_operation_published";
 
     /// <summary>
+    /// 旁挂清单要订阅的不是公开事件，或者写了两次
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>topic</c>
+    /// </remarks>
+    public const string EventUnknown = "plugins.contribution.event_unknown";
+
+    /// <summary>
+    /// 握手里订阅了没批准的公开事件，或者不是竞争方式
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>name</c>（短名）、<c>topic</c>、<c>mode</c>
+    /// </remarks>
+    public const string SubscriptionNotApproved = "plugins.contribution.subscription_not_approved";
+
+    /// <summary>
     /// 审批业务不是调用方插件贡献的
     /// </summary>
     /// <remarks>

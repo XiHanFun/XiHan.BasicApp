@@ -103,9 +103,17 @@ internal static class CrmPluginPackage
     private static readonly ECDsa _signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
     /// <summary>
-    /// 安装时要批准的授予：脚本、回调宿主的管道能力与发起审批的回调权限码
+    /// 安装时要批准的授予
     /// </summary>
-    public static string[] Grants { get; } = ["callback:plugins.plugin-approvals.start", "capability:kernel.pipeline", "ui:script"];
+    /// <remarks>
+    /// 脚本、回调宿主的管道能力、发起审批的回调权限码与订阅的公开事件
+    /// </remarks>
+    public static string[] Grants { get; } = ["callback:plugins.plugin-approvals.start", "capability:kernel.pipeline", "event:" + UserCreatedTopic, "ui:script"];
+
+    /// <summary>
+    /// 示例插件订阅的公开事件
+    /// </summary>
+    public const string UserCreatedTopic = "basicapp.identity.user-created";
 
     /// <summary>
     /// 信任签这个包的测试密钥的配置

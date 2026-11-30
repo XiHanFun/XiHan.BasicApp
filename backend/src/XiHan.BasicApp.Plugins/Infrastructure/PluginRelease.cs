@@ -45,9 +45,14 @@ public sealed record PluginRelease(
     /// 交给框架插件宿主的授予
     /// </summary>
     /// <remarks>
-    /// 去掉 BasicApp 自己解释的三类：<c>callback:</c>（插件主体持有的宿主权限码）、<c>data-scope:</c>（插件主体的数据范围）与 <c>ui:script</c>（前端的脚本页面）
+    /// 去掉 BasicApp 自己解释的四类：<c>callback:</c>（插件主体持有的宿主权限码）、<c>event:</c>（订阅的公开事件）、<c>data-scope:</c>（插件主体的数据范围）与 <c>ui:script</c>（前端的脚本）
     /// </remarks>
-    public PluginPermissions HostGrant => new(Grants.Where(static g => !g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.DataScopeAll, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.ScriptGrant, StringComparison.Ordinal)));
+    public PluginPermissions HostGrant => new(Grants.Where(static g => !g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal) && !g.StartsWith(PluginInspector.EventPrefix, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.DataScopeAll, StringComparison.Ordinal) && !string.Equals(g, PluginInspector.ScriptGrant, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// 批准订阅的公开事件
+    /// </summary>
+    public IReadOnlySet<string> ApprovedEvents => Grants.Where(static g => g.StartsWith(PluginInspector.EventPrefix, StringComparison.Ordinal)).Select(static g => g[PluginInspector.EventPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// 与另一份是否同一个版本、同一组授予

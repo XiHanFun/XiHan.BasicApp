@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: '데이터 범위와 관계없이 테넌트의 모든 데이터 조회',
+        event: '공개 이벤트 {topic} 받기',
         callback: '{code} 권한으로 호스트 작업 호출',
         config: '구성 섹션 {section} 읽기',
         binding: '바인딩 {name} 사용',

@@ -22,6 +22,7 @@ builder.Services.AddGrpc(static grpc => grpc.Interceptors.Add<SessionGuard>());
 builder.Services.AddSingleton<PluginState>();
 builder.Services.AddSingleton<CustomerStore>();
 builder.Services.AddSingleton<DiscountStore>();
+builder.Services.AddSingleton<ActivityStore>();
 builder.Services.AddSingleton<HostCallbacks>();
 
 var app = builder.Build();

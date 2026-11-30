@@ -27,6 +27,7 @@ namespace XiHan.BasicApp.Tenancy.Operations.Tenants;
 /// <param name="initializers">租户初始化扩展（Access 实现：内建角色与指派）</param>
 /// <param name="service">租户域服务</param>
 /// <param name="ids">标识生成器</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Permission = TenancyPermissions.TenantsInitializeAdmin)]
 public sealed class InitializeAdmin(
     IRepository<SysTenant, Guid> tenants,
@@ -34,7 +35,8 @@ public sealed class InitializeAdmin(
     UserAccountService accounts,
     IEnumerable<ITenantInitializer> initializers,
     TenantService service,
-    IIdGenerator<Guid> ids) : IOperation<InitializeAdminRequest, UserResponse>
+    IIdGenerator<Guid> ids,
+    TimeProvider clock) : IOperation<InitializeAdminRequest, UserResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -83,6 +85,7 @@ public sealed class InitializeAdmin(
             Status = UserStatus.Active,
             IsSystemAccount = true,
         };
+        admin.RecordCreated(clock.GetUtcNow());
         var added = await users.AddAsync(admin, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
         {

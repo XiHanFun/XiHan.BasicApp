@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: 'Vê todos os dados de um locatário, independentemente do escopo',
+        event: 'Receber o evento público {topic}',
         callback: 'Chama operações do host com {code}',
         config: 'Lê a seção de configuração {section}',
         binding: 'Usa a vinculação {name}',

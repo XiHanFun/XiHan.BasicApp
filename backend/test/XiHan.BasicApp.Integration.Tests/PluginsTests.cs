@@ -368,6 +368,8 @@ public sealed class PluginsTests : IDisposable
             ("page view field key", Package(files: static f => f["pages/forecast.json"] = Encoding.UTF8.GetBytes(View(static v => { v["create"] = "weather.get"; v["form"] = JsonNode.Parse("""[{"key":"title","labelKey":"weather.alerts.title"},{"key":"title","labelKey":"weather.alerts.title"}]"""); }))), PluginsErrors.ContributionInvalid, "code=weather.forecast;path=form[1].key"),
             ("page title text", Package(descriptor: static d => d["pages"]![0]!["titleKey"] = "weather.pages.radar"), PluginsErrors.ContributionInvalid, "code=weather.forecast;key=weather.pages.radar"),
             ("page view text", Package(files: static f => f["pages/forecast.json"] = Encoding.UTF8.GetBytes(View(static v => v["columns"]![0]!["titleKey"] = "weather.alerts.level"))), PluginsErrors.ContributionInvalid, "code=weather.forecast;key=weather.alerts.level"),
+            ("unknown event", Package(descriptor: static d => d["events"] = new JsonArray("basicapp.realtime.presence-changed")), PluginsErrors.ContributionInvalid, "topic=basicapp.realtime.presence-changed"),
+            ("event twice", Package(descriptor: static d => d["events"] = new JsonArray("basicapp.identity.user-created", "basicapp.identity.user-created")), PluginsErrors.ContributionInvalid, "topic=basicapp.identity.user-created"),
             ("unknown callback", Package(manifest: static m => m["permissions"] = new JsonArray(PluginInspector.PipelineCapability), descriptor: static d => d["callbacks"] = new JsonArray("weather.nothing.read")), PluginsErrors.ContributionInvalid, "code=weather.nothing.read"),
             ("callback without pipeline", Package(descriptor: static d => d["callbacks"] = new JsonArray(PluginsPermissions.PluginsRead)), PluginsErrors.ContributionInvalid, null),
             ("extension point", Package(descriptor: static d => d["extends"] = JsonNode.Parse("""[{"point":"users.detail"}]""")), PluginsErrors.ContributionInvalid, "point=users.detail;supported=workbench.widget, printing.data-source, workflow.business"),
@@ -404,6 +406,11 @@ public sealed class PluginsTests : IDisposable
         // 审批业务的单据组件是浏览器里运行的脚本：与脚本页面一样要受信任的签名，放行没有签名的包也不行
         var (business, businessBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Businesses(), files: AlertForm)));
         Assert.Equal((HttpStatusCode.Forbidden, PluginsErrors.ScriptUntrusted), (business.StatusCode, businessBody.GetProperty("code").GetString()));
+
+        // 订阅公开事件要平台批准 event:<主题>
+        var (subscribed, subscribedBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["events"] = new JsonArray("basicapp.identity.user-created"))));
+        Assert.True(subscribed.StatusCode == HttpStatusCode.OK, subscribedBody.GetRawText());
+        Assert.Contains("event:basicapp.identity.user-created", Strings(subscribedBody.GetProperty("requiredGrants")));
 
         // 合规的打印数据源不另要授予
         var (print, printBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile())));

@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Caching;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Organization;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
@@ -79,7 +80,7 @@ public sealed class OrganizationFeature : IFeature
         context.Services.AddScoped<PositionQueries>();
         context.Services.AddScoped<MembershipQueries>();
         // 第一个领域事件（方案 D7）：部门归属的加入与移出随写入进发件箱，信封的 subject 是用户
-        context.Services.AddDomainEvent(Topics.OrganizationMembershipChanged, Topics.OrganizationMembershipChanged, OrganizationJsonContext.Default.MembershipChanged, static e => e.UserId.ToString());
+        context.Services.AddDomainEvent(Topics.OrganizationMembershipChanged, Topics.OrganizationMembershipChanged, PublicEventsJsonContext.Default.MembershipChanged, static e => e.UserId.ToString());
         // 通知按部门找人（含下级部门）
         context.Services.AddScoped<IRecipientSource, DepartmentRecipientSource>();
         context.Services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();

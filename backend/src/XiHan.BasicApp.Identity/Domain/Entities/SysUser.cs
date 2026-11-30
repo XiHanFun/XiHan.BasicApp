@@ -3,6 +3,7 @@
 
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Entities;
+using XiHan.BasicApp.Contracts.Users;
 using XiHan.Framework.Persistence.Abstractions;
 
 namespace XiHan.BasicApp.Identity.Domain.Entities;
@@ -26,7 +27,7 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 [EntityIndex(nameof(HomeTenantId), nameof(UserName), IsUnique = true, Name = "ux_sys_user_home_tenant_id_user_name")]
 [SugarIndex("ix_sys_user_home_tenant_id_created_at", nameof(HomeTenantId), OrderByType.Asc, nameof(CreatedAt), OrderByType.Asc)]
 [SugarIndex("ix_sys_user_home_tenant_id_phone_number", nameof(HomeTenantId), OrderByType.Asc, nameof(PhoneNumber), OrderByType.Asc)]
-public sealed class SysUser : AppAuditedEntity
+public sealed class SysUser : AppAggregateRoot
 {
     /// <summary>
     /// 登录名
@@ -156,6 +157,34 @@ public sealed class SysUser : AppAuditedEntity
     /// </remarks>
     [SugarColumn(ColumnName = "avatar_file_id", IsNullable = true, ColumnDescription = "头像文件")]
     public Guid? AvatarFileId { get; set; }
+
+    /// <summary>
+    /// 记下建了这个用户
+    /// </summary>
+    /// <remarks>
+    /// 管理员新建、导入、自助注册与初始化租户管理员时调，发 <see cref="UserCreated"/>；种子建的不调
+    /// </remarks>
+    /// <param name="at">发生时间</param>
+    public void RecordCreated(DateTimeOffset at) => Raise(new UserCreated(Id, HomeTenantId, UserName, DisplayName, at));
+
+    /// <summary>
+    /// 改账号状态
+    /// </summary>
+    /// <remarks>
+    /// 状态真的变了才发 <see cref="UserStatusChanged"/>
+    /// </remarks>
+    /// <param name="status">新状态</param>
+    /// <param name="at">发生时间</param>
+    public void ChangeStatus(UserStatus status, DateTimeOffset at)
+    {
+        if (Status == status)
+        {
+            return;
+        }
+
+        Status = status;
+        Raise(new UserStatusChanged(Id, HomeTenantId, status.ToString(), at));
+    }
 }
 
 /// <summary>

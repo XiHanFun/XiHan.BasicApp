@@ -25,8 +25,9 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="accounts">账号域服务</param>
 /// <param name="ids">标识生成器（UUID v7）</param>
 /// <param name="quotas">租户配额（租户一侧建用户占一个席位；没装 Tenancy 即不限）</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersCreate)]
-public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountService accounts, IIdGenerator<Guid> ids, IEnumerable<ITenantQuota> quotas) : IOperation<CreateUserRequest, UserResponse>
+public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountService accounts, IIdGenerator<Guid> ids, IEnumerable<ITenantQuota> quotas, TimeProvider clock) : IOperation<CreateUserRequest, UserResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -68,6 +69,7 @@ public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountServ
             Country = string.IsNullOrWhiteSpace(request.Country) ? null : request.Country.Trim(),
             Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim(),
         };
+        user.RecordCreated(clock.GetUtcNow());
 
         // 席位配额：只约束租户主体的调用，平台代租户建用户不受限
         foreach (var quota in quotas)

@@ -1,11 +1,17 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Plugins;
+using XiHan.Framework.Messaging.Abstractions;
+using XiHan.Framework.Messaging.Abstractions.Handlers;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -32,12 +38,17 @@ public sealed class PluginApprovalTests : IDisposable
     [Fact]
     public async Task DiscountRequest_IsApprovedThroughTheHost_AndWrittenBackToThePlugin()
     {
-        var (server, platform, contoso) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection(
-        [
-            new("BasicApp:Files:LocalRootPath", Path.Combine(_root, "files")),
-            new("BasicApp:Plugins:CacheDirectory", Path.Combine(_root, "cache")),
-            .. CrmPluginPackage.Trust,
-        ]));
+        var completions = new ConcurrentQueue<MessageDelivery>();
+        var (server, platform, contoso) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Configuration.AddInMemoryCollection(
+            [
+                new("BasicApp:Files:LocalRootPath", Path.Combine(_root, "files")),
+                new("BasicApp:Plugins:CacheDirectory", Path.Combine(_root, "cache")),
+                .. CrmPluginPackage.Trust,
+            ]);
+            builder.Services.AddSingleton(completions).AddMessageHandler<CompletionRecorder>(Topics.WorkflowApprovalCompleted);
+        });
         await using var _ = server;
         var (installed, installedBody) = await PluginsTests.InstallAsync(server, platform, await PluginsTests.UploadAsync(server, platform, CrmPluginPackage.Build()), CrmPluginPackage.Grants);
         Assert.True(installed.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created, installedBody.GetRawText());
@@ -90,6 +101,16 @@ public sealed class PluginApprovalTests : IDisposable
         Assert.True(completed.StatusCode == HttpStatusCode.OK, completedBody.GetRawText());
         Assert.Equal("approved", await StatusAsync(server, contoso, discountId));
 
+        // 公开事件：Workflow 把审批业务的顶层实例走到结论转发出去，信封带审批所在的租户
+        for (var attempt = 0; attempt < 150 && completions.IsEmpty; attempt++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        var completion = JsonDocument.Parse(Assert.Single(completions).Envelope.Data).RootElement;
+        Assert.Equal((CrmPluginPackage.DiscountBusiness, discountId, instanceId, "approved"), (completion.GetProperty("businessCode").GetString(), completion.GetProperty("businessId").GetString(), completion.GetProperty("instanceId").GetString(), completion.GetProperty("outcome").GetString()));
+        Assert.Equal(me.GetProperty("user").GetProperty("id").GetString(), completion.GetProperty("starterId").GetString());
+
         // 发起人在审批中心撤回：中止回写插件的 approval-aborted，单据置为已撤回
         var (_, second) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/crm-discounts", """{"customer":"Fabrikam","percent":5}""", contoso));
         var secondId = second.GetProperty("id").GetString()!;
@@ -124,6 +145,19 @@ public sealed class PluginApprovalTests : IDisposable
         await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/plugins:enable", JsonSerializer.Serialize(new { ids = new[] { id } }), platform));
         var (_, status) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/plugins/{id}:status", token: platform));
         Assert.Equal((false, PluginsErrors.ApprovalOperationPublished), (status.GetProperty("isLoaded").GetBoolean(), status.GetProperty("errorCode").GetString()));
+    }
+
+    /// <summary>
+    /// 记下审批结束的公开事件
+    /// </summary>
+    private sealed class CompletionRecorder(ConcurrentQueue<MessageDelivery> received) : IMessageHandler
+    {
+        /// <inheritdoc />
+        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
+        {
+            received.Enqueue(delivery);
+            return ValueTask.FromResult(Result.Success());
+        }
     }
 
     /// <summary>

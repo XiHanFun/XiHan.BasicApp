@@ -82,8 +82,9 @@ internal static class AccountClosure
 /// <param name="securities">账号安全仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="memberships">成员关系（Tenancy 实现：找出所有者）</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class DeactivateAccount(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships) : IOperation<CloseAccountRequest, AccountClosedResponse>
+public sealed class DeactivateAccount(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships, TimeProvider clock) : IOperation<CloseAccountRequest, AccountClosedResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -102,7 +103,7 @@ public sealed class DeactivateAccount(IRepository<SysUser, Guid> users, IReposit
         }
 
         var (user, security) = found;
-        user.Status = UserStatus.Disabled;
+        user.ChangeStatus(UserStatus.Disabled, clock.GetUtcNow());
         security.SecurityStamp = UserAccountService.NewStamp();
         var updated = await users.UpdateAsync(user, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)

@@ -12,7 +12,8 @@
   "contributes": {
     "operations": [
       "crm-customers.list", "crm-customers.create", "crm-customers.update", "crm-customers.delete", "crm-customers.recent",
-      "crm-discounts.list", "crm-discounts.create", "crm-discounts.approval-data", "crm-discounts.approval-outcome", "crm-discounts.approval-aborted"
+      "crm-discounts.list", "crm-discounts.create", "crm-discounts.approval-data", "crm-discounts.approval-outcome", "crm-discounts.approval-aborted",
+      "crm-activities.list"
     ],
     "permissions": [ "crm.crm-customers.read", "crm.crm-customers.create", "crm.crm-customers.update", "crm.crm-customers.delete", "crm.crm-discounts.read", "crm.crm-discounts.create" ],
     "health": [ "crm" ]

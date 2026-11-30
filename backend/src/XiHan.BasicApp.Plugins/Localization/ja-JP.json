@@ -104,5 +104,7 @@
   "plugins.contribution.approval_operation_published": "プラグイン '{name}' の操作 '{operation}' はホストが承認業務のために呼び出すため、どのプロトコルにも公開できず、権限コードも要求できません。",
   "plugins.approval.not_owned": "承認業務 '{code}' は呼び出し元のプラグインが提供したものではありません。その承認を開始・取り下げできるのは提供したプラグインだけです。",
   "plugins.approval.unavailable": "このホストでは承認が有効になっていません。ワークフローモジュールがオフです。",
-  "plugins.approval.data_unreadable": "承認業務 '{code}' が返した帳票 '{id}' のデータが JSON オブジェクトではありません。"
+  "plugins.approval.data_unreadable": "承認業務 '{code}' が返した帳票 '{id}' のデータが JSON オブジェクトではありません。",
+  "plugins.contribution.event_unknown": "トピック '{topic}' はプラグインが購読できる公開イベントではないか、二度書かれています。",
+  "plugins.contribution.subscription_not_approved": "プラグイン '{name}' は '{topic}'（{mode}）を購読していますが、購読できるのは許可された公開イベントだけで、競合方式に限られます。"
 }

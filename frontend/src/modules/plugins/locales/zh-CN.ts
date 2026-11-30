@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: '在租户里看全部数据，不受数据范围限制',
+        event: '接收公开事件 {topic}',
         callback: '持有 {code} 回调宿主操作',
         config: '读取配置节 {section}',
         binding: '使用绑定 {name}',

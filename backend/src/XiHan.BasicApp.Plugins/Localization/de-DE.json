@@ -104,5 +104,7 @@
   "plugins.contribution.approval_operation_published": "Die Operation '{operation}' des Plugins '{name}' wird vom Host für einen Genehmigungsvorgang aufgerufen und darf daher weder über ein Protokoll veröffentlicht werden noch eine Berechtigung verlangen.",
   "plugins.approval.not_owned": "Der Genehmigungsvorgang '{code}' wird nicht vom aufrufenden Plugin beigetragen; nur das beitragende Plugin darf seine Genehmigungen starten oder zurückziehen.",
   "plugins.approval.unavailable": "Genehmigungen sind auf diesem Host nicht aktiviert: Das Workflow-Modul ist ausgeschaltet.",
-  "plugins.approval.data_unreadable": "Die Belegdaten, die der Genehmigungsvorgang '{code}' für '{id}' zurückgegeben hat, sind kein JSON-Objekt."
+  "plugins.approval.data_unreadable": "Die Belegdaten, die der Genehmigungsvorgang '{code}' für '{id}' zurückgegeben hat, sind kein JSON-Objekt.",
+  "plugins.contribution.event_unknown": "Das Thema '{topic}' ist kein öffentliches Ereignis, das Plugins abonnieren können, oder es ist doppelt aufgeführt.",
+  "plugins.contribution.subscription_not_approved": "Das Plugin '{name}' abonniert '{topic}' ({mode}), abonniert werden dürfen aber nur die ihm genehmigten öffentlichen Ereignisse und nur konkurrierend."
 }

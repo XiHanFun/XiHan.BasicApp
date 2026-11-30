@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Contracts.Security;
@@ -109,6 +110,12 @@ public sealed class PluginsFeature : IHostedFeature, IDisposable
 
         // 审批业务：Workflow 的登记表每次构造时把插件的业务合进来；发起与撤回是插件回调的两个操作
         context.Services.AddSingleton<IRuntimeWorkflowBusinesses, PluginWorkflowBusinesses>();
+
+        // 公开事件：插件全部在运行期加载，宿主只在配置阶段向消息代理订阅，所以先为每个公开事件以竞争方式订阅；投给哪个插件按握手决定，加载时核对是否批准过
+        foreach (var item in PublicEvents.All)
+        {
+            context.Services.AddOutOfProcessPluginSubscription(item.Topic);
+        }
         context.Services.AddSingleton<PluginCache>();
         context.Services.AddSingleton<PluginReconciler>();
         context.Services.AddScoped<PluginChanges>();

@@ -92,6 +92,7 @@ export default {
       },
       grants: {
         data_scope_all: 'Voit toutes les données d’un locataire, quelle que soit la portée',
+        event: 'Recevoir l\'événement public {topic}',
         callback: 'Appelle des opérations de l’hôte avec {code}',
         config: 'Lit la section de configuration {section}',
         binding: 'Utilise la liaison {name}',

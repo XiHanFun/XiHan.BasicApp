@@ -12,6 +12,7 @@ describe('插件的授予', () => {
   it('按前缀说明授予的含义', () => {
     expect(grantLabel($t, 'data-scope:all')).toBe($t('plugins.installed.grants.data_scope_all'))
     expect(grantLabel($t, 'callback:files.files.read')).toBe($t('plugins.installed.grants.callback', { code: 'files.files.read' }))
+    expect(grantLabel($t, 'event:basicapp.identity.user-created')).toBe($t('plugins.installed.grants.event', { topic: 'basicapp.identity.user-created' }))
     expect(grantLabel($t, 'config:XiHan:Weather')).toBe($t('plugins.installed.grants.config', { section: 'XiHan:Weather' }))
     expect(grantLabel($t, 'kernel.plugins')).toBe($t('plugins.installed.grants.other'))
   })

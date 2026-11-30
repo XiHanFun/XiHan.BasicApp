@@ -33,6 +33,7 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="ids">标识生成器</param>
 /// <param name="quotas">租户配额</param>
 /// <param name="extensions">部门、角色这些列的校验与写入</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersCreate)]
 public sealed class ImportUsers(
     IRepository<SysUser, Guid> users,
@@ -40,7 +41,8 @@ public sealed class ImportUsers(
     OperationRegistry operations,
     IIdGenerator<Guid> ids,
     IEnumerable<ITenantQuota> quotas,
-    IEnumerable<IUserImportExtension> extensions) : IOperation<ImportUsersRequest, ImportUsersResponse>
+    IEnumerable<IUserImportExtension> extensions,
+    TimeProvider clock) : IOperation<ImportUsersRequest, ImportUsersResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -169,6 +171,12 @@ public sealed class ImportUsers(
             Country = Blank(l.Row.Country),
             Remark = Blank(l.Row.Remark),
         }).ToList();
+        var at = clock.GetUtcNow();
+        foreach (var row in rows)
+        {
+            row.RecordCreated(at);
+        }
+
         foreach (var outcome in await users.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)

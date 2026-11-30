@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -16,14 +17,15 @@ namespace CrmPlugin;
 /// </summary>
 /// <remarks>
 /// 操作的租户取宿主随调用交来的 Baggage <c>xihan.tenant</c>，调用方取 <c>xihan.principal</c>；失败只给错误码、消息键与参数，文案由宿主按握手的消息目录翻译成调用方的语言
-/// 折扣申请走宿主的审批：提交时回调宿主发起审批，宿主在审批详情里取单据、走到结论与中止时回写
+/// 折扣申请走宿主的审批：提交时回调宿主发起审批，宿主在审批详情里取单据、走到结论与中止时回写。订阅宿主的公开事件「建了用户」，记成客户管理的动态
 /// </remarks>
 /// <param name="state">生命周期状态</param>
 /// <param name="customers">客户</param>
 /// <param name="discounts">折扣申请</param>
 /// <param name="host">回调宿主的客户端</param>
+/// <param name="activities">动态</param>
 /// <param name="lifetime">进程生命周期</param>
-internal sealed class CrmPluginService(PluginState state, CustomerStore customers, DiscountStore discounts, HostCallbacks host, IHostApplicationLifetime lifetime) : Plugin.PluginBase
+internal sealed class CrmPluginService(PluginState state, CustomerStore customers, DiscountStore discounts, HostCallbacks host, ActivityStore activities, IHostApplicationLifetime lifetime) : Plugin.PluginBase
 {
     /// <summary>
     /// 列出客户
@@ -76,6 +78,21 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     public const string DiscountAbortedOperation = "crm-discounts.approval-aborted";
 
     /// <summary>
+    /// 列出动态
+    /// </summary>
+    public const string ActivitiesOperation = "crm-activities.list";
+
+    /// <summary>
+    /// 订阅的公开事件：宿主里建了一个用户
+    /// </summary>
+    public const string UserCreatedTopic = "basicapp.identity.user-created";
+
+    /// <summary>
+    /// 竞争订阅：宿主的多个实例里只有一个把事件交给插件
+    /// </summary>
+    private const string Competing = "competing";
+
+    /// <summary>
     /// 折扣申请的审批业务码（流程定义名）
     /// </summary>
     public const string DiscountBusiness = "crm.discount";
@@ -117,6 +134,7 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     {
         ListOperation, CreateOperation, UpdateOperation, DeleteOperation, RecentOperation,
         DiscountListOperation, DiscountCreateOperation, DiscountDataOperation, DiscountOutcomeOperation, DiscountAbortedOperation,
+        ActivitiesOperation,
     };
 
     /// <summary>
@@ -230,6 +248,18 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
             RequestSchema = """{"type":"object","properties":{"businessId":{"type":"string"},"instanceId":{"type":"string"},"status":{"type":"string"},"reason":{"type":["string","null"]}},"required":["businessId","status"]}""",
             ResponseSchema = """{"type":"object","properties":{}}""",
         });
+        response.Operations.Add(new OperationDeclaration
+        {
+            Id = ActivitiesOperation,
+            Stability = "experimental",
+            Expose = { "http" },
+            Permission = "crm.crm-customers.read",
+            RequestSchema = """{"type":"object","properties":{}}""",
+            ResponseSchema = """{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"},"userName":{"type":"string"},"displayName":{"type":"string"},"at":{"type":"string"}}}}},"required":["items"]}""",
+        });
+
+        // 公开事件要平台批准（旁挂清单的 events）且只能竞争订阅
+        response.Subscriptions.Add(new Subscription { Topic = UserCreatedTopic, Mode = Competing });
         response.Catalogs.Add(CrmCatalog.Create());
         return Task.FromResult(response);
     }
@@ -309,11 +339,42 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
             UpdateOperation => Update(tenant, payload),
             DeleteOperation => Delete(tenant, payload),
             DiscountListOperation => Success(new JsonObject { ["items"] = new JsonArray([.. discounts.List(tenant).Select(ToJson)]) }),
+            ActivitiesOperation => Success(new JsonObject { ["items"] = new JsonArray([.. activities.List(tenant).Select(ToJson)]) }),
             DiscountCreateOperation => await SubmitAsync(tenant, payload, request.Metadata, context.CancellationToken).ConfigureAwait(false),
             DiscountDataOperation => DiscountOf(tenant, payload, static (_, discount) => Success(ToJson(discount))),
             DiscountOutcomeOperation => DiscountOf(tenant, payload, (id, _) => Decide(tenant, id, payload)),
             _ => DiscountOf(tenant, payload, (id, discount) => Abort(tenant, id, discount)),
         };
+    }
+
+    /// <inheritdoc />
+    public override Task<HandleEventResponse> HandleEvent(HandleEventRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        // 核对顺序：会话令牌（拦截器）→ 信封与方式 → 订阅 → 是否可服务（invocation.md §4）
+        if (request.Envelope is not { } envelope || request.Mode is not ("" or Competing or "broadcast"))
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.InvalidArgument, "HandleEvent needs an envelope and a mode of 'competing' or 'broadcast'."));
+        }
+
+        var mode = request.Mode.Length == 0 ? Competing : request.Mode;
+        if (envelope.Topic != UserCreatedTopic || mode != Competing)
+        {
+            return Task.FromResult(new HandleEventResponse { Status = Failure("KERNEL_NOTFOUND_001", "plugins.event.unsubscribed", new JsonObject { ["id"] = "xihan.samples.crm", ["topic"] = envelope.Topic, ["type"] = envelope.Type, ["mode"] = mode }) });
+        }
+
+        if (state.State != LifecycleState.Ready)
+        {
+            return Task.FromResult(new HandleEventResponse { Status = Failure("PLUGINS_UNAVAILABLE_001", "plugins.process.unavailable", new JsonObject { ["id"] = "xihan.samples.crm", ["state"] = state.State.ToString() }) });
+        }
+
+        // 动态按事件发生时的租户记（信封的租户随元数据交来，平台代租户建的用户在平台一侧）
+        var tenant = request.Metadata?.Baggage.TryGetValue(TenantKey, out var value) == true ? value : string.Empty;
+        var data = JsonNode.Parse(envelope.Data.ToStringUtf8())?.AsObject() ?? [];
+        var at = DateTimeOffset.TryParse(envelope.Time, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : DateTimeOffset.UtcNow;
+        activities.Add(tenant, new Activity(envelope.Id, "user-joined", data["userName"]?.GetValue<string>() ?? string.Empty, data["displayName"]?.GetValue<string>() ?? string.Empty, at));
+        return Task.FromResult(new HandleEventResponse { Status = Ok() });
     }
 
     /// <summary>
@@ -473,6 +534,12 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// </summary>
     private static JsonNode ToJson(Customer customer)
         => new JsonObject { ["id"] = customer.Id.ToString("D"), ["name"] = customer.Name, ["email"] = customer.Email };
+
+    /// <summary>
+    /// 动态的 JSON
+    /// </summary>
+    private static JsonNode ToJson(Activity activity)
+        => new JsonObject { ["id"] = activity.Id, ["kind"] = activity.Kind, ["userName"] = activity.UserName, ["displayName"] = activity.DisplayName, ["at"] = activity.At.ToString("O", CultureInfo.InvariantCulture) };
 
     /// <summary>
     /// 折扣申请的 JSON

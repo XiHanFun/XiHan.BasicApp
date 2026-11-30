@@ -104,5 +104,7 @@
   "plugins.contribution.approval_operation_published": "Operation '{operation}' of plugin '{name}' is called by the host for an approval business, so it must not be published to any protocol nor require a permission.",
   "plugins.approval.not_owned": "Approval business '{code}' is not contributed by the calling plugin; only the plugin that contributes it may start or withdraw its approvals.",
   "plugins.approval.unavailable": "Approvals are not enabled on this host: the workflow module is turned off.",
-  "plugins.approval.data_unreadable": "The document data that approval business '{code}' returned for '{id}' is not a JSON object."
+  "plugins.approval.data_unreadable": "The document data that approval business '{code}' returned for '{id}' is not a JSON object.",
+  "plugins.contribution.event_unknown": "Topic '{topic}' is not a public event plugins can subscribe to, or it is listed twice.",
+  "plugins.contribution.subscription_not_approved": "Plugin '{name}' subscribes to '{topic}' ({mode}), but only the public events approved for it can be subscribed to, and only competing."
 }

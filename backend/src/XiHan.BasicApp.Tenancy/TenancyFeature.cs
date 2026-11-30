@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Caching;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
@@ -18,6 +19,7 @@ using XiHan.BasicApp.Tenancy.Seeds;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Localization.Abstractions;
+using XiHan.Framework.Messaging.Abstractions;
 using XiHan.Framework.MultiTenancy.Abstractions;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Primitives;
@@ -72,6 +74,9 @@ public sealed class TenancyFeature : IFeature
     {
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddMessageCatalog(TenancyMessages.Catalog);
+
+        // 公开事件（Contracts 的 PublicEvents）：随租户写入进发件箱，主体是租户 ID
+        context.Services.AddDomainEvent(Topics.TenancyTenantCreated, Topics.TenancyTenantCreated, PublicEventsJsonContext.Default.TenantCreated, static e => e.TenantId);
         context.Services.AddGeneratedRepositories();
         context.Services.AddScoped<TenantService>();
         context.Services.AddScoped<TenantDomains>();

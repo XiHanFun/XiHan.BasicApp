@@ -20,8 +20,9 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="memberships">成员关系（Tenancy 实现：租户的所有者逐项拒绝）</param>
+/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersLock)]
-public sealed class LockUsers(IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships) : IOperation<UserIdsRequest, BatchResult>
+public sealed class LockUsers(IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships, TimeProvider clock) : IOperation<UserIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -43,7 +44,7 @@ public sealed class LockUsers(IRepository<SysUser, Guid> users, UserAccountServi
 
         foreach (var user in targets)
         {
-            user.Status = UserStatus.Locked;
+            user.ChangeStatus(UserStatus.Locked, clock.GetUtcNow());
             var revoked = await accounts.RevokeSessionsAsync(user.Id, "locked", context.CancellationToken).ConfigureAwait(false);
             if (revoked.IsFailure)
             {
