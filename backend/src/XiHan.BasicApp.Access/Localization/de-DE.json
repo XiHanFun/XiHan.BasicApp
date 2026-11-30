@@ -134,6 +134,7 @@
   "access.delegation.delegator_not_holding": "Der Delegierende besitzt {target} derzeit nicht und kann es nicht delegieren.",
   "access.delegation.not_entitled": "Um im Namen einer anderen Person zu delegieren, müssen Sie die Berechtigung oder Rolle selbst besitzen.",
   "access.delegation.role_invalid": "Die Rolle {name} ist deaktiviert oder integriert und kann nicht delegiert werden.",
+  "access.delegation.not_external": "Externen Konten können nur externe Berechtigungscodes delegiert werden; {count} Code(s) dieser Delegation sind nicht extern: {codes}.",
   "access.delegation.taken": "Eine gleiche, noch nicht abgelaufene Delegierung existiert bereits; widerrufen Sie zuerst diese.",
   "access.delegation.closed": "Diese Delegierung wurde bereits widerrufen oder ist abgelaufen.",
   "access.delegation.not_found": "Die Delegierung {id} existiert nicht.",

@@ -134,6 +134,7 @@
   "access.delegation.delegator_not_holding": "委托人此刻没有 {target}，不能委托。",
   "access.delegation.not_entitled": "代他人委托时，你自己也要持有所委托的权限或角色。",
   "access.delegation.role_invalid": "角色 {name} 已停用或是内置角色，不能委托。",
+  "access.delegation.not_external": "外部账号只能接受对外开放的权限，这次委托里有 {count} 个权限码不对外开放：{codes}。",
   "access.delegation.taken": "已有一条相同且未到期的委托，请先撤销那一条。",
   "access.delegation.closed": "这条委托已撤销或已到期。",
   "access.delegation.not_found": "委托 {id} 不存在。",

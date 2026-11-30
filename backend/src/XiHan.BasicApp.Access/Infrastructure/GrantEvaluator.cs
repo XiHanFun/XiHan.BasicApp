@@ -379,6 +379,25 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     }
 
     /// <summary>
+    /// 角色与它的上级授予的权限码
+    /// </summary>
+    /// <remarks>
+    /// 上级取此刻传得到授予的；授予存储里有的都算，不看有效期与拒绝。委托角色给外部账号时核对用
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="roleId">角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>权限码（可含 <c>*</c>）</returns>
+    public async Task<Result<IReadOnlySet<string>>> RoleGrantsAsync(string owner, Guid roleId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(owner);
+        var tenant = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
+        var context = new ViewBuilder(store, rules, conditions, owner, tenant, clock.GetUtcNow(), await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false));
+        var chains = await context.ChainsAsync([roleId], cancellationToken).ConfigureAwait(false);
+        return chains.Map(static found => (IReadOnlySet<string>)found.SelectMany(static c => c.Members).SelectMany(static m => m.Grants).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>
     /// 用户自己的授予（本身与持有角色的链），不含委托：委托不再顺着委托人的委托传下去
     /// </summary>
     private static async Task<Result<GrantView>> OwnViewAsync(ViewBuilder context, Guid userId, HashSet<Guid> holding, CancellationToken cancellationToken)

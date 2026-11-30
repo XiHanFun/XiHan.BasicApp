@@ -34,8 +34,8 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 **权限。** 权限码在 `<包>Permissions.All` 里标 `external: true` 才对外开放。
 
-- 外部账号只能持有对外开放的码：直接授予不对外开放的码逐项被拒（`ACCESS_VALIDATION_064`）；经角色等别的途径拿到的，判定与 `auth.permissions` 时一律去掉。
-- 子账号再以主账号此刻持有的为上限（按指派判定）。
+- 外部账号只能持有对外开放的码：直接授予不对外开放的码逐项被拒（`ACCESS_VALIDATION_064`）；委托给外部账号时，委托的码不对外开放、或委托的角色（连同它的上级）授予了不对外开放的码，新建即拒绝（`ACCESS_VALIDATION_065`，提示带个数并列出被拒的码，过多时只列前 10 个）；经角色等别的途径拿到的，判定与 `auth.permissions` 时一律去掉，写入时的拒绝之外这一道照旧兜底。
+- 子账号再以主账号此刻持有的为上限（按指派判定）：主账号持有的随时会变，只在判定时收窄，写入时不核对。
 - 管理类包（Identity、Tenancy、Organization、Access、Settings、Auditing、Maintenance、Plugins、CodeGeneration）的码不能对外开放，架构测试守护。
 
 **登录与会话。**

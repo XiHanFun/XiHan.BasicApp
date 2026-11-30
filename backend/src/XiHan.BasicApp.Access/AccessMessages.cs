@@ -356,6 +356,14 @@ public static class AccessMessages
     public const string PermissionNotExternal = "access.permission.not_external";
 
     /// <summary>
+    /// 委托给外部账号的权限码不对外开放
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>count</c>、<c>codes</c>
+    /// </remarks>
+    public const string DelegationNotExternal = "access.delegation.not_external";
+
+    /// <summary>
     /// 有效期不合法
     /// </summary>
     /// <remarks>

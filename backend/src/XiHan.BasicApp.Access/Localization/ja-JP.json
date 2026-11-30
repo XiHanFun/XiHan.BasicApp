@@ -134,6 +134,7 @@
   "access.delegation.delegator_not_holding": "委任者は現在 {target} を保持していないため、委任できません。",
   "access.delegation.not_entitled": "他のユーザーに代わって委任するには、委任する権限またはロールをご自身も保持している必要があります。",
   "access.delegation.role_invalid": "ロール {name} は無効化されているか組み込みロールのため、委任できません。",
+  "access.delegation.not_external": "外部アカウントには外部公開の権限しか委任できません。この委任には外部公開でない権限コードが {count} 件あります：{codes}。",
   "access.delegation.taken": "同じ内容で期限内の委任が既にあります。先にそちらを取り消してください。",
   "access.delegation.closed": "この委任は既に取り消されたか期限切れです。",
   "access.delegation.not_found": "委任 {id} は存在しません。",

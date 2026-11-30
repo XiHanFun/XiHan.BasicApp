@@ -15,7 +15,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 夹具登记一个类别 <c>partner</c>（首页 <c>/partner/home</c>）与包 <c>crm</c> 的两个权限码，只有 <c>crm.orders.read</c> 对外开放：
-/// 外部账号只拿得到对外开放的码，子账号再以主账号此刻持有的为上限；直接授予不对外开放的码逐项被拒；
+/// 外部账号只拿得到对外开放的码，子账号再以主账号此刻持有的为上限；直接授予不对外开放的码逐项被拒，委托它（或带着它的角色）写入即拒绝；
 /// 主体停用、主账号停用即不能登录；双因素可以只要求某个类别；首页按类别下发
 /// </remarks>
 public sealed class ExternalPartiesTests : IDisposable
@@ -129,5 +129,72 @@ public sealed class ExternalPartiesTests : IDisposable
         Assert.Null(staff.Home);
         var (_, deletedAgain) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/external-parties?ids={partyId}", token: admin));
         Assert.Equal(partyId, Assert.Single(deletedAgain.GetProperty("succeeded").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task Delegations_ToExternalAccounts_RejectCodesNotOpenToThem_WhenWritten()
+    {
+        var (server, _, admin) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Services.AddPermissionCatalog("crm", [
+                new PermissionDescriptor(OrdersRead, "Read orders", PermissionScope.Both, external: true),
+                new PermissionDescriptor(OrdersExport, "Export orders", PermissionScope.Both),
+            ]);
+            builder.Services.AddExternalCategory(new ExternalCategory("partner", "test.partner"));
+        });
+        await using var running = server;
+        async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(HttpMethod method, string path, string body)
+        {
+            var (response, json) = await server.SendAsync(BasicAppTestServer.Request(method, path, body, admin));
+            return (response.StatusCode, json);
+        }
+
+        async Task<string> CreateUser(string name) => (await SendAsync(HttpMethod.Post, "/api/users", $$"""{"userName":"{{name}}","displayName":"{{name}}","password":"User@123456"}""")).Body.GetProperty("id").GetString()!;
+        async Task<string> CreateRole(string code, params string[] permissions)
+        {
+            var id = (await SendAsync(HttpMethod.Post, "/api/roles", $$"""{"code":"{{code}}","name":"{{code}}"}""")).Body.GetProperty("id").GetString()!;
+            if (permissions.Length > 0)
+            {
+                Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/roles/{id}:grant", JsonSerializer.Serialize(new { permissions }))).Status);
+            }
+
+            return id;
+        }
+
+        var alice = await CreateUser("alice");
+        var bob = await CreateUser("bob");
+        var carol = await CreateUser("carol");
+        var partyId = (await SendAsync(HttpMethod.Post, "/api/external-parties", """{"code":"acme","name":"Acme","category":"partner"}""")).Body.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/external-parties/{partyId}:attach-accounts", $$"""{"userIds":["{{carol}}"]}""")).Status);
+
+        // 委托人 alice 是员工，持有三个角色：sales 两个码都有，reader 只有对外开放的，reseller 自己没有授予、从 sales 继承
+        var sales = await CreateRole("sales", OrdersRead, OrdersExport);
+        var reader = await CreateRole("reader", OrdersRead);
+        var reseller = await CreateRole("reseller");
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/roles/{reseller}:set-parents", $$"""{"parentIds":["{{sales}}"]}""")).Status);
+        foreach (var role in new[] { sales, reader, reseller })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/roles/{role}:assign", $$"""{"userIds":["{{alice}}"]}""")).Status);
+        }
+
+        async Task<(HttpStatusCode Status, JsonElement Body)> DelegateAsync(string delegatee, string? permission = null, string? roleId = null)
+            => await SendAsync(HttpMethod.Post, "/api/delegations", JsonSerializer.Serialize(new { delegatorId = alice, delegateeId = delegatee, permission, roleId, expiresAt = DateTimeOffset.UtcNow.AddHours(1) }));
+
+        // 外部账号：不对外开放的码、带着它的角色（含继承来的）写入即拒绝，提示列出被拒的码
+        foreach (var (permission, roleId) in new (string?, string?)[] { (OrdersExport, null), (null, sales), (null, reseller) })
+        {
+            var (status, body) = await DelegateAsync(carol, permission, roleId);
+            Assert.Equal((HttpStatusCode.BadRequest, "ACCESS_VALIDATION_065"), (status, Code(body)));
+            Assert.Equal((1, OrdersExport), (body.GetProperty("details").GetProperty("count").GetInt32(), body.GetProperty("details").GetProperty("codes").GetString()));
+            Assert.Contains(OrdersExport, body.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
+
+        // 对外开放的码与只有它的角色照常委托；员工不受这条限制
+        Assert.Equal(HttpStatusCode.Created, (await DelegateAsync(carol, permission: OrdersRead)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await DelegateAsync(carol, roleId: reader)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await DelegateAsync(bob, permission: OrdersExport)).Status);
+        var token = (await AuthFlowTests.LoginAsync(server, "carol", "User@123456", "contoso")).GetProperty("accessToken").GetString()!;
+        var (_, permissions) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:permissions", token: token));
+        Assert.Equal([OrdersRead], permissions.GetProperty("permissions").EnumerateArray().Select(static p => p.GetString()));
     }
 }

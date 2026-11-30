@@ -5,7 +5,7 @@
 ## 未发布
 
 - **新增** 入站 Webhook 按来源限流：宿主在读请求体之前按客户端地址限流（`BasicApp:InboundWebhooks:RateLimit`，缺省每个来源每 60 秒 300 次、IPv6 按前 64 位），超出返回 429 并带 `Retry-After`，不读请求体、不进报文存储，大请求与洪泛请求在这里就挡下；配了 Redis 即多实例共用额度。**部署要跟着改**：经反向代理时配好 `BasicApp:ForwardedHeaders` 的受信代理，否则所有回调共用代理地址的那一份额度（见[配置](./configuration#basicapp-inboundwebhooks)）
-- **新增** 外部账号与外部主体：客户、合作方、供应商等外部组织建成外部主体，账号挂进去成为主账号或子账号，和员工走同一个登录入口；外部账号只拿得到对外开放的权限码，子账号以主账号持有的为上限，主体或主账号停用即不能登录，登录后的首页与菜单按类别区分，双因素可以只要求外部账号或某些类别（见[统一认证](./backend/authentication#外部账号与外部主体)）。二开的权限码要开给外部账号时在 `<包>Permissions.All` 里标 `external: true`
+- **新增** 外部账号与外部主体：客户、合作方、供应商等外部组织建成外部主体，账号挂进去成为主账号或子账号，和员工走同一个登录入口；外部账号只拿得到对外开放的权限码（直接授予或委托不对外开放的码，保存时即被拒），子账号以主账号持有的为上限，主体或主账号停用即不能登录，登录后的首页与菜单按类别区分，双因素可以只要求外部账号或某些类别（见[统一认证](./backend/authentication#外部账号与外部主体)）。二开的权限码要开给外部账号时在 `<包>Permissions.All` 里标 `external: true`
 - **新增** Telegram 群绑定：管理员在「Telegram 群绑定」页给本侧的业务主体生成一次性绑定码，在群里发 `/bind 绑定码` 后回到页上确认即生效，可随时解绑；确认过的群不必再进机器人的群组白名单，命令处理器拿到绑定的所属侧与主体，机器人模板先取绑定所属侧的、没有再取平台的。可绑定的主体类型由业务包登记（见[消息通知](./backend/messaging#群绑定)）
 - **调整** Telegram 长轮询多实例只有一个实例轮询：按调度的领导租约选主，没选上的不调 Bot API，持有者挂了另一个最迟 30 秒（`BasicApp:Notification:Telegram:PollingLeaseTimeToLive`）后接手；生产仍建议用 Webhook 模式
 - **新增** 出站 Webhook：管理员在「集成中心 → 开放接口 → Webhook 订阅」、订阅方在个人中心「Webhook 订阅」页签管理订阅（选公开事件、推送地址、成功判定与自动停用阈值，签名密钥只显示一次），事件发生时签名推送（`X-Timestamp` + `X-Signature`，HMAC-SHA256），失败按 `BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds` 退避重试，连续失败达到阈值自动停用并发站内通知；「Webhook 投递」页按事件、业务键检索并批量重推，已结束的投递记录过了平台参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）的每天清理。选事件的下拉显示当前语言的事件名称、主题作副文本；管理员新建订阅时可以选本侧在用的账号作所属账号，不选即本人。推送地址过出站地址策略，回环、内网地址要先放行。二开经 Contracts 的 `IWebhookDispatcher` 在自己的事务里入队，新加公开事件时在 `PublicEvents` 登记显示名的消息键、在 `RuntimeMessages` 补 10 种区域的文案（见[开放平台](./backend/open-api#出站-webhook)）

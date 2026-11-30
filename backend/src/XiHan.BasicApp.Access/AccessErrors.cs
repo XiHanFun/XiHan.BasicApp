@@ -648,6 +648,14 @@ public static class AccessErrors
     public const string PermissionNotExternal = "ACCESS_VALIDATION_064";
 
     /// <summary>
+    /// 委托给外部账号的权限码不对外开放
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>count</c>（不对外开放的个数）、<c>codes</c>（列出的码，过多时只列前几个）
+    /// </remarks>
+    public const string DelegationNotExternal = "ACCESS_VALIDATION_065";
+
+    /// <summary>
     /// 同一对象已有待审批的申请
     /// </summary>
     public const string PermissionRequestDuplicate = "ACCESS_CONFLICT_013";

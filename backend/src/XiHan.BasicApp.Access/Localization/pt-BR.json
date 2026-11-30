@@ -134,6 +134,7 @@
   "access.delegation.delegator_not_holding": "O delegante não tem {target} agora e não pode delegá-lo.",
   "access.delegation.not_entitled": "Para delegar em nome de outra pessoa, você precisa ter a permissão ou a função.",
   "access.delegation.role_invalid": "A função {name} está desativada ou é interna e não pode ser delegada.",
+  "access.delegation.not_external": "Contas externas só recebem por delegação códigos abertos ao exterior; {count} código(s) desta delegação não são: {codes}.",
   "access.delegation.taken": "Já existe uma delegação idêntica não expirada; revogue-a primeiro.",
   "access.delegation.closed": "Esta delegação já foi revogada ou expirou.",
   "access.delegation.not_found": "A delegação {id} não existe.",

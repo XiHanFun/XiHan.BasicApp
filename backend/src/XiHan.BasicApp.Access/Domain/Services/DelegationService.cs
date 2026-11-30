@@ -32,6 +32,7 @@ public sealed record DelegationDefinition(Guid DelegatorId, Guid DelegateeId, st
 /// 见方案 5.9
 /// 新建时委托人此刻须持有所委托的权限或角色；未到生效时间的到点自动生效（状态按时间推出）；
 /// 重复只看同一委托人、被委托人与目标上未撤销、未到期的那条，撤销或到期后可以重建。委托的角色须启用且不是内置角色
+/// 被委托人是外部账号时，委托的权限码须对外开放，委托角色即它与上级授予的码都要对外开放；子账号以主账号为上限是随时变的，只在判定时收窄
 /// </remarks>
 /// <param name="delegations">委托仓储</param>
 /// <param name="users">用户仓储</param>
@@ -57,6 +58,11 @@ public sealed class DelegationService(
     /// 原因的长度上限
     /// </summary>
     public const int MaxReasonLength = 512;
+
+    /// <summary>
+    /// 提示里至多列出的不对外开放的权限码
+    /// </summary>
+    private const int MaxListedCodes = 10;
 
     /// <summary>
     /// 当前时间（状态按它推出）
@@ -101,14 +107,18 @@ public sealed class DelegationService(
             reason = reason[..MaxReasonLength];
         }
 
-        foreach (var userId in new[] { definition.DelegatorId, definition.DelegateeId })
+        if (!(await sideUsers.FindAsync(definition.DelegatorId, owner, cancellationToken).ConfigureAwait(false)).HasValue)
         {
-            if (!(await sideUsers.FindAsync(userId, owner, cancellationToken).ConfigureAwait(false)).HasValue)
-            {
-                return Error.NotFound(AccessErrors.MemberNotFound, AccessMessages.MemberNotFound, MessageArguments.Of(("id", userId)));
-            }
+            return Error.NotFound(AccessErrors.MemberNotFound, AccessMessages.MemberNotFound, MessageArguments.Of(("id", definition.DelegatorId)));
         }
 
+        if (!(await sideUsers.FindAsync(definition.DelegateeId, owner, cancellationToken).ConfigureAwait(false)).TryGetValue(out var delegatee))
+        {
+            return Error.NotFound(AccessErrors.MemberNotFound, AccessMessages.MemberNotFound, MessageArguments.Of(("id", definition.DelegateeId)));
+        }
+
+        // 外部账号只能持有对外开放的权限码：写入时就拒绝，判定时的收窄只作兜底
+        var external = delegatee.ExternalPartyId is not null;
         string target;
         if (permission is not null)
         {
@@ -123,6 +133,11 @@ public sealed class DelegationService(
                 return Error.Validation(AccessErrors.PermissionScopeMismatch, AccessMessages.PermissionScopeMismatch, MessageArguments.Of(("code", permission), ("side", RoleService.IsPlatform(owner) ? "platform" : "tenant")));
             }
 
+            if (external && !descriptor.External)
+            {
+                return NotExternal([permission]);
+            }
+
             target = permission;
         }
         else
@@ -135,6 +150,21 @@ public sealed class DelegationService(
             if (role.IsBuiltIn || role.Status != RoleStatus.Active)
             {
                 return Error.Validation(AccessErrors.DelegationRoleInvalid, AccessMessages.DelegationRoleInvalid, MessageArguments.Of(("name", role.Name)));
+            }
+
+            if (external)
+            {
+                var granted = await evaluator.RoleGrantsAsync(owner, role.Id, cancellationToken).ConfigureAwait(false);
+                if (!granted.TryGetValue(out var codes))
+                {
+                    return granted.Error!;
+                }
+
+                var closed = codes.Where(c => catalog.Find(c) is not { External: true }).Order(StringComparer.Ordinal).ToList();
+                if (closed.Count > 0)
+                {
+                    return NotExternal(closed);
+                }
             }
 
             target = role.Name;
@@ -250,6 +280,18 @@ public sealed class DelegationService(
         }
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// 委托给外部账号的权限码不对外开放
+    /// </summary>
+    /// <remarks>
+    /// 提示带个数，列出前 <see cref="MaxListedCodes"/> 个，余下的以省略号代替
+    /// </remarks>
+    private static Error NotExternal(List<string> codes)
+    {
+        var listed = string.Join(", ", codes.Take(MaxListedCodes)) + (codes.Count > MaxListedCodes ? ", …" : string.Empty);
+        return Error.Validation(AccessErrors.DelegationNotExternal, AccessMessages.DelegationNotExternal, MessageArguments.Of(("count", codes.Count), ("codes", listed)));
     }
 
     /// <summary>
