@@ -3,13 +3,18 @@
 
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
+using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Organization.Domain.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -20,8 +25,9 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 夹具把岗位主键登记成维度 <c>test.position</c>：管理员给角色或用户覆盖挑取值后，列表（直查）、单条与修改（仓储）都只看得到范围内的岗位，范围外的按不存在处理；
 /// 维度必须登记过、键有上限；没有用户级覆盖不能给维度取值；平台角色也能挑维度
+/// 几个角色的键合起来超过 1000 个照样过滤：键内联成字面量不占参数，Oracle 上每个 IN 列表不超过 1000 项（SqlSugar 分段，这里按各库译出的语句守住）
 /// </remarks>
-public sealed class DataScopeDimensionsTests : IDisposable
+public sealed partial class DataScopeDimensionsTests : IDisposable
 {
     private const string Dimension = "test.position";
 
@@ -32,20 +38,9 @@ public sealed class DataScopeDimensionsTests : IDisposable
     [Fact]
     public async Task RoleAndUserDimensionValues_NarrowListGetAndUpdate()
     {
-        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: builder =>
-        {
-            builder.Services.AddDataScopeDimension<PositionDimension>();
-            builder.Services.AddDataScopedEntity<SysPosition, Guid>(Dimension, static p => p.Id);
-        });
-        await server.SeedDefaultsAsync();
-        await server.RunSeedersAsync();
+        var (server, admin) = await StartTenantAsync();
+        await using var running = server;
         var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
-        var enterpriseId = await EditionsTests.EditionIdAsync(server, superadmin, "enterprise");
-        var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants", $$"""{"tenantId":"contoso","name":"Contoso","editionId":"{{enterpriseId}}"}""", superadmin));
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var tenantId = createdBody.GetProperty("id").GetString()!;
-        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/tenants/{tenantId}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", superadmin))).Response.StatusCode);
-        var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Admin@123456", "contoso")).GetProperty("accessToken").GetString()!;
 
         async Task<string> CreatePosition(string code) => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/positions", $$"""{"code":"{{code}}","name":"{{code}}"}""", admin))).Body.GetProperty("id").GetString()!;
         var sales = await CreatePosition("sales");
@@ -111,6 +106,114 @@ public sealed class DataScopeDimensionsTests : IDisposable
         var (platformUpdated, platformUpdatedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/roles/{auditor}", $$"""{"name":"Auditor","dimensions":[{"dimension":"{{Dimension}}","keys":["{{sales}}"]}]}""", superadmin));
         Assert.True(platformUpdated.StatusCode == HttpStatusCode.OK, platformUpdatedBody.ToString());
     }
+
+    [Fact]
+    public async Task KeysFromSeveralRoles_BeyondAThousand_StillNarrowListAndGet()
+    {
+        var (server, admin) = await StartTenantAsync();
+        await using var running = server;
+        async Task<string> CreatePosition(string code) => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/positions", $$"""{"code":"{{code}}","name":"{{code}}"}""", admin))).Body.GetProperty("id").GetString()!;
+        var sales = await CreatePosition("sales");
+        var support = await CreatePosition("support");
+        var finance = await CreatePosition("finance");
+        var dave = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", """{"userName":"dave","displayName":"dave","password":"User@123456"}""", admin))).Body.GetProperty("id").GetString()!;
+
+        // 六个角色各挑满 200 个键，并集 1200 个：sales、support 各在一个角色里，其余是不存在的岗位
+        const int Roles = 6;
+        for (var i = 0; i < Roles; i++)
+        {
+            var role = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/roles", $$"""{"code":"reader{{i}}","name":"Reader {{i}}"}""", admin))).Body.GetProperty("id").GetString()!;
+            Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{role}:grant", """{"permissions":["organization.positions.read"]}""", admin))).Response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{role}:assign", $$"""{"userIds":["{{dave}}"]}""", admin))).Response.StatusCode);
+            var keys = Enumerable.Range(0, 200).Select(_ => Guid.NewGuid().ToString("D")).ToList();
+            keys[0] = i switch
+            {
+                0 => sales,
+                1 => support,
+                _ => keys[0],
+            };
+            var body = JsonSerializer.Serialize(new { name = $"Reader {i}", dimensions = new[] { new { dimension = Dimension, keys } } });
+            var (updated, updatedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/roles/{role}", body, admin));
+            Assert.True(updated.StatusCode == HttpStatusCode.OK, updatedBody.ToString());
+        }
+
+        var daveToken = (await AuthFlowTests.LoginAsync(server, "dave", "User@123456", "contoso")).GetProperty("accessToken").GetString()!;
+        var resolved = 0;
+        (await server.InvokeAsync(async ctx =>
+        {
+            resolved = (await DataScopeQuery.ResolveAsync(ctx)).KeysOf(Dimension).TryGetValue(out var keys) ? keys.Count : -1;
+            return Result.Success();
+        }, daveToken, new Dictionary<string, string>(StringComparer.Ordinal) { ["xihan.tenant"] = "contoso" })).ThrowIfFailure();
+        Assert.Equal(Roles * DataScopeDimensionValueService.MaxKeysPerDimension, resolved);
+
+        // 列表（直查）与单条（仓储）都按这 1200 个键过滤
+        var (list, listBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/positions:list", """{"sorts":[{"field":"code"}]}""", daveToken));
+        Assert.True(list.StatusCode == HttpStatusCode.OK, listBody.ToString());
+        Assert.Equal(["sales", "support"], listBody.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()));
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/positions/{support}", token: daveToken))).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/positions/{finance}", token: daveToken))).Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(DatabaseProviders.PostgreSql)]
+    [InlineData(DatabaseProviders.MySql)]
+    [InlineData(DatabaseProviders.SqlServer)]
+    [InlineData(DatabaseProviders.Oracle)]
+    [InlineData(DatabaseProviders.Sqlite)]
+    public void ManyKeys_AreInlined_AndEachInListStaysWithinOraclesLimit(string provider)
+    {
+        // 不连库，只看各库译出的语句：业务维度、按归属人与按创建人三种条件，2500 个键
+        var services = new ServiceCollection();
+        services.AddDataScopedEntity<SysPosition, Guid>(Dimension, static p => p.Id);
+        using var registered = services.BuildServiceProvider();
+        var column = registered.GetRequiredService<DataScopedColumn<SysPosition>>();
+        var ids = Enumerable.Range(0, 2500).Select(static _ => Guid.NewGuid()).ToHashSet();
+        var keys = ids.Select(static id => id.ToString("D")).ToHashSet(StringComparer.Ordinal);
+        var decision = new DataScopeDecision(false, ids, new HashSet<Guid>());
+        var type = DatabaseProviders.Parse(provider);
+        using var client = new SqlSugarClient(SqlSugarConventions.Apply(new ConnectionConfig { DbType = type, ConnectionString = type == SqlSugar.DbType.PostgreSQL ? "Host=probe" : "Data Source=probe", IsAutoCloseConnection = true }));
+        foreach (var (sql, parameters) in new[]
+        {
+            client.Queryable<SysPosition>().Where(column.Predicate(keys)!).ToSql(),
+            client.Queryable<SysPosition>().ApplyDataScope(decision, static p => p.Id).ToSql(),
+            client.Queryable<SysPosition>().ApplyDataScopeByCreator(decision, static p => p.CreatedBy).ToSql(),
+        })
+        {
+            // 值内联成字面量、不占参数（SQL Server 至多 2100 个参数）；Oracle 的每个 IN 列表不超过 1000 项，分段合起来一个不少
+            Assert.Empty(parameters);
+            var lists = InListPattern().Matches(sql).Select(static m => m.Groups[1].Value.Split(',').Length).ToList();
+            Assert.Equal(ids.Count, lists.Sum());
+            if (type == SqlSugar.DbType.Oracle)
+            {
+                Assert.All(lists, static n => Assert.InRange(n, 1, 1000));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 建租户 contoso 并初始化管理员
+    /// </summary>
+    /// <returns>宿主与租户管理员的令牌</returns>
+    private async Task<(BasicAppTestServer Server, string Admin)> StartTenantAsync()
+    {
+        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Services.AddDataScopeDimension<PositionDimension>();
+            builder.Services.AddDataScopedEntity<SysPosition, Guid>(Dimension, static p => p.Id);
+        });
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var enterpriseId = await EditionsTests.EditionIdAsync(server, superadmin, "enterprise");
+        var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants", $$"""{"tenantId":"contoso","name":"Contoso","editionId":"{{enterpriseId}}"}""", superadmin));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var tenantId = createdBody.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/tenants/{tenantId}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", superadmin))).Response.StatusCode);
+        return (server, (await AuthFlowTests.LoginAsync(server, "admin", "Admin@123456", "contoso")).GetProperty("accessToken").GetString()!);
+    }
+
+    [GeneratedRegex(@" IN \(([^)]*)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex InListPattern();
 
     private static string? Code(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("code", out var code) ? code.GetString() : null;
 

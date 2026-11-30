@@ -4,9 +4,9 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Organization.Domain.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -26,8 +26,11 @@ public sealed class RoleDataScopeService(IRepository<SysRoleDataScope, Guid> cus
     /// <summary>
     /// 角色的自定义部门行
     /// </summary>
-    public ValueTask<IReadOnlyList<SysRoleDataScope>> ListAsync(Guid roleId, CancellationToken cancellationToken)
-        => customs.ListAsync(EntityQuery.All<SysRoleDataScope>().Where(new Specification<SysRoleDataScope>(s => s.RoleId == roleId)), cancellationToken);
+    /// <remarks>
+    /// 部门数没有上限，逐页读完：少读的部门就展开不到
+    /// </remarks>
+    public Task<IReadOnlyList<SysRoleDataScope>> ListAsync(Guid roleId, CancellationToken cancellationToken)
+        => customs.ListAllAsync(new Specification<SysRoleDataScope>(s => s.RoleId == roleId), cancellationToken);
 
     /// <summary>
     /// 校验请求的数据范围对该角色是否成立

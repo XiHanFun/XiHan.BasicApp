@@ -6,6 +6,7 @@ using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Organization.Domain.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -201,8 +202,9 @@ public sealed class DataScopeResolver(
         var users = new HashSet<Guid> { userId };
         if (departments.Count > 0)
         {
+            // 部门里的人可能远超一次查询的上限：逐页读完，少读的人就看不到
             var list = departments.ToList();
-            var members = await memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => list.Contains(m.DepartmentId))), cancellationToken).ConfigureAwait(false);
+            var members = await memberships.ListAllAsync(new Specification<SysUserDepartment>(m => list.Contains(m.DepartmentId)), cancellationToken).ConfigureAwait(false);
             users.UnionWith(members.Select(static m => m.UserId));
         }
 
@@ -223,7 +225,7 @@ public sealed class DataScopeResolver(
         }
 
         var list = ancestors.ToList();
-        var rows = await hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => list.Contains(h.AncestorId) && h.Depth > 0)), cancellationToken).ConfigureAwait(false);
+        var rows = await hierarchy.ListAllAsync(new Specification<SysDepartmentHierarchy>(h => list.Contains(h.AncestorId) && h.Depth > 0), cancellationToken).ConfigureAwait(false);
         return rows.Select(static h => h.DescendantId).Distinct().ToList();
     }
 

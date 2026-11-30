@@ -95,6 +95,7 @@ context.Services.AddDataScopedEntity<CrmOrder, Guid>("crm.customer", static o =>
 
 - 角色经 `roles.update` 的 `dimensions`、用户覆盖经 `user-data-scopes.set` 的 `dimensions` 整体替换（`SysDataScopeDimensionValue`）；某个维度没有取值即不受它限制。每个维度最多 200 个键，键 1 到 128 个字符。
 - 有用户级覆盖时取覆盖的取值；否则取生效角色的：一个维度只有每个角色都挑了取值才受限，键取并集。
+- 几个角色的键合起来可以上千：取值行、自定义部门、部门成员与下级部门都逐页读完，不受一次查询 1000 行的上限截断；过滤条件里的键由 SqlSugar 内联成字面量、不占参数，Oracle 上超过 999 项的 `IN` 列表分段以 `OR` 相连，五种库都能执行。
 - 平台角色也能挑维度（数据范围仍只能全部），平台账号同样受限。
 - 插件主体在租户侧缺省什么都看不到，业务维度一样。
 

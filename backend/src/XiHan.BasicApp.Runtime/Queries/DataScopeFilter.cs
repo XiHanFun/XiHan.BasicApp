@@ -18,6 +18,7 @@ namespace XiHan.BasicApp.Runtime.Queries;
 /// 业务包用 <see cref="AddDataScopedEntity{TEntity, TKey}"/> 把实体的一列登记到一个维度：仓储读、改、删与 <see cref="TenantScopedQuery.ForAsync{TEntity}(InvocationContext)"/> 都只看键在当前主体范围内的行，范围外的行按不存在处理
 /// 一个实体登记多列时各列都要满足；用户与部门两个内置维度也能这样登记（同一实体两个都登记是「且」，要「或」用 <see cref="DataScopeQuery.ApplyDataScope{TEntity}"/>）
 /// 后台调用（没有当前调用）不受限；要在调用里看范围外的行用 <see cref="Suspend"/>，原因记进这次调用的审计细节
+/// 键多到上千也照常：条件是集合的 <c>Contains</c>，SqlSugar 把值内联成转义的字面量、不占参数（SQL Server 至多 2100 个参数），在 Oracle 上把超过 999 项的 IN 列表分段以 OR 相连（Oracle 至多 1000 项）
 /// </remarks>
 public static class DataScopeFilter
 {

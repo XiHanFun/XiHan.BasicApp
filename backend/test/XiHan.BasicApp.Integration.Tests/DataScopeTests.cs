@@ -5,7 +5,12 @@ using System.Data;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Organization.Domain.Entities;
+using XiHan.BasicApp.Runtime.Queries;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -15,7 +20,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 开通的管理员经内建租户角色 <c>admin</c> 拿到 <c>*</c>（角色进令牌、数据范围全部）；
 /// 普通角色按本部门 / 本部门及子部门 / 自定义 / 只看自己缩小用户列表、单条读取与批量操作，归属列表随之缩小；平台角色只能全部
-/// 文件库与通知管理的列表按创建人套用同一判定
+/// 文件库与通知管理的列表按创建人套用同一判定；部门成员超过一次查询的上限时照样展开完
 /// </remarks>
 public sealed class DataScopeTests : IDisposable
 {
@@ -228,5 +233,48 @@ public sealed class DataScopeTests : IDisposable
         await SetScope("All");
         Assert.Equal(["admin.txt", "bob.txt", "dave.txt"], await Visible("/api/files:list", "originalName"));
         await ExpectNotifications("admin", "bob", "dave");
+    }
+
+    [Fact]
+    public async Task DepartmentsWithMoreThanAThousandMembers_ExpandToEveryOne()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var enterpriseId = await EditionsTests.EditionIdAsync(server, superadmin, "enterprise");
+        var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants", $$"""{"tenantId":"contoso","name":"Contoso","editionId":"{{enterpriseId}}"}""", superadmin));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/tenants/{createdBody.GetProperty("id").GetString()}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", superadmin))).Response.StatusCode);
+        var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Admin@123456", "contoso")).GetProperty("accessToken").GetString()!;
+        var contoso = new Dictionary<string, string>(StringComparer.Ordinal) { ["xihan.tenant"] = "contoso" };
+
+        // dave 在 hq，角色只看本部门；hq 另有 1100 个成员，超过一次查询的上限
+        var dave = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", """{"userName":"dave","displayName":"dave","password":"User@123456"}""", admin))).Body.GetProperty("id").GetString()!;
+        var hq = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/departments", """{"code":"hq","name":"hq"}""", admin))).Body.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.Created, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/memberships", $$"""{"userId":"{{dave}}","departmentId":"{{hq}}"}""", admin))).Response.StatusCode);
+        var lead = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/roles", """{"code":"lead","name":"Lead","dataScope":"DepartmentOnly"}""", admin))).Body.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{lead}:assign", $$"""{"userIds":["{{dave}}"]}""", admin))).Response.StatusCode);
+        var others = Enumerable.Range(0, 1100).Select(static _ => Guid.CreateVersion7()).ToList();
+        (await server.InvokeAsync(async ctx =>
+        {
+            var rows = others.Select(user => new SysUserDepartment { Id = Guid.CreateVersion7(), UserId = user, DepartmentId = Guid.Parse(hq) }).ToList();
+            foreach (var outcome in await ctx.Services.GetRequiredService<IRepository<SysUserDepartment, Guid>>().AddRangeAsync(rows, ctx.CancellationToken))
+            {
+                outcome.ThrowIfFailure();
+            }
+
+            return Result.Success();
+        }, admin, contoso)).ThrowIfFailure();
+
+        // 展开成用户时逐页读完：1100 个成员加本人一个不少
+        var daveToken = (await AuthFlowTests.LoginAsync(server, "dave", "User@123456", "contoso")).GetProperty("accessToken").GetString()!;
+        IReadOnlySet<Guid> visible = new HashSet<Guid>();
+        (await server.InvokeAsync(async ctx =>
+        {
+            visible = (await DataScopeQuery.ResolveAsync(ctx)).UserIds;
+            return Result.Success();
+        }, daveToken, contoso)).ThrowIfFailure();
+        Assert.True(visible.SetEquals([.. others, Guid.Parse(dave)]), $"{visible.Count} visible");
     }
 }

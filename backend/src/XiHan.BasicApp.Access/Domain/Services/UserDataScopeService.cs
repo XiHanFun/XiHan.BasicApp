@@ -4,6 +4,7 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Organization.Domain.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -93,6 +94,7 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
         return Result.Success();
     }
 
-    private ValueTask<IReadOnlyList<SysUserDataScopeDepartment>> DepartmentsAsync(string owner, Guid userId, CancellationToken cancellationToken)
-        => departments.ListAsync(EntityQuery.All<SysUserDataScopeDepartment>().Where(new Specification<SysUserDataScopeDepartment>(d => d.OwnerTenantId == owner && d.UserId == userId)), cancellationToken);
+    // 部门数没有上限，逐页读完：少读的部门就展开不到
+    private Task<IReadOnlyList<SysUserDataScopeDepartment>> DepartmentsAsync(string owner, Guid userId, CancellationToken cancellationToken)
+        => departments.ListAllAsync(new Specification<SysUserDataScopeDepartment>(d => d.OwnerTenantId == owner && d.UserId == userId), cancellationToken);
 }

@@ -4,9 +4,9 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.DataScopeDimensions;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -40,6 +40,9 @@ public sealed class DataScopeDimensionValueService(IRepository<SysDataScopeDimen
     /// <summary>
     /// 一批主体的全部取值行
     /// </summary>
+    /// <remarks>
+    /// 几个角色的取值合起来常超过一次查询的上限：逐页读完，少读一个角色的行，这个维度就会被当作不受限
+    /// </remarks>
     public async Task<IReadOnlyList<SysDataScopeDimensionValue>> ListManyAsync(string owner, DataScopeSubjectKind kind, IReadOnlyCollection<Guid> subjectIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subjectIds);
@@ -49,7 +52,7 @@ public sealed class DataScopeDimensionValueService(IRepository<SysDataScopeDimen
         }
 
         var list = subjectIds.ToList();
-        return await values.ListAsync(EntityQuery.All<SysDataScopeDimensionValue>().Where(new Specification<SysDataScopeDimensionValue>(v => v.OwnerTenantId == owner && v.SubjectKind == kind && list.Contains(v.SubjectId))), cancellationToken).ConfigureAwait(false);
+        return await values.ListAllAsync(new Specification<SysDataScopeDimensionValue>(v => v.OwnerTenantId == owner && v.SubjectKind == kind && list.Contains(v.SubjectId)), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
