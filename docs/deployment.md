@@ -230,6 +230,7 @@ BasicApp__Chat__Calls__TurnSecret=<与 static-auth-secret 相同的随机串>
 | 实时推送 | 进程内的连接登记与组 | 配 Redis 即跨实例：SignalR 接 Redis 背板，在线状态汇总各实例写进共享缓存的连接；强制下线时别的实例上的连接经背板移出全部组，再配 RabbitMQ 时还由所在实例断开（见[实时推送](./backend/realtime#跨实例)） |
 | 数据库译文 | 平台库 `message_translation` | 各实例按 `XiHan:Localization:Database:RefreshIntervalSeconds` 各自重载 |
 | 作业 | `Scheduling.Database` | 同左，按框架的数据库调度选主协调 |
+| Telegram 机器人 | Webhook 或长轮询 | Webhook 模式各实例都收回调（建议）；长轮询按调度的领导租约选主，只有一个实例轮询，它挂了另一个最迟 `BasicApp:Notification:Telegram:PollingLeaseTimeToLive`（缺省 30 秒）后接手 |
 | 数据保护 | 本机密钥目录 | 必须共享 `BasicApp:DataProtection:KeysDirectory` |
 | 密钥 | — | `Jwt:Secret` 与 `SignedUrls:Secret` 各实例一致 |
 | 表结构升级 | 升级器取数据库租约锁 | 同左，同一时刻只有一个节点执行，其他节点进入维护模式 |

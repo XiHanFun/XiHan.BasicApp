@@ -15,6 +15,9 @@ using XiHan.Framework.Kernel.Pipeline;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
+using XiHan.Framework.Scheduling.Abstractions;
+using XiHan.Framework.Scheduling.Abstractions.Jobs;
+using XiHan.Framework.Scheduling.Abstractions.Leadership;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 
@@ -27,17 +30,25 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// Webhook 模式 <c>setWebhook</c>（带密钥与订阅种类；没配密钥即不注册），长轮询模式先 <c>deleteWebhook</c> 再循环 <c>getUpdates</c>，再同步命令菜单
 /// 收到的 Update 交给 <see cref="TelegramDispatcher"/>，全部机器人共用一个并发上限
 /// 总开关关掉时删各机器人的 Webhook（不删的话 Telegram 继续推送、Update 丢失）；Webhook 与长轮询都声明订阅种类
+/// 长轮询按框架调度的领导租约 <see cref="PollingLease"/> 选主：多实例里只有持有者启动机器人并轮询，每三分之一个存活时长续约，续不上即停下；
+/// 没选上的实例同样按这个间隔争取，持有者挂了最迟一个存活时长后接手。Webhook 模式各实例都收回调，不选主
 /// </remarks>
 /// <param name="scopes">作用域工厂</param>
 /// <param name="app">内核</param>
 /// <param name="runtime">当前设置与机器人</param>
 /// <param name="notifier">出站</param>
 /// <param name="dispatcher">分发</param>
+/// <param name="election">领导选举</param>
 /// <param name="options">选项</param>
 /// <param name="clock">时钟</param>
 /// <param name="logger">日志</param>
-public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, TelegramDispatcher dispatcher, TelegramOptions options, TimeProvider clock, ILogger<TelegramBotManager> logger) : IDisposable
+public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, TelegramDispatcher dispatcher, ILeaderElection election, TelegramOptions options, TimeProvider clock, ILogger<TelegramBotManager> logger) : IDisposable
 {
+    /// <summary>
+    /// 长轮询的领导租约资源
+    /// </summary>
+    public static readonly JobName PollingLease = new("notification.telegram.polling");
+
     private static readonly TimeSpan _initialRetry = TimeSpan.FromSeconds(30);
 
     private readonly SemaphoreSlim _concurrency = new(Math.Max(1, options.MaxDispatchConcurrency));
@@ -45,13 +56,23 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     private readonly Dictionary<string, Running> _running = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _refreshing = new(1, 1);
     private TelegramSettings _settings = TelegramSettings.Default;
+    private LeaderLease? _lease;
     private CancellationToken _stopping;
+
+    /// <summary>
+    /// 本实例是否持有长轮询的领导租约
+    /// </summary>
+    public bool IsPollingLeader => _lease is { IsHeld: true };
+
+    private TimeSpan RenewInterval => options.PollingLeaseTimeToLive / 3;
+
+    private bool Polls => _settings.Enabled && !_settings.UsesWebhook;
 
     /// <summary>
     /// 循环刷新，直到停止
     /// </summary>
     /// <remarks>
-    /// 每个周期刷新一次；第一次加载失败且没有刷新周期时 30 秒后重试
+    /// 每个周期刷新一次；第一次加载失败且没有刷新周期时 30 秒后重试。两次刷新之间每个续约间隔醒一次：长轮询时续约，续不上（或本来没选上）即提前刷新、重新争取
     /// </remarks>
     /// <param name="stopping">停止信号</param>
     /// <returns>循环</returns>
@@ -59,6 +80,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     {
         _stopping = stopping;
         var loaded = false;
+        var nextRefresh = DateTimeOffset.MinValue;
 
         // 读设置要开平台调用：等内核开始服务（各包都启动完）再读
         while (!app.State.IsServing() && !stopping.IsCancellationRequested)
@@ -77,14 +99,16 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         {
             try
             {
-                loaded = await RefreshAsync(stopping).ConfigureAwait(false) || loaded;
-                var seconds = _settings.ManagerRefreshSeconds;
-                if (seconds <= 0 && loaded)
+                var now = clock.GetUtcNow();
+                if (now >= nextRefresh || (Polls && !await RenewAsync(stopping).ConfigureAwait(false)))
                 {
-                    await Task.Delay(Timeout.Infinite, stopping).ConfigureAwait(false);
+                    loaded = await RefreshAsync(stopping).ConfigureAwait(false) || loaded;
+                    var seconds = _settings.ManagerRefreshSeconds;
+                    nextRefresh = seconds > 0 ? now.AddSeconds(seconds) : loaded ? DateTimeOffset.MaxValue : now + _initialRetry;
                 }
 
-                await Task.Delay(seconds > 0 ? TimeSpan.FromSeconds(seconds) : _initialRetry, clock, stopping).ConfigureAwait(false);
+                var untilRefresh = nextRefresh - clock.GetUtcNow();
+                await Task.Delay(untilRefresh < RenewInterval ? (untilRefresh > TimeSpan.Zero ? untilRefresh : TimeSpan.Zero) : RenewInterval, clock, stopping).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested)
             {
@@ -95,11 +119,34 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
 #pragma warning restore CA1031
             {
                 LogRefreshFailed(logger, exception);
+                nextRefresh = DateTimeOffset.MinValue;
                 await Task.Delay(_initialRetry, clock, stopping).ConfigureAwait(false);
             }
         }
 
-        await StopAllAsync(deleteWebhooks: false).ConfigureAwait(false);
+        await StopAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 停下全部机器人并交出长轮询的领导租约
+    /// </summary>
+    /// <remarks>
+    /// 不删 Webhook：宿主停止只是本实例下线；循环结束时调用，测试也用它让一个实例下线
+    /// </remarks>
+    /// <returns>停止</returns>
+    public async Task StopAsync()
+    {
+        await _refreshing.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            await StopAllAsync(deleteWebhooks: false).ConfigureAwait(false);
+            await ReleaseLeadershipAsync().ConfigureAwait(false);
+            runtime.Publish(_settings, [], running: false);
+        }
+        finally
+        {
+            _refreshing.Release();
+        }
     }
 
     /// <summary>
@@ -124,6 +171,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             if (!settings.Enabled)
             {
                 await StopAllAsync(deleteWebhooks: previous.Enabled && previous.UsesWebhook).ConfigureAwait(false);
+                await ReleaseLeadershipAsync().ConfigureAwait(false);
                 runtime.Publish(settings, [], running: false);
                 return true;
             }
@@ -134,6 +182,18 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             if (transportChanged)
             {
                 await StopAllAsync(deleteWebhooks: false).ConfigureAwait(false);
+            }
+
+            if (settings.UsesWebhook)
+            {
+                await ReleaseLeadershipAsync().ConfigureAwait(false);
+            }
+            else if (!await LeadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                // 长轮询没选上：别的实例在轮询，本实例不启动机器人（刚失去租约的停掉轮询）
+                await StopAllAsync(deleteWebhooks: false).ConfigureAwait(false);
+                runtime.Publish(settings, [], running: true);
+                return true;
             }
 
             var desired = bots.ToDictionary(static b => b.Name, StringComparer.Ordinal);
@@ -453,8 +513,102 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 两次刷新之间续约
+    /// </summary>
+    /// <returns>是否仍持有；没持有或续不上为假，调用方随即整轮刷新、重新争取</returns>
+    private async Task<bool> RenewAsync(CancellationToken cancellationToken)
+    {
+        await _refreshing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_lease is null)
+            {
+                return false;
+            }
+
+            if ((await _lease.RenewAsync(cancellationToken).ConfigureAwait(false)).IsSuccess)
+            {
+                return true;
+            }
+
+            LogLeadershipLost(logger, PollingLease.Value);
+            _lease = null;
+            return false;
+        }
+        finally
+        {
+            _refreshing.Release();
+        }
+    }
+
+    /// <summary>
+    /// 续约或争取长轮询的领导租约（调用方持有刷新互斥）
+    /// </summary>
+    /// <returns>本实例是否持有</returns>
+    private async Task<bool> LeadAsync(CancellationToken cancellationToken)
+    {
+        if (_lease is not null)
+        {
+            if ((await _lease.RenewAsync(cancellationToken).ConfigureAwait(false)).IsSuccess)
+            {
+                return true;
+            }
+
+            LogLeadershipLost(logger, PollingLease.Value);
+            _lease = null;
+        }
+
+        var acquired = await election.TryAcquireAsync(PollingLease, options.PollingLeaseTimeToLive, cancellationToken).ConfigureAwait(false);
+        if (acquired.TryGetValue(out var lease))
+        {
+            _lease = lease;
+            LogLeadershipAcquired(logger, PollingLease.Value);
+            return true;
+        }
+
+        // 被别的实例持有是常态；存储不可达等其余失败记下，下个间隔再试
+        if (!string.Equals(acquired.Error!.Code, SchedulingErrors.LeaseHeld, StringComparison.Ordinal))
+        {
+            LogLeaseUnavailable(logger, PollingLease.Value, acquired.Error.Code, acquired.Error.Message);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 交出长轮询的领导租约（调用方持有刷新互斥）
+    /// </summary>
+    /// <remarks>
+    /// 先摘下再释放：释放失败时租约到期自然可被接管，本实例都不再当自己是持有者
+    /// </remarks>
+    private async Task ReleaseLeadershipAsync()
+    {
+        if (_lease is null)
+        {
+            return;
+        }
+
+        var lease = _lease;
+        _lease = null;
+        var released = await lease.ReleaseAsync(CancellationToken.None).ConfigureAwait(false);
+        if (released.IsFailure)
+        {
+            LogLeaseUnavailable(logger, PollingLease.Value, released.Error!.Code, released.Error.Message);
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Refreshing the Telegram bots failed.")]
     private static partial void LogRefreshFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "This instance now holds the Telegram long-polling lease {Resource} and polls.")]
+    private static partial void LogLeadershipAcquired(ILogger logger, string resource);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "This instance lost the Telegram long-polling lease {Resource}; polling stops until it is acquired again.")]
+    private static partial void LogLeadershipLost(ILogger logger, string resource);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The Telegram long-polling lease {Resource} is unavailable: {Code} {Message}")]
+    private static partial void LogLeaseUnavailable(ILogger logger, string resource, string code, string message);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Loading the Telegram settings failed: {Code} {Message}")]
     private static partial void LogLoadFailed(ILogger logger, string code, string message);

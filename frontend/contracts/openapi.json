@@ -446,6 +446,11 @@
       "description": "Create, read, update and delete the platform-hosted Telegram bots."
     },
     {
+      "name": "telegram-chat-bindings",
+      "x-displayName": "Telegram chat bindings",
+      "description": "Bind Telegram groups to business subjects of the caller\u0027s side: issue binding codes, confirm and unbind."
+    },
+    {
       "name": "tenant-members",
       "x-displayName": "Tenant members",
       "description": "List, add and remove tenant members (users whose home tenant is elsewhere)."
@@ -62072,6 +62077,511 @@
         }
       }
     },
+    "/api/telegram-chat-bindings": {
+      "delete": {
+        "operationId": "telegram-chat-bindings.delete",
+        "tags": [
+          "telegram-chat-bindings"
+        ],
+        "summary": "Delete Telegram chat bindings",
+        "description": "Unbind groups or revoke unused binding codes.\n\nRequires permission notification.telegram-chat-bindings.delete (Delete Telegram chat bindings).",
+        "x-xihan-permission": "notification.telegram-chat-bindings.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "telegram-chat-bindings.create",
+        "tags": [
+          "telegram-chat-bindings"
+        ],
+        "summary": "Issue a Telegram binding code",
+        "description": "Issue a one-time binding code for a subject of the caller\u0027s side: send \u0022/bind \u003Ccode\u003E\u0022 in the group, then an administrator confirms it. The code is returned only this once.\n\nRequires permission notification.telegram-chat-bindings.create (Create Telegram chat bindings).",
+        "x-xihan-permission": "notification.telegram-chat-bindings.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "telegram-chat-bindings.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateTelegramChatBindingRequest",
+                "description": "telegram-chat-bindings.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "botId": {
+                    "description": "\u673A\u5668\u4EBA ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "ownerKind": {
+                    "description": "\u4E3B\u4F53\u7C7B\u578B",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "ownerKey": {
+                    "description": "\u4E3B\u4F53\u952E",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "validMinutes": {
+                    "description": "\u7ED1\u5B9A\u7801\u7684\u6709\u6548\u5206\u949F\u6570\uFF081 \u5230 10080\uFF0C\u7F3A\u7701 60\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 10080
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "botId",
+                  "ownerKind",
+                  "ownerKey"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u751F\u6210\u7684\u7ED1\u5B9A\u7801",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TelegramChatBindingCodeResponse",
+                  "description": "\u751F\u6210\u7684\u7ED1\u5B9A\u7801",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u7ED1\u5B9A ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "description": "\u7ED1\u5B9A\u7801\uFF08\u5F62\u5982 ABCD-EFGH-JKLM\uFF09",
+                      "type": "string"
+                    },
+                    "command": {
+                      "description": "\u5728\u7FA4\u91CC\u53D1\u9001\u7684\u547D\u4EE4\uFF08\u77E5\u9053\u673A\u5668\u4EBA\u7528\u6237\u540D\u65F6\u70B9\u540D\uFF0C\u5982 /bind@ops_bot ABCD-EFGH-JKLM\uFF09",
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "description": "\u5230\u671F\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "code",
+                    "command",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram-chat-bindings:confirm": {
+      "post": {
+        "operationId": "telegram-chat-bindings.confirm",
+        "tags": [
+          "telegram-chat-bindings"
+        ],
+        "summary": "Confirm Telegram chat bindings",
+        "description": "Confirm the bindings that groups requested with a binding code; afterwards the bot answers commands in the group and handlers receive the bound subject.\n\nRequires permission notification.telegram-chat-bindings.confirm (Confirm Telegram chat bindings).",
+        "x-xihan-permission": "notification.telegram-chat-bindings.confirm",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u6279\u91CF\u64CD\u4F5C\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "MessagingIdsRequest",
+                "description": "\u6279\u91CF\u64CD\u4F5C\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "ID\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram-chat-bindings:list": {
+      "post": {
+        "operationId": "telegram-chat-bindings.list",
+        "tags": [
+          "telegram-chat-bindings"
+        ],
+        "summary": "List Telegram chat bindings",
+        "description": "List the caller\u0027s side\u0027s Telegram group bindings page by page, including unused binding codes (the codes themselves are never shown).\n\nRequires permission notification.telegram-chat-bindings.read (Read Telegram chat bindings).",
+        "x-xihan-permission": "notification.telegram-chat-bindings.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfTelegramChatBindingResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TelegramChatBindingResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram-chat-bindings:options": {
+      "get": {
+        "operationId": "telegram-chat-bindings.options",
+        "tags": [
+          "telegram-chat-bindings"
+        ],
+        "summary": "Get chat binding options",
+        "description": "List the registered subject kinds and the bots to choose from when issuing a binding code.\n\nRequires permission notification.telegram-chat-bindings.create (Create Telegram chat bindings).",
+        "x-xihan-permission": "notification.telegram-chat-bindings.create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u751F\u6210\u7ED1\u5B9A\u7801\u65F6\u7684\u9009\u9879",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TelegramChatBindingOptionsResponse",
+                  "description": "\u751F\u6210\u7ED1\u5B9A\u7801\u65F6\u7684\u9009\u9879",
+                  "type": "object",
+                  "properties": {
+                    "ownerKinds": {
+                      "description": "\u767B\u8BB0\u4E86\u7684\u4E3B\u4F53\u7C7B\u578B\uFF08\u6309\u7C7B\u578B\u6392\u5E8F\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TelegramBindingOwnerKindResponse"
+                      }
+                    },
+                    "bots": {
+                      "description": "\u673A\u5668\u4EBA\uFF08\u6309\u6392\u5E8F\u4E0E\u540D\u79F0\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TelegramBindingBotResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ownerKinds",
+                    "bots"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram-chat-bindings:owners": {
+      "get": {
+        "operationId": "telegram-chat-bindings.owners",
+        "tags": [
+          "telegram-chat-bindings"
+        ],
+        "summary": "Search binding subjects",
+        "description": "Search the caller\u0027s side\u0027s subjects of a kind by keyword, or echo chosen keys; at most 50.\n\nRequires permission notification.telegram-chat-bindings.create (Create Telegram chat bindings).",
+        "x-xihan-permission": "notification.telegram-chat-bindings.create",
+        "parameters": [
+          {
+            "name": "ownerKind",
+            "in": "query",
+            "description": "\u4E3B\u4F53\u7C7B\u578B",
+            "required": true,
+            "schema": {
+              "description": "\u4E3B\u4F53\u7C7B\u578B",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "\u5173\u952E\u5B57",
+            "required": false,
+            "schema": {
+              "description": "\u5173\u952E\u5B57",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "keys",
+            "in": "query",
+            "description": "\u8981\u56DE\u663E\u7684\u952E\uFF1B\u7ED9\u4E86\u5373\u53EA\u6309\u5B83\u67E5",
+            "required": false,
+            "schema": {
+              "description": "\u8981\u56DE\u663E\u7684\u952E\uFF1B\u7ED9\u4E86\u5373\u53EA\u6309\u5B83\u67E5",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u4E3B\u4F53\u7684\u5019\u9009",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TelegramChatBindingOwnersResponse",
+                  "description": "\u4E3B\u4F53\u7684\u5019\u9009",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u5019\u9009",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TelegramBindingOwnerResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenant-members": {
       "delete": {
         "operationId": "tenant-members.delete",
@@ -83972,6 +84482,66 @@
           "MinIO"
         ]
       },
+      "TelegramBindingBotResponse": {
+        "description": "\u4E00\u4E2A\u80FD\u7ED1\u7FA4\u7684\u673A\u5668\u4EBA",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u673A\u5668\u4EBA ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "description": "\u540D\u79F0",
+            "type": "string"
+          },
+          "isEnabled": {
+            "description": "\u662F\u5426\u542F\u7528",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isEnabled"
+        ]
+      },
+      "TelegramBindingOwnerKindResponse": {
+        "description": "\u4E00\u7C7B\u4E3B\u4F53",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "\u4E3B\u4F53\u7C7B\u578B",
+            "type": "string"
+          },
+          "label": {
+            "description": "\u540D\u79F0",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ]
+      },
+      "TelegramBindingOwnerResponse": {
+        "description": "\u4E00\u4E2A\u4E3B\u4F53",
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "\u952E",
+            "type": "string"
+          },
+          "label": {
+            "description": "\u663E\u793A\u540D",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ]
+      },
       "TelegramBotResponse": {
         "description": "\u4E00\u4E2A Telegram \u673A\u5668\u4EBA\uFF08\u4EE4\u724C\u4E0D\u56DE\u663E\uFF09",
         "type": "object",
@@ -84059,6 +84629,125 @@
           "isEnabled",
           "order",
           "createdAt"
+        ]
+      },
+      "TelegramChatBindingResponse": {
+        "description": "\u4E00\u6761 Telegram \u7FA4\u7ED1\u5B9A",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u7ED1\u5B9A ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "botId": {
+            "description": "\u673A\u5668\u4EBA ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "botName": {
+            "description": "\u673A\u5668\u4EBA\u540D\u79F0\uFF08\u673A\u5668\u4EBA\u5DF2\u5220\u9664\u4E3A\u7A7A\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ownerKind": {
+            "description": "\u4E3B\u4F53\u7C7B\u578B",
+            "type": "string"
+          },
+          "ownerKindLabel": {
+            "description": "\u4E3B\u4F53\u7C7B\u578B\u7684\u540D\u79F0\uFF08\u7C7B\u578B\u5DF2\u4E0D\u767B\u8BB0\u5373\u7C7B\u578B\u672C\u8EAB\uFF09",
+            "type": "string"
+          },
+          "ownerKey": {
+            "description": "\u4E3B\u4F53\u952E",
+            "type": "string"
+          },
+          "ownerName": {
+            "description": "\u4E3B\u4F53\u663E\u793A\u540D\uFF08\u751F\u6210\u7ED1\u5B9A\u7801\u65F6\u7684\u5FEB\u7167\uFF09",
+            "type": "string"
+          },
+          "status": {
+            "description": "\u72B6\u6001",
+            "$ref": "#/components/schemas/TelegramChatBindingStatus"
+          },
+          "codeExpiresAt": {
+            "description": "\u7ED1\u5B9A\u7801\u7684\u5230\u671F\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "chatId": {
+            "description": "\u7FA4\u7684 chat ID\uFF08\u7FA4\u91CC\u53D1\u4E86 /bind \u624D\u6709\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "chatTitle": {
+            "description": "\u7FA4\u540D\u79F0",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestedBy": {
+            "description": "\u53D1 /bind \u7684 Telegram \u7528\u6237 ID",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "requestedAt": {
+            "description": "\u7FA4\u91CC\u53D1 /bind \u7684\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "description": "\u786E\u8BA4\u751F\u6548\u7684\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "description": "\u751F\u6210\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "botId",
+          "ownerKind",
+          "ownerKindLabel",
+          "ownerKey",
+          "ownerName",
+          "status",
+          "codeExpiresAt",
+          "createdAt"
+        ]
+      },
+      "TelegramChatBindingStatus": {
+        "description": "Telegram \u7FA4\u7ED1\u5B9A\u7684\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "CodeIssued",
+          "AwaitingConfirmation",
+          "Active"
         ]
       },
       "TemplateChannel": {
@@ -87392,6 +88081,26 @@
         "displayName": "Update Telegram bots",
         "description": "Edit Telegram bots: token, admins, group and command allow-lists, fallback reply and broadcast chats."
       },
+      "notification.telegram-chat-bindings.confirm": {
+        "code": "notification.telegram-chat-bindings.confirm",
+        "displayName": "Confirm Telegram chat bindings",
+        "description": "Confirm the bindings that groups requested with a binding code; confirmed groups get the bot\u0027s commands."
+      },
+      "notification.telegram-chat-bindings.create": {
+        "code": "notification.telegram-chat-bindings.create",
+        "displayName": "Create Telegram chat bindings",
+        "description": "Issue one-time binding codes that bind a Telegram group to a subject of the caller\u0027s side."
+      },
+      "notification.telegram-chat-bindings.delete": {
+        "code": "notification.telegram-chat-bindings.delete",
+        "displayName": "Delete Telegram chat bindings",
+        "description": "Unbind groups and revoke unused binding codes of the caller\u0027s side."
+      },
+      "notification.telegram-chat-bindings.read": {
+        "code": "notification.telegram-chat-bindings.read",
+        "displayName": "Read Telegram chat bindings",
+        "description": "View the caller\u0027s side\u0027s Telegram group bindings and unused binding codes."
+      },
       "openplatform.inbound-webhooks.read": {
         "code": "openplatform.inbound-webhooks.read",
         "displayName": "Read inbound webhooks",
@@ -87888,7 +88597,8 @@
         "notifications",
         "sms",
         "sms-configs",
-        "telegram-bots"
+        "telegram-bots",
+        "telegram-chat-bindings"
       ]
     },
     {

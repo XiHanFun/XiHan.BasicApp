@@ -518,6 +518,12 @@ export const routes = {
   'telegram-bots.get': { method: 'GET', template: '/api/telegram-bots/{id}', path: ['id'], query: [], success: 200 },
   'telegram-bots.list': { method: 'POST', template: '/api/telegram-bots:list', path: [], query: [], success: 200 },
   'telegram-bots.update': { method: 'PUT', template: '/api/telegram-bots/{id}', path: ['id'], query: [], success: 200 },
+  'telegram-chat-bindings.confirm': { method: 'POST', template: '/api/telegram-chat-bindings:confirm', path: [], query: [], success: 200 },
+  'telegram-chat-bindings.create': { method: 'POST', template: '/api/telegram-chat-bindings', path: [], query: [], success: 201 },
+  'telegram-chat-bindings.delete': { method: 'DELETE', template: '/api/telegram-chat-bindings', path: [], query: ['ids'], success: 200 },
+  'telegram-chat-bindings.list': { method: 'POST', template: '/api/telegram-chat-bindings:list', path: [], query: [], success: 200 },
+  'telegram-chat-bindings.options': { method: 'GET', template: '/api/telegram-chat-bindings:options', path: [], query: [], success: 200 },
+  'telegram-chat-bindings.owners': { method: 'GET', template: '/api/telegram-chat-bindings:owners', path: [], query: ['ownerKind', 'keyword', 'keys'], success: 200 },
   'tenant-members.create': { method: 'POST', template: '/api/tenant-members', path: [], query: [], success: 201 },
   'tenant-members.delete': { method: 'DELETE', template: '/api/tenant-members', path: [], query: ['ids'], success: 200 },
   'tenant-members.list': { method: 'GET', template: '/api/tenant-members', path: [], query: ['tenantId'], success: 200 },
@@ -1460,6 +1466,16 @@ export const telegramBots = {
   get: (request: RequestOf<'telegram-bots.get'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.get'>, ResponseOf<'telegram-bots.get'>>('telegram-bots.get', routes['telegram-bots.get'], request, options),
   list: (request: RequestOf<'telegram-bots.list'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.list'>, ResponseOf<'telegram-bots.list'>>('telegram-bots.list', routes['telegram-bots.list'], request, options),
   update: (request: RequestOf<'telegram-bots.update'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.update'>, ResponseOf<'telegram-bots.update'>>('telegram-bots.update', routes['telegram-bots.update'], request, options),
+}
+
+/** 资源 `telegram-chat-bindings` 的操作 */
+export const telegramChatBindings = {
+  confirm: (request: RequestOf<'telegram-chat-bindings.confirm'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.confirm'>, ResponseOf<'telegram-chat-bindings.confirm'>>('telegram-chat-bindings.confirm', routes['telegram-chat-bindings.confirm'], request, options),
+  create: (request: RequestOf<'telegram-chat-bindings.create'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.create'>, ResponseOf<'telegram-chat-bindings.create'>>('telegram-chat-bindings.create', routes['telegram-chat-bindings.create'], request, options),
+  delete: (request: RequestOf<'telegram-chat-bindings.delete'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.delete'>, ResponseOf<'telegram-chat-bindings.delete'>>('telegram-chat-bindings.delete', routes['telegram-chat-bindings.delete'], request, options),
+  list: (request: RequestOf<'telegram-chat-bindings.list'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.list'>, ResponseOf<'telegram-chat-bindings.list'>>('telegram-chat-bindings.list', routes['telegram-chat-bindings.list'], request, options),
+  options: (request: RequestOf<'telegram-chat-bindings.options'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.options'>, ResponseOf<'telegram-chat-bindings.options'>>('telegram-chat-bindings.options', routes['telegram-chat-bindings.options'], request, options),
+  owners: (request: RequestOf<'telegram-chat-bindings.owners'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.owners'>, ResponseOf<'telegram-chat-bindings.owners'>>('telegram-chat-bindings.owners', routes['telegram-chat-bindings.owners'], request, options),
 }
 
 /** 资源 `tenant-members` 的操作 */

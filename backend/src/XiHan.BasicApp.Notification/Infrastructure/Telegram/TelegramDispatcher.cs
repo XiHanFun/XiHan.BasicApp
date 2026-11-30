@@ -14,7 +14,8 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// 一条 Update 的处理
 /// </summary>
 /// <remarks>
-/// 顺序：群组白名单（去重之前）→ 去重 → 内联查询 → 会话状态 → 回调 → <c>/start</c> 深链 → 命令 → 回复 → 普通消息 → 兜底
+/// 顺序：群绑定与群组白名单（去重之前）→ 去重 → 内联查询 → 会话状态 → 回调 → <c>/start</c> 深链 → 命令 → 回复 → 普通消息 → 兜底
+/// 群里的 Update 先查这个群已生效的绑定：确认过的群视同在白名单里，绑定交给处理器的上下文
 /// 处理在一次平台调用里进行（处理器能读写业务数据）；被取消即撤销去重标记，其他异常回一条出错提示（不撤销标记）
 /// 回调 action 没登记也应答（不应答客户端会一直转圈）；<c>/cmd@别的机器人</c> 不处理
 /// </remarks>
@@ -22,10 +23,11 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// <param name="app">内核（开平台调用）</param>
 /// <param name="runtime">当前设置</param>
 /// <param name="notifier">出站</param>
+/// <param name="bindings">群绑定</param>
 /// <param name="store">共享缓存的存储（去重）</param>
 /// <param name="options">选项</param>
 /// <param name="logger">日志</param>
-public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, ICacheStore store, TelegramOptions options, ILogger<TelegramDispatcher> logger)
+public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, TelegramChatBindingCache bindings, ICacheStore store, TelegramOptions options, ILogger<TelegramDispatcher> logger)
 {
     private static readonly byte[] _marker = "1"u8.ToArray();
 
@@ -41,8 +43,9 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         ArgumentNullException.ThrowIfNull(bot);
         ArgumentNullException.ThrowIfNull(update);
 
-        // 1. 群组与频道白名单（fail-closed，常驻命令例外；私聊不管）
-        if (update.IsGroupOrChannel && !bot.IsGroupAllowed(update.ChatId) && !(update.IsCommand && TelegramCommands.IsAlwaysAvailable(update.Text)))
+        // 1. 群组与频道白名单（fail-closed，已生效的绑定与常驻命令例外；私聊不管）
+        var binding = update.IsGroupOrChannel && update.ChatId != 0 ? await bindings.ActiveOfAsync(bot.Id, update.ChatId, cancellationToken).ConfigureAwait(false) : null;
+        if (update.IsGroupOrChannel && binding is null && !bot.IsGroupAllowed(update.ChatId) && !(update.IsCommand && TelegramCommands.IsAlwaysAvailable(update.Text)))
         {
             LogGroupRejected(logger, bot.Name, update.ChatId);
             return;
@@ -64,7 +67,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             {
                 try
                 {
-                    await RunAsync(bot, update, invocation).ConfigureAwait(false);
+                    await RunAsync(bot, update, binding, invocation).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -96,7 +99,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         }
     }
 
-    private async Task RunAsync(TelegramBot bot, TelegramUpdate update, InvocationContext invocation)
+    private async Task RunAsync(TelegramBot bot, TelegramUpdate update, TelegramChatBinding? binding, InvocationContext invocation)
     {
         var services = invocation.Services;
         var catalog = new TelegramCatalog(
@@ -107,7 +110,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             services.GetServices<ITelegramReplyHandler>(),
             services.GetServices<ITelegramMessageHandler>(),
             services.GetServices<ITelegramStateHandler>());
-        var context = new TelegramContext(bot, update, invocation, notifier, services.GetRequiredService<TelegramConversationStore>(), catalog);
+        var context = new TelegramContext(bot, update, invocation, notifier, services.GetRequiredService<TelegramConversationStore>(), catalog, binding);
 
         // 3. 内联查询（排在最前；异常吞掉）
         if (update.Kind == TelegramUpdateKind.InlineQuery)

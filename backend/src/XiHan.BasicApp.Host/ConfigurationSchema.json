@@ -2236,6 +2236,11 @@
                   "description": "长轮询每次等待的秒数（不配 Webhook 时用长轮询）",
                   "default": 50
                 },
+                "PollingLeaseTimeToLive": {
+                  "type": "string",
+                  "description": "长轮询领导租约的存活时长（hh:mm:ss，至少 3 秒）：多实例只有持有租约的那个轮询，每三分之一个时长续一次，持有者挂了别的实例最迟一个时长后接手",
+                  "default": "00:00:30"
+                },
                 "Texts": {
                   "type": "object",
                   "description": "回复文案；写成空串即不发该条回复。{botUsername}、{chatId}、{userId} 会被替换",
@@ -2299,6 +2304,36 @@
                       "type": "string",
                       "default": "查看我的 Telegram Id",
                       "description": "命令菜单里 /myid 的说明"
+                    },
+                    "BindDescription": {
+                      "type": "string",
+                      "default": "用绑定码绑定本群",
+                      "description": "命令菜单里 /bind 的说明"
+                    },
+                    "BindUsageReply": {
+                      "type": "string",
+                      "default": "请发送 /bind 绑定码（绑定码在管理后台的「Telegram 群绑定」页生成）。",
+                      "description": "/bind 没带绑定码时的回复"
+                    },
+                    "BindGroupOnlyReply": {
+                      "type": "string",
+                      "default": "请在要绑定的群里发送 /bind。",
+                      "description": "/bind 不是在群里发的时候的回复"
+                    },
+                    "BindRequestedReply": {
+                      "type": "string",
+                      "default": "已收到绑定请求，管理员在后台确认后生效。",
+                      "description": "/bind 记下、等管理员确认时的回复"
+                    },
+                    "BindCodeInvalidReply": {
+                      "type": "string",
+                      "default": "绑定码无效或已过期，请在管理后台重新生成。",
+                      "description": "绑定码不对、用过或过期时的回复"
+                    },
+                    "BindChatTakenReply": {
+                      "type": "string",
+                      "default": "本群已经绑定（或正在等待确认），先在管理后台解绑再重新绑定。",
+                      "description": "群已有待确认或已生效的绑定时的回复"
                     }
                   }
                 },

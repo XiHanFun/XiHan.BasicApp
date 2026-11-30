@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -293,6 +294,36 @@ public sealed record TelegramTexts
     /// <c>/myid</c> 在命令菜单里的说明
     /// </summary>
     public string MyIdDescription { get; init; } = "查看我的 Telegram Id";
+
+    /// <summary>
+    /// <c>/bind</c> 在命令菜单里的说明
+    /// </summary>
+    public string BindDescription { get; init; } = "用绑定码绑定本群";
+
+    /// <summary>
+    /// <c>/bind</c> 没带绑定码
+    /// </summary>
+    public string BindUsageReply { get; init; } = "请发送 /bind 绑定码（绑定码在管理后台的「Telegram 群绑定」页生成）。";
+
+    /// <summary>
+    /// <c>/bind</c> 不是在群里发的
+    /// </summary>
+    public string BindGroupOnlyReply { get; init; } = "请在要绑定的群里发送 /bind。";
+
+    /// <summary>
+    /// <c>/bind</c> 已记下、等管理员确认
+    /// </summary>
+    public string BindRequestedReply { get; init; } = "已收到绑定请求，管理员在后台确认后生效。";
+
+    /// <summary>
+    /// 绑定码不对、用过或过期
+    /// </summary>
+    public string BindCodeInvalidReply { get; init; } = "绑定码无效或已过期，请在管理后台重新生成。";
+
+    /// <summary>
+    /// 本群已有待确认或已生效的绑定
+    /// </summary>
+    public string BindChatTakenReply { get; init; } = "本群已经绑定（或正在等待确认），先在管理后台解绑再重新绑定。";
 }
 
 /// <summary>
@@ -371,6 +402,14 @@ public sealed record TelegramOptions
     public int PollingTimeoutSeconds { get; init; } = 50;
 
     /// <summary>
+    /// 长轮询领导租约的存活时长
+    /// </summary>
+    /// <remarks>
+    /// 多实例只有持有租约的那个轮询，每三分之一个时长续一次；持有者挂了，别的实例最迟一个时长后接手
+    /// </remarks>
+    public TimeSpan PollingLeaseTimeToLive { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// 从配置读取（没写的项用缺省值）
     /// </summary>
     /// <param name="configuration">配置</param>
@@ -400,6 +439,12 @@ public sealed record TelegramOptions
                 StartDescription = Text(nameof(TelegramTexts.StartDescription), defaults.Texts.StartDescription),
                 HelpDescription = Text(nameof(TelegramTexts.HelpDescription), defaults.Texts.HelpDescription),
                 MyIdDescription = Text(nameof(TelegramTexts.MyIdDescription), defaults.Texts.MyIdDescription),
+                BindDescription = Text(nameof(TelegramTexts.BindDescription), defaults.Texts.BindDescription),
+                BindUsageReply = Text(nameof(TelegramTexts.BindUsageReply), defaults.Texts.BindUsageReply),
+                BindGroupOnlyReply = Text(nameof(TelegramTexts.BindGroupOnlyReply), defaults.Texts.BindGroupOnlyReply),
+                BindRequestedReply = Text(nameof(TelegramTexts.BindRequestedReply), defaults.Texts.BindRequestedReply),
+                BindCodeInvalidReply = Text(nameof(TelegramTexts.BindCodeInvalidReply), defaults.Texts.BindCodeInvalidReply),
+                BindChatTakenReply = Text(nameof(TelegramTexts.BindChatTakenReply), defaults.Texts.BindChatTakenReply),
             },
             Retry = new TelegramRetryOptions
             {
@@ -412,6 +457,7 @@ public sealed record TelegramOptions
             MaxDispatchConcurrency = Number(section, nameof(MaxDispatchConcurrency), defaults.MaxDispatchConcurrency, 1),
             DedupLifetime = TimeSpan.TryParse(section[nameof(DedupLifetime)], out var dedup) && dedup > TimeSpan.Zero ? dedup : defaults.DedupLifetime,
             PollingTimeoutSeconds = Number(section, nameof(PollingTimeoutSeconds), defaults.PollingTimeoutSeconds, 0),
+            PollingLeaseTimeToLive = TimeSpan.TryParse(section[nameof(PollingLeaseTimeToLive)], CultureInfo.InvariantCulture, out var lease) && lease >= TimeSpan.FromSeconds(3) ? lease : defaults.PollingLeaseTimeToLive,
         };
     }
 }

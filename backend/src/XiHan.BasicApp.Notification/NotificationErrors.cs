@@ -318,4 +318,44 @@ public static class NotificationErrors
     /// 总开关关着、机器人停用或不存在（名称区分大小写）。参数 <c>bot</c>
     /// </remarks>
     public const string TelegramBotNotRunning = "NOTIFICATION_UNAVAILABLE_005";
+
+    /// <summary>
+    /// 没有登记这类绑定主体
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>kind</c>
+    /// </remarks>
+    public const string TelegramBindingOwnerKindNotFound = "NOTIFICATION_NOTFOUND_010";
+
+    /// <summary>
+    /// 当前一侧没有这个绑定主体
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>kind</c>、<c>key</c>
+    /// </remarks>
+    public const string TelegramBindingOwnerNotFound = "NOTIFICATION_NOTFOUND_011";
+
+    /// <summary>
+    /// Telegram 群绑定不存在（或不在当前一侧）
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string TelegramChatBindingNotFound = "NOTIFICATION_NOTFOUND_012";
+
+    /// <summary>
+    /// 只有待确认的群绑定能确认
+    /// </summary>
+    /// <remarks>
+    /// 绑定码还没在群里用、已生效都不行。参数 <c>name</c>（主体显示名）
+    /// </remarks>
+    public const string TelegramChatBindingNotAwaiting = "NOTIFICATION_CONFLICT_010";
+
+    /// <summary>
+    /// 这个群在这个机器人里已有生效的绑定
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>chat</c>（群名称，没有即 chat ID）
+    /// </remarks>
+    public const string TelegramChatAlreadyBound = "NOTIFICATION_CONFLICT_011";
 }

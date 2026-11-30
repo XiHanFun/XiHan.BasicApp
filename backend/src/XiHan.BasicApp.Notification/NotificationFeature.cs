@@ -48,7 +48,9 @@ namespace XiHan.BasicApp.Notification;
 /// （Identity、Access、Organization 实现），推送经 <see cref="Contracts.Realtime.IRealtimePush"/>
 /// 邮件与短信：消息模板、渠道配置（平台库实体，随所属侧）与发送记录，经 Contracts 的 <see cref="IMessageSender"/> 入队，由后台循环（<see cref="MessageDispatcher"/>）发出；钉钉、飞书与企业微信的群机器人按本侧每个服务商的缺省机器人广播，平台一侧另发到各 Telegram 机器人的广播群，同一个循环发出
 /// Telegram 机器人的交互（平台托管）：<see cref="TelegramBotManager"/> 按平台设置走 Webhook（入站 Webhook 的接收方 <see cref="TelegramWebhookReceiver"/>，报文进入站报文存储、可重放）或长轮询，
-/// <see cref="TelegramDispatcher"/> 路由到命令、回调、内联查询等处理器（内置 <c>/start</c> <c>/help</c> <c>/myid</c>），出站经 <see cref="TelegramNotifier"/> 重试并审计
+/// <see cref="TelegramDispatcher"/> 路由到命令、回调、内联查询等处理器（内置 <c>/start</c> <c>/help</c> <c>/myid</c> <c>/bind</c>），出站经 <see cref="TelegramNotifier"/> 重试并审计；
+/// 长轮询按框架调度的领导租约选主，多实例只有一个轮询
+/// 群绑定（<see cref="TelegramChatBindingService"/>）把群绑到某一侧的业务主体，主体类型由业务包经 Contracts 的 <see cref="ITelegramBindingOwner"/> 登记，处理器从上下文拿到绑定
 /// </remarks>
 public sealed class NotificationFeature : IHostedFeature, IDisposable
 {
@@ -75,6 +77,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
             new CapabilityRequirement(RuntimeCapabilities.Runtime, RuntimeCapabilities.Version),
             new CapabilityRequirement(CachingCapabilities.Distributed, CachingCapabilities.Version),
             new CapabilityRequirement(SchedulingCapabilities.Jobs, SchedulingCapabilities.Version),
+            new CapabilityRequirement(SchedulingCapabilities.Leader, SchedulingCapabilities.Version),
             new CapabilityRequirement(WebhooksProtocolCapabilities.Webhooks, WebhooksProtocolCapabilities.Version),
         ],
         Contributes = new Contributions
@@ -134,9 +137,13 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<TelegramBotManager>();
         context.Services.AddWebhookReceiver<TelegramWebhookReceiver>(TelegramWebhookReceiver.Kind);
         context.Services.AddScoped<TelegramConversationStore>();
+        context.Services.AddSingleton<TelegramChatBindingCache>();
+        context.Services.AddScoped<TelegramChatBindingService>();
+        context.Services.AddScoped<TelegramChatBindingQueries>();
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, StartCommandHandler>());
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, HelpCommandHandler>());
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, MyIdCommandHandler>());
+        context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, BindCommandHandler>());
         context.Services.AddSingleton<MessageDispatcher>();
         context.Services.AddSeeder<MessageTemplateSeeder>();
         context.Services.AddSeeder<DemoNotificationSeeder>();
@@ -169,7 +176,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         _stopping = new CancellationTokenSource();
         _loop = dispatcher.RunAsync(_stopping.Token);
 
-        // 处理器登记有误（命令或 action 重复、正则写错）启动即报错
+        // 处理器登记有误（命令或 action 重复、正则写错）、绑定主体的类型写错或重复，启动即报错
         await using (var scope = services.CreateAsyncScope())
         {
             _ = new TelegramCatalog(
@@ -180,6 +187,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
                 scope.ServiceProvider.GetServices<ITelegramReplyHandler>(),
                 scope.ServiceProvider.GetServices<ITelegramMessageHandler>(),
                 scope.ServiceProvider.GetServices<ITelegramStateHandler>());
+            TelegramChatBindingService.EnsureValid(scope.ServiceProvider.GetServices<ITelegramBindingOwner>());
         }
 
         _telegram = services.GetRequiredService<TelegramBotManager>().RunAsync(_stopping.Token);

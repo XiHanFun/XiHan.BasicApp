@@ -139,6 +139,26 @@ public static class NotificationPermissions
     public const string TelegramBotsDelete = "notification.telegram-bots.delete";
 
     /// <summary>
+    /// 查看本侧的 Telegram 群绑定
+    /// </summary>
+    public const string TelegramChatBindingsRead = "notification.telegram-chat-bindings.read";
+
+    /// <summary>
+    /// 给本侧的主体生成群绑定码
+    /// </summary>
+    public const string TelegramChatBindingsCreate = "notification.telegram-chat-bindings.create";
+
+    /// <summary>
+    /// 确认群里提交的绑定
+    /// </summary>
+    public const string TelegramChatBindingsConfirm = "notification.telegram-chat-bindings.confirm";
+
+    /// <summary>
+    /// 解绑群与作废绑定码
+    /// </summary>
+    public const string TelegramChatBindingsDelete = "notification.telegram-chat-bindings.delete";
+
+    /// <summary>
     /// 查看邮件发送记录
     /// </summary>
     public const string EmailsRead = "notification.emails.read";
@@ -198,6 +218,10 @@ public static class NotificationPermissions
         new(TelegramBotsCreate, "Create Telegram bots", PermissionScope.Platform, audited: true, description: "Create platform-hosted Telegram bots."),
         new(TelegramBotsUpdate, "Update Telegram bots", PermissionScope.Platform, audited: true, description: "Edit Telegram bots: token, admins, group and command allow-lists, fallback reply and broadcast chats."),
         new(TelegramBotsDelete, "Delete Telegram bots", PermissionScope.Platform, audited: true, description: "Delete platform-hosted Telegram bots."),
+        new(TelegramChatBindingsRead, "Read Telegram chat bindings", PermissionScope.Both, description: "View the caller's side's Telegram group bindings and unused binding codes."),
+        new(TelegramChatBindingsCreate, "Create Telegram chat bindings", PermissionScope.Both, audited: true, description: "Issue one-time binding codes that bind a Telegram group to a subject of the caller's side."),
+        new(TelegramChatBindingsConfirm, "Confirm Telegram chat bindings", PermissionScope.Both, audited: true, description: "Confirm the bindings that groups requested with a binding code; confirmed groups get the bot's commands."),
+        new(TelegramChatBindingsDelete, "Delete Telegram chat bindings", PermissionScope.Both, audited: true, description: "Unbind groups and revoke unused binding codes of the caller's side."),
         new(EmailsRead, "Read sent emails", PermissionScope.Both, description: "View the email send records of the caller's side."),
         new(EmailsResend, "Resend emails", PermissionScope.Both, audited: true, description: "Resend failed, cancelled or sent emails, and cancel queued ones."),
         new(EmailsDelete, "Delete sent emails", PermissionScope.Both, audited: true, description: "Delete email send records of the caller's side."),

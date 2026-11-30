@@ -91,7 +91,7 @@ public sealed class TenantsTests : IDisposable
             "workbench.dashboard, "
             + "custom.ai-center[ai.knowledge-documents], "
             + "custom.workflow-center[workflow.approvals, workflow.definitions, workflow.instances], "
-            + "custom.integration-center[notification.email-configs, notification.sms-configs, custom.push-service[notification.bot-configs], custom.open-api[auditing.open-api-logs, identity.api-credentials]], "
+            + "custom.integration-center[notification.email-configs, notification.sms-configs, custom.push-service[notification.bot-configs, notification.telegram-chat-bindings], custom.open-api[auditing.open-api-logs, identity.api-credentials]], "
             + "custom.message-center[notification.inbox, notification.notifications, notification.templates, notification.messages, chat.conversations, chat.audit], "
             + "custom.tenant-management[tenancy.subscription], "
             + "custom.system-management["

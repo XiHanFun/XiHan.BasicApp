@@ -10108,6 +10108,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/telegram-chat-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a Telegram binding code
+         * @description Issue a one-time binding code for a subject of the caller's side: send "/bind <code>" in the group, then an administrator confirms it. The code is returned only this once.
+         *
+         *     Requires permission notification.telegram-chat-bindings.create (Create Telegram chat bindings).
+         */
+        post: operations["telegram-chat-bindings.create"];
+        /**
+         * Delete Telegram chat bindings
+         * @description Unbind groups or revoke unused binding codes.
+         *
+         *     Requires permission notification.telegram-chat-bindings.delete (Delete Telegram chat bindings).
+         */
+        delete: operations["telegram-chat-bindings.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram-chat-bindings:confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Telegram chat bindings
+         * @description Confirm the bindings that groups requested with a binding code; afterwards the bot answers commands in the group and handlers receive the bound subject.
+         *
+         *     Requires permission notification.telegram-chat-bindings.confirm (Confirm Telegram chat bindings).
+         */
+        post: operations["telegram-chat-bindings.confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram-chat-bindings:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List Telegram chat bindings
+         * @description List the caller's side's Telegram group bindings page by page, including unused binding codes (the codes themselves are never shown).
+         *
+         *     Requires permission notification.telegram-chat-bindings.read (Read Telegram chat bindings).
+         */
+        post: operations["telegram-chat-bindings.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram-chat-bindings:options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get chat binding options
+         * @description List the registered subject kinds and the bots to choose from when issuing a binding code.
+         *
+         *     Requires permission notification.telegram-chat-bindings.create (Create Telegram chat bindings).
+         */
+        get: operations["telegram-chat-bindings.options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram-chat-bindings:owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search binding subjects
+         * @description Search the caller's side's subjects of a kind by keyword, or echo chosen keys; at most 50.
+         *
+         *     Requires permission notification.telegram-chat-bindings.create (Create Telegram chat bindings).
+         */
+        get: operations["telegram-chat-bindings.owners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenant-members": {
         parameters: {
             query?: never;
@@ -17764,6 +17880,32 @@ export interface components {
          * @enum {string}
          */
         StorageType: "Local" | "S3" | "Oss" | "Cos" | "MinIO";
+        /** @description 一个能绑群的机器人 */
+        TelegramBindingBotResponse: {
+            /**
+             * Format: uuid
+             * @description 机器人 ID
+             */
+            id: string;
+            /** @description 名称 */
+            name: string;
+            /** @description 是否启用 */
+            isEnabled: boolean;
+        };
+        /** @description 一类主体 */
+        TelegramBindingOwnerKindResponse: {
+            /** @description 主体类型 */
+            kind: string;
+            /** @description 名称 */
+            label: string;
+        };
+        /** @description 一个主体 */
+        TelegramBindingOwnerResponse: {
+            /** @description 键 */
+            key: string;
+            /** @description 显示名 */
+            label: string;
+        };
         /** @description 一个 Telegram 机器人（令牌不回显） */
         TelegramBotResponse: {
             /**
@@ -17805,6 +17947,70 @@ export interface components {
              */
             modifiedAt?: string | null;
         };
+        /** @description 一条 Telegram 群绑定 */
+        TelegramChatBindingResponse: {
+            /**
+             * Format: uuid
+             * @description 绑定 ID
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description 机器人 ID
+             */
+            botId: string;
+            /** @description 机器人名称（机器人已删除为空） */
+            botName?: string | null;
+            /** @description 主体类型 */
+            ownerKind: string;
+            /** @description 主体类型的名称（类型已不登记即类型本身） */
+            ownerKindLabel: string;
+            /** @description 主体键 */
+            ownerKey: string;
+            /** @description 主体显示名（生成绑定码时的快照） */
+            ownerName: string;
+            /** @description 状态 */
+            status: components["schemas"]["TelegramChatBindingStatus"];
+            /**
+             * Format: date-time
+             * @description 绑定码的到期时间
+             */
+            codeExpiresAt: string;
+            /**
+             * Format: int64
+             * @description 群的 chat ID（群里发了 /bind 才有）
+             */
+            chatId?: number | null;
+            /** @description 群名称 */
+            chatTitle?: string | null;
+            /**
+             * Format: int64
+             * @description 发 /bind 的 Telegram 用户 ID
+             */
+            requestedBy?: number | null;
+            /**
+             * Format: date-time
+             * @description 群里发 /bind 的时间
+             */
+            requestedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 确认生效的时间
+             */
+            confirmedAt?: string | null;
+            /** @description 备注 */
+            remark?: string | null;
+            /**
+             * Format: date-time
+             * @description 生成时间
+             */
+            createdAt: string;
+        };
+        /**
+         * @description Telegram 群绑定的状态
+         * @enum {string}
+         */
+        TelegramChatBindingStatus: "CodeIssued" | "AwaitingConfirmation" | "Active";
         /**
          * @description 消息模板的渠道
          * @enum {string}
@@ -50533,6 +50739,263 @@ export interface operations {
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-chat-bindings.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description telegram-chat-bindings.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 机器人 ID
+                     */
+                    botId: string;
+                    /** @description 主体类型 */
+                    ownerKind: string;
+                    /** @description 主体键 */
+                    ownerKey: string;
+                    /**
+                     * Format: int32
+                     * @description 绑定码的有效分钟数（1 到 10080，缺省 60）
+                     */
+                    validMinutes?: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 生成的绑定码 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 绑定 ID
+                         */
+                        id: string;
+                        /** @description 绑定码（形如 ABCD-EFGH-JKLM） */
+                        code: string;
+                        /** @description 在群里发送的命令（知道机器人用户名时点名，如 /bind@ops_bot ABCD-EFGH-JKLM） */
+                        command: string;
+                        /**
+                         * Format: date-time
+                         * @description 到期时间
+                         */
+                        expiresAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-chat-bindings.delete": {
+        parameters: {
+            query: {
+                /** @description ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-chat-bindings.confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 批量操作的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description ID，1 到 100 个 */
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-chat-bindings.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["TelegramChatBindingResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-chat-bindings.options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 生成绑定码时的选项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 登记了的主体类型（按类型排序） */
+                        ownerKinds: components["schemas"]["TelegramBindingOwnerKindResponse"][];
+                        /** @description 机器人（按排序与名称） */
+                        bots: components["schemas"]["TelegramBindingBotResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-chat-bindings.owners": {
+        parameters: {
+            query: {
+                /** @description 主体类型 */
+                ownerKind: string;
+                /** @description 关键字 */
+                keyword?: string | null;
+                /** @description 要回显的键；给了即只按它查 */
+                keys?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 主体的候选 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 候选 */
+                        items: components["schemas"]["TelegramBindingOwnerResponse"][];
                     };
                 };
             };

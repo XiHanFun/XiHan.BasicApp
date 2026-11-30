@@ -49,6 +49,11 @@ public static class NotificationPages
     public static PageDescriptor TelegramBots { get; } = new("notification.telegram-bots", "/notification/telegram-bots", "notification.telegram_bots.title", "lucide:bot-message-square", 490, NotificationPermissions.TelegramBotsRead, directory: MenuDirectories.PushService);
 
     /// <summary>
+    /// Telegram 群绑定页（两侧各管自己的）
+    /// </summary>
+    public static PageDescriptor TelegramChatBindings { get; } = new("notification.telegram-chat-bindings", "/notification/telegram-chat-bindings", "notification.telegram_chat_bindings.title", "lucide:link", 491, NotificationPermissions.TelegramChatBindingsRead, directory: MenuDirectories.PushService);
+
+    /// <summary>
     /// 我的消息页（本人的收件箱）
     /// </summary>
     /// <remarks>
@@ -59,5 +64,5 @@ public static class NotificationPages
     /// <summary>
     /// 本包全部页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Notifications, Messages, Templates, EmailConfigs, SmsConfigs, BotConfigs, TelegramBots, Inbox];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Notifications, Messages, Templates, EmailConfigs, SmsConfigs, BotConfigs, TelegramBots, TelegramChatBindings, Inbox];
 }

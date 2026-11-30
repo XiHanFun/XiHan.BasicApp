@@ -85,10 +85,23 @@ Webhook 地址带凭据：经 `ISecretProtector` 加密存放，响应只给主�
 
 - 平台的系统参数 `notification.telegram`（JSON）管总开关（缺省关）、Webhook 对外根地址、刷新周期与网络（代理、Bot API 根地址、超时），运行中改了下一个刷新周期生效；自建 Bot API Server 的主机要在 `XiHan:Security:Outbound:AllowedHosts` 放行。
 - 配了 Webhook 根地址即注册 `{根地址}/webhooks/telegram/{botName}`：Telegram 是入站 Webhook 的一种接收方（见[开放平台](./open-api#入站-webhook)），按请求头核对 secret token（加密参数 `notification.telegram.webhook-secret-token`），不对即 401；验过的立即 200 并交给后台处理，报文进入站报文页，JSON 坏、机器人没在运行的记成处理失败、可以重放，业务键是「机器人名称:update_id」。没配根地址即长轮询（`BasicApp:Notification:Telegram:PollingTimeoutSeconds`）。
-- 交互按路由与守卫处理消息与回调，内置 `/start`、`/help`、`/myid`，可由处理器扩展；处理器登记有误（命令重复、正则写错）启动即失败。
+- 长轮询按框架调度的领导租约选主（资源 `notification.telegram.polling`，存活时长 `BasicApp:Notification:Telegram:PollingLeaseTimeToLive`，缺省 30 秒）：多实例里只有持有租约的那个启动机器人、调 `getUpdates`，每三分之一个存活时长续约；没选上的实例不调 Bot API、按同样的间隔争取，持有者挂了最迟一个存活时长后另一个接手，原来的续不上即停下轮询。**生产建议用 Webhook 模式**：各实例都收回调、不选主，交接期间不丢也不重复处理 Update；长轮询适合开发与内网环境。
+- 交互按路由与守卫处理消息与回调，内置 `/start`、`/help`、`/myid`、`/bind`，可由处理器扩展；处理器登记有误（命令重复、正则写错）启动即失败。
 - 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；回复文案在 `BasicApp:Notification:Telegram:Texts`。
 
 操作 `telegram-bots.list / get / create / update / delete`，权限 `notification.telegram-bots.*`。
+
+### 群绑定
+
+`SysTelegramChatBinding`（平台库，按 `OwnerTenantId` 分侧）：把一个群绑到某一侧的一个业务主体（主体类型 + 键），两侧各管自己的。
+
+- 主体类型由业务包登记：实现 Contracts 的 `ITelegramBindingOwner`（类型、名称的消息键、按关键字或键查本侧的主体），在 Feature 里 `services.AddTelegramBindingOwner<TOwner>()`；类型是小写的「包.资源」，写错或重复 Notification 启动即失败。
+- 流程：管理员在「集成中心 → 推送服务 → Telegram 群绑定」页选机器人与主体，生成一次性绑定码（有效 1–10080 分钟，缺省 60；明文只显示这一次，库里只存 SHA-256）→ 把机器人拉进群，在群里发 `/bind 绑定码`（页上给出的命令带 `@机器人用户名`：群开着隐私模式时，机器人只稳定收到点名给它的命令）→ 绑定转为待确认，记下群名与发起人，码随即作废 → 管理员在页上确认后生效；随时可以解绑，没用掉的码也可以作废。
+- `/bind` 只在群与超级群里认，是常驻命令（不受群组白名单限制）；码不对、用过或过期，群里已有待确认或已生效的绑定，都回一句提示（文案在 `BasicApp:Notification:Telegram:Texts`）。机器人的命令白名单里去掉 `bind` 即关掉这个机器人的群绑定。同一个机器人里一个群只能绑一个主体。
+- 生效的群视同在群组白名单里。处理器从 `TelegramContext.Binding` 拿到所属侧、主体类型、主体键与显示名，处理器仍跑在平台调用里，按所属侧读写业务数据由处理器自己负责。
+- 机器人模板按「绑定的所属侧 → 平台」找最近一级：`TelegramContext.RenderAsync(编码, 参数)` 取机器人渠道的模板，群绑定所属侧有启用的同编码模板即用它，没有取平台的；没绑定的群与私聊只看平台的。
+
+操作 `telegram-chat-bindings.list / create / confirm / delete`，生成绑定码时的选项 `telegram-chat-bindings.options`（主体类型与机器人）与主体候选 `telegram-chat-bindings.owners`；权限 `notification.telegram-chat-bindings.read / create / confirm / delete`（两侧都有）。
 
 ## 通知偏好
 
@@ -96,7 +109,7 @@ Webhook 地址带凭据：经 `ISecretProtector` 加密存放，响应只给主�
 
 ## 页面
 
-`src/modules/notification`：我的消息（收件箱）、通知公告、消息模板、邮件短信（发送记录）、邮件配置、短信配置、机器人配置、Telegram 机器人。通知正文的格式为 Markdown 时用 Markdown 编辑器（`XMdEditor`），其余格式用文本框。
+`src/modules/notification`：我的消息（收件箱）、通知公告、消息模板、邮件短信（发送记录）、邮件配置、短信配置、机器人配置、Telegram 机器人、Telegram 群绑定。通知正文的格式为 Markdown 时用 Markdown 编辑器（`XMdEditor`），其余格式用文本框。
 
 ## 下一步
 

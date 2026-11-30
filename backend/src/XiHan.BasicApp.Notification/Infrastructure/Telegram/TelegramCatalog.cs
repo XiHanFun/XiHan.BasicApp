@@ -18,7 +18,10 @@ public static class TelegramCommands
     /// <summary>
     /// 不受群组白名单限制的常驻命令
     /// </summary>
-    public static IReadOnlySet<string> AlwaysAvailable { get; } = new HashSet<string>(["/start", "/myid", "/id", "/help", "/h"], StringComparer.Ordinal);
+    /// <remarks>
+    /// <c>/bind</c> 在内：要绑定的群还不在白名单里
+    /// </remarks>
+    public static IReadOnlySet<string> AlwaysAvailable { get; } = new HashSet<string>(["/start", "/myid", "/id", "/help", "/h", "/bind"], StringComparer.Ordinal);
 
     /// <summary>
     /// 规整一个命令 token

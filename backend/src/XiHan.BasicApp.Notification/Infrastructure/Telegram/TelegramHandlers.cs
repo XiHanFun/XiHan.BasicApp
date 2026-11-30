@@ -3,6 +3,10 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Notification.Domain.Entities;
+using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.Framework.Caching.Abstractions.Stores;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Primitives;
@@ -256,7 +260,7 @@ public sealed class TelegramConversationStore(ISharedCache cache)
 /// 处理一条 Update 时交给处理器的上下文
 /// </summary>
 /// <remarks>
-/// 机器人、Update、是否管理员、平台调用、回复与会话状态的便捷方法、回调应答的定制
+/// 机器人、Update、是否管理员、平台调用、群绑定、回复与会话状态的便捷方法、按绑定取模板、回调应答的定制
 /// </remarks>
 public sealed class TelegramContext
 {
@@ -272,15 +276,25 @@ public sealed class TelegramContext
     /// <param name="notifier">出站</param>
     /// <param name="states">会话状态</param>
     /// <param name="catalog">处理器目录</param>
-    public TelegramContext(TelegramBot bot, TelegramUpdate update, InvocationContext invocation, TelegramNotifier notifier, TelegramConversationStore states, TelegramCatalog catalog)
+    /// <param name="binding">群已生效的绑定</param>
+    public TelegramContext(TelegramBot bot, TelegramUpdate update, InvocationContext invocation, TelegramNotifier notifier, TelegramConversationStore states, TelegramCatalog catalog, TelegramChatBinding? binding = null)
     {
         Bot = bot;
         Update = update;
         Invocation = invocation;
         Catalog = catalog;
+        Binding = binding;
         _notifier = notifier;
         _states = states;
     }
+
+    /// <summary>
+    /// 群已生效的绑定（所属侧、主体类型与键）
+    /// </summary>
+    /// <remarks>
+    /// 私聊、没绑定或还没确认的群为 <see langword="null"/>；处理器仍跑在平台调用里，按绑定的所属侧读写业务数据由处理器自己负责
+    /// </remarks>
+    public TelegramChatBinding? Binding { get; }
 
     /// <summary>
     /// 机器人
@@ -358,6 +372,31 @@ public sealed class TelegramContext
         => Update.ChatId == 0 || string.IsNullOrEmpty(text)
             ? null
             : await _notifier.SendTextAsync(Bot, Update.ChatId, text, null, parseMode, replyMarkup, CancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// 按绑定渲染一个机器人模板
+    /// </summary>
+    /// <remarks>
+    /// 找最近一级启用的同编码模板：群绑定所属侧的，没有取平台的；没绑定的群与私聊只看平台的。模板走消息模板的机器人渠道与读穿缓存
+    /// </remarks>
+    /// <param name="templateCode">模板编码</param>
+    /// <param name="parameters">参数</param>
+    /// <returns>正文；都没有即 <c>NOTIFICATION_UNAVAILABLE_002</c>，渲染失败即 <c>NOTIFICATION_VALIDATION_007</c></returns>
+    public async Task<Result<string>> RenderAsync(string templateCode, IReadOnlyDictionary<string, string?> parameters)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(templateCode);
+        ArgumentNullException.ThrowIfNull(parameters);
+        var templates = Invocation.Services.GetRequiredService<MessageTemplateService>();
+        var template = await templates.ResolveAsync(Binding?.OwnerTenantId ?? TenantIds.Platform, TemplateChannel.Bot, templateCode, CancellationToken).ConfigureAwait(false);
+        if (template is null)
+        {
+            return Error.Unavailable(NotificationErrors.TemplateMissing, NotificationMessages.TemplateMissing, MessageArguments.Of(("code", templateCode)));
+        }
+
+        return TemplateRenderer.TryRender(template.Content, [.. parameters], html: false, out var text, out var error)
+            ? text
+            : Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", error ?? string.Empty)));
+    }
 
     /// <summary>
     /// 取当前用户在这个会话里的状态

@@ -80,6 +80,11 @@ public sealed record TelegramUpdate
     public string? ChatType { get; init; }
 
     /// <summary>
+    /// 群、超级群与频道的名称
+    /// </summary>
+    public string? ChatTitle { get; init; }
+
+    /// <summary>
     /// 发送人 ID（频道贴文为 0）
     /// </summary>
     public long UserId { get; init; }
@@ -179,6 +184,7 @@ public sealed record TelegramUpdate
                 LanguageCode = from is { } lf ? String(lf, "language_code") ?? "zh-CN" : "zh-CN",
                 ChatId = chat is { } c ? Int64(c, "id") : 0,
                 ChatType = chat is { } ct ? String(ct, "type") : null,
+                ChatTitle = chat is { } title ? String(title, "title") : null,
                 MessageId = message is { } mm ? Int64(mm, "message_id") : 0,
             };
         }
@@ -211,6 +217,7 @@ public sealed record TelegramUpdate
             Kind = kind,
             ChatId = chat is { } c ? Int64(c, "id") : 0,
             ChatType = chat is { } ct ? String(ct, "type") : null,
+            ChatTitle = chat is { } title ? String(title, "title") : null,
             UserId = from is { } f ? Int64(f, "id") : 0,
             LanguageCode = from is { } lf ? String(lf, "language_code") ?? "zh-CN" : "zh-CN",
             MessageId = Int64(message, "message_id"),

@@ -296,6 +296,36 @@ public static class NotificationMessages
     public const string DeleteTelegramBotsDescription = "telegram_bots.delete.description";
 
     /// <summary>
+    /// 操作 <c>telegram-chat-bindings.list</c> 的说明
+    /// </summary>
+    public const string ListTelegramChatBindingsDescription = "telegram_chat_bindings.list.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-chat-bindings.create</c> 的说明
+    /// </summary>
+    public const string CreateTelegramChatBindingDescription = "telegram_chat_bindings.create.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-chat-bindings.confirm</c> 的说明
+    /// </summary>
+    public const string ConfirmTelegramChatBindingsDescription = "telegram_chat_bindings.confirm.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-chat-bindings.delete</c> 的说明
+    /// </summary>
+    public const string DeleteTelegramChatBindingsDescription = "telegram_chat_bindings.delete.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-chat-bindings.options</c> 的说明
+    /// </summary>
+    public const string TelegramChatBindingOptionsDescription = "telegram_chat_bindings.options.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-chat-bindings.owners</c> 的说明
+    /// </summary>
+    public const string SearchTelegramChatBindingOwnersDescription = "telegram_chat_bindings.owners.description";
+
+    /// <summary>
     /// 通知不存在（或不在当前一侧）
     /// </summary>
     /// <remarks>
@@ -407,6 +437,46 @@ public static class NotificationMessages
     /// 参数 <c>item</c>
     /// </remarks>
     public const string TelegramCommandsInvalid = "notification.telegram_bot.commands_invalid";
+
+    /// <summary>
+    /// 没有登记这类绑定主体
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>kind</c>
+    /// </remarks>
+    public const string TelegramBindingOwnerKindNotFound = "notification.telegram_binding.owner_kind_not_found";
+
+    /// <summary>
+    /// 当前一侧没有这个绑定主体
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>kind</c>、<c>key</c>
+    /// </remarks>
+    public const string TelegramBindingOwnerNotFound = "notification.telegram_binding.owner_not_found";
+
+    /// <summary>
+    /// Telegram 群绑定不存在（或不在当前一侧）
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string TelegramChatBindingNotFound = "notification.telegram_binding.not_found";
+
+    /// <summary>
+    /// 只有待确认的群绑定能确认
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string TelegramChatBindingNotAwaiting = "notification.telegram_binding.not_awaiting";
+
+    /// <summary>
+    /// 这个群在这个机器人里已有生效的绑定
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>chat</c>
+    /// </remarks>
+    public const string TelegramChatAlreadyBound = "notification.telegram_binding.chat_taken";
 
     /// <summary>
     /// 机器人配置不存在

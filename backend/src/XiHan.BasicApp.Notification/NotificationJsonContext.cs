@@ -14,6 +14,7 @@ using XiHan.BasicApp.Notification.Operations.Inbox;
 using XiHan.BasicApp.Notification.Operations.Messaging;
 using XiHan.BasicApp.Notification.Operations.Notifications;
 using XiHan.BasicApp.Notification.Operations.TelegramBots;
+using XiHan.BasicApp.Notification.Operations.TelegramChatBindings;
 
 namespace XiHan.BasicApp.Notification;
 
@@ -83,4 +84,13 @@ namespace XiHan.BasicApp.Notification;
 [JsonSerializable(typeof(UpdateTelegramBotRequest))]
 [JsonSerializable(typeof(TelegramSettings))]
 [JsonSerializable(typeof(TelegramConversationState))]
+[JsonSerializable(typeof(TelegramChatBinding))]
+[JsonSerializable(typeof(TelegramChatBindingResponse))]
+[JsonSerializable(typeof(PageResult<TelegramChatBindingResponse>))]
+[JsonSerializable(typeof(CreateTelegramChatBindingRequest))]
+[JsonSerializable(typeof(TelegramChatBindingCodeResponse))]
+[JsonSerializable(typeof(TelegramChatBindingOptionsRequest))]
+[JsonSerializable(typeof(TelegramChatBindingOptionsResponse))]
+[JsonSerializable(typeof(SearchTelegramChatBindingOwnersRequest))]
+[JsonSerializable(typeof(TelegramChatBindingOwnersResponse))]
 public sealed partial class NotificationJsonContext : JsonSerializerContext;

@@ -122,9 +122,9 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(("https://bot.example.com/webhooks/telegram/ops", Secret), (webhook["url"]!.GetValue<string>(), webhook["secret_token"]!.GetValue<string>()));
         Assert.Equal(TelegramUpdate.AllowedUpdates, webhook["allowed_updates"]!.AsArray().Select(static n => n!.GetValue<string>()).ToList());
         var menu = _api.Calls[2].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList();
-        Assert.Equal(["ask", "start", "help", "myid"], menu);
+        Assert.Equal(["ask", "start", "help", "myid", "bind"], menu);
         Assert.Equal("问 / /ask", _api.Calls[2].Payload["commands"]![0]!["description"]!.GetValue<string>());
-        Assert.Equal(["ask", "start", "h", "id"], _api.Calls[3].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList());
+        Assert.Equal(["ask", "start", "h", "id", "bind"], _api.Calls[3].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList());
         Assert.Equal("all_group_chats", _api.Calls[3].Payload["scope"]!["type"]!.GetValue<string>());
 
         // Webhook：没带或带错密钥 401；JSON 坏、机器人不存在（名称区分大小写）一律 200 且不处理
@@ -160,7 +160,7 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(callsBeforeReplay, _api.Calls.Count);
 
         // /help：非管理员不列只给管理员的；/myid；发给别的机器人的命令不处理
-        Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
+        Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id{Environment.NewLine}/bind - 用绑定码绑定本群"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
         Assert.Contains("/secret - 管理员", Texts(await DeliverAsync(server, Message(3, 1001, 1001, "/help")))[0], StringComparison.Ordinal);
         Assert.Equal(["ChatId：-100500\nUserId：2002"], Texts(await DeliverAsync(server, Message(4, -100500, 2002, "/id", "supergroup"))));
         Assert.Empty(await DeliverAsync(server, Message(5, 2002, 2002, "/myid@other_bot")));

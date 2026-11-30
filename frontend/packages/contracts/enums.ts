@@ -346,6 +346,9 @@ export type StorageConfigStatus = (typeof StorageConfigStatus)[number]
 export const StorageType = ['Local', 'S3', 'Oss', 'Cos', 'MinIO'] as const
 export type StorageType = (typeof StorageType)[number]
 
+export const TelegramChatBindingStatus = ['CodeIssued', 'AwaitingConfirmation', 'Active'] as const
+export type TelegramChatBindingStatus = (typeof TelegramChatBindingStatus)[number]
+
 export const TemplateChannel = ['InApp', 'Email', 'Sms', 'Bot'] as const
 export type TemplateChannel = (typeof TemplateChannel)[number]
 
@@ -524,6 +527,7 @@ export const enums = {
   SmsProvider,
   StorageConfigStatus,
   StorageType,
+  TelegramChatBindingStatus,
   TemplateChannel,
   TenantDatabaseStatus,
   TenantIsolationMode,

@@ -63,7 +63,7 @@
 | 包 | 实体 |
 | --- | --- |
 | Settings | `SysConfig`、`SysDict`、`SysDictItem`、`SysNumberingRule`、`SysNumberingAllocation`（均 `IOwnedByTenant`） |
-| Notification | `SysMessageTemplate`、`SysEmail`、`SysSms`、`SysBotMessage`、`SysEmailConfig`、`SysSmsConfig`、`SysBotConfig`（均 `IOwnedByTenant`）；`SysTelegramBot`、`SysTelegramMessage`（只在平台） |
+| Notification | `SysMessageTemplate`、`SysEmail`、`SysSms`、`SysBotMessage`、`SysEmailConfig`、`SysSmsConfig`、`SysBotConfig`、`SysTelegramChatBinding`（均 `IOwnedByTenant`）；`SysTelegramBot`、`SysTelegramMessage`（只在平台） |
 | Files | `SysStorageConfig`（`IOwnedByTenant`，密钥加密存储） |
 | OpenPlatform | `SysOAuthApp`、`SysOAuthCode`、`SysOAuthToken`、`SysOAuthConsent`、`SysOAuthSigningKey`；`SysInboundWebhook`（入站 Webhook 报文，只在平台，按月分表） |
 | Printing | `SysPrintTemplate`（`IOwnedByTenant`） |
