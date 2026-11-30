@@ -113,6 +113,12 @@ public sealed class ExternalPartiesTests : IDisposable
         // 外部主体也是数据范围维度；还挂着账号的不能删，移出后回到员工
         var (_, options) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/data-scope-dimensions:options?dimension={ExternalAccounts.PartyDimension}&keyword=acm", token: admin));
         Assert.Equal(partyId, Assert.Single(options.GetProperty("items").EnumerateArray()).GetProperty("key").GetString());
+
+        // 也是 Telegram 群绑定的主体类型
+        var (_, bindingOptions) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/telegram-chat-bindings:options", token: admin));
+        Assert.Contains(bindingOptions.GetProperty("ownerKinds").EnumerateArray(), static k => k.GetProperty("kind").GetString() == ExternalAccounts.PartyDimension);
+        var (_, owners) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/telegram-chat-bindings:owners?ownerKind={ExternalAccounts.PartyDimension}&keyword=acm", token: admin));
+        Assert.Equal(partyId, Assert.Single(owners.GetProperty("items").EnumerateArray()).GetProperty("key").GetString());
         var (_, deleted) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/external-parties?ids={partyId}", token: admin));
         Assert.Equal("IDENTITY_CONFLICT_021", Assert.Single(deleted.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/external-parties/{partyId}:detach-accounts", $$"""{"userIds":["{{alice}}","{{bob}}"]}""", admin))).Response.StatusCode);

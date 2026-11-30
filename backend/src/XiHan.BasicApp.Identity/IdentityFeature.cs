@@ -110,6 +110,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<ExternalPartyService>();
         context.Services.AddScoped<ILoginGuard, ExternalPartyLoginGuard>();
         context.Services.AddDataScopeDimension<ExternalPartyDimension>();
+        context.Services.AddTelegramBindingOwner<ExternalPartyTelegramOwner>();
         context.Services.AddScoped<IWorkbenchWidgetProvider, IdentityWidgets>();
         // 绕过内核管道的实时 Hub 用同一份会话判定
         context.Services.AddSingleton<ISessionStatus, SessionStatus>();

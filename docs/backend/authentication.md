@@ -48,6 +48,7 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 - `auth.permissions` 的 `homePath` 是所属主体类别登记的首页，前端登录后与访问根路径时先去这里。
 - 外部主体是数据范围维度 `identity.external-party`（键是主体主键）。业务包把实体上「所属外部主体」那一列登记到这个维度，外部账号就只看得到自己主体的行；员工默认不受限，可以给角色或用户挑几个主体（见[数据权限](./data-permission#业务维度)）。
+- 外部主体也是 Telegram 群绑定的主体类型（同一编码）：给主体绑定的群里，命令处理器拿到的就是这个主体。
 
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
