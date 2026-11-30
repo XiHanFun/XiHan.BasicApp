@@ -7,6 +7,7 @@ import {
   findWebhookSubscriptionProblem,
   isWebhookUrl,
   OWNER_CANDIDATE_LIMIT,
+  renderEventTypes,
   statusLabel,
   statusOptions,
   statusTone,
@@ -146,6 +147,24 @@ describe('出站订阅：展示', () => {
     ])).toEqual([
       { label: '用户已创建', value: 'basicapp.identity.user-created', description: 'basicapp.identity.user-created' },
     ])
+  })
+
+  it('事件列显示名称、主题进悬停提示；下线的事件照旧显示主题', () => {
+    const catalog = [
+      {
+        type: 'basicapp.identity.user-created',
+        name: '用户已创建',
+        package: 'identity',
+        description: 'A user was created.',
+      },
+    ]
+    const cell = renderEventTypes([...ROW.eventTypes], catalog)
+    expect(cell.type).toBe('span')
+    expect(cell.children).toBe('用户已创建, basicapp.tenancy.tenant-created')
+    expect(cell.props?.title).toBe('basicapp.identity.user-created\nbasicapp.tenancy.tenant-created')
+    const loading = renderEventTypes([...ROW.eventTypes], [])
+    expect(loading.children).toBe('basicapp.identity.user-created, basicapp.tenancy.tenant-created')
+    expect(loading.props?.title).toBeUndefined()
   })
 })
 

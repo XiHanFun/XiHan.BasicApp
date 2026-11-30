@@ -13,7 +13,7 @@ import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { copyToClipboard, formatDate } from '~/utils'
+import { copyToClipboard, formatDate, webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
 
 /**
  * 个人中心「Webhook 订阅」：本人在当前一侧的订阅，新建即启用
@@ -52,6 +52,15 @@ const eventOptions = computed(() => eventTypes.value.map(item => ({
   value: item.type,
   description: item.type,
 })))
+
+/** 卡片上的事件：显示名称、悬停看主题，下线了的事件照旧显示主题 */
+function eventsOf(subscription: MyWebhookSubscriptionItem): { text: string, hint: string } {
+  const labels = webhookEventLabels(subscription.eventTypes, eventTypes.value)
+  return {
+    text: webhookEventNamesText(labels),
+    hint: webhookEventTypesHint(labels),
+  }
+}
 
 /** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
 function messageOf(error: unknown): string | undefined {
@@ -312,8 +321,8 @@ onMounted(() => {
                   </XhTagRoot>
                 </div>
                 <code class="pf-webhook__url">{{ subscription.url }}</code>
-                <div class="pf-list-desc pf-webhook__events">
-                  {{ subscription.eventTypes.join(', ') }}
+                <div class="pf-list-desc pf-webhook__events" :title="eventsOf(subscription).hint || undefined">
+                  {{ eventsOf(subscription).text }}
                 </div>
                 <div v-if="subscription.status === 'AutoDisabled'" class="pf-list-desc pf-webhook__warning">
                   {{ t('component.profile.webhooks.auto_disabled_hint', { count: subscription.failureThreshold, time: subscription.autoDisabledTime ? formatDate(subscription.autoDisabledTime) : '-' }) }}
@@ -447,8 +456,7 @@ onMounted(() => {
 }
 
 .pf-webhook__events {
-  font-family: var(--xh-font-family-mono);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .pf-webhook__warning {

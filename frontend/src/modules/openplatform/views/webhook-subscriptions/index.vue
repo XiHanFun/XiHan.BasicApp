@@ -13,7 +13,7 @@ import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCom
 import { toast } from '~/composables'
 import { webhookSubscriptions } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { copyToClipboard, formatDate } from '~/utils'
+import { copyToClipboard, formatDate, webhookEventLabels } from '~/utils'
 import {
   emptyWebhookSubscriptionForm,
   errorText,
@@ -22,6 +22,7 @@ import {
   failuresText,
   findWebhookSubscriptionProblem,
   MAX_URL_LENGTH,
+  renderEventTypes,
   statusLabel,
   statusOptions,
   statusTone,
@@ -117,7 +118,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     exportable: true,
     minWidth: 240,
     order: 3,
-    render: row => asRow(row).eventTypes.join(', '),
+    render: row => renderEventTypes(asRow(row).eventTypes, eventTypes.value),
   },
   {
     key: 'eventType',
@@ -277,6 +278,10 @@ function onAction(payload: SchemaActionPayload) {
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const currentDetail = ref<WebhookSubscriptionRow | null>(null)
+/** 详情里的事件：名称下面带主题 */
+const detailEvents = computed(() => currentDetail.value
+  ? webhookEventLabels(currentDetail.value.eventTypes, eventTypes.value)
+  : [])
 
 // 一次性的签名密钥
 const secretVisible = ref(false)
@@ -438,7 +443,10 @@ async function handleDelete(row: WebhookSubscriptionRow) {
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('openplatform.webhook_subscriptions.event_types') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>
-                <span class="subscription-detail__mono">{{ currentDetail.eventTypes.join('\n') }}</span>
+                <div v-for="event in detailEvents" :key="event.type" class="subscription-detail__event">
+                  <span>{{ event.name }}</span>
+                  <span v-if="event.named" class="subscription-detail__mono subscription-detail__topic">{{ event.type }}</span>
+                </div>
               </XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
@@ -592,5 +600,19 @@ async function handleDelete(row: WebhookSubscriptionRow) {
   font-family: var(--xh-font-family-mono);
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+.subscription-detail__event {
+  display: flex;
+  flex-direction: column;
+}
+
+.subscription-detail__event + .subscription-detail__event {
+  margin-block-start: var(--xh-space-1);
+}
+
+.subscription-detail__topic {
+  font-size: var(--xh-font-size-xs);
+  color: var(--xh-fg-muted);
 }
 </style>

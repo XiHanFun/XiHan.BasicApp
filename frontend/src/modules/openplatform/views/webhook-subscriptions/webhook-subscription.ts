@@ -4,12 +4,14 @@
  */
 
 import type { Tone } from '@xihan-ui/core'
+import type { VNode } from 'vue'
 import type { SchemaQueryParams, SchemaResource, SchemaSelectOption } from '~/components'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
-import { ref } from 'vue'
+import { h, ref } from 'vue'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { toPageRequest, toSchemaPageResult, users as usersApi, WebhookSubscriptionStatus as WEBHOOK_SUBSCRIPTION_STATUSES, webhookSubscriptions } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
+import { webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -90,6 +92,12 @@ export function eventTypeOptions(items: readonly WebhookEventType[]): { label: s
     value: item.type,
     description: item.type,
   }))
+}
+
+/** 事件列的单元格：显示名称，悬停看主题；可订阅的事件里已没有的主题（事件下线）照旧显示主题 */
+export function renderEventTypes(types: readonly string[], catalog: readonly WebhookEventType[]): VNode {
+  const labels = webhookEventLabels(types, catalog)
+  return h('span', { title: webhookEventTypesHint(labels) || undefined }, webhookEventNamesText(labels))
 }
 
 /** 所属账号的候选：显示名为标签，登录名作副文本 */
