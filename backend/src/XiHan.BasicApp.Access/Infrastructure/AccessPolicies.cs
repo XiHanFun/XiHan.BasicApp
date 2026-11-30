@@ -38,7 +38,8 @@ public sealed record PolicyClauseView(int GroupNo, string AttributeName, Conditi
 /// <param name="EffectiveAt">生效时间</param>
 /// <param name="ExpiresAt">失效时间</param>
 /// <param name="Conditions">条件</param>
-public sealed record AccessPolicyView(Guid Id, string Code, string Name, AccessPolicyAction Action, int Priority, DateTimeOffset? EffectiveAt, DateTimeOffset? ExpiresAt, List<PolicyClauseView> Conditions)
+/// <param name="RateLimit">限流动作的额度；别的动作为空</param>
+public sealed record AccessPolicyView(Guid Id, string Code, string Name, AccessPolicyAction Action, int Priority, DateTimeOffset? EffectiveAt, DateTimeOffset? ExpiresAt, List<PolicyClauseView> Conditions, AccessPolicyRateLimit? RateLimit = null)
 {
     /// <summary>
     /// 某一时刻是否在有效期内
@@ -104,7 +105,7 @@ public sealed class AccessPolicies(ISharedCache cache, IServiceScopeFactory scop
                 .ToLookup(static c => c.PolicyId);
             var views = policies
                 .OrderBy(static p => p.Priority).ThenBy(static p => p.Code, StringComparer.Ordinal)
-                .Select(p => new AccessPolicyView(p.Id, p.Code, p.Name, p.Action, p.Priority, p.EffectiveAt, p.ExpiresAt, [.. conditions[p.Id].OrderBy(static c => c.Ordinal).Select(static c => new PolicyClauseView(c.GroupNo, c.AttributeName, c.Operator, c.IsNegated, c.Value))]))
+                .Select(p => new AccessPolicyView(p.Id, p.Code, p.Name, p.Action, p.Priority, p.EffectiveAt, p.ExpiresAt, [.. conditions[p.Id].OrderBy(static c => c.Ordinal).Select(static c => new PolicyClauseView(c.GroupNo, c.AttributeName, c.Operator, c.IsNegated, c.Value))], p.RateLimit()))
                 .ToList();
             return JsonSerializer.Serialize(views, AccessJsonContext.Default.ListAccessPolicyView);
         }, cancellationToken).ConfigureAwait(false);

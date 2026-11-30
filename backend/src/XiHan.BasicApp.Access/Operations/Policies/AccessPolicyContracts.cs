@@ -7,6 +7,7 @@ using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Operations.PermissionConditions;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.Framework.Security.Abstractions.Conditions;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Access.Operations.Policies;
 
@@ -82,6 +83,7 @@ public sealed record AccessPolicyConditionResponse(int GroupNo, string Attribute
 /// <param name="Conditions">条件，按写入顺序</param>
 /// <param name="CreatedAt">创建时间</param>
 /// <param name="ModifiedAt">修改时间</param>
+/// <param name="RateLimit">限流动作的额度；别的动作为空</param>
 public sealed record AccessPolicyResponse(
     Guid Id,
     string Code,
@@ -98,7 +100,8 @@ public sealed record AccessPolicyResponse(
     string? Remark,
     IReadOnlyList<AccessPolicyConditionResponse> Conditions,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ModifiedAt);
+    DateTimeOffset? ModifiedAt,
+    AccessPolicyRateLimit? RateLimit);
 
 /// <summary>
 /// <c>policies.get</c> 的请求
@@ -173,8 +176,23 @@ public sealed record UpdateAccessPolicyRequest(
 /// <c>policies.set-action</c> 的请求
 /// </summary>
 /// <param name="Id">策略 ID</param>
-/// <param name="Action">只记录、拒绝或放行</param>
-public sealed record SetAccessPolicyActionRequest([Required] Guid Id, AccessPolicyAction Action);
+/// <param name="Action">只记录、拒绝、放行或限流</param>
+/// <param name="RateLimit">限流的额度：动作是限流时必填，别的动作不填</param>
+public sealed record SetAccessPolicyActionRequest([Required] Guid Id, AccessPolicyAction Action, AccessPolicyRateLimit? RateLimit = null) : IValidatableObject
+{
+    /// <inheritdoc />
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Action == AccessPolicyAction.RateLimit && RateLimit is null)
+        {
+            yield return new ValidationResult(AccessMessages.PolicyRateLimitRequired.L(), [nameof(RateLimit)]);
+        }
+        else if (Action != AccessPolicyAction.RateLimit && RateLimit is not null)
+        {
+            yield return new ValidationResult(AccessMessages.PolicyRateLimitUnexpected.L(), [nameof(RateLimit)]);
+        }
+    }
+}
 
 /// <summary>
 /// <c>policies.set-status</c> 的请求

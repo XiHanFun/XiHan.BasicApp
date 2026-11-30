@@ -240,6 +240,7 @@ export default {
         log_only: '기록만',
         deny: '거부',
         allow: '허용',
+        rate_limit: '속도 제한',
       },
       phase: '평가 시점',
       phases: {

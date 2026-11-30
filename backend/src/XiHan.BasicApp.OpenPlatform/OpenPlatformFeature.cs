@@ -7,6 +7,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Caching;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Infrastructure;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
@@ -17,6 +18,7 @@ using XiHan.BasicApp.Runtime;
 using XiHan.Framework.Caching.Abstractions;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
+using XiHan.Framework.Kernel.Pipeline;
 using XiHan.Framework.Localization.Abstractions;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Primitives;
@@ -64,7 +66,11 @@ public sealed class OpenPlatformFeature : IFeature
         Contributes = new Contributions
         {
             Permissions = OpenPlatformPermissions.All.Select(static p => p.Code).ToList(),
-            Pipeline = [new PipelineContribution(typeof(RequestSigningMiddleware).FullName!, PipelineStage.Authenticate) { After = [typeof(AuthenticationMiddleware).FullName!] }],
+            Pipeline =
+            [
+                new PipelineContribution(typeof(RequestSigningMiddleware).FullName!, PipelineStage.Authenticate) { After = [typeof(AuthenticationMiddleware).FullName!] },
+                new PipelineContribution(typeof(ApiCredentialRateLimitMiddleware).FullName!, PipelineStage.Authorize),
+            ],
         },
         Entry = typeof(OpenPlatformFeature).FullName,
     };
@@ -90,6 +96,7 @@ public sealed class OpenPlatformFeature : IFeature
         // 缓存管理只开放登记过的命名空间；签名请求的防重放随机数，属鉴权数据，只许删、不许改写
         context.Services.AddCacheNamespace("openplatform", CacheValueAccess.ReadOnly);
         context.Services.AddPageCatalog("openplatform", OpenPlatformPages.All);
+        context.Services.AddConfigCatalog("openplatform", [ApiCredentialRateLimitSettings.Config]);
         foreach (var permission in OpenPlatformPermissions.All)
         {
             context.AddPermission(permission.ToDefinition());
@@ -97,6 +104,7 @@ public sealed class OpenPlatformFeature : IFeature
 
         context.AddMiddleware<RequestSigningMiddleware>(PipelineStage.Authenticate);
         context.Pipeline.After<RequestSigningMiddleware, AuthenticationMiddleware>();
+        context.AddMiddleware<ApiCredentialRateLimitMiddleware>(PipelineStage.Authorize, Placement.Beginning);
         context.AddGeneratedOperations();
     }
 }

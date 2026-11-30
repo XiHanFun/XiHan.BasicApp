@@ -5,13 +5,13 @@
 
 <script lang="ts" setup>
 import type { ConditionAttribute } from '../roles/permission-condition'
-import type { AccessPolicyAction, AccessPolicyConditionInput, AccessPolicyRow, AccessPolicyTemplate, ConditionGroupModel } from './access-policy'
+import type { AccessPolicyAction, AccessPolicyConditionInput, AccessPolicyRateLimitPartition, AccessPolicyRow, AccessPolicyTemplate, ConditionGroupModel } from './access-policy'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XDatePicker, XEditModal, XInput, XNumberInput } from '~/components'
+import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
 import { toast } from '~/composables'
 import { policies as policiesApi } from '~/contracts'
 import { usePermission } from '~/hooks'
@@ -22,6 +22,7 @@ import { describeCondition } from '../roles/condition-labels'
 import {
   ACCESS_POLICY_ACTIONS,
   ACCESS_POLICY_PHASES,
+  ACCESS_POLICY_RATE_LIMIT_PARTITIONS,
   ACCESS_POLICY_STATUSES,
   accessPolicyResource,
   actionLabel,
@@ -29,7 +30,11 @@ import {
   codeFromTemplate,
   findIncomplete,
   incompleteMessage,
+  MAX_RATE_LIMIT_PERIOD_SECONDS,
+  MAX_RATE_LIMIT_PERMITS,
+  partitionLabel,
   phaseLabel,
+  rateLimitText,
   statusLabel,
   templateText,
   toConditions,
@@ -290,6 +295,13 @@ const schema = computed<PageSchema>(() => ({
     switchAction('set-allow', t('access.policies.actions.set_allow'), 'lucide:shield-check', 'Allow', name => t('access.policies.confirm_set_allow', { name })),
     switchAction('set-log-only', t('access.policies.actions.set_log_only'), 'lucide:notebook-pen', 'LogOnly', name => t('access.policies.confirm_set_log_only', { name })),
     {
+      key: 'set-rate-limit',
+      title: t('access.policies.actions.set_rate_limit'),
+      scope: 'row',
+      icon: 'lucide:gauge',
+      permission: 'access.policies.update',
+    },
+    {
       key: 'toggle',
       title: t('access.policies.actions.toggle'),
       scope: 'row',
@@ -354,6 +366,10 @@ function onAction(payload: SchemaActionPayload) {
     case 'set-log-only':
       if (row)
         void changeAction(row, 'LogOnly')
+      break
+    case 'set-rate-limit':
+      if (row)
+        openRateLimit(row)
       break
     case 'toggle':
       if (row)
@@ -597,6 +613,56 @@ async function changeAction(row: AccessPolicyRow, action: AccessPolicyAction) {
   }
 }
 
+// ── 限流额度 ─────────────────────────────────────────────────────
+const rateLimitFormId = useId()
+const rateLimitVisible = ref(false)
+const rateLimitSaving = ref(false)
+const rateLimitForm = reactive<{ id: string, name: string, permits: null | number, periodSeconds: null | number, partitionBy: AccessPolicyRateLimitPartition }>({
+  id: '',
+  name: '',
+  permits: 100,
+  periodSeconds: 60,
+  partitionBy: 'Address',
+})
+const partitionOptions = computed<SelectOption[]>(() => ACCESS_POLICY_RATE_LIMIT_PARTITIONS.map(partition => ({
+  label: partitionLabel(t, partition),
+  value: partition,
+})))
+
+function openRateLimit(row: AccessPolicyRow) {
+  rateLimitForm.id = row.id
+  rateLimitForm.name = row.name
+  rateLimitForm.permits = row.rateLimit?.permits ?? 100
+  rateLimitForm.periodSeconds = row.rateLimit?.periodSeconds ?? 60
+  rateLimitForm.partitionBy = row.rateLimit?.partitionBy ?? 'Address'
+  rateLimitVisible.value = true
+}
+
+async function onSubmitRateLimit() {
+  if (rateLimitForm.permits == null || rateLimitForm.periodSeconds == null) {
+    toast.warning(t('access.policies.rate_limit.incomplete'))
+    return
+  }
+
+  rateLimitSaving.value = true
+  try {
+    await policiesApi.setAction({
+      id: rateLimitForm.id,
+      action: 'RateLimit',
+      rateLimit: { permits: rateLimitForm.permits, periodSeconds: rateLimitForm.periodSeconds, partitionBy: rateLimitForm.partitionBy },
+    })
+    toast.success(t('access.policies.msg_action_changed'))
+    rateLimitVisible.value = false
+    reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+  }
+  finally {
+    rateLimitSaving.value = false
+  }
+}
+
 async function toggleStatus(row: AccessPolicyRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -638,6 +704,10 @@ async function removeRow(row: AccessPolicyRow) {
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('access.policies.fields.action') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>{{ actionLabel(t, detail.action) }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <XhDescriptionsItem v-if="detail.rateLimit">
+              <XhDescriptionsLabel>{{ t('access.policies.fields.rate_limit') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ rateLimitText(t, detail.rateLimit) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('access.policies.fields.phase') }}</XhDescriptionsLabel>
@@ -804,6 +874,40 @@ async function removeRow(row: AccessPolicyRow) {
           <XhButtonLabel>{{ t('access.policies.trial_draft') }}</XhButtonLabel>
         </XhButton>
       </div>
+    </XEditModal>
+
+    <XEditModal
+      v-model:show="rateLimitVisible"
+      :title="t('access.policies.rate_limit.title', { name: rateLimitForm.name })"
+      :loading="rateLimitSaving"
+      :form-id="rateLimitFormId"
+    >
+      <XhFormRoot :id="rateLimitFormId" class="xh-edit-form-grid" data-testid="policy-rate-limit-form" @submit.prevent="onSubmitRateLimit">
+        <XhFieldRoot required>
+          <XFieldLabel :help="t('access.policies.rate_limit.help_permits')">
+            {{ t('access.policies.rate_limit.permits') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XNumberInput v-model:value="rateLimitForm.permits" name="permits" :min="1" :max="MAX_RATE_LIMIT_PERMITS" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot required>
+          <XFieldLabel :help="t('access.policies.rate_limit.help_period')">
+            {{ t('access.policies.rate_limit.period') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XNumberInput v-model:value="rateLimitForm.periodSeconds" name="periodSeconds" :min="1" :max="MAX_RATE_LIMIT_PERIOD_SECONDS" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot required>
+          <XFieldLabel :help="t('access.policies.rate_limit.help_partition')">
+            {{ t('access.policies.rate_limit.partition') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="rateLimitForm.partitionBy" name="partitionBy" :options="partitionOptions" />
+          </XhFieldControl>
+        </XhFieldRoot>
+      </XhFormRoot>
     </XEditModal>
 
     <AccessPolicyTrialDrawer

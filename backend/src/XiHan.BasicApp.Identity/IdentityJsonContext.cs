@@ -7,6 +7,7 @@ using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Operations.Auth;
 using XiHan.BasicApp.Identity.Operations.Impersonation;
+using XiHan.BasicApp.Identity.Operations.ApiCredentials;
 using XiHan.BasicApp.Identity.Operations.MyApiCredentials;
 using XiHan.BasicApp.Identity.Operations.MyPasskeys;
 using XiHan.BasicApp.Identity.Infrastructure;
@@ -65,6 +66,10 @@ namespace XiHan.BasicApp.Identity;
 [JsonSerializable(typeof(UserSettingResponse))]
 [JsonSerializable(typeof(OnlineSessionResponse))]
 [JsonSerializable(typeof(PageResult<OnlineSessionResponse>))]
+[JsonSerializable(typeof(ApiCredentialAdminResponse))]
+[JsonSerializable(typeof(PageResult<ApiCredentialAdminResponse>))]
+[JsonSerializable(typeof(SetApiCredentialRateLimitRequest))]
+[JsonSerializable(typeof(SetApiCredentialStatusRequest))]
 [JsonSerializable(typeof(SessionSummaryRequest))]
 [JsonSerializable(typeof(SessionSummaryResponse))]
 [JsonSerializable(typeof(RevokeSessionsRequest))]

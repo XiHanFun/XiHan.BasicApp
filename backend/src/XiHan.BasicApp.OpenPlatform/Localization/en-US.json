@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "The signing key does not exist.",
   "openplatform.oauth_signing_keys.rotation_pending": "Signing key {keyId} is already pending; wait until it takes over or retire it before rotating again.",
   "openplatform.oauth_signing_keys.in_use": "Signing key {keyId} signs now and cannot be retired; rotate first and retire it after the new key takes over.",
+  "openplatform.api_rate_limit.config_invalid": "The value of system parameter {key} is invalid: write JSON {\"permits\": calls, \"periodSeconds\": seconds}, with calls from 0 to 1000000 and seconds from 1 to 86400.",
   "openapi.tags.open.name": "Open API",
   "openapi.tags.open.description": "Self-check endpoints that third parties call with requests signed by an open API credential.",
   "openapi.tags.oauth_apps.name": "OAuth apps",

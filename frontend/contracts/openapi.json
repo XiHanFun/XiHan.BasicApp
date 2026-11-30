@@ -26,6 +26,11 @@
       "description": "OpenAI-compatible model providers: create, read, update and delete, enable or disable, set the default and test the connection. API keys are stored encrypted and never returned."
     },
     {
+      "name": "api-credentials",
+      "x-displayName": "API credentials",
+      "description": "Administrators view users\u0027 open API credentials, set call quotas and enable or disable them."
+    },
+    {
       "name": "approvals",
       "x-displayName": "Approval center",
       "description": "Approvals the caller handled, was copied on or started, approval details with the business form and the trail, and withdrawing."
@@ -4389,6 +4394,292 @@
                     "items",
                     "total",
                     "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/api-credentials:list": {
+      "post": {
+        "operationId": "api-credentials.list",
+        "tags": [
+          "api-credentials"
+        ],
+        "summary": "List API credentials",
+        "description": "List the open API credentials of users registered in the current tenant (all of them on the platform side), with owner, last use and call quota; narrowed by data scope, without secrets.\n\nRequires permission identity.api-credentials.read (Read API credentials).",
+        "x-xihan-permission": "identity.api-credentials.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfApiCredentialAdminResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiCredentialAdminResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/api-credentials:set-rate-limit": {
+      "post": {
+        "operationId": "api-credentials.set-rate-limit",
+        "tags": [
+          "api-credentials"
+        ],
+        "summary": "Set credential call quotas",
+        "description": "Set the call quota of a batch of credentials: the default from the system parameter, a custom number of calls per period, or unlimited; takes effect on the next signed call.\n\nRequires permission identity.api-credentials.update (Manage API credentials).",
+        "x-xihan-permission": "identity.api-credentials.update",
+        "parameters": [],
+        "requestBody": {
+          "description": "api-credentials.set-rate-limit \u7684\u8BF7\u6C42\uFF1A\u7ED9\u4E00\u6279\u51ED\u8BC1\u8BBE\u989D\u5EA6",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetApiCredentialRateLimitRequest",
+                "description": "api-credentials.set-rate-limit \u7684\u8BF7\u6C42\uFF1A\u7ED9\u4E00\u6279\u51ED\u8BC1\u8BBE\u989D\u5EA6",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "\u51ED\u8BC1 ID\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "mode": {
+                    "description": "\u53D6\u7F3A\u7701\u3001\u5355\u72EC\u8BBE\u6216\u4E0D\u9650",
+                    "$ref": "#/components/schemas/ApiCredentialRateLimitMode"
+                  },
+                  "permits": {
+                    "description": "\u5355\u72EC\u8BBE\u65F6\u5468\u671F\u5185\u7684\u6B21\u6570",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "periodSeconds": {
+                    "description": "\u5355\u72EC\u8BBE\u65F6\u7684\u5468\u671F\uFF08\u79D2\uFF09",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 86400
+                  }
+                },
+                "required": [
+                  "ids",
+                  "mode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/api-credentials:set-status": {
+      "post": {
+        "operationId": "api-credentials.set-status",
+        "tags": [
+          "api-credentials"
+        ],
+        "summary": "Enable or disable credentials",
+        "description": "Enable or disable a batch of credentials; signed calls with a disabled credential are rejected.\n\nRequires permission identity.api-credentials.update (Manage API credentials).",
+        "x-xihan-permission": "identity.api-credentials.update",
+        "parameters": [],
+        "requestBody": {
+          "description": "api-credentials.set-status \u7684\u8BF7\u6C42\uFF1A\u542F\u7528\u6216\u505C\u7528\u4E00\u6279\u51ED\u8BC1",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetApiCredentialStatusRequest",
+                "description": "api-credentials.set-status \u7684\u8BF7\u6C42\uFF1A\u542F\u7528\u6216\u505C\u7528\u4E00\u6279\u51ED\u8BC1",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "\u51ED\u8BC1 ID\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "isEnabled": {
+                    "description": "\u542F\u7528\u6216\u505C\u7528",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ids",
+                  "isEnabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
                   ]
                 }
               }
@@ -47830,6 +48121,17 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "rateLimit": {
+                      "description": "\u9650\u6D41\u52A8\u4F5C\u7684\u989D\u5EA6\uFF1B\u522B\u7684\u52A8\u4F5C\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/AccessPolicyRateLimit"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -47983,6 +48285,17 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "rateLimit": {
+                      "description": "\u9650\u6D41\u52A8\u4F5C\u7684\u989D\u5EA6\uFF1B\u522B\u7684\u52A8\u4F5C\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/AccessPolicyRateLimit"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -48228,6 +48541,17 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "rateLimit": {
+                      "description": "\u9650\u6D41\u52A8\u4F5C\u7684\u989D\u5EA6\uFF1B\u522B\u7684\u52A8\u4F5C\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/AccessPolicyRateLimit"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -48266,7 +48590,7 @@
           "policies"
         ],
         "summary": "Set access policy action",
-        "description": "Change the action of an access policy: log only, deny or allow.\n\nRequires permission access.policies.update (Update access policies).",
+        "description": "Change the action of an access policy: log only, deny, allow or rate limit; a rate limit also takes a quota (calls, period and partition by IP, user or credential).\n\nRequires permission access.policies.update (Update access policies).",
         "x-xihan-permission": "access.policies.update",
         "parameters": [
           {
@@ -48297,8 +48621,19 @@
                     "format": "uuid"
                   },
                   "action": {
-                    "description": "\u53EA\u8BB0\u5F55\u3001\u62D2\u7EDD\u6216\u653E\u884C",
+                    "description": "\u53EA\u8BB0\u5F55\u3001\u62D2\u7EDD\u3001\u653E\u884C\u6216\u9650\u6D41",
                     "$ref": "#/components/schemas/AccessPolicyAction"
+                  },
+                  "rateLimit": {
+                    "description": "\u9650\u6D41\u7684\u989D\u5EA6\uFF1A\u52A8\u4F5C\u662F\u9650\u6D41\u65F6\u5FC5\u586B\uFF0C\u522B\u7684\u52A8\u4F5C\u4E0D\u586B",
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AccessPolicyRateLimit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -48409,6 +48744,17 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "rateLimit": {
+                      "description": "\u9650\u6D41\u52A8\u4F5C\u7684\u989D\u5EA6\uFF1B\u522B\u7684\u52A8\u4F5C\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/AccessPolicyRateLimit"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -48590,6 +48936,17 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "rateLimit": {
+                      "description": "\u9650\u6D41\u52A8\u4F5C\u7684\u989D\u5EA6\uFF1B\u522B\u7684\u52A8\u4F5C\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/AccessPolicyRateLimit"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -67768,7 +68125,8 @@
         "enum": [
           "LogOnly",
           "Deny",
-          "Allow"
+          "Allow",
+          "RateLimit"
         ]
       },
       "AccessPolicyConditionRequest": {
@@ -67859,6 +68217,44 @@
           "attributeName",
           "operator",
           "isNegated"
+        ]
+      },
+      "AccessPolicyRateLimit": {
+        "description": "\u9650\u6D41\u52A8\u4F5C\u7684\u989D\u5EA6",
+        "type": "object",
+        "properties": {
+          "permits": {
+            "description": "\u5468\u671F\u5185\u7684\u6B21\u6570\uFF0C1 \u5230 1000000",
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "periodSeconds": {
+            "description": "\u5468\u671F\uFF08\u79D2\uFF09\uFF0C1 \u5230 86400",
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "partitionBy": {
+            "description": "\u6309\u4EC0\u4E48\u5206\u533A\u8BA1\u6570",
+            "$ref": "#/components/schemas/AccessPolicyRateLimitPartition"
+          }
+        },
+        "required": [
+          "permits",
+          "periodSeconds",
+          "partitionBy"
+        ]
+      },
+      "AccessPolicyRateLimitPartition": {
+        "description": "\u9650\u6D41\u52A8\u4F5C\u6309\u4EC0\u4E48\u5206\u533A\u8BA1\u6570",
+        "type": "string",
+        "enum": [
+          "Address",
+          "Principal",
+          "Credential"
         ]
       },
       "AccessPolicyResponse": {
@@ -67955,6 +68351,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "rateLimit": {
+            "description": "\u9650\u6D41\u52A8\u4F5C\u7684\u989D\u5EA6\uFF1B\u522B\u7684\u52A8\u4F5C\u4E3A\u7A7A",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessPolicyRateLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -68498,6 +68905,100 @@
         "enum": [
           "Active",
           "Disabled"
+        ]
+      },
+      "ApiCredentialAdminResponse": {
+        "description": "\u51ED\u8BC1\u7BA1\u7406\u5217\u8868\u7684\u4E00\u884C",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u51ED\u8BC1 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "description": "\u540D\u79F0",
+            "type": "string"
+          },
+          "appKey": {
+            "description": "AppKey",
+            "type": "string"
+          },
+          "userId": {
+            "description": "\u5F52\u5C5E\u4EBA",
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "description": "\u5F52\u5C5E\u4EBA\u7684\u767B\u5F55\u540D",
+            "type": "string"
+          },
+          "displayName": {
+            "description": "\u5F52\u5C5E\u4EBA\u7684\u663E\u793A\u540D",
+            "type": "string"
+          },
+          "homeTenantId": {
+            "description": "\u5F52\u5C5E\u4EBA\u7684\u6CE8\u518C\u5730\uFF08\u51ED\u8BC1\u8C03\u7528\u843D\u5728\u8FD9\u4E00\u4FA7\uFF09",
+            "type": "string"
+          },
+          "isEnabled": {
+            "description": "\u662F\u5426\u542F\u7528",
+            "type": "boolean"
+          },
+          "lastUsedAt": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u9A8C\u7B7E\u901A\u8FC7\u7684\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "rateLimitMode": {
+            "description": "\u989D\u5EA6\u7684\u53D6\u6CD5",
+            "$ref": "#/components/schemas/ApiCredentialRateLimitMode"
+          },
+          "rateLimitPermits": {
+            "description": "\u5355\u72EC\u8BBE\u7684\u5468\u671F\u5185\u6B21\u6570\uFF1B\u53D6\u7F3A\u7701\u6216\u4E0D\u9650\u65F6\u4E3A\u7A7A",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rateLimitPeriodSeconds": {
+            "description": "\u5355\u72EC\u8BBE\u7684\u5468\u671F\uFF08\u79D2\uFF09\uFF1B\u53D6\u7F3A\u7701\u6216\u4E0D\u9650\u65F6\u4E3A\u7A7A",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "appKey",
+          "userId",
+          "userName",
+          "displayName",
+          "homeTenantId",
+          "isEnabled",
+          "createdAt",
+          "rateLimitMode"
+        ]
+      },
+      "ApiCredentialRateLimitMode": {
+        "description": "\u51ED\u8BC1\u989D\u5EA6\u7684\u53D6\u6CD5",
+        "type": "string",
+        "enum": [
+          "Default",
+          "Custom",
+          "Unlimited"
         ]
       },
       "Architecture": {
@@ -71423,7 +71924,8 @@
         "enum": [
           "LogOnly",
           "Deny",
-          "Allow"
+          "Allow",
+          "RateLimit"
         ]
       },
       "ConditionHitPhase": {
@@ -83885,6 +84387,16 @@
         "displayName": "Update storage configurations",
         "description": "Edit, enable, disable and set the default storage configuration on the caller\u0027s side."
       },
+      "identity.api-credentials.read": {
+        "code": "identity.api-credentials.read",
+        "displayName": "Read API credentials",
+        "description": "View the open API credentials of users registered in the current tenant, with their call quotas."
+      },
+      "identity.api-credentials.update": {
+        "code": "identity.api-credentials.update",
+        "displayName": "Manage API credentials",
+        "description": "Set call quotas and enable or disable open API credentials of users registered in the current tenant."
+      },
       "identity.impersonation.start": {
         "code": "identity.impersonation.start",
         "displayName": "Impersonate users",
@@ -84581,6 +85093,7 @@
     {
       "name": "Identity and accounts",
       "tags": [
+        "api-credentials",
         "auth",
         "impersonation",
         "my-api-credentials",

@@ -105,6 +105,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<SideUsers>();
         context.Services.AddScoped<UserQueries>();
         context.Services.AddScoped<SessionQueries>();
+        context.Services.AddScoped<ApiCredentialQueries>();
         context.Services.AddScoped<IWorkbenchWidgetProvider, IdentityWidgets>();
         // 绕过内核管道的实时 Hub 用同一份会话判定
         context.Services.AddSingleton<ISessionStatus, SessionStatus>();

@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "서명 키가 없습니다.",
   "openplatform.oauth_signing_keys.rotation_pending": "서명 키 {keyId}이(가) 이미 전환 대기 중입니다. 서명을 넘겨받을 때까지 기다리거나 중지한 뒤 다시 교체하세요.",
   "openplatform.oauth_signing_keys.in_use": "서명 키 {keyId}은(는) 서명 중이라 중지할 수 없습니다. 먼저 교체하고 새 키가 넘겨받은 뒤 중지하세요.",
+  "openplatform.api_rate_limit.config_invalid": "시스템 매개변수 {key}의 값이 올바르지 않습니다. {\"permits\": 횟수, \"periodSeconds\": 초} 형식의 JSON으로, 횟수는 0~1000000, 초는 1~86400으로 지정하세요.",
   "openapi.tags.open.name": "오픈 API",
   "openapi.tags.open.description": "제3자가 오픈 API 자격 증명으로 서명해 호출하는 자가 점검 API.",
   "openapi.tags.oauth_apps.name": "OAuth 앱",

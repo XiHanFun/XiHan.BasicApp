@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.ComponentModel.DataAnnotations;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Entities;
 using XiHan.Framework.Persistence.Abstractions;
@@ -17,6 +18,7 @@ namespace XiHan.BasicApp.Access.Domain.Entities;
 /// 层内放行压过拒绝：给白名单开口子只要加一条放行，不必逐条改拒绝策略；命中的策略全部记条件命中，只记录的策略也有留痕
 /// 新建一律只记录、启用，动作与状态另经操作修改；改完仍是启用中的拒绝时按发起修改的请求试算，会拦下自己即拒绝保存：先观察命中再收紧，免得一条策略把管理员锁在外面，真锁住了由配置 <c>BasicApp:Access:AccessPolicyEnabled</c> 总开关关掉
 /// 每次外部调用都要判定，所以一侧启用的策略连同条件（<see cref="SysAccessPolicyCondition"/>）放共享缓存 60 秒，写入后在工作单元结束时失效；有效期在判定时按当前时间比较，到点生效或失效不必等缓存过期
+/// 限流动作带一份额度（次数、周期、按什么分区），额度跟着动作一起设：不是限流动作时三列都为空；限流不压过放行、也不被放行压过，命中即按自己的额度单独计数（框架的分区限流存储，多实例共用）
 /// 编码同侧唯一是部分唯一索引，软删除后同一编码可以重建；<see cref="TemplateCode"/> 只记来自哪个代码里的预置模板，种子按模板补写平台侧还没有的编码，已有的（含改过的）不动
 /// </remarks>
 [SugarTable(TableName = "sys_access_policy", TableDescription = "访问策略（平台库实体，随所属侧）")]
@@ -104,9 +106,56 @@ public sealed class SysAccessPolicy : AppAuditedEntity, IOwnedByTenant
     public string? Remark { get; set; }
 
     /// <summary>
+    /// 限流额度：周期内的次数
+    /// </summary>
+    /// <remarks>
+    /// 只有限流动作有值，与另两列同时有值
+    /// </remarks>
+    [SugarColumn(ColumnName = "rate_limit_permits", IsNullable = true, ColumnDescription = "限流额度：周期内的次数")]
+    public int? RateLimitPermits { get; set; }
+
+    /// <summary>
+    /// 限流额度：周期（秒）
+    /// </summary>
+    [SugarColumn(ColumnName = "rate_limit_period_seconds", IsNullable = true, ColumnDescription = "限流额度：周期（秒）")]
+    public int? RateLimitPeriodSeconds { get; set; }
+
+    /// <summary>
+    /// 限流额度：按什么分区计数
+    /// </summary>
+    [SugarColumn(ColumnName = "rate_limit_partition", IsNullable = true, ColumnDescription = "限流额度：按什么分区计数")]
+    public AccessPolicyRateLimitPartition? RateLimitPartition { get; set; }
+
+    /// <summary>
     /// 某一时刻是否在有效期内
     /// </summary>
     public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
+
+    /// <summary>
+    /// 限流额度
+    /// </summary>
+    /// <remarks>
+    /// 不是限流动作或三列不全时为 <see langword="null"/>
+    /// </remarks>
+    public AccessPolicyRateLimit? RateLimit()
+        => Action == AccessPolicyAction.RateLimit && RateLimitPermits is { } permits && RateLimitPeriodSeconds is { } period && RateLimitPartition is { } partition
+            ? new AccessPolicyRateLimit(permits, period, partition)
+            : null;
+
+    /// <summary>
+    /// 设动作与它的限流额度
+    /// </summary>
+    /// <remarks>
+    /// 不是限流动作时清掉额度
+    /// </remarks>
+    public void SetAction(AccessPolicyAction action, AccessPolicyRateLimit? rateLimit)
+    {
+        Action = action;
+        var limit = action == AccessPolicyAction.RateLimit ? rateLimit : null;
+        RateLimitPermits = limit?.Permits;
+        RateLimitPeriodSeconds = limit?.PeriodSeconds;
+        RateLimitPartition = limit?.PartitionBy;
+    }
 }
 
 /// <summary>
@@ -192,7 +241,44 @@ public enum AccessPolicyAction
     /// 放行（压过同层的拒绝）
     /// </summary>
     Allow = 2,
+
+    /// <summary>
+    /// 限流（按策略的额度计数，超出即 429）
+    /// </summary>
+    RateLimit = 3,
 }
+
+/// <summary>
+/// 限流动作按什么分区计数
+/// </summary>
+public enum AccessPolicyRateLimitPartition
+{
+    /// <summary>
+    /// 来源 IP
+    /// </summary>
+    Address = 0,
+
+    /// <summary>
+    /// 登录的用户（匿名调用不计）
+    /// </summary>
+    Principal = 1,
+
+    /// <summary>
+    /// 开放接口凭证（不是签名调用不计）
+    /// </summary>
+    Credential = 2,
+}
+
+/// <summary>
+/// 限流动作的额度
+/// </summary>
+/// <param name="Permits">周期内的次数，1 到 1000000</param>
+/// <param name="PeriodSeconds">周期（秒），1 到 86400</param>
+/// <param name="PartitionBy">按什么分区计数</param>
+public sealed record AccessPolicyRateLimit(
+    [property: Range(1, 1_000_000)] int Permits,
+    [property: Range(1, 86_400)] int PeriodSeconds,
+    AccessPolicyRateLimitPartition PartitionBy);
 
 /// <summary>
 /// 访问策略的状态

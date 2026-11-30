@@ -760,6 +760,16 @@ public static class AccessMessages
     public const string PolicyLoginDenied = "access.policy.login_denied";
 
     /// <summary>
+    /// 动作是限流却没给额度
+    /// </summary>
+    public const string PolicyRateLimitRequired = "access.policy.rate_limit_required";
+
+    /// <summary>
+    /// 动作不是限流却给了额度
+    /// </summary>
+    public const string PolicyRateLimitUnexpected = "access.policy.rate_limit_unexpected";
+
+    /// <summary>
     /// 登录失败自动封禁的参数写错
     /// </summary>
     /// <remarks>

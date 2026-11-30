@@ -240,6 +240,7 @@ export default {
         log_only: '記録のみ',
         deny: '拒否',
         allow: '許可',
+        rate_limit: 'レート制限',
       },
       phase: '評価タイミング',
       phases: {

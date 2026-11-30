@@ -125,6 +125,21 @@ public static class IdentityMessages
     public const string RevokeSessionsDescription = "sessions.revoke.description";
 
     /// <summary>
+    /// 操作 <c>api-credentials.list</c> 的说明
+    /// </summary>
+    public const string ListApiCredentialsDescription = "api_credentials.list.description";
+
+    /// <summary>
+    /// 操作 <c>api-credentials.set-rate-limit</c> 的说明
+    /// </summary>
+    public const string SetApiCredentialRateLimitDescription = "api_credentials.set_rate_limit.description";
+
+    /// <summary>
+    /// 操作 <c>api-credentials.set-status</c> 的说明
+    /// </summary>
+    public const string SetApiCredentialStatusDescription = "api_credentials.set_status.description";
+
+    /// <summary>
     /// 会话不存在
     /// </summary>
     /// <remarks>
@@ -840,6 +855,16 @@ public static class IdentityMessages
     /// 参数 <c>id</c>
     /// </remarks>
     public const string ApiCredentialNotFound = "identity.api_credentials.not_found";
+
+    /// <summary>
+    /// 单独设额度时次数与周期没给全
+    /// </summary>
+    public const string ApiCredentialRateLimitIncomplete = "identity.api_credentials.rate_limit_incomplete";
+
+    /// <summary>
+    /// 不是单独设额度却给了次数或周期
+    /// </summary>
+    public const string ApiCredentialRateLimitUnexpected = "identity.api_credentials.rate_limit_unexpected";
 
     /// <summary>
     /// 签名算法不认识

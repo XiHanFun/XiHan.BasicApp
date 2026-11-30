@@ -240,6 +240,7 @@ export default {
         log_only: '只记录',
         deny: '拒绝',
         allow: '放行',
+        rate_limit: '限流',
       },
       phase: '求值时机',
       phases: {

@@ -1,0 +1,359 @@
+<!--
+  Copyright (c) 2021-Present XiHanFun and contributors.
+  Licensed under the MIT License. See LICENSE in the project root for license information.
+-->
+
+<script setup lang="ts">
+import type { ApiCredentialRateLimitMode, ApiCredentialRow } from './use-api-credentials'
+import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
+import { XhFieldControl, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { computed, h, reactive, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XNumberInput, XSelect } from '~/components'
+import { toast } from '~/composables'
+import { apiCredentialsResource, firstFailure, MAX_PERIOD_SECONDS, MAX_PERMITS, modeLabel, quotaText, RATE_LIMIT_MODES, setRateLimit, setStatus } from './use-api-credentials'
+
+defineOptions({ name: 'IdentityApiCredentialsView' })
+
+const { t } = useI18n()
+const resource = apiCredentialsResource()
+const schemaPageRef = ref<SchemaPageInstance | null>(null)
+const asRow = (row: object) => row as ApiCredentialRow
+
+function reload() {
+  void schemaPageRef.value?.reload()
+}
+
+const statusOptions = computed(() => [
+  {
+    label: t('identity.api_credentials.status_enabled'),
+    value: 'true',
+  },
+  {
+    label: t('identity.api_credentials.status_disabled'),
+    value: 'false',
+  },
+])
+
+const fields = computed<ListFieldSchema[]>(() => [
+  {
+    key: 'keyword',
+    title: t('identity.api_credentials.col_keyword'),
+    dataType: 'string',
+    visible: false,
+    searchable: true,
+    searchPlaceholder: t('identity.api_credentials.keyword_placeholder'),
+    order: 0,
+  },
+  {
+    key: 'name',
+    title: t('identity.api_credentials.col_name'),
+    dataType: 'string',
+    minWidth: 140,
+    order: 10,
+  },
+  {
+    key: 'appKey',
+    title: t('identity.api_credentials.col_app_key'),
+    dataType: 'string',
+    minWidth: 220,
+    order: 11,
+  },
+  {
+    key: 'userName',
+    title: t('identity.api_credentials.col_owner'),
+    dataType: 'string',
+    minWidth: 140,
+    order: 12,
+    render: (row) => {
+      const r = asRow(row)
+      return h('div', { class: 'ac-owner' }, [
+        h('span', { class: 'ac-owner__name' }, r.displayName || r.userName),
+        r.displayName && r.userName
+          ? h('span', { class: 'ac-owner__login' }, `@${r.userName}`)
+          : null,
+      ])
+    },
+  },
+  {
+    key: 'isEnabled',
+    title: t('identity.api_credentials.col_status'),
+    dataType: 'enum',
+    searchable: true,
+    options: statusOptions.value,
+    width: 100,
+    order: 13,
+    render: row => renderTag(asRow(row).isEnabled
+      ? t('identity.api_credentials.status_enabled')
+      : t('identity.api_credentials.status_disabled'), asRow(row).isEnabled
+      ? 'success'
+      : 'neutral'),
+  },
+  {
+    key: 'rateLimitMode',
+    title: t('identity.api_credentials.col_rate_limit'),
+    dataType: 'string',
+    minWidth: 150,
+    order: 14,
+    render: (row) => {
+      const r = asRow(row)
+      return renderTag(quotaText(r, t), r.rateLimitMode === 'Custom'
+        ? 'info'
+        : r.rateLimitMode === 'Unlimited'
+          ? 'warning'
+          : 'neutral')
+    },
+  },
+  {
+    key: 'lastUsedAt',
+    title: t('identity.api_credentials.col_last_used'),
+    dataType: 'datetime',
+    sortable: true,
+    minWidth: 170,
+    order: 15,
+  },
+  {
+    key: 'createdAt',
+    title: t('identity.api_credentials.col_created'),
+    dataType: 'datetime',
+    sortable: true,
+    minWidth: 170,
+    order: 16,
+  },
+  {
+    key: 'userId',
+    title: t('identity.api_credentials.col_user_id'),
+    dataType: 'string',
+    visible: false,
+    advancedSearch: true,
+    order: 30,
+  },
+])
+
+const schema = computed<PageSchema>(() => ({
+  pageCode: 'identity.api-credentials',
+  pageName: t('identity.api_credentials.title'),
+  exportPermission: 'identity.api-credentials.read',
+  rowKey: 'id',
+  fields: fields.value,
+  resource: resource as unknown as PageSchema['resource'],
+  actions: [
+    {
+      key: 'rate-limit',
+      title: t('identity.api_credentials.action_set_rate_limit'),
+      scope: 'row',
+      icon: 'lucide:gauge',
+      permission: 'identity.api-credentials.update',
+    },
+    {
+      key: 'disable',
+      title: t('identity.api_credentials.action_disable'),
+      scope: 'row',
+      icon: 'lucide:circle-pause',
+      tone: 'danger',
+      confirm: true,
+      confirmText: row => statusConfirmText(t, true, asRow(row).name),
+      permission: 'identity.api-credentials.update',
+      visible: row => asRow(row).isEnabled,
+    },
+    {
+      key: 'enable',
+      title: t('identity.api_credentials.action_enable'),
+      scope: 'row',
+      icon: 'lucide:circle-play',
+      confirm: true,
+      confirmText: row => statusConfirmText(t, false, asRow(row).name),
+      permission: 'identity.api-credentials.update',
+      visible: row => !asRow(row).isEnabled,
+    },
+    {
+      key: 'rate-limit',
+      title: t('identity.api_credentials.action_set_rate_limit'),
+      scope: 'batch',
+      icon: 'lucide:gauge',
+      permission: 'identity.api-credentials.update',
+    },
+    {
+      key: 'disable',
+      title: t('identity.api_credentials.action_disable'),
+      scope: 'batch',
+      icon: 'lucide:circle-pause',
+      tone: 'danger',
+      confirm: true,
+      permission: 'identity.api-credentials.update',
+    },
+    {
+      key: 'enable',
+      title: t('identity.api_credentials.action_enable'),
+      scope: 'batch',
+      icon: 'lucide:circle-play',
+      confirm: true,
+      permission: 'identity.api-credentials.update',
+    },
+  ],
+}))
+
+function targetsOf(payload: SchemaActionPayload): ApiCredentialRow[] {
+  if (payload.row) {
+    return [
+      asRow(payload.row),
+    ]
+  }
+
+  return (payload.rows ?? []).map(asRow)
+}
+
+function onAction(payload: SchemaActionPayload) {
+  const targets = targetsOf(payload)
+  if (targets.length === 0) {
+    return
+  }
+
+  switch (payload.key) {
+    case 'rate-limit':
+      openRateLimit(targets)
+      break
+    case 'disable':
+    case 'enable':
+      void changeStatus(targets, payload.key === 'enable')
+      break
+  }
+}
+
+// ── 启停 ─────────────────────────────────────────────────────────
+async function changeStatus(targets: ApiCredentialRow[], enable: boolean) {
+  try {
+    const failure = firstFailure(await setStatus(targets.map(r => r.id), enable))
+    if (failure) {
+      toast.warning(failure)
+    }
+    else {
+      toast.success(t('identity.api_credentials.msg_status_changed'))
+    }
+
+    reload()
+  }
+  catch (e) {
+    toast.danger((e as Error).message)
+  }
+}
+
+// ── 额度 ─────────────────────────────────────────────────────────
+const rateLimitFormId = useId()
+const rateLimitOpen = ref(false)
+const saving = ref(false)
+const rateLimit = reactive<{ ids: string[], mode: ApiCredentialRateLimitMode, permits: null | number, periodSeconds: null | number }>({
+  ids: [],
+  mode: 'Default',
+  permits: null,
+  periodSeconds: 60,
+})
+
+const modeOptions = computed(() => RATE_LIMIT_MODES.map(mode => ({
+  label: modeLabel(mode, t),
+  value: mode,
+})))
+const rateLimitTitle = computed(() => rateLimit.ids.length > 1
+  ? t('identity.api_credentials.rate_limit_title_many', { count: rateLimit.ids.length })
+  : t('identity.api_credentials.rate_limit_title'))
+
+function openRateLimit(targets: ApiCredentialRow[]) {
+  const first = targets[0]!
+  rateLimit.ids = targets.map(r => r.id)
+  rateLimit.mode = targets.length === 1
+    ? first.rateLimitMode
+    : 'Default'
+  rateLimit.permits = targets.length === 1
+    ? first.rateLimitPermits ?? null
+    : null
+  rateLimit.periodSeconds = targets.length === 1
+    ? first.rateLimitPeriodSeconds ?? 60
+    : 60
+  rateLimitOpen.value = true
+}
+
+async function onSubmitRateLimit() {
+  if (rateLimit.mode === 'Custom' && (rateLimit.permits == null || rateLimit.periodSeconds == null)) {
+    toast.warning(t('identity.api_credentials.msg_quota_incomplete'))
+    return
+  }
+
+  saving.value = true
+  try {
+    const failure = firstFailure(await setRateLimit(rateLimit.ids, rateLimit.mode, rateLimit.permits, rateLimit.periodSeconds))
+    if (failure) {
+      toast.warning(failure)
+    }
+    else {
+      toast.success(t('identity.api_credentials.msg_saved'))
+    }
+
+    rateLimitOpen.value = false
+    reload()
+  }
+  catch (e) {
+    toast.danger((e as Error).message)
+  }
+  finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
+    <XEditModal
+      v-model:show="rateLimitOpen"
+      :title="rateLimitTitle"
+      :loading="saving"
+      :form-id="rateLimitFormId"
+    >
+      <XhFormRoot :id="rateLimitFormId" class="xh-edit-form-grid" data-testid="api-credential-rate-limit-form" @submit.prevent="onSubmitRateLimit">
+        <XhFieldRoot required>
+          <XFieldLabel :help="t('identity.api_credentials.help_mode')">
+            {{ t('identity.api_credentials.field_mode') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="rateLimit.mode" name="mode" :options="modeOptions" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <template v-if="rateLimit.mode === 'Custom'">
+          <XhFieldRoot required>
+            <XFieldLabel :help="t('identity.api_credentials.help_permits')">
+              {{ t('identity.api_credentials.field_permits') }}
+            </XFieldLabel>
+            <XhFieldControl>
+              <XNumberInput v-model:value="rateLimit.permits" name="permits" :min="1" :max="MAX_PERMITS" />
+            </XhFieldControl>
+          </XhFieldRoot>
+          <XhFieldRoot required>
+            <XFieldLabel :help="t('identity.api_credentials.help_period')">
+              {{ t('identity.api_credentials.field_period') }}
+            </XFieldLabel>
+            <XhFieldControl>
+              <XNumberInput v-model:value="rateLimit.periodSeconds" name="periodSeconds" :min="1" :max="MAX_PERIOD_SECONDS" />
+            </XhFieldControl>
+          </XhFieldRoot>
+        </template>
+      </XhFormRoot>
+    </XEditModal>
+  </SchemaPage>
+</template>
+
+<style scoped>
+/* 列 render 的 h() 节点不带页面 scope：样式写 :deep() */
+:deep(.ac-owner) {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+:deep(.ac-owner__name) {
+  font-weight: var(--xh-font-weight-medium);
+}
+
+:deep(.ac-owner__login) {
+  font-size: var(--xh-text-secondary-size);
+  color: var(--xh-fg-muted);
+}
+</style>

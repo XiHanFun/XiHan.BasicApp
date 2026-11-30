@@ -240,6 +240,7 @@ export default {
         log_only: 'Solo registrar',
         deny: 'Denegar',
         allow: 'Permitir',
+        rate_limit: 'Limitar',
       },
       phase: 'Fase',
       phases: {

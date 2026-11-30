@@ -38,6 +38,11 @@ public enum ConditionHitAction
     /// 放行
     /// </summary>
     Allow = 2,
+
+    /// <summary>
+    /// 限流
+    /// </summary>
+    RateLimit = 3,
 }
 
 /// <summary>

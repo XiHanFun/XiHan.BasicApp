@@ -77,6 +77,16 @@ public static class IdentityPermissions
     public const string SessionsRevoke = "identity.sessions.revoke";
 
     /// <summary>
+    /// 查看开放接口凭证：<c>api-credentials.list</c>
+    /// </summary>
+    public const string ApiCredentialsRead = "identity.api-credentials.read";
+
+    /// <summary>
+    /// 管理开放接口凭证：<c>api-credentials.set-rate-limit</c>、<c>api-credentials.set-status</c>
+    /// </summary>
+    public const string ApiCredentialsUpdate = "identity.api-credentials.update";
+
+    /// <summary>
     /// 本包全部权限的描述
     /// </summary>
     public static IReadOnlyList<PermissionDescriptor> All { get; } =
@@ -93,5 +103,7 @@ public static class IdentityPermissions
         new(ImpersonationStart, "Impersonate users", PermissionScope.Both, audited: true, description: "Sign in as another user of the current tenant (platform: any tenant) to troubleshoot on their behalf."),
         new(SessionsRead, "Read online users", PermissionScope.Both, description: "View the active sessions of the current tenant with device, address and realtime presence."),
         new(SessionsRevoke, "Force sign-out", PermissionScope.Both, audited: true, description: "Revoke active sessions of the current tenant; the signed-out clients are notified in real time."),
+        new(ApiCredentialsRead, "Read API credentials", PermissionScope.Both, description: "View the open API credentials of users registered in the current tenant, with their call quotas."),
+        new(ApiCredentialsUpdate, "Manage API credentials", PermissionScope.Both, audited: true, description: "Set call quotas and enable or disable open API credentials of users registered in the current tenant."),
     ];
 }

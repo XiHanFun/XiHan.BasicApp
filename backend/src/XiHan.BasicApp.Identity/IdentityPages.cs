@@ -24,7 +24,12 @@ public static class IdentityPages
     public static PageDescriptor OnlineUsers { get; } = new("identity.online-users", "/identity/online-users", "identity.online_users.title", "lucide:radio", 670, IdentityPermissions.SessionsRead, directory: MenuDirectories.SystemMonitor);
 
     /// <summary>
+    /// 开放接口凭证管理页
+    /// </summary>
+    public static PageDescriptor ApiCredentials { get; } = new("identity.api-credentials", "/identity/api-credentials", "identity.api_credentials.title", "lucide:key-round", 610, IdentityPermissions.ApiCredentialsRead, directory: MenuDirectories.OpenApi);
+
+    /// <summary>
     /// 本包全部页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Users, OnlineUsers];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Users, OnlineUsers, ApiCredentials];
 }

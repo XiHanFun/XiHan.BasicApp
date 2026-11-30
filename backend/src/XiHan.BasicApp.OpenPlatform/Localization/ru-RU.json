@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "Ключ подписи не существует.",
   "openplatform.oauth_signing_keys.rotation_pending": "Ключ подписи {keyId} уже ожидает; дождитесь, пока он начнёт подписывать, или выведите его, прежде чем снова сменить ключ.",
   "openplatform.oauth_signing_keys.in_use": "Ключ подписи {keyId} сейчас подписывает, и его нельзя вывести; сначала смените ключ и выведите его, когда новый ключ начнёт подписывать.",
+  "openplatform.api_rate_limit.config_invalid": "Неверное значение системного параметра {key}: укажите JSON {\"permits\": вызовы, \"periodSeconds\": секунды}, вызовов от 0 до 1000000, секунд от 1 до 86400.",
   "openapi.tags.open.name": "Открытый API",
   "openapi.tags.open.description": "Эндпоинты самопроверки, которые третьи стороны вызывают запросами, подписанными учётными данными открытого API.",
   "openapi.tags.oauth_apps.name": "Приложения OAuth",

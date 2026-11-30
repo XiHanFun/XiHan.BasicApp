@@ -240,6 +240,7 @@ export default {
         log_only: 'Journaliser seulement',
         deny: 'Refuser',
         allow: 'Autoriser',
+        rate_limit: 'Limiter',
       },
       phase: 'Phase',
       phases: {

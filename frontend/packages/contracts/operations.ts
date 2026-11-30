@@ -35,6 +35,9 @@ export const routes = {
   'ai-providers.set-status': { method: 'POST', template: '/api/ai-providers/{id}:set-status', path: ['id'], query: [], success: 200 },
   'ai-providers.test': { method: 'POST', template: '/api/ai-providers/{id}:test', path: ['id'], query: [], success: 200 },
   'ai-providers.update': { method: 'PUT', template: '/api/ai-providers/{id}', path: ['id'], query: [], success: 200 },
+  'api-credentials.list': { method: 'POST', template: '/api/api-credentials:list', path: [], query: [], success: 200 },
+  'api-credentials.set-rate-limit': { method: 'POST', template: '/api/api-credentials:set-rate-limit', path: [], query: [], success: 200 },
+  'api-credentials.set-status': { method: 'POST', template: '/api/api-credentials:set-status', path: [], query: [], success: 200 },
   'approvals.get': { method: 'GET', template: '/api/approvals/{id}', path: ['id'], query: ['taskId'], success: 200 },
   'approvals.list-cc': { method: 'POST', template: '/api/approvals:list-cc', path: [], query: [], success: 200 },
   'approvals.list-done': { method: 'POST', template: '/api/approvals:list-done', path: [], query: [], success: 200 },
@@ -615,6 +618,13 @@ export const aiProviders = {
   setStatus: (request: RequestOf<'ai-providers.set-status'>, options?: CallOptions) => invoke<RequestOf<'ai-providers.set-status'>, ResponseOf<'ai-providers.set-status'>>('ai-providers.set-status', routes['ai-providers.set-status'], request, options),
   test: (request: RequestOf<'ai-providers.test'>, options?: CallOptions) => invoke<RequestOf<'ai-providers.test'>, ResponseOf<'ai-providers.test'>>('ai-providers.test', routes['ai-providers.test'], request, options),
   update: (request: RequestOf<'ai-providers.update'>, options?: CallOptions) => invoke<RequestOf<'ai-providers.update'>, ResponseOf<'ai-providers.update'>>('ai-providers.update', routes['ai-providers.update'], request, options),
+}
+
+/** 资源 `api-credentials` 的操作 */
+export const apiCredentials = {
+  list: (request: RequestOf<'api-credentials.list'>, options?: CallOptions) => invoke<RequestOf<'api-credentials.list'>, ResponseOf<'api-credentials.list'>>('api-credentials.list', routes['api-credentials.list'], request, options),
+  setRateLimit: (request: RequestOf<'api-credentials.set-rate-limit'>, options?: CallOptions) => invoke<RequestOf<'api-credentials.set-rate-limit'>, ResponseOf<'api-credentials.set-rate-limit'>>('api-credentials.set-rate-limit', routes['api-credentials.set-rate-limit'], request, options),
+  setStatus: (request: RequestOf<'api-credentials.set-status'>, options?: CallOptions) => invoke<RequestOf<'api-credentials.set-status'>, ResponseOf<'api-credentials.set-status'>>('api-credentials.set-status', routes['api-credentials.set-status'], request, options),
 }
 
 /** 资源 `approvals` 的操作 */

@@ -347,6 +347,14 @@ public static class OpenPlatformMessages
     public const string SigningKeyInUse = "openplatform.oauth_signing_keys.in_use";
 
     /// <summary>
+    /// 开放接口凭证的缺省额度参数写错了
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string ApiRateLimitConfigInvalid = "openplatform.api_rate_limit.config_invalid";
+
+    /// <summary>
     /// 作业 <c>openplatform.oauth-cleanup</c> 的显示名
     /// </summary>
     public const string OAuthCleanupJobTitle = "jobs.openplatform.oauth_cleanup.title";

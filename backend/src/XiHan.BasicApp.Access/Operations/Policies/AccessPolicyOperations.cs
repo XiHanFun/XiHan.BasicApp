@@ -165,7 +165,7 @@ public sealed class SetAccessPolicyAction(AccessPolicyService service, AccessPol
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
-        var updated = await service.SetActionAsync(policy, request.Action, AccessRequests.Current(context, security, clock.GetUtcNow()), context.CancellationToken).ConfigureAwait(false);
+        var updated = await service.SetActionAsync(policy, request.Action, request.RateLimit, AccessRequests.Current(context, security, clock.GetUtcNow()), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
             return updated.Error!;

@@ -7,8 +7,11 @@
 
 // 这里只有成员与类型；显示文案由各模块按成员写在自己的语言文件里
 
-export const AccessPolicyAction = ['LogOnly', 'Deny', 'Allow'] as const
+export const AccessPolicyAction = ['LogOnly', 'Deny', 'Allow', 'RateLimit'] as const
 export type AccessPolicyAction = (typeof AccessPolicyAction)[number]
+
+export const AccessPolicyRateLimitPartition = ['Address', 'Principal', 'Credential'] as const
+export type AccessPolicyRateLimitPartition = (typeof AccessPolicyRateLimitPartition)[number]
 
 export const AccessPolicyStatus = ['Active', 'Disabled'] as const
 export type AccessPolicyStatus = (typeof AccessPolicyStatus)[number]
@@ -18,6 +21,9 @@ export type AccessResult = (typeof AccessResult)[number]
 
 export const AiStatus = ['Active', 'Disabled'] as const
 export type AiStatus = (typeof AiStatus)[number]
+
+export const ApiCredentialRateLimitMode = ['Default', 'Custom', 'Unlimited'] as const
+export type ApiCredentialRateLimitMode = (typeof ApiCredentialRateLimitMode)[number]
 
 export const Architecture = ['X86', 'X64', 'Arm', 'Arm64', 'Wasm', 'S390x', 'LoongArch64', 'Armv6', 'Ppc64le', 'RiscV64'] as const
 export type Architecture = (typeof Architecture)[number]
@@ -100,7 +106,7 @@ export type ConditionDiagnostic = (typeof ConditionDiagnostic)[number]
 export const ConditionGroupConclusion = ['Evaluable', 'NeverMatches', 'BindingInactive', 'Disabled'] as const
 export type ConditionGroupConclusion = (typeof ConditionGroupConclusion)[number]
 
-export const ConditionHitAction = ['LogOnly', 'Deny', 'Allow'] as const
+export const ConditionHitAction = ['LogOnly', 'Deny', 'Allow', 'RateLimit'] as const
 export type ConditionHitAction = (typeof ConditionHitAction)[number]
 
 export const ConditionHitPhase = ['BeforeAuthentication', 'AfterAuthentication', 'Login', 'Authorization'] as const
@@ -400,9 +406,11 @@ export type WorkflowTaskRecordAction = (typeof WorkflowTaskRecordAction)[number]
 /** 全部枚举：类型名 → 成员 */
 export const enums = {
   AccessPolicyAction,
+  AccessPolicyRateLimitPartition,
   AccessPolicyStatus,
   AccessResult,
   AiStatus,
+  ApiCredentialRateLimitMode,
   Architecture,
   BotProvider,
   CacheLayer,

@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "La clé de signature n’existe pas.",
   "openplatform.oauth_signing_keys.rotation_pending": "La clé de signature {keyId} est déjà en attente ; attendez qu’elle prenne le relais ou retirez-la avant de refaire tourner.",
   "openplatform.oauth_signing_keys.in_use": "La clé de signature {keyId} signe actuellement et ne peut pas être retirée ; faites d’abord tourner la clé et retirez-la une fois que la nouvelle a pris le relais.",
+  "openplatform.api_rate_limit.config_invalid": "La valeur du paramètre système {key} est invalide : indiquez le JSON {\"permits\": appels, \"periodSeconds\": secondes}, avec de 0 à 1000000 appels et de 1 à 86400 secondes.",
   "openapi.tags.open.name": "API ouverte",
   "openapi.tags.open.description": "Points de terminaison d’auto-contrôle que des tiers appellent avec des requêtes signées par un identifiant d’API ouverte.",
   "openapi.tags.oauth_apps.name": "Applications OAuth",

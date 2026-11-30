@@ -438,6 +438,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/api-credentials:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List API credentials
+         * @description List the open API credentials of users registered in the current tenant (all of them on the platform side), with owner, last use and call quota; narrowed by data scope, without secrets.
+         *
+         *     Requires permission identity.api-credentials.read (Read API credentials).
+         */
+        post: operations["api-credentials.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/api-credentials:set-rate-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set credential call quotas
+         * @description Set the call quota of a batch of credentials: the default from the system parameter, a custom number of calls per period, or unlimited; takes effect on the next signed call.
+         *
+         *     Requires permission identity.api-credentials.update (Manage API credentials).
+         */
+        post: operations["api-credentials.set-rate-limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/api-credentials:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable credentials
+         * @description Enable or disable a batch of credentials; signed calls with a disabled credential are rejected.
+         *
+         *     Requires permission identity.api-credentials.update (Manage API credentials).
+         */
+        post: operations["api-credentials.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/{id}": {
         parameters: {
             query?: never;
@@ -7622,7 +7688,7 @@ export interface paths {
         put?: never;
         /**
          * Set access policy action
-         * @description Change the action of an access policy: log only, deny or allow.
+         * @description Change the action of an access policy: log only, deny, allow or rate limit; a rate limit also takes a quota (calls, period and partition by IP, user or credential).
          *
          *     Requires permission access.policies.update (Update access policies).
          */
@@ -11102,7 +11168,7 @@ export interface components {
          * @description 访问策略命中时的动作
          * @enum {string}
          */
-        AccessPolicyAction: "LogOnly" | "Deny" | "Allow";
+        AccessPolicyAction: "LogOnly" | "Deny" | "Allow" | "RateLimit";
         /** @description 访问策略的一条条件（请求） */
         AccessPolicyConditionRequest: {
             /** @description 属性名（见 permission-conditions.attributes） */
@@ -11139,6 +11205,26 @@ export interface components {
             /** @description 说明 */
             description?: string | null;
         };
+        /** @description 限流动作的额度 */
+        AccessPolicyRateLimit: {
+            /**
+             * Format: int32
+             * @description 周期内的次数，1 到 1000000
+             */
+            permits: number;
+            /**
+             * Format: int32
+             * @description 周期（秒），1 到 86400
+             */
+            periodSeconds: number;
+            /** @description 按什么分区计数 */
+            partitionBy: components["schemas"]["AccessPolicyRateLimitPartition"];
+        };
+        /**
+         * @description 限流动作按什么分区计数
+         * @enum {string}
+         */
+        AccessPolicyRateLimitPartition: "Address" | "Principal" | "Credential";
         /** @description 一条访问策略 */
         AccessPolicyResponse: {
             /**
@@ -11191,6 +11277,8 @@ export interface components {
              * @description 修改时间
              */
             modifiedAt?: string | null;
+            /** @description 限流动作的额度；别的动作为空 */
+            rateLimit?: components["schemas"]["AccessPolicyRateLimit"] | null;
         };
         /**
          * @description 访问策略的状态
@@ -11459,6 +11547,58 @@ export interface components {
          * @enum {string}
          */
         AiStatus: "Active" | "Disabled";
+        /** @description 凭证管理列表的一行 */
+        ApiCredentialAdminResponse: {
+            /**
+             * Format: uuid
+             * @description 凭证 ID
+             */
+            id: string;
+            /** @description 名称 */
+            name: string;
+            /** @description AppKey */
+            appKey: string;
+            /**
+             * Format: uuid
+             * @description 归属人
+             */
+            userId: string;
+            /** @description 归属人的登录名 */
+            userName: string;
+            /** @description 归属人的显示名 */
+            displayName: string;
+            /** @description 归属人的注册地（凭证调用落在这一侧） */
+            homeTenantId: string;
+            /** @description 是否启用 */
+            isEnabled: boolean;
+            /**
+             * Format: date-time
+             * @description 最近一次验签通过的时间
+             */
+            lastUsedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+            /** @description 额度的取法 */
+            rateLimitMode: components["schemas"]["ApiCredentialRateLimitMode"];
+            /**
+             * Format: int32
+             * @description 单独设的周期内次数；取缺省或不限时为空
+             */
+            rateLimitPermits?: number | null;
+            /**
+             * Format: int32
+             * @description 单独设的周期（秒）；取缺省或不限时为空
+             */
+            rateLimitPeriodSeconds?: number | null;
+        };
+        /**
+         * @description 凭证额度的取法
+         * @enum {string}
+         */
+        ApiCredentialRateLimitMode: "Default" | "Custom" | "Unlimited";
         /** @enum {string} */
         Architecture: "X86" | "X64" | "Arm" | "Arm64" | "Wasm" | "S390x" | "LoongArch64" | "Armv6" | "Ppc64le" | "RiscV64";
         /** @description 一个可选的部门 */
@@ -12780,7 +12920,7 @@ export interface components {
          */
         ConditionGroupConclusion: "Evaluable" | "NeverMatches" | "BindingInactive" | "Disabled";
         /** @enum {string} */
-        ConditionHitAction: "LogOnly" | "Deny" | "Allow";
+        ConditionHitAction: "LogOnly" | "Deny" | "Allow" | "RateLimit";
         /** @enum {string} */
         ConditionHitPhase: "BeforeAuthentication" | "AfterAuthentication" | "Login" | "Authorization";
         /** @description 一条条件命中记录 */
@@ -19967,6 +20107,143 @@ export interface operations {
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "api-credentials.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ApiCredentialAdminResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "api-credentials.set-rate-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description api-credentials.set-rate-limit 的请求：给一批凭证设额度 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 凭证 ID，1 到 100 个 */
+                    ids: string[];
+                    /** @description 取缺省、单独设或不限 */
+                    mode: components["schemas"]["ApiCredentialRateLimitMode"];
+                    /**
+                     * Format: int32
+                     * @description 单独设时周期内的次数
+                     */
+                    permits?: number | null;
+                    /**
+                     * Format: int32
+                     * @description 单独设时的周期（秒）
+                     */
+                    periodSeconds?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "api-credentials.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description api-credentials.set-status 的请求：启用或停用一批凭证 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 凭证 ID，1 到 100 个 */
+                    ids: string[];
+                    /** @description 启用或停用 */
+                    isEnabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
                     };
                 };
             };
@@ -42254,6 +42531,8 @@ export interface operations {
                          * @description 修改时间
                          */
                         modifiedAt?: string | null;
+                        /** @description 限流动作的额度；别的动作为空 */
+                        rateLimit?: components["schemas"]["AccessPolicyRateLimit"] | null;
                     };
                 };
             };
@@ -42372,6 +42651,8 @@ export interface operations {
                          * @description 修改时间
                          */
                         modifiedAt?: string | null;
+                        /** @description 限流动作的额度；别的动作为空 */
+                        rateLimit?: components["schemas"]["AccessPolicyRateLimit"] | null;
                     };
                 };
             };
@@ -42493,6 +42774,8 @@ export interface operations {
                          * @description 修改时间
                          */
                         modifiedAt?: string | null;
+                        /** @description 限流动作的额度；别的动作为空 */
+                        rateLimit?: components["schemas"]["AccessPolicyRateLimit"] | null;
                     };
                 };
             };
@@ -42526,8 +42809,10 @@ export interface operations {
                      * @description 策略 ID
                      */
                     id: string;
-                    /** @description 只记录、拒绝或放行 */
+                    /** @description 只记录、拒绝、放行或限流 */
                     action: components["schemas"]["AccessPolicyAction"];
+                    /** @description 限流的额度：动作是限流时必填，别的动作不填 */
+                    rateLimit?: components["schemas"]["AccessPolicyRateLimit"] | null;
                 };
             };
         };
@@ -42589,6 +42874,8 @@ export interface operations {
                          * @description 修改时间
                          */
                         modifiedAt?: string | null;
+                        /** @description 限流动作的额度；别的动作为空 */
+                        rateLimit?: components["schemas"]["AccessPolicyRateLimit"] | null;
                     };
                 };
             };
@@ -42685,6 +42972,8 @@ export interface operations {
                          * @description 修改时间
                          */
                         modifiedAt?: string | null;
+                        /** @description 限流动作的额度；别的动作为空 */
+                        rateLimit?: components["schemas"]["AccessPolicyRateLimit"] | null;
                     };
                 };
             };

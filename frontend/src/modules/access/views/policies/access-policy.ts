@@ -14,6 +14,8 @@ export type AccessPolicyRow = ResponseOf<'policies.list'>['items'][number]
 export type AccessPolicyTemplate = ResponseOf<'policies.templates'>['items'][number]
 export type AccessPolicyTrialResult = ResponseOf<'policies.trial'>
 export type AccessPolicyAction = AccessPolicyRow['action']
+export type AccessPolicyRateLimit = NonNullable<AccessPolicyRow['rateLimit']>
+export type AccessPolicyRateLimitPartition = AccessPolicyRateLimit['partitionBy']
 export type AccessPolicyStatus = AccessPolicyRow['status']
 export type AccessPolicyPhase = AccessPolicyRow['phase']
 export type AccessPolicyConditionInput = RequestOf<'policies.create'>['conditions'][number]
@@ -23,7 +25,17 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 /** 色调，与 XiHan.UI 标签一致 */
 export type AccessPolicyTone = 'danger' | 'info' | 'neutral' | 'success' | 'warning'
 
-export const ACCESS_POLICY_ACTIONS: readonly AccessPolicyAction[] = ['LogOnly', 'Deny', 'Allow']
+export const ACCESS_POLICY_ACTIONS: readonly AccessPolicyAction[] = [
+  'LogOnly',
+  'Deny',
+  'Allow',
+  'RateLimit',
+]
+/** 限流的计数分区，顺序即下拉的顺序 */
+export const ACCESS_POLICY_RATE_LIMIT_PARTITIONS: readonly AccessPolicyRateLimitPartition[] = ['Address', 'Principal', 'Credential']
+/** 限流额度的上限，与后端校验一致 */
+export const MAX_RATE_LIMIT_PERMITS = 1_000_000
+export const MAX_RATE_LIMIT_PERIOD_SECONDS = 86_400
 export const ACCESS_POLICY_STATUSES: readonly AccessPolicyStatus[] = ['Active', 'Disabled']
 /** 访问策略只有认证前与认证后两种时机（登录时机随后一步加入） */
 export const ACCESS_POLICY_PHASES: readonly AccessPolicyPhase[] = ['BeforeAuthentication', 'AfterAuthentication']
@@ -165,6 +177,7 @@ export function actionTone(action: AccessPolicyAction): AccessPolicyTone {
   switch (action) {
     case 'Deny': return 'danger'
     case 'Allow': return 'success'
+    case 'RateLimit': return 'warning'
     default: return 'neutral'
   }
 }
@@ -199,8 +212,26 @@ export function actionLabel(t: Translate, action: AccessPolicyAction): string {
   switch (action) {
     case 'Deny': return t('access.policies.actions_kind.deny')
     case 'Allow': return t('access.policies.actions_kind.allow')
+    case 'RateLimit': return t('access.policies.actions_kind.rate_limit')
     default: return t('access.policies.actions_kind.log_only')
   }
+}
+
+export function partitionLabel(t: Translate, partition: AccessPolicyRateLimitPartition): string {
+  switch (partition) {
+    case 'Principal': return t('access.policies.rate_limit.partitions.principal')
+    case 'Credential': return t('access.policies.rate_limit.partitions.credential')
+    default: return t('access.policies.rate_limit.partitions.address')
+  }
+}
+
+/** 限流额度的一句话：次数、周期与分区 */
+export function rateLimitText(t: Translate, limit: AccessPolicyRateLimit): string {
+  return t('access.policies.rate_limit.summary', {
+    permits: limit.permits,
+    seconds: limit.periodSeconds,
+    partition: partitionLabel(t, limit.partitionBy),
+  })
 }
 
 export function statusLabel(t: Translate, status: AccessPolicyStatus): string {

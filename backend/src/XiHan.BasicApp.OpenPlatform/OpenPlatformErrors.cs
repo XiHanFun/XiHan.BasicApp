@@ -185,6 +185,14 @@ public static class OpenPlatformErrors
     public const string AuthorizeRequestInvalid = "OPENPLATFORM_VALIDATION_014";
 
     /// <summary>
+    /// 开放接口凭证的缺省额度参数写错了
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string ApiRateLimitConfigInvalid = "OPENPLATFORM_VALIDATION_015";
+
+    /// <summary>
     /// 不支持的筛选或排序
     /// </summary>
     /// <remarks>

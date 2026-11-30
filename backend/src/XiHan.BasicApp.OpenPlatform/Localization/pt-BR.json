@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "A chave de assinatura não existe.",
   "openplatform.oauth_signing_keys.rotation_pending": "A chave de assinatura {keyId} já está pendente; aguarde até que ela assuma ou desative-a antes de rotacionar de novo.",
   "openplatform.oauth_signing_keys.in_use": "A chave de assinatura {keyId} está assinando e não pode ser desativada; rotacione primeiro e desative-a depois que a nova chave assumir.",
+  "openplatform.api_rate_limit.config_invalid": "O valor do parâmetro do sistema {key} é inválido: escreva o JSON {\"permits\": chamadas, \"periodSeconds\": segundos}, com chamadas de 0 a 1000000 e segundos de 1 a 86400.",
   "openapi.tags.open.name": "API aberta",
   "openapi.tags.open.description": "Endpoints de autoverificação que terceiros chamam com requisições assinadas por uma credencial de API aberta.",
   "openapi.tags.oauth_apps.name": "Aplicativos OAuth",

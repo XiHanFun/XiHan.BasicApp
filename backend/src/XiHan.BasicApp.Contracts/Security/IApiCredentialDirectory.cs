@@ -47,6 +47,7 @@ public interface IApiCredentialDirectory
 /// <param name="UserActive">归属人的账号是否正常（停用、锁定中的账号的凭证不能用）</param>
 /// <param name="SignatureAlgorithm">归属人设定的签名算法（<see cref="ApiSignatureAlgorithms"/>）</param>
 /// <param name="IpAllowList">归属人设定的 IP 白名单（IP 或 CIDR）；空即不限</param>
+/// <param name="RateLimit">管理员给这个凭证单独设的额度；为 <see langword="null"/> 时取系统参数的缺省额度</param>
 public sealed record ApiCredentialRecord(
     Guid Id,
     string AppKey,
@@ -58,7 +59,8 @@ public sealed record ApiCredentialRecord(
     string HomeTenantId,
     bool UserActive,
     string SignatureAlgorithm,
-    IReadOnlyList<string> IpAllowList);
+    IReadOnlyList<string> IpAllowList,
+    ApiCredentialRateLimit? RateLimit = null);
 
 /// <summary>
 /// 开放接口的签名算法

@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "署名鍵が存在しません。",
   "openplatform.oauth_signing_keys.rotation_pending": "署名鍵 {keyId} が切り替え待ちです。署名を引き継ぐまで待つか、停止してから再度ローテーションしてください。",
   "openplatform.oauth_signing_keys.in_use": "署名鍵 {keyId} は署名中のため停止できません。先にローテーションし、新しい鍵が引き継いでから停止してください。",
+  "openplatform.api_rate_limit.config_invalid": "システムパラメーター {key} の値が正しくありません。{\"permits\": 回数, \"periodSeconds\": 秒数} の JSON で、回数は 0〜1000000、秒数は 1〜86400 で指定してください。",
   "openapi.tags.open.name": "オープン API",
   "openapi.tags.open.description": "第三者がオープン API 認証情報で署名して呼び出す自己診断用の API。",
   "openapi.tags.oauth_apps.name": "OAuth アプリ",

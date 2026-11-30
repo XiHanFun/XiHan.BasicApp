@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "签名密钥不存在。",
   "openplatform.oauth_signing_keys.rotation_pending": "已有一把待接替的签名密钥（{keyId}），等它接替签名或停用它之后再轮换。",
   "openplatform.oauth_signing_keys.in_use": "签名密钥 {keyId} 正在签名，不能停用；先轮换，等新密钥接替之后再停用。",
+  "openplatform.api_rate_limit.config_invalid": "系统参数 {key} 的值不对：要写成 {\"permits\": 次数, \"periodSeconds\": 秒数} 的 JSON，次数 0 到 1000000、秒数 1 到 86400。",
   "openapi.tags.open.name": "开放接口",
   "openapi.tags.open.description": "第三方以开放接口凭证签名调用的自检接口。",
   "openapi.tags.oauth_apps.name": "OAuth 应用",

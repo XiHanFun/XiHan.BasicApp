@@ -48,7 +48,7 @@ public sealed class AccessPolicyProjection(AccessPolicyService service, AccessPo
             return new AccessPolicyResponse(
                 p.Id, p.Code, p.Name, p.Description, p.Action, p.Priority, p.Status, p.EffectiveAt, p.ExpiresAt, p.Status == AccessPolicyStatus.Active && p.IsEffectiveAt(now),
                 AccessPolicyEvaluator.PhaseOf(compiled, platform), p.TemplateCode, p.Remark,
-                [.. rows.Select(AccessPolicyConditionResponse.From)], p.CreatedAt, p.ModifiedAt);
+                [.. rows.Select(AccessPolicyConditionResponse.From)], p.CreatedAt, p.ModifiedAt, p.RateLimit());
         })];
     }
 }

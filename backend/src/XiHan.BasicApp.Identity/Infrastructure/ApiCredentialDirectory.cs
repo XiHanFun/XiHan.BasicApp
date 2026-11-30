@@ -81,7 +81,8 @@ public sealed class ApiCredentialDirectory(IServiceScopeFactory scopes, ISecretP
                 owner.HomeTenantId,
                 active,
                 ApiCredentialService.AlgorithmOf(account),
-                ApiCredentialService.AllowListOf(account));
+                ApiCredentialService.AllowListOf(account),
+                credential.RateLimitOverride());
         }, cancellationToken).ConfigureAwait(false);
     }
 

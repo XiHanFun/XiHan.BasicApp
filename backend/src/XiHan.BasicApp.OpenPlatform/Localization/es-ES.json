@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "La clave de firma no existe.",
   "openplatform.oauth_signing_keys.rotation_pending": "La clave de firma {keyId} ya está pendiente; espere a que pase a firmar o retírela antes de volver a rotar.",
   "openplatform.oauth_signing_keys.in_use": "La clave de firma {keyId} está firmando y no se puede retirar; rote primero y retírela cuando la nueva clave pase a firmar.",
+  "openplatform.api_rate_limit.config_invalid": "El valor del parámetro del sistema {key} no es válido: escriba el JSON {\"permits\": llamadas, \"periodSeconds\": segundos}, con llamadas de 0 a 1000000 y segundos de 1 a 86400.",
   "openapi.tags.open.name": "API abierta",
   "openapi.tags.open.description": "Puntos de conexión de autocomprobación que terceros llaman con peticiones firmadas por una credencial de API abierta.",
   "openapi.tags.oauth_apps.name": "Aplicaciones OAuth",

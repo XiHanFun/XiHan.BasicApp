@@ -29,7 +29,7 @@ public sealed class OpenApiSigningTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
-    private sealed record Credential(string Id, string AppKey, string Secret);
+    internal sealed record Credential(string Id, string AppKey, string Secret);
 
     private static async Task<BasicAppTestServer> StartAsync(TestDatabase database)
     {
@@ -47,13 +47,13 @@ public sealed class OpenApiSigningTests : IDisposable
         return server;
     }
 
-    private static async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(BasicAppTestServer server, HttpMethod method, string path, string? json, string token)
+    internal static async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(BasicAppTestServer server, HttpMethod method, string path, string? json, string token)
     {
         var (response, body) = await server.SendAsync(BasicAppTestServer.Request(method, path, json, token));
         return (response.StatusCode, body);
     }
 
-    private static async Task<Credential> CreateAsync(BasicAppTestServer server, string token, string? name = null)
+    internal static async Task<Credential> CreateAsync(BasicAppTestServer server, string token, string? name = null)
     {
         var (status, body) = await SendAsync(server, HttpMethod.Post, "/api/my-api-credentials", JsonSerializer.Serialize(new { name }), token);
         Assert.Equal(HttpStatusCode.Created, status);
@@ -63,7 +63,7 @@ public sealed class OpenApiSigningTests : IDisposable
     /// <summary>
     /// 照接入文档独立算签名（不借用服务端的实现）
     /// </summary>
-    private static HttpRequestMessage Signed(HttpMethod method, string path, Credential credential, byte[]? plainBody = null, string algorithm = "HmacSHA256", long? timestamp = null, string? nonce = null, bool encrypt = false, string? ip = null)
+    internal static HttpRequestMessage Signed(HttpMethod method, string path, Credential credential, byte[]? plainBody = null, string algorithm = "HmacSHA256", long? timestamp = null, string? nonce = null, bool encrypt = false, string? ip = null)
     {
         var plain = plainBody ?? [];
         var ts = (timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()).ToString(CultureInfo.InvariantCulture);

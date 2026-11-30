@@ -143,6 +143,7 @@ describe('导出任务的文案', () => {
     expect(KNOWN_BUSINESS_TYPES.map(type => businessTypeLabel(t, type))).toEqual([
       'identity.users.title',
       'identity.online_users.title',
+      'identity.api_credentials.title',
       'access.roles.title',
       'access.permissions.title',
       'access.menus.title',

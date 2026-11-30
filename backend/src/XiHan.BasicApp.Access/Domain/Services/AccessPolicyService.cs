@@ -196,10 +196,10 @@ public sealed class AccessPolicyService(
     /// <summary>
     /// 改动作（只记录、拒绝、放行）
     /// </summary>
-    public Task<Result> SetActionAsync(SysAccessPolicy policy, AccessPolicyAction action, ConditionRequest current, CancellationToken cancellationToken)
+    public Task<Result> SetActionAsync(SysAccessPolicy policy, AccessPolicyAction action, AccessPolicyRateLimit? rateLimit, ConditionRequest current, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(policy);
-        policy.Action = action;
+        policy.SetAction(action, rateLimit);
         return SaveStateAsync(policy, current, cancellationToken);
     }
 

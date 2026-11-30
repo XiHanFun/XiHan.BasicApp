@@ -249,6 +249,8 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
 
         state.Caller = new OpenApiCaller(credential.Id, credential.AppKey, credential.Name, credential.UserId, credential.UserName);
         state.Secret = credential.Secret;
+        // 验签全部通过才登记：伪造的请求不占这个凭证的额度，额度在租户解析之后由 ApiCredentialRateLimitMiddleware 判定
+        context.SetApiCredential(new ApiCredentialCall(credential.Id, credential.HomeTenantId, credential.RateLimit));
         await credentials.TouchAsync(credential.Id, now, context.CancellationToken).ConfigureAwait(false);
         return encrypted || OpenApiSignature.IsTruthy(headers[OpenApiSignature.EncryptResponseHeader].ToString());
     }

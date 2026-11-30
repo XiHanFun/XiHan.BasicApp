@@ -240,6 +240,7 @@ export default {
         log_only: 'Только запись в журнал',
         deny: 'Запретить',
         allow: 'Разрешить',
+        rate_limit: 'Ограничить частоту',
       },
       phase: 'Этап',
       phases: {

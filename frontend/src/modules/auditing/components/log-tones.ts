@@ -58,11 +58,12 @@ export function permissionChangeTone(type: unknown): Tone {
   }
 }
 
-/** 命中规则的动作：拒绝红、放行绿、只记录中性 */
+/** 命中规则的动作：拒绝红、放行绿、限流黄、只记录中性 */
 export function conditionActionTone(action: unknown): Tone {
   switch (action as ConditionHitAction) {
     case 'Deny': return 'danger'
     case 'Allow': return 'success'
+    case 'RateLimit': return 'warning'
     default: return 'neutral'
   }
 }

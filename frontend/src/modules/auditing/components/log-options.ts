@@ -100,6 +100,7 @@ export function conditionActionLabel(t: Translate, value: ConditionHitAction): s
     case 'LogOnly': return t('auditing.condition_hits.actions.log_only')
     case 'Deny': return t('auditing.condition_hits.actions.deny')
     case 'Allow': return t('auditing.condition_hits.actions.allow')
+    case 'RateLimit': return t('auditing.condition_hits.actions.rate_limit')
   }
 }
 

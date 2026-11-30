@@ -240,6 +240,7 @@ export default {
         log_only: 'Nur protokollieren',
         deny: 'Ablehnen',
         allow: 'Zulassen',
+        rate_limit: 'Drosseln',
       },
       phase: 'Phase',
       phases: {

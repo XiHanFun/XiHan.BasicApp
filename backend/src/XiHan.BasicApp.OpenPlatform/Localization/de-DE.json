@@ -74,6 +74,7 @@
   "openplatform.oauth_signing_keys.not_found": "Der Signaturschlüssel existiert nicht.",
   "openplatform.oauth_signing_keys.rotation_pending": "Signaturschlüssel {keyId} steht bereits aus; warten Sie, bis er übernimmt, oder legen Sie ihn still, bevor Sie erneut rotieren.",
   "openplatform.oauth_signing_keys.in_use": "Signaturschlüssel {keyId} signiert gerade und kann nicht stillgelegt werden; rotieren Sie zuerst und legen Sie ihn still, nachdem der neue Schlüssel übernommen hat.",
+  "openplatform.api_rate_limit.config_invalid": "Der Wert des Systemparameters {key} ist ungültig: JSON {\"permits\": Aufrufe, \"periodSeconds\": Sekunden} mit Aufrufen von 0 bis 1000000 und Sekunden von 1 bis 86400 angeben.",
   "openapi.tags.open.name": "Open API",
   "openapi.tags.open.description": "Selbsttest-Endpunkte, die Dritte mit Anfragen aufrufen, die mit Open-API-Zugangsdaten signiert sind.",
   "openapi.tags.oauth_apps.name": "OAuth-Apps",
