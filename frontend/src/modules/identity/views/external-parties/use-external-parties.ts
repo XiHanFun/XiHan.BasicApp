@@ -1,0 +1,205 @@
+/*
+ * Copyright (c) 2021-Present XiHanFun and contributors.
+ * Licensed under the MIT License. See LICENSE in the project root for license information.
+ */
+
+import type { SchemaResource } from '~/components'
+import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
+import { computed, ref } from 'vue'
+import { externalParties, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
+
+export type ExternalPartyRow = ResponseOf<'external-parties.list'>['items'][number]
+export type ExternalPartyDetail = ResponseOf<'external-parties.get'>
+export type ExternalPartyAccount = ExternalPartyDetail['accounts'][number]
+export type ExternalPartyStatus = RequestOf<'external-parties.set-status'>['status']
+export type ExternalCategory = ResponseOf<'external-parties.categories'>['items'][number]
+export type BatchOutcome = ResponseOf<'external-parties.set-status'>
+
+/** 列表的筛选登记：状态与类别精确匹配；关键字匹配编码与名称 */
+export const EXTERNAL_PARTY_QUERY: PageQueryMapping = {
+  filters: { status: 'eq', category: 'eq' },
+}
+
+export function externalPartiesResource(): SchemaResource<ExternalPartyRow> {
+  return {
+    page: async params => toSchemaPageResult(await externalParties.list(toPageRequest(params, EXTERNAL_PARTY_QUERY)), params),
+  }
+}
+
+/** 批量结果里第一个失败的原因；全成功为空 */
+export function firstFailure(result: BatchOutcome): null | string {
+  return result.failed.length > 0
+    ? result.failed[0]!.message
+    : null
+}
+
+/** 类别编码换成名称，没登记的原样显示 */
+export function categoryLabel(categories: readonly ExternalCategory[], code: string): string {
+  return categories.find(category => category.code === code)?.label ?? code
+}
+
+export interface PartyForm {
+  id: null | string
+  code: string
+  name: string
+  category: null | string
+  remark: string
+}
+
+export function emptyPartyForm(): PartyForm {
+  return {
+    id: null,
+    code: '',
+    name: '',
+    category: null,
+    remark: '',
+  }
+}
+
+/** 新建带编码；修改不带（编码不能改） */
+export function toPartyPayload(form: PartyForm): RequestOf<'external-parties.create'> | RequestOf<'external-parties.update'> {
+  const remark = form.remark.trim() || null
+  return form.id === null
+    ? {
+        code: form.code.trim(),
+        name: form.name.trim(),
+        category: form.category ?? '',
+        remark,
+      }
+    : {
+        id: form.id,
+        name: form.name.trim(),
+        category: form.category ?? '',
+        remark,
+      }
+}
+
+export function isPartyFormComplete(form: PartyForm): boolean {
+  return (form.id !== null || form.code.trim() !== '') && form.name.trim() !== '' && form.category !== null
+}
+
+export interface UserOption {
+  label: string
+  value: string
+  description: string
+}
+
+/**
+ * 主体的账号抽屉：主账号在前；挂入时按关键字检索本侧用户（只认最后一次检索）
+ */
+export function useExternalPartyAccounts() {
+  const open = ref(false)
+  const detail = ref<ExternalPartyDetail | null>(null)
+  const loading = ref(false)
+  const saving = ref(false)
+  const picked = ref<string[]>([])
+  const userOptions = ref<UserOption[]>([])
+  const userLoading = ref(false)
+  let seq = 0
+
+  const accounts = computed(() => detail.value?.accounts ?? [])
+
+  async function start(id: string): Promise<void> {
+    open.value = true
+    detail.value = null
+    picked.value = []
+    loading.value = true
+    try {
+      detail.value = await externalParties.get({ id })
+    }
+    finally {
+      loading.value = false
+    }
+  }
+
+  async function reload(): Promise<void> {
+    if (detail.value)
+      detail.value = await externalParties.get({ id: detail.value.party.id })
+  }
+
+  async function searchUsers(keyword: string): Promise<void> {
+    const current = ++seq
+    userLoading.value = true
+    try {
+      const result = await usersApi.list({
+        page: { index: 1, size: 50 },
+        filters: [],
+        sorts: [],
+        keyword: keyword.trim() || null,
+      })
+      if (current === seq)
+        userOptions.value = result.items.map(user => ({ value: user.id, label: user.displayName, description: `@${user.userName}` }))
+    }
+    finally {
+      if (current === seq)
+        userLoading.value = false
+    }
+  }
+
+  /** 挂入选中的用户；返回第一个失败原因 */
+  async function attach(): Promise<null | string> {
+    const party = detail.value?.party
+    if (!party || picked.value.length === 0)
+      return null
+    saving.value = true
+    try {
+      const result = await externalParties.attachAccounts({
+        id: party.id,
+        userIds: [...picked.value],
+      })
+      picked.value = []
+      await reload()
+      return firstFailure(result)
+    }
+    finally {
+      saving.value = false
+    }
+  }
+
+  async function detach(userId: string): Promise<null | string> {
+    const party = detail.value?.party
+    if (!party)
+      return null
+    saving.value = true
+    try {
+      const result = await externalParties.detachAccounts({
+        id: party.id,
+        userIds: [userId],
+      })
+      await reload()
+      return firstFailure(result)
+    }
+    finally {
+      saving.value = false
+    }
+  }
+
+  async function setMaster(userId: string): Promise<void> {
+    const party = detail.value?.party
+    if (!party)
+      return
+    saving.value = true
+    try {
+      detail.value = await externalParties.setMaster({ id: party.id, userId })
+    }
+    finally {
+      saving.value = false
+    }
+  }
+
+  return {
+    open,
+    detail,
+    accounts,
+    loading,
+    saving,
+    picked,
+    userOptions,
+    userLoading,
+    start,
+    searchUsers,
+    attach,
+    detach,
+    setMaster,
+  }
+}

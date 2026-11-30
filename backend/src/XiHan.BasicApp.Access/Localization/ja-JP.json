@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "ユーザー単位のデータ範囲はテナント側でのみ設定できます。",
   "access.user_data_scope.departments": "カスタムのデータ範囲には部門が必要で、それ以外の範囲には部門を指定できません。",
   "access.user_data_scope.dimensions_without_override": "ユーザーのディメンション値を選ぶ前に、ユーザー単位のデータ範囲の上書きを設定してください。",
+  "access.permission.not_external": "外部アカウントには外部公開の権限コードしか付与できません。{code} は外部公開ではありません。",
   "access.data_scope.dimension_unknown": "データ範囲ディメンション {dimension} は登録されていません。",
   "access.data_scope.dimension_keys_invalid": "ディメンション {dimension} の値が不正です。各キーは 1～128 文字、最大 {max} 個です。",
   "field_security.entities.title": "設定可能なフィールドを一覧表示",

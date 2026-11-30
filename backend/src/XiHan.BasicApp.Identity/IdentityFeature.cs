@@ -106,6 +106,10 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<UserQueries>();
         context.Services.AddScoped<SessionQueries>();
         context.Services.AddScoped<ApiCredentialQueries>();
+        context.Services.AddScoped<ExternalPartyQueries>();
+        context.Services.AddScoped<ExternalPartyService>();
+        context.Services.AddScoped<ILoginGuard, ExternalPartyLoginGuard>();
+        context.Services.AddDataScopeDimension<ExternalPartyDimension>();
         context.Services.AddScoped<IWorkbenchWidgetProvider, IdentityWidgets>();
         // 绕过内核管道的实时 Hub 用同一份会话判定
         context.Services.AddSingleton<ISessionStatus, SessionStatus>();
@@ -134,6 +138,7 @@ public sealed class IdentityFeature : IFeature
 
         context.Services.AddSingleton<ExternalLoginProviders>();
         context.Services.AddSingleton<IApiCredentialDirectory, ApiCredentialDirectory>();
+        context.Services.AddSingleton<IExternalPartyDirectory, ExternalPartyDirectory>();
         context.Services.AddSeeder<PlatformIdentitySeeder>();
         // 权限目录与页面登记：Access 汇总成权限目录、菜单种子与 auth.permissions 的菜单树
         context.Services.AddPermissionCatalog("identity", IdentityPermissions.All);

@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "Les périmètres de données utilisateur se définissent côté locataire uniquement.",
   "access.user_data_scope.departments": "Un périmètre personnalisé doit lister des départements ; les autres périmètres ne le peuvent pas.",
   "access.user_data_scope.dimensions_without_override": "Définissez d’abord un périmètre propre à l’utilisateur avant de choisir des valeurs de dimension.",
+  "access.permission.not_external": "Les comptes externes ne reçoivent que des codes ouverts à l’extérieur ; {code} ne l’est pas.",
   "access.data_scope.dimension_unknown": "La dimension de périmètre {dimension} n’est pas enregistrée.",
   "access.data_scope.dimension_keys_invalid": "Les valeurs de la dimension {dimension} ne sont pas valides : chaque clé fait 1 à 128 caractères, {max} clés au plus.",
   "field_security.entities.title": "Lister les champs configurables",

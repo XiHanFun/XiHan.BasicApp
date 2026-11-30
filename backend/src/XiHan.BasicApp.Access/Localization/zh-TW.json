@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "使用者級資料範圍只在租戶側設定。",
   "access.user_data_scope.departments": "自訂資料範圍要列出部門，其他範圍不能帶部門。",
   "access.user_data_scope.dimensions_without_override": "要先設定使用者級資料範圍覆蓋，才能給使用者挑維度取值。",
+  "access.permission.not_external": "外部帳號只能授予對外開放的權限碼，{code} 不對外開放。",
   "access.data_scope.dimension_unknown": "資料範圍維度 {dimension} 沒有登記。",
   "access.data_scope.dimension_keys_invalid": "維度 {dimension} 的取值不合法：每個鍵 1 到 128 個字元，最多 {max} 個。",
   "field_security.entities.title": "查詢可設定欄位",

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Access.Domain.Services;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Permissions;
@@ -20,7 +21,8 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// </remarks>
 /// <param name="evaluator">授予全貌</param>
 /// <param name="catalog">权限目录</param>
-public sealed class AccessPermissionFilter(GrantEvaluator evaluator, PermissionCatalog catalog) : IPermissionFilter
+/// <param name="parties">外部主体目录（收窄外部账号）</param>
+public sealed class AccessPermissionFilter(GrantEvaluator evaluator, PermissionCatalog catalog, IExternalPartyDirectory parties) : IPermissionFilter
 {
     /// <inheritdoc />
     public async ValueTask<Result<bool>> AllowsAsync(SecurityContext security, string permission, CancellationToken cancellationToken)
@@ -32,7 +34,44 @@ public sealed class AccessPermissionFilter(GrantEvaluator evaluator, PermissionC
             return false;
         }
 
+        if (ExternalAccounts.PartyOf(security).TryGetValue(out var partyId))
+        {
+            var external = await AllowsExternalAsync(security, partyId, permission, cancellationToken).ConfigureAwait(false);
+            if (!external.TryGetValue(out var allowed) || !allowed)
+            {
+                return external;
+            }
+        }
+
         var view = await evaluator.ViewAsync(security, cancellationToken).ConfigureAwait(false);
         return view.Map(found => !found.TryGetValue(out var grants) || grants.Allows(permission));
+    }
+
+    /// <summary>
+    /// 外部账号能否持有权限码
+    /// </summary>
+    /// <remarks>
+    /// 只放行对外开放的码；主体停用即一个都不放行；子账号再要主账号此刻持有这个码（按指派判定）
+    /// </remarks>
+    private async Task<Result<bool>> AllowsExternalAsync(SecurityContext security, Guid partyId, string permission, CancellationToken cancellationToken)
+    {
+        if (catalog.Find(permission) is not { External: true })
+        {
+            return false;
+        }
+
+        if (await parties.FindAsync(partyId, cancellationToken).ConfigureAwait(false) is not { IsActive: true } party)
+        {
+            return false;
+        }
+
+        if (party.MasterUserId is not { } master || string.Equals(master.ToString("D"), security.Principal.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return party.MasterActive
+            ? await evaluator.HoldsAsync(party.OwnerTenantId, master, permission, null, cancellationToken).ConfigureAwait(false)
+            : false;
     }
 }

@@ -25,7 +25,8 @@ public sealed record PermissionCatalogResponse(IReadOnlyList<PermissionResponse>
 /// <param name="Action">动作</param>
 /// <param name="Scope">作用侧</param>
 /// <param name="Audited">是否审计</param>
-public sealed record PermissionResponse(string Code, string DisplayName, string? Description, string Package, string Resource, string ResourceName, string Action, PermissionScope Scope, bool Audited)
+/// <param name="External">是否对外开放（外部账号只能持有对外开放的码）</param>
+public sealed record PermissionResponse(string Code, string DisplayName, string? Description, string Package, string Resource, string ResourceName, string Action, PermissionScope Scope, bool Audited, bool External = false)
 {
     /// <summary>
     /// 由描述投影，显示名、说明与资源显示名取调用方区域的文案
@@ -33,6 +34,6 @@ public sealed record PermissionResponse(string Code, string DisplayName, string?
     public static PermissionResponse From(PermissionDescriptor descriptor, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        return new PermissionResponse(descriptor.Code, PermissionTexts.NameOf(descriptor, context), PermissionTexts.DescriptionOf(descriptor, context), descriptor.Package, descriptor.Resource, PermissionTexts.ResourceNameOf(descriptor, context), descriptor.Action, descriptor.Scope, descriptor.Audited);
+        return new PermissionResponse(descriptor.Code, PermissionTexts.NameOf(descriptor, context), PermissionTexts.DescriptionOf(descriptor, context), descriptor.Package, descriptor.Resource, PermissionTexts.ResourceNameOf(descriptor, context), descriptor.Action, descriptor.Scope, descriptor.Audited, descriptor.External);
     }
 }

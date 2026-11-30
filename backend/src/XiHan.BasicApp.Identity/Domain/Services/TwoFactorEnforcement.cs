@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Identity.Domain.Entities;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Domain.Services;
@@ -14,7 +16,9 @@ namespace XiHan.BasicApp.Identity.Domain.Services;
 /// </remarks>
 /// <param name="accounts">账号域服务（取这一侧的角色）</param>
 /// <param name="requirements">角色上的要求</param>
-public sealed class TwoFactorEnforcement(UserAccountService accounts, IEnumerable<ITwoFactorRequirement> requirements)
+/// <param name="users">用户仓储（判断是否外部账号）</param>
+/// <param name="parties">外部主体目录（取类别）</param>
+public sealed class TwoFactorEnforcement(UserAccountService accounts, IEnumerable<ITwoFactorRequirement> requirements, IRepository<SysUser, Guid> users, IExternalPartyDirectory parties)
 {
     private readonly ITwoFactorRequirement[] _requirements = [.. requirements];
 
@@ -38,6 +42,21 @@ public sealed class TwoFactorEnforcement(UserAccountService accounts, IEnumerabl
         if (configured.RequiredForAll)
         {
             return true;
+        }
+
+        if ((configured.RequiredForExternal || configured.RequiredCategories is { Count: > 0 })
+            && (await users.FindAsync(userId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user)
+            && user.ExternalPartyId is { } partyId)
+        {
+            if (configured.RequiredForExternal)
+            {
+                return true;
+            }
+
+            if (await parties.FindAsync(partyId, context.CancellationToken).ConfigureAwait(false) is { } party && configured.RequiredCategories!.Contains(party.Category, StringComparer.Ordinal))
+            {
+                return true;
+            }
         }
 
         if (_requirements.Length == 0)

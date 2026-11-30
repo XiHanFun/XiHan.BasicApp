@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "사용자별 데이터 범위는 테넌트 쪽에서만 설정할 수 있습니다.",
   "access.user_data_scope.departments": "사용자 지정 데이터 범위에는 부서가 있어야 하고, 다른 범위에는 부서를 둘 수 없습니다.",
   "access.user_data_scope.dimensions_without_override": "사용자 차원 값을 고르려면 먼저 사용자 데이터 범위 재정의를 설정하세요.",
+  "access.permission.not_external": "외부 계정에는 외부 공개 권한 코드만 부여할 수 있습니다. {code}는 외부 공개가 아닙니다.",
   "access.data_scope.dimension_unknown": "데이터 범위 차원 {dimension}이(가) 등록되어 있지 않습니다.",
   "access.data_scope.dimension_keys_invalid": "차원 {dimension}의 값이 올바르지 않습니다. 키는 각각 1~128자, 최대 {max}개입니다.",
   "field_security.entities.title": "설정 가능한 필드 조회",

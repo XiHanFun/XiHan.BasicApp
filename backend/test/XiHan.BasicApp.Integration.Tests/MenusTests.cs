@@ -43,7 +43,7 @@ public sealed class MenusTests : IDisposable
             + "custom.message-center[notification.inbox, notification.notifications, notification.templates, notification.messages, chat.conversations, chat.audit], "
             + "custom.tenant-management[tenancy.tenants, tenancy.editions, tenancy.subscription], "
             + "custom.system-management["
-            + "custom.system-permission[organization.departments, organization.positions, identity.users, access.roles, access.permissions, access.delegations, access.policies, access.constraint-rules, access.field-security, access.menus, access.step-up-rules], "
+            + "custom.system-permission[organization.departments, organization.positions, identity.users, identity.external-parties, access.roles, access.permissions, access.delegations, access.policies, access.constraint-rules, access.field-security, access.menus, access.step-up-rules], "
             + "custom.system-settings[settings.configs, settings.dicts, settings.numbering-rules, settings.site], "
             + "custom.system-services[maintenance.jobs, maintenance.caches, maintenance.versions, maintenance.migrations, plugins.installed], "
             + "custom.system-monitor[maintenance.server, identity.online-users], "
@@ -107,7 +107,7 @@ public sealed class MenusTests : IDisposable
         // 顶层按排序：工作台 0、AI 中心 100、没写上级的用户页 100（同序按编码）、运营建的 custom.system 150、流程中心 200 …
         Assert.Equal(["workbench.dashboard", "custom.ai-center", "identity.users", "custom.system", "custom.workflow-center", "custom.integration-center", "custom.message-center", "custom.tenant-management", "custom.system-management", "custom.about"], Codes(menus));
         Assert.True(MenuTrees.Find(menus, "identity.users").GetProperty("hidden").GetBoolean());
-        Assert.Equal(["access.permissions", "access.delegations", "access.policies", "access.constraint-rules", "access.field-security", "access.menus", "access.step-up-rules"], Codes(MenuTrees.Find(menus, "custom.system-permission").GetProperty("children")));
+        Assert.Equal(["identity.external-parties", "access.permissions", "access.delegations", "access.policies", "access.constraint-rules", "access.field-security", "access.menus", "access.step-up-rules"], Codes(MenuTrees.Find(menus, "custom.system-permission").GetProperty("children")));
         var system = Node(menus, "custom.system");
         Assert.Equal("Directory", system.GetProperty("kind").GetString());
         Assert.Equal("System", system.GetProperty("title").GetString());

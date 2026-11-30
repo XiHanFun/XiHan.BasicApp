@@ -640,6 +640,14 @@ public static class AccessErrors
     public const string UserDataScopeDimensionsWithoutOverride = "ACCESS_VALIDATION_063";
 
     /// <summary>
+    /// 给外部账号授予了不对外开放的权限码
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>code</c>
+    /// </remarks>
+    public const string PermissionNotExternal = "ACCESS_VALIDATION_064";
+
+    /// <summary>
     /// 同一对象已有待审批的申请
     /// </summary>
     public const string PermissionRequestDuplicate = "ACCESS_CONFLICT_013";

@@ -140,6 +140,56 @@ public static class IdentityMessages
     public const string SetApiCredentialStatusDescription = "api_credentials.set_status.description";
 
     /// <summary>
+    /// 操作 <c>external-parties.list</c> 的说明
+    /// </summary>
+    public const string ListExternalPartiesDescription = "external_parties.list.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.get</c> 的说明
+    /// </summary>
+    public const string GetExternalPartyDescription = "external_parties.get.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.categories</c> 的说明
+    /// </summary>
+    public const string ListExternalCategoriesDescription = "external_parties.categories.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.create</c> 的说明
+    /// </summary>
+    public const string CreateExternalPartyDescription = "external_parties.create.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.update</c> 的说明
+    /// </summary>
+    public const string UpdateExternalPartyDescription = "external_parties.update.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.set-status</c> 的说明
+    /// </summary>
+    public const string SetExternalPartyStatusDescription = "external_parties.set_status.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.delete</c> 的说明
+    /// </summary>
+    public const string DeleteExternalPartiesDescription = "external_parties.delete.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.attach-accounts</c> 的说明
+    /// </summary>
+    public const string AttachExternalPartyAccountsDescription = "external_parties.attach_accounts.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.detach-accounts</c> 的说明
+    /// </summary>
+    public const string DetachExternalPartyAccountsDescription = "external_parties.detach_accounts.description";
+
+    /// <summary>
+    /// 操作 <c>external-parties.set-master</c> 的说明
+    /// </summary>
+    public const string SetExternalPartyMasterDescription = "external_parties.set_master.description";
+
+    /// <summary>
     /// 会话不存在
     /// </summary>
     /// <remarks>
@@ -865,6 +915,71 @@ public static class IdentityMessages
     /// 不是单独设额度却给了次数或周期
     /// </summary>
     public const string ApiCredentialRateLimitUnexpected = "identity.api_credentials.rate_limit_unexpected";
+
+    /// <summary>
+    /// 外部账号所属的主体已停用
+    /// </summary>
+    public const string ExternalPartyDisabled = "identity.external_party.disabled";
+
+    /// <summary>
+    /// 子账号的主账号已停用
+    /// </summary>
+    public const string ExternalMasterDisabled = "identity.external_party.master_disabled";
+
+    /// <summary>
+    /// 外部账号要进入的不是所属主体的那一侧
+    /// </summary>
+    public const string ExternalAccountWrongSide = "identity.external_party.wrong_side";
+
+    /// <summary>
+    /// 外部主体不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string ExternalPartyNotFound = "identity.external_party.not_found";
+
+    /// <summary>
+    /// 外部主体的编码已被占用
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>code</c>
+    /// </remarks>
+    public const string ExternalPartyCodeTaken = "identity.external_party.code_taken";
+
+    /// <summary>
+    /// 外部主体还挂着账号
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string ExternalPartyHasAccounts = "identity.external_party.has_accounts";
+
+    /// <summary>
+    /// 外部主体的类别没有登记
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>category</c>
+    /// </remarks>
+    public const string ExternalCategoryUnknown = "identity.external_party.category_unknown";
+
+    /// <summary>
+    /// 账号不能挂进外部主体
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>userName</c>
+    /// </remarks>
+    public const string ExternalAccountUnavailable = "identity.external_party.account_unavailable";
+
+    /// <summary>
+    /// 指定的主账号不是这个主体下的账号
+    /// </summary>
+    public const string ExternalMasterNotMember = "identity.external_party.master_not_member";
+
+    /// <summary>
+    /// 外部主体这个数据范围维度的名称
+    /// </summary>
+    public const string ExternalPartyDimensionLabel = "identity.external_party.dimension_label";
 
     /// <summary>
     /// 签名算法不认识

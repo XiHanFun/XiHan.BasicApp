@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "Escopos de dados de usuário só são definidos no lado do locatário.",
   "access.user_data_scope.departments": "Um escopo de dados personalizado deve listar departamentos; os demais escopos não podem tê-los.",
   "access.user_data_scope.dimensions_without_override": "Defina primeiro um escopo de dados próprio do usuário antes de escolher valores de dimensão.",
+  "access.permission.not_external": "Contas externas só recebem códigos abertos ao exterior; {code} não é um deles.",
   "access.data_scope.dimension_unknown": "A dimensão do escopo de dados {dimension} não está registrada.",
   "access.data_scope.dimension_keys_invalid": "Os valores da dimensão {dimension} são inválidos: cada chave tem de 1 a 128 caracteres, no máximo {max}.",
   "field_security.entities.title": "Listar campos configuráveis",

@@ -22,7 +22,9 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// <param name="options">安全选项（角色声明名）</param>
 /// <param name="gates">套餐门控（Tenancy 实现；没有即不门控）</param>
 /// <param name="evaluator">授予全貌</param>
-public sealed class EffectivePermissions(IPermissionGrantStore store, PermissionCatalog catalog, SecurityOptions options, IEnumerable<IEditionGate> gates, GrantEvaluator evaluator)
+/// <param name="parties">外部主体目录（收窄外部账号）</param>
+/// <param name="clock">时钟</param>
+public sealed class EffectivePermissions(IPermissionGrantStore store, PermissionCatalog catalog, SecurityOptions options, IEnumerable<IEditionGate> gates, GrantEvaluator evaluator, IExternalPartyDirectory parties, TimeProvider clock)
 {
     /// <summary>
     /// 解析为权限码集合
@@ -32,6 +34,12 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
         ArgumentNullException.ThrowIfNull(security);
         var tenant = security.Tenant?.Id;
         var side = catalog.ForSide(platformSide: tenant is null).Where(p => !ImpersonationLimits.Denies(security, p.Code)).ToList();
+        var narrowed = await ExternalSideAsync(security, side, cancellationToken).ConfigureAwait(false);
+        if (!narrowed.TryGetValue(out side))
+        {
+            return narrowed.Error!;
+        }
+
         var viewed = await evaluator.ViewAsync(security, cancellationToken).ConfigureAwait(false);
         if (!viewed.TryGetValue(out var found))
         {
@@ -72,6 +80,39 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
         var all = grants.Contains(PermissionGrant.All);
         var effective = side.Where(p => all || grants.Contains(p.Code)).Select(static p => p.Code).ToHashSet(StringComparer.Ordinal);
         return Result.Success<IReadOnlySet<string>>(tenant is null ? effective : await NarrowAsync(effective, tenant, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// 外部账号能持有的那部分
+    /// </summary>
+    /// <remarks>
+    /// 与 <see cref="AccessPermissionFilter"/> 同一规则：只留对外开放的码，主体停用即一个不留，子账号再以主账号此刻持有的为上限；员工原样
+    /// </remarks>
+    private async Task<Result<List<PermissionDescriptor>>> ExternalSideAsync(SecurityContext security, List<PermissionDescriptor> side, CancellationToken cancellationToken)
+    {
+        if (!ExternalAccounts.PartyOf(security).TryGetValue(out var partyId))
+        {
+            return side;
+        }
+
+        if (await parties.FindAsync(partyId, cancellationToken).ConfigureAwait(false) is not { IsActive: true } party)
+        {
+            return new List<PermissionDescriptor>();
+        }
+
+        var external = side.Where(static p => p.External).ToList();
+        if (party.MasterUserId is not { } master || string.Equals(master.ToString("D"), security.Principal.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            return external;
+        }
+
+        if (!party.MasterActive)
+        {
+            return new List<PermissionDescriptor>();
+        }
+
+        var masterView = await evaluator.ViewOfAsync(party.OwnerTenantId, master, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        return masterView.TryGetValue(out var view) ? external.Where(p => view.Allows(p.Code)).ToList() : masterView.Error!;
     }
 
     /// <summary>

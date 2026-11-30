@@ -348,6 +348,14 @@ public static class AccessMessages
     public const string UserDataScopeDimensionsWithoutOverride = "access.user_data_scope.dimensions_without_override";
 
     /// <summary>
+    /// 给外部账号授予了不对外开放的权限码
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>code</c>
+    /// </remarks>
+    public const string PermissionNotExternal = "access.permission.not_external";
+
+    /// <summary>
     /// 有效期不合法
     /// </summary>
     /// <remarks>

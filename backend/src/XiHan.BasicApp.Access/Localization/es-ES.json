@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "Los ámbitos de datos de usuario solo se establecen en el lado del inquilino.",
   "access.user_data_scope.departments": "Un ámbito de datos personalizado debe indicar departamentos; los demás ámbitos no pueden llevarlos.",
   "access.user_data_scope.dimensions_without_override": "Defina primero un alcance de datos propio del usuario antes de elegir valores de dimensión.",
+  "access.permission.not_external": "A las cuentas externas solo se conceden códigos abiertos al exterior; {code} no lo es.",
   "access.data_scope.dimension_unknown": "La dimensión del alcance de datos {dimension} no está registrada.",
   "access.data_scope.dimension_keys_invalid": "Los valores de la dimensión {dimension} no son válidos: cada clave tiene de 1 a 128 caracteres, como máximo {max}.",
   "field_security.entities.title": "Listar campos configurables",

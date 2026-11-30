@@ -87,6 +87,26 @@ public static class IdentityPermissions
     public const string ApiCredentialsUpdate = "identity.api-credentials.update";
 
     /// <summary>
+    /// 查看外部主体与它们的账号
+    /// </summary>
+    public const string ExternalPartiesRead = "identity.external-parties.read";
+
+    /// <summary>
+    /// 新建外部主体：<c>external-parties.create</c>
+    /// </summary>
+    public const string ExternalPartiesCreate = "identity.external-parties.create";
+
+    /// <summary>
+    /// 修改、启停外部主体与管理它的账号
+    /// </summary>
+    public const string ExternalPartiesUpdate = "identity.external-parties.update";
+
+    /// <summary>
+    /// 删除外部主体：<c>external-parties.delete</c>
+    /// </summary>
+    public const string ExternalPartiesDelete = "identity.external-parties.delete";
+
+    /// <summary>
     /// 本包全部权限的描述
     /// </summary>
     public static IReadOnlyList<PermissionDescriptor> All { get; } =
@@ -105,5 +125,9 @@ public static class IdentityPermissions
         new(SessionsRevoke, "Force sign-out", PermissionScope.Both, audited: true, description: "Revoke active sessions of the current tenant; the signed-out clients are notified in real time."),
         new(ApiCredentialsRead, "Read API credentials", PermissionScope.Both, description: "View the open API credentials of users registered in the current tenant, with their call quotas."),
         new(ApiCredentialsUpdate, "Manage API credentials", PermissionScope.Both, audited: true, description: "Set call quotas and enable or disable open API credentials of users registered in the current tenant."),
+        new(ExternalPartiesRead, "Read external parties", PermissionScope.Both, description: "View external parties (customers, partners, suppliers) of the current side and their accounts."),
+        new(ExternalPartiesCreate, "Create external parties", PermissionScope.Both, audited: true, description: "Create external parties."),
+        new(ExternalPartiesUpdate, "Update external parties", PermissionScope.Both, audited: true, description: "Edit and enable or disable external parties, attach and detach their accounts and choose the master account."),
+        new(ExternalPartiesDelete, "Delete external parties", PermissionScope.Both, audited: true, description: "Delete external parties that no longer have accounts."),
     ];
 }

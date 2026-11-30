@@ -95,7 +95,7 @@ public sealed class TenantsTests : IDisposable
             + "custom.message-center[notification.inbox, notification.notifications, notification.templates, notification.messages, chat.conversations, chat.audit], "
             + "custom.tenant-management[tenancy.subscription], "
             + "custom.system-management["
-            + "custom.system-permission[organization.departments, organization.positions, identity.users, access.roles, access.permissions, access.delegations, access.policies, access.constraint-rules, access.field-security], "
+            + "custom.system-permission[organization.departments, organization.positions, identity.users, identity.external-parties, access.roles, access.permissions, access.delegations, access.policies, access.constraint-rules, access.field-security], "
             + "custom.system-settings[settings.configs, settings.dicts, settings.numbering-rules, settings.site], "
             + "custom.system-monitor[identity.online-users], "
             + "custom.system-logs[auditing.login-logs, auditing.access-logs, auditing.operation-logs, auditing.exception-logs, auditing.diff-logs, auditing.permission-change-logs, auditing.condition-hits, auditing.outbound-call-logs, auditing.traces], "

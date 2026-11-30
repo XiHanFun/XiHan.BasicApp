@@ -1,0 +1,127 @@
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using System.Net;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Integration.Tests.Infrastructure;
+
+namespace XiHan.BasicApp.Integration.Tests;
+
+/// <summary>
+/// 外部主体与外部账号
+/// </summary>
+/// <remarks>
+/// 夹具登记一个类别 <c>partner</c>（首页 <c>/partner/home</c>）与包 <c>crm</c> 的两个权限码，只有 <c>crm.orders.read</c> 对外开放：
+/// 外部账号只拿得到对外开放的码，子账号再以主账号此刻持有的为上限；直接授予不对外开放的码逐项被拒；
+/// 主体停用、主账号停用即不能登录；双因素可以只要求某个类别；首页按类别下发
+/// </remarks>
+public sealed class ExternalPartiesTests : IDisposable
+{
+    private const string OrdersRead = "crm.orders.read";
+
+    private const string OrdersExport = "crm.orders.export";
+
+    private readonly TestDatabase _database = new();
+
+    public void Dispose() => _database.Dispose();
+
+    private static string? Code(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("code", out var code) ? code.GetString() : null;
+
+    [Fact]
+    public async Task ExternalAccounts_HoldOnlyExternalCodes_CappedByTheMaster_AndFollowThePartyStatus()
+    {
+        var (server, platform, admin) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Services.AddPermissionCatalog("crm", [
+                new PermissionDescriptor(OrdersRead, "Read orders", PermissionScope.Both, external: true),
+                new PermissionDescriptor(OrdersExport, "Export orders", PermissionScope.Both),
+            ]);
+            builder.Services.AddExternalCategory(new ExternalCategory("partner", "test.partner", "/partner/home"));
+        });
+        await using var running = server;
+        async Task<string> CreateUser(string name) => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", $$"""{"userName":"{{name}}","displayName":"{{name}}","password":"User@123456"}""", admin))).Body.GetProperty("id").GetString()!;
+        var alice = await CreateUser("alice");
+        var bob = await CreateUser("bob");
+
+        // 主体：类别必须登记过，编码本侧唯一
+        var (unknown, unknownBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", """{"code":"acme","name":"Acme","category":"vendor"}""", admin));
+        Assert.Equal((HttpStatusCode.BadRequest, "IDENTITY_VALIDATION_030"), (unknown.StatusCode, Code(unknownBody)));
+        var (party, partyBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", """{"code":"acme","name":"Acme","category":"partner"}""", admin));
+        Assert.True(party.StatusCode == HttpStatusCode.Created, partyBody.ToString());
+        var partyId = partyBody.GetProperty("id").GetString()!;
+        var (taken, takenBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", """{"code":"acme","name":"Again","category":"partner"}""", admin));
+        Assert.Equal((HttpStatusCode.Conflict, "IDENTITY_CONFLICT_020"), (taken.StatusCode, Code(takenBody)));
+
+        // 挂入账号：第一个成为主账号
+        var (attached, attachedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/external-parties/{partyId}:attach-accounts", $$"""{"userIds":["{{alice}}","{{bob}}"]}""", admin));
+        Assert.True(attached.StatusCode == HttpStatusCode.OK, attachedBody.ToString());
+        Assert.Equal(2, attachedBody.GetProperty("succeeded").GetArrayLength());
+        var (_, detail) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/external-parties/{partyId}", token: admin));
+        Assert.Equal(alice, detail.GetProperty("party").GetProperty("masterUserId").GetString());
+        Assert.Equal(["alice", "bob"], detail.GetProperty("accounts").EnumerateArray().Select(static a => a.GetProperty("userName").GetString()).ToList());
+
+        // 主账号经角色拿到对外开放与不开放的码：只留对外开放的；首页按类别
+        var role = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/roles", """{"code":"partner","name":"Partner"}""", admin))).Body.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{role}:grant", $$"""{"permissions":["{{OrdersRead}}","{{OrdersExport}}","identity.users.read"]}""", admin))).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{role}:assign", $$"""{"userIds":["{{alice}}"]}""", admin))).Response.StatusCode);
+        async Task<(List<string?> Permissions, string? Home)> PermissionsOf(string userName)
+        {
+            var token = (await AuthFlowTests.LoginAsync(server, userName, "User@123456", "contoso")).GetProperty("accessToken").GetString()!;
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:permissions", token: token));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.ToString());
+            var home = body.TryGetProperty("homePath", out var path) && path.ValueKind == JsonValueKind.String ? path.GetString() : null;
+            return (body.GetProperty("permissions").EnumerateArray().Select(static p => p.GetString()).ToList(), home);
+        }
+
+        var master = await PermissionsOf("alice");
+        Assert.Equal([OrdersRead], master.Permissions);
+        Assert.Equal("/partner/home", master.Home);
+
+        // 直接授予：不对外开放的码逐项被拒；子账号以主账号持有的为上限
+        var (granted, grantedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/user-grants:grant", $$"""{"userId":"{{bob}}","permissions":["{{OrdersRead}}","{{OrdersExport}}"]}""", admin));
+        Assert.True(granted.StatusCode == HttpStatusCode.OK, grantedBody.ToString());
+        Assert.Equal("ACCESS_VALIDATION_064", Assert.Single(grantedBody.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+        Assert.Equal([OrdersRead], (await PermissionsOf("bob")).Permissions);
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{role}:unassign", $$"""{"userIds":["{{alice}}"]}""", admin))).Response.StatusCode);
+        Assert.Empty((await PermissionsOf("bob")).Permissions);
+
+        // 双因素只要求 partner 类别
+        var (policy, policyBody) = await SettingsTestHost.SetBuiltInConfigAsync(server, platform, TwoFactorPolicy.ConfigKey, """{"requiredCategories":["partner"]}""");
+        Assert.True(policy == HttpStatusCode.OK, policyBody.ToString());
+        Assert.True((await AuthFlowTests.LoginAsync(server, "bob", "User@123456", "contoso")).GetProperty("twoFactorEnrollmentRequired").GetBoolean());
+        Assert.False((await AuthFlowTests.LoginAsync(server, "admin", "Admin@123456", "contoso")).GetProperty("twoFactorEnrollmentRequired").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await SettingsTestHost.SetBuiltInConfigAsync(server, platform, TwoFactorPolicy.ConfigKey, """{"requiredForAll":false}""")).Status);
+
+        // 主账号停用：子账号不能登录；主体停用：都不能登录
+        async Task<string?> LoginCode(string userName)
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", $$"""{"userName":"{{userName}}","password":"User@123456","tenant":"contoso"}"""));
+            return response.StatusCode == HttpStatusCode.OK ? null : Code(body);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:disable", $$"""{"ids":["{{alice}}"]}""", admin))).Response.StatusCode);
+        Assert.Equal("IDENTITY_DENIED_027", await LoginCode("bob"));
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:enable", $$"""{"ids":["{{alice}}"]}""", admin))).Response.StatusCode);
+        Assert.Null(await LoginCode("bob"));
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties:set-status", $$"""{"ids":["{{partyId}}"],"status":"Disabled"}""", admin))).Response.StatusCode);
+        Assert.Equal("IDENTITY_DENIED_026", await LoginCode("alice"));
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties:set-status", $$"""{"ids":["{{partyId}}"],"status":"Active"}""", admin))).Response.StatusCode);
+
+        // 外部主体也是数据范围维度；还挂着账号的不能删，移出后回到员工
+        var (_, options) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/data-scope-dimensions:options?dimension={ExternalAccounts.PartyDimension}&keyword=acm", token: admin));
+        Assert.Equal(partyId, Assert.Single(options.GetProperty("items").EnumerateArray()).GetProperty("key").GetString());
+        var (_, deleted) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/external-parties?ids={partyId}", token: admin));
+        Assert.Equal("IDENTITY_CONFLICT_021", Assert.Single(deleted.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/external-parties/{partyId}:detach-accounts", $$"""{"userIds":["{{alice}}","{{bob}}"]}""", admin))).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{role}:assign", $$"""{"userIds":["{{bob}}"]}""", admin))).Response.StatusCode);
+        var staff = await PermissionsOf("bob");
+        Assert.Contains(OrdersExport, staff.Permissions);
+        Assert.Contains("identity.users.read", staff.Permissions);
+        Assert.Null(staff.Home);
+        var (_, deletedAgain) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/external-parties?ids={partyId}", token: admin));
+        Assert.Equal(partyId, Assert.Single(deletedAgain.GetProperty("succeeded").EnumerateArray()).GetString());
+    }
+}

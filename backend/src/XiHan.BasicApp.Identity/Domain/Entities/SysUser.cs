@@ -27,6 +27,7 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 [EntityIndex(nameof(HomeTenantId), nameof(UserName), IsUnique = true, Name = "ux_sys_user_home_tenant_id_user_name")]
 [SugarIndex("ix_sys_user_home_tenant_id_created_at", nameof(HomeTenantId), OrderByType.Asc, nameof(CreatedAt), OrderByType.Asc)]
 [SugarIndex("ix_sys_user_home_tenant_id_phone_number", nameof(HomeTenantId), OrderByType.Asc, nameof(PhoneNumber), OrderByType.Asc)]
+[SugarIndex("ix_sys_user_external_party_id", nameof(ExternalPartyId), OrderByType.Asc)]
 public sealed class SysUser : AppAggregateRoot
 {
     /// <summary>
@@ -157,6 +158,15 @@ public sealed class SysUser : AppAggregateRoot
     /// </remarks>
     [SugarColumn(ColumnName = "avatar_file_id", IsNullable = true, ColumnDescription = "头像文件")]
     public Guid? AvatarFileId { get; set; }
+
+    /// <summary>
+    /// 所属外部主体
+    /// </summary>
+    /// <remarks>
+    /// 有值即外部账号（主账号或子账号，主账号由主体的 <c>MasterUserId</c> 指定）；为空即员工
+    /// </remarks>
+    [SugarColumn(ColumnName = "external_party_id", IsNullable = true, ColumnDescription = "所属外部主体（有值即外部账号）")]
+    public Guid? ExternalPartyId { get; set; }
 
     /// <summary>
     /// 记下建了这个用户

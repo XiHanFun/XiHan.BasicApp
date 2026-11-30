@@ -16,12 +16,14 @@ namespace XiHan.BasicApp.Access.Operations.Auth;
 /// <param name="Menus">菜单树</param>
 /// <param name="Pages">可访问的页面码</param>
 /// <param name="IsPlatform">是否平台侧</param>
+/// <param name="HomePath">登录后的首页：外部账号取所属主体类别登记的首页，其余为空（用缺省首页）</param>
 public sealed record PermissionsResponse(
     IReadOnlyList<string> Permissions,
     IReadOnlyList<RoleSummary> Roles,
     IReadOnlyList<MenuNode> Menus,
     IReadOnlyList<string> Pages,
-    bool IsPlatform);
+    bool IsPlatform,
+    string? HomePath = null);
 
 /// <summary>
 /// 角色摘要

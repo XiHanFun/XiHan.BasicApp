@@ -29,7 +29,12 @@ public static class IdentityPages
     public static PageDescriptor ApiCredentials { get; } = new("identity.api-credentials", "/identity/api-credentials", "identity.api_credentials.title", "lucide:key-round", 610, IdentityPermissions.ApiCredentialsRead, directory: MenuDirectories.OpenApi);
 
     /// <summary>
+    /// 外部主体
+    /// </summary>
+    public static PageDescriptor ExternalParties { get; } = new("identity.external-parties", "/identity/external-parties", "identity.external_parties.title", "lucide:handshake", 125, IdentityPermissions.ExternalPartiesRead, directory: MenuDirectories.SystemPermission);
+
+    /// <summary>
     /// 本包全部页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Users, OnlineUsers, ApiCredentials];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Users, ExternalParties, OnlineUsers, ApiCredentials];
 }

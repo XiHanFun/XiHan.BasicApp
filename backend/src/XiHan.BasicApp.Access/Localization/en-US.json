@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "User data scopes are set on the tenant side only.",
   "access.user_data_scope.departments": "A custom data scope must list departments; other scopes must not.",
   "access.user_data_scope.dimensions_without_override": "Set a user data scope override before picking dimension values for the user.",
+  "access.permission.not_external": "External accounts can only be granted external permission codes; {code} is not one.",
   "access.data_scope.dimension_unknown": "The data scope dimension {dimension} is not registered.",
   "access.data_scope.dimension_keys_invalid": "The values of dimension {dimension} are invalid: each key has 1 to 128 characters, at most {max} keys.",
   "field_security.entities.title": "List configurable fields",

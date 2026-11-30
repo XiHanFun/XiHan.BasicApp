@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
@@ -126,6 +127,13 @@ public sealed class SessionGate
 
             var user = await services.GetRequiredService<IRepository<SysUser, Guid>>().FindAsync(row.UserId, ct).ConfigureAwait(false);
             if (!user.TryGetValue(out var account) || account.Status != UserStatus.Active)
+            {
+                return Invalid;
+            }
+
+            // 外部账号：主体停用、换了一侧或主账号停用（子账号）即会话失效
+            if (account.ExternalPartyId is { } partyId
+                && ExternalPartyLoginGuard.Check(await ExternalPartyDirectory.ReadAsync(services, partyId, ct).ConfigureAwait(false), account.Id, row.ActiveTenantId ?? TenantIds.Platform).IsFailure)
             {
                 return Invalid;
             }

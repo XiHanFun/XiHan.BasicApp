@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "Benutzer-Datenbereiche werden nur auf der Mandantenseite gesetzt.",
   "access.user_data_scope.departments": "Ein benutzerdefinierter Datenbereich muss Abteilungen nennen, andere Bereiche dürfen keine haben.",
   "access.user_data_scope.dimensions_without_override": "Legen Sie zuerst eine benutzerbezogene Datenbereichsüberschreibung fest, bevor Sie Dimensionswerte wählen.",
+  "access.permission.not_external": "Externen Konten können nur externe Berechtigungscodes erteilt werden; {code} ist keiner.",
   "access.data_scope.dimension_unknown": "Die Datenbereichsdimension {dimension} ist nicht registriert.",
   "access.data_scope.dimension_keys_invalid": "Die Werte der Dimension {dimension} sind ungültig: je Schlüssel 1 bis 128 Zeichen, höchstens {max} Schlüssel.",
   "field_security.entities.title": "Konfigurierbare Felder auflisten",

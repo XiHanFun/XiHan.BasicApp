@@ -171,6 +171,11 @@
       "description": "Background exports for the export center: submit, view, cancel and delete your own export tasks."
     },
     {
+      "name": "external-parties",
+      "x-displayName": "External parties",
+      "description": "External parties (customers, partners, suppliers) with their master and sub-accounts."
+    },
+    {
       "name": "field-security",
       "x-displayName": "Field-level security",
       "description": "Rules that mask or lock entity fields for roles, users or departments."
@@ -6319,6 +6324,13 @@
                     "isPlatform": {
                       "description": "\u662F\u5426\u5E73\u53F0\u4FA7",
                       "type": "boolean"
+                    },
+                    "homePath": {
+                      "description": "\u767B\u5F55\u540E\u7684\u9996\u9875\uFF1A\u5916\u90E8\u8D26\u53F7\u53D6\u6240\u5C5E\u4E3B\u4F53\u7C7B\u522B\u767B\u8BB0\u7684\u9996\u9875\uFF0C\u5176\u4F59\u4E3A\u7A7A\uFF08\u7528\u7F3A\u7701\u9996\u9875\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -26414,6 +26426,916 @@
                     "totalCount",
                     "processedCount",
                     "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties": {
+      "delete": {
+        "operationId": "external-parties.delete",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Delete external parties",
+        "description": "Delete external parties in bulk; detach their accounts first.\n\nRequires permission identity.external-parties.delete (Delete external parties).",
+        "x-xihan-permission": "identity.external-parties.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u4E3B\u4F53\u4E3B\u952E\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "\u4E3B\u4F53\u4E3B\u952E\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "external-parties.create",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Create an external party",
+        "description": "Create an external party on the current side: the code is unique on this side and the category must be registered.\n\nRequires permission identity.external-parties.create (Create external parties).",
+        "x-xihan-permission": "identity.external-parties.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u65B0\u5EFA\u5916\u90E8\u4E3B\u4F53",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateExternalPartyRequest",
+                "description": "\u65B0\u5EFA\u5916\u90E8\u4E3B\u4F53",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "description": "\u7F16\u7801\uFF1A\u5C0F\u5199\u5B57\u6BCD\u6216\u6570\u5B57\u5F00\u5934\uFF0C\u7531\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u70B9\u3001\u4E0B\u5212\u7EBF\u4E0E\u8FDE\u5B57\u7B26\u7EC4\u6210\uFF0C\u6700\u957F 64\uFF0C\u672C\u4FA7\u552F\u4E00",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                  },
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "category": {
+                    "description": "\u7C7B\u522B\u7F16\u7801\uFF08\u4E1A\u52A1\u5305\u767B\u8BB0\u7684\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "code",
+                  "name",
+                  "category"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u5916\u90E8\u4E3B\u4F53",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ExternalPartyResponse",
+                  "description": "\u5916\u90E8\u4E3B\u4F53",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "description": "\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "\u7C7B\u522B\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ExternalPartyStatus"
+                    },
+                    "masterUserId": {
+                      "description": "\u4E3B\u8D26\u53F7",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "masterUserName": {
+                      "description": "\u4E3B\u8D26\u53F7\u7684\u7528\u6237\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "accountCount": {
+                      "description": "\u8D26\u53F7\u6570\uFF08\u542B\u4E3B\u8D26\u53F7\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "category",
+                    "status",
+                    "accountCount",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties/{id}": {
+      "get": {
+        "operationId": "external-parties.get",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Get an external party",
+        "description": "Get an external party and its accounts, master account first.\n\nRequires permission identity.external-parties.read (Read external parties).",
+        "x-xihan-permission": "identity.external-parties.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4E3B\u4F53\u4E3B\u952E",
+            "required": true,
+            "schema": {
+              "description": "\u4E3B\u4F53\u4E3B\u952E",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u5916\u90E8\u4E3B\u4F53\u4E0E\u5B83\u7684\u8D26\u53F7",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ExternalPartyDetailResponse",
+                  "description": "\u5916\u90E8\u4E3B\u4F53\u4E0E\u5B83\u7684\u8D26\u53F7",
+                  "type": "object",
+                  "properties": {
+                    "party": {
+                      "description": "\u4E3B\u4F53",
+                      "$ref": "#/components/schemas/ExternalPartyResponse"
+                    },
+                    "accounts": {
+                      "description": "\u8D26\u53F7\uFF0C\u4E3B\u8D26\u53F7\u5728\u524D",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ExternalPartyAccountResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "party",
+                    "accounts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "external-parties.update",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Update an external party",
+        "description": "Change the name, category and remark of an external party; the code cannot change.\n\nRequires permission identity.external-parties.update (Update external parties).",
+        "x-xihan-permission": "identity.external-parties.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4E3B\u4F53\u4E3B\u952E",
+            "required": true,
+            "schema": {
+              "description": "\u4E3B\u4F53\u4E3B\u952E",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u4FEE\u6539\u5916\u90E8\u4E3B\u4F53",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateExternalPartyRequest",
+                "description": "\u4FEE\u6539\u5916\u90E8\u4E3B\u4F53",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u4E3B\u4F53\u4E3B\u952E",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "category": {
+                    "description": "\u7C7B\u522B\u7F16\u7801",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "category"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u5916\u90E8\u4E3B\u4F53\u4E0E\u5B83\u7684\u8D26\u53F7",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ExternalPartyDetailResponse",
+                  "description": "\u5916\u90E8\u4E3B\u4F53\u4E0E\u5B83\u7684\u8D26\u53F7",
+                  "type": "object",
+                  "properties": {
+                    "party": {
+                      "description": "\u4E3B\u4F53",
+                      "$ref": "#/components/schemas/ExternalPartyResponse"
+                    },
+                    "accounts": {
+                      "description": "\u8D26\u53F7\uFF0C\u4E3B\u8D26\u53F7\u5728\u524D",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ExternalPartyAccountResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "party",
+                    "accounts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties/{id}:attach-accounts": {
+      "post": {
+        "operationId": "external-parties.attach-accounts",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Attach accounts",
+        "description": "Attach existing users of this side to an external party as external accounts; the first becomes the master if there is none, and attached accounts must sign in again.\n\nRequires permission identity.external-parties.update (Update external parties).",
+        "x-xihan-permission": "identity.external-parties.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4E3B\u4F53\u4E3B\u952E",
+            "required": true,
+            "schema": {
+              "description": "\u4E3B\u4F53\u4E3B\u952E",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u5F80\u5916\u90E8\u4E3B\u4F53\u6302\u5165\u6216\u79FB\u51FA\u8D26\u53F7",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ExternalPartyAccountsRequest",
+                "description": "\u5F80\u5916\u90E8\u4E3B\u4F53\u6302\u5165\u6216\u79FB\u51FA\u8D26\u53F7",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u4E3B\u4F53\u4E3B\u952E",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "userIds": {
+                    "description": "\u8D26\u53F7\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "id",
+                  "userIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties/{id}:detach-accounts": {
+      "post": {
+        "operationId": "external-parties.detach-accounts",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Detach accounts",
+        "description": "Detach accounts from an external party; they become staff accounts and must sign in again. Detaching the master leaves the party without one.\n\nRequires permission identity.external-parties.update (Update external parties).",
+        "x-xihan-permission": "identity.external-parties.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4E3B\u4F53\u4E3B\u952E",
+            "required": true,
+            "schema": {
+              "description": "\u4E3B\u4F53\u4E3B\u952E",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u5F80\u5916\u90E8\u4E3B\u4F53\u6302\u5165\u6216\u79FB\u51FA\u8D26\u53F7",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ExternalPartyAccountsRequest",
+                "description": "\u5F80\u5916\u90E8\u4E3B\u4F53\u6302\u5165\u6216\u79FB\u51FA\u8D26\u53F7",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u4E3B\u4F53\u4E3B\u952E",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "userIds": {
+                    "description": "\u8D26\u53F7\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "id",
+                  "userIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties/{id}:set-master": {
+      "post": {
+        "operationId": "external-parties.set-master",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Set the master account",
+        "description": "Choose the master account of an external party; sub-accounts can hold at most what the master holds.\n\nRequires permission identity.external-parties.update (Update external parties).",
+        "x-xihan-permission": "identity.external-parties.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4E3B\u4F53\u4E3B\u952E",
+            "required": true,
+            "schema": {
+              "description": "\u4E3B\u4F53\u4E3B\u952E",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u6307\u5B9A\u4E3B\u8D26\u53F7",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetExternalPartyMasterRequest",
+                "description": "\u6307\u5B9A\u4E3B\u8D26\u53F7",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u4E3B\u4F53\u4E3B\u952E",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "userId": {
+                    "description": "\u4E3B\u4F53\u4E0B\u7684\u4E00\u4E2A\u8D26\u53F7",
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "id",
+                  "userId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u5916\u90E8\u4E3B\u4F53\u4E0E\u5B83\u7684\u8D26\u53F7",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ExternalPartyDetailResponse",
+                  "description": "\u5916\u90E8\u4E3B\u4F53\u4E0E\u5B83\u7684\u8D26\u53F7",
+                  "type": "object",
+                  "properties": {
+                    "party": {
+                      "description": "\u4E3B\u4F53",
+                      "$ref": "#/components/schemas/ExternalPartyResponse"
+                    },
+                    "accounts": {
+                      "description": "\u8D26\u53F7\uFF0C\u4E3B\u8D26\u53F7\u5728\u524D",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ExternalPartyAccountResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "party",
+                    "accounts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties:categories": {
+      "get": {
+        "operationId": "external-parties.categories",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "List external party categories",
+        "description": "List the external party categories registered by business packages and the home page of each.\n\nRequires permission identity.external-parties.read (Read external parties).",
+        "x-xihan-permission": "identity.external-parties.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u767B\u8BB0\u4E86\u7684\u7C7B\u522B",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ExternalCategoriesResponse",
+                  "description": "\u767B\u8BB0\u4E86\u7684\u7C7B\u522B",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u7C7B\u522B\uFF0C\u6309\u7F16\u7801\u6392\u5E8F",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ExternalCategoryResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties:list": {
+      "post": {
+        "operationId": "external-parties.list",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "List external parties",
+        "description": "Page through the external parties (customers, partners, suppliers) of the current side, with their master account and account count.\n\nRequires permission identity.external-parties.read (Read external parties).",
+        "x-xihan-permission": "identity.external-parties.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfExternalPartyResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ExternalPartyResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-parties:set-status": {
+      "post": {
+        "operationId": "external-parties.set-status",
+        "tags": [
+          "external-parties"
+        ],
+        "summary": "Enable or disable external parties",
+        "description": "Enable or disable external parties in bulk; once disabled, their accounts cannot sign in or refresh and existing sessions end.\n\nRequires permission identity.external-parties.update (Update external parties).",
+        "x-xihan-permission": "identity.external-parties.update",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u6279\u91CF\u542F\u505C\u5916\u90E8\u4E3B\u4F53",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetExternalPartyStatusRequest",
+                "description": "\u6279\u91CF\u542F\u505C\u5916\u90E8\u4E3B\u4F53",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "\u4E3B\u4F53\u4E3B\u952E\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "status": {
+                    "description": "\u76EE\u6807\u72B6\u6001",
+                    "$ref": "#/components/schemas/ExternalPartyStatus"
+                  }
+                },
+                "required": [
+                  "ids",
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
                   ]
                 }
               }
@@ -75469,6 +76391,31 @@
           "Failed"
         ]
       },
+      "ExternalCategoryResponse": {
+        "description": "\u4E00\u4E2A\u767B\u8BB0\u4E86\u7684\u7C7B\u522B",
+        "type": "object",
+        "properties": {
+          "code": {
+            "description": "\u7C7B\u522B\u7F16\u7801",
+            "type": "string"
+          },
+          "label": {
+            "description": "\u7C7B\u522B\u540D\u79F0\uFF08\u6309\u5F53\u524D\u8BED\u8A00\uFF09",
+            "type": "string"
+          },
+          "homePath": {
+            "description": "\u8FD9\u7C7B\u5916\u90E8\u8D26\u53F7\u767B\u5F55\u540E\u7684\u9996\u9875",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ]
+      },
       "ExternalLoginResponse": {
         "description": "\u672C\u4EBA\u7ED1\u5B9A\u7684\u4E00\u4E2A\u7B2C\u4E09\u65B9\u8D26\u53F7",
         "type": "object",
@@ -75515,6 +76462,116 @@
         "required": [
           "provider",
           "boundAt"
+        ]
+      },
+      "ExternalPartyAccountResponse": {
+        "description": "\u5916\u90E8\u4E3B\u4F53\u7684\u4E00\u4E2A\u8D26\u53F7",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u7528\u6237\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "description": "\u7528\u6237\u540D",
+            "type": "string"
+          },
+          "displayName": {
+            "description": "\u663E\u793A\u540D",
+            "type": "string"
+          },
+          "status": {
+            "description": "\u8D26\u53F7\u72B6\u6001",
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          "isMaster": {
+            "description": "\u662F\u5426\u4E3B\u8D26\u53F7",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "userName",
+          "displayName",
+          "status",
+          "isMaster"
+        ]
+      },
+      "ExternalPartyResponse": {
+        "description": "\u5916\u90E8\u4E3B\u4F53",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "description": "\u7F16\u7801",
+            "type": "string"
+          },
+          "name": {
+            "description": "\u540D\u79F0",
+            "type": "string"
+          },
+          "category": {
+            "description": "\u7C7B\u522B\u7F16\u7801",
+            "type": "string"
+          },
+          "status": {
+            "description": "\u72B6\u6001",
+            "$ref": "#/components/schemas/ExternalPartyStatus"
+          },
+          "masterUserId": {
+            "description": "\u4E3B\u8D26\u53F7",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "masterUserName": {
+            "description": "\u4E3B\u8D26\u53F7\u7684\u7528\u6237\u540D",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountCount": {
+            "description": "\u8D26\u53F7\u6570\uFF08\u542B\u4E3B\u8D26\u53F7\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "category",
+          "status",
+          "accountCount",
+          "createdAt"
+        ]
+      },
+      "ExternalPartyStatus": {
+        "description": "\u5916\u90E8\u4E3B\u4F53\u7684\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Active",
+          "Disabled"
         ]
       },
       "FieldMaskStrategy": {
@@ -80588,6 +81645,10 @@
           },
           "audited": {
             "description": "\u662F\u5426\u5BA1\u8BA1",
+            "type": "boolean"
+          },
+          "external": {
+            "description": "\u662F\u5426\u5BF9\u5916\u5F00\u653E\uFF08\u5916\u90E8\u8D26\u53F7\u53EA\u80FD\u6301\u6709\u5BF9\u5916\u5F00\u653E\u7684\u7801\uFF09",
             "type": "boolean"
           }
         },
@@ -86021,6 +87082,26 @@
         "displayName": "Manage API credentials",
         "description": "Set call quotas and enable or disable open API credentials of users registered in the current tenant."
       },
+      "identity.external-parties.create": {
+        "code": "identity.external-parties.create",
+        "displayName": "Create external parties",
+        "description": "Create external parties."
+      },
+      "identity.external-parties.delete": {
+        "code": "identity.external-parties.delete",
+        "displayName": "Delete external parties",
+        "description": "Delete external parties that no longer have accounts."
+      },
+      "identity.external-parties.read": {
+        "code": "identity.external-parties.read",
+        "displayName": "Read external parties",
+        "description": "View the external parties of the current side and their accounts."
+      },
+      "identity.external-parties.update": {
+        "code": "identity.external-parties.update",
+        "displayName": "Update external parties",
+        "description": "Edit and enable or disable external parties, attach and detach accounts and choose the master account."
+      },
       "identity.impersonation.start": {
         "code": "identity.impersonation.start",
         "displayName": "Impersonate users",
@@ -86729,6 +87810,7 @@
       "tags": [
         "api-credentials",
         "auth",
+        "external-parties",
         "impersonation",
         "my-api-credentials",
         "my-passkeys",

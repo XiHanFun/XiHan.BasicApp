@@ -101,6 +101,24 @@ public sealed class OperationContractTests
         }
     }
 
+    /// <summary>
+    /// 管理类包的权限码都不对外开放
+    /// </summary>
+    /// <remarks>
+    /// 外部账号只能持有对外开放的码；平台与租户的管理（账号、授权、租户、参数、运维、审计、插件、代码生成）一个都不能开给外部
+    /// </remarks>
+    [Fact]
+    public void ManagementPermissions_AreNeverExternal()
+    {
+        string[] management = ["Identity", "Tenancy", "Organization", "Access", "Settings", "Auditing", "Maintenance", "Plugins", "CodeGeneration"];
+        var leaked = management
+            .SelectMany(static package => PermissionCatalog.Of(package))
+            .Where(static p => p.External)
+            .Select(static p => p.Code)
+            .ToList();
+        Assert.True(leaked.Count == 0, $"Management permissions marked external: {string.Join(", ", leaked)}");
+    }
+
     private static string ToPascal(string kebab)
         => string.Concat(kebab.Split('-').Select(static part => char.ToUpperInvariant(part[0]) + part[1..]));
 }

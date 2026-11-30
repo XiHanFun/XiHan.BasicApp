@@ -64,7 +64,8 @@ export const useAccessStore = defineStore(SetupStoreId.Access, () => {
   const accessButtons = computed<string[]>(() => [])
   const isRoutesLoaded = computed(() => auth.permissions !== null)
   const loginExpired = ref(false)
-  const homePath = computed(() => firstRoute(auth.menus) ?? HOME_PATH)
+  /** 外部账号取后端按类别下发的首页，其余取第一个可访问的菜单页 */
+  const homePath = computed(() => auth.permissions?.homePath ?? firstRoute(auth.menus) ?? HOME_PATH)
 
   function setLoginExpired(expired: boolean) {
     loginExpired.value = expired

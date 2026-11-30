@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "Области данных пользователя задаются только на стороне арендатора.",
   "access.user_data_scope.departments": "Пользовательская область данных должна перечислять отделы, остальные области — нет.",
   "access.user_data_scope.dimensions_without_override": "Сначала задайте собственную область данных пользователя, затем выбирайте значения измерений.",
+  "access.permission.not_external": "Внешним учётным записям выдаются только внешние коды прав; {code} к ним не относится.",
   "access.data_scope.dimension_unknown": "Измерение области данных {dimension} не зарегистрировано.",
   "access.data_scope.dimension_keys_invalid": "Значения измерения {dimension} недопустимы: каждый ключ от 1 до 128 символов, не более {max} ключей.",
   "field_security.entities.title": "Список настраиваемых полей",

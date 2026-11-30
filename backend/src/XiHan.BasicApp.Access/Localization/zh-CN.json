@@ -85,6 +85,7 @@
   "access.user_data_scope.tenant_only": "用户级数据范围只在租户侧设置。",
   "access.user_data_scope.departments": "自定义数据范围要列出部门，其他范围不能带部门。",
   "access.user_data_scope.dimensions_without_override": "要先设置用户级数据范围覆盖，才能给用户挑维度取值。",
+  "access.permission.not_external": "外部账号只能授予对外开放的权限码，{code} 不对外开放。",
   "access.data_scope.dimension_unknown": "数据范围维度 {dimension} 没有登记。",
   "access.data_scope.dimension_keys_invalid": "维度 {dimension} 的取值不合法：每个键 1 到 128 个字符，最多 {max} 个。",
   "field_security.entities.title": "查询可配置字段",

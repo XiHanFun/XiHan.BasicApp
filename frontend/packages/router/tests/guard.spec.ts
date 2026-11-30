@@ -503,6 +503,21 @@ describe('首页与 404 收敛', () => {
     expect(router.currentRoute.value.path).toBe('/identity/user')
   })
 
+  it('外部账号的根路径收敛到后端按类别下发的首页', async () => {
+    signInWithLoadedRoutes({
+      ...permissions([
+        page('identity.users', '/identity/user'),
+        page('crm.orders', '/crm/orders'),
+      ]),
+      homePath: '/crm/orders',
+    })
+    const router = createGuardedRouter([
+      { path: '/crm/orders', component: Blank },
+    ])
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/crm/orders')
+  })
+
   it('匹配不到的路径统一落 404，404 页自身不再被重定向', async () => {
     signInWithLoadedRoutes()
     const router = createGuardedRouter()

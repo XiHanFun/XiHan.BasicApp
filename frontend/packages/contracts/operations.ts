@@ -226,6 +226,16 @@ export const routes = {
   'export-tasks.get': { method: 'GET', template: '/api/export-tasks/{id}', path: ['id'], query: [], success: 200 },
   'export-tasks.list': { method: 'POST', template: '/api/export-tasks:list', path: [], query: [], success: 200 },
   'export-tasks.submit': { method: 'POST', template: '/api/export-tasks:submit', path: [], query: [], success: 200 },
+  'external-parties.attach-accounts': { method: 'POST', template: '/api/external-parties/{id}:attach-accounts', path: ['id'], query: [], success: 200 },
+  'external-parties.categories': { method: 'GET', template: '/api/external-parties:categories', path: [], query: [], success: 200 },
+  'external-parties.create': { method: 'POST', template: '/api/external-parties', path: [], query: [], success: 201 },
+  'external-parties.delete': { method: 'DELETE', template: '/api/external-parties', path: [], query: ['ids'], success: 200 },
+  'external-parties.detach-accounts': { method: 'POST', template: '/api/external-parties/{id}:detach-accounts', path: ['id'], query: [], success: 200 },
+  'external-parties.get': { method: 'GET', template: '/api/external-parties/{id}', path: ['id'], query: [], success: 200 },
+  'external-parties.list': { method: 'POST', template: '/api/external-parties:list', path: [], query: [], success: 200 },
+  'external-parties.set-master': { method: 'POST', template: '/api/external-parties/{id}:set-master', path: ['id'], query: [], success: 200 },
+  'external-parties.set-status': { method: 'POST', template: '/api/external-parties:set-status', path: [], query: [], success: 200 },
+  'external-parties.update': { method: 'PUT', template: '/api/external-parties/{id}', path: ['id'], query: [], success: 200 },
   'field-security.create': { method: 'POST', template: '/api/field-security', path: [], query: [], success: 201 },
   'field-security.delete': { method: 'DELETE', template: '/api/field-security', path: [], query: ['ids'], success: 200 },
   'field-security.entities': { method: 'GET', template: '/api/field-security:entities', path: [], query: [], success: 200 },
@@ -938,6 +948,20 @@ export const exportTasks = {
   get: (request: RequestOf<'export-tasks.get'>, options?: CallOptions) => invoke<RequestOf<'export-tasks.get'>, ResponseOf<'export-tasks.get'>>('export-tasks.get', routes['export-tasks.get'], request, options),
   list: (request: RequestOf<'export-tasks.list'>, options?: CallOptions) => invoke<RequestOf<'export-tasks.list'>, ResponseOf<'export-tasks.list'>>('export-tasks.list', routes['export-tasks.list'], request, options),
   submit: (request: RequestOf<'export-tasks.submit'>, options?: CallOptions) => invoke<RequestOf<'export-tasks.submit'>, ResponseOf<'export-tasks.submit'>>('export-tasks.submit', routes['export-tasks.submit'], request, options),
+}
+
+/** 资源 `external-parties` 的操作 */
+export const externalParties = {
+  attachAccounts: (request: RequestOf<'external-parties.attach-accounts'>, options?: CallOptions) => invoke<RequestOf<'external-parties.attach-accounts'>, ResponseOf<'external-parties.attach-accounts'>>('external-parties.attach-accounts', routes['external-parties.attach-accounts'], request, options),
+  categories: (request: RequestOf<'external-parties.categories'>, options?: CallOptions) => invoke<RequestOf<'external-parties.categories'>, ResponseOf<'external-parties.categories'>>('external-parties.categories', routes['external-parties.categories'], request, options),
+  create: (request: RequestOf<'external-parties.create'>, options?: CallOptions) => invoke<RequestOf<'external-parties.create'>, ResponseOf<'external-parties.create'>>('external-parties.create', routes['external-parties.create'], request, options),
+  delete: (request: RequestOf<'external-parties.delete'>, options?: CallOptions) => invoke<RequestOf<'external-parties.delete'>, ResponseOf<'external-parties.delete'>>('external-parties.delete', routes['external-parties.delete'], request, options),
+  detachAccounts: (request: RequestOf<'external-parties.detach-accounts'>, options?: CallOptions) => invoke<RequestOf<'external-parties.detach-accounts'>, ResponseOf<'external-parties.detach-accounts'>>('external-parties.detach-accounts', routes['external-parties.detach-accounts'], request, options),
+  get: (request: RequestOf<'external-parties.get'>, options?: CallOptions) => invoke<RequestOf<'external-parties.get'>, ResponseOf<'external-parties.get'>>('external-parties.get', routes['external-parties.get'], request, options),
+  list: (request: RequestOf<'external-parties.list'>, options?: CallOptions) => invoke<RequestOf<'external-parties.list'>, ResponseOf<'external-parties.list'>>('external-parties.list', routes['external-parties.list'], request, options),
+  setMaster: (request: RequestOf<'external-parties.set-master'>, options?: CallOptions) => invoke<RequestOf<'external-parties.set-master'>, ResponseOf<'external-parties.set-master'>>('external-parties.set-master', routes['external-parties.set-master'], request, options),
+  setStatus: (request: RequestOf<'external-parties.set-status'>, options?: CallOptions) => invoke<RequestOf<'external-parties.set-status'>, ResponseOf<'external-parties.set-status'>>('external-parties.set-status', routes['external-parties.set-status'], request, options),
+  update: (request: RequestOf<'external-parties.update'>, options?: CallOptions) => invoke<RequestOf<'external-parties.update'>, ResponseOf<'external-parties.update'>>('external-parties.update', routes['external-parties.update'], request, options),
 }
 
 /** 资源 `field-security` 的操作 */

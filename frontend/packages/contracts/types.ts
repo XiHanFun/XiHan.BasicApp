@@ -4268,6 +4268,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/external-parties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an external party
+         * @description Create an external party on the current side: the code is unique on this side and the category must be registered.
+         *
+         *     Requires permission identity.external-parties.create (Create external parties).
+         */
+        post: operations["external-parties.create"];
+        /**
+         * Delete external parties
+         * @description Delete external parties in bulk; detach their accounts first.
+         *
+         *     Requires permission identity.external-parties.delete (Delete external parties).
+         */
+        delete: operations["external-parties.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-parties/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an external party
+         * @description Get an external party and its accounts, master account first.
+         *
+         *     Requires permission identity.external-parties.read (Read external parties).
+         */
+        get: operations["external-parties.get"];
+        /**
+         * Update an external party
+         * @description Change the name, category and remark of an external party; the code cannot change.
+         *
+         *     Requires permission identity.external-parties.update (Update external parties).
+         */
+        put: operations["external-parties.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-parties/{id}:attach-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach accounts
+         * @description Attach existing users of this side to an external party as external accounts; the first becomes the master if there is none, and attached accounts must sign in again.
+         *
+         *     Requires permission identity.external-parties.update (Update external parties).
+         */
+        post: operations["external-parties.attach-accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-parties/{id}:detach-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detach accounts
+         * @description Detach accounts from an external party; they become staff accounts and must sign in again. Detaching the master leaves the party without one.
+         *
+         *     Requires permission identity.external-parties.update (Update external parties).
+         */
+        post: operations["external-parties.detach-accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-parties/{id}:set-master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the master account
+         * @description Choose the master account of an external party; sub-accounts can hold at most what the master holds.
+         *
+         *     Requires permission identity.external-parties.update (Update external parties).
+         */
+        post: operations["external-parties.set-master"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-parties:categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List external party categories
+         * @description List the external party categories registered by business packages and the home page of each.
+         *
+         *     Requires permission identity.external-parties.read (Read external parties).
+         */
+        get: operations["external-parties.categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-parties:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List external parties
+         * @description Page through the external parties (customers, partners, suppliers) of the current side, with their master account and account count.
+         *
+         *     Requires permission identity.external-parties.read (Read external parties).
+         */
+        post: operations["external-parties.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-parties:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable external parties
+         * @description Enable or disable external parties in bulk; once disabled, their accounts cannot sign in or refresh and existing sessions end.
+         *
+         *     Requires permission identity.external-parties.update (Update external parties).
+         */
+        post: operations["external-parties.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/field-security": {
         parameters: {
             query?: never;
@@ -14215,6 +14403,15 @@ export interface components {
          * @enum {string}
          */
         ExportTaskStatus: "Pending" | "Processing" | "Success" | "Failed";
+        /** @description 一个登记了的类别 */
+        ExternalCategoryResponse: {
+            /** @description 类别编码 */
+            code: string;
+            /** @description 类别名称（按当前语言） */
+            label: string;
+            /** @description 这类外部账号登录后的首页 */
+            homePath?: string | null;
+        };
         /** @description 本人绑定的一个第三方账号 */
         ExternalLoginResponse: {
             /** @description 提供商类型 */
@@ -14236,6 +14433,62 @@ export interface components {
              */
             lastLoginAt?: string | null;
         };
+        /** @description 外部主体的一个账号 */
+        ExternalPartyAccountResponse: {
+            /**
+             * Format: uuid
+             * @description 用户主键
+             */
+            id: string;
+            /** @description 用户名 */
+            userName: string;
+            /** @description 显示名 */
+            displayName: string;
+            /** @description 账号状态 */
+            status: components["schemas"]["UserStatus"];
+            /** @description 是否主账号 */
+            isMaster: boolean;
+        };
+        /** @description 外部主体 */
+        ExternalPartyResponse: {
+            /**
+             * Format: uuid
+             * @description 主键
+             */
+            id: string;
+            /** @description 编码 */
+            code: string;
+            /** @description 名称 */
+            name: string;
+            /** @description 类别编码 */
+            category: string;
+            /** @description 状态 */
+            status: components["schemas"]["ExternalPartyStatus"];
+            /**
+             * Format: uuid
+             * @description 主账号
+             */
+            masterUserId?: string | null;
+            /** @description 主账号的用户名 */
+            masterUserName?: string | null;
+            /**
+             * Format: int32
+             * @description 账号数（含主账号）
+             */
+            accountCount: number;
+            /** @description 备注 */
+            remark?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+        };
+        /**
+         * @description 外部主体的状态
+         * @enum {string}
+         */
+        ExternalPartyStatus: "Active" | "Disabled";
         /** @enum {string} */
         FieldMaskStrategy: "None" | "Hidden" | "FullMask" | "PartialMask" | "Hash" | "Redact";
         /**
@@ -16503,6 +16756,8 @@ export interface components {
             scope: components["schemas"]["PermissionScope"];
             /** @description 是否审计 */
             audited: boolean;
+            /** @description 是否对外开放（外部账号只能持有对外开放的码） */
+            external?: boolean;
         };
         /** @description 一条授予规则 */
         PermissionRuleResponse: {
@@ -21496,6 +21751,8 @@ export interface operations {
                         pages: string[];
                         /** @description 是否平台侧 */
                         isPlatform: boolean;
+                        /** @description 登录后的首页：外部账号取所属主体类别登记的首页，其余为空（用缺省首页） */
+                        homePath?: string | null;
                     };
                 };
             };
@@ -31953,6 +32210,474 @@ export interface operations {
                          * @description 提交时间
                          */
                         createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 新建外部主体 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 编码：小写字母或数字开头，由小写字母、数字、点、下划线与连字符组成，最长 64，本侧唯一 */
+                    code: string;
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 类别编码（业务包登记的） */
+                    category: string;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 外部主体 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 编码 */
+                        code: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 类别编码 */
+                        category: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["ExternalPartyStatus"];
+                        /**
+                         * Format: uuid
+                         * @description 主账号
+                         */
+                        masterUserId?: string | null;
+                        /** @description 主账号的用户名 */
+                        masterUserName?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 账号数（含主账号）
+                         */
+                        accountCount: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.delete": {
+        parameters: {
+            query: {
+                /** @description 主体主键，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 主体主键 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 外部主体与它的账号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 主体 */
+                        party: components["schemas"]["ExternalPartyResponse"];
+                        /** @description 账号，主账号在前 */
+                        accounts: components["schemas"]["ExternalPartyAccountResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 主体主键 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 修改外部主体 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 主体主键
+                     */
+                    id: string;
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 类别编码 */
+                    category: string;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 外部主体与它的账号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 主体 */
+                        party: components["schemas"]["ExternalPartyResponse"];
+                        /** @description 账号，主账号在前 */
+                        accounts: components["schemas"]["ExternalPartyAccountResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.attach-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 主体主键 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 往外部主体挂入或移出账号 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 主体主键
+                     */
+                    id: string;
+                    /** @description 账号，1 到 100 个 */
+                    userIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.detach-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 主体主键 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 往外部主体挂入或移出账号 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 主体主键
+                     */
+                    id: string;
+                    /** @description 账号，1 到 100 个 */
+                    userIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.set-master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 主体主键 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 指定主账号 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 主体主键
+                     */
+                    id: string;
+                    /**
+                     * Format: uuid
+                     * @description 主体下的一个账号
+                     */
+                    userId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 外部主体与它的账号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 主体 */
+                        party: components["schemas"]["ExternalPartyResponse"];
+                        /** @description 账号，主账号在前 */
+                        accounts: components["schemas"]["ExternalPartyAccountResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 登记了的类别 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 类别，按编码排序 */
+                        items: components["schemas"]["ExternalCategoryResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ExternalPartyResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "external-parties.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 批量启停外部主体 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 主体主键，1 到 100 个 */
+                    ids: string[];
+                    /** @description 目标状态 */
+                    status: components["schemas"]["ExternalPartyStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
                     };
                 };
             };

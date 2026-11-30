@@ -23,8 +23,9 @@ public sealed partial record PermissionDescriptor
     /// <param name="scope">作用侧</param>
     /// <param name="audited">该权限保护的操作是否进审计</param>
     /// <param name="description">说明</param>
+    /// <param name="external">是否对外开放（外部账号只能持有对外开放的码）</param>
     /// <exception cref="ArgumentException">码不符合三段文法时抛出</exception>
-    public PermissionDescriptor(string code, string displayName, PermissionScope scope, bool audited = false, string? description = null)
+    public PermissionDescriptor(string code, string displayName, PermissionScope scope, bool audited = false, string? description = null, bool external = false)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
@@ -38,6 +39,7 @@ public sealed partial record PermissionDescriptor
         Scope = scope;
         Audited = audited;
         Description = description;
+        External = external;
     }
 
     /// <summary>
@@ -64,6 +66,14 @@ public sealed partial record PermissionDescriptor
     /// 说明
     /// </summary>
     public string? Description { get; }
+
+    /// <summary>
+    /// 是否对外开放
+    /// </summary>
+    /// <remarks>
+    /// 外部账号（外部主体的主账号与子账号）只能持有对外开放的码：授予时校验，判定时再收窄一次
+    /// </remarks>
+    public bool External { get; }
 
     /// <summary>
     /// 包段，如 <c>identity</c>

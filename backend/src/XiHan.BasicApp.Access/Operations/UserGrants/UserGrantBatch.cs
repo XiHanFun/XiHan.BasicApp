@@ -60,6 +60,10 @@ internal static class UserGrantBatch
             {
                 failed.Add(new PermissionFailure(code, AccessErrors.PermissionScopeMismatch, AccessMessages.PermissionScopeMismatch.L(("code", code), ("side", platformSide ? "platform" : "tenant"))));
             }
+            else if (change == PermissionChangeType.UserGrant && user.ExternalPartyId is not null && !descriptor.External)
+            {
+                failed.Add(new PermissionFailure(code, AccessErrors.PermissionNotExternal, AccessMessages.PermissionNotExternal.L(("code", code))));
+            }
             else
             {
                 accepted.Add(code);

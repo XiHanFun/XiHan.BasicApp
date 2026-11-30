@@ -22,6 +22,43 @@
 
 **密码**：PBKDF2-SHA256 散列；规则见[密码策略](#密码策略)。
 
+### 外部账号与外部主体
+
+外部主体（`SysExternalParty`）是一个外部组织：客户、合作方、供应商等，类别由业务包登记。主体按侧分属平台或租户，编码本侧唯一。账号经 `SysUser.ExternalPartyId` 挂进来，有值即外部账号：其中一个是主账号（主体的 `MasterUserId`），其余是子账号。外部账号和员工走同一个登录入口，首页与菜单按类别区分。
+
+**登记类别。** 业务包在 Feature 里登记，首页可选：
+
+```csharp
+context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partner.label", HomePath: "/crm/partner-home"));
+```
+
+**权限。** 权限码在 `<包>Permissions.All` 里标 `external: true` 才对外开放。
+
+- 外部账号只能持有对外开放的码：直接授予不对外开放的码逐项被拒（`ACCESS_VALIDATION_064`）；经角色等别的途径拿到的，判定与 `auth.permissions` 时一律去掉。
+- 子账号再以主账号此刻持有的为上限（按指派判定）。
+- 管理类包（Identity、Tenancy、Organization、Access、Settings、Auditing、Maintenance、Plugins、CodeGeneration）的码不能对外开放，架构测试守护。
+
+**登录与会话。**
+
+- 外部账号只能登录所属主体的那一侧（`IDENTITY_DENIED_028`）。
+- 主体停用（`IDENTITY_DENIED_026`）、或子账号的主账号停用（`IDENTITY_DENIED_027`），都不能登录与续期；已有会话在会话缓存到期后的下一次请求失效。
+- 令牌带 `account_kind=external` 与 `external_party`。挂入或移出账号会吊销它的会话，重新登录后才换种类。
+
+**首页与数据范围。**
+
+- `auth.permissions` 的 `homePath` 是所属主体类别登记的首页，前端登录后与访问根路径时先去这里。
+- 外部主体是数据范围维度 `identity.external-party`（键是主体主键）。业务包把实体上「所属外部主体」那一列登记到这个维度，外部账号就只看得到自己主体的行；员工默认不受限，可以给角色或用户挑几个主体（见[数据权限](./data-permission#业务维度)）。
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `external-parties.list` / `get` / `categories` | `identity.external-parties.read` | 列表带主账号与账号数；详情带账号，主账号在前 |
+| `external-parties.create` | `identity.external-parties.create` | 类别必须登记过（`IDENTITY_VALIDATION_030`），编码重复为 `IDENTITY_CONFLICT_020` |
+| `external-parties.update` / `set-status` | `identity.external-parties.update` | 编码不能改；启停批量 |
+| `external-parties.attach-accounts` / `detach-accounts` / `set-master` | `identity.external-parties.update` | 只能挂本侧注册的、不是系统账号、也没挂在别处的用户（`IDENTITY_VALIDATION_031`）；没有主账号时第一个挂入的成为主账号 |
+| `external-parties.delete` | `identity.external-parties.delete` | 还挂着账号的不能删（`IDENTITY_CONFLICT_021`） |
+
+页面 `identity.external-parties`（系统权限目录下）：列表、新建与修改、启停、删除，「账号」抽屉里挂入、移出与指定主账号。账号先在用户管理里建好。
+
 ## 令牌与会话
 
 | 项 | 说明 |
@@ -142,7 +179,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 ### 强制双因素
 
-系统参数 `identity.two-factor` 的 `requiredForAll` 要求所有账号开启；只对部分账号要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
+系统参数 `identity.two-factor` 的 `requiredForAll` 要求所有账号开启，`requiredForExternal` 要求所有外部账号开启，`requiredCategories` 要求这些类别的外部主体下的账号开启；只对部分员工要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
 
 ## 刷新、注销、切换
 

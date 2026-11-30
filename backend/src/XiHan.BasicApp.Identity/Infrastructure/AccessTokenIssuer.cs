@@ -4,6 +4,7 @@
 using System.Text;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.Framework.Security.Jwt;
 
@@ -64,6 +65,12 @@ public sealed class AccessTokenIssuer
             [IdentityClaims.UserName] = user.UserName,
             [IdentityClaims.Session] = session.Id.ToString("D"),
         };
+        if (user.ExternalPartyId is { } party)
+        {
+            claims[ExternalAccounts.KindClaim] = ExternalAccounts.Kind;
+            claims[ExternalAccounts.PartyClaim] = party.ToString("D");
+        }
+
         if (session.ActiveTenantId is { } tenantId)
         {
             claims[IdentityClaims.Tenant] = tenantId;
