@@ -228,6 +228,7 @@ export default {
       status: 'Statut',
       failures: 'Échecs / seuil',
       owner: 'Propriétaire',
+      owner_placeholder: 'Rechercher un compte ; vide pour vous-même',
       auto_disabled_at: 'Désactivé automatiquement le',
       created_at: 'Créé le',
       modified_at: 'Modifié le',
@@ -242,6 +243,7 @@ export default {
       help_event_types: 'Uniquement les événements de domaine publics de la plateforme ; quand l’un survient, il est envoyé à chaque abonnement actif qui l’a choisi.',
       help_success_text: 'Vide, une réponse 2xx vaut succès ; renseigné, le corps de la réponse doit aussi contenir ce texte.',
       help_failure_threshold: 'Après ce nombre d’échecs consécutifs, l’abonnement est désactivé et son propriétaire prévenu, de 1 à 1000.',
+      help_owner: 'L’abonnement appartient à ce compte : il est prévenu en cas de désactivation automatique et peut gérer l’abonnement dans son profil. Uniquement les comptes actifs de ce côté ; vide pour vous-même.',
       statuses: {
         enabled: 'Actif',
         disabled: 'Inactif',
@@ -263,6 +265,7 @@ export default {
       secret_close: 'Fermer',
       confirm_secret: 'Réinitialiser la clé de signature de « {name} » ? L’ancienne cesse aussitôt de signer et le récepteur doit passer à la nouvelle.',
       msg_load_event_types_failed: 'Échec du chargement des types d’événement',
+      msg_load_owners_failed: 'Échec du chargement des comptes',
       msg_load_failed: 'Échec du chargement de l’abonnement',
       msg_input_name: 'Saisissez un nom',
       msg_url_invalid: 'L’URL doit être une adresse http ou https complète sans informations utilisateur ni #',

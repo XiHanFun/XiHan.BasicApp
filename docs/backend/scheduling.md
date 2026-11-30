@@ -20,6 +20,7 @@
 | `auditing.retention` | `0 3 * * *`（`BasicApp:Auditing:RetentionCron`） | 按参数 `auditing.retention-days`（为空即 180 天）逐批删除平台与各租户的过期日志，再清操作审计表 |
 | `openplatform.oauth-cleanup` | `30 3 * * *` | 授权码过期一天、令牌过期七天后物理删除 |
 | `openplatform.inbound-webhooks.cleanup` | `45 3 * * *` | 按参数 `openplatform.inbound-webhooks.retention-days`（缺省 30 天）逐表逐批删除更早的入站 Webhook 报文 |
+| `openplatform.webhook-deliveries.cleanup` | `15 4 * * *` | 按参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）逐表逐批删除更早入队、已经结束的出站 Webhook 投递记录（两侧的都删，还在等待的不动） |
 | `notification.messages.cleanup` | `30 3 * * *` | 按参数 `notification.retention-days`（缺省 180 天）逐批物理删除已结束（已发送、失败、已取消）的邮件、短信与机器人消息发送记录（含软删除的）与 Telegram 出站审计，再在平台与各租户删系统投递的站内通知连同收件箱条目；排队中与发送中的不动，管理员发的通知公告不删 |
 | `files.uploads.expire` | `15 * * * *` | 过期的分片上传会话：中止存储上的分片并清理记录 |
 | `files.temporary.purge` | `45 * * * *` | 过了到期时间的临时文件（代码生成的产物包、导出中心的结果）：平台与各租户逐批（每批 100 条、一侧一次至多 20 批）删记录，存储里不再被引用的对象一起删 |

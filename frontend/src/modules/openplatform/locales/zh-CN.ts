@@ -228,6 +228,7 @@ export default {
       status: '状态',
       failures: '连续失败 / 阈值',
       owner: '所属账号',
+      owner_placeholder: '搜索账号，不选即本人',
       auto_disabled_at: '自动停用时间',
       created_at: '创建时间',
       modified_at: '修改时间',
@@ -242,6 +243,7 @@ export default {
       help_event_types: '只能选平台公开的领域事件；一个事件发生时推给订阅了它的每个启用中的订阅。',
       help_success_text: '留空时对方响应 2xx 即算成功；填了还要响应体包含这段文本。',
       help_failure_threshold: '连续失败到这个次数自动停用并通知所属账号，1 到 1000。',
+      help_owner: '订阅归这个账号：自动停用时通知他，他在个人中心也能管这个订阅。只能选本侧在用的账号，不选即归本人。',
       statuses: {
         enabled: '启用',
         disabled: '停用',
@@ -263,6 +265,7 @@ export default {
       secret_close: '关闭',
       confirm_secret: '确定重置「{name}」的签名密钥？旧密钥立即不再用于签名，接收方需要换用新密钥。',
       msg_load_event_types_failed: '加载可订阅的事件失败',
+      msg_load_owners_failed: '加载账号失败',
       msg_load_failed: '加载订阅详情失败',
       msg_input_name: '请输入名称',
       msg_url_invalid: '推送地址须是 http / https 的完整地址，不带用户信息与 #',

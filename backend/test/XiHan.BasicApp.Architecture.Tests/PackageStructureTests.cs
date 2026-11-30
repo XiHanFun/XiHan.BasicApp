@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Text.Json;
 using XiHan.BasicApp.Architecture.Tests.Model;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Events;
+using XiHan.BasicApp.Runtime;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Localization.Abstractions.Locales;
 using XiHan.Framework.Primitives;
@@ -16,7 +18,7 @@ namespace XiHan.BasicApp.Architecture.Tests;
 /// 检查包的目录名、区域文件、错误码与清单
 /// </summary>
 /// <remarks>
-/// 方案 5.3：目录名在白名单内；10 个区域文件键集一致且与消息键常量一一对应；错误码带包前缀、包内不重复，与框架同领域段的从 101 起编；清单 ID、包名与版本按附录 B
+/// 方案 5.3：目录名在白名单内；10 个区域文件键集一致且与消息键常量一一对应；错误码带包前缀、包内不重复，与框架同领域段的从 101 起编；清单 ID、包名与版本按附录 B；公开事件的显示名键在运行时的消息目录里
 /// </remarks>
 public sealed class PackageStructureTests
 {
@@ -88,6 +90,20 @@ public sealed class PackageStructureTests
                     Assert.True(MessageTemplate.IsValidKey(key), $"{package}/{locale}: '{key}' is not a valid message key");
                 }
             }
+        }
+    }
+
+    [Fact]
+    public void PublicEventNames_AreRuntimeMessages()
+    {
+        // 公开事件登记在 Contracts，显示名的键要在常驻的运行时目录里：键对不上时界面按区域取不到名字
+        var runtime = typeof(RuntimeMessages).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(static f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(static f => (string)f.GetRawConstantValue()!)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var item in PublicEvents.All)
+        {
+            Assert.True(runtime.Contains(item.NameKey), $"public event '{item.Topic}': name key '{item.NameKey}' is not a {nameof(RuntimeMessages)} constant");
         }
     }
 

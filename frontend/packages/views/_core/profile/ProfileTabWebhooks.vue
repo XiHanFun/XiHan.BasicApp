@@ -8,7 +8,7 @@ import type { MyWebhookSubscriptionItem, MyWebhookSubscriptionSecret, WebhookEve
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhInputGroupRoot, XhSpinner, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTooltip } from '~/components'
+import { XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XTooltip } from '~/components'
 import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
@@ -46,9 +46,11 @@ const form = reactive({
   remark: '',
 })
 
+/** 事件选项：标签是当前语言的名称，主题作副文本，按两者都能筛 */
 const eventOptions = computed(() => eventTypes.value.map(item => ({
-  label: item.type,
+  label: item.name,
   value: item.type,
+  description: item.type,
 })))
 
 /** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
@@ -386,7 +388,7 @@ onMounted(() => {
             {{ t('component.profile.webhooks.field_events') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.eventTypes" multiple clearable :options="eventOptions" :placeholder="t('component.profile.webhooks.field_events_ph')" />
+            <XCombobox v-model:value="form.eventTypes" multiple clearable :options="eventOptions" :placeholder="t('component.profile.webhooks.field_events_ph')" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2">

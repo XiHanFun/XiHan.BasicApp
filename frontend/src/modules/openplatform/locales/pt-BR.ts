@@ -228,6 +228,7 @@ export default {
       status: 'Status',
       failures: 'Falhas / limite',
       owner: 'Proprietário',
+      owner_placeholder: 'Pesquise uma conta; vazio para você mesmo',
       auto_disabled_at: 'Desativada automaticamente em',
       created_at: 'Criada em',
       modified_at: 'Modificada em',
@@ -242,6 +243,7 @@ export default {
       help_event_types: 'Somente os eventos de domínio públicos da plataforma; quando um ocorre, é enviado a cada assinatura ativa que o escolheu.',
       help_success_text: 'Vazio, uma resposta 2xx conta como sucesso; preenchido, o corpo da resposta também precisa conter este texto.',
       help_failure_threshold: 'Após este número de falhas consecutivas a assinatura é desativada e o proprietário avisado, de 1 a 1000.',
+      help_owner: 'A assinatura pertence a esta conta: ela é avisada na desativação automática e pode gerenciar a assinatura no perfil. Somente contas ativas deste lado; vazio para você mesmo.',
       statuses: {
         enabled: 'Ativa',
         disabled: 'Inativa',
@@ -263,6 +265,7 @@ export default {
       secret_close: 'Fechar',
       confirm_secret: 'Redefinir a chave de assinatura de “{name}”? A antiga deixa de assinar imediatamente e o receptor precisa passar a usar a nova.',
       msg_load_event_types_failed: 'Falha ao carregar os tipos de evento',
+      msg_load_owners_failed: 'Falha ao carregar as contas',
       msg_load_failed: 'Falha ao carregar a assinatura',
       msg_input_name: 'Digite um nome',
       msg_url_invalid: 'A URL deve ser um endereço http ou https completo, sem informações de usuário nem #',

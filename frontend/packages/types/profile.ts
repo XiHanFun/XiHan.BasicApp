@@ -320,8 +320,9 @@ export interface MyWebhookSubscriptionInput {
   remark?: string | null
 }
 
-/** 可订阅的事件（平台的公开领域事件；说明是英文） */
+/** 可订阅的事件（平台的公开领域事件；名称按当前语言，说明是英文） */
 export interface WebhookEventTypeItem {
   type: string
+  name: string
   description: string
 }

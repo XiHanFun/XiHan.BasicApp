@@ -403,6 +403,24 @@ public static class OpenPlatformMessages
     public const string InboundWebhookCleanupJobDescription = "jobs.openplatform.inbound_webhooks.cleanup.description";
 
     /// <summary>
+    /// Webhook 投递记录保留天数的参数值不合法
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>value</c>
+    /// </remarks>
+    public const string WebhookDeliveryRetentionInvalid = "openplatform.webhook_deliveries.retention_invalid";
+
+    /// <summary>
+    /// 作业 <c>openplatform.webhook-deliveries.cleanup</c> 的显示名
+    /// </summary>
+    public const string WebhookDeliveryCleanupJobTitle = "jobs.openplatform.webhook_deliveries.cleanup.title";
+
+    /// <summary>
+    /// 作业 <c>openplatform.webhook-deliveries.cleanup</c> 的说明
+    /// </summary>
+    public const string WebhookDeliveryCleanupJobDescription = "jobs.openplatform.webhook_deliveries.cleanup.description";
+
+    /// <summary>
     /// 操作 <c>webhook-subscriptions.list</c> 的说明
     /// </summary>
     public const string WebhookSubscriptionsListDescription = "webhook_subscriptions.list.description";
@@ -528,6 +546,14 @@ public static class OpenPlatformMessages
     /// 参数 <c>name</c>
     /// </remarks>
     public const string WebhookSubscriptionNotEnabled = "openplatform.webhook_subscriptions.not_enabled";
+
+    /// <summary>
+    /// Webhook 订阅指定的所属账号不可用
+    /// </summary>
+    /// <remarks>
+    /// 文案不带账号 ID，ID 只进详情
+    /// </remarks>
+    public const string WebhookOwnerInvalid = "openplatform.webhook_subscriptions.owner_invalid";
 
     /// <summary>
     /// Webhook 投递不存在

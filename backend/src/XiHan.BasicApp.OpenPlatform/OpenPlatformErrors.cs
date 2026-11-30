@@ -233,10 +233,10 @@ public static class OpenPlatformErrors
     public const string InboundWebhookNotFound = "OPENPLATFORM_NOTFOUND_004";
 
     /// <summary>
-    /// 入站报文保留天数的参数值不合法
+    /// 保留天数的参数值不合法
     /// </summary>
     /// <remarks>
-    /// 须是 1 到 3650 的整数。参数 <c>value</c>
+    /// 入站报文与 Webhook 投递记录的保留天数都须是 1 到 3650 的整数，文案按参数区分。参数 <c>value</c>
     /// </remarks>
     public const string RetentionInvalid = "OPENPLATFORM_VALIDATION_016";
 
@@ -263,6 +263,14 @@ public static class OpenPlatformErrors
     /// 须是 Contracts 公开事件的主题，订阅至少选一个。参数 <c>value</c>
     /// </remarks>
     public const string WebhookEventTypeUnsupported = "OPENPLATFORM_VALIDATION_019";
+
+    /// <summary>
+    /// Webhook 订阅指定的所属账号不可用
+    /// </summary>
+    /// <remarks>
+    /// 管理员指定的所属账号须是本侧在用的账号：别的侧的、停用的、删除的都不行。参数 <c>id</c>（只进详情，文案不带）
+    /// </remarks>
+    public const string WebhookOwnerInvalid = "OPENPLATFORM_VALIDATION_020";
 
     /// <summary>
     /// Webhook 订阅不存在

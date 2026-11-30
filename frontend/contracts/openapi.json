@@ -69549,7 +69549,7 @@
                     "type": "boolean"
                   },
                   "userId": {
-                    "description": "\u6240\u5C5E\u8D26\u53F7\uFF1B\u4E3A\u7A7A\u5373\u8C03\u7528\u4EBA",
+                    "description": "\u6240\u5C5E\u8D26\u53F7\uFF08\u672C\u4FA7\u5728\u7528\u7684\u8D26\u53F7\uFF09\uFF1B\u4E3A\u7A7A\u5373\u8C03\u7528\u4EBA",
                     "type": [
                       "string",
                       "null"
@@ -69831,7 +69831,7 @@
                     "maximum": 1000
                   },
                   "userId": {
-                    "description": "\u6240\u5C5E\u8D26\u53F7\uFF1B\u4E3A\u7A7A\u5373\u4E0D\u53D8",
+                    "description": "\u6240\u5C5E\u8D26\u53F7\uFF08\u672C\u4FA7\u5728\u7528\u7684\u8D26\u53F7\uFF09\uFF1B\u4E3A\u7A7A\u5373\u4E0D\u53D8",
                     "type": [
                       "string",
                       "null"
@@ -88451,6 +88451,10 @@
             "description": "\u4E8B\u4EF6\u7C7B\u578B\uFF08\u4E3B\u9898\uFF09",
             "type": "string"
           },
+          "name": {
+            "description": "\u540D\u79F0\uFF08\u6309\u8C03\u7528\u65B9\u533A\u57DF\uFF09",
+            "type": "string"
+          },
           "package": {
             "description": "\u53D1\u51FA\u5B83\u7684\u5305",
             "type": "string"
@@ -88462,6 +88466,7 @@
         },
         "required": [
           "type",
+          "name",
           "package",
           "description"
         ]

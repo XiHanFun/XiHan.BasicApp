@@ -9,6 +9,7 @@ namespace XiHan.BasicApp.Contracts.Events;
 /// <remarks>
 /// 方案 D7 的首批领域事件与审批结束：插件在旁挂清单的 <c>events</c> 里申请，平台批准之后才收得到；<c>contracts export</c> 把它们导出成 <c>events.json</c>
 /// 包关掉时它的事件不会发生，申请照样有效。包内自用的主题（如在线状态）不在这里
+/// 显示名的键在运行时的消息目录（<c>RuntimeMessages</c>）里，新加事件时两边一起补，架构测试核对
 /// </remarks>
 public static class PublicEvents
 {
@@ -17,11 +18,11 @@ public static class PublicEvents
     /// </summary>
     public static IReadOnlyList<PublicEvent> All { get; } =
     [
-        new(Topics.IdentityUserCreated, "identity", PublicEventsJsonContext.Default.UserCreated, "A user was created by an administrator, an import, self-registration or the initialization of a tenant; users created by seeding are not included."),
-        new(Topics.IdentityUserStatusChanged, "identity", PublicEventsJsonContext.Default.UserStatusChanged, "The account status of a user changed: disabled, enabled, locked, unlocked or closed by the user."),
-        new(Topics.OrganizationMembershipChanged, "organization", PublicEventsJsonContext.Default.MembershipChanged, "A user joined or left a department."),
-        new(Topics.TenancyTenantCreated, "tenancy", PublicEventsJsonContext.Default.TenantCreated, "A tenant was created on the platform side; the envelope carries no tenant."),
-        new(Topics.WorkflowApprovalCompleted, "workflow", PublicEventsJsonContext.Default.ApprovalCompleted, "The approval of a business document reached an outcome; only top-level instances of approval businesses."),
+        new(Topics.IdentityUserCreated, "identity", "runtime.public_events.identity_user_created", PublicEventsJsonContext.Default.UserCreated, "A user was created by an administrator, an import, self-registration or the initialization of a tenant; users created by seeding are not included."),
+        new(Topics.IdentityUserStatusChanged, "identity", "runtime.public_events.identity_user_status_changed", PublicEventsJsonContext.Default.UserStatusChanged, "The account status of a user changed: disabled, enabled, locked, unlocked or closed by the user."),
+        new(Topics.OrganizationMembershipChanged, "organization", "runtime.public_events.organization_membership_changed", PublicEventsJsonContext.Default.MembershipChanged, "A user joined or left a department."),
+        new(Topics.TenancyTenantCreated, "tenancy", "runtime.public_events.tenancy_tenant_created", PublicEventsJsonContext.Default.TenantCreated, "A tenant was created on the platform side; the envelope carries no tenant."),
+        new(Topics.WorkflowApprovalCompleted, "workflow", "runtime.public_events.workflow_approval_completed", PublicEventsJsonContext.Default.ApprovalCompleted, "The approval of a business document reached an outcome; only top-level instances of approval businesses."),
     ];
 
     /// <summary>

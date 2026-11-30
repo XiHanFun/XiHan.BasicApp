@@ -6,12 +6,14 @@ import {
   failuresText,
   findWebhookSubscriptionProblem,
   isWebhookUrl,
+  OWNER_CANDIDATE_LIMIT,
   statusLabel,
   statusOptions,
   statusTone,
   toCreateBody,
   toUpdateBody,
   toWebhookSubscriptionForm,
+  useOwnerOptions,
   WEBHOOK_SUBSCRIPTION_QUERY,
   webhookSubscriptionProblemMessage,
   webhookSubscriptionResource,
@@ -135,10 +137,84 @@ describe('出站订阅：展示', () => {
   it('连续失败与阈值、事件选项', () => {
     expect(failuresText(ROW)).toBe('10 / 10')
     expect(eventTypeOptions([
-      { type: 'basicapp.identity.user-created', package: 'identity', description: 'A user was created.' },
+      {
+        type: 'basicapp.identity.user-created',
+        name: '用户已创建',
+        package: 'identity',
+        description: 'A user was created.',
+      },
     ])).toEqual([
-      { label: 'basicapp.identity.user-created', value: 'basicapp.identity.user-created' },
+      { label: '用户已创建', value: 'basicapp.identity.user-created', description: 'basicapp.identity.user-created' },
     ])
+  })
+})
+
+describe('出站订阅：所属账号', () => {
+  const user = (id: string, userName: string) => ({
+    id,
+    userName,
+    displayName: userName.toUpperCase(),
+  })
+
+  it('平台侧只检索平台的在用账号，运维支持成员不算；按登录名排序', async () => {
+    const calls = stub(() => ({
+      items: [
+        user('u-1', 'ann'),
+      ],
+      total: 1,
+      page: { index: 1, size: 50 },
+    }))
+    const owner = useOwnerOptions(() => true, () => null)
+    await owner.search(' an ')
+    expect(calls[0]).toEqual({
+      method: 'POST',
+      url: '/api/users:list',
+      body: {
+        page: { index: 1, size: OWNER_CANDIDATE_LIMIT },
+        filters: [
+          { field: 'homeTenantId', operator: 'eq', value: 'platform' },
+          { field: 'isSupportMember', operator: 'eq', value: 'false' },
+          { field: 'status', operator: 'eq', value: 'Active' },
+        ],
+        sorts: [
+          { field: 'userName', descending: false },
+        ],
+        keyword: 'an',
+      },
+    })
+    expect(owner.options.value).toEqual([
+      { label: 'ANN', value: 'u-1', description: '@ann' },
+    ])
+    expect(owner.loading.value).toBe(false)
+  })
+
+  it('租户侧不限注册地；已选的账号留在候选里', async () => {
+    let page = [
+      user('u-1', 'ann'),
+    ]
+    const calls = stub(() => ({
+      items: page,
+      total: page.length,
+      page: { index: 1, size: 50 },
+    }))
+    let selected: null | string = null
+    const owner = useOwnerOptions(() => false, () => selected)
+    await owner.search('')
+    expect((calls[0]?.body as { filters: unknown[], keyword: unknown })).toMatchObject({
+      filters: [
+        { field: 'isSupportMember', operator: 'eq', value: 'false' },
+        { field: 'status', operator: 'eq', value: 'Active' },
+      ],
+      keyword: null,
+    })
+    selected = 'u-1'
+    page = [
+      user('u-2', 'bob'),
+    ]
+    await owner.search('bob')
+    expect(owner.options.value.map(option => option.value)).toEqual(['u-1', 'u-2'])
+    owner.reset()
+    expect(owner.options.value).toEqual([])
   })
 })
 
@@ -190,11 +266,13 @@ describe('出站订阅：表单', () => {
       userId: null,
       remark: '备注',
     })
+    expect(toCreateBody({ ...form, userId: ROW.userId }).userId).toBe(ROW.userId)
     const edited = toWebhookSubscriptionForm(ROW)
     expect(edited).toMatchObject({
       id: ROW.id,
       successText: 'ok',
       isEnabled: false,
+      userId: null,
       remark: '',
     })
     expect(toUpdateBody({ ...edited, id: ROW.id })).toEqual({

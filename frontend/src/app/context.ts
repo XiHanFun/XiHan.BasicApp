@@ -867,7 +867,7 @@ export function registerApplicationContext(router: Router): void {
     revokeOAuthConsentApi: clientId => oauthConsentOps.revoke({ clientId }),
     // 我的 Webhook 订阅（OpenPlatform 的 my-webhook-subscriptions.*，只要求已登录，模仿会话写入被拒）：新建即启用，启停是单独的操作
     getMyWebhookSubscriptionsApi: async () => (await myWebhookSubscriptionOps.list({})).items.map(toShellWebhookSubscription),
-    getWebhookEventTypesApi: async () => (await webhookSubscriptionOps.eventTypes({})).items.map(item => ({ type: item.type, description: item.description })),
+    getWebhookEventTypesApi: async () => (await webhookSubscriptionOps.eventTypes({})).items.map(item => ({ type: item.type, name: item.name, description: item.description })),
     createMyWebhookSubscriptionApi: async input => myWebhookSubscriptionOps.create(toWebhookSubscriptionDraft(input)),
     updateMyWebhookSubscriptionApi: async (id, input) => toShellWebhookSubscription(await myWebhookSubscriptionOps.update({
       id,

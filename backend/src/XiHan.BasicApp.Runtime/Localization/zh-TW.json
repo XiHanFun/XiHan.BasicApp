@@ -3,6 +3,11 @@
   "openapi.tags.cloud_events.name": "CloudEvents 事件",
   "permissions.runtime.cloud_events.deliver.description": "向 CloudEvents 入站端點投遞事件；僅授予平台的服務帳號或服務角色。",
   "permissions.runtime.cloud_events.deliver.name": "投遞 CloudEvents 事件",
+  "runtime.public_events.identity_user_created": "使用者已建立",
+  "runtime.public_events.identity_user_status_changed": "使用者狀態已變更",
+  "runtime.public_events.organization_membership_changed": "部門成員已變更",
+  "runtime.public_events.tenancy_tenant_created": "租戶已建立",
+  "runtime.public_events.workflow_approval_completed": "審批已結束",
   "runtime.schema.tenant_unavailable": "租戶 '{tenant}' 的資料庫尚未升級到目前版本，暫時無法使用，請聯絡管理員。",
   "runtime.sweep.incomplete": "背景作業 '{job}' 有 {failures} 處未處理成功，詳情請看日誌。"
 }

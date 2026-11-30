@@ -228,6 +228,7 @@ export default {
       status: '狀態',
       failures: '連續失敗 / 門檻',
       owner: '所屬帳號',
+      owner_placeholder: '搜尋帳號，不選即本人',
       auto_disabled_at: '自動停用時間',
       created_at: '建立時間',
       modified_at: '修改時間',
@@ -242,6 +243,7 @@ export default {
       help_event_types: '只能選平台公開的領域事件；一個事件發生時推給訂閱了它的每個啟用中的訂閱。',
       help_success_text: '留空時對方回應 2xx 即算成功；填了還要回應本文包含這段文字。',
       help_failure_threshold: '連續失敗到這個次數自動停用並通知所屬帳號，1 到 1000。',
+      help_owner: '訂閱歸這個帳號：自動停用時通知他，他在個人中心也能管理這個訂閱。只能選本側在用的帳號，不選即歸本人。',
       statuses: {
         enabled: '啟用',
         disabled: '停用',
@@ -263,6 +265,7 @@ export default {
       secret_close: '關閉',
       confirm_secret: '確定重設「{name}」的簽章金鑰？舊金鑰立即不再用於簽章，接收方需要換用新金鑰。',
       msg_load_event_types_failed: '載入可訂閱的事件失敗',
+      msg_load_owners_failed: '載入帳號失敗',
       msg_load_failed: '載入訂閱詳情失敗',
       msg_input_name: '請輸入名稱',
       msg_url_invalid: '推送位址須是 http / https 的完整位址，不帶使用者資訊與 #',

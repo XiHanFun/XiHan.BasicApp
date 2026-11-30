@@ -6,7 +6,9 @@
 import type { Tone } from '@xihan-ui/core'
 import type { SchemaQueryParams, SchemaResource, SchemaSelectOption } from '~/components'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
-import { toPageRequest, toSchemaPageResult, WebhookSubscriptionStatus as WEBHOOK_SUBSCRIPTION_STATUSES, webhookSubscriptions } from '~/contracts'
+import { ref } from 'vue'
+import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
+import { toPageRequest, toSchemaPageResult, users as usersApi, WebhookSubscriptionStatus as WEBHOOK_SUBSCRIPTION_STATUSES, webhookSubscriptions } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -81,12 +83,69 @@ export function failuresText(row: Pick<WebhookSubscriptionRow, 'consecutiveFailu
   return `${row.consecutiveFailures} / ${row.failureThreshold}`
 }
 
-/** 事件类型的选项：值与标签都是主题 */
-export function eventTypeOptions(items: readonly WebhookEventType[]): { label: string, value: string }[] {
+/** 事件类型的选项：标签是当前语言的名称，主题作副文本，值是主题 */
+export function eventTypeOptions(items: readonly WebhookEventType[]): { label: string, value: string, description: string }[] {
   return items.map(item => ({
-    label: item.type,
+    label: item.name,
     value: item.type,
+    description: item.type,
   }))
+}
+
+/** 所属账号的候选：显示名为标签，登录名作副文本 */
+export interface OwnerOption {
+  label: string
+  value: string
+  description: string
+}
+
+/** 所属账号候选一次取回的条数 */
+export const OWNER_CANDIDATE_LIMIT = 50
+
+/**
+ * 所属账号的检索：本侧在用的账号（平台侧只列平台账号，运维支持成员不算），与后端的校验口径一致
+ * 只认最后一次检索，慢请求不盖掉新结果；当前选中的账号始终留在候选里
+ */
+export function useOwnerOptions(isPlatformCaller: () => boolean, selected: () => null | string) {
+  const options = ref<OwnerOption[]>([])
+  const loading = ref(false)
+  let seq = 0
+
+  async function search(keyword: string): Promise<void> {
+    const current = ++seq
+    loading.value = true
+    try {
+      const result = await usersApi.list({
+        page: { index: 1, size: OWNER_CANDIDATE_LIMIT },
+        filters: [
+          ...sideUserFilters(isPlatformCaller()),
+          NOT_SUPPORT_MEMBER_FILTER,
+          { field: 'status', operator: 'eq', value: 'Active' },
+        ],
+        sorts: [
+          { field: 'userName', descending: false },
+        ],
+        keyword: keyword.trim() || null,
+      })
+      if (current !== seq)
+        return
+      const next: OwnerOption[] = result.items.map(user => ({ label: user.displayName, value: user.id, description: `@${user.userName}` }))
+      const kept = options.value.find(option => option.value === selected())
+      if (kept && !next.some(option => option.value === kept.value))
+        next.unshift(kept)
+      options.value = next
+    }
+    finally {
+      if (current === seq)
+        loading.value = false
+    }
+  }
+
+  function reset() {
+    options.value = []
+  }
+
+  return { options, loading, search, reset }
 }
 
 /**
@@ -112,6 +171,8 @@ export interface WebhookSubscriptionForm {
   failureThreshold: null | number
   /** 只在新建时选，之后经启停改 */
   isEnabled: boolean
+  /** 所属账号：只在新建时选，留空即本人 */
+  userId: null | string
   remark: string
 }
 
@@ -124,6 +185,7 @@ export function emptyWebhookSubscriptionForm(): WebhookSubscriptionForm {
     successText: '',
     failureThreshold: DEFAULT_FAILURE_THRESHOLD,
     isEnabled: true,
+    userId: null,
     remark: '',
   }
 }
@@ -138,6 +200,7 @@ export function toWebhookSubscriptionForm(row: WebhookSubscriptionRow): WebhookS
     successText: row.successText ?? '',
     failureThreshold: row.failureThreshold,
     isEnabled: row.status === 'Enabled',
+    userId: null,
     remark: row.remark ?? '',
   }
 }
@@ -204,12 +267,12 @@ function draft(form: WebhookSubscriptionForm) {
   }
 }
 
-/** 新建：所属账号不填即调用人 */
+/** 新建：所属账号不选即调用人，选了须是本侧在用的账号（后端校验） */
 export function toCreateBody(form: WebhookSubscriptionForm): RequestOf<'webhook-subscriptions.create'> {
   return {
     ...draft(form),
     isEnabled: form.isEnabled,
-    userId: null,
+    userId: form.userId || null,
   }
 }
 

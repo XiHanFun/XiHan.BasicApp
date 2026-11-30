@@ -82,7 +82,7 @@ public sealed record WebhookSubscriptionSecretResponse(Guid Id, string Secret);
 /// <param name="SuccessText">成功判定的约定文本；为空即响应 2xx 算成功，不为空时还要响应体包含它</param>
 /// <param name="FailureThreshold">自动停用的连续失败阈值（1 到 1000）</param>
 /// <param name="IsEnabled">建好即启用</param>
-/// <param name="UserId">所属账号；为空即调用人</param>
+/// <param name="UserId">所属账号（本侧在用的账号）；为空即调用人</param>
 /// <param name="Remark">备注</param>
 public sealed record CreateWebhookSubscriptionRequest(
     [Required, StringLength(100, MinimumLength = 1)] string Name,
@@ -109,7 +109,7 @@ public sealed record CreateWebhookSubscriptionRequest(
 /// <param name="EventTypes">订阅的事件类型</param>
 /// <param name="SuccessText">成功判定的约定文本</param>
 /// <param name="FailureThreshold">自动停用的连续失败阈值（1 到 1000）</param>
-/// <param name="UserId">所属账号；为空即不变</param>
+/// <param name="UserId">所属账号（本侧在用的账号）；为空即不变</param>
 /// <param name="Remark">备注</param>
 public sealed record UpdateWebhookSubscriptionRequest(
     Guid Id,
@@ -155,9 +155,10 @@ public sealed record WebhookEventTypesRequest;
 /// 一种可订阅的事件
 /// </summary>
 /// <param name="Type">事件类型（主题）</param>
+/// <param name="Name">名称（按调用方区域）</param>
 /// <param name="Package">发出它的包</param>
 /// <param name="Description">说明（英文）</param>
-public sealed record WebhookEventTypeResponse(string Type, string Package, string Description);
+public sealed record WebhookEventTypeResponse(string Type, string Name, string Package, string Description);
 
 /// <summary>
 /// 可订阅的事件（按主题）

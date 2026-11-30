@@ -228,6 +228,7 @@ export default {
       status: '状態',
       failures: '連続失敗 / しきい値',
       owner: '所有アカウント',
+      owner_placeholder: 'アカウントを検索（空欄なら自分）',
       auto_disabled_at: '自動無効化日時',
       created_at: '作成日時',
       modified_at: '更新日時',
@@ -242,6 +243,7 @@ export default {
       help_event_types: 'プラットフォームの公開ドメインイベントのみ選べます。発生すると、それを選んだ有効なサブスクリプションすべてに送信されます。',
       help_success_text: '空欄なら 2xx 応答で成功とみなします。入力すると応答本文にこのテキストを含むことも必要です。',
       help_failure_threshold: 'この回数だけ連続で失敗すると自動で無効化され、所有アカウントに通知されます（1〜1000）。',
+      help_owner: 'サブスクリプションはこのアカウントのものになります。自動で無効化されたときに通知され、個人センターでも管理できます。この側の有効なアカウントだけを選べ、空欄なら自分のものになります。',
       statuses: {
         enabled: '有効',
         disabled: '無効',
@@ -263,6 +265,7 @@ export default {
       secret_close: '閉じる',
       confirm_secret: '「{name}」の署名シークレットをリセットしますか？古いシークレットは直ちに使われなくなり、受信側は新しいものに切り替える必要があります。',
       msg_load_event_types_failed: 'イベント種別の読み込みに失敗しました',
+      msg_load_owners_failed: 'アカウントの読み込みに失敗しました',
       msg_load_failed: 'サブスクリプションの読み込みに失敗しました',
       msg_input_name: '名前を入力してください',
       msg_url_invalid: 'URL はユーザー情報と # を含まない http / https の完全なアドレスにしてください',

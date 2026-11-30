@@ -228,6 +228,7 @@ export default {
       status: 'Status',
       failures: 'Fehlschläge / Schwelle',
       owner: 'Besitzer',
+      owner_placeholder: 'Konto suchen; leer lassen für Sie selbst',
       auto_disabled_at: 'Automatisch deaktiviert am',
       created_at: 'Erstellt am',
       modified_at: 'Geändert am',
@@ -242,6 +243,7 @@ export default {
       help_event_types: 'Nur die öffentlichen Domänenereignisse der Plattform; tritt eines ein, wird es an jedes aktive Abonnement gesendet, das es gewählt hat.',
       help_success_text: 'Leer gilt eine 2xx-Antwort als Erfolg; gesetzt muss der Antworttext diesen Text zusätzlich enthalten.',
       help_failure_threshold: 'Nach so vielen aufeinanderfolgenden Fehlschlägen wird das Abonnement deaktiviert und sein Besitzer benachrichtigt, 1 bis 1000.',
+      help_owner: 'Das Abonnement gehört diesem Konto: Es wird bei der automatischen Deaktivierung benachrichtigt und kann das Abonnement im Benutzerzentrum verwalten. Nur aktive Konten dieser Seite; leer lassen gehört es Ihnen.',
       statuses: {
         enabled: 'Aktiv',
         disabled: 'Inaktiv',
@@ -263,6 +265,7 @@ export default {
       secret_close: 'Schließen',
       confirm_secret: 'Signaturschlüssel von „{name}“ zurücksetzen? Der alte Schlüssel signiert sofort nicht mehr, der Empfänger muss den neuen verwenden.',
       msg_load_event_types_failed: 'Ereignistypen konnten nicht geladen werden',
+      msg_load_owners_failed: 'Konten konnten nicht geladen werden',
       msg_load_failed: 'Abonnement konnte nicht geladen werden',
       msg_input_name: 'Bitte einen Namen eingeben',
       msg_url_invalid: 'Die URL muss eine vollständige http- oder https-Adresse ohne Benutzerinformationen und # sein',

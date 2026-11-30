@@ -6,7 +6,6 @@ using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Users;
-using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Operations.MyOauthApps;
 using XiHan.BasicApp.OpenPlatform.Queries;
@@ -66,7 +65,7 @@ public sealed class GetWebhookSubscription(WebhookSubscriptionService service, W
 /// 新建 Webhook 订阅
 /// </summary>
 /// <remarks>
-/// <c>POST /api/webhook-subscriptions</c>。签名密钥只在这一次返回；所属账号不填即调用人，填了须是本侧的账号
+/// <c>POST /api/webhook-subscriptions</c>。签名密钥只在这一次返回；所属账号不填即调用人，填了须是本侧在用的账号
 /// </remarks>
 /// <param name="service">订阅服务</param>
 /// <param name="users">用户目录</param>
@@ -115,7 +114,7 @@ public sealed class CreateWebhookSubscription(WebhookSubscriptionService service
 /// 修改 Webhook 订阅（整体覆盖内容）
 /// </summary>
 /// <remarks>
-/// <c>PUT /api/webhook-subscriptions/{id}</c>。状态与密钥不变；所属账号不填即不变
+/// <c>PUT /api/webhook-subscriptions/{id}</c>。状态与密钥不变；所属账号不填即不变，换人时须是本侧在用的账号
 /// </remarks>
 /// <param name="service">订阅服务</param>
 /// <param name="queries">查询</param>
@@ -245,7 +244,7 @@ public sealed class DeleteWebhookSubscriptions(WebhookSubscriptionService servic
 /// 可订阅的事件类型
 /// </summary>
 /// <remarks>
-/// <c>GET /api/webhook-subscriptions:event-types</c>。即 Contracts 的公开事件，管理页与个人中心选事件用，已登录即可
+/// <c>GET /api/webhook-subscriptions:event-types</c>。即 Contracts 的公开事件，名称按调用方区域取，管理页与个人中心选事件用，已登录即可
 /// </remarks>
 [Operation(Id, ReadOnly = true, Expose = Expose.Http, Policy = Policies.Authenticated)]
 public sealed class ListWebhookEventTypes : IOperation<WebhookEventTypesRequest, WebhookEventTypesResponse>
@@ -262,7 +261,7 @@ public sealed class ListWebhookEventTypes : IOperation<WebhookEventTypesRequest,
         ArgumentNullException.ThrowIfNull(context);
         var items = PublicEvents.All
             .OrderBy(static e => e.Topic, StringComparer.Ordinal)
-            .Select(static e => new WebhookEventTypeResponse(e.Topic, e.Package, e.Description))
+            .Select(static e => new WebhookEventTypeResponse(e.Topic, e.NameKey.L(), e.Package, e.Description))
             .ToList();
         return ValueTask.FromResult<Result<WebhookEventTypesResponse>>(new WebhookEventTypesResponse(items));
     }
@@ -274,13 +273,16 @@ public sealed class ListWebhookEventTypes : IOperation<WebhookEventTypesRequest,
 internal static class WebhookOwners
 {
     /// <summary>
-    /// 须是这一侧可见的账号
+    /// 须是这一侧可见的在用账号
     /// </summary>
+    /// <remarks>
+    /// 别的侧的、停用的、删除的都是同一个校验错误，不区分「不存在」与「不可用」
+    /// </remarks>
     public static async Task<Result> CheckAsync(IUserDirectory users, string side, Guid userId, CancellationToken cancellationToken)
     {
-        var visible = await users.InSideAsync(side, [userId], cancellationToken).ConfigureAwait(false);
-        return visible.Contains(userId)
+        var active = await users.ActiveInSideAsync(side, [userId], cancellationToken).ConfigureAwait(false);
+        return active.Contains(userId)
             ? Result.Success()
-            : Error.NotFound(IdentityErrors.UserNotFound, IdentityMessages.UserNotFound, MessageArguments.Of(("id", userId)));
+            : Error.Validation(OpenPlatformErrors.WebhookOwnerInvalid, OpenPlatformMessages.WebhookOwnerInvalid, MessageArguments.Of(("id", userId)));
     }
 }

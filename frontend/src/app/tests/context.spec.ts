@@ -566,7 +566,12 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       if (url.endsWith(':event-types')) {
         return json(200, {
           items: [
-            { type: 'basicapp.identity.user-created', package: 'identity', description: 'A user was created.' },
+            {
+              type: 'basicapp.identity.user-created',
+              name: '用户已创建',
+              package: 'identity',
+              description: 'A user was created.',
+            },
           ],
         })
       }
@@ -613,7 +618,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     ])
     expect(calls[0]).toEqual({ method: 'GET', url: '/api/my-webhook-subscriptions', body: null })
     expect(await apis.getWebhookEventTypesApi()).toEqual([
-      { type: 'basicapp.identity.user-created', description: 'A user was created.' },
+      { type: 'basicapp.identity.user-created', name: '用户已创建', description: 'A user was created.' },
     ])
     expect(calls[1]).toEqual({ method: 'GET', url: '/api/webhook-subscriptions:event-types', body: null })
     const input = {

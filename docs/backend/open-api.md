@@ -190,12 +190,12 @@ Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/w
 
 订阅（平台库 `SysWebhookSubscription`，按 `OwnerTenantId` 分侧）记下推送地址、要的事件类型、成功判定与自动停用的阈值：
 
-- 事件类型只能选公开事件（Contracts 的 `PublicEvents`，与插件订阅的是同一批，`webhook-subscriptions.event-types` 列出），至少一个。
+- 事件类型只能选公开事件（Contracts 的 `PublicEvents`，与插件订阅的是同一批，`webhook-subscriptions.event-types` 列出），至少一个。公开事件登记时带名称的消息键（在 Runtime 的消息目录里，发出它的包关掉时也取得到），列出时按调用方区域给出名称，界面上的下拉显示名称、主题作副文本。
 - 推送地址须是 `http` / `https` 的绝对地址，不带用户信息与片段。主机是字面 IP 时新建就按出站地址策略核对（回环、内网、云元数据地址 `OPENPLATFORM_VALIDATION_018`）；主机名到发送时才解析，连接回调只连策略允许的地址，不跟重定向。要推到内网，按 `XiHan:Security:Outbound` 放行。
 - 每个订阅自带签名密钥（256 位随机数，加密存储），只在新建与重置时返回一次；重置后还在重试的投递按新密钥签。
 - 成功判定：响应 2xx 即成功；填了约定文本的，还要响应体包含它（对方回 `200` 加 `fail` 这类写法）。
 - 连续失败按尝试计，成功即清零；达到阈值（缺省 10）自动停用，给所属账号发一条站内通知。重新启用即清零，停用期间轮到的投递取消、不补发，要补就重推。
-- 所属账号：订阅方自管的就是本人；管理员建的缺省是本人，接口里可以指定本侧的另一个账号。
+- 所属账号：订阅方在个人中心建的就是本人；管理员新建时可以选本侧的另一个账号（界面上要能读用户，`identity.users.read`），不选即本人，修改时也可以换人。指定的账号须是本侧在用的账号，别的侧的、停用的、删除的一律 `OPENPLATFORM_VALIDATION_020`。
 
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
@@ -203,7 +203,7 @@ Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/w
 | `webhook-subscriptions.create` | `openplatform.webhook-subscriptions.create` | 返回签名密钥，要近期验证过身份 |
 | `webhook-subscriptions.update` / `set-status` / `reset-secret` | `openplatform.webhook-subscriptions.update` | 修改内容、启停、重置签名密钥 |
 | `webhook-subscriptions.delete` | `openplatform.webhook-subscriptions.delete` | 软删除，投递记录保留 |
-| `webhook-subscriptions.event-types` | 已登录 | 可订阅的事件 |
+| `webhook-subscriptions.event-types` | 已登录 | 可订阅的事件：主题、按调用方区域的名称、发出它的包与英文说明 |
 | `my-webhook-subscriptions.*` | 已登录 | 本人在当前一侧的订阅：列表、取、建、改、启停、重置密钥、删除；模仿会话只能看 |
 
 ### 投递
@@ -219,6 +219,7 @@ var queued = await dispatcher.EnqueueAsync(context, WebhookOwner.User(userId), T
 - 每次尝试经框架的延迟消息（`IMessageScheduler`，清单依赖 `messaging.delayed@1`）排期：在调用里进发件箱、随事务提交，内存、Redis、RabbitMQ 三种代理都提供。失败后按 `BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds`（缺省 `60,300,1800,7200,21600` 秒）依次重试，用完即放弃；一次请求的超时是 `TimeoutSeconds`（缺省 10 秒）。
 - 投递记录在平台库按月分表的 `SysWebhookDelivery`：请求体原样存下，重试与重推发同一份字节；最近一次的状态码、耗时、响应体（截断到 2000 个字符）与失败原因（非 2xx、缺约定文本、超时、连接失败、被出站策略拦下）回写同一行。请求也记进[出站调用日志](./logging)，业务键相同。
 - 公开事件的投递以消息 ID 为事件 ID、以信封的主题标识（如用户 ID）为业务键；同一条消息重投时不会重复入队。
+- 平台参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）之前入队、已经结束的投递记录由作业 `openplatform.webhook-deliveries.cleanup` 每天 04:15（UTC）删掉，两侧的都删；还在等待的不删，结束之后下一轮再删。
 
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |

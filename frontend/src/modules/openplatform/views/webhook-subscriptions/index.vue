@@ -9,9 +9,10 @@ import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstan
 import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhSpinner, XhSwitch } from '@xihan-ui/vue'
 import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XIconButton, XInput, XNumberInput, XSelect } from '~/components'
+import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XEditModal, XFieldLabel, XIconButton, XInput, XNumberInput } from '~/components'
 import { toast } from '~/composables'
 import { webhookSubscriptions } from '~/contracts'
+import { useAuthStore } from '~/stores'
 import { copyToClipboard, formatDate } from '~/utils'
 import {
   emptyWebhookSubscriptionForm,
@@ -27,6 +28,7 @@ import {
   toCreateBody,
   toUpdateBody,
   toWebhookSubscriptionForm,
+  useOwnerOptions,
   webhookSubscriptionProblemMessage,
   webhookSubscriptionResource,
 } from './webhook-subscription'
@@ -38,6 +40,7 @@ import {
 defineOptions({ name: 'OpenPlatformWebhookSubscriptionsView' })
 
 const { t } = useI18n()
+const auth = useAuthStore()
 const resource = webhookSubscriptionResource()
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
@@ -288,6 +291,14 @@ const modalTitle = computed(() => (form.id
   ? t('openplatform.webhook_subscriptions.modal_edit')
   : t('openplatform.webhook_subscriptions.modal_add')))
 
+/** 新建时可以把订阅交给本侧的另一个账号；检索账号要能读用户，读不了就只能建给自己 */
+const canPickOwner = computed(() => auth.can('identity.users.read'))
+const owner = useOwnerOptions(() => auth.tenantId === null, () => form.userId)
+
+function onSearchOwners(keyword: string) {
+  owner.search(keyword).catch((error: unknown) => toast.danger(errorText(error) || t('openplatform.webhook_subscriptions.msg_load_owners_failed')))
+}
+
 async function handleView(row: WebhookSubscriptionRow) {
   detailVisible.value = true
   detailLoading.value = true
@@ -307,7 +318,10 @@ async function handleView(row: WebhookSubscriptionRow) {
 function handleAdd() {
   Object.assign(form, emptyWebhookSubscriptionForm())
   submitError.value = null
+  owner.reset()
   modalVisible.value = true
+  if (canPickOwner.value)
+    onSearchOwners('')
 }
 
 async function handleEdit(row: WebhookSubscriptionRow) {
@@ -494,7 +508,24 @@ async function handleDelete(row: WebhookSubscriptionRow) {
             {{ t('openplatform.webhook_subscriptions.event_types') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.eventTypes" name="eventTypes" multiple clearable :options="eventOptions" :placeholder="t('openplatform.webhook_subscriptions.event_types_placeholder')" />
+            <XCombobox v-model:value="form.eventTypes" name="eventTypes" multiple clearable :options="eventOptions" :placeholder="t('openplatform.webhook_subscriptions.event_types_placeholder')" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot v-if="!form.id && canPickOwner" class="xh-span-2">
+          <XFieldLabel :help="t('openplatform.webhook_subscriptions.help_owner')">
+            {{ t('openplatform.webhook_subscriptions.owner') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XCombobox
+              v-model:value="form.userId"
+              name="userId"
+              remote
+              clearable
+              :options="owner.options.value"
+              :loading="owner.loading.value"
+              :placeholder="t('openplatform.webhook_subscriptions.owner_placeholder')"
+              @search="onSearchOwners"
+            />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2">

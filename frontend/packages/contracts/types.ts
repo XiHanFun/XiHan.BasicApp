@@ -19003,6 +19003,8 @@ export interface components {
         WebhookEventTypeResponse: {
             /** @description 事件类型（主题） */
             type: string;
+            /** @description 名称（按调用方区域） */
+            name: string;
             /** @description 发出它的包 */
             package: string;
             /** @description 说明（英文） */
@@ -54972,7 +54974,7 @@ export interface operations {
                     isEnabled: boolean;
                     /**
                      * Format: uuid
-                     * @description 所属账号；为空即调用人
+                     * @description 所属账号（本侧在用的账号）；为空即调用人
                      */
                     userId?: string | null;
                     /** @description 备注 */
@@ -55160,7 +55162,7 @@ export interface operations {
                     failureThreshold: number;
                     /**
                      * Format: uuid
-                     * @description 所属账号；为空即不变
+                     * @description 所属账号（本侧在用的账号）；为空即不变
                      */
                     userId?: string | null;
                     /** @description 备注 */

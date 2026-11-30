@@ -228,6 +228,7 @@ export default {
       status: 'Estado',
       failures: 'Fallos / umbral',
       owner: 'Propietario',
+      owner_placeholder: 'Busque una cuenta; vacío para usted mismo',
       auto_disabled_at: 'Deshabilitada automáticamente el',
       created_at: 'Creada el',
       modified_at: 'Modificada el',
@@ -242,6 +243,7 @@ export default {
       help_event_types: 'Solo los eventos de dominio públicos de la plataforma; cuando ocurre uno se envía a cada suscripción habilitada que lo eligió.',
       help_success_text: 'Vacío, una respuesta 2xx cuenta como éxito; con texto, el cuerpo de la respuesta también debe contenerlo.',
       help_failure_threshold: 'Tras este número de fallos consecutivos la suscripción se deshabilita y se avisa a su propietario, de 1 a 1000.',
+      help_owner: 'La suscripción pertenece a esta cuenta: se le avisa cuando se deshabilita automáticamente y puede gestionarla en su perfil. Solo cuentas activas de este lado; vacío para usted mismo.',
       statuses: {
         enabled: 'Habilitada',
         disabled: 'Deshabilitada',
@@ -263,6 +265,7 @@ export default {
       secret_close: 'Cerrar',
       confirm_secret: '¿Restablecer la clave de firma de «{name}»? La anterior deja de firmar al instante y el receptor debe usar la nueva.',
       msg_load_event_types_failed: 'No se pudieron cargar los tipos de evento',
+      msg_load_owners_failed: 'No se pudieron cargar las cuentas',
       msg_load_failed: 'No se pudo cargar la suscripción',
       msg_input_name: 'Escriba un nombre',
       msg_url_invalid: 'La URL debe ser una dirección http o https completa sin información de usuario ni #',

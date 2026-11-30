@@ -228,6 +228,7 @@ export default {
       status: '상태',
       failures: '연속 실패 / 임계값',
       owner: '소유 계정',
+      owner_placeholder: '계정 검색(비우면 본인)',
       auto_disabled_at: '자동 비활성화 시간',
       created_at: '생성 시간',
       modified_at: '수정 시간',
@@ -242,6 +243,7 @@ export default {
       help_event_types: '플랫폼의 공개 도메인 이벤트만 선택할 수 있습니다. 이벤트가 발생하면 그것을 선택한 활성 구독 모두에 전송됩니다.',
       help_success_text: '비워 두면 2xx 응답을 성공으로 봅니다. 입력하면 응답 본문에 이 문구도 포함되어야 합니다.',
       help_failure_threshold: '이 횟수만큼 연속 실패하면 자동 비활성화되고 소유 계정에 알립니다(1~1000).',
+      help_owner: '구독은 이 계정의 것이 됩니다. 자동 비활성화 시 알림을 받고 개인 센터에서도 관리할 수 있습니다. 이쪽의 사용 중인 계정만 선택할 수 있으며, 비우면 본인 소유입니다.',
       statuses: {
         enabled: '활성',
         disabled: '비활성',
@@ -263,6 +265,7 @@ export default {
       secret_close: '닫기',
       confirm_secret: '‘{name}’의 서명 비밀 키를 재설정할까요? 이전 키는 즉시 서명에 쓰이지 않으며 수신 측은 새 키로 바꿔야 합니다.',
       msg_load_event_types_failed: '이벤트 유형을 불러오지 못했습니다',
+      msg_load_owners_failed: '계정을 불러오지 못했습니다',
       msg_load_failed: '구독을 불러오지 못했습니다',
       msg_input_name: '이름을 입력하세요',
       msg_url_invalid: 'URL은 사용자 정보와 #이 없는 http / https 전체 주소여야 합니다',

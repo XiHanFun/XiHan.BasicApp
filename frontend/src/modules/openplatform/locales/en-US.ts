@@ -228,6 +228,7 @@ export default {
       status: 'Status',
       failures: 'Failures / threshold',
       owner: 'Owner',
+      owner_placeholder: 'Search accounts; leave empty to own it yourself',
       auto_disabled_at: 'Auto-disabled at',
       created_at: 'Created at',
       modified_at: 'Modified at',
@@ -242,6 +243,7 @@ export default {
       help_event_types: 'Only the public domain events of the platform; when one happens it is pushed to every enabled subscription that chose it.',
       help_success_text: 'When empty, a 2xx response counts as success; when set, the response body must also contain this text.',
       help_failure_threshold: 'After this many consecutive failures the subscription is disabled and its owner notified, from 1 to 1000.',
+      help_owner: 'The subscription belongs to this account: it is notified on automatic disabling and can manage the subscription in its profile. Only active accounts of this side; leave empty to own it yourself.',
       statuses: {
         enabled: 'Enabled',
         disabled: 'Disabled',
@@ -263,6 +265,7 @@ export default {
       secret_close: 'Close',
       confirm_secret: 'Reset the signing secret of “{name}”? The old secret stops signing at once and the receiver must switch to the new one.',
       msg_load_event_types_failed: 'Failed to load the event types',
+      msg_load_owners_failed: 'Failed to load the accounts',
       msg_load_failed: 'Failed to load the subscription',
       msg_input_name: 'Enter a name',
       msg_url_invalid: 'The URL must be a full http or https address without user info or #',

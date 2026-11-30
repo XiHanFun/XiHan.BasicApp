@@ -184,7 +184,7 @@ public sealed class SettingsConfigsTests : IDisposable
         // 每个代码读取的参数都登记了，种子建成内建参数、值留空
         var registered = server.Services.GetServices<ConfigCatalogSection>().SelectMany(static s => s.Configs).ToList();
         Assert.Equal(
-            ["access.security.login-auto-ban", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.two-factor", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "settings.business-time-zone", "settings.site"],
+            ["access.security.login-auto-ban", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.two-factor", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "openplatform.webhook-deliveries.retention-days", "settings.business-time-zone", "settings.site"],
             registered.Select(static c => c.Key).Order(StringComparer.Ordinal));
         foreach (var descriptor in registered)
         {

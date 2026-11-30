@@ -52,7 +52,7 @@ namespace XiHan.BasicApp.OpenPlatform;
 /// Authenticate 阶段的 <see cref="RequestSigningMiddleware"/> 验签、解密与加密响应，凭证经 Contracts 的 <see cref="Contracts.Security.IApiCredentialDirectory"/> 取（Identity 实现），
 /// 开放接口日志经 <see cref="Contracts.Auditing.OpenApiLogEntry"/> 交给 Auditing 落库。OAuth 应用（平台库实体）：平台的「应用管理」与个人中心的「我的应用」；OAuth 2.0 / OIDC 服务端（宿主映射 <see cref="OAuthEndpoints.MapOAuthServer"/>，同意经 <c>oauth-consents.*</c>，令牌只用于身份，id_token 的签名密钥经 <c>oauth-signing-keys.*</c> 轮换与停用）
 /// 入站 Webhook 报文：替换框架适配器缺省的内存存储为平台库按月分表的 <see cref="InboundWebhookStore"/>，平台经 <c>inbound-webhooks.*</c> 查看与批量重放，过了保留期由作业清理；接收方的服务主体持有各包经 <see cref="WebhookReceiverPermissions"/> 声明的权限码（<see cref="InboundWebhookGrantSource"/>）
-/// 出站 Webhook：两侧的订阅（<c>webhook-subscriptions.*</c>，个人中心的 <c>my-webhook-subscriptions.*</c>）与按月分表的投递记录（<c>webhook-deliveries.*</c>）；公开事件与 Contracts 的 <see cref="IWebhookDispatcher"/> 入队，每次尝试经框架的延迟消息排期，签名发出，按退避重试，连续失败达到阈值自动停用
+/// 出站 Webhook：两侧的订阅（<c>webhook-subscriptions.*</c>，个人中心的 <c>my-webhook-subscriptions.*</c>）与按月分表的投递记录（<c>webhook-deliveries.*</c>）；公开事件与 Contracts 的 <see cref="IWebhookDispatcher"/> 入队，每次尝试经框架的延迟消息排期，签名发出，按退避重试，连续失败达到阈值自动停用；投递记录过了保留期由作业清理
 /// </remarks>
 public sealed class OpenPlatformFeature : IFeature
 {
@@ -135,6 +135,8 @@ public sealed class OpenPlatformFeature : IFeature
             services.GetRequiredService<OutboundAddressPolicy>().Apply(handler);
         }).AddOutboundCallLog();
         context.Services.AddMessageHandler<WebhookDeliveryHandler>(WebhookDispatcher.DeliverTopic);
+        context.Services.AddJob<WebhookDeliveryRetentionJob>(new JobName(WebhookDeliveryRetentionJob.Name), WebhookDeliveryRetentionJob.Schedule);
+        context.Services.AddConfigCatalog("openplatform", [WebhookDeliveryRetentionJob.RetentionDaysConfig]);
         foreach (var item in PublicEvents.All)
         {
             context.Services.AddMessageHandler<PublicEventWebhookRelay>(item.Topic);

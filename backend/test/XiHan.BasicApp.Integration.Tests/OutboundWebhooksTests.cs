@@ -11,10 +11,18 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Webhooks;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.OpenPlatform;
+using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
+using XiHan.BasicApp.OpenPlatform.Jobs;
+using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.Framework.Persistence.SqlSugar;
+using XiHan.Framework.Primitives;
+using XiHan.Framework.Scheduling.Abstractions.Jobs;
+using XiHan.Framework.Scheduling.Abstractions.Schedulers;
 using XiHan.Framework.Messaging.Abstractions.Outbox;
 using XiHan.Framework.Messaging.Abstractions.Publishing;
 using XiHan.Framework.Messaging.InMemory;
@@ -28,7 +36,8 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 公开事件转成投递、签名「时间戳 \n 请求体」的 HMAC-SHA256；失败按配置的间隔经延迟消息重试，成功判定可要求响应体带约定文本；连续失败达到阈值自动停用并通知所属账号；
-/// 推送地址过出站策略；订阅方只看自己的，两侧互相看不到；已结束的投递可以重推。假的接收方顶替具名 HttpClient 的主处理器（地址策略的用例不顶替）
+/// 推送地址过出站策略；订阅方只看自己的，两侧互相看不到；管理员指定的所属账号须是本侧在用的；已结束的投递可以重推，过了保留期的被作业删掉；事件带调用方区域的名称
+/// 假的接收方顶替具名 HttpClient 的主处理器（地址策略的用例不顶替）
 /// </remarks>
 public sealed class OutboundWebhooksTests : IDisposable
 {
@@ -289,6 +298,113 @@ public sealed class OutboundWebhooksTests : IDisposable
         Assert.DoesNotContain(await DeliveriesAsync(server, tenant), d => d.GetProperty("businessKey").GetString() == graceId);
         var (crossDelivery, crossDeliveryBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/webhook-deliveries/{platformDelivery.GetProperty("id").GetString()}", token: tenant));
         Assert.Equal((HttpStatusCode.NotFound, OpenPlatformErrors.WebhookDeliveryNotFound), (crossDelivery.StatusCode, crossDeliveryBody.GetProperty("code").GetString()));
+    }
+
+    [Fact]
+    public async Task Retention_RemovesFinishedDeliveriesOlderThanTheRetentionDays()
+    {
+        var receiver = new Receiver();
+        var (server, platform, _) = await StartAsync(receiver, ("BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds", string.Empty));
+        await using var _ = server;
+        var (_, subscriptionId) = await CreateAsync(server, platform, "keep", "https://receiver.example.test/keep", [Quiet]);
+        var fresh = (await EnqueueAsync(server, "{}"))[0].ToString();
+        await DeliveryAsync(server, platform, d => d.GetProperty("id").GetString() == fresh && d.GetProperty("status").GetString() == "Succeeded");
+
+        // 40 天前入队的两条：一条已结束、一条还在等待
+        var old = DateTimeOffset.UtcNow.AddDays(-40);
+        SysWebhookDelivery Old(DateTimeOffset at, WebhookDeliveryStatus status) => new()
+        {
+            Id = Guid.CreateVersion7(at),
+            OwnerTenantId = TenantIds.Platform,
+            SubscriptionId = Guid.Parse(subscriptionId),
+            EventId = Guid.CreateVersion7(at).ToString(),
+            EventType = Quiet,
+            TargetUrl = "https://receiver.example.test/keep",
+            Payload = "{}",
+            Status = status,
+            Attempts = status == WebhookDeliveryStatus.Pending ? 0 : 1,
+            CreatedAt = at.UtcDateTime,
+        };
+        var finished = Old(old, WebhookDeliveryStatus.Succeeded);
+        var waiting = Old(old.AddMinutes(1), WebhookDeliveryStatus.Pending);
+        (await StoreScope.WriteAsync(server.Services.GetRequiredService<IServiceScopeFactory>(), async (services, ct) =>
+        {
+            await services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysWebhookDelivery)).Insertable(new List<SysWebhookDelivery> { finished, waiting }).SplitTable().ExecuteCommandAsync();
+            return Result.Success();
+        }, TestContext.Current.CancellationToken)).ThrowIfFailure();
+        Assert.Equal(3, (await DeliveriesAsync(server, platform)).Count);
+
+        async Task<Result> RunAsync() => await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+            await ctx.Services.GetRequiredService<WebhookDeliveryRetentionJob>().RunAsync(JobRun.Create(new JobName(WebhookDeliveryRetentionJob.Name), DateTimeOffset.UtcNow, JobTrigger.Manual), ctx));
+
+        // 缺省保留 30 天：40 天前已结束的删掉，还在等待的与刚入队的留着
+        Assert.True((await RunAsync()).IsSuccess);
+        Assert.Equal(new[] { waiting.Id.ToString(), fresh }.Order(StringComparer.Ordinal), (await DeliveriesAsync(server, platform)).Select(static d => d.GetProperty("id").GetString()!).Order(StringComparer.Ordinal));
+
+        // 参数写了不合法的值：作业失败，不按错误的保留期删
+        var (config, _) = await SettingsTestHost.SetBuiltInConfigAsync(server, platform, WebhookDeliveryRetentionJob.RetentionDaysConfigKey, "0");
+        Assert.Equal(HttpStatusCode.OK, config);
+        Assert.Equal(OpenPlatformErrors.RetentionInvalid, (await RunAsync()).Error?.Code);
+    }
+
+    [Fact]
+    public async Task Administrators_ChooseTheOwner_AmongActiveAccountsOfTheirSide()
+    {
+        var (server, platform, tenant) = await StartAsync(new Receiver(), ("BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds", string.Empty));
+        await using var _ = server;
+        async Task<string> UserAsync(string token, string userName)
+        {
+            var (created, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", $$"""{"userName":"{{userName}}","displayName":"{{userName}}"}""", token));
+            Assert.True(created.StatusCode == HttpStatusCode.Created, body.GetRawText());
+            return body.GetProperty("id").GetString()!;
+        }
+
+        string Owned(string name, string? userId)
+            => JsonSerializer.Serialize(new { name, url = "https://owner.example.test/hook", eventTypes = new[] { UserCreated }, successText = (string?)null, failureThreshold = 10, isEnabled = true, userId, remark = (string?)null });
+
+        var helen = await UserAsync(tenant, "helen");
+        var ivan = await UserAsync(tenant, "ivan");
+        var platformUser = await UserAsync(platform, "judy");
+        var (disabled, disabledBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:disable", $$"""{"ids":["{{ivan}}"]}""", tenant));
+        Assert.True(disabled.StatusCode == HttpStatusCode.OK && disabledBody.GetProperty("failed").GetArrayLength() == 0, disabledBody.GetRawText());
+
+        // 指定本侧在用的账号：订阅归他
+        var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/webhook-subscriptions", Owned("for-helen", helen), tenant));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, createdBody.GetRawText());
+        var subscription = await SubscriptionAsync(server, tenant, createdBody.GetProperty("id").GetString()!);
+        Assert.Equal((helen, "helen"), (subscription.GetProperty("userId").GetString(), subscription.GetProperty("userName").GetString()));
+
+        // 停用的、别的侧的、不存在的：同一个校验错误，文案不带账号 ID
+        foreach (var userId in new[] { ivan, platformUser, Guid.NewGuid().ToString() })
+        {
+            var (refused, refusedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/webhook-subscriptions", Owned("refused", userId), tenant));
+            Assert.True(refused.StatusCode == HttpStatusCode.BadRequest, refusedBody.GetRawText());
+            Assert.Equal(OpenPlatformErrors.WebhookOwnerInvalid, refusedBody.GetProperty("code").GetString());
+            Assert.DoesNotContain(userId, refusedBody.GetProperty("detail").GetString()!, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 改所属账号同样只能换成本侧在用的账号
+        var (moved, movedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/webhook-subscriptions/{subscription.GetProperty("id").GetString()}", Owned("for-helen", ivan), tenant));
+        Assert.Equal((HttpStatusCode.BadRequest, OpenPlatformErrors.WebhookOwnerInvalid), (moved.StatusCode, movedBody.GetProperty("code").GetString()));
+    }
+
+    [Fact]
+    public async Task EventTypes_CarryTheirNameInTheCallersLanguage()
+    {
+        var (server, platform, _) = await StartAsync(new Receiver(), ("BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds", string.Empty));
+        await using var _ = server;
+        async Task<Dictionary<string, string>> NamesAsync(string locale)
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/webhook-subscriptions:event-types", token: platform, acceptLanguage: locale));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.GetRawText());
+            return body.GetProperty("items").EnumerateArray().ToDictionary(static t => t.GetProperty("type").GetString()!, static t => t.GetProperty("name").GetString()!);
+        }
+
+        var english = await NamesAsync("en-US");
+        var chinese = await NamesAsync("zh-CN");
+        Assert.Equal(PublicEvents.All.Select(static e => e.Topic).Order(StringComparer.Ordinal), english.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(("User created", "用户已创建"), (english[UserCreated], chinese[UserCreated]));
+        Assert.Equal(("Approval completed", "审批已结束"), (english[Quiet], chinese[Quiet]));
     }
 
     [Theory]
