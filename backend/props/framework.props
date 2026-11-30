@@ -15,7 +15,7 @@
     升级框架时包版本与锁定提交一起改，两者指向同一份框架代码。
   -->
   <PropertyGroup>
-    <XiHanFrameworkCommit>224a945b3</XiHanFrameworkCommit>
+    <XiHanFrameworkCommit>52228275e</XiHanFrameworkCommit>
     <XiHanFrameworkPackageVersion>5.0.0-rc.8</XiHanFrameworkPackageVersion>
     <UseXiHanFrameworkSource Condition="'$(UseXiHanFrameworkSource)' == '' AND '$(XiHanFrameworkSrc)' != ''">true</UseXiHanFrameworkSource>
     <XiHanFrameworkSrc Condition="'$(XiHanFrameworkSrc)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\..\XiHan.Framework\framework\src'))</XiHanFrameworkSrc>
