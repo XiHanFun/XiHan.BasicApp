@@ -12,6 +12,15 @@
       "refresh": "Aktualisieren",
       "empty": "Noch keine Kunden",
       "no_email": "Keine E-Mail"
+    },
+    "discounts": {
+      "title": "Rabattanträge",
+      "business_name": "Rabattantrag",
+      "customer": "Kunde",
+      "percent": "Rabatt (%)",
+      "percent_help": "Zwischen 1 und 50; das Einreichen startet eine Genehmigung durch einen Administrator.",
+      "status": "Status",
+      "form_title": "Rabattantrag"
     }
   }
 }

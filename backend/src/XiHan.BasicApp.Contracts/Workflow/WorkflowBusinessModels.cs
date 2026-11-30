@@ -77,7 +77,8 @@ public sealed record WorkflowBusinessAborted(string BusinessCode, string Busines
 /// <param name="BusinessId">单据 ID（写进实例的关联 ID）</param>
 /// <param name="Title">实例标题</param>
 /// <param name="Variables">变量</param>
-public sealed record WorkflowBusinessStartRequest(string BusinessCode, string BusinessId, string Title, JsonObject? Variables);
+/// <param name="StarterId">发起人：为空即调用方；调用方不是发起人时写明（插件以自己的身份替提交单据的用户发起）</param>
+public sealed record WorkflowBusinessStartRequest(string BusinessCode, string BusinessId, string Title, JsonObject? Variables, Guid? StarterId = null);
 
 /// <summary>
 /// 发起结果

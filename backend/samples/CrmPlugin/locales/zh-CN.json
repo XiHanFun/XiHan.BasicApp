@@ -12,6 +12,15 @@
       "refresh": "刷新",
       "empty": "还没有客户",
       "no_email": "没有邮箱"
+    },
+    "discounts": {
+      "title": "折扣申请",
+      "business_name": "折扣申请",
+      "customer": "客户",
+      "percent": "折扣（%）",
+      "percent_help": "1 到 50；提交即发起审批，由管理员审批。",
+      "status": "状态",
+      "form_title": "折扣申请"
     }
   }
 }

@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "插件小组件 '{key}' 不存在。",
   "plugins.widget.unreadable": "插件小组件 '{key}' 的数据读不出：应答要与内置小组件同一形状。",
   "plugins.widget.credential_missing": "插件小组件 '{key}' 要以调用方的身份取数，这次调用没有带凭据。",
-  "plugins.contribution.print_invalid": "打印数据源 '{code}' 不合规则：{problem}"
+  "plugins.contribution.print_invalid": "打印数据源 '{code}' 不合规则：{problem}",
+  "plugin_approvals.start.title": "发起插件审批",
+  "plugin_approvals.start.description": "插件回调：替提交单据的用户发起插件一张单据的审批；只有贡献这个审批业务的插件能调。",
+  "plugin_approvals.withdraw.title": "撤回插件审批",
+  "plugin_approvals.withdraw.description": "插件回调：撤回插件一张单据进行中的审批；只有贡献这个审批业务的插件能调。",
+  "openapi.tags.plugin_approvals.name": "插件审批",
+  "openapi.tags.plugin_approvals.description": "插件让自己的单据走宿主审批流时用的回调。",
+  "permissions.plugins.plugin_approvals.start.name": "发起插件审批",
+  "permissions.plugins.plugin_approvals.start.description": "插件发起自己审批业务的单据审批；作为回调批准给插件。",
+  "permissions.plugins.plugin_approvals.withdraw.name": "撤回插件审批",
+  "permissions.plugins.plugin_approvals.withdraw.description": "插件撤回自己审批业务的单据进行中的审批；作为回调批准给插件。",
+  "plugins.contribution.approval_operation_published": "插件 '{name}' 的操作 '{operation}' 由宿主为审批业务回调，不能对外发布，也不能要权限码。",
+  "plugins.approval.not_owned": "审批业务 '{code}' 不是调用方插件贡献的，只有贡献它的插件能发起与撤回它的审批。",
+  "plugins.approval.unavailable": "宿主没有开审批：工作流模块关着。",
+  "plugins.approval.data_unreadable": "审批业务 '{code}' 交回的单据 '{id}' 的数据不是 JSON 对象。"
 }

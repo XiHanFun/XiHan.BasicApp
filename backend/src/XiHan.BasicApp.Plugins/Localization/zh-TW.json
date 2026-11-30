@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "外掛小工具 '{key}' 不存在。",
   "plugins.widget.unreadable": "外掛小工具 '{key}' 的資料讀不出：回應要與內建小工具同一形狀。",
   "plugins.widget.credential_missing": "外掛小工具 '{key}' 要以呼叫方的身分取數，這次呼叫沒有帶憑證。",
-  "plugins.contribution.print_invalid": "列印資料來源 '{code}' 不合規則：{problem}"
+  "plugins.contribution.print_invalid": "列印資料來源 '{code}' 不合規則：{problem}",
+  "plugin_approvals.start.title": "發起外掛審批",
+  "plugin_approvals.start.description": "外掛回呼：替提交單據的使用者發起外掛一張單據的審批；只有貢獻這個審批業務的外掛能呼叫。",
+  "plugin_approvals.withdraw.title": "撤回外掛審批",
+  "plugin_approvals.withdraw.description": "外掛回呼：撤回外掛一張單據進行中的審批；只有貢獻這個審批業務的外掛能呼叫。",
+  "openapi.tags.plugin_approvals.name": "外掛審批",
+  "openapi.tags.plugin_approvals.description": "外掛讓自己的單據走宿主審批流程時用的回呼。",
+  "permissions.plugins.plugin_approvals.start.name": "發起外掛審批",
+  "permissions.plugins.plugin_approvals.start.description": "外掛發起自己審批業務的單據審批；作為回呼核准給外掛。",
+  "permissions.plugins.plugin_approvals.withdraw.name": "撤回外掛審批",
+  "permissions.plugins.plugin_approvals.withdraw.description": "外掛撤回自己審批業務的單據進行中的審批；作為回呼核准給外掛。",
+  "plugins.contribution.approval_operation_published": "外掛 '{name}' 的操作 '{operation}' 由宿主為審批業務回呼，不能對外發布，也不能要求權限碼。",
+  "plugins.approval.not_owned": "審批業務 '{code}' 不是呼叫方外掛貢獻的，只有貢獻它的外掛能發起與撤回它的審批。",
+  "plugins.approval.unavailable": "宿主沒有開啟審批：工作流程模組關閉中。",
+  "plugins.approval.data_unreadable": "審批業務 '{code}' 交回的單據 '{id}' 的資料不是 JSON 物件。"
 }

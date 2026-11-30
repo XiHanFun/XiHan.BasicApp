@@ -180,5 +180,10 @@ export default {
       script_failed: 'Die Plugin-Seite konnte nicht geladen werden',
       script_failed_hint: 'Das Seitenskript konnte nicht abgerufen werden oder hat einen Fehler ausgelöst; Details stehen in der Browserkonsole. Laden Sie die Seite neu und wenden Sie sich an den Administrator, wenn der Fehler bleibt.',
     },
+    form: {
+      unavailable: 'Die Belegansicht des Plugins ist nicht verfügbar; die Belegdaten werden unverändert angezeigt.',
+      unsupported: 'Diese Belegansicht benötigt die Plugin-API {required}, diese App stellt {provided} bereit.',
+      failed: 'Die Belegansicht des Plugins konnte nicht geladen werden; Details in der Browserkonsole.',
+    },
   },
 }

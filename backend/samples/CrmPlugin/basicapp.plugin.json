@@ -7,7 +7,9 @@
     { "code": "crm.crm-customers.read", "scope": "Tenant", "audited": false },
     { "code": "crm.crm-customers.create", "scope": "Tenant", "audited": true },
     { "code": "crm.crm-customers.update", "scope": "Tenant", "audited": true },
-    { "code": "crm.crm-customers.delete", "scope": "Tenant", "audited": true }
+    { "code": "crm.crm-customers.delete", "scope": "Tenant", "audited": true },
+    { "code": "crm.crm-discounts.read", "scope": "Tenant", "audited": false },
+    { "code": "crm.crm-discounts.create", "scope": "Tenant", "audited": true }
   ],
   "pages": [
     {
@@ -27,9 +29,18 @@
       "order": 20,
       "permission": "crm.crm-customers.read",
       "view": { "kind": "script", "file": "web/board.js" }
+    },
+    {
+      "code": "crm.discounts",
+      "route": "/plugins/crm/discounts",
+      "titleKey": "crm.discounts.title",
+      "icon": "lucide:badge-percent",
+      "order": 30,
+      "permission": "crm.crm-discounts.read",
+      "view": { "kind": "schema", "file": "pages/discounts.json" }
     }
   ],
-  "callbacks": [],
+  "callbacks": [ "plugins.plugin-approvals.start" ],
   "extends": [
     {
       "point": "workbench.widget",
@@ -45,6 +56,18 @@
       "point": "printing.data-source",
       "code": "crm.customer",
       "file": "prints/customer.json"
+    },
+    {
+      "point": "workflow.business",
+      "code": "crm.discount",
+      "nameKey": "crm.discounts.business_name",
+      "form": "web/discount-approval.js",
+      "definition": "workflows/discount.json",
+      "operations": {
+        "data": "crm-discounts.approval-data",
+        "outcome": "crm-discounts.approval-outcome",
+        "aborted": "crm-discounts.approval-aborted"
+      }
     }
   ]
 }

@@ -12,6 +12,15 @@
       "refresh": "Actualizar",
       "empty": "Aún no hay clientes",
       "no_email": "Sin correo"
+    },
+    "discounts": {
+      "title": "Solicitudes de descuento",
+      "business_name": "Solicitud de descuento",
+      "customer": "Cliente",
+      "percent": "Descuento (%)",
+      "percent_help": "Entre 1 y 50; al enviarla se inicia una aprobación por un administrador.",
+      "status": "Estado",
+      "form_title": "Solicitud de descuento"
     }
   }
 }

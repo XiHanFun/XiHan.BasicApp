@@ -59,7 +59,7 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
                 Name = new WorkflowName(handler.Descriptor.Code),
                 DisplayName = request.Title.Trim(),
                 CorrelationId = request.BusinessId.Trim(),
-                StarterId = WorkflowCaller.Of(context).EngineUser,
+                StarterId = request.StarterId is { } starter ? WorkflowIds.ToEngineUser(starter) : WorkflowCaller.Of(context).EngineUser,
                 Variables = request.Variables,
                 ReusePolicy = WorkflowReusePolicy.RejectActive,
             },
@@ -250,7 +250,14 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
 
         json["id"] = WorkflowIds.ToEngine(Guid.CreateVersion7());
         json["version"] ??= 1;
-        var definition = WorkflowJson.DeserializeDefinition(json.ToJsonString()).ValueOrThrow();
+
+        // 结构不合法照框架的校验结果返回：插件包带来的缺省定义安装时只核对了名字
+        var parsed = WorkflowJson.DeserializeDefinition(json.ToJsonString());
+        if (!parsed.TryGetValue(out var definition))
+        {
+            return parsed.Error!;
+        }
+
         var guarded = WorkflowDefinitionGuard.Check(definition, descriptor);
         if (guarded.IsFailure)
         {

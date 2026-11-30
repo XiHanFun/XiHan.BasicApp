@@ -45,12 +45,33 @@ const loaded = new Set<string>()
 
 const LOCALE_CODE = /^[a-z]{2,3}-[A-Z]{2}$/
 
+/** 文案缺失时的回调：键与缺它的区域 */
+export type MissingTextHandler = (key: string, locale: string) => void
+
+const missingHandlers: MissingTextHandler[] = []
+
 export const i18n = createI18n({
   legacy: false,
   locale: DEFAULT_LOCALE,
   fallbackLocale: DEFAULT_LOCALE,
   messages: {},
+  // 运行期才有的文案（插件的）缺了时交给登记的来源补载；返回空即照常回落。设了它 vue-i18n 不再自己提示缺键，开发时照样提示
+  missing: (locale, key) => {
+    if (import.meta.env.DEV)
+      console.warn(`[intlify] Not found '${key}' key in '${locale}' locale messages.`)
+    for (const handler of missingHandlers)
+      handler(key, locale)
+    return undefined
+  },
 })
+
+/**
+ * 登记文案缺失时的回调（插件模块据此补载插件的前端文案）
+ * 在渲染里调用：回调里只能发起异步的补载，文案并进来之后组件随之重渲染
+ */
+export function onMissingText(handler: MissingTextHandler): void {
+  missingHandlers.push(handler)
+}
 
 function isBuiltIn(value: string): value is BuiltInLocale {
   return LOCALES.includes(value as BuiltInLocale)

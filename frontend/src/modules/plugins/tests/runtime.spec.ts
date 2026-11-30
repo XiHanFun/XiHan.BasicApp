@@ -1,7 +1,7 @@
 import type { PluginView } from '@/modules/plugins/runtime'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findPluginPage, loadedPlugins, loadScriptPage, nestTexts, pluginContext, pluginPermission, pluginRoute, pluginViewSource, scriptImporter, scriptUrl } from '@/modules/plugins/runtime'
+import { findPluginForm, findPluginPage, loadedPlugins, loadScriptPage, loadTextsFor, nestTexts, pluginContext, pluginPermission, pluginRoute, pluginViewSource, scriptImporter, scriptUrl } from '@/modules/plugins/runtime'
 import { i18n } from '~/locales'
 import { configureRequest } from '~/request'
 
@@ -73,6 +73,13 @@ function crm(): PluginView {
         permission: null,
       },
     ],
+    forms: [
+      {
+        code: 'crm.discount',
+        component: 'plugins/crm/approvals/discount/index',
+        script: '/api/plugins/crm/1.0.0/web/discount-approval.js',
+      },
+    ],
     texts: {
       'crm.customers.title': '客户',
       'crm.customers.name': '名称',
@@ -140,15 +147,32 @@ describe('插件页面的视图来源', () => {
     expect(i18n.global.te('crm.customers.title')).toBe(true)
   })
 
+  it('要准备的组件都已认得就不重取，审批单据组件同样认得', async () => {
+    await pluginViewSource.prepare(['plugins/crm/customers/index', 'plugins/crm/approvals/discount/index', 'workflow/approvals/index'])
+    expect(ops.list).not.toHaveBeenCalled()
+    expect(findPluginForm('plugins/crm/approvals/discount/index')?.form.code).toBe('crm.discount')
+    expect(typeof pluginViewSource.resolve('plugins/crm/approvals/discount/index')).toBe('function')
+    expect(findPluginForm('plugins/crm/customers/index')).toBeUndefined()
+  })
+
   it('取描述失败时插件页面解析不到，记下原因', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     ops.list.mockRejectedValue(new Error('offline'))
-    await pluginViewSource.prepare(['plugins/crm/customers/index'])
+    await pluginViewSource.prepare(['plugins/crm/orders/index'])
 
     expect(loadedPlugins()).toEqual([])
     expect(pluginViewSource.resolve('plugins/crm/customers/index')).toBeUndefined()
     expect(logged).toHaveBeenCalledOnce()
     logged.mockRestore()
+  })
+})
+
+describe('插件文案缺失时补载', () => {
+  it('本会话取过描述就不再补载，内置命名空间的缺键也不触发', () => {
+    // 前面的用例已经取过描述
+    loadTextsFor('crm.discounts.business_name')
+    loadTextsFor('workflow.approvals.nope')
+    expect(ops.list).not.toHaveBeenCalled()
   })
 })
 

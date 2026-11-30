@@ -180,5 +180,10 @@ export default {
       script_failed: 'No se pudo cargar la página del complemento',
       script_failed_hint: 'No se pudo obtener el script de la página o produjo un error; consulte los detalles en la consola del navegador. Actualice para reintentar y contacte con el administrador si sigue fallando.',
     },
+    form: {
+      unavailable: 'La vista del documento del complemento no está disponible; los datos del documento se muestran tal cual.',
+      unsupported: 'Esta vista de documento necesita la API de complementos {required}, pero esta aplicación ofrece {provided}.',
+      failed: 'No se pudo cargar la vista del documento del complemento; consulte la consola del navegador.',
+    },
   },
 }

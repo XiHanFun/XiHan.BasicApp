@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "プラグインのウィジェット '{key}' が見つかりません。",
   "plugins.widget.unreadable": "プラグインのウィジェット '{key}' のデータを読み取れません。応答は組み込みウィジェットと同じ形にしてください。",
   "plugins.widget.credential_missing": "プラグインのウィジェット '{key}' は呼び出し元としてデータを取得しますが、この呼び出しには資格情報がありません。",
-  "plugins.contribution.print_invalid": "印刷データソース '{code}' が規則に合いません：{problem}"
+  "plugins.contribution.print_invalid": "印刷データソース '{code}' が規則に合いません：{problem}",
+  "plugin_approvals.start.title": "プラグインの承認を開始",
+  "plugin_approvals.start.description": "プラグインのコールバック：帳票を提出したユーザーに代わって、プラグインの帳票の承認を開始します。この承認業務を提供するプラグインだけが呼び出せます。",
+  "plugin_approvals.withdraw.title": "プラグインの承認を取り下げ",
+  "plugin_approvals.withdraw.description": "プラグインのコールバック：プラグインの帳票の進行中の承認を取り下げます。この承認業務を提供するプラグインだけが呼び出せます。",
+  "openapi.tags.plugin_approvals.name": "プラグインの承認",
+  "openapi.tags.plugin_approvals.description": "プラグインが自分の帳票をホストの承認フローに通すためのコールバック。",
+  "permissions.plugins.plugin_approvals.start.name": "プラグインの承認を開始",
+  "permissions.plugins.plugin_approvals.start.description": "プラグインが自分の承認業務の帳票の承認を開始できます。コールバックとしてプラグインに許可します。",
+  "permissions.plugins.plugin_approvals.withdraw.name": "プラグインの承認を取り下げ",
+  "permissions.plugins.plugin_approvals.withdraw.description": "プラグインが自分の承認業務の帳票の進行中の承認を取り下げられます。コールバックとしてプラグインに許可します。",
+  "plugins.contribution.approval_operation_published": "プラグイン '{name}' の操作 '{operation}' はホストが承認業務のために呼び出すため、どのプロトコルにも公開できず、権限コードも要求できません。",
+  "plugins.approval.not_owned": "承認業務 '{code}' は呼び出し元のプラグインが提供したものではありません。その承認を開始・取り下げできるのは提供したプラグインだけです。",
+  "plugins.approval.unavailable": "このホストでは承認が有効になっていません。ワークフローモジュールがオフです。",
+  "plugins.approval.data_unreadable": "承認業務 '{code}' が返した帳票 '{id}' のデータが JSON オブジェクトではありません。"
 }

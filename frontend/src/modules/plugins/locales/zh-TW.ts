@@ -180,5 +180,10 @@ export default {
       script_failed: '外掛頁面載入失敗',
       script_failed_hint: '頁面腳本取不到或執行出錯，詳情見瀏覽器主控台；重新整理後重試，一直失敗請聯絡管理員。',
     },
+    form: {
+      unavailable: '外掛的單據元件無法使用，下面照原樣顯示單據資料。',
+      unsupported: '這個單據元件需要外掛介面 {required}，目前提供的是 {provided}。',
+      failed: '外掛的單據元件載入失敗，詳情見瀏覽器主控台。',
+    },
   },
 }

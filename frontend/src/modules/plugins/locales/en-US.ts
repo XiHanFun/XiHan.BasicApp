@@ -180,5 +180,10 @@ export default {
       script_failed: 'The plugin page failed to load',
       script_failed_hint: 'The page script could not be fetched or threw an error; see the browser console for details. Refresh to retry, and contact the administrator if it keeps failing.',
     },
+    form: {
+      unavailable: 'This plugin\'s document view is unavailable; the document data is shown as is.',
+      unsupported: 'This document view needs plugin API {required}, but this app provides {provided}.',
+      failed: 'The plugin\'s document view failed to load; see the browser console for details.',
+    },
   },
 }

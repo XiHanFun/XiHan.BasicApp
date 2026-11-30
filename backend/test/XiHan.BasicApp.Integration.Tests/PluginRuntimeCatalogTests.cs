@@ -43,6 +43,7 @@ public sealed class PluginRuntimeCatalogTests : IDisposable
         [],
         [],
         [],
+        [],
         new Dictionary<string, IReadOnlyDictionary<string, string>>(),
         callbacks ?? [],
         unrestricted,

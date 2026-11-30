@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "Le widget de plugin '{key}' est introuvable.",
   "plugins.widget.unreadable": "Les données du widget de plugin '{key}' sont illisibles : la réponse doit avoir la forme des widgets intégrés.",
   "plugins.widget.credential_missing": "Le widget de plugin '{key}' récupère ses données en tant qu’appelant, mais cet appel ne porte aucun identifiant.",
-  "plugins.contribution.print_invalid": "La source de données d’impression '{code}' est invalide : {problem}"
+  "plugins.contribution.print_invalid": "La source de données d’impression '{code}' est invalide : {problem}",
+  "plugin_approvals.start.title": "Lancer l'approbation d'un plugin",
+  "plugin_approvals.start.description": "Rappel d'un plugin : lance l'approbation d'une de ses pièces au nom de l'utilisateur qui l'a soumise ; seul le plugin qui apporte le processus d'approbation peut l'appeler.",
+  "plugin_approvals.withdraw.title": "Retirer l'approbation d'un plugin",
+  "plugin_approvals.withdraw.description": "Rappel d'un plugin : retire l'approbation en cours d'une de ses pièces ; seul le plugin qui apporte le processus d'approbation peut l'appeler.",
+  "openapi.tags.plugin_approvals.name": "Approbations des plugins",
+  "openapi.tags.plugin_approvals.description": "Rappels avec lesquels les plugins font passer leurs pièces par les approbations de l'hôte.",
+  "permissions.plugins.plugin_approvals.start.name": "Lancer les approbations des plugins",
+  "permissions.plugins.plugin_approvals.start.description": "Permet à un plugin de lancer les approbations des pièces de ses propres processus d'approbation ; à accorder aux plugins comme rappel.",
+  "permissions.plugins.plugin_approvals.withdraw.name": "Retirer les approbations des plugins",
+  "permissions.plugins.plugin_approvals.withdraw.description": "Permet à un plugin de retirer les approbations en cours des pièces de ses propres processus d'approbation ; à accorder aux plugins comme rappel.",
+  "plugins.contribution.approval_operation_published": "L'opération '{operation}' du plugin '{name}' est appelée par l'hôte pour un processus d'approbation : elle ne peut être publiée sur aucun protocole ni exiger de permission.",
+  "plugins.approval.not_owned": "Le processus d'approbation '{code}' n'est pas apporté par le plugin appelant ; seul le plugin qui l'apporte peut lancer ou retirer ses approbations.",
+  "plugins.approval.unavailable": "Les approbations ne sont pas activées sur cet hôte : le module de workflow est désactivé.",
+  "plugins.approval.data_unreadable": "Les données de la pièce '{id}' renvoyées par le processus d'approbation '{code}' ne sont pas un objet JSON."
 }

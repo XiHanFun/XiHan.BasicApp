@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "플러그인 위젯 '{key}'을(를) 찾을 수 없습니다.",
   "plugins.widget.unreadable": "플러그인 위젯 '{key}'의 데이터를 읽을 수 없습니다. 응답은 내장 위젯과 같은 형태여야 합니다.",
   "plugins.widget.credential_missing": "플러그인 위젯 '{key}'은(는) 호출자 신분으로 데이터를 가져오지만 이 호출에는 자격 증명이 없습니다.",
-  "plugins.contribution.print_invalid": "인쇄 데이터 원본 '{code}'이(가) 규칙에 맞지 않습니다: {problem}"
+  "plugins.contribution.print_invalid": "인쇄 데이터 원본 '{code}'이(가) 규칙에 맞지 않습니다: {problem}",
+  "plugin_approvals.start.title": "플러그인 결재 상신",
+  "plugin_approvals.start.description": "플러그인 콜백: 문서를 제출한 사용자를 대신해 플러그인 문서의 결재를 상신합니다. 이 결재 업무를 제공한 플러그인만 호출할 수 있습니다.",
+  "plugin_approvals.withdraw.title": "플러그인 결재 회수",
+  "plugin_approvals.withdraw.description": "플러그인 콜백: 플러그인 문서의 진행 중인 결재를 회수합니다. 이 결재 업무를 제공한 플러그인만 호출할 수 있습니다.",
+  "openapi.tags.plugin_approvals.name": "플러그인 결재",
+  "openapi.tags.plugin_approvals.description": "플러그인이 자기 문서를 호스트의 결재 흐름에 태울 때 쓰는 콜백.",
+  "permissions.plugins.plugin_approvals.start.name": "플러그인 결재 상신",
+  "permissions.plugins.plugin_approvals.start.description": "플러그인이 자기 결재 업무의 문서 결재를 상신할 수 있습니다. 콜백으로 플러그인에 허용합니다.",
+  "permissions.plugins.plugin_approvals.withdraw.name": "플러그인 결재 회수",
+  "permissions.plugins.plugin_approvals.withdraw.description": "플러그인이 자기 결재 업무 문서의 진행 중인 결재를 회수할 수 있습니다. 콜백으로 플러그인에 허용합니다.",
+  "plugins.contribution.approval_operation_published": "플러그인 '{name}'의 작업 '{operation}'은(는) 호스트가 결재 업무를 위해 호출하므로 어떤 프로토콜로도 공개할 수 없고 권한 코드도 요구할 수 없습니다.",
+  "plugins.approval.not_owned": "결재 업무 '{code}'은(는) 호출한 플러그인이 제공한 것이 아닙니다. 이 결재를 상신하거나 회수할 수 있는 것은 제공한 플러그인뿐입니다.",
+  "plugins.approval.unavailable": "이 호스트에서는 결재가 켜져 있지 않습니다. 워크플로 모듈이 꺼져 있습니다.",
+  "plugins.approval.data_unreadable": "결재 업무 '{code}'이(가) 돌려준 문서 '{id}'의 데이터가 JSON 객체가 아닙니다."
 }

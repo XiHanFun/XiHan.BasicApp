@@ -12,6 +12,15 @@
       "refresh": "Atualizar",
       "empty": "Ainda não há clientes",
       "no_email": "Sem e-mail"
+    },
+    "discounts": {
+      "title": "Pedidos de desconto",
+      "business_name": "Pedido de desconto",
+      "customer": "Cliente",
+      "percent": "Desconto (%)",
+      "percent_help": "Entre 1 e 50; enviar inicia uma aprovação por um administrador.",
+      "status": "Status",
+      "form_title": "Pedido de desconto"
     }
   }
 }

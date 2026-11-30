@@ -283,8 +283,8 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             return Fail(release, trusted.Error!);
         }
 
-        // 放行没有签名的包时复核也会过：脚本页面仍要求此刻受信任
-        if (PluginInspector.HasScriptPages(descriptor) && !trust.IsTrusted(descriptor.Publisher, release.Signer))
+        // 放行没有签名的包时复核也会过：脚本页面与审批单据组件仍要求此刻受信任
+        if (PluginInspector.HasScripts(descriptor) && !trust.IsTrusted(descriptor.Publisher, release.Signer))
         {
             return Fail(release, Error.Denied(PluginsErrors.ScriptUntrusted, PluginsMessages.ScriptUntrusted));
         }
@@ -319,6 +319,13 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         {
             await RemoveFromHostAsync(host, release.ManifestId, cancellationToken).ConfigureAwait(false);
             return Fail(release, Error.Validation(PluginsErrors.CatalogIncomplete, PluginsMessages.CatalogIncomplete, MessageArguments.Of(("name", release.Name), ("key", missing))));
+        }
+
+        // 审批业务的回调以调用方的凭据嵌套调用：对外发布了或要了权限码，调用方就能自己伪造结论，或者审批人缺码时详情取不到单据
+        if (PublishedApprovalOperation(release) is { } published)
+        {
+            await RemoveFromHostAsync(host, release.ManifestId, cancellationToken).ConfigureAwait(false);
+            return Fail(release, Error.Validation(PluginsErrors.ApprovalOperationPublished, PluginsMessages.ApprovalOperationPublished, MessageArguments.Of(("name", release.Name), ("operation", published))));
         }
 
         // 先放贡献、再记成已加载：看到已加载的一方查得到它的权限码与页面（卸载反过来，先撤贡献）
@@ -376,6 +383,23 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             .Concat(widgets.Select(static w => w.TitleKey))
             .Concat(widgets.Select(static w => w.DescriptionKey).OfType<string>())
             .FirstOrDefault(key => !localizer.Find(key, SourceLocale).HasValue);
+    }
+
+    /// <summary>
+    /// 审批业务里第一个对外发布了或要了权限码的回调操作
+    /// </summary>
+    /// <remarks>
+    /// 操作的发布与授权要求来自握手，安装时看不到，加载之后按登记表核对
+    /// </remarks>
+    private string? PublishedApprovalOperation(PluginRelease release)
+    {
+        var registry = services.GetRequiredService<OperationRegistry>();
+        return PluginExtensionPoints.BusinessesOf(release.ReadDescriptor())
+            .SelectMany(static b => b.Operations.All)
+            .FirstOrDefault(id => !registry.Find(id).TryGetValue(out var descriptor)
+                || descriptor.Contract.Expose != Expose.None
+                || descriptor.Contract.Permission is not null
+                || descriptor.Contract.Policy is not null);
     }
 
     /// <summary>

@@ -96,6 +96,14 @@ public static class PluginsErrors
     public const string PrintDataSourceInvalid = "PLUGINS_VALIDATION_112";
 
     /// <summary>
+    /// 审批业务的回调操作对外发布了或要了权限码
+    /// </summary>
+    /// <remarks>
+    /// 回调操作只给宿主以调用方的凭据嵌套调用，加载之后核对
+    /// </remarks>
+    public const string ApprovalOperationPublished = "PLUGINS_VALIDATION_113";
+
+    /// <summary>
     /// 清单 ID 或短名已经安装过
     /// </summary>
     public const string AlreadyInstalled = "PLUGINS_CONFLICT_101";
@@ -144,6 +152,11 @@ public static class PluginsErrors
     public const string ScriptUntrusted = "PLUGINS_DENIED_104";
 
     /// <summary>
+    /// 审批业务不是调用方插件贡献的
+    /// </summary>
+    public const string ApprovalNotOwned = "PLUGINS_DENIED_105";
+
+    /// <summary>
     /// 宿主没有装这个隔离级别的插件宿主
     /// </summary>
     public const string IsolationUnavailable = "PLUGINS_UNAVAILABLE_101";
@@ -165,4 +178,14 @@ public static class PluginsErrors
     /// 插件小组件取数要以调用方的身份调插件的操作，这次调用没有带凭据
     /// </summary>
     public const string WidgetCredentialMissing = "PLUGINS_UNAVAILABLE_104";
+
+    /// <summary>
+    /// 宿主没有开审批（工作流模块关着）
+    /// </summary>
+    public const string ApprovalUnavailable = "PLUGINS_UNAVAILABLE_105";
+
+    /// <summary>
+    /// 插件交回的单据数据不是 JSON 对象
+    /// </summary>
+    public const string ApprovalDataUnreadable = "PLUGINS_UNAVAILABLE_106";
 }

@@ -12,6 +12,15 @@
       "refresh": "Refresh",
       "empty": "No customers yet",
       "no_email": "No email"
+    },
+    "discounts": {
+      "title": "Discount requests",
+      "business_name": "Discount request",
+      "customer": "Customer",
+      "percent": "Discount (%)",
+      "percent_help": "Between 1 and 50; submitting starts an approval by an administrator.",
+      "status": "Status",
+      "form_title": "Discount request"
     }
   }
 }

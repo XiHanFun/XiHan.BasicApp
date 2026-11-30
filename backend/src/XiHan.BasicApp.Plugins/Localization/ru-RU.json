@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "Виджет плагина '{key}' не найден.",
   "plugins.widget.unreadable": "Данные виджета плагина '{key}' не читаются: ответ должен иметь форму встроенных виджетов.",
   "plugins.widget.credential_missing": "Виджет плагина '{key}' получает данные от имени вызывающего, но в этом вызове нет учётных данных.",
-  "plugins.contribution.print_invalid": "Источник данных печати '{code}' неверен: {problem}"
+  "plugins.contribution.print_invalid": "Источник данных печати '{code}' неверен: {problem}",
+  "plugin_approvals.start.title": "Запустить согласование плагина",
+  "plugin_approvals.start.description": "Обратный вызов плагина: запускает согласование одного из его документов от имени пользователя, который его отправил; вызывать может только плагин, предоставивший процесс согласования.",
+  "plugin_approvals.withdraw.title": "Отозвать согласование плагина",
+  "plugin_approvals.withdraw.description": "Обратный вызов плагина: отзывает текущее согласование одного из его документов; вызывать может только плагин, предоставивший процесс согласования.",
+  "openapi.tags.plugin_approvals.name": "Согласования плагинов",
+  "openapi.tags.plugin_approvals.description": "Обратные вызовы, через которые плагины проводят свои документы через согласования хоста.",
+  "permissions.plugins.plugin_approvals.start.name": "Запуск согласований плагинов",
+  "permissions.plugins.plugin_approvals.start.description": "Позволяет плагину запускать согласования документов своих процессов согласования; выдаётся плагинам как обратный вызов.",
+  "permissions.plugins.plugin_approvals.withdraw.name": "Отзыв согласований плагинов",
+  "permissions.plugins.plugin_approvals.withdraw.description": "Позволяет плагину отзывать текущие согласования документов своих процессов согласования; выдаётся плагинам как обратный вызов.",
+  "plugins.contribution.approval_operation_published": "Операцию '{operation}' плагина '{name}' вызывает хост для процесса согласования, поэтому её нельзя публиковать ни по одному протоколу и нельзя требовать для неё разрешение.",
+  "plugins.approval.not_owned": "Процесс согласования '{code}' предоставлен не вызывающим плагином; запускать и отзывать его согласования может только плагин, который его предоставил.",
+  "plugins.approval.unavailable": "Согласования на этом хосте не включены: модуль рабочих процессов выключен.",
+  "plugins.approval.data_unreadable": "Данные документа '{id}', которые вернул процесс согласования '{code}', не являются объектом JSON."
 }

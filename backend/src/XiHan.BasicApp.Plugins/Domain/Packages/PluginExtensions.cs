@@ -32,9 +32,19 @@ public static class PluginExtensionPoints
     public const string PrintsDirectory = "prints/";
 
     /// <summary>
+    /// 审批业务：插件的一类单据走宿主的审批流，回调插件的操作取单据与回写结论
+    /// </summary>
+    public const string WorkflowBusiness = "workflow.business";
+
+    /// <summary>
+    /// 审批业务的缺省定义在包里的目录
+    /// </summary>
+    public const string WorkflowsDirectory = "workflows/";
+
+    /// <summary>
     /// 已开放的扩展点
     /// </summary>
-    public static IReadOnlyList<string> Supported { get; } = [WorkbenchWidget, PrintingDataSource];
+    public static IReadOnlyList<string> Supported { get; } = [WorkbenchWidget, PrintingDataSource, WorkflowBusiness];
 
     /// <summary>
     /// 一项扩展的扩展点
@@ -79,18 +89,54 @@ public static class PluginExtensionPoints
     }
 
     /// <summary>
+    /// 旁挂清单里的审批业务
+    /// </summary>
+    /// <remarks>
+    /// 安装时核对过；这里读不出说明旁挂清单被改过
+    /// </remarks>
+    /// <param name="descriptor">旁挂清单</param>
+    public static IReadOnlyList<PluginBusinessExtension> BusinessesOf(PluginDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        return [.. descriptor.Extends
+            .Where(static e => PointOf(e) == WorkflowBusiness)
+            .Select(static e => e.Deserialize(PluginsJsonContext.Default.PluginBusinessExtension) ?? throw new InvalidOperationException("A workflow business extension is empty."))];
+    }
+
+    /// <summary>
+    /// 审批业务的单据组件路径
+    /// </summary>
+    /// <remarks>
+    /// <c>plugins/&lt;短名&gt;/approvals/&lt;业务码去掉短名&gt;/index</c>：比插件页面多一段，两者不会重名；前端的插件视图来源按它找到单据的脚本模块
+    /// </remarks>
+    /// <param name="name">短名</param>
+    /// <param name="code">业务码 <c>&lt;短名&gt;.&lt;名&gt;</c></param>
+    public static string FormComponentOf(string name, string code)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        return $"plugins/{name}/approvals/{code[(name.Length + 1)..]}/index";
+    }
+
+    /// <summary>
     /// 扩展引用的包内文件
     /// </summary>
     /// <remarks>
-    /// 读包时按它读入文本；还没核对过，写错的项跳过，由安装核对报错
+    /// 读包时按它读入文本（打印数据源的定义与审批业务的缺省定义）；还没核对过，写错的项跳过，由安装核对报错
     /// </remarks>
     /// <param name="descriptor">旁挂清单</param>
     public static IEnumerable<string> FilesOf(PluginDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        foreach (var extension in descriptor.Extends.Where(static e => PointOf(e) == PrintingDataSource))
+        foreach (var extension in descriptor.Extends)
         {
-            if (extension.TryGetProperty("file", out var file) && file.ValueKind == JsonValueKind.String && file.GetString() is { Length: > 0 } path)
+            var member = PointOf(extension) switch
+            {
+                PrintingDataSource => "file",
+                WorkflowBusiness => "definition",
+                _ => null,
+            };
+            if (member is not null && extension.TryGetProperty(member, out var file) && file.ValueKind == JsonValueKind.String && file.GetString() is { Length: > 0 } path)
             {
                 yield return path;
             }

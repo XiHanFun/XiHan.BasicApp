@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "O widget do plugin '{key}' não foi encontrado.",
   "plugins.widget.unreadable": "Os dados do widget do plugin '{key}' não podem ser lidos: a resposta deve ter o formato dos widgets integrados.",
   "plugins.widget.credential_missing": "O widget do plugin '{key}' obtém os dados como o chamador, mas esta chamada não traz credencial.",
-  "plugins.contribution.print_invalid": "A fonte de dados de impressão '{code}' é inválida: {problem}"
+  "plugins.contribution.print_invalid": "A fonte de dados de impressão '{code}' é inválida: {problem}",
+  "plugin_approvals.start.title": "Iniciar uma aprovação de plugin",
+  "plugin_approvals.start.description": "Retorno de chamada de um plugin: inicia a aprovação de um de seus documentos em nome do usuário que o enviou; só o plugin que contribui o processo de aprovação pode chamá-lo.",
+  "plugin_approvals.withdraw.title": "Retirar uma aprovação de plugin",
+  "plugin_approvals.withdraw.description": "Retorno de chamada de um plugin: retira a aprovação em andamento de um de seus documentos; só o plugin que contribui o processo de aprovação pode chamá-lo.",
+  "openapi.tags.plugin_approvals.name": "Aprovações de plugins",
+  "openapi.tags.plugin_approvals.description": "Retornos de chamada com que os plugins passam seus documentos pelas aprovações do host.",
+  "permissions.plugins.plugin_approvals.start.name": "Iniciar aprovações de plugins",
+  "permissions.plugins.plugin_approvals.start.description": "Permite que um plugin inicie aprovações dos documentos de seus próprios processos de aprovação; concedida a plugins como retorno de chamada.",
+  "permissions.plugins.plugin_approvals.withdraw.name": "Retirar aprovações de plugins",
+  "permissions.plugins.plugin_approvals.withdraw.description": "Permite que um plugin retire as aprovações em andamento dos documentos de seus próprios processos de aprovação; concedida a plugins como retorno de chamada.",
+  "plugins.contribution.approval_operation_published": "A operação '{operation}' do plugin '{name}' é chamada pelo host para um processo de aprovação, então não pode ser publicada em nenhum protocolo nem exigir uma permissão.",
+  "plugins.approval.not_owned": "O processo de aprovação '{code}' não é contribuído pelo plugin que chama; só o plugin que o contribui pode iniciar ou retirar suas aprovações.",
+  "plugins.approval.unavailable": "As aprovações não estão habilitadas neste host: o módulo de fluxos está desligado.",
+  "plugins.approval.data_unreadable": "Os dados do documento '{id}' que o processo de aprovação '{code}' devolveu não são um objeto JSON."
 }

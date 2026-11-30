@@ -14,7 +14,8 @@ namespace XiHan.BasicApp.Workflow.Domain.Services;
 /// </summary>
 /// <remarks>
 /// 汇总各包经 Contracts 的 <c>AddWorkflowBusiness</c> 登记的处理器，按业务码（即流程定义名）索引；同一业务码登记两次即抛出，
-/// Workflow 在启动时构造一次（启动核对）
+/// Workflow 在启动时构造一次（启动核对）。运行期贡献的业务（<see cref="IRuntimeWorkflowBusinesses"/>，插件的）在每次构造时合进来：
+/// 它们安装时已核对过文法，业务码与启动时登记的重复时以启动时的为准
 /// </remarks>
 public sealed class WorkflowBusinessRegistry
 {
@@ -29,10 +30,12 @@ public sealed class WorkflowBusinessRegistry
     /// 汇总处理器
     /// </summary>
     /// <param name="handlers">各包登记的处理器</param>
+    /// <param name="runtime">运行期贡献的业务</param>
     /// <exception cref="InvalidOperationException">同一业务码登记了两次，或业务码不合流程定义名的文法</exception>
-    public WorkflowBusinessRegistry(IEnumerable<IWorkflowBusinessHandler> handlers)
+    public WorkflowBusinessRegistry(IEnumerable<IWorkflowBusinessHandler> handlers, IEnumerable<IRuntimeWorkflowBusinesses> runtime)
     {
         ArgumentNullException.ThrowIfNull(handlers);
+        ArgumentNullException.ThrowIfNull(runtime);
         foreach (var handler in handlers)
         {
             var code = handler.Descriptor.Code;
@@ -44,6 +47,14 @@ public sealed class WorkflowBusinessRegistry
             if (!_byCode.TryAdd(code, handler))
             {
                 throw new InvalidOperationException($"The workflow business code '{code}' is registered twice ({_byCode[code].GetType().FullName}, {handler.GetType().FullName}).");
+            }
+        }
+
+        foreach (var handler in runtime.SelectMany(static source => source.Businesses))
+        {
+            if (WorkflowName.IsValid(handler.Descriptor.Code))
+            {
+                _byCode.TryAdd(handler.Descriptor.Code, handler);
             }
         }
     }

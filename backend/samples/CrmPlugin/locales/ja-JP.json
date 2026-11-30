@@ -12,6 +12,15 @@
       "refresh": "再読み込み",
       "empty": "まだ顧客がいません",
       "no_email": "メールなし"
+    },
+    "discounts": {
+      "title": "値引き申請",
+      "business_name": "値引き申請",
+      "customer": "顧客",
+      "percent": "値引き（%）",
+      "percent_help": "1〜50。提出すると管理者による承認が始まります。",
+      "status": "状態",
+      "form_title": "値引き申請"
     }
   }
 }

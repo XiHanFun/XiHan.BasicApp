@@ -12,6 +12,15 @@
       "refresh": "새로 고침",
       "empty": "아직 고객이 없습니다",
       "no_email": "이메일 없음"
+    },
+    "discounts": {
+      "title": "할인 신청",
+      "business_name": "할인 신청",
+      "customer": "고객",
+      "percent": "할인(%)",
+      "percent_help": "1~50. 제출하면 관리자 결재가 시작됩니다.",
+      "status": "상태",
+      "form_title": "할인 신청"
     }
   }
 }

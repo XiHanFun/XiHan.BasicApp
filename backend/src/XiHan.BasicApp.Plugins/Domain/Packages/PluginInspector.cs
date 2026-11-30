@@ -78,6 +78,14 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     public const string WebDirectory = "web/";
 
     /// <summary>
+    /// 审批业务码的最大长度
+    /// </summary>
+    /// <remarks>
+    /// 业务码是流程定义名，单据 ID 与它一起存进实例
+    /// </remarks>
+    public const int MaxBusinessCodeLength = 64;
+
+    /// <summary>
     /// 插件页面路由的前缀
     /// </summary>
     public const string RoutePrefix = "/plugins/";
@@ -179,7 +187,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             }
         }
 
-        if (HasScriptPages(descriptor) && signer.Status != PluginSignatureStatus.Trusted)
+        if (HasScripts(descriptor) && signer.Status != PluginSignatureStatus.Trusted)
         {
             return Error.Denied(PluginsErrors.ScriptUntrusted, PluginsMessages.ScriptUntrusted);
         }
@@ -188,13 +196,17 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     }
 
     /// <summary>
-    /// 是否带脚本页面
+    /// 是否带要在浏览器里运行的脚本
     /// </summary>
+    /// <remarks>
+    /// 脚本页面与审批业务的单据组件：两者同一套要求（批准 <see cref="ScriptGrant"/>、受信任的签名），都由前端资源端点提供
+    /// </remarks>
     /// <param name="descriptor">旁挂清单</param>
-    public static bool HasScriptPages(PluginDescriptor descriptor)
+    public static bool HasScripts(PluginDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        return descriptor.Pages.Any(static p => p.View.IsScript);
+        return descriptor.Pages.Any(static p => p.View.IsScript)
+            || descriptor.Extends.Any(static e => PluginExtensionPoints.PointOf(e) == PluginExtensionPoints.WorkflowBusiness);
     }
 
     /// <summary>
@@ -202,7 +214,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// </summary>
     /// <remarks>
     /// 框架清单的 <c>permissions</c> 与它要读的配置节、绑定（框架的 <see cref="PluginPermissions"/> 按空授予算出缺的项），加上每个回调权限码的 <c>callback:</c>，
-    /// 带脚本页面时再加 <see cref="ScriptGrant"/>；去重后按序数排序
+    /// 带脚本（<see cref="HasScripts"/>）时再加 <see cref="ScriptGrant"/>；去重后按序数排序
     /// </remarks>
     /// <param name="manifest">框架清单</param>
     /// <param name="descriptor">旁挂清单</param>
@@ -213,7 +225,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
         return PluginPermissions.Empty.Missing(manifest)
             .Concat(PluginPermissions.Empty.MissingConfigurationGrants(manifest))
             .Concat(descriptor.Callbacks.Select(static code => CallbackPrefix + code))
-            .Concat(HasScriptPages(descriptor) ? [ScriptGrant] : [])
+            .Concat(HasScripts(descriptor) ? [ScriptGrant] : [])
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -464,11 +476,14 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 工作台小组件：键 <c>&lt;短名&gt;.&lt;名&gt;</c> 不重复，取数操作是本插件的，形态已定义，有标题键，宽度 1 到 12；
     /// 标题与说明在插件握手的消息目录里，加载之后才核对（<see cref="PluginsErrors.CatalogIncomplete"/>）
     /// 打印数据源：编码 <c>&lt;短名&gt;.&lt;名&gt;</c> 不重复、没被启动时登记的数据源占用，定义文件是 <c>prints/</c> 下的 <c>.json</c>，合打印数据源的规则（<see cref="PrintDataSourceRules"/>）
+    /// 审批业务：业务码 <c>&lt;短名&gt;.&lt;名&gt;</c> 不重复，显示名键在 en-US 的文案里，单据组件是 <c>web/</c> 下的 <c>.js</c>，缺省定义是 <c>workflows/</c> 下名字即业务码的 JSON 对象，
+    /// 结论不重复，回调操作是本插件的、单据数据与结论回写必写；回调操作不对外发布、不要权限码在加载之后核对（<see cref="PluginsErrors.ApprovalOperationPublished"/>）
     /// </remarks>
     private Error? CheckExtensions(PluginPackage package, string name)
     {
         var widgets = new HashSet<string>(StringComparer.Ordinal);
         var prints = new HashSet<string>(StringComparer.Ordinal);
+        var businesses = new HashSet<string>(StringComparer.Ordinal);
         var descriptor = package.Descriptor;
         for (var index = 0; index < descriptor.Extends.Count; index++)
         {
@@ -478,6 +493,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             {
                 PluginExtensionPoints.WorkbenchWidget => CheckWidget(package.Manifest, extension, index, name, widgets),
                 PluginExtensionPoints.PrintingDataSource => CheckPrint(package, extension, index, name, prints),
+                PluginExtensionPoints.WorkflowBusiness => CheckBusiness(package, extension, index, name, businesses),
                 _ => Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.ExtendsUnsupported, MessageArguments.Of(("point", point), ("supported", string.Join(", ", PluginExtensionPoints.Supported)))),
             };
             if (error is not null)
@@ -559,6 +575,66 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             : null;
     }
 
+    /// <summary>
+    /// 一项审批业务合规则
+    /// </summary>
+    private static Error? CheckBusiness(PluginPackage package, JsonElement extension, int index, string name, HashSet<string> businesses)
+    {
+        PluginBusinessExtension? business;
+        try
+        {
+            business = extension.Deserialize(PluginsJsonContext.Default.PluginBusinessExtension);
+        }
+        catch (JsonException exception)
+        {
+            return ExtensionInvalid(index, exception.Path ?? "$");
+        }
+
+        if (business is null)
+        {
+            return ExtensionInvalid(index, "$");
+        }
+
+        PluginTexts.TryRead(package.Documents[PluginTexts.EntryOf(SourceLocale)], name, out var source, out _);
+        var operations = package.Manifest.Contributes.Operations;
+        bool Owned(string? id) => id is null || operations.Contains(id, StringComparer.Ordinal);
+        var definition = business.Definition;
+        var path = !PageCodePattern().IsMatch(business.Code) || business.Code.Length > MaxBusinessCodeLength || !business.Code.StartsWith(name + ".", StringComparison.Ordinal) || !businesses.Add(business.Code) ? "code"
+            : string.IsNullOrWhiteSpace(business.NameKey) || source?.ContainsKey(business.NameKey) != true ? "nameKey"
+            : !business.Form.StartsWith(WebDirectory, StringComparison.Ordinal) || business.Form.Length == WebDirectory.Length || !business.Form.EndsWith(".js", StringComparison.Ordinal) || !package.Entries.Contains(business.Form) ? "form"
+            : definition is not null && (!definition.StartsWith(PluginExtensionPoints.WorkflowsDirectory, StringComparison.Ordinal) || !definition.EndsWith(".json", StringComparison.Ordinal) || !package.Documents.TryGetValue(definition, out var json) || !IsDefinitionOf(json, business.Code)) ? "definition"
+            : business.Outcomes.Any(static o => !OutcomePattern().IsMatch(o)) || business.Outcomes.Distinct(StringComparer.Ordinal).Count() != business.Outcomes.Count ? "outcomes"
+            : string.IsNullOrWhiteSpace(business.Operations.Data) || !Owned(business.Operations.Data) ? "operations.data"
+            : string.IsNullOrWhiteSpace(business.Operations.Outcome) || !Owned(business.Operations.Outcome) ? "operations.outcome"
+            : !Owned(business.Operations.Aborted) ? "operations.aborted"
+            : !Owned(business.Operations.Completing) ? "operations.completing"
+            : !Owned(business.Operations.Changing) ? "operations.changing"
+            : null;
+        return path is null ? null : ExtensionInvalid(index, path);
+    }
+
+    /// <summary>
+    /// 缺省定义是 JSON 对象、名字是业务码
+    /// </summary>
+    /// <remarks>
+    /// 结构（节点、连线、结论）在首次发起建定义时由工作流核对，不合即那次发起失败
+    /// </remarks>
+    private static bool IsDefinitionOf(string json, string code)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("name", out var named)
+                && named.ValueKind == JsonValueKind.String
+                && string.Equals(named.GetString(), code, StringComparison.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private static Error ExtensionInvalid(int index, string path)
         => Error.Validation(PluginsErrors.ExtensionInvalid, PluginsMessages.ExtensionInvalid, MessageArguments.Of(("index", index), ("path", path)));
 
@@ -612,6 +688,12 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// </summary>
     [GeneratedRegex("^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$")]
     private static partial Regex PageCodePattern();
+
+    /// <summary>
+    /// 审批结论
+    /// </summary>
+    [GeneratedRegex("^[a-z][a-z0-9_-]{0,31}$")]
+    private static partial Regex OutcomePattern();
 
     /// <summary>
     /// 页面描述里行键、列与字段的文法：驼峰的 JSON 字段名

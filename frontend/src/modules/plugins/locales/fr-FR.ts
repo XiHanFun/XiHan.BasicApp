@@ -180,5 +180,10 @@ export default {
       script_failed: 'La page du plugin n’a pas pu être chargée',
       script_failed_hint: 'Le script de la page est introuvable ou a levé une erreur ; voir la console du navigateur. Actualisez pour réessayer et contactez l’administrateur si l’erreur persiste.',
     },
+    form: {
+      unavailable: 'La vue de la pièce du plugin n\'est pas disponible ; les données de la pièce sont affichées telles quelles.',
+      unsupported: 'Cette vue de pièce nécessite l\'API de plugin {required}, mais cette application fournit {provided}.',
+      failed: 'La vue de la pièce du plugin n\'a pas pu être chargée ; voir la console du navigateur.',
+    },
   },
 }

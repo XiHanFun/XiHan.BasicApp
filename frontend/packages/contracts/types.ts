@@ -7208,6 +7208,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plugin-approvals:start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a plugin approval
+         * @description Called back by a plugin to start the approval of one of its documents on behalf of the user who submitted it; only the plugin that contributes the approval business may call it.
+         *
+         *     Requires permission plugins.plugin-approvals.start (Start plugin approvals).
+         */
+        post: operations["plugin-approvals.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugin-approvals:withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a plugin approval
+         * @description Called back by a plugin to withdraw the running approval of one of its documents; only the plugin that contributes the approval business may call it.
+         *
+         *     Requires permission plugins.plugin-approvals.withdraw (Withdraw plugin approvals).
+         */
+        post: operations["plugin-approvals.withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plugin-views": {
         parameters: {
             query?: never;
@@ -16110,6 +16154,15 @@ export interface components {
              */
             createdAt: string;
         };
+        /** @description 插件一个审批业务的单据组件 */
+        PluginViewFormResponse: {
+            /** @description 业务码 */
+            code: string;
+            /** @description 组件路径，与审批详情里业务的单据组件一致 */
+            component: string;
+            /** @description 单据组件的模块地址（含前缀，如 /api/plugins/crm/1.0.0/web/discount-approval.js） */
+            script: string;
+        };
         /** @description 插件一个操作的 HTTP 路由 */
         PluginViewOperationResponse: {
             /** @description 操作 ID */
@@ -16161,6 +16214,8 @@ export interface components {
             pages: components["schemas"]["PluginViewPageResponse"][];
             /** @description 插件发布到 HTTP 的操作，按操作 ID */
             operations: components["schemas"]["PluginViewOperationResponse"][];
+            /** @description 插件审批业务的单据组件，按业务码 */
+            forms: components["schemas"]["PluginViewFormResponse"][];
             /** @description 调用方区域的前端文案，键是点号连接的路径；缺的键按 en-US 补上 */
             texts: {
                 [key: string]: string;
@@ -41323,6 +41378,110 @@ export interface operations {
             };
         };
     };
+    "plugin-approvals.start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description plugin-approvals.start 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 业务码：调用方插件贡献的审批业务 */
+                    businessCode: string;
+                    /** @description 单据 ID */
+                    businessId: string;
+                    /** @description 实例标题 */
+                    title: string;
+                    /**
+                     * Format: uuid
+                     * @description 发起人：提交单据的用户（插件从调用元数据的 xihan.principal 得到）
+                     */
+                    starterId: string;
+                    /** @description 流程变量 */
+                    variables?: {
+                        [key: string]: unknown;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description plugin-approvals.start 的应答 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 实例 ID
+                         */
+                        instanceId: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["WorkflowBusinessStatus"];
+                        /** @description 发起即走完时的结论 */
+                        outcome?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "plugin-approvals.withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description plugin-approvals.withdraw 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 业务码：调用方插件贡献的审批业务 */
+                    businessCode: string;
+                    /** @description 单据 ID */
+                    businessId: string;
+                    /** @description 原因 */
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description plugin-approvals.withdraw 的应答 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 是否撤回了进行中的实例；没有进行中的为假 */
+                        withdrawn: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "plugin-views.list": {
         parameters: {
             query?: never;
@@ -41339,7 +41498,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description 有可见页面的已加载插件，按短名 */
+                        /** @description 有可见页面或审批单据组件的已加载插件，按短名 */
                         plugins: components["schemas"]["PluginViewResponse"][];
                     };
                 };

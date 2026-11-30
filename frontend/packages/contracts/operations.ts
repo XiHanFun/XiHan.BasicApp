@@ -376,6 +376,8 @@ export const routes = {
   'permission-requests.update': { method: 'PUT', template: '/api/permission-requests/{id}', path: ['id'], query: [], success: 200 },
   'permission-requests.withdraw': { method: 'POST', template: '/api/permission-requests:withdraw', path: [], query: [], success: 200 },
   'permissions.list': { method: 'GET', template: '/api/permissions', path: [], query: ['side'], success: 200 },
+  'plugin-approvals.start': { method: 'POST', template: '/api/plugin-approvals:start', path: [], query: [], success: 200 },
+  'plugin-approvals.withdraw': { method: 'POST', template: '/api/plugin-approvals:withdraw', path: [], query: [], success: 200 },
   'plugin-views.list': { method: 'GET', template: '/api/plugin-views', path: [], query: [], success: 200 },
   'plugins.delete': { method: 'DELETE', template: '/api/plugins', path: [], query: ['ids'], success: 200 },
   'plugins.delete-preview': { method: 'GET', template: '/api/plugins/{id}:delete-preview', path: ['id'], query: [], success: 200 },
@@ -1194,6 +1196,12 @@ export const permissionRequests = {
 /** 资源 `permissions` 的操作 */
 export const permissions = {
   list: (request: RequestOf<'permissions.list'>, options?: CallOptions) => invoke<RequestOf<'permissions.list'>, ResponseOf<'permissions.list'>>('permissions.list', routes['permissions.list'], request, options),
+}
+
+/** 资源 `plugin-approvals` 的操作 */
+export const pluginApprovals = {
+  start: (request: RequestOf<'plugin-approvals.start'>, options?: CallOptions) => invoke<RequestOf<'plugin-approvals.start'>, ResponseOf<'plugin-approvals.start'>>('plugin-approvals.start', routes['plugin-approvals.start'], request, options),
+  withdraw: (request: RequestOf<'plugin-approvals.withdraw'>, options?: CallOptions) => invoke<RequestOf<'plugin-approvals.withdraw'>, ResponseOf<'plugin-approvals.withdraw'>>('plugin-approvals.withdraw', routes['plugin-approvals.withdraw'], request, options),
 }
 
 /** 资源 `plugin-views` 的操作 */

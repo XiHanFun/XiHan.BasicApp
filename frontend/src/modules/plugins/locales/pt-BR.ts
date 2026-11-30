@@ -180,5 +180,10 @@ export default {
       script_failed: 'Não foi possível carregar a página do plugin',
       script_failed_hint: 'O script da página não pôde ser obtido ou gerou um erro; veja os detalhes no console do navegador. Atualize para tentar de novo e fale com o administrador se continuar falhando.',
     },
+    form: {
+      unavailable: 'A visualização do documento do plugin não está disponível; os dados do documento são mostrados como estão.',
+      unsupported: 'Esta visualização de documento precisa da API de plugins {required}, mas este app oferece {provided}.',
+      failed: 'Não foi possível carregar a visualização do documento do plugin; veja o console do navegador.',
+    },
   },
 }

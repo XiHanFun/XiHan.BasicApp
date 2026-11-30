@@ -8,9 +8,13 @@
   "kind": "plugin",
   "isolation": "out-of-process",
   "requires": [ { "id": "kernel.plugins", "version": "1" } ],
+  "permissions": [ "capability:kernel.pipeline" ],
   "contributes": {
-    "operations": [ "crm-customers.list", "crm-customers.create", "crm-customers.update", "crm-customers.delete", "crm-customers.recent" ],
-    "permissions": [ "crm.crm-customers.read", "crm.crm-customers.create", "crm.crm-customers.update", "crm.crm-customers.delete" ],
+    "operations": [
+      "crm-customers.list", "crm-customers.create", "crm-customers.update", "crm-customers.delete", "crm-customers.recent",
+      "crm-discounts.list", "crm-discounts.create", "crm-discounts.approval-data", "crm-discounts.approval-outcome", "crm-discounts.approval-aborted"
+    ],
+    "permissions": [ "crm.crm-customers.read", "crm.crm-customers.create", "crm.crm-customers.update", "crm.crm-customers.delete", "crm.crm-discounts.read", "crm.crm-discounts.create" ],
     "health": [ "crm" ]
   },
   "activation": [ "onStartup" ],

@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "Das Plugin-Widget '{key}' wurde nicht gefunden.",
   "plugins.widget.unreadable": "Die Daten des Plugin-Widgets '{key}' sind nicht lesbar: Die Antwort hat die Form der integrierten Widgets.",
   "plugins.widget.credential_missing": "Das Plugin-Widget '{key}' ruft seine Daten als Aufrufer ab, dieser Aufruf enthält aber keine Anmeldeinformationen.",
-  "plugins.contribution.print_invalid": "Die Druckdatenquelle '{code}' ist ungültig: {problem}"
+  "plugins.contribution.print_invalid": "Die Druckdatenquelle '{code}' ist ungültig: {problem}",
+  "plugin_approvals.start.title": "Plugin-Genehmigung starten",
+  "plugin_approvals.start.description": "Rückruf eines Plugins: startet die Genehmigung eines seiner Belege im Namen des Benutzers, der ihn eingereicht hat; nur das Plugin, das den Genehmigungsvorgang beiträgt, darf ihn aufrufen.",
+  "plugin_approvals.withdraw.title": "Plugin-Genehmigung zurückziehen",
+  "plugin_approvals.withdraw.description": "Rückruf eines Plugins: zieht die laufende Genehmigung eines seiner Belege zurück; nur das Plugin, das den Genehmigungsvorgang beiträgt, darf ihn aufrufen.",
+  "openapi.tags.plugin_approvals.name": "Plugin-Genehmigungen",
+  "openapi.tags.plugin_approvals.description": "Rückrufe, mit denen Plugins ihre Belege durch die Genehmigungen des Hosts schicken.",
+  "permissions.plugins.plugin_approvals.start.name": "Plugin-Genehmigungen starten",
+  "permissions.plugins.plugin_approvals.start.description": "Erlaubt einem Plugin, Genehmigungen der Belege seiner eigenen Genehmigungsvorgänge zu starten; wird Plugins als Rückruf gewährt.",
+  "permissions.plugins.plugin_approvals.withdraw.name": "Plugin-Genehmigungen zurückziehen",
+  "permissions.plugins.plugin_approvals.withdraw.description": "Erlaubt einem Plugin, laufende Genehmigungen der Belege seiner eigenen Genehmigungsvorgänge zurückzuziehen; wird Plugins als Rückruf gewährt.",
+  "plugins.contribution.approval_operation_published": "Die Operation '{operation}' des Plugins '{name}' wird vom Host für einen Genehmigungsvorgang aufgerufen und darf daher weder über ein Protokoll veröffentlicht werden noch eine Berechtigung verlangen.",
+  "plugins.approval.not_owned": "Der Genehmigungsvorgang '{code}' wird nicht vom aufrufenden Plugin beigetragen; nur das beitragende Plugin darf seine Genehmigungen starten oder zurückziehen.",
+  "plugins.approval.unavailable": "Genehmigungen sind auf diesem Host nicht aktiviert: Das Workflow-Modul ist ausgeschaltet.",
+  "plugins.approval.data_unreadable": "Die Belegdaten, die der Genehmigungsvorgang '{code}' für '{id}' zurückgegeben hat, sind kein JSON-Objekt."
 }

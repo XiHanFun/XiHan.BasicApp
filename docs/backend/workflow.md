@@ -71,7 +71,7 @@ Workflow 是 Tier 3 的可选模块（`BasicApp:Modules:Workflow:Enabled`，缺�
 
 ## 审批业务接入
 
-业务包在 `Configure` 里以 `services.AddWorkflowBusiness<THandler>()` 登记一个 `IWorkflowBusinessHandler`（Contracts `Workflow/`）：描述（业务码即流程定义名、单据组件、发起变量、允许的结论、缺省定义的 WorkflowJson）、办理前校验、改动前校验（转办、加签、发起人撤回与管理员的取消、终止、重试、挂起、恢复之前；只读，不过即拒绝，批量里那一项记失败、不交给引擎）、结论回写、中止回写与单据数据。同一业务码登记两次，宿主启动即失败。
+业务包在 `Configure` 里以 `services.AddWorkflowBusiness<THandler>()` 登记一个 `IWorkflowBusinessHandler`（Contracts `Workflow/`），插件经扩展点贡献的业务由 `IRuntimeWorkflowBusinesses` 在运行期合进登记表（同码以启动时登记的为准，见[插件](./plugins#审批业务)）：描述（业务码即流程定义名、单据组件、发起变量、允许的结论、缺省定义的 WorkflowJson）、办理前校验、改动前校验（转办、加签、发起人撤回与管理员的取消、终止、重试、挂起、恢复之前；只读，不过即拒绝，批量里那一项记失败、不交给引擎）、结论回写、中止回写与单据数据。同一业务码登记两次，宿主启动即失败。
 
 业务包经 `IWorkflowBusinessService`（Workflow 关掉时没有实现，以 `IEnumerable<>` 注入）发起、撤回与查进度：
 

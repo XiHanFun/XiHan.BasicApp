@@ -146,6 +146,21 @@ public sealed class PluginsTests : IDisposable
     }
 
     /// <summary>
+    /// 合规的审批业务扩展，单据组件 <c>web/alert.js</c> 另放
+    /// </summary>
+    internal static JsonArray Businesses(Action<JsonObject>? change = null)
+    {
+        var business = JsonNode.Parse("""{"point":"workflow.business","code":"weather.alert","nameKey":"weather.alerts.title","form":"web/alert.js","operations":{"data":"weather.get","outcome":"weather.get"}}""")!.AsObject();
+        change?.Invoke(business);
+        return [business];
+    }
+
+    /// <summary>
+    /// 放上审批业务的单据组件
+    /// </summary>
+    internal static void AlertForm(Dictionary<string, byte[]> files) => files["web/alert.js"] = "export default {}\n"u8.ToArray();
+
+    /// <summary>
     /// 合规的打印数据源扩展，定义文件另放
     /// </summary>
     internal static JsonArray Prints() => [JsonNode.Parse("""{"point":"printing.data-source","code":"weather.card","file":"prints/card.json"}""")];
@@ -355,7 +370,7 @@ public sealed class PluginsTests : IDisposable
             ("page view text", Package(files: static f => f["pages/forecast.json"] = Encoding.UTF8.GetBytes(View(static v => v["columns"]![0]!["titleKey"] = "weather.alerts.level"))), PluginsErrors.ContributionInvalid, "code=weather.forecast;key=weather.alerts.level"),
             ("unknown callback", Package(manifest: static m => m["permissions"] = new JsonArray(PluginInspector.PipelineCapability), descriptor: static d => d["callbacks"] = new JsonArray("weather.nothing.read")), PluginsErrors.ContributionInvalid, "code=weather.nothing.read"),
             ("callback without pipeline", Package(descriptor: static d => d["callbacks"] = new JsonArray(PluginsPermissions.PluginsRead)), PluginsErrors.ContributionInvalid, null),
-            ("extension point", Package(descriptor: static d => d["extends"] = JsonNode.Parse("""[{"point":"users.detail"}]""")), PluginsErrors.ContributionInvalid, "point=users.detail;supported=workbench.widget, printing.data-source"),
+            ("extension point", Package(descriptor: static d => d["extends"] = JsonNode.Parse("""[{"point":"users.detail"}]""")), PluginsErrors.ContributionInvalid, "point=users.detail;supported=workbench.widget, printing.data-source, workflow.business"),
             ("widget member", Package(descriptor: static d => d["extends"] = Widgets(static w => w["size"] = 2)), PluginsErrors.ExtensionInvalid, "index=0;path=$.size"),
             ("widget code", Package(descriptor: static d => d["extends"] = Widgets(static w => w["code"] = "now")), PluginsErrors.ExtensionInvalid, "index=0;path=code"),
             ("widget code twice", Package(descriptor: static d => d["extends"] = new JsonArray(Widgets()[0]!.DeepClone(), Widgets()[0]!.DeepClone())), PluginsErrors.ExtensionInvalid, "index=1;path=code"),
@@ -368,6 +383,15 @@ public sealed class PluginsTests : IDisposable
             ("print file outside prints", Package(descriptor: static d => d["extends"] = new JsonArray(JsonNode.Parse("""{"point":"printing.data-source","code":"weather.card","file":"pages/forecast.json"}"""))), PluginsErrors.ExtensionInvalid, "index=0;path=file"),
             ("print file member", Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile(static p => p["title"] = "x")), PluginsErrors.ExtensionInvalid, "index=0;path=file:$.title"),
             ("print field kind", Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile(static p => p["fields"]![0]!["kind"] = "chart")), PluginsErrors.PrintDataSourceInvalid, "code=weather.card;problem=Print field 'city' of 'weather.card' has an unknown kind 'chart'."),
+            ("business code", Package(descriptor: static d => d["extends"] = Businesses(static b => b["code"] = "alert"), files: AlertForm), PluginsErrors.ExtensionInvalid, "index=0;path=code"),
+            ("business member", Package(descriptor: static d => d["extends"] = Businesses(static b => b["title"] = "x"), files: AlertForm), PluginsErrors.ExtensionInvalid, "index=0;path=$.title"),
+            ("business name text", Package(descriptor: static d => d["extends"] = Businesses(static b => b["nameKey"] = "weather.alerts.level"), files: AlertForm), PluginsErrors.ExtensionInvalid, "index=0;path=nameKey"),
+            ("business form missing", Package(descriptor: static d => d["extends"] = Businesses()), PluginsErrors.ExtensionInvalid, "index=0;path=form"),
+            ("business form outside web", Package(descriptor: static d => d["extends"] = Businesses(static b => b["form"] = "pages/forecast.json")), PluginsErrors.ExtensionInvalid, "index=0;path=form"),
+            ("business definition name", Package(descriptor: static d => d["extends"] = Businesses(static b => b["definition"] = "workflows/alert.json"), files: static f => { AlertForm(f); f["workflows/alert.json"] = """{"name":"weather.other","nodes":[]}"""u8.ToArray(); }), PluginsErrors.ExtensionInvalid, "index=0;path=definition"),
+            ("business outcomes", Package(descriptor: static d => d["extends"] = Businesses(static b => b["outcomes"] = new JsonArray("approved", "approved")), files: AlertForm), PluginsErrors.ExtensionInvalid, "index=0;path=outcomes"),
+            ("business data operation", Package(descriptor: static d => d["extends"] = Businesses(static b => b["operations"]!["data"] = "files.list"), files: AlertForm), PluginsErrors.ExtensionInvalid, "index=0;path=operations.data"),
+            ("business outcome operation", Package(descriptor: static d => d["extends"] = Businesses(static b => b["operations"]!.AsObject().Remove("outcome")), files: AlertForm), PluginsErrors.ExtensionInvalid, "index=0;path=operations.outcome"),
         };
         // 同一错误码下的几种情形按错误参数区分（形如 键=值，没有参数的为空）
         foreach (var (name, package, code, detail) in cases)
@@ -376,6 +400,10 @@ public sealed class PluginsTests : IDisposable
             var actual = body.TryGetProperty("details", out var details) ? string.Join(';', details.EnumerateObject().Select(static p => $"{p.Name}={(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.GetRawText())}")) : null;
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest && body.GetProperty("code").GetString() == code && actual == detail, $"{name}: {(int)response.StatusCode} {body.GetRawText()}");
         }
+
+        // 审批业务的单据组件是浏览器里运行的脚本：与脚本页面一样要受信任的签名，放行没有签名的包也不行
+        var (business, businessBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Businesses(), files: AlertForm)));
+        Assert.Equal((HttpStatusCode.Forbidden, PluginsErrors.ScriptUntrusted), (business.StatusCode, businessBody.GetProperty("code").GetString()));
 
         // 合规的打印数据源不另要授予
         var (print, printBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile())));

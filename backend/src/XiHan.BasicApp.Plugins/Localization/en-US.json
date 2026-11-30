@@ -90,5 +90,19 @@
   "plugins.widget.not_found": "Plugin widget '{key}' was not found.",
   "plugins.widget.unreadable": "The data of plugin widget '{key}' is unreadable: the response takes the shape of the built-in widgets.",
   "plugins.widget.credential_missing": "Plugin widget '{key}' fetches its data as the caller, but this call carries no credential.",
-  "plugins.contribution.print_invalid": "Print data source '{code}' is invalid: {problem}"
+  "plugins.contribution.print_invalid": "Print data source '{code}' is invalid: {problem}",
+  "plugin_approvals.start.title": "Start a plugin approval",
+  "plugin_approvals.start.description": "Called back by a plugin to start the approval of one of its documents on behalf of the user who submitted it; only the plugin that contributes the approval business may call it.",
+  "plugin_approvals.withdraw.title": "Withdraw a plugin approval",
+  "plugin_approvals.withdraw.description": "Called back by a plugin to withdraw the running approval of one of its documents; only the plugin that contributes the approval business may call it.",
+  "openapi.tags.plugin_approvals.name": "Plugin approvals",
+  "openapi.tags.plugin_approvals.description": "Callbacks that plugins use to run their documents through the approvals of the host.",
+  "permissions.plugins.plugin_approvals.start.name": "Start plugin approvals",
+  "permissions.plugins.plugin_approvals.start.description": "Lets a plugin start approvals of the documents of its own approval businesses; grant it to plugins as a callback.",
+  "permissions.plugins.plugin_approvals.withdraw.name": "Withdraw plugin approvals",
+  "permissions.plugins.plugin_approvals.withdraw.description": "Lets a plugin withdraw the running approvals of the documents of its own approval businesses; grant it to plugins as a callback.",
+  "plugins.contribution.approval_operation_published": "Operation '{operation}' of plugin '{name}' is called by the host for an approval business, so it must not be published to any protocol nor require a permission.",
+  "plugins.approval.not_owned": "Approval business '{code}' is not contributed by the calling plugin; only the plugin that contributes it may start or withdraw its approvals.",
+  "plugins.approval.unavailable": "Approvals are not enabled on this host: the workflow module is turned off.",
+  "plugins.approval.data_unreadable": "The document data that approval business '{code}' returned for '{id}' is not a JSON object."
 }

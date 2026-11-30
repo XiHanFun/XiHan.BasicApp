@@ -1,0 +1,33 @@
+{
+  "list": "crm-discounts.list",
+  "create": "crm-discounts.create",
+  "columns": [
+    {
+      "key": "customer",
+      "titleKey": "crm.discounts.customer"
+    },
+    {
+      "key": "percent",
+      "titleKey": "crm.discounts.percent",
+      "type": "number"
+    },
+    {
+      "key": "status",
+      "titleKey": "crm.discounts.status"
+    }
+  ],
+  "form": [
+    {
+      "key": "customer",
+      "labelKey": "crm.discounts.customer",
+      "required": true
+    },
+    {
+      "key": "percent",
+      "labelKey": "crm.discounts.percent",
+      "helpKey": "crm.discounts.percent_help",
+      "type": "number",
+      "required": true
+    }
+  ]
+}

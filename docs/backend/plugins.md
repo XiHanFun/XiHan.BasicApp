@@ -17,6 +17,7 @@ Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省
 | `locales/<区域>.json` | 10 种区域的前端文案，写法见[前端文案与页面描述](#前端文案与页面描述) |
 | `pages/*.json` | 声明式页面的描述，由旁挂清单的 `pages[].view.file` 指向，写法见[前端文案与页面描述](#前端文案与页面描述) |
 | `prints/*.json` | 打印数据源的定义，由 `extends` 里 `printing.data-source` 的 `file` 指向，见[打印数据源](#打印数据源) |
+| `workflows/*.json` | 审批业务的缺省流程（WorkflowJson），由 `extends` 里 `workflow.business` 的 `definition` 指向，见[审批业务](#审批业务) |
 | `web/` | 脚本页面的模块与它们引用的前端资源（构建产物），见[脚本页面](#脚本页面) |
 | `basicapp.signature.json` | 发布者签名（可选），见[签名与可信发布者](#签名与可信发布者) |
 
@@ -92,7 +93,7 @@ Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省
 
 ### 脚本页面
 
-声明式页面画不出的界面写成脚本页面：页面的 `view` 写 `{ "kind": "script", "file": "web/<页>.js" }`，文件是包里 `web/` 下的 ES 模块，缺省导出一个 Vue 组件。脚本在本站以当前登录用户的身份运行，能做这个用户在前端能做的一切，所以带脚本页面的插件：
+声明式页面画不出的界面写成脚本页面：页面的 `view` 写 `{ "kind": "script", "file": "web/<页>.js" }`，文件是包里 `web/` 下的 ES 模块，缺省导出一个 Vue 组件。脚本在本站以当前登录用户的身份运行，能做这个用户在前端能做的一切，所以带脚本的插件（脚本页面与[审批业务](#审批业务)的单据组件）：
 
 - 包要有受信任发布者的签名，放行没有签名的包时也一样，否则 403 `PLUGINS_DENIED_104`；
 - 申请的授予多一项必须批准的 `ui:script`（见[授予](#授予)）。
@@ -122,7 +123,7 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 
 ## 扩展点
 
-旁挂清单的 `extends` 把插件的操作接进宿主现有的能力，每一项按 `point` 分；还没开放的扩展点安装时即拒（`PLUGINS_VALIDATION_105`，错误参数带上已开放的扩展点）。现在开放的是工作台小组件与打印数据源。
+旁挂清单的 `extends` 把插件的操作接进宿主现有的能力，每一项按 `point` 分；还没开放的扩展点安装时即拒（`PLUGINS_VALIDATION_105`，错误参数带上已开放的扩展点）。现在开放的是工作台小组件、打印数据源与审批业务。
 
 ### 工作台小组件
 
@@ -173,6 +174,45 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 ```
 
 编码是 `<短名>.<名>`、同一插件里不重复（`PLUGINS_VALIDATION_111`）；定义按打印数据源的同一套规则核对，不合即 `PLUGINS_VALIDATION_112`（错误参数 `problem` 是规则给出的说明）；编码被宿主启动时登记的数据源占用即 `PLUGINS_CONFLICT_102`。名称、字段名与列名是设计器里显示的文本。插件加载后它的数据源进数据源目录，停用即撤回；数据由打印的一方交给打印服务，宿主不向插件取数。
+
+### 审批业务
+
+插件的一类单据走宿主的审批流（见[工作流](./workflow#审批业务接入)）：业务码即流程定义名，审批中心、流程设计器与内置的审批业务一样列出它。
+
+```json
+{
+  "point": "workflow.business",
+  "code": "crm.discount",
+  "nameKey": "crm.discounts.business_name",
+  "form": "web/discount-approval.js",
+  "definition": "workflows/discount.json",
+  "operations": {
+    "data": "crm-discounts.approval-data",
+    "outcome": "crm-discounts.approval-outcome",
+    "aborted": "crm-discounts.approval-aborted"
+  }
+}
+```
+
+| 成员 | 规则 |
+| --- | --- |
+| `code` | `<短名>.<名>`，同一插件里不重复，不超过 64 个字符 |
+| `nameKey` | 显示名的前端文案键，要在 en-US 的前端文案里 |
+| `form` | 单据组件：`web/` 下的 `.js`，缺省导出 Vue 组件，审批详情传给它 `businessId`、`data`（单据数据）、`mode`（`approve` 或 `view`）与 `nodeId`；与脚本页面同一套要求（批准 `ui:script`、受信任的签名） |
+| `definition` | 可选的缺省流程：`workflows/` 下的 JSON 对象、`name` 是业务码；分区里还没有这个名字的定义时，首次发起按它建并发布，结构不合即那次发起失败 |
+| `outcomes` | 可选的结论，缺省 `approved` / `rejected` |
+| `operations` | 回调插件的操作，都要是本插件的：`data`（单据数据，应答是 JSON 对象）与 `outcome`（结论回写，要幂等）必写；`aborted`（中止回写）、`completing`（办理前校验）与 `changing`（改动前校验）可选 |
+
+不合即 `PLUGINS_VALIDATION_111`（错误参数 `path` 指出成员）。回调操作只给宿主调：宿主在办理、改动、走到结论、中止与打开审批详情时，以调用方的凭据嵌套调用它们，所以它们不能对外发布、也不能要权限码（审批人未必有插件的码，发布了调用方就能自己伪造结论）；操作的发布方式来自握手，加载之后才核对，不合即卸掉、记 `PLUGINS_VALIDATION_113`。流程在后台推进到结论时没有调用方的凭据，插件这时拿不到租户，回写失败即结束节点故障，重试时再回写。
+
+插件处理提交时回调宿主发起审批（`callbacks` 要有 `plugins.plugin-approvals.start`，框架清单要申请 `capability:kernel.pipeline`）：
+
+| 回调 | 请求 | 说明 |
+| --- | --- | --- |
+| `plugin-approvals.start` | `{ businessCode, businessId, title, starterId, variables }` | 以 `starterId` 为发起人发起；它取宿主随调用交来的 `xihan.principal`（提交的用户）。同一单据已有进行中的实例、发起即故障时失败，插件据此撤销提交 |
+| `plugin-approvals.withdraw` | `{ businessCode, businessId, reason }` | 撤回单据进行中的审批，不回调中止回写；应答 `withdrawn` 为假即没有进行中的 |
+
+两个回调是 `POST /api/plugin-approvals:start` 与 `:withdraw`，只有贡献这个业务的插件主体能调（别的主体拿到权限码也不行），业务不是调用方插件贡献的即 403 `PLUGINS_DENIED_105`，工作流模块关着即 503 `PLUGINS_UNAVAILABLE_105`。权限码 `plugins.plugin-approvals.{start,withdraw}` 两侧都有、写审计；插件主体在租户里回调还要过套餐门控，用插件审批的租户的套餐要含它们。插件交回的单据数据不是 JSON 对象即 `PLUGINS_UNAVAILABLE_106`。插件停用即业务撤出目录，已发起的实例留着，办理时回调不到插件即失败。
 
 ## 签名与可信发布者
 
@@ -227,7 +267,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | 回调 | 码是宿主已登记的；有回调时框架清单的 `permissions` 要申请 `capability:kernel.pipeline` | `PLUGINS_VALIDATION_105` |
 | 扩展点 | `extends` 每一项的扩展点已开放、合它的规则，见[扩展点](#扩展点) | `PLUGINS_VALIDATION_105`、`PLUGINS_VALIDATION_111`、`PLUGINS_VALIDATION_112`、`PLUGINS_CONFLICT_102` |
 | 登记冲突 | 操作与权限码都还没被登记 | `PLUGINS_CONFLICT_102` |
-| 脚本页面 | 带脚本页面的包是受信任的发布者签的 | `PLUGINS_DENIED_104` |
+| 脚本 | 带脚本页面或审批业务的包是受信任的发布者签的 | `PLUGINS_DENIED_104` |
 | 已安装 | 清单 ID 与短名都没被已安装的插件占用 | `PLUGINS_CONFLICT_101` |
 
 核对通过返回清单 ID、短名、版本、发布方、隔离级别、包的 SHA-256 与大小、签名结论、贡献的操作 / 权限码 / 页面 / 回调，以及申请的授予。
@@ -240,7 +280,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | `config:<配置节>` | 框架清单 `contributes.config.section` | 必须 |
 | `binding:<绑定名>` | 框架清单 `bindings` 的每一项 | 必须 |
 | `callback:<权限码>` | 旁挂清单 `callbacks` 的每一项 | 必须 |
-| `ui:script` | 旁挂清单有脚本页面 | 必须 |
+| `ui:script` | 旁挂清单有脚本页面或审批业务 | 必须 |
 | `data-scope:all` | 插件主体看租户的全部数据（缺省数据范围为无） | 可选 |
 
 安装（`plugins.install`）、改授予（`plugins.grant`）、升级与回退交回的授予要含全部必须项，缺了即 403 `PLUGINS_DENIED_101`；另外只能有可选项，其余即 400 `PLUGINS_VALIDATION_106`；重复的合并。改授予是整组替换，要交回读到的 `concurrencyStamp`，与当前的不同即 409 `PERSISTENCE_CONFLICT_*`。
@@ -270,10 +310,12 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | `plugins.delete-preview` | `GET /api/plugins/{id}:delete-preview` | `delete` |
 | `plugins.delete` | `DELETE /api/plugins?ids=` | `delete` |
 | `plugin-views.list` | `GET /api/plugin-views` | 登录即可 |
+| `plugin-approvals.start` | `POST /api/plugin-approvals:start`（插件回调） | `plugins.plugin-approvals.start` |
+| `plugin-approvals.withdraw` | `POST /api/plugin-approvals:withdraw`（插件回调） | `plugins.plugin-approvals.withdraw` |
 
 另有普通端点 `plugins.web`（`GET /api/plugins/{name}/{version}/web/{path}`，匿名）读脚本页面的模块与资源，见[脚本页面](#脚本页面)。
 
-权限码 `plugins.plugins.{read,install,update,grant,delete}` 只在平台一侧，写操作记审计。`fileId` 是平台一侧经 `POST /api/files/upload` 上传的包。详情含贡献、申请与已批准的授予、全部版本（新的在前）。列表可筛选 `name`、`manifestId`（`eq` / `contains`）、`isEnabled`、`isolation`，排序 `name`、`manifestId`、`version`、`createdAt`。删除是软删除，连同版本与授予，并清掉对插件权限码的引用（见[卸载](#卸载)）；删了可以重装。接口文档分组 `plugins`。
+权限码 `plugins.plugins.{read,install,update,grant,delete}` 只在平台一侧，写操作记审计；插件审批的两个码见[审批业务](#审批业务)。`plugin-views.list` 给出调用方能打开的插件页面与插件审批业务的单据组件（单据组件不按权限，能看审批详情的人才会打开它）。`fileId` 是平台一侧经 `POST /api/files/upload` 上传的包。详情含贡献、申请与已批准的授予、全部版本（新的在前）。列表可筛选 `name`、`manifestId`（`eq` / `contains`）、`isEnabled`、`isolation`，排序 `name`、`manifestId`、`version`、`createdAt`。删除是软删除，连同版本与授予，并清掉对插件权限码的引用（见[卸载](#卸载)）；删了可以重装。接口文档分组 `plugins`。
 
 插件、版本与授予分别存 `sys_plugin`、`sys_plugin_version`（包文件、SHA-256、大小、两份清单原文与签名结论）、`sys_plugin_grant`，都在平台库。
 
@@ -285,10 +327,11 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 | 环节 | 规则 |
 | --- | --- |
-| 信任复核 | 按版本的签名结论与当时的 `TrustedPublishers`、`AllowUnsigned` 再判一次，不过即记 `PLUGINS_DENIED_102` / `PLUGINS_DENIED_103`，不起插件；带脚本页面的还要此刻受信任（放行开关不算），不过即 `PLUGINS_DENIED_104` |
+| 信任复核 | 按版本的签名结论与当时的 `TrustedPublishers`、`AllowUnsigned` 再判一次，不过即记 `PLUGINS_DENIED_102` / `PLUGINS_DENIED_103`，不起插件；带脚本的还要此刻受信任（放行开关不算），不过即 `PLUGINS_DENIED_104` |
 | 解包 | 每个版本解到 `<CacheDirectory>/<清单 ID>/<版本 ID>/`，目录在就直接用；不在时从 Files 取包，按安装时的 SHA-256 核对后解开，对不上或存储读不出即 `PLUGINS_UNAVAILABLE_102`。当前平台的 `runtimes/<运行时标识>/` 铺到目录的根上，别的平台的不解 |
 | 加载 | 按隔离级别交给对应的插件宿主（没装该宿主即 `PLUGINS_UNAVAILABLE_101`），带上批准的授予（`callback:`、`data-scope:` 与 `ui:script` 由 BasicApp 自己解释，不交给宿主）。宿主把握手的消息目录、权限码与代理操作一次登记，插件的操作随即有 HTTP 路由；成功后贡献的权限码等接进来（见下节） |
 | 文案核对 | 加载成功后核对插件的消息目录：接口文档的分组名与说明 `openapi.groups.<短名>.name` / `.description`、插件每个资源的标签名 `openapi.tags.<资源>.name`（键里的连字符写成下划线）与小组件的标题、说明要有 en-US，缺了即卸掉、记 `PLUGINS_VALIDATION_108` |
+| 回调核对 | 审批业务的回调操作不对外发布、不要权限码，不合即卸掉、记 `PLUGINS_VALIDATION_113` |
 | 重新加载 | 版本或授予变了先卸后载；换版本失败即重载旧版本，新版本的错误码留着 |
 | 停用、卸载 | 先撤回权限码与回调授予，再让宿主停掉插件；在途调用照常完成或以框架的 `PLUGINS_UNAVAILABLE_001` 结束 |
 | 失败 | 只让这个插件失败：错误码记进 `lastErrorCode`，健康项 `basicapp.plugins` 降级；原因排除后再启用一次即重试 |
@@ -317,7 +360,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 每个加载成功的插件在接口文档里单独一组：组名是短名，归属是清单 ID，排在各包的分组之后（序号从 1000 起）。全量 `/openapi.json` 的 `x-tagGroups` 多出这一组，`/openapi/<短名>.json` 只含这个插件的操作，标题与说明取插件的消息目录；停用或卸载即撤回。导出的契约快照（`frontend/contracts`）不加载插件，只有内置操作。
 
-`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述、脚本页面（客户看板）、工作台小组件（最近的客户）与打印数据源（客户卡片）怎样写；集成测试用它走安装到卸载的全程，前端端到端用它在插件页面里增删改查、打开客户看板、把小组件摆上工作台。
+`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述、脚本页面（客户看板）、工作台小组件（最近的客户）、打印数据源（客户卡片）与审批业务（折扣申请：提交时回调宿主发起审批）怎样写；集成测试用它走安装到卸载的全程与折扣申请的审批全程，前端端到端用它在插件页面里增删改查、打开客户看板、把小组件摆上工作台。
 
 ## 卸载
 

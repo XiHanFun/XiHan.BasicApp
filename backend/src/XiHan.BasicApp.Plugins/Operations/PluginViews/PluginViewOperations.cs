@@ -17,7 +17,8 @@ namespace XiHan.BasicApp.Plugins.Operations.PluginViews;
 /// 列出调用方能打开的插件页面
 /// </summary>
 /// <remarks>
-/// 方案 6.1：前端运行期据此把插件页面交给插件视图加载器、按操作 ID 找到要调的路由。只看本节点加载成功的插件；页面要的权限码按调用方当前的有效权限判定（含作用侧与套餐收窄），没有可见页面的插件不列出
+/// 方案 6.1：前端运行期据此把插件页面交给插件视图加载器、按操作 ID 找到要调的路由。只看本节点加载成功的插件；页面要的权限码按调用方当前的有效权限判定（含作用侧与套餐收窄），
+/// 审批业务的单据组件不按权限（能看审批详情的人才会打开它，详情自己判定），既没有可见页面也没有单据组件的插件不列出
 /// 操作路由与宿主发布的一致（显式覆盖与前缀都算上），只列发布到 HTTP 的；前端文案取调用方的区域，缺的键按 en-US 补上
 /// </remarks>
 /// <param name="catalog">已加载插件的运行期贡献</param>
@@ -63,7 +64,11 @@ public sealed class ListPluginViews(PluginRuntimeCatalog catalog, OperationRegis
                 pages.Add(new PluginViewPageResponse(page.Code, page.Route, page.Component, page.TitleKey, page.Icon, page.Order, page.Permission, page.ViewKind, page.ViewJson, page.Script is { } script ? PluginWeb.UrlOf(plugin, script) : null));
             }
 
-            if (pages.Count == 0)
+            var forms = plugin.Businesses
+                .OrderBy(static b => b.Extension.Code, StringComparer.Ordinal)
+                .Select(b => new PluginViewFormResponse(b.Extension.Code, b.FormComponent, PluginWeb.UrlOf(plugin, b.Extension.Form)))
+                .ToList();
+            if (pages.Count == 0 && forms.Count == 0)
             {
                 continue;
             }
@@ -77,7 +82,7 @@ public sealed class ListPluginViews(PluginRuntimeCatalog catalog, OperationRegis
                     return new PluginViewOperationResponse(d.Id, route.Method, route.Template, d.Contract.Permission);
                 })
                 .ToList();
-            plugins.Add(new PluginViewResponse(plugin.Name, plugin.ManifestId, plugin.Version, plugin.PluginApi, pages, operations, TextsFor(plugin, locale)));
+            plugins.Add(new PluginViewResponse(plugin.Name, plugin.ManifestId, plugin.Version, plugin.PluginApi, pages, operations, forms, TextsFor(plugin, locale)));
         }
 
         return new PluginViewsResponse(plugins);

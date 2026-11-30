@@ -12,15 +12,18 @@ using Status = XiHan.Framework.Plugins.Protocol.V1.Status;
 namespace CrmPlugin;
 
 /// <summary>
-/// 插件服务：握手、生命周期、健康与三个客户操作
+/// 插件服务：握手、生命周期、健康、客户与折扣申请的操作
 /// </summary>
 /// <remarks>
-/// 操作的租户取宿主随调用交来的 Baggage <c>xihan.tenant</c>；失败只给错误码、消息键与参数，文案由宿主按握手的消息目录翻译成调用方的语言
+/// 操作的租户取宿主随调用交来的 Baggage <c>xihan.tenant</c>，调用方取 <c>xihan.principal</c>；失败只给错误码、消息键与参数，文案由宿主按握手的消息目录翻译成调用方的语言
+/// 折扣申请走宿主的审批：提交时回调宿主发起审批，宿主在审批详情里取单据、走到结论与中止时回写
 /// </remarks>
 /// <param name="state">生命周期状态</param>
 /// <param name="customers">客户</param>
+/// <param name="discounts">折扣申请</param>
+/// <param name="host">回调宿主的客户端</param>
 /// <param name="lifetime">进程生命周期</param>
-internal sealed class CrmPluginService(PluginState state, CustomerStore customers, IHostApplicationLifetime lifetime) : Plugin.PluginBase
+internal sealed class CrmPluginService(PluginState state, CustomerStore customers, DiscountStore discounts, HostCallbacks host, IHostApplicationLifetime lifetime) : Plugin.PluginBase
 {
     /// <summary>
     /// 列出客户
@@ -48,14 +51,73 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     public const string RecentOperation = "crm-customers.recent";
 
     /// <summary>
+    /// 列出折扣申请
+    /// </summary>
+    public const string DiscountListOperation = "crm-discounts.list";
+
+    /// <summary>
+    /// 提交折扣申请：建单并回调宿主发起审批
+    /// </summary>
+    public const string DiscountCreateOperation = "crm-discounts.create";
+
+    /// <summary>
+    /// 审批详情里的单据数据（审批回调，不对外发布）
+    /// </summary>
+    public const string DiscountDataOperation = "crm-discounts.approval-data";
+
+    /// <summary>
+    /// 审批结论回写（审批回调，不对外发布）
+    /// </summary>
+    public const string DiscountOutcomeOperation = "crm-discounts.approval-outcome";
+
+    /// <summary>
+    /// 审批中止回写（审批回调，不对外发布）
+    /// </summary>
+    public const string DiscountAbortedOperation = "crm-discounts.approval-aborted";
+
+    /// <summary>
+    /// 折扣申请的审批业务码（流程定义名）
+    /// </summary>
+    public const string DiscountBusiness = "crm.discount";
+
+    /// <summary>
+    /// 宿主发起审批的回调操作
+    /// </summary>
+    private const string StartApprovalOperation = "plugin-approvals.start";
+
+    /// <summary>
     /// 小组件列出的客户数
     /// </summary>
     private const int RecentCount = 5;
 
     /// <summary>
+    /// 折扣的上限（百分比）
+    /// </summary>
+    private const int MaxPercent = 50;
+
+    /// <summary>
     /// 租户的 Baggage 键
     /// </summary>
     private const string TenantKey = "xihan.tenant";
+
+    /// <summary>
+    /// 调用方的 Baggage 键
+    /// </summary>
+    private const string PrincipalKey = "xihan.principal";
+
+    /// <summary>
+    /// 一张折扣申请的 JSON Schema
+    /// </summary>
+    private const string DiscountSchema = """{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"customer":{"type":"string"},"percent":{"type":"integer"},"status":{"type":"string"}},"required":["id","customer","percent","status"]}""";
+
+    /// <summary>
+    /// 插件声明的全部操作
+    /// </summary>
+    private static readonly HashSet<string> _operations = new(StringComparer.Ordinal)
+    {
+        ListOperation, CreateOperation, UpdateOperation, DeleteOperation, RecentOperation,
+        DiscountListOperation, DiscountCreateOperation, DiscountDataOperation, DiscountOutcomeOperation, DiscountAbortedOperation,
+    };
 
     /// <summary>
     /// 一个客户的 JSON Schema
@@ -127,6 +189,47 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
             RequestSchema = """{"type":"object","properties":{"days":{"type":"integer"},"offset":{"type":"integer"}}}""",
             ResponseSchema = """{"type":"object","properties":{"value":{"type":"integer"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"kind":{"type":["string","null"]},"link":{"type":"string"}}}}},"required":["value","items"]}""",
         });
+        response.Operations.Add(new OperationDeclaration
+        {
+            Id = DiscountListOperation,
+            Stability = "experimental",
+            Expose = { "http" },
+            Permission = "crm.crm-discounts.read",
+            RequestSchema = """{"type":"object","properties":{}}""",
+            ResponseSchema = $$$"""{"type":"object","properties":{"items":{"type":"array","items":{{{DiscountSchema}}}}},"required":["items"]}""",
+        });
+        response.Operations.Add(new OperationDeclaration
+        {
+            Id = DiscountCreateOperation,
+            Stability = "experimental",
+            Expose = { "http" },
+            Permission = "crm.crm-discounts.create",
+            RequestSchema = """{"type":"object","properties":{"customer":{"type":"string","maxLength":64},"percent":{"type":"integer"}},"required":["customer","percent"]}""",
+            ResponseSchema = DiscountSchema,
+        });
+
+        // 审批回调只给宿主以调用方的凭据调：不对外发布、不要权限码（宿主加载后核对）
+        response.Operations.Add(new OperationDeclaration
+        {
+            Id = DiscountDataOperation,
+            Stability = "experimental",
+            RequestSchema = """{"type":"object","properties":{"businessId":{"type":"string"}},"required":["businessId"]}""",
+            ResponseSchema = DiscountSchema,
+        });
+        response.Operations.Add(new OperationDeclaration
+        {
+            Id = DiscountOutcomeOperation,
+            Stability = "experimental",
+            RequestSchema = """{"type":"object","properties":{"businessId":{"type":"string"},"instanceId":{"type":"string"},"outcome":{"type":"string"}},"required":["businessId","outcome"]}""",
+            ResponseSchema = """{"type":"object","properties":{}}""",
+        });
+        response.Operations.Add(new OperationDeclaration
+        {
+            Id = DiscountAbortedOperation,
+            Stability = "experimental",
+            RequestSchema = """{"type":"object","properties":{"businessId":{"type":"string"},"instanceId":{"type":"string"},"status":{"type":"string"},"reason":{"type":["string","null"]}},"required":["businessId","status"]}""",
+            ResponseSchema = """{"type":"object","properties":{}}""",
+        });
         response.Catalogs.Add(CrmCatalog.Create());
         return Task.FromResult(response);
     }
@@ -182,29 +285,116 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     }
 
     /// <inheritdoc />
-    public override Task<InvokeResponse> Invoke(InvokeRequest request, ServerCallContext context)
+    public override async Task<InvokeResponse> Invoke(InvokeRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Operation is not (ListOperation or CreateOperation or UpdateOperation or DeleteOperation or RecentOperation))
+        ArgumentNullException.ThrowIfNull(context);
+        if (!_operations.Contains(request.Operation))
         {
             throw new RpcException(new Grpc.Core.Status(StatusCode.Unimplemented, $"Operation '{request.Operation}' is not served by this plugin."));
         }
 
         if (state.State != LifecycleState.Ready)
         {
-            return Task.FromResult(new InvokeResponse { Status = Failure("PLUGINS_UNAVAILABLE_001", "plugins.process.unavailable", new JsonObject { ["id"] = "xihan.samples.crm", ["state"] = state.State.ToString() }) });
+            return new InvokeResponse { Status = Failure("PLUGINS_UNAVAILABLE_001", "plugins.process.unavailable", new JsonObject { ["id"] = "xihan.samples.crm", ["state"] = state.State.ToString() }) };
         }
 
         var tenant = request.Metadata?.Baggage.TryGetValue(TenantKey, out var value) == true ? value : string.Empty;
         var payload = request.Payload.IsEmpty ? [] : JsonNode.Parse(request.Payload.ToStringUtf8())?.AsObject() ?? [];
-        return Task.FromResult(request.Operation switch
+        return request.Operation switch
         {
             ListOperation => Success(new JsonObject { ["items"] = new JsonArray([.. customers.List(tenant).Select(ToJson)]) }),
             RecentOperation => Recent(tenant),
             CreateOperation => Create(tenant, payload),
             UpdateOperation => Update(tenant, payload),
-            _ => Delete(tenant, payload),
-        });
+            DeleteOperation => Delete(tenant, payload),
+            DiscountListOperation => Success(new JsonObject { ["items"] = new JsonArray([.. discounts.List(tenant).Select(ToJson)]) }),
+            DiscountCreateOperation => await SubmitAsync(tenant, payload, request.Metadata, context.CancellationToken).ConfigureAwait(false),
+            DiscountDataOperation => DiscountOf(tenant, payload, static (_, discount) => Success(ToJson(discount))),
+            DiscountOutcomeOperation => DiscountOf(tenant, payload, (id, _) => Decide(tenant, id, payload)),
+            _ => DiscountOf(tenant, payload, (id, discount) => Abort(tenant, id, discount)),
+        };
+    }
+
+    /// <summary>
+    /// 提交折扣申请并回调宿主发起审批
+    /// </summary>
+    /// <remarks>
+    /// 先建成待审批，再以提交人的名义发起；发起失败即撤销提交，把宿主的失败原样交回
+    /// </remarks>
+    private async Task<InvokeResponse> SubmitAsync(string tenant, JsonObject payload, InvocationMetadata? metadata, CancellationToken cancellationToken)
+    {
+        var customer = (payload["customer"]?.GetValue<string>() ?? string.Empty).Trim();
+        var percent = payload["percent"]?.GetValue<int>() ?? 0;
+        if (customer.Length == 0)
+        {
+            return new InvokeResponse { Status = Failure("CRM_VALIDATION_001", "crm.customer.name_required", null) };
+        }
+
+        if (percent is < 1 or > MaxPercent)
+        {
+            return new InvokeResponse { Status = Failure("CRM_VALIDATION_002", "crm.discount.percent_out_of_range", new JsonObject { ["max"] = MaxPercent }) };
+        }
+
+        // 发起人是调用方：宿主随调用交来认证过的主体 ID，回调本身以插件身份执行
+        if (metadata?.Baggage.TryGetValue(PrincipalKey, out var principal) != true || !Guid.TryParse(principal, out var submitter))
+        {
+            return new InvokeResponse { Status = Failure("CRM_VALIDATION_003", "crm.discount.submitter_unknown", null) };
+        }
+
+        var discount = discounts.Create(tenant, customer, percent, principal);
+        var started = await host.InvokeAsync(StartApprovalOperation, new JsonObject
+        {
+            ["businessCode"] = DiscountBusiness,
+            ["businessId"] = discount.Id.ToString("D"),
+            ["title"] = $"{customer} {percent}%",
+            ["starterId"] = submitter.ToString("D"),
+            ["variables"] = new JsonObject { ["percent"] = percent },
+        }, metadata, cancellationToken).ConfigureAwait(false);
+        if (started.Status is not { Ok: true })
+        {
+            discounts.Remove(tenant, discount.Id);
+            return new InvokeResponse { Status = started.Status };
+        }
+
+        return Success(ToJson(discount));
+    }
+
+    /// <summary>
+    /// 按请求里的单据 ID 找本租户的申请，找不到即失败
+    /// </summary>
+    private InvokeResponse DiscountOf(string tenant, JsonObject payload, Func<Guid, Discount, InvokeResponse> then)
+    {
+        var text = payload["businessId"]?.GetValue<string>() ?? string.Empty;
+        return Guid.TryParse(text, out var id) && discounts.Find(tenant, id) is { } discount
+            ? then(id, discount)
+            : new InvokeResponse { Status = Failure("CRM_NOTFOUND_002", "crm.discount.not_found", new JsonObject { ["id"] = text }) };
+    }
+
+    /// <summary>
+    /// 结论回写：<c>approved</c> 即通过，其余即驳回
+    /// </summary>
+    /// <remarks>
+    /// 重试时再调，同一结论幂等
+    /// </remarks>
+    private InvokeResponse Decide(string tenant, Guid id, JsonObject payload)
+    {
+        var outcome = payload["outcome"]?.GetValue<string>();
+        discounts.SetStatus(tenant, id, outcome == "approved" ? "approved" : "rejected");
+        return Success(new JsonObject());
+    }
+
+    /// <summary>
+    /// 中止回写：还待审批的置为已撤回
+    /// </summary>
+    private InvokeResponse Abort(string tenant, Guid id, Discount discount)
+    {
+        if (discount.Status == "pending")
+        {
+            discounts.SetStatus(tenant, id, "withdrawn");
+        }
+
+        return Success(new JsonObject());
     }
 
     /// <summary>
@@ -283,6 +473,12 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// </summary>
     private static JsonNode ToJson(Customer customer)
         => new JsonObject { ["id"] = customer.Id.ToString("D"), ["name"] = customer.Name, ["email"] = customer.Email };
+
+    /// <summary>
+    /// 折扣申请的 JSON
+    /// </summary>
+    private static JsonNode ToJson(Discount discount)
+        => new JsonObject { ["id"] = discount.Id.ToString("D"), ["customer"] = discount.Customer, ["percent"] = discount.Percent, ["status"] = discount.Status };
 
     /// <summary>
     /// 次序不对的生命周期调用，以 <c>FailedPrecondition</c> 拒绝、状态不变

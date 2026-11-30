@@ -18,6 +18,7 @@ const ROOT_ENTRIES = [
   'locales/',
   'pages/',
   'prints/',
+  'workflows/',
   'web/',
 ]
 

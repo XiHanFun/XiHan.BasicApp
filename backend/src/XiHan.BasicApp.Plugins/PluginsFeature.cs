@@ -10,6 +10,7 @@ using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
+using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Plugins.Domain.Packages;
 using XiHan.BasicApp.Plugins.Domain.Services;
 using XiHan.BasicApp.Plugins.Infrastructure;
@@ -103,7 +104,11 @@ public sealed class PluginsFeature : IHostedFeature, IDisposable
         // 每个已加载的插件一组接口文档，随加载与卸载出现与撤回
         context.Services.AddSingleton<IOpenApiGroupSource, PluginOpenApiGroups>();
         // 插件贡献的工作台小组件：工作台按作用域汇总各包的提供方，取数在当前调用里执行插件的操作
+        context.Services.AddSingleton<PluginInvocations>();
         context.Services.AddScoped<IWorkbenchWidgetProvider, PluginWidgets>();
+
+        // 审批业务：Workflow 的登记表每次构造时把插件的业务合进来；发起与撤回是插件回调的两个操作
+        context.Services.AddSingleton<IRuntimeWorkflowBusinesses, PluginWorkflowBusinesses>();
         context.Services.AddSingleton<PluginCache>();
         context.Services.AddSingleton<PluginReconciler>();
         context.Services.AddScoped<PluginChanges>();

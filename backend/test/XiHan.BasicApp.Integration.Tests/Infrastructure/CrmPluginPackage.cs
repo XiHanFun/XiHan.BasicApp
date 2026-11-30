@@ -14,8 +14,8 @@ namespace XiHan.BasicApp.Integration.Tests.Infrastructure;
 /// 把示例插件 CrmPlugin 的构建产物装成插件包
 /// </summary>
 /// <remarks>
-/// 根上放两份清单、前端文案、页面描述、打印数据源的定义与脚本页面的 <c>web/</c>，其余构建产物放进 <c>runtimes/&lt;当前运行时标识&gt;/</c>；旁挂清单的 <c>runtimes</c> 换成当前运行时标识，与包里有的一致
-/// 脚本页面要受信任的签名：包用本进程的测试密钥签名，宿主经 <see cref="Trust"/> 信任它；集成测试不跑前端构建，没构建过 <c>web/</c> 时看板的模块换成最小的 ES 模块（浏览器之外不执行）
+/// 根上放两份清单、前端文案、页面描述、打印数据源的定义、审批业务的缺省流程与脚本的 <c>web/</c>，其余构建产物放进 <c>runtimes/&lt;当前运行时标识&gt;/</c>；旁挂清单的 <c>runtimes</c> 换成当前运行时标识，与包里有的一致
+/// 脚本页面与审批单据组件要受信任的签名：包用本进程的测试密钥签名，宿主经 <see cref="Trust"/> 信任它；集成测试不跑前端构建，没构建过 <c>web/</c> 时缺的模块换成最小的 ES 模块（浏览器之外不执行）
 /// 构建产物取与测试同一配置的输出：工程目录下的 <c>bin/&lt;配置&gt;/&lt;目标框架&gt;</c>，或 <c>--artifacts-path</c> 布局里的 <c>bin/CrmPlugin/&lt;配置&gt;</c>；测试工程引用示例插件只为让它先构建
 /// </remarks>
 internal static class CrmPluginPackage
@@ -51,8 +51,15 @@ internal static class CrmPluginPackage
     public const string Delete = "crm.crm-customers.delete";
 
     /// <summary>
-    /// 留在包根上的文件与目录
+    /// 查看折扣申请
     /// </summary>
+    public const string DiscountsRead = "crm.crm-discounts.read";
+
+    /// <summary>
+    /// 提交折扣申请
+    /// </summary>
+    public const string DiscountsCreate = "crm.crm-discounts.create";
+
     /// <summary>
     /// 示例插件的发布者
     /// </summary>
@@ -69,13 +76,36 @@ internal static class CrmPluginPackage
     public const string PrintDataSource = "crm.customer";
 
     /// <summary>
+    /// 审批业务「折扣申请」的业务码
+    /// </summary>
+    public const string DiscountBusiness = "crm.discount";
+
+    /// <summary>
     /// 看板（脚本页面）的模块在包里的路径
     /// </summary>
     public const string BoardModule = "web/board.js";
 
-    private static readonly string[] _rootEntries = ["xihan.manifest.json", "basicapp.plugin.json", "locales/", "pages/", "prints/", "web/"];
+    /// <summary>
+    /// 折扣申请的审批单据组件在包里的路径
+    /// </summary>
+    public const string DiscountFormModule = "web/discount-approval.js";
+
+    /// <summary>
+    /// 留在包根上的文件与目录
+    /// </summary>
+    private static readonly string[] _rootEntries = ["xihan.manifest.json", "basicapp.plugin.json", "locales/", "pages/", "prints/", "workflows/", "web/"];
+
+    /// <summary>
+    /// 包里必须有的脚本模块：没构建前端时补最小模块
+    /// </summary>
+    private static readonly string[] _modules = [BoardModule, DiscountFormModule];
 
     private static readonly ECDsa _signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    /// <summary>
+    /// 安装时要批准的授予：脚本、回调宿主的管道能力与发起审批的回调权限码
+    /// </summary>
+    public static string[] Grants { get; } = ["callback:plugins.plugin-approvals.start", "capability:kernel.pipeline", "ui:script"];
 
     /// <summary>
     /// 信任签这个包的测试密钥的配置
@@ -94,26 +124,27 @@ internal static class CrmPluginPackage
     /// <summary>
     /// 装出插件包
     /// </summary>
-    public static byte[] Build()
+    /// <param name="descriptor">写进包之前改旁挂清单</param>
+    public static byte[] Build(Action<JsonObject>? descriptor = null)
     {
         var runtime = RuntimeInformation.RuntimeIdentifier;
         using var buffer = new MemoryStream();
         using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
-            var hasBoard = false;
+            var present = new HashSet<string>(StringComparer.Ordinal);
             foreach (var file in Directory.EnumerateFiles(Output, "*", SearchOption.AllDirectories))
             {
                 var path = Path.GetRelativePath(Output, file).Replace('\\', '/');
                 var root = _rootEntries.Any(e => e.EndsWith('/') ? path.StartsWith(e, StringComparison.Ordinal) : path == e);
-                var content = path == "basicapp.plugin.json" ? Descriptor(file, runtime) : File.ReadAllBytes(file);
+                var content = path == "basicapp.plugin.json" ? Descriptor(file, runtime, descriptor) : File.ReadAllBytes(file);
                 using var stream = archive.CreateEntry(root ? path : $"runtimes/{runtime}/{path}").Open();
                 stream.Write(content);
-                hasBoard |= path == BoardModule;
+                present.Add(path);
             }
 
-            if (!hasBoard)
+            foreach (var module in _modules.Where(m => !present.Contains(m)))
             {
-                using var stream = archive.CreateEntry(BoardModule).Open();
+                using var stream = archive.CreateEntry(module).Open();
                 stream.Write("export default {}\n"u8);
             }
         }
@@ -123,12 +154,13 @@ internal static class CrmPluginPackage
     }
 
     /// <summary>
-    /// 旁挂清单，<c>runtimes</c> 换成当前运行时标识
+    /// 旁挂清单，<c>runtimes</c> 换成当前运行时标识，再按调用方的要求改
     /// </summary>
-    private static byte[] Descriptor(string file, string runtime)
+    private static byte[] Descriptor(string file, string runtime, Action<JsonObject>? change)
     {
         var descriptor = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
         descriptor["runtimes"] = new JsonArray(runtime);
+        change?.Invoke(descriptor);
         return Encoding.UTF8.GetBytes(descriptor.ToJsonString());
     }
 

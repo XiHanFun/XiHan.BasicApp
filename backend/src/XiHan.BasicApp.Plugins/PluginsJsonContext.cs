@@ -6,6 +6,7 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Plugins.Domain.Packages;
+using XiHan.BasicApp.Plugins.Operations.PluginApprovals;
 using XiHan.BasicApp.Plugins.Operations.Plugins;
 using XiHan.BasicApp.Plugins.Operations.PluginViews;
 
@@ -43,6 +44,11 @@ namespace XiHan.BasicApp.Plugins;
 [JsonSerializable(typeof(PluginWidgetExtension))]
 [JsonSerializable(typeof(PluginPrintExtension))]
 [JsonSerializable(typeof(PluginPrintDataSourceFile))]
+[JsonSerializable(typeof(PluginBusinessExtension))]
+[JsonSerializable(typeof(StartPluginApprovalRequest))]
+[JsonSerializable(typeof(StartPluginApprovalResponse))]
+[JsonSerializable(typeof(WithdrawPluginApprovalRequest))]
+[JsonSerializable(typeof(WithdrawPluginApprovalResponse))]
 [JsonSerializable(typeof(WorkbenchWidgetData))]
 [JsonSerializable(typeof(PluginSignatureDocument))]
 [JsonSerializable(typeof(PageRequest))]

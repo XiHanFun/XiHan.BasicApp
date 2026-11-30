@@ -12,6 +12,15 @@
       "refresh": "Actualiser",
       "empty": "Aucun client pour l’instant",
       "no_email": "Pas d’e-mail"
+    },
+    "discounts": {
+      "title": "Demandes de remise",
+      "business_name": "Demande de remise",
+      "customer": "Client",
+      "percent": "Remise (%)",
+      "percent_help": "Entre 1 et 50 ; la soumettre lance une approbation par un administrateur.",
+      "status": "Statut",
+      "form_title": "Demande de remise"
     }
   }
 }

@@ -85,6 +85,16 @@ public static class PluginsMessages
     public const string ListPluginViewsDescription = "plugin_views.list.description";
 
     /// <summary>
+    /// 操作 <c>plugin-approvals.start</c> 的说明
+    /// </summary>
+    public const string StartPluginApprovalDescription = "plugin_approvals.start.description";
+
+    /// <summary>
+    /// 操作 <c>plugin-approvals.withdraw</c> 的说明
+    /// </summary>
+    public const string WithdrawPluginApprovalDescription = "plugin_approvals.withdraw.description";
+
+    /// <summary>
     /// 插件不存在
     /// </summary>
     /// <remarks>
@@ -284,6 +294,35 @@ public static class PluginsMessages
     /// 参数：<c>code</c>、<c>problem</c>（规则给出的英文说明）
     /// </remarks>
     public const string PrintDataSourceInvalid = "plugins.contribution.print_invalid";
+
+    /// <summary>
+    /// 审批业务的回调操作对外发布了或要了权限码
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>name</c>（短名）、<c>operation</c>
+    /// </remarks>
+    public const string ApprovalOperationPublished = "plugins.contribution.approval_operation_published";
+
+    /// <summary>
+    /// 审批业务不是调用方插件贡献的
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>code</c>
+    /// </remarks>
+    public const string ApprovalNotOwned = "plugins.approval.not_owned";
+
+    /// <summary>
+    /// 宿主没有开审批
+    /// </summary>
+    public const string ApprovalUnavailable = "plugins.approval.unavailable";
+
+    /// <summary>
+    /// 插件交回的单据数据不是 JSON 对象
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>code</c>、<c>id</c>（单据 ID）
+    /// </remarks>
+    public const string ApprovalDataUnreadable = "plugins.approval.data_unreadable";
 
     /// <summary>
     /// 清单 ID 或短名已经安装过

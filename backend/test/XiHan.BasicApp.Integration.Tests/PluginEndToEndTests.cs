@@ -40,9 +40,9 @@ public sealed class PluginEndToEndTests : IDisposable
         ]));
         await using var _ = server;
 
-        // 安装：示例插件不要框架授予，带脚本页面要批准 ui:script，装好是停用的；启用即在本节点起插件进程
+        // 安装：示例插件带脚本要批准 ui:script，审批业务要回调宿主的管道能力与发起审批的回调码，装好是停用的；启用即在本节点起插件进程
         var fileId = await PluginsTests.UploadAsync(server, platform, CrmPluginPackage.Build());
-        var (installed, installedBody) = await PluginsTests.InstallAsync(server, platform, fileId, PluginInspector.ScriptGrant);
+        var (installed, installedBody) = await PluginsTests.InstallAsync(server, platform, fileId, CrmPluginPackage.Grants);
         Assert.True(installed.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created, installedBody.GetRawText());
         var id = installedBody.GetProperty("plugin").GetProperty("id").GetString()!;
         var (enabled, enabledBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/plugins:enable", JsonSerializer.Serialize(new { ids = new[] { id } }), platform));
@@ -54,7 +54,7 @@ public sealed class PluginEndToEndTests : IDisposable
         // 套餐门控：插件码缺省不在任何套餐里，租户管理员（全部权限）也调不了
         Assert.Equal(HttpStatusCode.Forbidden, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/crm-customers", token: contoso))).Response.StatusCode);
         var enterprise = await EditionsTests.EditionIdAsync(server, platform, "enterprise");
-        string[] plugin = [CrmPluginPackage.Read, CrmPluginPackage.Create, CrmPluginPackage.Update, CrmPluginPackage.Delete];
+        string[] plugin = [CrmPluginPackage.Read, CrmPluginPackage.Create, CrmPluginPackage.Update, CrmPluginPackage.Delete, CrmPluginPackage.DiscountsRead];
         await SetEditionAsync(server, platform, enterprise, add: plugin);
 
         // HTTP 调用：经宿主的完整管道转交插件进程
@@ -87,7 +87,7 @@ public sealed class PluginEndToEndTests : IDisposable
         Assert.Equal((CrmPluginPackage.Name, CrmPluginPackage.ManifestId, "1.0.0"), (crm.GetProperty("name").GetString(), crm.GetProperty("manifestId").GetString(), crm.GetProperty("version").GetString()));
         Assert.Equal(PluginInspector.PluginApi, crm.GetProperty("pluginApi").GetString());
         var pages = crm.GetProperty("pages").EnumerateArray().ToList();
-        Assert.Equal(2, pages.Count);
+        Assert.Equal(["crm.customers", "crm.board", "crm.discounts"], pages.Select(static p => p.GetProperty("code").GetString()!));
         var page = pages[0];
         Assert.Equal(("crm.customers", "plugins/crm/customers/index", "schema"), (page.GetProperty("code").GetString(), page.GetProperty("component").GetString(), page.GetProperty("viewKind").GetString()));
         Assert.Equal("crm-customers.list", JsonElement.Parse(page.GetProperty("viewJson").GetString()!).GetProperty("list").GetString());
@@ -100,7 +100,7 @@ public sealed class PluginEndToEndTests : IDisposable
         }
 
         Assert.Equal(
-            ["crm-customers.create POST /api/crm-customers", "crm-customers.delete DELETE /api/crm-customers/{id}", "crm-customers.list GET /api/crm-customers", "crm-customers.update PUT /api/crm-customers/{id}"],
+            ["crm-customers.create POST /api/crm-customers", "crm-customers.delete DELETE /api/crm-customers/{id}", "crm-customers.list GET /api/crm-customers", "crm-customers.update PUT /api/crm-customers/{id}", "crm-discounts.create POST /api/crm-discounts", "crm-discounts.list GET /api/crm-discounts"],
             crm.GetProperty("operations").EnumerateArray().Select(static o => $"{o.GetProperty("id").GetString()} {o.GetProperty("method").GetString()} {o.GetProperty("path").GetString()}"));
         Assert.Equal(("Customers", "Name"), (crm.GetProperty("texts").GetProperty("crm.customers.title").GetString(), crm.GetProperty("texts").GetProperty("crm.customers.name").GetString()));
         var (_, chinese) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/plugin-views", token: contoso, acceptLanguage: "zh-CN"));
@@ -137,11 +137,11 @@ public sealed class PluginEndToEndTests : IDisposable
         // 接口文档：插件一组，全量文档的 x-tagGroups 里有它，分组文档只有它的操作；标题取插件的消息目录
         var (_, full) = await DocumentAsync(server, "/openapi.json");
         var group = Assert.Single(full.GetProperty("x-tagGroups").EnumerateArray(), static g => g.GetProperty("name").GetString() == "CRM");
-        Assert.Equal(["crm-customers"], group.GetProperty("tags").EnumerateArray().Select(static t => t.GetString()!));
+        Assert.Equal(["crm-customers", "crm-discounts"], group.GetProperty("tags").EnumerateArray().Select(static t => t.GetString()!));
         var (grouped, document) = await DocumentAsync(server, "/openapi/crm.json");
         Assert.Equal(HttpStatusCode.OK, grouped.StatusCode);
         Assert.Equal("CRM", document.GetProperty("info").GetProperty("title").GetString());
-        Assert.Equal(["/api/crm-customers", "/api/crm-customers/{id}"], document.GetProperty("paths").EnumerateObject().Select(static p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["/api/crm-customers", "/api/crm-customers/{id}", "/api/crm-discounts"], document.GetProperty("paths").EnumerateObject().Select(static p => p.Name).Order(StringComparer.Ordinal));
 
         // 套餐收回插件码：租户立即用不了，小组件随之看不到
         await SetEditionAsync(server, platform, enterprise, remove: plugin);
@@ -165,7 +165,7 @@ public sealed class PluginEndToEndTests : IDisposable
         var (deleted, deletedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/plugins?ids={id}", token: platform));
         Assert.True(deleted.StatusCode == HttpStatusCode.OK && deletedBody.GetProperty("failed").GetArrayLength() == 0, deletedBody.GetRawText());
         Assert.Equal(HttpStatusCode.NotFound, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/plugins/{id}", token: platform))).Response.StatusCode);
-        var (again, againBody) = await PluginsTests.InstallAsync(server, platform, await PluginsTests.UploadAsync(server, platform, CrmPluginPackage.Build()), PluginInspector.ScriptGrant);
+        var (again, againBody) = await PluginsTests.InstallAsync(server, platform, await PluginsTests.UploadAsync(server, platform, CrmPluginPackage.Build()), CrmPluginPackage.Grants);
         Assert.True(again.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created, againBody.GetRawText());
     }
 

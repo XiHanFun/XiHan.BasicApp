@@ -180,5 +180,10 @@ export default {
       script_failed: '插件页面加载失败',
       script_failed_hint: '页面脚本取不到或运行出错，详情见浏览器控制台；刷新后重试，一直失败请联系管理员。',
     },
+    form: {
+      unavailable: '插件的单据组件不可用，下面按原样显示单据数据。',
+      unsupported: '这个单据组件需要插件接口 {required}，当前提供的是 {provided}。',
+      failed: '插件的单据组件加载失败，详情见浏览器控制台。',
+    },
   },
 }

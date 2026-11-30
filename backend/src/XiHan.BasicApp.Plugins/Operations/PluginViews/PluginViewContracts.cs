@@ -14,7 +14,7 @@ public sealed record PluginViewsRequest;
 /// <summary>
 /// 调用方能打开的插件页面
 /// </summary>
-/// <param name="Plugins">有可见页面的已加载插件，按短名</param>
+/// <param name="Plugins">有可见页面或审批单据组件的已加载插件，按短名</param>
 public sealed record PluginViewsResponse(IReadOnlyList<PluginViewResponse> Plugins);
 
 /// <summary>
@@ -26,6 +26,7 @@ public sealed record PluginViewsResponse(IReadOnlyList<PluginViewResponse> Plugi
 /// <param name="PluginApi">插件接口大版本：与前端运行时的大版本不一致时，脚本页面显示错误态、不加载脚本</param>
 /// <param name="Pages">调用方能打开的页面，按次序与页面码</param>
 /// <param name="Operations">插件发布到 HTTP 的操作，按操作 ID</param>
+/// <param name="Forms">插件审批业务的单据组件，按业务码</param>
 /// <param name="Texts">调用方区域的前端文案，键是点号连接的路径；缺的键按 en-US 补上</param>
 public sealed record PluginViewResponse(
     string Name,
@@ -34,6 +35,7 @@ public sealed record PluginViewResponse(
     string PluginApi,
     IReadOnlyList<PluginViewPageResponse> Pages,
     IReadOnlyList<PluginViewOperationResponse> Operations,
+    IReadOnlyList<PluginViewFormResponse> Forms,
     IReadOnlyDictionary<string, string> Texts);
 
 /// <summary>
@@ -60,6 +62,14 @@ public sealed record PluginViewPageResponse(
     string ViewKind,
     string? ViewJson,
     string? Script);
+
+/// <summary>
+/// 插件一个审批业务的单据组件
+/// </summary>
+/// <param name="Code">业务码</param>
+/// <param name="Component">组件路径，与审批详情里业务的单据组件一致</param>
+/// <param name="Script">单据组件的模块地址（含前缀，如 <c>/api/plugins/crm/1.0.0/web/discount-approval.js</c>）</param>
+public sealed record PluginViewFormResponse(string Code, string Component, string Script);
 
 /// <summary>
 /// 插件一个操作的 HTTP 路由
