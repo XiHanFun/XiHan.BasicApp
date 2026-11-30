@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Queries;
 using XiHan.Framework.Kernel.Operations;
@@ -58,7 +59,7 @@ public sealed class GetOAuthApp(OAuthAppService service) : IOperation<OAuthAppId
 /// <c>POST /api/oauth-apps</c>（ClientId 重复 <c>OPENPLATFORM_CONFLICT_002</c>；机密客户端的密钥只在这一次返回；公开客户端也可以建）
 /// </remarks>
 /// <param name="service">应用服务</param>
-[Operation(Id, Expose = Expose.Http, Permission = OpenPlatformPermissions.OAuthAppsCreate)]
+[Operation(Id, Expose = Expose.Http, Permission = OpenPlatformPermissions.OAuthAppsCreate, StepUpMaxAge = StepUpMaxAges.Sensitive)]
 public sealed class CreateOAuthApp(OAuthAppService service) : IOperation<CreateOAuthAppRequest, OAuthAppSecretResponse>
 {
     /// <summary>
@@ -114,7 +115,7 @@ public sealed class UpdateOAuthApp(OAuthAppService service) : IOperation<UpdateO
 /// <c>POST /api/oauth-apps/{id}:reset-secret</c>（旧密钥立即失效；公开客户端 <c>OPENPLATFORM_CONFLICT_003</c>）
 /// </remarks>
 /// <param name="service">应用服务</param>
-[Operation(Id, Expose = Expose.Http, Permission = OpenPlatformPermissions.OAuthAppsUpdate)]
+[Operation(Id, Expose = Expose.Http, Permission = OpenPlatformPermissions.OAuthAppsUpdate, StepUpMaxAge = StepUpMaxAges.Sensitive)]
 public sealed class ResetOAuthAppSecret(OAuthAppService service) : IOperation<OAuthAppIdRequest, OAuthAppSecretResponse>
 {
     /// <summary>

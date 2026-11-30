@@ -418,6 +418,16 @@ export const useAuthStore = defineStore('auth', () => {
     return refreshing
   }
 
+  /**
+   * 二次验证：凭认证器、邮箱或短信的码再验证一次，换上带新认证时间的会话，返回新访问令牌
+   * 失败照常抛 `ApiError`：码错带剩余次数；连错用完即会话失效，由请求层回登录页
+   */
+  async function stepUp(method: TwoFactorMethod, code: string): Promise<string> {
+    const result = await authApi.stepUp({ method, code })
+    store(result)
+    return result.accessToken
+  }
+
   /** 装载当前主体的权限、菜单与页面；没有会话即 null */
   async function loadPermissions(): Promise<Permissions | null> {
     if (!session.value)
@@ -583,6 +593,7 @@ export const useAuthStore = defineStore('auth', () => {
     loginByPasskey,
     takePendingTwoFactor,
     refresh,
+    stepUp,
     loadPermissions,
     logout,
     loadMe,

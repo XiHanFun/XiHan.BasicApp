@@ -964,6 +964,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth:send-step-up-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send step-up code
+         * @description Sends a step-up code to the user's verified email or phone, to be passed to auth.step-up; authenticator apps need no code to be sent. Not available in an impersonation session.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["auth.send-step-up-code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth:send-two-factor-code": {
         parameters: {
             query?: never;
@@ -998,6 +1020,50 @@ export interface paths {
          *     Requires sign-in.
          */
         get: operations["auth.session-roles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth:step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Step-up verification
+         * @description Call when a sensitive operation requires a recent verification: verify again with an authenticator, email or SMS code; on success the session's last authentication time becomes now and a new token pair is issued (same shape as auth.refresh). Five wrong codes revoke the session. Not available in an impersonation session.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["auth.step-up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth:step-up-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List step-up methods
+         * @description Lists the methods the current user can verify with again: the enabled two-factor methods (not recovery codes), or the verified email and phone when two-factor is off. Not available in an impersonation session.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["auth.step-up-methods"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5860,6 +5926,8 @@ export interface paths {
          * @description Create an open API credential (at most 5 per person); the secret is returned this once only. Not available in impersonation sessions.
          *
          *     Requires sign-in.
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["my-api-credentials.create"];
         /**
@@ -5910,6 +5978,8 @@ export interface paths {
          * @description Rotate the secret of one of your credentials: the old secret stops working at once and the new one is returned this once only. Not available in impersonation sessions.
          *
          *     Requires sign-in.
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["my-api-credentials.rotate-secret"];
         delete?: never;
@@ -6492,6 +6562,8 @@ export interface paths {
          * @description Create an OAuth app: the ClientId is generated when omitted and is globally unique; a confidential client’s secret is returned this once only, a public client has none (its authorization codes need PKCE).
          *
          *     Requires permission openplatform.oauth-apps.create (Create OAuth apps).
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["oauth-apps.create"];
         /**
@@ -6548,6 +6620,8 @@ export interface paths {
          * @description Reset an OAuth app’s secret: the old secret stops working at once and the new one is returned this once only; public clients have no secret.
          *
          *     Requires permission openplatform.oauth-apps.update (Update OAuth apps).
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["oauth-apps.reset-secret"];
         delete?: never;
@@ -9332,6 +9406,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/step-up-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create step-up rule
+         * @description Requires a recent verification for an operation, or shortens the window its code declares; a rule can only be stricter than the code, one per operation.
+         *
+         *     Requires permission access.step-up-rules.create (Create step-up rules).
+         */
+        post: operations["step-up-rules.create"];
+        /**
+         * Delete step-up rules
+         * @description Deletes step-up rules; what the code declares still applies.
+         *
+         *     Requires permission access.step-up-rules.delete (Delete step-up rules).
+         */
+        delete: operations["step-up-rules.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/step-up-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update step-up rule
+         * @description Changes the window and remark of a step-up rule; its operation cannot change.
+         *
+         *     Requires permission access.step-up-rules.update (Update step-up rules).
+         */
+        put: operations["step-up-rules.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/step-up-rules:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List step-up rules
+         * @description Lists step-up rules page by page, together with the window declared in code for comparison.
+         *
+         *     Requires permission access.step-up-rules.read (Read step-up rules).
+         */
+        post: operations["step-up-rules.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/step-up-rules:operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List step-up candidate operations
+         * @description Lists the operations a step-up rule can target (those requiring sign-in, except under auth), with their titles, permissions and the window declared in code.
+         *
+         *     Requires permission access.step-up-rules.read (Read step-up rules).
+         */
+        get: operations["step-up-rules.operations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage-configs": {
         parameters: {
             query?: never;
@@ -9697,6 +9865,8 @@ export interface paths {
          * @description Delete tenants in batch and remove them from the directory; tenants that still have users are rejected item by item.
          *
          *     Requires permission tenancy.tenants.delete (Delete tenants).
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         delete: operations["tenants.delete"];
         options?: never;
@@ -9834,6 +10004,8 @@ export interface paths {
          * @description Hand the tenant's ownership to a user whose home is this tenant or to an active regular member (enabled and not locked). The new owner gets the built-in administrator role; the previous owner keeps their roles. Platform side only.
          *
          *     Requires permission tenancy.tenants.transfer-owner (Transfer tenant ownership).
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["tenants.transfer-owner"];
         delete?: never;
@@ -10248,6 +10420,8 @@ export interface paths {
          * @description Set a new password for a user, revoke their sessions and require a change at next login.
          *
          *     Requires permission identity.users.reset-password (Reset passwords).
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["users.reset-password"];
         delete?: never;
@@ -10402,6 +10576,8 @@ export interface paths {
          * @description Reset two-factor for users in bulk (clears all methods and authenticator keys); you cannot reset yourself.
          *
          *     Requires permission identity.users.reset-two-factor (Reset two-factor).
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["users.reset-two-factor"];
         delete?: never;
@@ -17033,6 +17209,49 @@ export interface components {
              */
             createdAt: string;
         };
+        /** @description 一个能配置二次验证的操作 */
+        StepUpOperationResponse: {
+            /** @description 操作 ID */
+            id: string;
+            /** @description 操作的显示名；没有文案时为空 */
+            title?: string | null;
+            /** @description 操作要求的权限码；只要求登录的为空 */
+            permission?: string | null;
+            /**
+             * Format: int32
+             * @description 代码声明的二次验证有效期（秒）；没有声明为空
+             */
+            declaredMaxAge?: number | null;
+        };
+        /** @description 一条二次验证规则 */
+        StepUpRuleResponse: {
+            /**
+             * Format: uuid
+             * @description 规则 ID
+             */
+            id: string;
+            /** @description 操作 ID */
+            operationId: string;
+            /** @description 操作的显示名；操作已不在登记表里或没有文案时为空 */
+            operationTitle?: string | null;
+            /**
+             * Format: int32
+             * @description 配置的有效期（秒）
+             */
+            maxAge: number;
+            /**
+             * Format: int32
+             * @description 代码声明的有效期（秒）；没有声明为空
+             */
+            declaredMaxAge?: number | null;
+            /** @description 备注 */
+            remark?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间（UTC）
+             */
+            createdAt: string;
+        };
         /** @description 一条存储配置（访问密钥不回显） */
         StorageConfigResponse: {
             /**
@@ -21357,6 +21576,49 @@ export interface operations {
             };
         };
     };
+    "auth.send-step-up-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description auth.send-step-up-code 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 邮箱还是短信 */
+                    method: components["schemas"]["TwoFactorMethod"];
+                };
+            };
+        };
+        responses: {
+            /** @description 验证码已发出 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int32
+                         * @description 验证码的有效秒数
+                         */
+                        expiresInSeconds: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "auth.send-two-factor-code": {
         parameters: {
             query?: never;
@@ -21420,6 +21682,111 @@ export interface operations {
                     "application/json": {
                         /** @description 此刻持有的角色，按排序号与编码 */
                         items: components["schemas"]["SessionRoleItemResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "auth.step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description auth.step-up 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 验证方式（见 auth.step-up-methods） */
+                    method: components["schemas"]["TwoFactorMethod"];
+                    /** @description 认证器的码，或 auth.send-step-up-code 发出的码 */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 登录与刷新的响应：访问令牌（HS256 JWT）、不透明的刷新令牌与会话信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 访问令牌，放 Authorization: Bearer */
+                        accessToken: string;
+                        /**
+                         * Format: date-time
+                         * @description 访问令牌过期时间（UTC）
+                         */
+                        accessExpiresAt: string;
+                        /** @description 刷新令牌；每次刷新轮换，旧的立即失效 */
+                        refreshToken: string;
+                        /**
+                         * Format: date-time
+                         * @description 刷新令牌（会话）过期时间（UTC）
+                         */
+                        refreshExpiresAt: string;
+                        /**
+                         * Format: uuid
+                         * @description 会话 ID（令牌的 sid）
+                         */
+                        sessionId: string;
+                        /** @description 当前租户；平台账号为 null */
+                        tenantId?: string | null;
+                        /** @description 本会话是否因为要先改密而锁定（系统参数 identity.password 打开时，密码由他人设置的账号用密码登录才会）；锁定期间只放行 profile.change-password 与注销 */
+                        mustChangePassword: boolean;
+                        /** @description 用户资料 */
+                        user: components["schemas"]["UserResponse"];
+                        /** @description 当前租户的显示名；平台为 null */
+                        tenantName?: string | null;
+                        /** @description 模仿会话的发起人登录名；普通会话为 null */
+                        impersonatorUserName?: string | null;
+                        /** @description 本会话是否因为要先开启双因素而锁定（系统参数 identity.two-factor 或角色要求、账号还没开时）；锁定期间只放行开启双因素那几步、个人资料与注销 */
+                        twoFactorEnrollmentRequired?: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "auth.step-up-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前用户能用的二次验证方式 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 能用的方式（认证器、邮箱、短信的顺序）；为空即没有方式可用，须先验证邮箱或手机号、或开启双因素 */
+                        methods: components["schemas"]["TwoFactorMethod"][];
+                        /** @description 预先选定的方式：只有认证器一种时就是它，否则为 null，由用户选（邮箱与短信选中后发码） */
+                        method?: components["schemas"]["TwoFactorMethod"] | null;
                     };
                 };
             };
@@ -47526,6 +47893,264 @@ export interface operations {
                     "application/json": {
                         succeeded: string[];
                         failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "step-up-rules.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description step-up-rules.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 操作 ID（见 step-up-rules.operations），一个操作只有一条 */
+                    operationId: string;
+                    /**
+                     * Format: int32
+                     * @description 有效期（秒，30 到 86400）：最近一次认证距今超过它即要求再验证；代码声明了有效期的须比它短
+                     */
+                    maxAge: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条二次验证规则 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 规则 ID
+                         */
+                        id: string;
+                        /** @description 操作 ID */
+                        operationId: string;
+                        /** @description 操作的显示名；操作已不在登记表里或没有文案时为空 */
+                        operationTitle?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 配置的有效期（秒）
+                         */
+                        maxAge: number;
+                        /**
+                         * Format: int32
+                         * @description 代码声明的有效期（秒）；没有声明为空
+                         */
+                        declaredMaxAge?: number | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "step-up-rules.delete": {
+        parameters: {
+            query: {
+                /** @description 规则 ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "step-up-rules.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 规则 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description step-up-rules.update 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 规则 ID
+                     */
+                    id: string;
+                    /**
+                     * Format: int32
+                     * @description 有效期（秒，30 到 86400）
+                     */
+                    maxAge: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条二次验证规则 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 规则 ID
+                         */
+                        id: string;
+                        /** @description 操作 ID */
+                        operationId: string;
+                        /** @description 操作的显示名；操作已不在登记表里或没有文案时为空 */
+                        operationTitle?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 配置的有效期（秒）
+                         */
+                        maxAge: number;
+                        /**
+                         * Format: int32
+                         * @description 代码声明的有效期（秒）；没有声明为空
+                         */
+                        declaredMaxAge?: number | null;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "step-up-rules.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["StepUpRuleResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "step-up-rules.operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description step-up-rules.operations 的响应 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 操作 */
+                        items: components["schemas"]["StepUpOperationResponse"][];
                     };
                 };
             };

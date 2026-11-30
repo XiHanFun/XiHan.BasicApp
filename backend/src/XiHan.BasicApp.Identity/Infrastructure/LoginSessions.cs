@@ -19,7 +19,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 作用域服务。密码登录与两步验证的最后一步共用——清零失败计数与锁定、记最近登录、开会话、取角色并签发令牌对
-/// 会话记下客户端地址与 User-Agent；登录日志补上会话 ID。开会话之前先过登录守卫（<see cref="ILoginGuard"/>，Access 按登录时机的访问策略判定），被拒绝时什么都不写
+/// 会话记下客户端地址与 User-Agent，最近一次认证时间即此刻（令牌的 <c>auth_time</c>）；登录日志补上会话 ID。开会话之前先过登录守卫（<see cref="ILoginGuard"/>，Access 按登录时机的访问策略判定），被拒绝时什么都不写
 /// 用密码登录时按系统参数 <see cref="PasswordSettings.ConfigKey"/>：密码由他人设置且打开了强制改密，或密码超过有效期，会话一开即锁定到改密为止并提醒本人（验证码、通行密钥与第三方登录不走这一步）
 /// 账号被要求开启双因素（<see cref="TwoFactorEnforcement"/>）而还没开时，不论怎么登录，会话一开即锁定到开启为止；同时要先改密的先锁改密，改完再锁这一种
 /// 会话记下客户端报的设备标识。账号别的设备上还登录着时只提醒、不踢：给那些会话所在的侧各发一条安全通知，这台设备以前登录过即「其他设备登录」、否则「新设备登录」；别处都没登录着即在这一侧记一条「登录成功」
@@ -111,6 +111,7 @@ public sealed class LoginSessions(
             ActiveTenantId = tenantId,
             RefreshTokenHash = RefreshTokens.Hash(refreshToken),
             IssuedAt = now,
+            AuthenticatedAt = now,
             RefreshExpiresAt = now + options.RefreshTokenLifetime,
             IpAddress = SessionClient.AddressOf(context),
             ClientInfo = SessionClient.AgentOf(context),
@@ -163,7 +164,7 @@ public sealed class LoginSessions(
 
         log.SessionId = session.Id;
         var active = await activators.StartAsync(session.Id, user.Id, session.ActiveTenantId, roles, context).ConfigureAwait(false);
-        var access = issuer.Issue(user, session.Id, session.ActiveTenantId, active);
+        var access = issuer.Issue(user, session, active);
         return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, locked, UserResponse.From(user), tenantName, TwoFactorEnrollmentRequired: session.IsTwoFactorEnrollmentRequired());
     }
 }

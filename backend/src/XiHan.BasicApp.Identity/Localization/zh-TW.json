@@ -348,5 +348,15 @@
   "identity.passkey.taken": "這個通行金鑰已經登記過。",
   "identity.passkey.default_name": "通行金鑰",
   "identity.passkey.notice_title": "帳號新增了通行金鑰",
-  "identity.passkey.notice_content": "你的帳號新增了通行金鑰「{name}」，之後可以用它登入。如果不是你本人操作，請立即在個人中心刪除它並修改密碼。"
+  "identity.passkey.notice_content": "你的帳號新增了通行金鑰「{name}」，之後可以用它登入。如果不是你本人操作，請立即在個人中心刪除它並修改密碼。",
+  "auth.step_up_methods.title": "查詢二次驗證方式",
+  "auth.step_up_methods.description": "列出目前使用者能用的二次驗證方式：開了雙重驗證即它開著的方式（復原碼除外），否則是已驗證的電子郵件與手機號碼。模擬工作階段不能使用。",
+  "auth.send_step_up_code.title": "傳送二次驗證碼",
+  "auth.send_step_up_code.description": "把二次驗證用的驗證碼傳送到本人已驗證的電子郵件或手機號碼，收到後交給 auth.step-up；驗證器不傳送驗證碼。模擬工作階段不能使用。",
+  "auth.step_up.title": "二次驗證",
+  "auth.step_up.description": "敏感操作要求最近驗證過身分時呼叫：用驗證器、電子郵件或簡訊驗證碼再驗證一次，通過即把工作階段的最近驗證時間記為此刻並換發權杖（形態同 auth.refresh）。連錯 5 次即撤銷工作階段。模擬工作階段不能使用。",
+  "identity.step_up.code_invalid": "驗證碼錯誤或已過期，還可嘗試 {remaining} 次。",
+  "identity.step_up.exhausted": "二次驗證失敗次數過多，工作階段已失效，請重新登入。",
+  "identity.code.title.step_up_email": "電子郵件身分驗證",
+  "identity.code.title.step_up_phone": "手機身分驗證"
 }

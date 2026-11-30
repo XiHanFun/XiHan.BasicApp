@@ -263,6 +263,25 @@ public static class AccessPermissions
     /// 删除目录与外链：<c>menus.delete</c>
     /// </summary>
     public const string MenusDelete = "access.menus.delete";
+    /// <summary>
+    /// 查看二次验证规则：<c>step-up-rules.list / operations</c>
+    /// </summary>
+    public const string StepUpRulesRead = "access.step-up-rules.read";
+
+    /// <summary>
+    /// 新建二次验证规则：<c>step-up-rules.create</c>
+    /// </summary>
+    public const string StepUpRulesCreate = "access.step-up-rules.create";
+
+    /// <summary>
+    /// 修改二次验证规则：<c>step-up-rules.update</c>
+    /// </summary>
+    public const string StepUpRulesUpdate = "access.step-up-rules.update";
+
+    /// <summary>
+    /// 删除二次验证规则：<c>step-up-rules.delete</c>
+    /// </summary>
+    public const string StepUpRulesDelete = "access.step-up-rules.delete";
 
     /// <summary>
     /// 全部权限描述
@@ -315,5 +334,9 @@ public static class AccessPermissions
         new(MenusCreate, "Create menus", PermissionScope.Platform, audited: true, description: "Create directories and external links in the menu."),
         new(MenusUpdate, "Update menus", PermissionScope.Platform, audited: true, description: "Change how menu nodes are presented, enable or disable them, and restore page defaults."),
         new(MenusDelete, "Delete menus", PermissionScope.Platform, audited: true, description: "Delete operator-created directories and links."),
+        new(StepUpRulesRead, "Read step-up rules", PermissionScope.Platform, description: "View which operations require a recent identity verification beyond what the code declares."),
+        new(StepUpRulesCreate, "Create step-up rules", PermissionScope.Platform, audited: true, description: "Require a recent identity verification for an operation, or shorten the window its code declares."),
+        new(StepUpRulesUpdate, "Update step-up rules", PermissionScope.Platform, audited: true, description: "Change the verification window of step-up rules; a rule can only be stricter than the code."),
+        new(StepUpRulesDelete, "Delete step-up rules", PermissionScope.Platform, audited: true, description: "Delete step-up rules; what the code declares still applies."),
     ];
 }

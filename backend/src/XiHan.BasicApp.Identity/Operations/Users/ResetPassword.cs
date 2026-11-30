@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Queries;
@@ -20,7 +21,7 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="clock">时间源</param>
-[Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersResetPassword)]
+[Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersResetPassword, StepUpMaxAge = StepUpMaxAges.Sensitive)]
 public sealed class ResetPassword(IRepository<SysUser, Guid> users, UserAccountService accounts, TimeProvider clock) : IOperation<ResetPasswordRequest, PasswordChangedResponse>
 {
     /// <summary>

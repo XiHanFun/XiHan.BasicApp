@@ -23,6 +23,7 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// </summary>
 /// <remarks>
 /// 匿名操作。按散列找到有效会话，轮换刷新令牌、顺延会话有效期，签发新的访问令牌。会话已吊销、过期或签发时的安全戳已换新即 <c>IDENTITY_DENIED_001</c>，客户端重新登录；会话以成员身份所在的租户里，成员关系被移除或到期即 <c>IDENTITY_DENIED_006</c>
+/// 续签不是认证：新令牌的 <c>auth_time</c> 沿用会话记下的最近一次认证时间（登录或二次验证），不刷新它
 /// 模仿会话只换令牌不顺延：到期时间在发起时定死，新令牌也不超过它（模仿时长可以比访问令牌长，所以让刷新，但续不了期）
 /// </remarks>
 /// <param name="accounts">账号域服务</param>
@@ -137,7 +138,7 @@ public sealed class Refresh(
         // 角色在每次刷新时重算：角色指派的变化最迟在下一次刷新生效；激活集沿用并按当前的动态职责分离规则重新核对
         var roles = await accounts.RolesOfAsync(user.Id, session.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         var active = await activators.RefreshAsync(session.Id, user.Id, session.ActiveTenantId, roles, context).ConfigureAwait(false);
-        var access = issuer.Issue(user, session.Id, session.ActiveTenantId, active, session.ImpersonatorUserId, session.ImpersonatorUserId is null ? null : session.RefreshExpiresAt);
+        var access = issuer.Issue(user, session, active);
         return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, session.ActiveTenantId, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName, impersonator, session.IsTwoFactorEnrollmentRequired());
     }
 

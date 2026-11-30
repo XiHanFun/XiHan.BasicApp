@@ -46,9 +46,14 @@ public static class AccessPages
     public static PageDescriptor ConstraintRules { get; } = new("access.constraint-rules", "/access/constraint-rules", "access.constraint_rules.title", "lucide:split", 208, AccessPermissions.ConstraintRulesRead, directory: MenuDirectories.SystemPermission);
 
     /// <summary>
+    /// 二次验证规则页（平台侧）：给操作额外要求二次验证或缩短有效期
+    /// </summary>
+    public static PageDescriptor StepUpRules { get; } = new("access.step-up-rules", "/access/step-up-rules", "access.step_up_rules.title", "lucide:fingerprint", 211, AccessPermissions.StepUpRulesRead, directory: MenuDirectories.SystemPermission);
+
+    /// <summary>
     /// 全部页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Roles, Permissions, Delegations, FieldSecurity, Policies, ConstraintRules, Menus];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Roles, Permissions, Delegations, FieldSecurity, Policies, ConstraintRules, Menus, StepUpRules];
 
     /// <summary>
     /// 关于页的包段（页面码的首段）

@@ -58,7 +58,7 @@ public sealed class ListMyApiCredentials(IRepository<SysUser, Guid> users, UserA
 /// <param name="accounts">账号域服务</param>
 /// <param name="service">凭证服务</param>
 /// <param name="notices">发给本人的安全通知</param>
-[Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
+[Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated, StepUpMaxAge = StepUpMaxAges.Sensitive)]
 public sealed class CreateMyApiCredential(IRepository<SysUser, Guid> users, UserAccountService accounts, ApiCredentialService service, SecurityNotices notices) : IOperation<CreateMyApiCredentialRequest, ApiCredentialSecretResponse>
 {
     /// <summary>
@@ -139,7 +139,7 @@ public sealed class UpdateMyApiCredential(IRepository<SysUser, Guid> users, User
 /// <param name="accounts">账号域服务</param>
 /// <param name="service">凭证服务</param>
 /// <param name="notices">发给本人的安全通知</param>
-[Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
+[Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated, StepUpMaxAge = StepUpMaxAges.Sensitive)]
 public sealed class RotateMyApiCredentialSecret(IRepository<SysUser, Guid> users, UserAccountService accounts, ApiCredentialService service, SecurityNotices notices) : IOperation<MyApiCredentialIdRequest, ApiCredentialSecretResponse>
 {
     /// <summary>

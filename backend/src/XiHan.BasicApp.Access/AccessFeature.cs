@@ -75,6 +75,7 @@ public sealed class AccessFeature : IFeature
             [
                 new PipelineContribution(typeof(AccessPolicyMiddleware).FullName!, PipelineStage.Tenant) { After = [typeof(TenantResolutionMiddleware).FullName!] },
                 new PipelineContribution(typeof(PermissionConditionMiddleware).FullName!, PipelineStage.Authorize) { After = [typeof(AuthorizationMiddleware).FullName!] },
+                new PipelineContribution(typeof(StepUpRuleMiddleware).FullName!, PipelineStage.Authorize) { After = [typeof(AuthorizationMiddleware).FullName!] },
             ],
             Permissions = AccessPermissions.All.Select(static p => p.Code).ToList(),
         },
@@ -105,6 +106,10 @@ public sealed class AccessFeature : IFeature
         context.Services.AddScoped<ConstraintRuleService>();
         context.Services.AddScoped<ConstraintRuleProjection>();
         context.Services.AddScoped<ConstraintRuleQueries>();
+        // 运营配置的二次验证：规则只能比代码声明的更严，由 Authorize 阶段的中间件补判
+        context.Services.AddSingleton<StepUpRules>();
+        context.Services.AddScoped<StepUpRuleService>();
+        context.Services.AddScoped<StepUpRuleQueries>();
         context.Services.AddScoped<SessionRoleQueries>();
         // 会话的角色激活（动态职责分离）：Identity 在每个签发令牌的地方调用
         context.Services.AddScoped<ISessionRoleActivator, SessionRoleActivator>();
@@ -189,6 +194,9 @@ public sealed class AccessFeature : IFeature
         // 字段安全：各包绑定的读、建、改操作在工作单元里统一套规则（修改时取原记录与操作同一个事务）
         context.AddMiddleware<FieldSecurityMiddleware>(PipelineStage.Handle);
         context.Pipeline.After<PermissionConditionMiddleware, AuthorizationMiddleware>();
+        // 运营配置的二次验证：框架授权（含代码声明的二次验证）之后
+        context.AddMiddleware<StepUpRuleMiddleware>(PipelineStage.Authorize);
+        context.Pipeline.After<StepUpRuleMiddleware, AuthorizationMiddleware>();
         context.AddGeneratedOperations();
     }
 }

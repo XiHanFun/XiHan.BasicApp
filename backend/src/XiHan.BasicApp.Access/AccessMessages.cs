@@ -1261,6 +1261,71 @@ public static class AccessMessages
     /// </remarks>
     public const string PermissionReferencesUnavailable = "access.permission_reference.unavailable";
 
+    /// <summary>
+    /// 操作 <c>step-up-rules.operations</c> 的说明
+    /// </summary>
+    public const string ListStepUpOperationsDescription = "step_up_rules.operations.description";
+
+    /// <summary>
+    /// 操作 <c>step-up-rules.list</c> 的说明
+    /// </summary>
+    public const string ListStepUpRulesDescription = "step_up_rules.list.description";
+
+    /// <summary>
+    /// 操作 <c>step-up-rules.create</c> 的说明
+    /// </summary>
+    public const string CreateStepUpRuleDescription = "step_up_rules.create.description";
+
+    /// <summary>
+    /// 操作 <c>step-up-rules.update</c> 的说明
+    /// </summary>
+    public const string UpdateStepUpRuleDescription = "step_up_rules.update.description";
+
+    /// <summary>
+    /// 操作 <c>step-up-rules.delete</c> 的说明
+    /// </summary>
+    public const string DeleteStepUpRulesDescription = "step_up_rules.delete.description";
+
+    /// <summary>
+    /// 二次验证规则不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string StepUpRuleNotFound = "access.step_up_rule.not_found";
+
+    /// <summary>
+    /// 这个操作已有二次验证规则
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>operationId</c>
+    /// </remarks>
+    public const string StepUpRuleTaken = "access.step_up_rule.taken";
+
+    /// <summary>
+    /// 二次验证规则指向的操作不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>operationId</c>
+    /// </remarks>
+    public const string StepUpOperationUnknown = "access.step_up_rule.operation_unknown";
+
+    /// <summary>
+    /// 这个操作不能配置二次验证
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>operationId</c>
+    /// </remarks>
+    public const string StepUpOperationIneligible = "access.step_up_rule.operation_ineligible";
+
+    /// <summary>
+    /// 规则的有效期不比代码声明的短
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>operationId</c>、<c>declared</c>
+    /// </remarks>
+    public const string StepUpRuleNotStricter = "access.step_up_rule.not_stricter";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(AccessMessages)));
 
     /// <summary>

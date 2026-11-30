@@ -348,5 +348,15 @@
   "identity.passkey.taken": "Cette clé d’accès est déjà enregistrée.",
   "identity.passkey.default_name": "Clé d’accès",
   "identity.passkey.notice_title": "Une clé d’accès a été ajoutée à votre compte",
-  "identity.passkey.notice_content": "La clé d’accès « {name} » a été ajoutée à votre compte et permet désormais de vous connecter. Si ce n’est pas vous, supprimez-la immédiatement dans votre profil et changez votre mot de passe."
+  "identity.passkey.notice_content": "La clé d’accès « {name} » a été ajoutée à votre compte et permet désormais de vous connecter. Si ce n’est pas vous, supprimez-la immédiatement dans votre profil et changez votre mot de passe.",
+  "auth.step_up_methods.title": "Lister les méthodes de revérification",
+  "auth.step_up_methods.description": "Liste les méthodes avec lesquelles l’utilisateur courant peut se vérifier à nouveau : les méthodes à deux facteurs activées (hors codes de récupération) ou, sans deux facteurs, l’e-mail et le téléphone vérifiés. Indisponible dans une session d’emprunt d’identité.",
+  "auth.send_step_up_code.title": "Envoyer le code de revérification",
+  "auth.send_step_up_code.description": "Envoie un code de revérification à l’e-mail ou au téléphone vérifié, à transmettre à auth.step-up ; les applications d’authentification n’ont pas besoin d’envoi. Indisponible dans une session d’emprunt d’identité.",
+  "auth.step_up.title": "Revérification",
+  "auth.step_up.description": "À appeler quand une opération sensible exige une vérification récente : vérifiez-vous à nouveau avec un code d’authentification, d’e-mail ou de SMS ; en cas de succès, la dernière authentification de la session devient maintenant et une nouvelle paire de jetons est émise (comme auth.refresh). Cinq codes erronés révoquent la session. Indisponible dans une session d’emprunt d’identité.",
+  "identity.step_up.code_invalid": "Le code est erroné ou a expiré. Il reste {remaining} essais.",
+  "identity.step_up.exhausted": "Trop d’échecs de vérification ; la session a pris fin. Veuillez vous reconnecter.",
+  "identity.code.title.step_up_email": "Vérification d’identité par e-mail",
+  "identity.code.title.step_up_phone": "Vérification d’identité par téléphone"
 }

@@ -112,7 +112,7 @@ public sealed class ActivateRoles(
             return updated.Error!;
         }
 
-        var access = issuer.Issue(user, session.Id, session.ActiveTenantId, active);
+        var access = issuer.Issue(user, session, active);
         var resolvedName = await TenantNames.ResolveAsync(tenants, session.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         if (!resolvedName.TryGetValue(out var tenantName))
         {

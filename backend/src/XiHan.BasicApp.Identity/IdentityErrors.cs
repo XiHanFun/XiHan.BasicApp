@@ -548,4 +548,17 @@ public static class IdentityErrors
     /// 没开双因素，不能生成恢复码
     /// </summary>
     public const string RecoveryCodesNeedTwoFactor = "IDENTITY_CONFLICT_019";
+
+    /// <summary>
+    /// 二次验证的码不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>remaining</c>（还能试几次）
+    /// </remarks>
+    public const string StepUpCodeInvalid = "IDENTITY_DENIED_024";
+
+    /// <summary>
+    /// 二次验证连错次数用完，会话已吊销
+    /// </summary>
+    public const string StepUpExhausted = "IDENTITY_DENIED_025";
 }

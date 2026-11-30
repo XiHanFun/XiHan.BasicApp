@@ -7,7 +7,7 @@ import { ApiError, parseProblem } from './problem'
 
 /**
  * 运行时客户端只做四件事：按路由表拼请求、放头（Authorization、Accept-Language、traceparent、可选 xihan-deadline）、
- * 把 Problem Details 解包成 `ApiError`、按错误码触发刷新令牌与锁屏钩子（方案 D5 / 6.3）。生成的 operations.ts 把路由与类型交到这里
+ * 把 Problem Details 解包成 `ApiError`、按错误码触发刷新令牌、二次验证与锁屏钩子（方案 D5 / 6.3）。生成的 operations.ts 把路由与类型交到这里
  */
 export interface RouteDef {
   readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -36,8 +36,14 @@ export interface CallOptions {
 export interface RequestHooks {
   /** 未认证（SECURITY_DENIED_001）或访问令牌被拒（SECURITY_DENIED_003：过期、签名不符）：返回新令牌则重放一次，返回 null 即登出 */
   onUnauthenticated?: () => Promise<string | null>
-  /** 会话已吊销或过期（IDENTITY_DENIED_001）：刷新令牌同样失效，清会话回登录页 */
+  /** 会话已吊销或过期（IDENTITY_DENIED_001，或二次验证连错用完 IDENTITY_DENIED_025）：刷新令牌同样失效，清会话回登录页 */
   onSessionInvalid?: (error: ApiError) => void
+  /**
+   * 敏感操作要求最近验证过身份（SECURITY_DENIED_007，401 带 insufficient_user_authentication 质询）：
+   * 弹验证框，通过即返回换发的访问令牌、原调用以它重放一次（截止时间重新算），取消返回 null、原调用以这个错误结束
+   * 并发撞上的几个调用共用一次（单飞），通过后一起重放
+   */
+  onStepUpRequired?: (error: ApiError) => Promise<string | null>
   /** 会话锁定（IDENTITY_DENIED_002）：拉起锁屏 */
   onLocked?: (error: ApiError) => void
   /** 暂时不可用：别的节点在升级共享库（RUNTIME_UNAVAILABLE_003），或内核还没就绪 / 正在停机（KERNEL_UNAVAILABLE_001） */
@@ -55,6 +61,8 @@ export interface RequestConfig {
   timeoutMs?: number
   /** 前端自己中止超时调用时给用户看的文案（后端没来得及回本地化正文） */
   getTimeoutMessage?: () => string
+  /** 模仿状态下调敏感操作（SECURITY_DENIED_008）时给用户看的文案：换掉后端的正文，带上该怎么办 */
+  getStepUpDelegatedMessage?: () => string
 }
 
 /**
@@ -81,6 +89,12 @@ export const ErrorCodes = {
   tokenRejected: 'SECURITY_DENIED_003',
   sessionInvalid: 'IDENTITY_DENIED_001',
   locked: 'IDENTITY_DENIED_002',
+  /** 敏感操作要求最近验证过身份：401，走二次验证钩子 */
+  stepUpRequired: 'SECURITY_DENIED_007',
+  /** 以他人身份（模仿）调敏感操作：403，不弹验证框 */
+  stepUpDelegated: 'SECURITY_DENIED_008',
+  /** 二次验证连错用完，会话已吊销：同会话失效 */
+  stepUpExhausted: 'IDENTITY_DENIED_025',
   /** 维护模式：别的节点正在升级共享的库，除健康检查外一律 503 */
   maintenance: 'RUNTIME_UNAVAILABLE_003',
   /** 调用超过截止时间：后端回的，或前端等不到响应自己中止的 */
@@ -90,6 +104,19 @@ export const ErrorCodes = {
 } as const
 
 let config: RequestConfig = {}
+
+/** 回的是要求二次验证的错误（错误码或质询判定），由 `invoke` 拉起验证后重放 */
+const stepUpErrors = new WeakSet<ApiError>()
+
+/** 正在进行的二次验证：并发撞上的调用共用它 */
+let stepUpPending: Promise<string | null> | null = null
+
+function stepUp(error: ApiError): Promise<string | null> {
+  stepUpPending ??= config.hooks!.onStepUpRequired!(error).finally(() => {
+    stepUpPending = null
+  })
+  return stepUpPending
+}
 
 /** 应用启动时注入令牌、区域与钩子；测试里也用它换掉 fetch */
 export function configureRequest(next: RequestConfig): void {
@@ -161,7 +188,6 @@ export function buildRequest(id: string, route: RouteDef, request: unknown): { u
   }
 }
 
-/** 调用一个操作：成功返回响应 DTO（无正文时为 undefined），失败抛 `ApiError` */
 /**
  * 截止时间的看守：到点再过宽限期仍没结束就中止请求
  * 调用方自己的取消照常传过来；`expired` 区分是看守中止的还是调用方取消的
@@ -190,7 +216,26 @@ function watchDeadline(deadline: Date, outer: AbortSignal | undefined) {
   }
 }
 
+/**
+ * 调用一个操作：成功返回响应 DTO（无正文时为 undefined），失败抛 `ApiError`
+ * 要求二次验证时等验证框的结果：通过即以换发的令牌重放一次，等待的时间不算进原来的截止时间
+ */
 export async function invoke<TRequest, TResponse>(id: string, route: RouteDef, request: TRequest, options: CallOptions = {}): Promise<TResponse> {
+  try {
+    return await invokeWithin<TResponse>(id, route, request, options)
+  }
+  catch (error) {
+    if (!(error instanceof ApiError) || !stepUpErrors.has(error) || options.anonymous || !config.hooks?.onStepUpRequired)
+      throw error
+    const token = await stepUp(error)
+    if (!token)
+      throw error
+    return await invokeWithin<TResponse>(id, route, request, options, token)
+  }
+}
+
+/** 在截止时间内发出一次调用；`bearer` 给了即用它（二次验证换发的），否则取当前的令牌 */
+async function invokeWithin<TResponse>(id: string, route: RouteDef, request: unknown, options: CallOptions, bearer?: string): Promise<TResponse> {
   const timeout = options.timeoutMs ?? config.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const deadline = options.deadline ?? (timeout > 0
     ? new Date(Date.now() + timeout)
@@ -199,7 +244,7 @@ export async function invoke<TRequest, TResponse>(id: string, route: RouteDef, r
     ? watchDeadline(deadline, options.signal)
     : undefined
   try {
-    return await invokeOnce<TResponse>(id, route, request, options, deadline, watch?.signal ?? options.signal)
+    return await invokeOnce<TResponse>(id, route, request, options, deadline, watch?.signal ?? options.signal, bearer)
   }
   catch (error) {
     // 看守中止的是超时：换成与后端同码的错误，调用方取消的照原样抛
@@ -212,8 +257,8 @@ export async function invoke<TRequest, TResponse>(id: string, route: RouteDef, r
   }
 }
 
-/** 发出一次调用（未认证时换令牌重放一次），截止时间与取消信号由 `invoke` 定好 */
-async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unknown, options: CallOptions, deadline: Date | undefined, signal: AbortSignal | undefined): Promise<TResponse> {
+/** 发出一次调用（未认证时换令牌重放一次），截止时间与取消信号由 `invokeWithin` 定好 */
+async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unknown, options: CallOptions, deadline: Date | undefined, signal: AbortSignal | undefined, bearer?: string): Promise<TResponse> {
   const { url, body } = buildRequest(id, route, request)
   const traceparent = newTraceparent()
   const send = async (token: string | null): Promise<Response> => {
@@ -239,7 +284,7 @@ async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unkno
 
   let response = await send(options.anonymous
     ? null
-    : config.getToken?.() ?? null)
+    : bearer ?? config.getToken?.() ?? null)
   if (!response.ok) {
     let error = await parseProblem(response, traceparent.split('-')[1] ?? '')
     if ((error.code === ErrorCodes.unauthenticated || error.code === ErrorCodes.tokenRejected) && !options.anonymous && config.hooks?.onUnauthenticated) {
@@ -251,7 +296,11 @@ async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unkno
         error = await parseProblem(response, traceparent.split('-')[1] ?? '')
       }
     }
-    if (error.code === ErrorCodes.sessionInvalid && !options.anonymous)
+    if (isStepUpRequired(response, error))
+      stepUpErrors.add(error)
+    if (error.code === ErrorCodes.stepUpDelegated && config.getStepUpDelegatedMessage)
+      error = withDetail(error, config.getStepUpDelegatedMessage())
+    if ((error.code === ErrorCodes.sessionInvalid || error.code === ErrorCodes.stepUpExhausted) && !options.anonymous)
       config.hooks?.onSessionInvalid?.(error)
     if (error.code === ErrorCodes.locked)
       config.hooks?.onLocked?.(error)
@@ -260,6 +309,23 @@ async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unkno
     throw error
   }
   return readBody<TResponse>(response)
+}
+
+/** 要求二次验证：错误码，或 401 带 RFC 9470 的 insufficient_user_authentication 质询（跨源时质询头可能读不到，错误码兜着） */
+function isStepUpRequired(response: Response, error: ApiError): boolean {
+  return error.code === ErrorCodes.stepUpRequired
+    || (response.status === 401 && (response.headers.get('WWW-Authenticate') ?? '').includes('insufficient_user_authentication'))
+}
+
+/** 换掉正文的同一个错误 */
+function withDetail(error: ApiError, detail: string): ApiError {
+  return new ApiError(error.status, {
+    code: error.code,
+    detail,
+    traceId: error.traceId,
+    errors: error.errors,
+    details: error.details,
+  })
 }
 
 async function readBody<T>(response: Response): Promise<T> {

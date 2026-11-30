@@ -348,5 +348,15 @@
   "identity.passkey.taken": "This passkey is already registered.",
   "identity.passkey.default_name": "Passkey",
   "identity.passkey.notice_title": "A passkey was added to your account",
-  "identity.passkey.notice_content": "The passkey \"{name}\" was added to your account and can now be used to sign in. If this wasn't you, delete it in your profile right away and change your password."
+  "identity.passkey.notice_content": "The passkey \"{name}\" was added to your account and can now be used to sign in. If this wasn't you, delete it in your profile right away and change your password.",
+  "auth.step_up_methods.title": "List step-up methods",
+  "auth.step_up_methods.description": "Lists the methods the current user can verify with again: the enabled two-factor methods (not recovery codes), or the verified email and phone when two-factor is off. Not available in an impersonation session.",
+  "auth.send_step_up_code.title": "Send step-up code",
+  "auth.send_step_up_code.description": "Sends a step-up code to the user's verified email or phone, to be passed to auth.step-up; authenticator apps need no code to be sent. Not available in an impersonation session.",
+  "auth.step_up.title": "Step-up verification",
+  "auth.step_up.description": "Call when a sensitive operation requires a recent verification: verify again with an authenticator, email or SMS code; on success the session's last authentication time becomes now and a new token pair is issued (same shape as auth.refresh). Five wrong codes revoke the session. Not available in an impersonation session.",
+  "identity.step_up.code_invalid": "The code is wrong or has expired. {remaining} attempts left.",
+  "identity.step_up.exhausted": "Too many failed verification attempts; the session has ended. Please sign in again.",
+  "identity.code.title.step_up_email": "Email identity verification",
+  "identity.code.title.step_up_phone": "Phone identity verification"
 }

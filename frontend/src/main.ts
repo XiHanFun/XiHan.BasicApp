@@ -5,7 +5,7 @@
 
 import { createPinia } from 'pinia'
 import { createApp, watch } from 'vue'
-import { markLockedFromServer, toast } from '~/composables'
+import { markLockedFromServer, requestStepUp, toast } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
 import { setupIconifyOffline } from '~/iconify'
 import { $t, DEFAULT_LOCALE, isLocale, setLocale, setupI18n } from '~/locales'
@@ -56,6 +56,8 @@ async function bootstrap() {
     getLocale: () => appStore.locale,
     // 后端挂死或网络中断、等不到它回超时时，前端自己中止给的文案
     getTimeoutMessage: () => $t('error.request_timeout'),
+    // 模仿状态下调敏感操作：后端的正文换成带出路的说明
+    getStepUpDelegatedMessage: () => $t('error.step_up_delegated'),
     hooks: {
       // 访问令牌过期：用刷新令牌换一次并重放；刷新也失败即回登录页
       onUnauthenticated: async () => {
@@ -64,8 +66,10 @@ async function bootstrap() {
           toLogin()
         return token
       },
-      // 会话被吊销（注销、改密、锁定、重置密码）：刷新令牌同样失效，直接回登录页
+      // 会话被吊销（注销、改密、锁定、重置密码、二次验证连错用完）：刷新令牌同样失效，直接回登录页
       onSessionInvalid: toLogin,
+      // 敏感操作要求最近验证过身份：弹统一的验证框，通过即用新令牌重放原调用，取消即原调用失败
+      onStepUpRequired: requestStepUp,
       // 会话被锁屏（IDENTITY_DENIED_002，带锁定原因）：拉回锁定态，锁屏遮罩接管
       onLocked: error => markLockedFromServer(typeof error.details?.reason === 'string'
         ? error.details.reason

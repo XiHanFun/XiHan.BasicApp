@@ -26,7 +26,7 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）；声明 `sub` 用户 ID、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色、模仿时 `act` |
+| 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）；声明 `sub` 用户 ID、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色、模仿时 `act`；`auth_time` 是会话最近一次认证的时刻（登录或[二次验证](#二次验证)时写入，续签、切换租户与激活角色沿用，模仿会话没有） |
 | 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、旧的立即失效，并顺延会话有效期；模仿会话的到期时间不顺延 |
 | 会话 | `SysUserSession` 一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与客户端报的设备标识 |
 | 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；不带 `sid` 的令牌不经门禁 |
@@ -169,6 +169,22 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 `auth.lock` 给当前会话记下锁屏密码的散列，之后这个会话除 `auth.unlock` 与 `auth.logout` 外都以 `IDENTITY_DENIED_002` 拒绝（`details.reason` 是 `ScreenLock`），只影响这一个端。解锁密码错一次是 `IDENTITY_DENIED_013`（带剩余次数），连错 5 次吊销会话（`IDENTITY_DENIED_014`）。强制改密的锁（`PasswordChangeRequired`）用不了锁屏密码（`IDENTITY_CONFLICT_006`），见[强制修改由他人设置的密码与过期的密码](#强制修改由他人设置的密码与过期的密码)；锁屏的会话也不能靠改密解开。
 
+## 二次验证
+
+改密钥、重置他人凭据、删除租户这类操作在 `[Operation]` 上声明 `StepUpMaxAge`（秒），要求最近这么久之内认证过：框架在权限之后按令牌的 `auth_time` 判定，过了或没有即 401 `SECURITY_DENIED_007`（`WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"`，`details.maxAge`）；模仿会话一律 403 `SECURITY_DENIED_008`，模仿者不能替本人确认。续签不算认证，`auth.refresh` 换来的令牌沿用原来的认证时刻。
+
+| 操作 | 说明 |
+| --- | --- |
+| `auth.step-up-methods` | 自助，当前用户能用的方式：开了双因素即它开着的方式（认证器、邮箱、短信，不认恢复码），没开时是已验证的邮箱与手机号；为空即须先在个人中心验证联系方式或开启双因素 |
+| `auth.send-step-up-code` | 自助，把码发到已验证的邮箱或手机号（验证类模板，标题「邮箱身份验证」/「手机身份验证」），限频同其他验证码 |
+| `auth.step-up` | 自助，凭认证器的码或发出的码再验证一次：会话的认证时刻记为此刻，按 `auth.refresh` 的形态换发令牌对（刷新令牌轮换）；码错 `IDENTITY_DENIED_024`（带剩余次数），按会话连错 5 次即吊销会话（`IDENTITY_DENIED_025`）、只能重新登录；模仿会话 `IDENTITY_CONFLICT_003` |
+
+代码里声明了 5 分钟（`StepUpMaxAges.Sensitive`）的操作：`users.reset-password`、`users.reset-two-factor`、`my-api-credentials.create`、`my-api-credentials.rotate-secret`、`oauth-apps.create`、`oauth-apps.reset-secret`、`tenants.delete`、`tenants.transfer-owner`。
+
+**运营加严**：平台侧的「二次验证规则」页（`step-up-rules.*`，权限码 `access.step-up-rules.*`）给要求登录的操作（`auth` 下的除外）额外要求二次验证，或把代码声明的有效期缩短（30 到 86400 秒）；规则作用于平台与所有租户的调用，只能比代码更严（不比它短即 `ACCESS_VALIDATION_060`），生效的是两者较短的那个，由 Access 的 `StepUpRuleMiddleware` 在框架授权之后补判。规则缓存 60 秒，写入后在工作单元结束时失效，下一个调用即按新规则。
+
+前端请求层拦下 `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 的质询）即弹统一的验证框，通过后换上新令牌并重放原调用，取消则原调用失败；并发的几个调用只弹一个框、通过后一起重放；验证框的等待不算进原调用的截止时间。`SECURITY_DENIED_008` 不弹框，提示先退出模仿。
+
 ## 模仿登录
 
 | 操作 | 说明 |
@@ -180,6 +196,8 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 范围不填即发起人当前所在的上下文；租户主体只能在自己的租户里模仿；平台主体可指定租户（目标须是该租户的注册地用户或成员）或平台。不能模仿自己，不能在模仿态里再模仿；一条原会话同时只挂一条模仿会话，还没结束时再发起是 `IDENTITY_CONFLICT_015`（先 `impersonation.stop`，或等它到期）。权限码 `identity.impersonation.start`，开始与结束都进登录日志。
 
 **权限上限**：不能模仿超级管理员；除平台侧持 `*` 的超级管理员外，发起人不能模仿持 `*` 的账号，目标在目标上下文持有的权限码都要在发起人手里。
+
+**二次验证**：模仿会话的令牌没有 `auth_time`、带 `act`，声明或配置了二次验证的操作一律 403 `SECURITY_DENIED_008`（见[二次验证](#二次验证)）。
 
 **模仿态拒绝的权限码**：接管账号（重置密码、重置双因素、锁定、登录策略）、变更授权（角色的修改、授予、指派、继承，用户直授，用户数据范围，委托的新建、撤销与删除）、销毁数据（删除用户、角色、租户，初始化独立库）、OAuth 应用的修改（含重置客户端密钥）。持 `*` 也拦，`auth.permissions` 也不返回这些。
 

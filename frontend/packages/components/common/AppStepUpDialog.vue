@@ -1,0 +1,295 @@
+<!--
+  Copyright (c) 2021-Present XiHanFun and contributors.
+  Licensed under the MIT License. See LICENSE in the project root for license information.
+-->
+
+<script lang="ts" setup>
+import type { TwoFactorMethod } from '~/contracts'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhFormRoot, XhPinInputInput, XhPinInputRoot, XhTimerDisplay, XhTimerRoot } from '@xihan-ui/vue'
+import { computed, ref, useId, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { settleStepUp, toast, useStepUpPrompt } from '~/composables'
+import { auth as authApi } from '~/contracts'
+import { Icon } from '~/iconify'
+import { ApiError, ErrorCodes } from '~/request'
+import { useAuthStore } from '~/stores'
+import EditModal from './EditModal.vue'
+import XFieldLabel from './XFieldLabel.vue'
+import XSelect from './XSelect.vue'
+
+/**
+ * 二次验证框
+ *
+ * 敏感操作回 SECURITY_DENIED_007 时由请求层拉起（见 composables/step-up），整个应用只有这一个：
+ * 取当前用户能用的方式（auth.step-up-methods），邮箱与短信先发码，认证器直接输码；验证通过即换上新会话、交回新令牌，原调用随之重放
+ * 关掉即取消，原调用以那个错误结束；码错留在框里显示剩余次数，连错用完会话即失效，由请求层回登录页
+ */
+defineOptions({ name: 'AppStepUpDialog' })
+
+const CODE_LENGTH = 6
+
+const { t } = useI18n()
+const auth = useAuthStore()
+const prompt = useStepUpPrompt()
+const formId = useId()
+
+const open = ref(false)
+const loading = ref(false)
+const verifying = ref(false)
+const sending = ref(false)
+const methods = ref<TwoFactorMethod[]>([])
+const method = ref<null | TwoFactorMethod>(null)
+const code = ref<string[]>([])
+const codeError = ref<null | string>(null)
+const resendSeconds = ref(0)
+
+const description = computed(() => {
+  const maxAge = prompt.value?.maxAge
+  if (maxAge == null)
+    return t('component.step_up.description')
+  return maxAge % 60 === 0
+    ? t('component.step_up.description_minutes', { minutes: maxAge / 60 })
+    : t('component.step_up.description_seconds', { seconds: maxAge })
+})
+
+const methodOptions = computed(() => methods.value.map(value => ({
+  label: methodLabel(value),
+  value,
+})))
+const sendsCode = computed(() => method.value === 'Email' || method.value === 'Phone')
+const codeHelp = computed(() => method.value === 'Email'
+  ? t('component.step_up.code_help_email')
+  : method.value === 'Phone'
+    ? t('component.step_up.code_help_phone')
+    : t('component.step_up.code_help_totp'))
+const codeText = computed(() => code.value.join(''))
+
+function methodLabel(value: TwoFactorMethod): string {
+  if (value === 'Email')
+    return t('component.step_up.method_email')
+  if (value === 'Phone')
+    return t('component.step_up.method_phone')
+  return t('component.step_up.method_totp')
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : String(error)
+}
+
+function reset() {
+  methods.value = []
+  method.value = null
+  code.value = []
+  codeError.value = null
+  resendSeconds.value = 0
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const result = await authApi.stepUpMethods({})
+    methods.value = [...result.methods]
+    method.value = result.method ?? result.methods[0] ?? null
+  }
+  catch (error) {
+    toast.danger(messageOf(error) || t('component.step_up.load_failed'))
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+watch(prompt, (next) => {
+  open.value = next !== null
+  if (next) {
+    reset()
+    void load()
+  }
+}, { immediate: true })
+
+watch(method, () => {
+  code.value = []
+  codeError.value = null
+  resendSeconds.value = 0
+})
+
+async function sendCode() {
+  if (!method.value || !sendsCode.value)
+    return
+  sending.value = true
+  try {
+    const result = await authApi.sendStepUpCode({ method: method.value })
+    toast.success(method.value === 'Email'
+      ? t('component.step_up.code_sent_email')
+      : t('component.step_up.code_sent_phone'))
+    resendSeconds.value = Math.min(result.expiresInSeconds, 60)
+  }
+  catch (error) {
+    toast.danger(messageOf(error))
+  }
+  finally {
+    sending.value = false
+  }
+}
+
+async function verify() {
+  if (!method.value || verifying.value)
+    return
+  if (codeText.value.length !== CODE_LENGTH) {
+    codeError.value = t('component.step_up.code_required')
+    return
+  }
+  verifying.value = true
+  codeError.value = null
+  try {
+    const token = await auth.stepUp(method.value, codeText.value)
+    open.value = false
+    settleStepUp(token)
+  }
+  catch (error) {
+    // 连错用完：会话已吊销，请求层回登录页，这里只收场
+    if (error instanceof ApiError && error.code === ErrorCodes.stepUpExhausted) {
+      open.value = false
+      settleStepUp(null)
+      toast.danger(error.message)
+      return
+    }
+    code.value = []
+    codeError.value = messageOf(error)
+  }
+  finally {
+    verifying.value = false
+  }
+}
+
+/** 单选、不许清空：只会收到列表里的一个方式 */
+function onMethodChange(value: unknown) {
+  const next = methods.value.find(m => m === value)
+  if (next)
+    method.value = next
+}
+
+function onShowChange(value: boolean) {
+  open.value = value
+  if (!value && prompt.value)
+    settleStepUp(null)
+}
+</script>
+
+<template>
+  <EditModal
+    :show="open"
+    :title="t('component.step_up.title')"
+    :width="440"
+    :loading="verifying"
+    :save-disabled="loading || !method"
+    :save-text="t('component.step_up.verify')"
+    :form-id="formId"
+    @update:show="onShowChange"
+  >
+    <XhFormRoot :id="formId" class="step-up-form" novalidate @submit="verify">
+      <p class="step-up-description">
+        {{ description }}
+      </p>
+      <XhAlertRoot v-if="!loading && methods.length === 0" tone="warning">
+        <XhAlertIndicator>
+          <Icon icon="lucide:triangle-alert" />
+        </XhAlertIndicator>
+        <XhAlertContent>
+          <XhAlertTitle>{{ t('component.step_up.no_method_title') }}</XhAlertTitle>
+          <XhAlertDescription>{{ t('component.step_up.no_method') }}</XhAlertDescription>
+        </XhAlertContent>
+      </XhAlertRoot>
+      <template v-else-if="method">
+        <XhFieldRoot>
+          <XFieldLabel :help="t('component.step_up.method_help')">
+            {{ t('component.step_up.method') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect :value="method" name="method" :options="methodOptions" :disabled="methods.length < 2" @update:value="onMethodChange" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot :invalid="!!codeError" required>
+          <XFieldLabel :help="codeHelp">
+            {{ t('component.step_up.code') }}
+          </XFieldLabel>
+          <!-- 布局层留在控件外面：发码钮不是输入控件，放在字段控件旁边 -->
+          <div class="step-up-code-row">
+            <XhFieldControl>
+              <XhPinInputRoot v-model:value="code" :length="CODE_LENGTH" otp @value-complete="verify">
+                <!-- 格间距长在格子自己身上，这层包裹只负责排成一行 -->
+                <div class="step-up-cells">
+                  <XhPinInputInput v-for="i in CODE_LENGTH" :key="i" :index="i - 1" />
+                </div>
+              </XhPinInputRoot>
+            </XhFieldControl>
+            <XhButton
+              v-if="sendsCode"
+              type="button"
+              size="sm"
+              variant="outline"
+              :loading="sending"
+              :disabled="resendSeconds > 0"
+              @click="sendCode"
+            >
+              <XhButtonIndicator />
+              <XhButtonLabel>
+                <!-- 倒计时嵌在按钮里：字色与字号跟着按钮走 -->
+                <XhTimerRoot
+                  v-if="resendSeconds > 0"
+                  v-slot="{ value }"
+                  :value="resendSeconds * 1000"
+                  :precision="3"
+                  class="step-up-timer"
+                  @complete="resendSeconds = 0"
+                >
+                  <XhTimerDisplay>{{ Math.ceil(value / 1000) }}s</XhTimerDisplay>
+                </XhTimerRoot>
+                <template v-else>
+                  {{ t('component.step_up.send_code') }}
+                </template>
+              </XhButtonLabel>
+            </XhButton>
+          </div>
+          <XhFieldErrorText v-if="codeError">
+            {{ codeError }}
+          </XhFieldErrorText>
+        </XhFieldRoot>
+      </template>
+    </XhFormRoot>
+  </EditModal>
+</template>
+
+<style scoped>
+.step-up-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--xh-space-4);
+}
+
+.step-up-description {
+  margin: 0;
+  color: var(--xh-fg-muted);
+  font-size: var(--xh-font-size-sm);
+}
+
+.step-up-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--xh-space-3);
+  align-items: center;
+}
+
+.step-up-cells {
+  display: flex;
+}
+
+.step-up-timer {
+  --xh-timer-fg: currentcolor;
+  --xh-timer-display-fg: currentcolor;
+  --xh-timer-completed-fg: currentcolor;
+  --xh-timer-digit-font-size: inherit;
+}
+</style>

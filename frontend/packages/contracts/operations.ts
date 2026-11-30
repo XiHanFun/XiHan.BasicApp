@@ -60,8 +60,11 @@ export const routes = {
   'auth.request-password-reset': { method: 'POST', template: '/api/auth:request-password-reset', path: [], query: [], success: 200 },
   'auth.reset-password': { method: 'POST', template: '/api/auth:reset-password', path: [], query: [], success: 200 },
   'auth.send-login-code': { method: 'POST', template: '/api/auth:send-login-code', path: [], query: [], success: 200 },
+  'auth.send-step-up-code': { method: 'POST', template: '/api/auth:send-step-up-code', path: [], query: [], success: 200 },
   'auth.send-two-factor-code': { method: 'POST', template: '/api/auth:send-two-factor-code', path: [], query: [], success: 200 },
   'auth.session-roles': { method: 'GET', template: '/api/auth:session-roles', path: [], query: [], success: 200 },
+  'auth.step-up': { method: 'POST', template: '/api/auth:step-up', path: [], query: [], success: 200 },
+  'auth.step-up-methods': { method: 'GET', template: '/api/auth:step-up-methods', path: [], query: [], success: 200 },
   'auth.switch-tenant': { method: 'POST', template: '/api/auth:switch-tenant', path: [], query: [], success: 200 },
   'auth.unlock': { method: 'POST', template: '/api/auth:unlock', path: [], query: [], success: 200 },
   'auth.verify-two-factor': { method: 'POST', template: '/api/auth:verify-two-factor', path: [], query: [], success: 200 },
@@ -478,6 +481,11 @@ export const routes = {
   'sms.get': { method: 'GET', template: '/api/sms/{id}', path: ['id'], query: [], success: 200 },
   'sms.list': { method: 'POST', template: '/api/sms:list', path: [], query: [], success: 200 },
   'sms.resend': { method: 'POST', template: '/api/sms:resend', path: [], query: [], success: 200 },
+  'step-up-rules.create': { method: 'POST', template: '/api/step-up-rules', path: [], query: [], success: 201 },
+  'step-up-rules.delete': { method: 'DELETE', template: '/api/step-up-rules', path: [], query: ['ids'], success: 200 },
+  'step-up-rules.list': { method: 'POST', template: '/api/step-up-rules:list', path: [], query: [], success: 200 },
+  'step-up-rules.operations': { method: 'GET', template: '/api/step-up-rules:operations', path: [], query: [], success: 200 },
+  'step-up-rules.update': { method: 'PUT', template: '/api/step-up-rules/{id}', path: ['id'], query: [], success: 200 },
   'storage-configs.create': { method: 'POST', template: '/api/storage-configs', path: [], query: [], success: 201 },
   'storage-configs.delete': { method: 'DELETE', template: '/api/storage-configs', path: [], query: ['ids'], success: 200 },
   'storage-configs.get': { method: 'GET', template: '/api/storage-configs/{id}', path: ['id'], query: [], success: 200 },
@@ -655,8 +663,11 @@ export const auth = {
   requestPasswordReset: (request: RequestOf<'auth.request-password-reset'>, options?: CallOptions) => invoke<RequestOf<'auth.request-password-reset'>, ResponseOf<'auth.request-password-reset'>>('auth.request-password-reset', routes['auth.request-password-reset'], request, options),
   resetPassword: (request: RequestOf<'auth.reset-password'>, options?: CallOptions) => invoke<RequestOf<'auth.reset-password'>, ResponseOf<'auth.reset-password'>>('auth.reset-password', routes['auth.reset-password'], request, options),
   sendLoginCode: (request: RequestOf<'auth.send-login-code'>, options?: CallOptions) => invoke<RequestOf<'auth.send-login-code'>, ResponseOf<'auth.send-login-code'>>('auth.send-login-code', routes['auth.send-login-code'], request, options),
+  sendStepUpCode: (request: RequestOf<'auth.send-step-up-code'>, options?: CallOptions) => invoke<RequestOf<'auth.send-step-up-code'>, ResponseOf<'auth.send-step-up-code'>>('auth.send-step-up-code', routes['auth.send-step-up-code'], request, options),
   sendTwoFactorCode: (request: RequestOf<'auth.send-two-factor-code'>, options?: CallOptions) => invoke<RequestOf<'auth.send-two-factor-code'>, ResponseOf<'auth.send-two-factor-code'>>('auth.send-two-factor-code', routes['auth.send-two-factor-code'], request, options),
   sessionRoles: (request: RequestOf<'auth.session-roles'>, options?: CallOptions) => invoke<RequestOf<'auth.session-roles'>, ResponseOf<'auth.session-roles'>>('auth.session-roles', routes['auth.session-roles'], request, options),
+  stepUp: (request: RequestOf<'auth.step-up'>, options?: CallOptions) => invoke<RequestOf<'auth.step-up'>, ResponseOf<'auth.step-up'>>('auth.step-up', routes['auth.step-up'], request, options),
+  stepUpMethods: (request: RequestOf<'auth.step-up-methods'>, options?: CallOptions) => invoke<RequestOf<'auth.step-up-methods'>, ResponseOf<'auth.step-up-methods'>>('auth.step-up-methods', routes['auth.step-up-methods'], request, options),
   switchTenant: (request: RequestOf<'auth.switch-tenant'>, options?: CallOptions) => invoke<RequestOf<'auth.switch-tenant'>, ResponseOf<'auth.switch-tenant'>>('auth.switch-tenant', routes['auth.switch-tenant'], request, options),
   unlock: (request: RequestOf<'auth.unlock'>, options?: CallOptions) => invoke<RequestOf<'auth.unlock'>, ResponseOf<'auth.unlock'>>('auth.unlock', routes['auth.unlock'], request, options),
   verifyTwoFactor: (request: RequestOf<'auth.verify-two-factor'>, options?: CallOptions) => invoke<RequestOf<'auth.verify-two-factor'>, ResponseOf<'auth.verify-two-factor'>>('auth.verify-two-factor', routes['auth.verify-two-factor'], request, options),
@@ -1365,6 +1376,15 @@ export const sms = {
   get: (request: RequestOf<'sms.get'>, options?: CallOptions) => invoke<RequestOf<'sms.get'>, ResponseOf<'sms.get'>>('sms.get', routes['sms.get'], request, options),
   list: (request: RequestOf<'sms.list'>, options?: CallOptions) => invoke<RequestOf<'sms.list'>, ResponseOf<'sms.list'>>('sms.list', routes['sms.list'], request, options),
   resend: (request: RequestOf<'sms.resend'>, options?: CallOptions) => invoke<RequestOf<'sms.resend'>, ResponseOf<'sms.resend'>>('sms.resend', routes['sms.resend'], request, options),
+}
+
+/** 资源 `step-up-rules` 的操作 */
+export const stepUpRules = {
+  create: (request: RequestOf<'step-up-rules.create'>, options?: CallOptions) => invoke<RequestOf<'step-up-rules.create'>, ResponseOf<'step-up-rules.create'>>('step-up-rules.create', routes['step-up-rules.create'], request, options),
+  delete: (request: RequestOf<'step-up-rules.delete'>, options?: CallOptions) => invoke<RequestOf<'step-up-rules.delete'>, ResponseOf<'step-up-rules.delete'>>('step-up-rules.delete', routes['step-up-rules.delete'], request, options),
+  list: (request: RequestOf<'step-up-rules.list'>, options?: CallOptions) => invoke<RequestOf<'step-up-rules.list'>, ResponseOf<'step-up-rules.list'>>('step-up-rules.list', routes['step-up-rules.list'], request, options),
+  operations: (request: RequestOf<'step-up-rules.operations'>, options?: CallOptions) => invoke<RequestOf<'step-up-rules.operations'>, ResponseOf<'step-up-rules.operations'>>('step-up-rules.operations', routes['step-up-rules.operations'], request, options),
+  update: (request: RequestOf<'step-up-rules.update'>, options?: CallOptions) => invoke<RequestOf<'step-up-rules.update'>, ResponseOf<'step-up-rules.update'>>('step-up-rules.update', routes['step-up-rules.update'], request, options),
 }
 
 /** 资源 `storage-configs` 的操作 */

@@ -107,7 +107,7 @@ public sealed class StopImpersonation(
 
         var roles = await accounts.RolesOfAsync(actor.Id, origin.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         var active = await activators.RefreshAsync(origin.Id, actor.Id, origin.ActiveTenantId, roles, context).ConfigureAwait(false);
-        var access = issuer.Issue(actor, origin.Id, origin.ActiveTenantId, active);
+        var access = issuer.Issue(actor, origin, active);
         var resolvedName = await TenantNames.ResolveAsync(tenants, origin.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         if (!resolvedName.TryGetValue(out var tenantName))
         {

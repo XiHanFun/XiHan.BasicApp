@@ -19,6 +19,7 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 /// 吊销只置 <see cref="RevokedAt"/>、不删行：个人中心的在线时长按会话起止计算，下线原因也留着；代价是没有清理作业，行会一直累积
 /// 模仿登录另开一行，记发起人与他当时的会话：发起人的会话保留，结束模仿时回到它；它失效（注销、被吊销或过期）时模仿会话随之失效。模仿会话的期限在发起时定死，续签不顺延
 /// 锁定记在会话上而不是账号上：锁屏只作用于这一个端，不影响同一用户的其他端；强制改密锁也按会话，解开它的办法就是改密。解锁的失败计数与吊销在独立作用域里提交，否则随失败的调用回滚
+/// 最近一次认证时间（<see cref="AuthenticatedAt"/>）是令牌的 <c>auth_time</c>，敏感操作的二次验证按它判定：登录时写入、二次验证时刷新，续签、切换租户与激活角色都沿用，否则一直续签的会话永远算刚验证过；二次验证的失败计数与解锁一样按会话、在独立作用域里提交，用完即吊销
 /// 每次续签都写，属写得极频繁的运行态数据，标 <c>[DiffLogIgnored]</c> 不进数据变更日志
 /// 记下登录设备的标识（客户端报的设备指纹）：账号在别处登录时，按它判断那台设备以前登录过没有，提醒里分「其他设备」与「新设备」；指纹可被伪造、也会撞，只用于提醒的措辞
 /// 索引按读法建：刷新令牌散列唯一（部分唯一索引）、按用户找有效会话、按用户与设备找登录过的设备、按一侧列在线用户、按发起人与原会话找模仿会话
@@ -88,7 +89,7 @@ public sealed class SysUserSession : AppAuditedEntity
     /// 吊销原因
     /// </summary>
     /// <remarks>
-    /// 本人：退出 <c>logout</c>、改密 <c>password-changed</c>、找回密码 <c>password-reset</c>、吊销自己的会话 <c>self-revoked</c>、停用与注销账号 <c>self-deactivated</c> / <c>self-deleted</c>；模仿：结束模仿 <c>impersonation-stopped</c>、模仿方退出 <c>impersonator-logout</c>；管理员：吊销 <c>revoked</c>、停用 <c>disabled</c>、锁定 <c>locked</c>、删除 <c>deleted</c>；登录策略挤掉 <c>login-policy</c>；锁屏：没有锁屏密码 <c>lock-password-missing</c>、解锁失败次数用完 <c>unlock-exhausted</c>
+    /// 本人：退出 <c>logout</c>、改密 <c>password-changed</c>、找回密码 <c>password-reset</c>、吊销自己的会话 <c>self-revoked</c>、停用与注销账号 <c>self-deactivated</c> / <c>self-deleted</c>；模仿：结束模仿 <c>impersonation-stopped</c>、模仿方退出 <c>impersonator-logout</c>；管理员：吊销 <c>revoked</c>、停用 <c>disabled</c>、锁定 <c>locked</c>、删除 <c>deleted</c>；登录策略挤掉 <c>login-policy</c>；锁屏：没有锁屏密码 <c>lock-password-missing</c>、解锁失败次数用完 <c>unlock-exhausted</c>；二次验证失败次数用完 <c>step-up-exhausted</c>
     /// </remarks>
     [SugarColumn(ColumnName = "revoke_reason", Length = 512, IsNullable = true, ColumnDescription = "吊销原因")]
     public string? RevokeReason { get; set; }
@@ -187,6 +188,24 @@ public sealed class SysUserSession : AppAuditedEntity
     public int UnlockFailedAttempts { get; set; }
 
     /// <summary>
+    /// 最近一次认证时间
+    /// </summary>
+    /// <remarks>
+    /// 令牌的 <c>auth_time</c>：登录时写入，二次验证（<c>auth.step-up</c>）通过时刷新。模仿会话为 <see langword="null"/>，令牌不带它
+    /// </remarks>
+    [SugarColumn(ColumnName = "authenticated_at", IsNullable = true, ColumnDescription = "最近一次认证时间")]
+    public DateTimeOffset? AuthenticatedAt { get; set; }
+
+    /// <summary>
+    /// 二次验证连续失败的次数
+    /// </summary>
+    /// <remarks>
+    /// 通过即清零，到 <see cref="SessionLockReasons.MaxStepUpAttempts"/> 即吊销会话
+    /// </remarks>
+    [SugarColumn(ColumnName = "step_up_failed_attempts", IsNullable = false, ColumnDescription = "二次验证连续失败的次数")]
+    public int StepUpFailedAttempts { get; set; }
+
+    /// <summary>
     /// 签发时账号的安全戳
     /// </summary>
     /// <remarks>
@@ -255,4 +274,9 @@ public static class SessionLockReasons
     /// 锁屏连错几次即吊销会话
     /// </summary>
     public const int MaxUnlockAttempts = 5;
+
+    /// <summary>
+    /// 二次验证连错几次即吊销会话
+    /// </summary>
+    public const int MaxStepUpAttempts = 5;
 }

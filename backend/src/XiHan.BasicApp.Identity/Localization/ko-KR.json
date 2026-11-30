@@ -348,5 +348,15 @@
   "identity.passkey.taken": "이 패스키는 이미 등록되어 있습니다.",
   "identity.passkey.default_name": "패스키",
   "identity.passkey.notice_title": "계정에 패스키가 추가되었습니다",
-  "identity.passkey.notice_content": "계정에 패스키 \"{name}\"이(가) 추가되어 이제 로그인에 사용할 수 있습니다. 본인이 한 것이 아니라면 즉시 개인 센터에서 삭제하고 비밀번호를 변경하세요."
+  "identity.passkey.notice_content": "계정에 패스키 \"{name}\"이(가) 추가되어 이제 로그인에 사용할 수 있습니다. 본인이 한 것이 아니라면 즉시 개인 센터에서 삭제하고 비밀번호를 변경하세요.",
+  "auth.step_up_methods.title": "재인증 방법 조회",
+  "auth.step_up_methods.description": "현재 사용자가 재인증에 쓸 수 있는 방법을 나열합니다. 2단계 인증을 켰으면 켜 둔 방식(복구 코드 제외), 아니면 인증된 이메일과 휴대폰 번호입니다. 대리 로그인 세션에서는 쓸 수 없습니다.",
+  "auth.send_step_up_code.title": "재인증 코드 보내기",
+  "auth.send_step_up_code.description": "재인증 코드를 본인의 인증된 이메일이나 휴대폰 번호로 보냅니다. 받은 코드는 auth.step-up에 넘깁니다. 인증 앱은 코드를 보내지 않습니다. 대리 로그인 세션에서는 쓸 수 없습니다.",
+  "auth.step_up.title": "재인증",
+  "auth.step_up.description": "민감한 작업이 최근 인증을 요구할 때 호출합니다. 인증 앱, 이메일 또는 SMS 코드로 다시 인증하면 세션의 마지막 인증 시각을 지금으로 기록하고 토큰을 다시 발급합니다(auth.refresh와 같은 형태). 5번 연속 틀리면 세션이 취소됩니다. 대리 로그인 세션에서는 쓸 수 없습니다.",
+  "identity.step_up.code_invalid": "코드가 틀렸거나 만료되었습니다. {remaining}번 더 시도할 수 있습니다.",
+  "identity.step_up.exhausted": "재인증에 너무 많이 실패하여 세션이 만료되었습니다. 다시 로그인하세요.",
+  "identity.code.title.step_up_email": "이메일 본인 확인",
+  "identity.code.title.step_up_phone": "휴대폰 본인 확인"
 }

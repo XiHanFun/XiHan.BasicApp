@@ -221,6 +221,183 @@ describe('invoke', () => {
   })
 })
 
+describe('invoke step-up', () => {
+  /** 二次验证的质询：401、错误码、详情与 RFC 9470 的 WWW-Authenticate */
+  function stepUpRequired(maxAge = 300, code: string | undefined = 'SECURITY_DENIED_007'): Response {
+    return new Response(JSON.stringify({
+      code,
+      status: 401,
+      detail: 'verify again',
+      details: { maxAge },
+    }), {
+      status: 401,
+      headers: {
+        'Content-Type': 'application/problem+json',
+        'WWW-Authenticate': `Bearer error="insufficient_user_authentication", max_age="${maxAge}"`,
+      },
+    })
+  }
+
+  /** 拿新令牌即成功、拿旧令牌即要求二次验证的后端 */
+  function stepUpBackend(seen: string[]) {
+    return vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const auth = (init!.headers as Record<string, string>).Authorization ?? 'none'
+      seen.push(auth)
+      return auth === 'Bearer stepped'
+        ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+        : stepUpRequired()
+    })
+  }
+
+  it('asks for a step-up on SECURITY_DENIED_007 and replays the call with the token it returns', async () => {
+    const seen: string[] = []
+    const onStepUpRequired = vi.fn(async (error: ApiError) => {
+      expect(error).toMatchObject({
+        code: 'SECURITY_DENIED_007',
+        status: 401,
+        details: { maxAge: 300 },
+      })
+      return 'stepped'
+    })
+    const onUnauthenticated = vi.fn(async () => 'fresh')
+    configureRequest({
+      baseUrl: '',
+      fetch: stepUpBackend(seen) as unknown as typeof fetch,
+      getToken: () => 'stale',
+      hooks: { onStepUpRequired, onUnauthenticated },
+    })
+    expect(await invoke<object, { ok: boolean }>('users.reset-password', create, {})).toEqual({ ok: true })
+    expect(seen).toEqual(['Bearer stale', 'Bearer stepped'])
+    expect(onStepUpRequired).toHaveBeenCalledOnce()
+    expect(onUnauthenticated).not.toHaveBeenCalled()
+  })
+
+  it('recognizes the insufficient_user_authentication challenge even without the error code', async () => {
+    const seen: string[] = []
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const auth = (init!.headers as Record<string, string>).Authorization ?? 'none'
+      seen.push(auth)
+      return auth === 'Bearer stepped'
+        ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+        : stepUpRequired(60, undefined)
+    })
+    const onStepUpRequired = vi.fn(async () => 'stepped')
+    configureRequest({
+      baseUrl: '',
+      fetch: fetchMock as unknown as typeof fetch,
+      getToken: () => 'stale',
+      hooks: { onStepUpRequired },
+    })
+    expect(await invoke<object, { ok: boolean }>('users.create', create, {})).toEqual({ ok: true })
+    expect(seen).toEqual(['Bearer stale', 'Bearer stepped'])
+    expect(onStepUpRequired).toHaveBeenCalledOnce()
+  })
+
+  it('shares one step-up among concurrent calls and replays them all once it passes', async () => {
+    const seen: string[] = []
+    let pass: (token: string | null) => void = () => {}
+    const onStepUpRequired = vi.fn(() => new Promise<string | null>((resolve) => {
+      pass = resolve
+    }))
+    configureRequest({
+      baseUrl: '',
+      fetch: stepUpBackend(seen) as unknown as typeof fetch,
+      getToken: () => 'stale',
+      hooks: { onStepUpRequired },
+    })
+    const calls = Promise.all([
+      invoke<object, { ok: boolean }>('users.reset-password', create, {}),
+      invoke<object, { ok: boolean }>('tenants.delete', create, {}),
+      invoke<object, { ok: boolean }>('oauth-apps.create', create, {}),
+    ])
+    await vi.waitFor(() => expect(seen).toHaveLength(3))
+    await vi.waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce())
+    pass('stepped')
+    expect(await calls).toEqual([
+      { ok: true },
+      { ok: true },
+      { ok: true },
+    ])
+    expect(onStepUpRequired).toHaveBeenCalledOnce()
+    expect(seen.filter(auth => auth === 'Bearer stepped')).toHaveLength(3)
+
+    // 下一轮再撞上要求即再问一次（上一轮的单飞已结束）
+    const next = invoke<object, { ok: boolean }>('users.reset-password', create, {})
+    await vi.waitFor(() => expect(onStepUpRequired).toHaveBeenCalledTimes(2))
+    pass('stepped')
+    expect(await next).toEqual({ ok: true })
+  })
+
+  it('ends the call with the original error when the step-up is cancelled, and never loops on a second challenge', async () => {
+    const seen: string[] = []
+    const onStepUpRequired = vi.fn(async (): Promise<string | null> => null)
+    configureRequest({
+      baseUrl: '',
+      fetch: stepUpBackend(seen) as unknown as typeof fetch,
+      getToken: () => 'stale',
+      hooks: { onStepUpRequired },
+    })
+    await expect(invoke('users.reset-password', create, {})).rejects.toMatchObject({ code: 'SECURITY_DENIED_007', status: 401 })
+    expect(seen).toEqual(['Bearer stale'])
+
+    // 换发的令牌仍不满足（规则在这期间又收紧了）：原样抛出，不再弹第二次
+    onStepUpRequired.mockResolvedValueOnce('still-stale')
+    await expect(invoke('users.reset-password', create, {})).rejects.toMatchObject({ code: 'SECURITY_DENIED_007' })
+    expect(onStepUpRequired).toHaveBeenCalledTimes(2)
+    expect(seen).toEqual(['Bearer stale', 'Bearer stale', 'Bearer still-stale'])
+  })
+
+  it('never asks anonymous calls for a step-up', async () => {
+    const onStepUpRequired = vi.fn(async () => 'stepped')
+    configureRequest({
+      baseUrl: '',
+      fetch: (async () => stepUpRequired()) as unknown as typeof fetch,
+      getToken: () => 'stale',
+      hooks: { onStepUpRequired },
+    })
+    await expect(invoke('auth.login', create, {}, { anonymous: true })).rejects.toMatchObject({ code: 'SECURITY_DENIED_007' })
+    expect(onStepUpRequired).not.toHaveBeenCalled()
+  })
+
+  it('explains SECURITY_DENIED_008 with the front-end message and does not ask for a step-up', async () => {
+    const onStepUpRequired = vi.fn(async () => 'stepped')
+    configureRequest({
+      baseUrl: '',
+      fetch: (async () => problem(403, {
+        code: 'SECURITY_DENIED_008',
+        status: 403,
+        detail: 'delegated',
+        traceId: 'trace-1',
+      })) as unknown as typeof fetch,
+      getToken: () => 'impersonating',
+      getStepUpDelegatedMessage: () => 'Stop impersonating first.',
+      hooks: { onStepUpRequired },
+    })
+    const error = await invoke('users.reset-password', create, {}).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      code: 'SECURITY_DENIED_008',
+      status: 403,
+      message: 'Stop impersonating first.',
+      traceId: 'trace-1',
+    })
+    expect(onStepUpRequired).not.toHaveBeenCalled()
+    configureRequest({ getStepUpDelegatedMessage: undefined })
+  })
+
+  it('treats an exhausted step-up (IDENTITY_DENIED_025) like an invalid session', async () => {
+    const onSessionInvalid = vi.fn()
+    configureRequest({
+      baseUrl: '',
+      fetch: (async () => problem(403, { code: 'IDENTITY_DENIED_025', status: 403, detail: 'revoked' })) as unknown as typeof fetch,
+      getToken: () => 't',
+      hooks: { onSessionInvalid },
+    })
+    await expect(invoke('auth.step-up', create, {})).rejects.toMatchObject({ code: 'IDENTITY_DENIED_025' })
+    expect(onSessionInvalid).toHaveBeenCalledOnce()
+  })
+})
+
 describe('invoke deadline', () => {
   /** 不回应、只在被中止时以中止原因拒绝的 fetch：模拟后端挂死 */
   function hangingFetch() {

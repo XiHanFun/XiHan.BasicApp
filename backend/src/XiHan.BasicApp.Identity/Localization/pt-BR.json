@@ -348,5 +348,15 @@
   "identity.passkey.taken": "Esta chave de acesso já está registrada.",
   "identity.passkey.default_name": "Chave de acesso",
   "identity.passkey.notice_title": "Uma chave de acesso foi adicionada à sua conta",
-  "identity.passkey.notice_content": "A chave de acesso \"{name}\" foi adicionada à sua conta e já pode ser usada para entrar. Se não foi você, exclua-a imediatamente no seu perfil e altere sua senha."
+  "identity.passkey.notice_content": "A chave de acesso \"{name}\" foi adicionada à sua conta e já pode ser usada para entrar. Se não foi você, exclua-a imediatamente no seu perfil e altere sua senha.",
+  "auth.step_up_methods.title": "Listar métodos de reverificação",
+  "auth.step_up_methods.description": "Lista os métodos com que o usuário atual pode se verificar de novo: os métodos de dois fatores ativados (sem códigos de recuperação) ou, sem dois fatores, o e-mail e o telefone verificados. Indisponível em sessão de personificação.",
+  "auth.send_step_up_code.title": "Enviar código de reverificação",
+  "auth.send_step_up_code.description": "Envia um código de reverificação ao e-mail ou telefone verificado, a ser passado para auth.step-up; aplicativos autenticadores não precisam de envio. Indisponível em sessão de personificação.",
+  "auth.step_up.title": "Reverificação",
+  "auth.step_up.description": "Chame quando uma operação sensível exigir verificação recente: verifique de novo com código do autenticador, e-mail ou SMS; se der certo, a última autenticação da sessão passa a ser agora e um novo par de tokens é emitido (mesma forma de auth.refresh). Cinco códigos errados revogam a sessão. Indisponível em sessão de personificação.",
+  "identity.step_up.code_invalid": "O código está errado ou expirou. Restam {remaining} tentativas.",
+  "identity.step_up.exhausted": "Tentativas de verificação demais; a sessão foi encerrada. Faça login novamente.",
+  "identity.code.title.step_up_email": "Verificação de identidade por e-mail",
+  "identity.code.title.step_up_phone": "Verificação de identidade por telefone"
 }

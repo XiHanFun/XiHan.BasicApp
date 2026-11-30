@@ -7,6 +7,7 @@
 import { provideXhConfig } from '@xihan-ui/vue'
 import { onMounted } from 'vue'
 import { RouterView } from 'vue-router'
+import AppStepUpDialog from '~/components/common/AppStepUpDialog.vue'
 import AppWatermark from '~/components/common/AppWatermark.vue'
 import DynamicIsland from '~/components/common/DynamicIsland.vue'
 import LockScreen from '~/components/common/LockScreen.vue'
@@ -31,6 +32,7 @@ onMounted(() => {
   <div class="h-full">
     <RouterView />
     <LockScreen />
+    <AppStepUpDialog />
     <AppWatermark />
     <DynamicIsland />
   </div>

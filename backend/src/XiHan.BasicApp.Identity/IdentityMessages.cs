@@ -1306,6 +1306,44 @@ public static class IdentityMessages
     /// </remarks>
     public const string PasskeyAddedNoticeContent = "identity.passkey.notice_content";
 
+    /// <summary>
+    /// 操作 <c>auth.step-up-methods</c> 的说明
+    /// </summary>
+    public const string ListStepUpMethodsDescription = "auth.step_up_methods.description";
+
+    /// <summary>
+    /// 操作 <c>auth.send-step-up-code</c> 的说明
+    /// </summary>
+    public const string SendStepUpCodeDescription = "auth.send_step_up_code.description";
+
+    /// <summary>
+    /// 操作 <c>auth.step-up</c> 的说明
+    /// </summary>
+    public const string StepUpDescription = "auth.step_up.description";
+
+    /// <summary>
+    /// 二次验证的码不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>remaining</c>（还能试几次）
+    /// </remarks>
+    public const string StepUpCodeInvalid = "identity.step_up.code_invalid";
+
+    /// <summary>
+    /// 二次验证连错次数用完，会话已吊销
+    /// </summary>
+    public const string StepUpExhausted = "identity.step_up.exhausted";
+
+    /// <summary>
+    /// 验证码用途标题：邮箱二次验证
+    /// </summary>
+    public const string CodeTitleStepUpEmail = "identity.code.title.step_up_email";
+
+    /// <summary>
+    /// 验证码用途标题：手机二次验证
+    /// </summary>
+    public const string CodeTitleStepUpPhone = "identity.code.title.step_up_phone";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(IdentityMessages)));
 
     /// <summary>

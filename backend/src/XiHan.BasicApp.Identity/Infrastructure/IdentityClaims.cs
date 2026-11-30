@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.Framework.Security.Abstractions.Authorization;
+
 namespace XiHan.BasicApp.Identity.Infrastructure;
 
 /// <summary>
@@ -50,5 +52,13 @@ public static class IdentityClaims
     /// <remarks>
     /// 只有模仿会话的令牌带它，<c>impersonation.stop</c> 据它与会话行核对
     /// </remarks>
-    public const string Actor = "act";
+    public const string Actor = StepUpAuthentication.ActorClaim;
+
+    /// <summary>
+    /// 最近一次认证时刻（Unix 秒）
+    /// </summary>
+    /// <remarks>
+    /// 会话的 <c>AuthenticatedAt</c>，框架按它判定操作声明的二次验证有效期；模仿会话的令牌没有
+    /// </remarks>
+    public const string AuthTime = StepUpAuthentication.AuthTimeClaim;
 }

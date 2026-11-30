@@ -348,5 +348,15 @@
   "identity.passkey.taken": "Dieser Passkey ist bereits registriert.",
   "identity.passkey.default_name": "Passkey",
   "identity.passkey.notice_title": "Ihrem Konto wurde ein Passkey hinzugefügt",
-  "identity.passkey.notice_content": "Ihrem Konto wurde der Passkey „{name}“ hinzugefügt; Sie können sich nun damit anmelden. Wenn Sie das nicht waren, löschen Sie ihn sofort im Profil und ändern Sie Ihr Kennwort."
+  "identity.passkey.notice_content": "Ihrem Konto wurde der Passkey „{name}“ hinzugefügt; Sie können sich nun damit anmelden. Wenn Sie das nicht waren, löschen Sie ihn sofort im Profil und ändern Sie Ihr Kennwort.",
+  "auth.step_up_methods.title": "Bestätigungsmethoden auflisten",
+  "auth.step_up_methods.description": "Listet die Methoden, mit denen sich der aktuelle Benutzer erneut bestätigen kann: die aktivierten Zwei-Faktor-Methoden (ohne Wiederherstellungscodes) oder, ohne Zwei-Faktor, die bestätigte E-Mail-Adresse und Telefonnummer. In einer Identitätsübernahme nicht verfügbar.",
+  "auth.send_step_up_code.title": "Bestätigungscode senden",
+  "auth.send_step_up_code.description": "Sendet einen Bestätigungscode an die bestätigte E-Mail-Adresse oder Telefonnummer, der an auth.step-up übergeben wird; für Authenticator-Apps wird kein Code gesendet. In einer Identitätsübernahme nicht verfügbar.",
+  "auth.step_up.title": "Erneute Bestätigung",
+  "auth.step_up.description": "Aufrufen, wenn ein sensibler Vorgang eine kürzliche Bestätigung verlangt: erneut mit Authenticator-, E-Mail- oder SMS-Code bestätigen; bei Erfolg wird die letzte Anmeldezeit der Sitzung auf jetzt gesetzt und ein neues Tokenpaar ausgestellt (wie auth.refresh). Fünf falsche Codes beenden die Sitzung. In einer Identitätsübernahme nicht verfügbar.",
+  "identity.step_up.code_invalid": "Der Code ist falsch oder abgelaufen. Noch {remaining} Versuche.",
+  "identity.step_up.exhausted": "Zu viele fehlgeschlagene Bestätigungsversuche; die Sitzung ist beendet. Bitte melden Sie sich erneut an.",
+  "identity.code.title.step_up_email": "Identitätsbestätigung per E-Mail",
+  "identity.code.title.step_up_phone": "Identitätsbestätigung per SMS"
 }

@@ -15,6 +15,7 @@ using XiHan.BasicApp.Access.Operations.Menus;
 using XiHan.BasicApp.Access.Operations.Permissions;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Access.Operations.SessionRoles;
+using XiHan.BasicApp.Access.Operations.StepUpRules;
 using XiHan.BasicApp.Access.Operations.UserDataScopes;
 using XiHan.BasicApp.Access.Operations.UserGrants;
 using XiHan.BasicApp.Contracts.Batch;
@@ -145,4 +146,12 @@ namespace XiHan.BasicApp.Access;
 [JsonSerializable(typeof(UpdatePermissionRequestRequest))]
 [JsonSerializable(typeof(PermissionRequestIdsRequest))]
 [JsonSerializable(typeof(SetPermissionRequestStatusRequest))]
+[JsonSerializable(typeof(StepUpOperationsRequest))]
+[JsonSerializable(typeof(StepUpOperationsResponse))]
+[JsonSerializable(typeof(CreateStepUpRuleRequest))]
+[JsonSerializable(typeof(UpdateStepUpRuleRequest))]
+[JsonSerializable(typeof(StepUpRuleIdsRequest))]
+[JsonSerializable(typeof(StepUpRuleResponse))]
+[JsonSerializable(typeof(PageResult<StepUpRuleResponse>))]
+[JsonSerializable(typeof(Dictionary<string, int>))]
 public sealed partial class AccessJsonContext : JsonSerializerContext;

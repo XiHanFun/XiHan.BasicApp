@@ -167,7 +167,7 @@ public sealed class SwitchTenant(
         }
 
         var active = await activators.StartAsync(session.Id, user.Id, target, roles, context).ConfigureAwait(false);
-        var access = issuer.Issue(user, session.Id, target, active);
+        var access = issuer.Issue(user, session, active);
         return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, target, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName, TwoFactorEnrollmentRequired: session.IsTwoFactorEnrollmentRequired());
     }
 

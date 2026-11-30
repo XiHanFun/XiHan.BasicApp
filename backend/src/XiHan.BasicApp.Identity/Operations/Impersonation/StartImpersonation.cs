@@ -194,7 +194,7 @@ public sealed class StartImpersonation(
         log.SessionId = session.Id;
         var roles = await accounts.RolesOfAsync(target.Id, requested, context.CancellationToken).ConfigureAwait(false);
         var active = await activators.StartAsync(session.Id, target.Id, requested, roles, context).ConfigureAwait(false);
-        var access = issuer.Issue(target, session.Id, requested, active, actor.Id, notAfter: session.RefreshExpiresAt);
+        var access = issuer.Issue(target, session, active);
         return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, requested, session.IsPasswordChangeRequired(), UserResponse.From(target), tenantName, actor.UserName, session.IsTwoFactorEnrollmentRequired());
     }
 

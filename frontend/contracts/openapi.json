@@ -406,6 +406,11 @@
       "description": "Create, read, update and delete SMS configurations and choose the default."
     },
     {
+      "name": "step-up-rules",
+      "x-displayName": "Step-up rules",
+      "description": "Rules with which operators require a recent verification for operations or shorten the window; they can only be stricter than the code."
+    },
+    {
       "name": "storage-configs",
       "x-displayName": "Storage configurations",
       "description": "Create, read, update and delete local and S3-compatible storage configurations, enable or disable them and pick the default."
@@ -6833,6 +6838,74 @@
         }
       }
     },
+    "/api/auth:send-step-up-code": {
+      "post": {
+        "operationId": "auth.send-step-up-code",
+        "tags": [
+          "auth"
+        ],
+        "summary": "Send step-up code",
+        "description": "Sends a step-up code to the user\u0027s verified email or phone, to be passed to auth.step-up; authenticator apps need no code to be sent. Not available in an impersonation session.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "auth.send-step-up-code \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SendStepUpCodeRequest",
+                "description": "auth.send-step-up-code \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "description": "\u90AE\u7BB1\u8FD8\u662F\u77ED\u4FE1",
+                    "$ref": "#/components/schemas/TwoFactorMethod"
+                  }
+                },
+                "required": [
+                  "method"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u9A8C\u8BC1\u7801\u5DF2\u53D1\u51FA",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "CodeSentResponse",
+                  "description": "\u9A8C\u8BC1\u7801\u5DF2\u53D1\u51FA",
+                  "type": "object",
+                  "properties": {
+                    "expiresInSeconds": {
+                      "description": "\u9A8C\u8BC1\u7801\u7684\u6709\u6548\u79D2\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "expiresInSeconds"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth:send-two-factor-code": {
       "post": {
         "operationId": "auth.send-two-factor-code",
@@ -6938,6 +7011,197 @@
                   },
                   "required": [
                     "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth:step-up": {
+      "post": {
+        "operationId": "auth.step-up",
+        "tags": [
+          "auth"
+        ],
+        "summary": "Step-up verification",
+        "description": "Call when a sensitive operation requires a recent verification: verify again with an authenticator, email or SMS code; on success the session\u0027s last authentication time becomes now and a new token pair is issued (same shape as auth.refresh). Five wrong codes revoke the session. Not available in an impersonation session.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "auth.step-up \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "StepUpRequest",
+                "description": "auth.step-up \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "description": "\u9A8C\u8BC1\u65B9\u5F0F\uFF08\u89C1 auth.step-up-methods\uFF09",
+                    "$ref": "#/components/schemas/TwoFactorMethod"
+                  },
+                  "code": {
+                    "description": "\u8BA4\u8BC1\u5668\u7684\u7801\uFF0C\u6216 auth.send-step-up-code \u53D1\u51FA\u7684\u7801",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16
+                  }
+                },
+                "required": [
+                  "method",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u767B\u5F55\u4E0E\u5237\u65B0\u7684\u54CD\u5E94\uFF1A\u8BBF\u95EE\u4EE4\u724C\uFF08HS256 JWT\uFF09\u3001\u4E0D\u900F\u660E\u7684\u5237\u65B0\u4EE4\u724C\u4E0E\u4F1A\u8BDD\u4FE1\u606F",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TokenResponse",
+                  "description": "\u767B\u5F55\u4E0E\u5237\u65B0\u7684\u54CD\u5E94\uFF1A\u8BBF\u95EE\u4EE4\u724C\uFF08HS256 JWT\uFF09\u3001\u4E0D\u900F\u660E\u7684\u5237\u65B0\u4EE4\u724C\u4E0E\u4F1A\u8BDD\u4FE1\u606F",
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "description": "\u8BBF\u95EE\u4EE4\u724C\uFF0C\u653E Authorization: Bearer",
+                      "type": "string"
+                    },
+                    "accessExpiresAt": {
+                      "description": "\u8BBF\u95EE\u4EE4\u724C\u8FC7\u671F\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "refreshToken": {
+                      "description": "\u5237\u65B0\u4EE4\u724C\uFF1B\u6BCF\u6B21\u5237\u65B0\u8F6E\u6362\uFF0C\u65E7\u7684\u7ACB\u5373\u5931\u6548",
+                      "type": "string"
+                    },
+                    "refreshExpiresAt": {
+                      "description": "\u5237\u65B0\u4EE4\u724C\uFF08\u4F1A\u8BDD\uFF09\u8FC7\u671F\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "sessionId": {
+                      "description": "\u4F1A\u8BDD ID\uFF08\u4EE4\u724C\u7684 sid\uFF09",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "tenantId": {
+                      "description": "\u5F53\u524D\u79DF\u6237\uFF1B\u5E73\u53F0\u8D26\u53F7\u4E3A null",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "mustChangePassword": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u6539\u5BC6\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.password \u6253\u5F00\u65F6\uFF0C\u5BC6\u7801\u7531\u4ED6\u4EBA\u8BBE\u7F6E\u7684\u8D26\u53F7\u7528\u5BC6\u7801\u767B\u5F55\u624D\u4F1A\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C profile.change-password \u4E0E\u6CE8\u9500",
+                      "type": "boolean"
+                    },
+                    "user": {
+                      "description": "\u7528\u6237\u8D44\u6599",
+                      "$ref": "#/components/schemas/UserResponse"
+                    },
+                    "tenantName": {
+                      "description": "\u5F53\u524D\u79DF\u6237\u7684\u663E\u793A\u540D\uFF1B\u5E73\u53F0\u4E3A null",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "impersonatorUserName": {
+                      "description": "\u6A21\u4EFF\u4F1A\u8BDD\u7684\u53D1\u8D77\u4EBA\u767B\u5F55\u540D\uFF1B\u666E\u901A\u4F1A\u8BDD\u4E3A null",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "twoFactorEnrollmentRequired": {
+                      "description": "\u672C\u4F1A\u8BDD\u662F\u5426\u56E0\u4E3A\u8981\u5148\u5F00\u542F\u53CC\u56E0\u7D20\u800C\u9501\u5B9A\uFF08\u7CFB\u7EDF\u53C2\u6570 identity.two-factor \u6216\u89D2\u8272\u8981\u6C42\u3001\u8D26\u53F7\u8FD8\u6CA1\u5F00\u65F6\uFF09\uFF1B\u9501\u5B9A\u671F\u95F4\u53EA\u653E\u884C\u5F00\u542F\u53CC\u56E0\u7D20\u90A3\u51E0\u6B65\u3001\u4E2A\u4EBA\u8D44\u6599\u4E0E\u6CE8\u9500",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "accessToken",
+                    "accessExpiresAt",
+                    "refreshToken",
+                    "refreshExpiresAt",
+                    "sessionId",
+                    "mustChangePassword",
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth:step-up-methods": {
+      "get": {
+        "operationId": "auth.step-up-methods",
+        "tags": [
+          "auth"
+        ],
+        "summary": "List step-up methods",
+        "description": "Lists the methods the current user can verify with again: the enabled two-factor methods (not recovery codes), or the verified email and phone when two-factor is off. Not available in an impersonation session.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u5F53\u524D\u7528\u6237\u80FD\u7528\u7684\u4E8C\u6B21\u9A8C\u8BC1\u65B9\u5F0F",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "StepUpMethodsResponse",
+                  "description": "\u5F53\u524D\u7528\u6237\u80FD\u7528\u7684\u4E8C\u6B21\u9A8C\u8BC1\u65B9\u5F0F",
+                  "type": "object",
+                  "properties": {
+                    "methods": {
+                      "description": "\u80FD\u7528\u7684\u65B9\u5F0F\uFF08\u8BA4\u8BC1\u5668\u3001\u90AE\u7BB1\u3001\u77ED\u4FE1\u7684\u987A\u5E8F\uFF09\uFF1B\u4E3A\u7A7A\u5373\u6CA1\u6709\u65B9\u5F0F\u53EF\u7528\uFF0C\u987B\u5148\u9A8C\u8BC1\u90AE\u7BB1\u6216\u624B\u673A\u53F7\u3001\u6216\u5F00\u542F\u53CC\u56E0\u7D20",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TwoFactorMethod"
+                      }
+                    },
+                    "method": {
+                      "description": "\u9884\u5148\u9009\u5B9A\u7684\u65B9\u5F0F\uFF1A\u53EA\u6709\u8BA4\u8BC1\u5668\u4E00\u79CD\u65F6\u5C31\u662F\u5B83\uFF0C\u5426\u5219\u4E3A null\uFF0C\u7531\u7528\u6237\u9009\uFF08\u90AE\u7BB1\u4E0E\u77ED\u4FE1\u9009\u4E2D\u540E\u53D1\u7801\uFF09",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/TwoFactorMethod"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "methods"
                   ]
                 }
               }
@@ -36400,8 +36664,9 @@
           "my-api-credentials"
         ],
         "summary": "Create open API credential",
-        "description": "Create an open API credential (at most 5 per person); the secret is returned this once only. Not available in impersonation sessions.\n\nRequires sign-in.",
+        "description": "Create an open API credential (at most 5 per person); the secret is returned this once only. Not available in impersonation sessions.\n\nRequires sign-in.\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-policy": "authenticated",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [],
         "requestBody": {
           "description": "my-api-credentials.create \u7684\u8BF7\u6C42",
@@ -36594,8 +36859,9 @@
           "my-api-credentials"
         ],
         "summary": "Rotate credential secret",
-        "description": "Rotate the secret of one of your credentials: the old secret stops working at once and the new one is returned this once only. Not available in impersonation sessions.\n\nRequires sign-in.",
+        "description": "Rotate the secret of one of your credentials: the old secret stops working at once and the new one is returned this once only. Not available in impersonation sessions.\n\nRequires sign-in.\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-policy": "authenticated",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [
           {
             "name": "id",
@@ -41217,8 +41483,9 @@
           "oauth-apps"
         ],
         "summary": "Create OAuth app",
-        "description": "Create an OAuth app: the ClientId is generated when omitted and is globally unique; a confidential client\u2019s secret is returned this once only, a public client has none (its authorization codes need PKCE).\n\nRequires permission openplatform.oauth-apps.create (Create OAuth apps).",
+        "description": "Create an OAuth app: the ClientId is generated when omitted and is globally unique; a confidential client\u2019s secret is returned this once only, a public client has none (its authorization codes need PKCE).\n\nRequires permission openplatform.oauth-apps.create (Create OAuth apps).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "openplatform.oauth-apps.create",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [],
         "requestBody": {
           "description": "oauth-apps.create \u7684\u8BF7\u6C42",
@@ -41915,8 +42182,9 @@
           "oauth-apps"
         ],
         "summary": "Reset OAuth app secret",
-        "description": "Reset an OAuth app\u2019s secret: the old secret stops working at once and the new one is returned this once only; public clients have no secret.\n\nRequires permission openplatform.oauth-apps.update (Update OAuth apps).",
+        "description": "Reset an OAuth app\u2019s secret: the old secret stops working at once and the new one is returned this once only; public clients have no secret.\n\nRequires permission openplatform.oauth-apps.update (Update OAuth apps).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "openplatform.oauth-apps.update",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [
           {
             "name": "id",
@@ -57462,6 +57730,476 @@
         }
       }
     },
+    "/api/step-up-rules": {
+      "delete": {
+        "operationId": "step-up-rules.delete",
+        "tags": [
+          "step-up-rules"
+        ],
+        "summary": "Delete step-up rules",
+        "description": "Deletes step-up rules; what the code declares still applies.\n\nRequires permission access.step-up-rules.delete (Delete step-up rules).",
+        "x-xihan-permission": "access.step-up-rules.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u89C4\u5219 ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "\u89C4\u5219 ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "step-up-rules.create",
+        "tags": [
+          "step-up-rules"
+        ],
+        "summary": "Create step-up rule",
+        "description": "Requires a recent verification for an operation, or shortens the window its code declares; a rule can only be stricter than the code, one per operation.\n\nRequires permission access.step-up-rules.create (Create step-up rules).",
+        "x-xihan-permission": "access.step-up-rules.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "step-up-rules.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateStepUpRuleRequest",
+                "description": "step-up-rules.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "description": "\u64CD\u4F5C ID\uFF08\u89C1 step-up-rules.operations\uFF09\uFF0C\u4E00\u4E2A\u64CD\u4F5C\u53EA\u6709\u4E00\u6761",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "maxAge": {
+                    "description": "\u6709\u6548\u671F\uFF08\u79D2\uFF0C30 \u5230 86400\uFF09\uFF1A\u6700\u8FD1\u4E00\u6B21\u8BA4\u8BC1\u8DDD\u4ECA\u8D85\u8FC7\u5B83\u5373\u8981\u6C42\u518D\u9A8C\u8BC1\uFF1B\u4EE3\u7801\u58F0\u660E\u4E86\u6709\u6548\u671F\u7684\u987B\u6BD4\u5B83\u77ED",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 30,
+                    "maximum": 86400
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "maxAge"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u4E00\u6761\u4E8C\u6B21\u9A8C\u8BC1\u89C4\u5219",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "StepUpRuleResponse",
+                  "description": "\u4E00\u6761\u4E8C\u6B21\u9A8C\u8BC1\u89C4\u5219",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u89C4\u5219 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "operationId": {
+                      "description": "\u64CD\u4F5C ID",
+                      "type": "string"
+                    },
+                    "operationTitle": {
+                      "description": "\u64CD\u4F5C\u7684\u663E\u793A\u540D\uFF1B\u64CD\u4F5C\u5DF2\u4E0D\u5728\u767B\u8BB0\u8868\u91CC\u6216\u6CA1\u6709\u6587\u6848\u65F6\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "maxAge": {
+                      "description": "\u914D\u7F6E\u7684\u6709\u6548\u671F\uFF08\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "declaredMaxAge": {
+                      "description": "\u4EE3\u7801\u58F0\u660E\u7684\u6709\u6548\u671F\uFF08\u79D2\uFF09\uFF1B\u6CA1\u6709\u58F0\u660E\u4E3A\u7A7A",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "operationId",
+                    "maxAge",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/step-up-rules/{id}": {
+      "put": {
+        "operationId": "step-up-rules.update",
+        "tags": [
+          "step-up-rules"
+        ],
+        "summary": "Update step-up rule",
+        "description": "Changes the window and remark of a step-up rule; its operation cannot change.\n\nRequires permission access.step-up-rules.update (Update step-up rules).",
+        "x-xihan-permission": "access.step-up-rules.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u89C4\u5219 ID",
+            "required": true,
+            "schema": {
+              "description": "\u89C4\u5219 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "step-up-rules.update \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateStepUpRuleRequest",
+                "description": "step-up-rules.update \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u89C4\u5219 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxAge": {
+                    "description": "\u6709\u6548\u671F\uFF08\u79D2\uFF0C30 \u5230 86400\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 30,
+                    "maximum": 86400
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "id",
+                  "maxAge"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u6761\u4E8C\u6B21\u9A8C\u8BC1\u89C4\u5219",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "StepUpRuleResponse",
+                  "description": "\u4E00\u6761\u4E8C\u6B21\u9A8C\u8BC1\u89C4\u5219",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u89C4\u5219 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "operationId": {
+                      "description": "\u64CD\u4F5C ID",
+                      "type": "string"
+                    },
+                    "operationTitle": {
+                      "description": "\u64CD\u4F5C\u7684\u663E\u793A\u540D\uFF1B\u64CD\u4F5C\u5DF2\u4E0D\u5728\u767B\u8BB0\u8868\u91CC\u6216\u6CA1\u6709\u6587\u6848\u65F6\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "maxAge": {
+                      "description": "\u914D\u7F6E\u7684\u6709\u6548\u671F\uFF08\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "declaredMaxAge": {
+                      "description": "\u4EE3\u7801\u58F0\u660E\u7684\u6709\u6548\u671F\uFF08\u79D2\uFF09\uFF1B\u6CA1\u6709\u58F0\u660E\u4E3A\u7A7A",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "operationId",
+                    "maxAge",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/step-up-rules:list": {
+      "post": {
+        "operationId": "step-up-rules.list",
+        "tags": [
+          "step-up-rules"
+        ],
+        "summary": "List step-up rules",
+        "description": "Lists step-up rules page by page, together with the window declared in code for comparison.\n\nRequires permission access.step-up-rules.read (Read step-up rules).",
+        "x-xihan-permission": "access.step-up-rules.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfStepUpRuleResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StepUpRuleResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/step-up-rules:operations": {
+      "get": {
+        "operationId": "step-up-rules.operations",
+        "tags": [
+          "step-up-rules"
+        ],
+        "summary": "List step-up candidate operations",
+        "description": "Lists the operations a step-up rule can target (those requiring sign-in, except under auth), with their titles, permissions and the window declared in code.\n\nRequires permission access.step-up-rules.read (Read step-up rules).",
+        "x-xihan-permission": "access.step-up-rules.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "step-up-rules.operations \u7684\u54CD\u5E94",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "StepUpOperationsResponse",
+                  "description": "step-up-rules.operations \u7684\u54CD\u5E94",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u64CD\u4F5C",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StepUpOperationResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage-configs": {
       "delete": {
         "operationId": "storage-configs.delete",
@@ -60163,8 +60901,9 @@
           "tenants"
         ],
         "summary": "Delete tenants",
-        "description": "Delete tenants in batch and remove them from the directory; tenants that still have users are rejected item by item.\n\nRequires permission tenancy.tenants.delete (Delete tenants).",
+        "description": "Delete tenants in batch and remove them from the directory; tenants that still have users are rejected item by item.\n\nRequires permission tenancy.tenants.delete (Delete tenants).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "tenancy.tenants.delete",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [
           {
             "name": "ids",
@@ -61590,8 +62329,9 @@
           "tenants"
         ],
         "summary": "Transfer tenant ownership",
-        "description": "Hand the tenant\u0027s ownership to a user whose home is this tenant or to an active regular member (enabled and not locked). The new owner gets the built-in administrator role; the previous owner keeps their roles. Platform side only.\n\nRequires permission tenancy.tenants.transfer-owner (Transfer tenant ownership).",
+        "description": "Hand the tenant\u0027s ownership to a user whose home is this tenant or to an active regular member (enabled and not locked). The new owner gets the built-in administrator role; the previous owner keeps their roles. Platform side only.\n\nRequires permission tenancy.tenants.transfer-owner (Transfer tenant ownership).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "tenancy.tenants.transfer-owner",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [
           {
             "name": "id",
@@ -64049,8 +64789,9 @@
           "users"
         ],
         "summary": "Reset user password",
-        "description": "Set a new password for a user, revoke their sessions and require a change at next login.\n\nRequires permission identity.users.reset-password (Reset passwords).",
+        "description": "Set a new password for a user, revoke their sessions and require a change at next login.\n\nRequires permission identity.users.reset-password (Reset passwords).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "identity.users.reset-password",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [
           {
             "name": "id",
@@ -64681,8 +65422,9 @@
           "users"
         ],
         "summary": "Reset user two-factor",
-        "description": "Reset two-factor for users in bulk (clears all methods and authenticator keys); you cannot reset yourself.\n\nRequires permission identity.users.reset-two-factor (Reset two-factor).",
+        "description": "Reset two-factor for users in bulk (clears all methods and authenticator keys); you cannot reset yourself.\n\nRequires permission identity.users.reset-two-factor (Reset two-factor).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "identity.users.reset-two-factor",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [],
         "requestBody": {
           "description": "\u7528\u6237\u6279\u91CF\u64CD\u4F5C\u7684\u8BF7\u6C42",
@@ -81191,6 +81933,94 @@
           "createdAt"
         ]
       },
+      "StepUpOperationResponse": {
+        "description": "\u4E00\u4E2A\u80FD\u914D\u7F6E\u4E8C\u6B21\u9A8C\u8BC1\u7684\u64CD\u4F5C",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u64CD\u4F5C ID",
+            "type": "string"
+          },
+          "title": {
+            "description": "\u64CD\u4F5C\u7684\u663E\u793A\u540D\uFF1B\u6CA1\u6709\u6587\u6848\u65F6\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permission": {
+            "description": "\u64CD\u4F5C\u8981\u6C42\u7684\u6743\u9650\u7801\uFF1B\u53EA\u8981\u6C42\u767B\u5F55\u7684\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "declaredMaxAge": {
+            "description": "\u4EE3\u7801\u58F0\u660E\u7684\u4E8C\u6B21\u9A8C\u8BC1\u6709\u6548\u671F\uFF08\u79D2\uFF09\uFF1B\u6CA1\u6709\u58F0\u660E\u4E3A\u7A7A",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "StepUpRuleResponse": {
+        "description": "\u4E00\u6761\u4E8C\u6B21\u9A8C\u8BC1\u89C4\u5219",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u89C4\u5219 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationId": {
+            "description": "\u64CD\u4F5C ID",
+            "type": "string"
+          },
+          "operationTitle": {
+            "description": "\u64CD\u4F5C\u7684\u663E\u793A\u540D\uFF1B\u64CD\u4F5C\u5DF2\u4E0D\u5728\u767B\u8BB0\u8868\u91CC\u6216\u6CA1\u6709\u6587\u6848\u65F6\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxAge": {
+            "description": "\u914D\u7F6E\u7684\u6709\u6548\u671F\uFF08\u79D2\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "declaredMaxAge": {
+            "description": "\u4EE3\u7801\u58F0\u660E\u7684\u6709\u6548\u671F\uFF08\u79D2\uFF09\uFF1B\u6CA1\u6709\u58F0\u660E\u4E3A\u7A7A",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "operationId",
+          "maxAge",
+          "createdAt"
+        ]
+      },
       "StorageConfigResponse": {
         "description": "\u4E00\u6761\u5B58\u50A8\u914D\u7F6E\uFF08\u8BBF\u95EE\u5BC6\u94A5\u4E0D\u56DE\u663E\uFF09",
         "type": "object",
@@ -84067,6 +84897,26 @@
         "displayName": "Read session roles",
         "description": "View which roles each session has activated and why roles were deactivated."
       },
+      "access.step-up-rules.create": {
+        "code": "access.step-up-rules.create",
+        "displayName": "Create step-up rules",
+        "description": "Require a recent identity verification for an operation, or shorten the window its code declares."
+      },
+      "access.step-up-rules.delete": {
+        "code": "access.step-up-rules.delete",
+        "displayName": "Delete step-up rules",
+        "description": "Delete step-up rules; what the code declares still applies."
+      },
+      "access.step-up-rules.read": {
+        "code": "access.step-up-rules.read",
+        "displayName": "Read step-up rules",
+        "description": "View which operations require a recent identity verification beyond what the code declares."
+      },
+      "access.step-up-rules.update": {
+        "code": "access.step-up-rules.update",
+        "displayName": "Update step-up rules",
+        "description": "Change the verification window of step-up rules; a rule can only be stricter than the code."
+      },
       "access.user-data-scopes.read": {
         "code": "access.user-data-scopes.read",
         "displayName": "Read user data scopes",
@@ -85118,6 +85968,7 @@
         "policies",
         "roles",
         "session-roles",
+        "step-up-rules",
         "user-data-scopes",
         "user-grants"
       ]

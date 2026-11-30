@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
@@ -22,7 +23,7 @@ namespace XiHan.BasicApp.Tenancy.Operations.Tenants;
 /// <param name="tenants">租户仓储</param>
 /// <param name="users">用户仓储</param>
 /// <param name="service">租户域服务</param>
-[Operation(Id, Expose = Expose.Http, Permission = TenancyPermissions.TenantsDelete)]
+[Operation(Id, Expose = Expose.Http, Permission = TenancyPermissions.TenantsDelete, StepUpMaxAge = StepUpMaxAges.Sensitive)]
 public sealed class DeleteTenants(IRepository<SysTenant, Guid> tenants, IRepository<SysUser, Guid> users, TenantService service) : IOperation<TenantIdsRequest, BatchResult>
 {
     /// <summary>

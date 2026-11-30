@@ -703,4 +703,44 @@ public static class AccessErrors
     /// 某一侧的库读不出，列不全对权限码的引用
     /// </summary>
     public const string PermissionReferencesUnavailable = "ACCESS_UNAVAILABLE_003";
+
+    /// <summary>
+    /// 二次验证规则不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string StepUpRuleNotFound = "ACCESS_NOTFOUND_013";
+
+    /// <summary>
+    /// 这个操作已有二次验证规则
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>operationId</c>
+    /// </remarks>
+    public const string StepUpRuleTaken = "ACCESS_CONFLICT_020";
+
+    /// <summary>
+    /// 二次验证规则指向的操作不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>operationId</c>
+    /// </remarks>
+    public const string StepUpOperationUnknown = "ACCESS_VALIDATION_058";
+
+    /// <summary>
+    /// 这个操作不能配置二次验证
+    /// </summary>
+    /// <remarks>
+    /// 匿名操作与 <c>auth</c> 资源的操作（登录、续签、二次验证本身）。参数 <c>operationId</c>
+    /// </remarks>
+    public const string StepUpOperationIneligible = "ACCESS_VALIDATION_059";
+
+    /// <summary>
+    /// 规则的有效期不比代码声明的短，只能加严
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>operationId</c>、<c>declared</c>（代码声明的秒数）
+    /// </remarks>
+    public const string StepUpRuleNotStricter = "ACCESS_VALIDATION_060";
 }
