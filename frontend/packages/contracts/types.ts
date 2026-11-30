@@ -1039,7 +1039,7 @@ export interface paths {
         put?: never;
         /**
          * Step-up verification
-         * @description Call when a sensitive operation requires a recent verification: verify again with an authenticator, email or SMS code; on success the session's last authentication time becomes now and a new token pair is issued (same shape as auth.refresh). Five wrong codes revoke the session. Not available in an impersonation session.
+         * @description Call when a sensitive operation requires a recent verification: verify again with an authenticator, email or SMS code, or with the sign-in password when two-factor is off; on success the session's last authentication time becomes now and a new token pair is issued (same shape as auth.refresh). Five wrong attempts revoke the session. Not available in an impersonation session.
          *
          *     Requires sign-in.
          */
@@ -1059,7 +1059,7 @@ export interface paths {
         };
         /**
          * List step-up methods
-         * @description Lists the methods the current user can verify with again: the enabled two-factor methods (not recovery codes), or the verified email and phone when two-factor is off. Not available in an impersonation session.
+         * @description Lists the methods the current user can verify with again: the enabled two-factor methods (not recovery codes), or the sign-in password and the verified email and phone when two-factor is off. Not available in an impersonation session.
          *
          *     Requires sign-in.
          */
@@ -18104,6 +18104,11 @@ export interface components {
              */
             createdAt: string;
         };
+        /**
+         * @description 一种二次验证方式
+         * @enum {string}
+         */
+        StepUpMethod: "Totp" | "Email" | "Phone" | "Password";
         /** @description 一个能配置二次验证的操作 */
         StepUpOperationResponse: {
             /** @description 操作 ID */
@@ -22715,7 +22720,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @description 邮箱还是短信 */
-                    method: components["schemas"]["TwoFactorMethod"];
+                    method: components["schemas"]["StepUpMethod"];
                 };
             };
         };
@@ -22835,9 +22840,11 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @description 验证方式（见 auth.step-up-methods） */
-                    method: components["schemas"]["TwoFactorMethod"];
-                    /** @description 认证器的码，或 auth.send-step-up-code 发出的码 */
-                    code: string;
+                    method: components["schemas"]["StepUpMethod"];
+                    /** @description 认证器的码，或 auth.send-step-up-code 发出的码；密码方式不填 */
+                    code?: string | null;
+                    /** @description 登录密码；只有密码方式填 */
+                    password?: string | null;
                 };
             };
         };
@@ -22910,10 +22917,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description 能用的方式（认证器、邮箱、短信的顺序）；为空即没有方式可用，须先验证邮箱或手机号、或开启双因素 */
-                        methods: components["schemas"]["TwoFactorMethod"][];
-                        /** @description 预先选定的方式：只有认证器一种时就是它，否则为 null，由用户选（邮箱与短信选中后发码） */
-                        method?: components["schemas"]["TwoFactorMethod"] | null;
+                        /** @description 能用的方式（认证器、密码、邮箱、短信的顺序）；为空即没有方式可用，须先设置密码、验证邮箱或手机号 */
+                        methods: components["schemas"]["StepUpMethod"][];
+                        /** @description 预先选定的方式：有密码即密码，只有认证器一种即认证器；为 null 时由用户选（邮箱与短信选中后发码） */
+                        method?: components["schemas"]["StepUpMethod"] | null;
                     };
                 };
             };

@@ -340,6 +340,9 @@ export type SettingStatus = (typeof SettingStatus)[number]
 export const SmsProvider = ['Aliyun', 'Tencent'] as const
 export type SmsProvider = (typeof SmsProvider)[number]
 
+export const StepUpMethod = ['Totp', 'Email', 'Phone', 'Password'] as const
+export type StepUpMethod = (typeof StepUpMethod)[number]
+
 export const StorageConfigStatus = ['Active', 'Disabled'] as const
 export type StorageConfigStatus = (typeof StorageConfigStatus)[number]
 
@@ -534,6 +537,7 @@ export const enums = {
   SessionRoleStatus,
   SettingStatus,
   SmsProvider,
+  StepUpMethod,
   StorageConfigStatus,
   StorageType,
   TelegramChatBindingStatus,

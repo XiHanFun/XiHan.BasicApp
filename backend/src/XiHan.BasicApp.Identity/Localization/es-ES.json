@@ -390,13 +390,16 @@
   "identity.passkey.notice_title": "Se añadió una llave de acceso a su cuenta",
   "identity.passkey.notice_content": "Se añadió la llave de acceso «{name}» a su cuenta y ya puede usarse para iniciar sesión. Si no fue usted, elimínela de inmediato en su perfil y cambie su contraseña.",
   "auth.step_up_methods.title": "Listar métodos de reverificación",
-  "auth.step_up_methods.description": "Lista los métodos con los que el usuario actual puede verificarse de nuevo: los métodos de dos factores activados (sin códigos de recuperación) o, sin dos factores, el correo y el teléfono verificados. No disponible en una sesión de suplantación.",
+  "auth.step_up_methods.description": "Lista los métodos con los que el usuario actual puede verificarse de nuevo: los métodos de dos factores activados (sin códigos de recuperación) o, sin dos factores, la contraseña de inicio de sesión y el correo y el teléfono verificados. No disponible en una sesión de suplantación.",
   "auth.send_step_up_code.title": "Enviar código de reverificación",
   "auth.send_step_up_code.description": "Envía un código de reverificación al correo o teléfono verificado, que se pasa a auth.step-up; las aplicaciones autenticadoras no necesitan envío. No disponible en una sesión de suplantación.",
   "auth.step_up.title": "Reverificación",
-  "auth.step_up.description": "Se llama cuando una operación sensible exige una verificación reciente: verifique de nuevo con un código del autenticador, correo o SMS; si es correcto, la última autenticación de la sesión pasa a ser ahora y se emite un nuevo par de tokens (igual que auth.refresh). Cinco códigos erróneos revocan la sesión. No disponible en una sesión de suplantación.",
+  "auth.step_up.description": "Se llama cuando una operación sensible exige una verificación reciente: verifique de nuevo con un código del autenticador, correo o SMS o, sin dos factores, con la contraseña de inicio de sesión; si es correcto, la última autenticación de la sesión pasa a ser ahora y se emite un nuevo par de tokens (igual que auth.refresh). Cinco intentos fallidos revocan la sesión. No disponible en una sesión de suplantación.",
   "identity.step_up.code_invalid": "El código es incorrecto o ha caducado. Quedan {remaining} intentos.",
   "identity.step_up.exhausted": "Demasiados intentos de verificación fallidos; la sesión ha terminado. Vuelva a iniciar sesión.",
+  "identity.step_up.password_invalid": "La contraseña es incorrecta. Quedan {remaining} intentos.",
+  "identity.step_up.code_required": "Introduzca el código.",
+  "identity.step_up.password_required": "Introduzca su contraseña.",
   "identity.code.title.step_up_email": "Verificación de identidad por correo",
   "identity.code.title.step_up_phone": "Verificación de identidad por teléfono"
 }

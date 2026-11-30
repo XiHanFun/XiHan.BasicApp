@@ -213,9 +213,9 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 | 操作 | 说明 |
 | --- | --- |
-| `auth.step-up-methods` | 自助，当前用户能用的方式：开了双因素即它开着的方式（认证器、邮箱、短信，不认恢复码），没开时是已验证的邮箱与手机号；为空即须先在个人中心验证联系方式或开启双因素 |
+| `auth.step-up-methods` | 自助，当前用户能用的方式：开了双因素即它开着的方式（认证器、邮箱、短信，不认恢复码与密码），没开时是登录密码与已验证的邮箱、手机号；有密码时预选密码；为空（没有密码、也没验证过联系方式）即须先设置密码或验证联系方式 |
 | `auth.send-step-up-code` | 自助，把码发到已验证的邮箱或手机号（验证类模板，标题「邮箱身份验证」/「手机身份验证」），限频同其他验证码 |
-| `auth.step-up` | 自助，凭认证器的码或发出的码再验证一次：会话的认证时刻记为此刻，按 `auth.refresh` 的形态换发令牌对（刷新令牌轮换）；码错 `IDENTITY_DENIED_024`（带剩余次数），按会话连错 5 次即吊销会话（`IDENTITY_DENIED_025`）、只能重新登录；模仿会话 `IDENTITY_CONFLICT_003` |
+| `auth.step-up` | 自助，凭认证器的码、发出的码（`code`）或登录密码（`password`）再验证一次：会话的认证时刻记为此刻，按 `auth.refresh` 的形态换发令牌对（刷新令牌轮换）；码错 `IDENTITY_DENIED_024`、密码错 `IDENTITY_DENIED_029`（都带剩余次数），两者按会话合并计数，连错 5 次即吊销会话（`IDENTITY_DENIED_025`）、只能重新登录；模仿会话 `IDENTITY_CONFLICT_003` |
 
 代码里声明了 5 分钟（`StepUpMaxAges.Sensitive`）的操作：`users.reset-password`、`users.reset-two-factor`、`my-api-credentials.create`、`my-api-credentials.rotate-secret`、`oauth-apps.create`、`oauth-apps.reset-secret`、`tenants.delete`、`tenants.transfer-owner`。
 

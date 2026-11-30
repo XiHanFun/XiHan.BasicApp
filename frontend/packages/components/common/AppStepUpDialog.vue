@@ -4,7 +4,7 @@
 -->
 
 <script lang="ts" setup>
-import type { TwoFactorMethod } from '~/contracts'
+import type { StepUpMethod } from '~/contracts'
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhFormRoot, XhPinInputInput, XhPinInputRoot, XhTimerDisplay, XhTimerRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -15,14 +15,15 @@ import { ApiError, ErrorCodes } from '~/request'
 import { useAuthStore } from '~/stores'
 import EditModal from './EditModal.vue'
 import XFieldLabel from './XFieldLabel.vue'
+import XInput from './XInput.vue'
 import XSelect from './XSelect.vue'
 
 /**
  * 二次验证框
  *
  * 敏感操作回 SECURITY_DENIED_007 时由请求层拉起（见 composables/step-up），整个应用只有这一个：
- * 取当前用户能用的方式（auth.step-up-methods），邮箱与短信先发码，认证器直接输码；验证通过即换上新会话、交回新令牌，原调用随之重放
- * 关掉即取消，原调用以那个错误结束；码错留在框里显示剩余次数，连错用完会话即失效，由请求层回登录页
+ * 取当前用户能用的方式（auth.step-up-methods），邮箱与短信先发码，认证器直接输码，密码直接输密码；验证通过即换上新会话、交回新令牌，原调用随之重放
+ * 关掉即取消，原调用以那个错误结束；码错、密码错留在框里显示剩余次数，连错用完会话即失效，由请求层回登录页
  */
 defineOptions({ name: 'AppStepUpDialog' })
 
@@ -37,10 +38,11 @@ const open = ref(false)
 const loading = ref(false)
 const verifying = ref(false)
 const sending = ref(false)
-const methods = ref<TwoFactorMethod[]>([])
-const method = ref<null | TwoFactorMethod>(null)
+const methods = ref<StepUpMethod[]>([])
+const method = ref<null | StepUpMethod>(null)
 const code = ref<string[]>([])
-const codeError = ref<null | string>(null)
+const password = ref('')
+const fieldError = ref<null | string>(null)
 const resendSeconds = ref(0)
 
 const description = computed(() => {
@@ -56,6 +58,7 @@ const methodOptions = computed(() => methods.value.map(value => ({
   label: methodLabel(value),
   value,
 })))
+const usesPassword = computed(() => method.value === 'Password')
 const sendsCode = computed(() => method.value === 'Email' || method.value === 'Phone')
 const codeHelp = computed(() => method.value === 'Email'
   ? t('component.step_up.code_help_email')
@@ -64,7 +67,9 @@ const codeHelp = computed(() => method.value === 'Email'
     : t('component.step_up.code_help_totp'))
 const codeText = computed(() => code.value.join(''))
 
-function methodLabel(value: TwoFactorMethod): string {
+function methodLabel(value: StepUpMethod): string {
+  if (value === 'Password')
+    return t('component.step_up.method_password')
   if (value === 'Email')
     return t('component.step_up.method_email')
   if (value === 'Phone')
@@ -82,7 +87,8 @@ function reset() {
   methods.value = []
   method.value = null
   code.value = []
-  codeError.value = null
+  password.value = ''
+  fieldError.value = null
   resendSeconds.value = 0
 }
 
@@ -111,7 +117,8 @@ watch(prompt, (next) => {
 
 watch(method, () => {
   code.value = []
-  codeError.value = null
+  password.value = ''
+  fieldError.value = null
   resendSeconds.value = 0
 })
 
@@ -137,14 +144,19 @@ async function sendCode() {
 async function verify() {
   if (!method.value || verifying.value)
     return
-  if (codeText.value.length !== CODE_LENGTH) {
-    codeError.value = t('component.step_up.code_required')
+  const secret = usesPassword.value ? password.value : codeText.value
+  if (usesPassword.value && !secret) {
+    fieldError.value = t('component.step_up.password_required')
+    return
+  }
+  if (!usesPassword.value && secret.length !== CODE_LENGTH) {
+    fieldError.value = t('component.step_up.code_required')
     return
   }
   verifying.value = true
-  codeError.value = null
+  fieldError.value = null
   try {
-    const token = await auth.stepUp(method.value, codeText.value)
+    const token = await auth.stepUp(method.value, secret)
     open.value = false
     settleStepUp(token)
   }
@@ -157,7 +169,8 @@ async function verify() {
       return
     }
     code.value = []
-    codeError.value = messageOf(error)
+    password.value = ''
+    fieldError.value = messageOf(error)
   }
   finally {
     verifying.value = false
@@ -211,7 +224,18 @@ function onShowChange(value: boolean) {
             <XSelect :value="method" name="method" :options="methodOptions" :disabled="methods.length < 2" @update:value="onMethodChange" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!codeError" required>
+        <XhFieldRoot v-if="usesPassword" :invalid="!!fieldError" required>
+          <XFieldLabel :help="t('component.step_up.password_help')">
+            {{ t('component.step_up.password') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="password" name="password" type="password" autocomplete="current-password" />
+          </XhFieldControl>
+          <XhFieldErrorText v-if="fieldError">
+            {{ fieldError }}
+          </XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot v-else :invalid="!!fieldError" required>
           <XFieldLabel :help="codeHelp">
             {{ t('component.step_up.code') }}
           </XFieldLabel>
@@ -253,8 +277,8 @@ function onShowChange(value: boolean) {
               </XhButtonLabel>
             </XhButton>
           </div>
-          <XhFieldErrorText v-if="codeError">
-            {{ codeError }}
+          <XhFieldErrorText v-if="fieldError">
+            {{ fieldError }}
           </XhFieldErrorText>
         </XhFieldRoot>
       </template>

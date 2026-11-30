@@ -390,13 +390,16 @@
   "identity.passkey.notice_title": "アカウントにパスキーが追加されました",
   "identity.passkey.notice_content": "アカウントにパスキー「{name}」が追加され、ログインに使えるようになりました。心当たりがない場合は、すぐに個人センターで削除し、パスワードを変更してください。",
   "auth.step_up_methods.title": "再認証の方法を取得",
-  "auth.step_up_methods.description": "現在のユーザーが再認証に使える方法を返します。二要素認証を有効にしていればその方式（リカバリーコードを除く）、そうでなければ確認済みのメールと電話番号です。代理ログイン中は使えません。",
+  "auth.step_up_methods.description": "現在のユーザーが再認証に使える方法を返します。二要素認証を有効にしていればその方式（リカバリーコードを除く）、そうでなければログインパスワードと確認済みのメール・電話番号です。代理ログイン中は使えません。",
   "auth.send_step_up_code.title": "再認証コードを送信",
   "auth.send_step_up_code.description": "再認証用のコードを本人の確認済みメールまたは電話番号に送ります。受け取ったコードは auth.step-up に渡します。認証アプリでは送信しません。代理ログイン中は使えません。",
   "auth.step_up.title": "再認証",
-  "auth.step_up.description": "機密操作が直近の本人確認を求めたときに呼び出します。認証アプリ、メールまたは SMS のコードでもう一度確認し、成功するとセッションの最終認証時刻を現在にしてトークンを再発行します（auth.refresh と同じ形）。5 回続けて誤るとセッションは失効します。代理ログイン中は使えません。",
+  "auth.step_up.description": "機密操作が直近の本人確認を求めたときに呼び出します。認証アプリ、メールまたは SMS のコード、または（二要素認証が無効なら）ログインパスワードでもう一度確認し、成功するとセッションの最終認証時刻を現在にしてトークンを再発行します（auth.refresh と同じ形）。5 回続けて誤るとセッションは失効します。代理ログイン中は使えません。",
   "identity.step_up.code_invalid": "コードが正しくないか期限切れです。あと {remaining} 回試せます。",
   "identity.step_up.exhausted": "再認証の失敗が多すぎるため、セッションは失効しました。もう一度ログインしてください。",
+  "identity.step_up.password_invalid": "パスワードが正しくありません。あと {remaining} 回試せます。",
+  "identity.step_up.code_required": "コードを入力してください。",
+  "identity.step_up.password_required": "パスワードを入力してください。",
   "identity.code.title.step_up_email": "メールによる本人確認",
   "identity.code.title.step_up_phone": "電話による本人確認"
 }

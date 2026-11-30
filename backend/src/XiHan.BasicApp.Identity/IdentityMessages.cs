@@ -1450,6 +1450,24 @@ public static class IdentityMessages
     public const string StepUpExhausted = "identity.step_up.exhausted";
 
     /// <summary>
+    /// 二次验证的密码不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>remaining</c>（还能试几次）
+    /// </remarks>
+    public const string StepUpPasswordInvalid = "identity.step_up.password_invalid";
+
+    /// <summary>
+    /// 二次验证选了发码或认证器却没给码
+    /// </summary>
+    public const string StepUpCodeRequired = "identity.step_up.code_required";
+
+    /// <summary>
+    /// 二次验证选了密码却没给密码
+    /// </summary>
+    public const string StepUpPasswordRequired = "identity.step_up.password_required";
+
+    /// <summary>
     /// 验证码用途标题：邮箱二次验证
     /// </summary>
     public const string CodeTitleStepUpEmail = "identity.code.title.step_up_email";

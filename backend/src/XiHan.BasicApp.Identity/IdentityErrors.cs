@@ -563,6 +563,14 @@ public static class IdentityErrors
     public const string StepUpExhausted = "IDENTITY_DENIED_025";
 
     /// <summary>
+    /// 二次验证的密码不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>remaining</c>（还能试几次），与码错共用会话的失败次数
+    /// </remarks>
+    public const string StepUpPasswordInvalid = "IDENTITY_DENIED_029";
+
+    /// <summary>
     /// 外部账号所属的主体已停用（或已删除）
     /// </summary>
     public const string ExternalPartyDisabled = "IDENTITY_DENIED_026";

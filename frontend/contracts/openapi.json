@@ -6902,7 +6902,7 @@
                 "properties": {
                   "method": {
                     "description": "\u90AE\u7BB1\u8FD8\u662F\u77ED\u4FE1",
-                    "$ref": "#/components/schemas/TwoFactorMethod"
+                    "$ref": "#/components/schemas/StepUpMethod"
                   }
                 },
                 "required": [
@@ -7078,7 +7078,7 @@
           "auth"
         ],
         "summary": "Step-up verification",
-        "description": "Call when a sensitive operation requires a recent verification: verify again with an authenticator, email or SMS code; on success the session\u0027s last authentication time becomes now and a new token pair is issued (same shape as auth.refresh). Five wrong codes revoke the session. Not available in an impersonation session.\n\nRequires sign-in.",
+        "description": "Call when a sensitive operation requires a recent verification: verify again with an authenticator, email or SMS code, or with the sign-in password when two-factor is off; on success the session\u0027s last authentication time becomes now and a new token pair is issued (same shape as auth.refresh). Five wrong attempts revoke the session. Not available in an impersonation session.\n\nRequires sign-in.",
         "x-xihan-policy": "authenticated",
         "parameters": [],
         "requestBody": {
@@ -7093,18 +7093,27 @@
                 "properties": {
                   "method": {
                     "description": "\u9A8C\u8BC1\u65B9\u5F0F\uFF08\u89C1 auth.step-up-methods\uFF09",
-                    "$ref": "#/components/schemas/TwoFactorMethod"
+                    "$ref": "#/components/schemas/StepUpMethod"
                   },
                   "code": {
-                    "description": "\u8BA4\u8BC1\u5668\u7684\u7801\uFF0C\u6216 auth.send-step-up-code \u53D1\u51FA\u7684\u7801",
-                    "type": "string",
-                    "minLength": 1,
+                    "description": "\u8BA4\u8BC1\u5668\u7684\u7801\uFF0C\u6216 auth.send-step-up-code \u53D1\u51FA\u7684\u7801\uFF1B\u5BC6\u7801\u65B9\u5F0F\u4E0D\u586B",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
                     "maxLength": 16
+                  },
+                  "password": {
+                    "description": "\u767B\u5F55\u5BC6\u7801\uFF1B\u53EA\u6709\u5BC6\u7801\u65B9\u5F0F\u586B",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 128
                   }
                 },
                 "required": [
-                  "method",
-                  "code"
+                  "method"
                 ]
               }
             }
@@ -7210,7 +7219,7 @@
           "auth"
         ],
         "summary": "List step-up methods",
-        "description": "Lists the methods the current user can verify with again: the enabled two-factor methods (not recovery codes), or the verified email and phone when two-factor is off. Not available in an impersonation session.\n\nRequires sign-in.",
+        "description": "Lists the methods the current user can verify with again: the enabled two-factor methods (not recovery codes), or the sign-in password and the verified email and phone when two-factor is off. Not available in an impersonation session.\n\nRequires sign-in.",
         "x-xihan-policy": "authenticated",
         "parameters": [],
         "responses": {
@@ -7224,17 +7233,17 @@
                   "type": "object",
                   "properties": {
                     "methods": {
-                      "description": "\u80FD\u7528\u7684\u65B9\u5F0F\uFF08\u8BA4\u8BC1\u5668\u3001\u90AE\u7BB1\u3001\u77ED\u4FE1\u7684\u987A\u5E8F\uFF09\uFF1B\u4E3A\u7A7A\u5373\u6CA1\u6709\u65B9\u5F0F\u53EF\u7528\uFF0C\u987B\u5148\u9A8C\u8BC1\u90AE\u7BB1\u6216\u624B\u673A\u53F7\u3001\u6216\u5F00\u542F\u53CC\u56E0\u7D20",
+                      "description": "\u80FD\u7528\u7684\u65B9\u5F0F\uFF08\u8BA4\u8BC1\u5668\u3001\u5BC6\u7801\u3001\u90AE\u7BB1\u3001\u77ED\u4FE1\u7684\u987A\u5E8F\uFF09\uFF1B\u4E3A\u7A7A\u5373\u6CA1\u6709\u65B9\u5F0F\u53EF\u7528\uFF0C\u987B\u5148\u8BBE\u7F6E\u5BC6\u7801\u3001\u9A8C\u8BC1\u90AE\u7BB1\u6216\u624B\u673A\u53F7",
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/TwoFactorMethod"
+                        "$ref": "#/components/schemas/StepUpMethod"
                       }
                     },
                     "method": {
-                      "description": "\u9884\u5148\u9009\u5B9A\u7684\u65B9\u5F0F\uFF1A\u53EA\u6709\u8BA4\u8BC1\u5668\u4E00\u79CD\u65F6\u5C31\u662F\u5B83\uFF0C\u5426\u5219\u4E3A null\uFF0C\u7531\u7528\u6237\u9009\uFF08\u90AE\u7BB1\u4E0E\u77ED\u4FE1\u9009\u4E2D\u540E\u53D1\u7801\uFF09",
+                      "description": "\u9884\u5148\u9009\u5B9A\u7684\u65B9\u5F0F\uFF1A\u6709\u5BC6\u7801\u5373\u5BC6\u7801\uFF0C\u53EA\u6709\u8BA4\u8BC1\u5668\u4E00\u79CD\u5373\u8BA4\u8BC1\u5668\uFF1B\u4E3A null \u65F6\u7531\u7528\u6237\u9009\uFF08\u90AE\u7BB1\u4E0E\u77ED\u4FE1\u9009\u4E2D\u540E\u53D1\u7801\uFF09",
                       "anyOf": [
                         {
-                          "$ref": "#/components/schemas/TwoFactorMethod"
+                          "$ref": "#/components/schemas/StepUpMethod"
                         },
                         {
                           "type": "null"
@@ -86439,6 +86448,16 @@
           "attempts",
           "maxAttempts",
           "createdAt"
+        ]
+      },
+      "StepUpMethod": {
+        "description": "\u4E00\u79CD\u4E8C\u6B21\u9A8C\u8BC1\u65B9\u5F0F",
+        "type": "string",
+        "enum": [
+          "Totp",
+          "Email",
+          "Phone",
+          "Password"
         ]
       },
       "StepUpOperationResponse": {

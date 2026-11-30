@@ -12,6 +12,8 @@ using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification.Infrastructure;
+using XiHan.Framework.Domain.Specifications;
+using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -21,7 +23,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 令牌带会话最近一次认证的 <c>auth_time</c>：登录时写入，续签沿用、不重置；操作声明的有效期过了即 401 与 RFC 9470 的质询，<c>auth.step-up</c> 通过后换发的令牌满足它；
-/// 会话没有认证时间时令牌不带它、模仿会话一律 403；码错按会话计数，用完即吊销；运营的规则只能比代码更严、写入即生效
+/// 会话没有认证时间时令牌不带它、模仿会话一律 403；没开双因素的账号可用登录密码；码错与密码错按会话计数，用完即吊销；运营的规则只能比代码更严、写入即生效
 /// 令牌校验用真实时间：拨钟的用例把时钟起在过去，签过的令牌在真实时间里都还有效，再把时钟拨回此刻
 /// </remarks>
 public sealed class StepUpTests : IDisposable
@@ -123,6 +125,7 @@ public sealed class StepUpTests : IDisposable
         Assert.Equal(["Totp"], methods.GetProperty("methods").EnumerateArray().Select(static m => m.GetString()));
         Assert.Equal("Totp", methods.GetProperty("method").GetString());
         Assert.Equal("IDENTITY_VALIDATION_008", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:send-step-up-code", new { method = "Email" }, refreshedToken));
+        Assert.Equal("IDENTITY_VALIDATION_008", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Password", password = "SuperAdmin@123" }, refreshedToken));
         var code = Totp.CodeAt(secret, Totp.StepOf(clock.GetUtcNow()));
         var wrongCode = $"{(int.Parse(code, System.Globalization.CultureInfo.InvariantCulture) + 1) % 1_000_000:D6}";
         var (wrong, wrongBody) = await SendAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Totp", code = wrongCode }, refreshedToken);
@@ -210,15 +213,15 @@ public sealed class StepUpTests : IDisposable
         var ann = await AuthFlowTests.LoginAsync(server, "ann", "Pass@123456");
         var token = ann.GetProperty("accessToken").GetString()!;
 
-        // 没开双因素、邮箱没验证：没有方式可用；验证之后就是邮箱
-        var (_, none) = await SendAsync(server, HttpMethod.Get, "/api/auth:step-up-methods", null, token);
-        Assert.Empty(none.GetProperty("methods").EnumerateArray());
+        // 没开双因素、邮箱没验证：只有登录密码；验证之后另加邮箱，仍预选密码
+        var (_, unverified) = await SendAsync(server, HttpMethod.Get, "/api/auth:step-up-methods", null, token);
+        Assert.Equal(["Password"], unverified.GetProperty("methods").EnumerateArray().Select(static m => m.GetString()));
         Assert.Equal("IDENTITY_VALIDATION_008", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Email", code = Code }, token));
         await SendAsync(server, HttpMethod.Post, "/api/profile:send-verification-code", new { channel = "Email" }, token);
         Assert.Null(await CodeOfAsync(server, HttpMethod.Post, "/api/profile:verify-contact", new { channel = "Email", code = Code }, token));
         var (_, methods) = await SendAsync(server, HttpMethod.Get, "/api/auth:step-up-methods", null, token);
-        Assert.Equal(["Email"], methods.GetProperty("methods").EnumerateArray().Select(static m => m.GetString()));
-        Assert.Equal(JsonValueKind.Null, methods.GetProperty("method").ValueKind);
+        Assert.Equal(["Password", "Email"], methods.GetProperty("methods").EnumerateArray().Select(static m => m.GetString()));
+        Assert.Equal("Password", methods.GetProperty("method").GetString());
 
         // 发码只发能用的方式；码对即换发令牌
         Assert.Equal("IDENTITY_VALIDATION_008", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:send-step-up-code", new { method = "Totp" }, token));
@@ -241,6 +244,56 @@ public sealed class StepUpTests : IDisposable
         Assert.Equal("IDENTITY_DENIED_025", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Email", code = "000000" }, fresh));
         Assert.Equal("IDENTITY_DENIED_001", await CodeOfAsync(server, HttpMethod.Get, "/api/auth:me", null, fresh));
         Assert.Equal("IDENTITY_DENIED_001", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:refresh", new { refreshToken = steppedBody.GetProperty("refreshToken").GetString() }, null));
+    }
+
+    [Fact]
+    public async Task Password_StepsUpAFreshSuperAdmin_WrongPasswordsCount_AndAccountsWithoutOneHaveNoMethod()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow.AddSeconds(-400));
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var token = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var bob = await CreateUserAsync(server, token, "bob");
+        clock.Set(DateTimeOffset.UtcNow);
+        var reset = new { newPassword = "Bob@654321" };
+        var (stale, staleBody) = await SendAsync(server, HttpMethod.Post, $"/api/users/{bob}:reset-password", reset, token);
+        AssertStepUpRequired(stale, staleBody, 300);
+
+        // 刚装好的超管没开双因素、没验证联系方式：只有登录密码，预选它；密码不发码
+        var (_, methods) = await SendAsync(server, HttpMethod.Get, "/api/auth:step-up-methods", null, token);
+        Assert.Equal(["Password"], methods.GetProperty("methods").EnumerateArray().Select(static m => m.GetString()));
+        Assert.Equal("Password", methods.GetProperty("method").GetString());
+        Assert.Equal("IDENTITY_VALIDATION_008", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:send-step-up-code", new { method = "Password" }, token));
+
+        // 选了密码没给密码、选了码没给码：请求不合法，不计次数
+        Assert.Equal("KERNEL_VALIDATION_004", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Password", code = "123456" }, token));
+        Assert.Equal("KERNEL_VALIDATION_004", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Totp" }, token));
+
+        // 密码错带剩余次数；密码对即换发令牌，敏感操作放行，失败次数从头算
+        var (wrong, wrongBody) = await SendAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Password", password = "Wrong@123456" }, token);
+        Assert.Equal((HttpStatusCode.Forbidden, "IDENTITY_DENIED_029", 4), (wrong.StatusCode, wrongBody.GetProperty("code").GetString(), wrongBody.GetProperty("details").GetProperty("remaining").GetInt32()));
+        var (stepped, steppedBody) = await SendAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Password", password = "SuperAdmin@123" }, token);
+        Assert.Equal(HttpStatusCode.OK, stepped.StatusCode);
+        var fresh = steppedBody.GetProperty("accessToken").GetString()!;
+        Assert.Equal(clock.GetUtcNow().ToUnixTimeSeconds(), AuthTimeOf(fresh));
+        var (passed, _) = await SendAsync(server, HttpMethod.Post, $"/api/users/{bob}:reset-password", reset, fresh);
+        Assert.Equal(HttpStatusCode.OK, passed.StatusCode);
+        var (again, againBody) = await SendAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Password", password = "Wrong@123456" }, fresh);
+        Assert.Equal((HttpStatusCode.Forbidden, 4), (again.StatusCode, againBody.GetProperty("details").GetProperty("remaining").GetInt32()));
+
+        // 账号没有密码、也没验证联系方式：没有方式可用
+        var userId = Guid.Parse((await SendAsync(server, HttpMethod.Get, "/api/auth:me", null, fresh)).Body.GetProperty("user").GetProperty("id").GetString()!);
+        (await server.InvokeAsync(async ctx =>
+        {
+            var securities = ctx.Services.GetRequiredService<IRepository<SysUserSecurity, Guid>>();
+            var security = (await securities.ListAsync(EntityQuery.All<SysUserSecurity>().Where(new Specification<SysUserSecurity>(s => s.UserId == userId)), ctx.CancellationToken)).Single();
+            security.PasswordHash = string.Empty;
+            return await securities.UpdateAsync(security, ctx.CancellationToken);
+        }, fresh)).ThrowIfFailure();
+        var (_, none) = await SendAsync(server, HttpMethod.Get, "/api/auth:step-up-methods", null, fresh);
+        Assert.Equal((0, JsonValueKind.Null), (none.GetProperty("methods").GetArrayLength(), none.GetProperty("method").ValueKind));
+        Assert.Equal("IDENTITY_VALIDATION_008", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Password", password = "SuperAdmin@123" }, fresh));
     }
 
     [Fact]

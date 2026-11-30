@@ -390,13 +390,16 @@
   "identity.passkey.notice_title": "账号添加了通行密钥",
   "identity.passkey.notice_content": "你的账号添加了通行密钥「{name}」，之后可以用它登录。如果不是你本人操作，请立即在个人中心删除它并修改密码。",
   "auth.step_up_methods.title": "查询二次验证方式",
-  "auth.step_up_methods.description": "列出当前用户能用的二次验证方式：开了双因素即它开着的方式（恢复码除外），否则是已验证的邮箱与手机号。模仿会话不能用。",
+  "auth.step_up_methods.description": "列出当前用户能用的二次验证方式：开了双因素即它开着的方式（恢复码除外），否则是登录密码与已验证的邮箱、手机号。模仿会话不能用。",
   "auth.send_step_up_code.title": "发送二次验证码",
   "auth.send_step_up_code.description": "把二次验证用的验证码发到本人已验证的邮箱或手机号，收到后交给 auth.step-up；认证器不发码。模仿会话不能用。",
   "auth.step_up.title": "二次验证",
-  "auth.step_up.description": "敏感操作要求最近验证过身份时调用：用认证器、邮箱或短信验证码再验证一次，通过即把会话的最近认证时间记为此刻并换发令牌（形态同 auth.refresh）。连错 5 次即吊销会话。模仿会话不能用。",
+  "auth.step_up.description": "敏感操作要求最近验证过身份时调用：用认证器、邮箱或短信验证码，或者（没开双因素时）登录密码再验证一次，通过即把会话的最近认证时间记为此刻并换发令牌（形态同 auth.refresh）。连错 5 次即吊销会话。模仿会话不能用。",
   "identity.step_up.code_invalid": "验证码错误或已过期，还可尝试 {remaining} 次。",
   "identity.step_up.exhausted": "二次验证失败次数过多，会话已失效，请重新登录。",
+  "identity.step_up.password_invalid": "密码错误，还可尝试 {remaining} 次。",
+  "identity.step_up.code_required": "请输入验证码。",
+  "identity.step_up.password_required": "请输入密码。",
   "identity.code.title.step_up_email": "邮箱身份验证",
   "identity.code.title.step_up_phone": "手机身份验证"
 }

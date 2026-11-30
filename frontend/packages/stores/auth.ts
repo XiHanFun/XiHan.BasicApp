@@ -3,7 +3,7 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
-import type { ResponseOf, TwoFactorMethod } from '~/contracts'
+import type { ResponseOf, StepUpMethod, TwoFactorMethod } from '~/contracts'
 import type { EmailLoginParams, ImpersonationCandidate, ImpersonationCandidateQuery, ImpersonationTenantOption, LoginParams, LoginResponse, OAuthProviderItem, PhoneLoginParams, SessionRoleOption, StartImpersonationParams } from '~/types'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -419,11 +419,13 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * 二次验证：凭认证器、邮箱或短信的码再验证一次，换上带新认证时间的会话，返回新访问令牌
-   * 失败照常抛 `ApiError`：码错带剩余次数；连错用完即会话失效，由请求层回登录页
+   * 二次验证：凭认证器、邮箱或短信的码，或者登录密码再验证一次，换上带新认证时间的会话，返回新访问令牌
+   * 失败照常抛 `ApiError`：码错、密码错带剩余次数；连错用完即会话失效，由请求层回登录页
    */
-  async function stepUp(method: TwoFactorMethod, code: string): Promise<string> {
-    const result = await authApi.stepUp({ method, code })
+  async function stepUp(method: StepUpMethod, secret: string): Promise<string> {
+    const result = await authApi.stepUp(method === 'Password'
+      ? { method, password: secret }
+      : { method, code: secret })
     store(result)
     return result.accessToken
   }

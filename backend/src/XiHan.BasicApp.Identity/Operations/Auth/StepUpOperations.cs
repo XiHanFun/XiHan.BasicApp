@@ -30,22 +30,40 @@ public sealed record StepUpMethodsRequest;
 /// <summary>
 /// 当前用户能用的二次验证方式
 /// </summary>
-/// <param name="Methods">能用的方式（认证器、邮箱、短信的顺序）；为空即没有方式可用，须先验证邮箱或手机号、或开启双因素</param>
-/// <param name="Method">预先选定的方式：只有认证器一种时就是它，否则为 <see langword="null"/>，由用户选（邮箱与短信选中后发码）</param>
-public sealed record StepUpMethodsResponse(IReadOnlyList<TwoFactorMethod> Methods, TwoFactorMethod? Method);
+/// <param name="Methods">能用的方式（认证器、密码、邮箱、短信的顺序）；为空即没有方式可用，须先设置密码、验证邮箱或手机号</param>
+/// <param name="Method">预先选定的方式：有密码即密码，只有认证器一种即认证器；为 <see langword="null"/> 时由用户选（邮箱与短信选中后发码）</param>
+public sealed record StepUpMethodsResponse(IReadOnlyList<StepUpMethod> Methods, StepUpMethod? Method);
 
 /// <summary>
 /// <c>auth.send-step-up-code</c> 的请求
 /// </summary>
 /// <param name="Method">邮箱还是短信</param>
-public sealed record SendStepUpCodeRequest(TwoFactorMethod Method);
+public sealed record SendStepUpCodeRequest(StepUpMethod Method);
 
 /// <summary>
 /// <c>auth.step-up</c> 的请求
 /// </summary>
 /// <param name="Method">验证方式（见 <c>auth.step-up-methods</c>）</param>
-/// <param name="Code">认证器的码，或 <c>auth.send-step-up-code</c> 发出的码</param>
-public sealed record StepUpRequest(TwoFactorMethod Method, [Required, StringLength(16, MinimumLength = 1)] string Code);
+/// <param name="Code">认证器的码，或 <c>auth.send-step-up-code</c> 发出的码；密码方式不填</param>
+/// <param name="Password">登录密码；只有密码方式填</param>
+public sealed record StepUpRequest(StepUpMethod Method, [StringLength(16)] string? Code = null, [StringLength(128)] string? Password = null) : IValidatableObject
+{
+    /// <inheritdoc />
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Method == StepUpMethod.Password)
+        {
+            if (string.IsNullOrEmpty(Password))
+            {
+                yield return new ValidationResult(IdentityMessages.StepUpPasswordRequired.L(), [nameof(Password)]);
+            }
+        }
+        else if (string.IsNullOrEmpty(Code))
+        {
+            yield return new ValidationResult(IdentityMessages.StepUpCodeRequired.L(), [nameof(Code)]);
+        }
+    }
+}
 
 /// <summary>
 /// 列出当前用户能用的二次验证方式
@@ -75,7 +93,7 @@ public sealed class ListStepUpMethods(IRepository<SysUser, Guid> users, UserAcco
         }
 
         var methods = StepUpMethods.UsableAt(resolved.User, resolved.Security);
-        return new StepUpMethodsResponse(methods, methods is [TwoFactorMethod.Totp] ? TwoFactorMethod.Totp : null);
+        return new StepUpMethodsResponse(methods, StepUpMethods.PreselectedOf(methods));
     }
 }
 
@@ -83,7 +101,7 @@ public sealed class ListStepUpMethods(IRepository<SysUser, Guid> users, UserAcco
 /// 发二次验证用的邮件或短信验证码
 /// </summary>
 /// <remarks>
-/// <c>POST /api/auth:send-step-up-code</c>。方式须是 <c>auth.step-up-methods</c> 里的邮箱或短信，发到本人已验证的联系方式；认证器不发码
+/// <c>POST /api/auth:send-step-up-code</c>。方式须是 <c>auth.step-up-methods</c> 里的邮箱或短信，发到本人已验证的联系方式；认证器与密码不发码
 /// 限频同其他验证码（同一目标 60 秒、每天的目标与地址上限），码交给 <c>auth.step-up</c>。模仿会话被拒
 /// </remarks>
 /// <param name="users">用户仓储</param>
@@ -109,7 +127,7 @@ public sealed class SendStepUpCode(IRepository<SysUser, Guid> users, UserAccount
         }
 
         var user = resolved.User;
-        if (TwoFactorSettings.ChannelOf(request.Method) is not { } channel || !StepUpMethods.UsableAt(user, resolved.Security).Contains(request.Method))
+        if (StepUpMethods.ChannelOf(request.Method) is not { } channel || !StepUpMethods.UsableAt(user, resolved.Security).Contains(request.Method))
         {
             return Error.Validation(IdentityErrors.TwoFactorMethodUnavailable, IdentityMessages.TwoFactorMethodUnavailable, MessageArguments.Of(("method", request.Method.ToString())));
         }
@@ -126,8 +144,8 @@ public sealed class SendStepUpCode(IRepository<SysUser, Guid> users, UserAccount
 /// </summary>
 /// <remarks>
 /// <c>POST /api/auth:step-up</c>。敏感操作要求最近若干秒内验证过（框架 <c>SECURITY_DENIED_007</c>）时调用，通过即按 <c>auth.refresh</c> 的形态换发令牌对：会话的最近一次认证时间记为此刻，新访问令牌的 <c>auth_time</c> 随之更新，刷新令牌轮换
-/// 方式见 <see cref="StepUpMethods"/>：认证器的码按时间步防重放，邮箱与短信的码先调 <c>auth.send-step-up-code</c> 发出、一次有效。模仿会话一律被拒（模仿者不能替本人确认）
-/// 码错按会话计数，失败的调用会回滚，所以计数与吊销在调用之外提交；连错 <see cref="SessionLockReasons.MaxStepUpAttempts"/> 次即吊销会话（<c>step-up-exhausted</c>），只能重新登录，登录的失败计数与锁定接着生效
+/// 方式见 <see cref="StepUpMethods"/>：认证器的码按时间步防重放，邮箱与短信的码先调 <c>auth.send-step-up-code</c> 发出、一次有效，密码与登录同样核对。模仿会话一律被拒（模仿者不能替本人确认）
+/// 码错与密码错按会话合并计数，失败的调用会回滚，所以计数与吊销在调用之外提交；连错 <see cref="SessionLockReasons.MaxStepUpAttempts"/> 次即吊销会话（<c>step-up-exhausted</c>），只能重新登录，登录的失败计数与锁定接着生效
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="sessions">会话仓储</param>
@@ -224,19 +242,23 @@ public sealed class StepUp(
 
         long? step = null;
         bool passed;
-        if (TwoFactorSettings.ChannelOf(request.Method) is { } channel)
+        if (request.Method == StepUpMethod.Password)
         {
-            passed = await StepUpCodes.ConsumeAsync(codes, user, channel, request.Code, context.CancellationToken).ConfigureAwait(false);
+            passed = PasswordHasher.Verify(request.Password!, security.PasswordHash);
+        }
+        else if (StepUpMethods.ChannelOf(request.Method) is { } channel)
+        {
+            passed = await StepUpCodes.ConsumeAsync(codes, user, channel, request.Code!, context.CancellationToken).ConfigureAwait(false);
         }
         else
         {
-            step = protector.TryUnprotect(VerifyTwoFactor.SecretPurpose, security.TwoFactorSecret!, out var secret) ? Totp.Verify(secret, request.Code, now, security.TwoFactorLastStep) : null;
+            step = protector.TryUnprotect(VerifyTwoFactor.SecretPurpose, security.TwoFactorSecret!, out var secret) ? Totp.Verify(secret, request.Code!, now, security.TwoFactorLastStep) : null;
             passed = step is not null;
         }
 
         if (!passed)
         {
-            return await RecordFailureAsync(session, context.CancellationToken).ConfigureAwait(false);
+            return await RecordFailureAsync(session, request.Method, context.CancellationToken).ConfigureAwait(false);
         }
 
         if (step is not null)
@@ -275,12 +297,12 @@ public sealed class StepUp(
     }
 
     /// <summary>
-    /// 记一次码错，用完次数即吊销会话
+    /// 记一次码错或密码错，用完次数即吊销会话
     /// </summary>
     /// <remarks>
     /// 在调用之外提交：本次调用以失败结束、会整体回滚
     /// </remarks>
-    private async Task<Error> RecordFailureAsync(SysUserSession session, CancellationToken cancellationToken)
+    private async Task<Error> RecordFailureAsync(SysUserSession session, StepUpMethod method, CancellationToken cancellationToken)
     {
         var sessionId = session.Id;
         var attempts = session.StepUpFailedAttempts + 1;
@@ -300,7 +322,10 @@ public sealed class StepUp(
         written.ThrowIfFailure();
         if (!exhausted)
         {
-            return Error.Denied(IdentityErrors.StepUpCodeInvalid, IdentityMessages.StepUpCodeInvalid, MessageArguments.Of(("remaining", SessionLockReasons.MaxStepUpAttempts - attempts)));
+            var remaining = MessageArguments.Of(("remaining", SessionLockReasons.MaxStepUpAttempts - attempts));
+            return method == StepUpMethod.Password
+                ? Error.Denied(IdentityErrors.StepUpPasswordInvalid, IdentityMessages.StepUpPasswordInvalid, remaining)
+                : Error.Denied(IdentityErrors.StepUpCodeInvalid, IdentityMessages.StepUpCodeInvalid, remaining);
         }
 
         // 吊销已在调用之外提交；门禁缓存的失效推到本次调用的工作单元结束之后（调用随即以失败结束）
