@@ -138,6 +138,11 @@ export default {
         inherit: '跟随角色',
         hint_inherit: '按该成员在本租户的角色取并集',
       },
+      scope_dimensions: {
+        title: '业务维度',
+        help: '只看得到选中取值的数据；不选即这个维度不受限。多个角色时，每个角色都选了才受限，取值合并。',
+        placeholder: '搜索并选择取值',
+      },
       action_grant: '授予',
       action_deny: '拒绝',
       validity_range: '{from} 至 {to}',

@@ -138,6 +138,11 @@ export default {
         inherit: 'Follow roles',
         hint_inherit: 'Union of the member\'s roles in this tenant',
       },
+      scope_dimensions: {
+        title: 'Business dimensions',
+        help: 'Only data with the selected values is visible; leave empty for no limit on this dimension. With several roles, the dimension is limited only if every role picks values, and the values are combined.',
+        placeholder: 'Search and pick values',
+      },
       action_grant: 'Grant',
       action_deny: 'Deny',
       validity_range: '{from} to {to}',

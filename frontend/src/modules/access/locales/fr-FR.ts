@@ -138,6 +138,11 @@ export default {
         inherit: 'Suivre les rôles',
         hint_inherit: 'Union des rôles du membre dans ce locataire',
       },
+      scope_dimensions: {
+        title: 'Dimensions métier',
+        help: 'Seules les données ayant les valeurs choisies sont visibles ; laissez vide pour ne pas limiter cette dimension. Avec plusieurs rôles, la limite ne s’applique que si chaque rôle choisit des valeurs, qui sont alors réunies.',
+        placeholder: 'Rechercher et choisir des valeurs',
+      },
       action_grant: 'Accorder',
       action_deny: 'Refuser',
       validity_range: '{from} au {to}',

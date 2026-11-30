@@ -38,7 +38,7 @@ public sealed class AiAssistantQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysAiAssistant>(unitOfWork.ConnectionFor(typeof(SysAiAssistant)), context);
+        var query = await TenantScopedQuery.ForAsync<SysAiAssistant>(unitOfWork.ConnectionFor(typeof(SysAiAssistant)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

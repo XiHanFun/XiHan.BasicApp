@@ -39,7 +39,7 @@ public sealed class StorageConfigQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysStorageConfig>(unitOfWork.ConnectionFor(typeof(SysStorageConfig)), context).OwnedByCurrentTenant(context);
+        var query = (await TenantScopedQuery.ForAsync<SysStorageConfig>(unitOfWork.ConnectionFor(typeof(SysStorageConfig)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

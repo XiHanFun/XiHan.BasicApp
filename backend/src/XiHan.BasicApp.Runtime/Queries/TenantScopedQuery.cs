@@ -8,6 +8,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Entities;
 using XiHan.Framework.Domain.Entities;
 using XiHan.Framework.Kernel.Security;
+using XiHan.Framework.Persistence.Abstractions.Filters;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -17,7 +18,7 @@ namespace XiHan.BasicApp.Runtime.Queries;
 /// 包内直接查库的起手：按实体落点取连接并补条件
 /// </summary>
 /// <remarks>
-/// 包内 <c>Queries/</c> 直接用 <c>ISqlSugarClient</c> 的分页、投影、联表必须以此起手：按实体落点取连接，补软删除与租户条件（框架没有全局过滤器）
+/// 包内 <c>Queries/</c> 直接用 <c>ISqlSugarClient</c> 的分页、投影、联表必须以此起手：按实体落点取连接，补软删除、租户与实体过滤器（数据范围等）的条件，与仓储看到的行一致
 /// </remarks>
 public static class TenantScopedQuery
 {
@@ -25,24 +26,41 @@ public static class TenantScopedQuery
     /// 按实体落点（默认连接或 <c>shard</c>）取连接并补条件
     /// </summary>
     /// <remarks>
-    /// 实现 <c>ISoftDeletable</c> 的只看未删除行；实现 <c>IMultiTenant</c> 的只看当前租户的行，无租户的调用看不到任何行
+    /// 实现 <c>ISoftDeletable</c> 的只看未删除行；实现 <c>IMultiTenant</c> 的只看当前租户的行，无租户的调用看不到任何行；
+    /// 实体登记了过滤器（如数据范围维度）的再按它过滤，过滤器给不出条件时抛出 <see cref="EntityFilterException"/>
     /// </remarks>
-    public static ISugarQueryable<TEntity> For<TEntity>(InvocationContext context)
+    public static ValueTask<ISugarQueryable<TEntity>> ForAsync<TEntity>(InvocationContext context)
         where TEntity : class, new()
     {
         ArgumentNullException.ThrowIfNull(context);
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
-        return For<TEntity>(unitOfWork.ConnectionFor(typeof(TEntity)), context);
+        return ForAsync<TEntity>(unitOfWork.ConnectionFor(typeof(TEntity)), context);
     }
 
     /// <summary>
-    /// 在指定连接上起手并补软删除与租户条件
+    /// 在指定连接上起手并补软删除、租户与实体过滤器的条件
     /// </summary>
-    public static ISugarQueryable<TEntity> For<TEntity>(ISqlSugarClient client, InvocationContext context)
+    public static async ValueTask<ISugarQueryable<TEntity>> ForAsync<TEntity>(ISqlSugarClient client, InvocationContext context)
         where TEntity : class, new()
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(context);
+        var query = Visible<TEntity>(client, context);
+        if (context.Services.GetService<EntityFilters>() is { } filters
+            && await filters.CriteriaAsync<TEntity>(context.CancellationToken).ConfigureAwait(false) is { } criteria)
+        {
+            query = query.Where(criteria.Criteria);
+        }
+
+        return query;
+    }
+
+    /// <summary>
+    /// 补软删除与租户条件
+    /// </summary>
+    private static ISugarQueryable<TEntity> Visible<TEntity>(ISqlSugarClient client, InvocationContext context)
+        where TEntity : class, new()
+    {
         var query = client.Queryable<TEntity>();
         if (typeof(ISoftDeletable).IsAssignableFrom(typeof(TEntity)))
         {

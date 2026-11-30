@@ -3360,6 +3360,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-scope-dimensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List data scope dimensions
+         * @description List the data scope dimensions registered by business packages (customers, partners, stores and so on), for the dimension value pickers of role and user data scopes.
+         *
+         *     Requires permission access.data-scope-dimensions.read (Read data scope dimensions).
+         */
+        get: operations["data-scope-dimensions.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-scope-dimensions:options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search dimension values
+         * @description Search the values of a data scope dimension by keyword, or resolve the display names of selected keys; at most 50 items.
+         *
+         *     Requires permission access.data-scope-dimensions.read (Read data scope dimensions).
+         */
+        get: operations["data-scope-dimensions.options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delegations": {
         parameters: {
             query?: never;
@@ -13472,6 +13516,27 @@ export interface components {
             departmentId: string;
             /** @description 是否连同子部门 */
             includeChildren?: boolean;
+        };
+        /** @description 维度的一个取值 */
+        DataScopeDimensionOptionResponse: {
+            /** @description 键 */
+            key: string;
+            /** @description 显示名 */
+            label: string;
+        };
+        /** @description 一个登记了的业务维度 */
+        DataScopeDimensionResponse: {
+            /** @description 维度编码 */
+            code: string;
+            /** @description 维度名称（按当前语言） */
+            label: string;
+        };
+        /** @description 一个维度上允许的键 */
+        DataScopeDimensionValuesRequest: {
+            /** @description 维度编码 */
+            dimension: string;
+            /** @description 允许的键；空即这个维度不受限 */
+            keys: string[];
         };
         /** @description 一条委托 */
         DelegationResponse: {
@@ -28519,6 +28584,77 @@ export interface operations {
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "data-scope-dimensions.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 登记了的业务维度 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 维度，按编码排序 */
+                        items: components["schemas"]["DataScopeDimensionResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "data-scope-dimensions.options": {
+        parameters: {
+            query: {
+                /** @description 维度编码 */
+                dimension: string;
+                /** @description 关键字 */
+                keyword?: string | null;
+                /** @description 要回显的键；给了即只按它查 */
+                keys?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 维度的取值 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 取值 */
+                        items: components["schemas"]["DataScopeDimensionOptionResponse"][];
                     };
                 };
             };
@@ -45945,6 +46081,8 @@ export interface operations {
                         customDepartments: components["schemas"]["DataScopeDepartmentRequest"][];
                         /** @description 授予规则：Deny 的权限码，以及带有效期或原因的授予（普通授予不在这里） */
                         rules: components["schemas"]["PermissionRuleResponse"][];
+                        /** @description 业务维度上允许的键（没出现的维度不受限） */
+                        dimensions: components["schemas"]["DataScopeDimensionValuesRequest"][];
                     };
                 };
             };
@@ -45995,6 +46133,8 @@ export interface operations {
                     customDepartments?: components["schemas"]["DataScopeDepartmentRequest"][] | null;
                     /** @description 是否要求成员开启双因素；不写即保持 */
                     requireTwoFactor?: boolean | null;
+                    /** @description 业务维度上允许的键，整体替换（没给的维度不受限）；不写即保持 */
+                    dimensions?: components["schemas"]["DataScopeDimensionValuesRequest"][] | null;
                 };
             };
         };
@@ -50640,6 +50780,8 @@ export interface operations {
                         dataScope?: components["schemas"]["DataScope"] | null;
                         /** @description 自定义范围的部门 */
                         departments: components["schemas"]["DataScopeDepartmentRequest"][];
+                        /** @description 业务维度上允许的键（没出现的维度不受限） */
+                        dimensions: components["schemas"]["DataScopeDimensionValuesRequest"][];
                     };
                 };
             };
@@ -50674,6 +50816,8 @@ export interface operations {
                     dataScope?: components["schemas"]["DataScope"] | null;
                     /** @description 自定义范围的部门（只有 Custom 时给，至少一个） */
                     departments?: components["schemas"]["DataScopeDepartmentRequest"][] | null;
+                    /** @description 业务维度上允许的键，整体替换（没给的维度不受限）；只有设了覆盖时才能给 */
+                    dimensions?: components["schemas"]["DataScopeDimensionValuesRequest"][] | null;
                 };
             };
         };
@@ -50694,6 +50838,8 @@ export interface operations {
                         dataScope?: components["schemas"]["DataScope"] | null;
                         /** @description 自定义范围的部门 */
                         departments: components["schemas"]["DataScopeDepartmentRequest"][];
+                        /** @description 业务维度上允许的键（没出现的维度不受限） */
+                        dimensions: components["schemas"]["DataScopeDimensionValuesRequest"][];
                     };
                 };
             };

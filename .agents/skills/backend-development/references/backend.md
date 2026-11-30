@@ -41,7 +41,7 @@ src/XiHan.BasicApp.<包>/
 | 场景 | 用什么 |
 | --- | --- |
 | 按 ID、按规约、计数、增删改、批量 | `IRepository<TEntity, Guid>`（`AddGeneratedRepositories()` 登记），自动租户、软删除、并发戳、时间 |
-| 分页、投影、联表、聚合 | `Queries/` 注入 `ISqlSugarClient`，以 `TenantScopedQuery.For<T>(client, context)` 起手，数据范围用 `ApplyDataScope(...)` |
+| 分页、投影、联表、聚合 | `Queries/` 注入 `ISqlSugarClient`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，数据范围用 `ApplyDataScope(...)` |
 | 独立于调用事务的读写 | `Runtime.Persistence.StoreScope.ReadAsync / WriteAsync` |
 | 后台对租户库的工作 | `TenantShardScope.BindTenantAsync`（框架 ADR-0057）或 `ITenantScopeRunner` |
 

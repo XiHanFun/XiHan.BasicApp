@@ -18,8 +18,9 @@ namespace XiHan.BasicApp.Access.Operations.Roles;
 /// <param name="service">角色域服务</param>
 /// <param name="scopes">角色数据范围服务</param>
 /// <param name="hierarchy">继承图缓存（启停后失效）</param>
+/// <param name="dimensions">维度取值服务</param>
 [Operation(Id, Expose = Expose.Http, Permission = AccessPermissions.RolesUpdate)]
-public sealed class UpdateRole(IRepository<SysRole, Guid> roles, RoleService service, RoleDataScopeService scopes, RoleHierarchy hierarchy) : IOperation<UpdateRoleRequest, RoleResponse>
+public sealed class UpdateRole(IRepository<SysRole, Guid> roles, RoleService service, RoleDataScopeService scopes, RoleHierarchy hierarchy, DataScopeDimensionValueService dimensions) : IOperation<UpdateRoleRequest, RoleResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -51,6 +52,11 @@ public sealed class UpdateRole(IRepository<SysRole, Guid> roles, RoleService ser
             return validated.Error!;
         }
 
+        if (request.Dimensions is { } requestedDimensions && dimensions.Validate(requestedDimensions) is { IsFailure: true } invalidDimensions)
+        {
+            return invalidDimensions.Error!;
+        }
+
         role.DataScope = scope;
         var updated = await roles.UpdateAsync(role, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
@@ -64,16 +70,31 @@ public sealed class UpdateRole(IRepository<SysRole, Guid> roles, RoleService ser
             return replaced.Error!;
         }
 
+        if (request.Dimensions is not null)
+        {
+            var dimensionsReplaced = await dimensions.ReplaceAsync(role.OwnerTenantId, DataScopeSubjectKind.Role, role.Id, request.Dimensions, context.CancellationToken).ConfigureAwait(false);
+            if (dimensionsReplaced.IsFailure)
+            {
+                return dimensionsReplaced.Error!;
+            }
+        }
+
         // 启停改变继承链：停用的上级不再传下授予
         if (previousStatus != role.Status)
         {
             await hierarchy.InvalidateAsync(role.OwnerTenantId, context.CancellationToken).ConfigureAwait(false);
         }
 
-        // 数据范围变了（或重新给了自定义部门）记一条权限变更日志：说明里是新旧范围与自定义部门数
-        if (previousScope != scope || request.CustomDepartments is not null)
+        // 数据范围变了（或重新给了自定义部门、维度取值）记一条权限变更日志：说明里是新旧范围、自定义部门数与受限的维度
+        if (previousScope != scope || request.CustomDepartments is not null || request.Dimensions is not null)
         {
-            context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.RoleDataScope) { RoleId = role.Id, RoleName = role.Name, Detail = scope == DataScope.Custom ? $"{previousScope} -> {scope} ({customDepartments.Count})" : $"{previousScope} -> {scope}" });
+            var detail = scope == DataScope.Custom ? $"{previousScope} -> {scope} ({customDepartments.Count})" : $"{previousScope} -> {scope}";
+            if (request.Dimensions is not null)
+            {
+                detail += $" [{string.Join(", ", request.Dimensions.Where(static d => d.Keys is { Count: > 0 }).Select(static d => $"{d.Dimension}: {d.Keys.Count}"))}]";
+            }
+
+            context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.RoleDataScope) { RoleId = role.Id, RoleName = role.Name, Detail = detail });
         }
 
         return RoleResponse.From(role);

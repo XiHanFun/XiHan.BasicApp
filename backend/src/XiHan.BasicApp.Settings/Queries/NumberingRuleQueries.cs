@@ -40,7 +40,7 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
         const string platform = TenantIds.Platform;
-        var query = TenantScopedQuery.For<SysNumberingRule>(unitOfWork.ConnectionFor(typeof(SysNumberingRule)), context);
+        var query = await TenantScopedQuery.ForAsync<SysNumberingRule>(unitOfWork.ConnectionFor(typeof(SysNumberingRule)), context).ConfigureAwait(false);
         query = SettingsScope.IsPlatform(owner)
             ? query.Where(r => r.OwnerTenantId == platform)
             : query.Where(r => r.OwnerTenantId == owner || (r.OwnerTenantId == platform && r.AllowTenantUse));

@@ -34,7 +34,7 @@ public sealed class StepUpRuleQueries(SqlSugarUnitOfWork unitOfWork, StepUpRuleS
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysStepUpRule>(unitOfWork.ConnectionFor(typeof(SysStepUpRule)), context);
+        var query = await TenantScopedQuery.ForAsync<SysStepUpRule>(unitOfWork.ConnectionFor(typeof(SysStepUpRule)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

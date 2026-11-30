@@ -39,7 +39,7 @@ public sealed class ConstraintRuleQueries(SqlSugarUnitOfWork unitOfWork, Constra
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysConstraintRule>(unitOfWork.ConnectionFor(typeof(SysConstraintRule)), context).OwnedByCurrentTenant(context);
+        var query = (await TenantScopedQuery.ForAsync<SysConstraintRule>(unitOfWork.ConnectionFor(typeof(SysConstraintRule)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

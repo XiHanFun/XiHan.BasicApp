@@ -89,7 +89,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
 - 失败是值：可恢复的失败返回 `Error.Validation / NotFound / Conflict / Denied / Unavailable(...)`，不抛业务异常；异常只用于编程错误与基础设施故障。批量操作的失败项用 `BatchFailure.From(id, error)` 带上文案。
 - 不写事务代码：管道的 Transaction 阶段为每次调用开工作单元，成功提交、失败回滚。直接用 SqlSugar 客户端写入之前先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`。
 - 取消：`context.CancellationToken` 一路传下去。
-- 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.For<T>(client, context)` 起手，见[数据库配置](./database#数据访问)。
+- 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，见[数据库配置](./database#数据访问)。
 - 同一个调用上下文里不能再调另一个操作；要改操作的响应用框架的 `IOperationResponseFilter`。
 
 操作由 Feature 里的 `context.AddGeneratedOperations()` 统一登记，不需要逐个注册。Feature 的 `Configure` 显式登记本包的其余部分：

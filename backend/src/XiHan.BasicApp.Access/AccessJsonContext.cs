@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Access.Operations.Auth;
 using XiHan.BasicApp.Access.Operations.ConstraintRules;
+using XiHan.BasicApp.Access.Operations.DataScopeDimensions;
 using XiHan.BasicApp.Access.Operations.Delegations;
 using XiHan.BasicApp.Access.Operations.FieldSecurity;
 using XiHan.BasicApp.Access.Operations.LoginBans;
@@ -58,6 +59,11 @@ namespace XiHan.BasicApp.Access;
 [JsonSerializable(typeof(UserDataScopeRequest))]
 [JsonSerializable(typeof(SetUserDataScopeRequest))]
 [JsonSerializable(typeof(UserDataScopeResponse))]
+[JsonSerializable(typeof(DataScopeDimensionValuesRequest))]
+[JsonSerializable(typeof(ListDataScopeDimensionsRequest))]
+[JsonSerializable(typeof(DataScopeDimensionsResponse))]
+[JsonSerializable(typeof(SearchDataScopeDimensionOptionsRequest))]
+[JsonSerializable(typeof(DataScopeDimensionOptionsResponse))]
 [JsonSerializable(typeof(RoleMembersResponse))]
 [JsonSerializable(typeof(ListPermissionsRequest))]
 [JsonSerializable(typeof(PermissionCatalogResponse))]

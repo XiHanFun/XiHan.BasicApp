@@ -41,7 +41,7 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysDictItem>(unitOfWork.ConnectionFor(typeof(SysDictItem)), context).OwnedByCurrentTenantOrPlatform(context);
+        var query = (await TenantScopedQuery.ForAsync<SysDictItem>(unitOfWork.ConnectionFor(typeof(SysDictItem)), context).ConfigureAwait(false)).OwnedByCurrentTenantOrPlatform(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

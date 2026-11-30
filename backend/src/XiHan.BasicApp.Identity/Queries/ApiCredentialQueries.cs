@@ -94,7 +94,7 @@ public sealed class ApiCredentialQueries(SqlSugarUnitOfWork unitOfWork)
     public async ValueTask<ISugarQueryable<SysUserApiCredential>> VisibleAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysUserApiCredential>(unitOfWork.ConnectionFor(typeof(SysUserApiCredential)), context);
+        var query = await TenantScopedQuery.ForAsync<SysUserApiCredential>(unitOfWork.ConnectionFor(typeof(SysUserApiCredential)), context).ConfigureAwait(false);
         if (context.GetSecurity().Tenant?.Id is { } tenantId)
         {
             query = query.Where(c => SqlFunc.Subqueryable<SysUser>().Where(u => u.Id == c.UserId && u.HomeTenantId == tenantId).Any());

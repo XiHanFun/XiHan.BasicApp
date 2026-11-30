@@ -561,6 +561,14 @@ public static class AccessErrors
     public const string PermissionRequestNotFound = "ACCESS_NOTFOUND_012";
 
     /// <summary>
+    /// 数据范围维度没有登记
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>dimension</c>
+    /// </remarks>
+    public const string DataScopeDimensionNotFound = "ACCESS_NOTFOUND_014";
+
+    /// <summary>
     /// 授权申请没有指定角色或权限
     /// </summary>
     public const string PermissionRequestTargetRequired = "ACCESS_VALIDATION_051";
@@ -609,6 +617,27 @@ public static class AccessErrors
     /// 动态职责分离在激活会话角色时判定，没有可审批的变更
     /// </remarks>
     public const string ConstraintApprovalUnsupported = "ACCESS_VALIDATION_057";
+
+    /// <summary>
+    /// 给角色或用户挑的数据范围维度没有登记
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>dimension</c>
+    /// </remarks>
+    public const string DataScopeDimensionUnknown = "ACCESS_VALIDATION_061";
+
+    /// <summary>
+    /// 数据范围维度的键不合法
+    /// </summary>
+    /// <remarks>
+    /// 键为空白、超过 128 个字符，或一个维度超过上限个键；参数 <c>dimension</c>、<c>max</c>
+    /// </remarks>
+    public const string DataScopeDimensionKeysInvalid = "ACCESS_VALIDATION_062";
+
+    /// <summary>
+    /// 没有用户级覆盖却给了维度取值
+    /// </summary>
+    public const string UserDataScopeDimensionsWithoutOverride = "ACCESS_VALIDATION_063";
 
     /// <summary>
     /// 同一对象已有待审批的申请

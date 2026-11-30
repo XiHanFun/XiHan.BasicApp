@@ -16,6 +16,7 @@ import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, SchemaPage, st
 import { toast } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
+import DataScopeDimensionFields from './components/DataScopeDimensionFields.vue'
 import DataScopeEditor from './components/DataScopeEditor.vue'
 import GrantConditionsDrawer from './components/GrantConditionsDrawer.vue'
 import GrantWindowDialog from './components/GrantWindowDialog.vue'
@@ -361,7 +362,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'assignDataScope':
       if (row)
-        void run(scopeEditor.start(row, auth.can('organization.departments.read')), t('access.roles.scope_editor.load_failed'))
+        void run(scopeEditor.start(row, auth.can('organization.departments.read'), auth.can('access.data-scope-dimensions.read')), t('access.roles.scope_editor.load_failed'))
       break
     case 'toggle':
       if (row)
@@ -1203,6 +1204,14 @@ async function saveScope() {
               <XhSpinner />
             </div>
             <DataScopeEditor v-model="scopeEditor.draft.value" :department-tree="scopeEditor.tree.value" :readonly="scopeEditor.saving.value" />
+            <DataScopeDimensionFields
+              :dimensions="scopeEditor.dimensions.dimensions.value"
+              :values="scopeEditor.dimensions.values.value"
+              :options="scopeEditor.dimensions.options.value"
+              :readonly="scopeEditor.saving.value"
+              @update="scopeEditor.dimensions.set"
+              @search="(dimension, keyword) => void scopeEditor.dimensions.search(dimension, keyword)"
+            />
           </div>
         </XhDrawerBody>
         <XhDrawerFooter>

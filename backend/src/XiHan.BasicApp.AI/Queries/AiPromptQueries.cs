@@ -37,7 +37,7 @@ public sealed class AiPromptQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysAiPrompt>(unitOfWork.ConnectionFor(typeof(SysAiPrompt)), context);
+        var query = await TenantScopedQuery.ForAsync<SysAiPrompt>(unitOfWork.ConnectionFor(typeof(SysAiPrompt)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

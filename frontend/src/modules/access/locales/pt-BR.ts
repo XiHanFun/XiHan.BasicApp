@@ -138,6 +138,11 @@ export default {
         inherit: 'Seguir as funções',
         hint_inherit: 'União das funções do membro neste locatário',
       },
+      scope_dimensions: {
+        title: 'Dimensões de negócio',
+        help: 'Só ficam visíveis os dados com os valores escolhidos; deixe vazio para não limitar esta dimensão. Com várias funções, só limita se todas escolherem valores, que são combinados.',
+        placeholder: 'Pesquisar e escolher valores',
+      },
       action_grant: 'Conceder',
       action_deny: 'Negar',
       validity_range: '{from} a {to}',

@@ -3,6 +3,7 @@
 
 using System.ComponentModel.DataAnnotations;
 using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Access.Operations.DataScopeDimensions;
 
 namespace XiHan.BasicApp.Access.Operations.Roles;
 
@@ -20,6 +21,7 @@ namespace XiHan.BasicApp.Access.Operations.Roles;
 /// <param name="CustomDepartments">自定义数据范围的部门；DataScope 为 Custom 时至少一个，整体替换；不写即保持</param>
 /// <param name="Status">状态；停用的角色不进入成员的令牌</param>
 /// <param name="RequireTwoFactor">是否要求成员开启双因素；不写即保持</param>
+/// <param name="Dimensions">业务维度上允许的键，整体替换（没给的维度不受限）；不写即保持</param>
 public sealed record UpdateRoleRequest(
     Guid Id,
     [Required, StringLength(64, MinimumLength = 1)] string Name,
@@ -28,4 +30,5 @@ public sealed record UpdateRoleRequest(
     RoleStatus Status = RoleStatus.Active,
     DataScope? DataScope = null,
     IReadOnlyList<DataScopeDepartmentRequest>? CustomDepartments = null,
-    bool? RequireTwoFactor = null);
+    bool? RequireTwoFactor = null,
+    IReadOnlyList<DataScopeDimensionValuesRequest>? Dimensions = null);

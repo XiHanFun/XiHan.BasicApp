@@ -41,7 +41,7 @@ public sealed class ConfigQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysConfig>(unitOfWork.ConnectionFor(typeof(SysConfig)), context).OwnedByCurrentTenantOrPlatform(context);
+        var query = (await TenantScopedQuery.ForAsync<SysConfig>(unitOfWork.ConnectionFor(typeof(SysConfig)), context).ConfigureAwait(false)).OwnedByCurrentTenantOrPlatform(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

@@ -33,7 +33,7 @@ public sealed class PositionQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysPosition>(unitOfWork.ConnectionFor(typeof(SysPosition)), context);
+        var query = await TenantScopedQuery.ForAsync<SysPosition>(unitOfWork.ConnectionFor(typeof(SysPosition)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

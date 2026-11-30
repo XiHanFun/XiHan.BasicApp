@@ -54,7 +54,7 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysUser>(unitOfWork.ConnectionFor(typeof(SysUser)), context);
+        var query = await TenantScopedQuery.ForAsync<SysUser>(unitOfWork.ConnectionFor(typeof(SysUser)), context).ConfigureAwait(false);
         var tenantId = context.GetSecurity().Tenant?.Id;
         IReadOnlySet<Guid> support = new HashSet<Guid>();
         if (tenantId is not null)
@@ -181,7 +181,7 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
         var roleNames = roles.FirstOrDefault() is { } directory ? await directory.RoleNamesAsync(context, ids).ConfigureAwait(false) : new Dictionary<Guid, IReadOnlyList<string>>();
         var departments = tenantId is not null && organization.FirstOrDefault() is { } tree ? await tree.PrimaryDepartmentNamesAsync(context, ids).ConfigureAwait(false) : new Dictionary<Guid, string>();
         // 只取要的列（投影到实体，走实体映射的时间转换）；没有安全行的按缺省值（没开双因素、没在锁定期）
-        var securities = (await TenantScopedQuery.For<SysUserSecurity>(unitOfWork.ConnectionFor(typeof(SysUserSecurity)), context)
+        var securities = (await (await TenantScopedQuery.ForAsync<SysUserSecurity>(unitOfWork.ConnectionFor(typeof(SysUserSecurity)), context).ConfigureAwait(false))
                 .Where(s => ids.Contains(s.UserId))
                 .Select(s => new SysUserSecurity { UserId = s.UserId, TwoFactorEnabled = s.TwoFactorEnabled, LockoutEndAt = s.LockoutEndAt })
                 .ToListAsync(context.CancellationToken).ConfigureAwait(false))

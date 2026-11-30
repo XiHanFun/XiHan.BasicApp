@@ -30,7 +30,7 @@ public sealed class NumberingAllocationQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysNumberingAllocation>(unitOfWork.ConnectionFor(typeof(SysNumberingAllocation)), context).Where(a => a.RuleId == ruleId);
+        var query = (await TenantScopedQuery.ForAsync<SysNumberingAllocation>(unitOfWork.ConnectionFor(typeof(SysNumberingAllocation)), context).ConfigureAwait(false)).Where(a => a.RuleId == ruleId);
         if (requester is not null)
         {
             query = query.Where(a => a.RequestTenantId == requester);

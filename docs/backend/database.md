@@ -94,7 +94,7 @@
 | 场景 | 用什么 | 约束 |
 | --- | --- | --- |
 | 按 ID 取、按规约列、计数、增删改、批量 | `IRepository<TEntity, Guid>`（Feature 里 `AddGeneratedRepositories()` 登记） | 自动处理租户、软删除、并发戳、时间；`EntityQuery` 的 `Take` 只收 1–1000 |
-| 分页、投影、联表、聚合 | 包内 `Queries/`，用 `ISqlSugarClient` | 必须以 `TenantScopedQuery.For<T>(context)` 或 `For<T>(client, context)` 起手（按落点取连接，补软删除与租户条件）；平台库里分侧的实体再接 `OwnedByCurrentTenantOrPlatform(context)` 或 `OwnedByCurrentTenant(context)` |
+| 分页、投影、联表、聚合 | 包内 `Queries/`，用 `ISqlSugarClient` | 必须以 `await TenantScopedQuery.ForAsync<T>(context)` 或 `ForAsync<T>(client, context)` 起手（按落点取连接，补软删除、租户与实体过滤器的条件）；平台库里分侧的实体再接 `OwnedByCurrentTenantOrPlatform(context)` 或 `OwnedByCurrentTenant(context)` |
 | 平台一侧的租户库实体 | Runtime 的 `SideRows` | 框架仓储要求调用带租户；平台一侧的行（`platform`）经它按侧读写，写之前开事务 |
 | 按月分表的日志 | 仓储按 `[SplitTable(SplitType.Month)]` 自动走分表入口，`EntityQuery<T>.Within(from, to)` 限定扫描的表；`Queries/` 里用 `.SplitTable(from, to)` | 不给时间范围即扫全部分表 |
 | 独立于调用事务的读写 | `Runtime.Persistence.StoreScope.ReadAsync` / `ReadPrimaryAsync` / `WriteAsync` | 失败计数、会话门禁、读穿缓存的加载 |

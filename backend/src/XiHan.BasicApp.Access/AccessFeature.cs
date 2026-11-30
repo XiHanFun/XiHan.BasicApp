@@ -130,6 +130,7 @@ public sealed class AccessFeature : IFeature
         context.Services.AddScoped<UserGrants>();
         context.Services.AddScoped<PermissionRuleWriter>();
         context.Services.AddScoped<UserDataScopeService>();
+        context.Services.AddScoped<DataScopeDimensionValueService>();
         context.Services.AddSingleton<FieldSecurityCatalog>();
         context.Services.AddSingleton<FieldSecurityRules>();
         context.Services.AddScoped<FieldSecurityService>();

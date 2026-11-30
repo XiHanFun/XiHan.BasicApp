@@ -180,6 +180,8 @@ describe('rolesResource', () => {
           customDepartments: [
             { departmentId: 'd-1', includeChildren: true },
           ],
+          rules: [],
+          dimensions: [],
         })
       }
       return json(200, role('r-2', 'auditor', { status: 'Disabled' }))
@@ -878,6 +880,8 @@ describe('useRoleDataScopeEditor', () => {
           customDepartments: [
             { departmentId: 'd-1', includeChildren: true },
           ],
+          rules: [],
+          dimensions: [],
         })
       }
       if (call.url === '/api/departments:tree') {
@@ -935,6 +939,8 @@ describe('useRoleDataScopeEditor', () => {
           permissions: [],
           memberCount: 0,
           customDepartments: [],
+          rules: [],
+          dimensions: [],
         })
       }
       return json(200, role('r-1', 'auditor'))
@@ -950,6 +956,64 @@ describe('useRoleDataScopeEditor', () => {
     }
     expect(await editor.save()).toBe(true)
     expect(calls.find(c => c.method === 'PUT')?.body).toMatchObject({ dataScope: 'DepartmentAndChildren', customDepartments: [] })
+  })
+
+  it('能读维度时回显已选取值，改了才算脏，保存带上每个登记了的维度', async () => {
+    const calls = record((call) => {
+      if (call.url === '/api/roles/r-1' && call.method === 'GET') {
+        return json(200, {
+          role: role('r-1', 'auditor'),
+          permissions: [],
+          memberCount: 0,
+          customDepartments: [],
+          rules: [],
+          dimensions: [
+            {
+              dimension: 'customer',
+              keys: ['c1'],
+            },
+          ],
+        })
+      }
+      if (call.url.startsWith('/api/data-scope-dimensions:options')) {
+        return json(200, {
+          items: [
+            { key: 'c1', label: 'Contoso' },
+          ],
+        })
+      }
+      if (call.url === '/api/data-scope-dimensions') {
+        return json(200, {
+          items: [
+            { code: 'customer', label: '客户' },
+            { code: 'store', label: '门店' },
+          ],
+        })
+      }
+      return json(200, role('r-1', 'auditor'))
+    })
+    const editor = useRoleDataScopeEditor()
+    await editor.start(role('r-1', 'auditor') as never, false, true)
+    expect(editor.dimensions.dimensions.value.map(d => d.code)).toEqual(['customer', 'store'])
+    expect(editor.dimensions.options.value.customer).toEqual([
+      { label: 'Contoso', value: 'c1' },
+    ])
+    expect(editor.dirty.value).toBe(false)
+    editor.dimensions.set('store', ['s1'])
+    expect(editor.dirty.value).toBe(true)
+    expect(await editor.save()).toBe(true)
+    expect(calls.find(c => c.method === 'PUT')?.body).toMatchObject({
+      dimensions: [
+        {
+          dimension: 'customer',
+          keys: ['c1'],
+        },
+        {
+          dimension: 'store',
+          keys: ['s1'],
+        },
+      ],
+    })
   })
 
   it('部门勾选：新勾的缺省含下级，已有的保留设置；被上级含下级覆盖的标出来；脏态与顺序无关', () => {

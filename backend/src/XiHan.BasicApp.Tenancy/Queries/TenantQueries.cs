@@ -34,7 +34,7 @@ public sealed class TenantQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysTenant>(unitOfWork.ConnectionFor(typeof(SysTenant)), context);
+        var query = await TenantScopedQuery.ForAsync<SysTenant>(unitOfWork.ConnectionFor(typeof(SysTenant)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

@@ -27,7 +27,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
         }
 
         var ids = departments.Select(static d => d.Id).ToList();
-        var memberships = await TenantScopedQuery.For<SysUserDepartment>(context)
+        var memberships = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => ids.Contains(m.DepartmentId))
             .OrderBy(static m => m.Order)
             .ToListAsync(context.CancellationToken)
@@ -54,7 +54,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             return [];
         }
 
-        var positions = await TenantScopedQuery.For<SysPosition>(context)
+        var positions = await (await TenantScopedQuery.ForAsync<SysPosition>(context).ConfigureAwait(false))
             .Where(p => codes.Contains(p.Code) && p.Status == OrganizationStatus.Active)
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
@@ -64,7 +64,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
         }
 
         var positionIds = positions.Select(static p => (Guid?)p.Id).ToList();
-        var memberships = await TenantScopedQuery.For<SysUserDepartment>(context)
+        var memberships = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => positionIds.Contains(m.PositionId))
             .OrderBy(static m => m.Order)
             .ToListAsync(context.CancellationToken)
@@ -72,7 +72,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
         var departmentIds = memberships.Select(static m => m.DepartmentId).Distinct().ToList();
         var active = departmentIds.Count == 0
             ? []
-            : (await TenantScopedQuery.For<SysDepartment>(context)
+            : (await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false))
                 .Where(d => departmentIds.Contains(d.Id) && d.Status == OrganizationStatus.Active)
                 .Select(static d => d.Id)
                 .ToListAsync(context.CancellationToken)
@@ -88,7 +88,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
     public async Task<IReadOnlyList<DepartmentLeaderStep>> LeaderPathAsync(InvocationContext context, Guid userId)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var memberships = await TenantScopedQuery.For<SysUserDepartment>(context)
+        var memberships = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => m.UserId == userId)
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
@@ -99,7 +99,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
         }
 
         // 部门树按上级 ID 逐级上溯，防环
-        var departments = (await TenantScopedQuery.For<SysDepartment>(context).ToListAsync(context.CancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
+        var departments = (await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false)).ToListAsync(context.CancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
         var path = new List<DepartmentLeaderStep>();
         var visited = new HashSet<Guid>();
         Guid? current = start.DepartmentId;
@@ -123,7 +123,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             return new Dictionary<Guid, string>();
         }
 
-        var memberships = await TenantScopedQuery.For<SysUserDepartment>(context)
+        var memberships = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => ids.Contains(m.UserId))
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
@@ -133,7 +133,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
         }
 
         var departmentIds = memberships.Select(static m => m.DepartmentId).Distinct().ToList();
-        var names = (await TenantScopedQuery.For<SysDepartment>(context)
+        var names = (await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false))
                 .Where(d => departmentIds.Contains(d.Id))
                 .ToListAsync(context.CancellationToken)
                 .ConfigureAwait(false))
@@ -154,7 +154,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
     public async Task<IReadOnlyList<DepartmentOption>> DepartmentsAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var rows = await TenantScopedQuery.For<SysDepartment>(context)
+        var rows = await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false))
             .OrderBy(static d => d.Order)
             .OrderBy(static d => d.Code)
             .ToListAsync(context.CancellationToken)
@@ -166,7 +166,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
     public async Task<IReadOnlyList<PositionOption>> PositionsAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var rows = await TenantScopedQuery.For<SysPosition>(context)
+        var rows = await (await TenantScopedQuery.ForAsync<SysPosition>(context).ConfigureAwait(false))
             .Where(p => p.Status == OrganizationStatus.Active)
             .OrderBy(static p => p.Order)
             .OrderBy(static p => p.Code)
@@ -184,7 +184,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             return [];
         }
 
-        var rows = await TenantScopedQuery.For<SysDepartment>(context)
+        var rows = await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false))
             .Where(d => codes.Contains(d.Code) && d.Status == OrganizationStatus.Active)
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);

@@ -138,6 +138,11 @@ export default {
         inherit: 'Seguir los roles',
         hint_inherit: 'Unión de los roles del miembro en este inquilino',
       },
+      scope_dimensions: {
+        title: 'Dimensiones de negocio',
+        help: 'Solo se ven los datos con los valores elegidos; déjelo vacío para no limitar esta dimensión. Con varios roles, solo se limita si todos eligen valores, que se combinan.',
+        placeholder: 'Buscar y elegir valores',
+      },
       action_grant: 'Conceder',
       action_deny: 'Denegar',
       validity_range: '{from} a {to}',

@@ -39,7 +39,7 @@ public sealed class AiProviderQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysAiProvider>(unitOfWork.ConnectionFor(typeof(SysAiProvider)), context);
+        var query = await TenantScopedQuery.ForAsync<SysAiProvider>(unitOfWork.ConnectionFor(typeof(SysAiProvider)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

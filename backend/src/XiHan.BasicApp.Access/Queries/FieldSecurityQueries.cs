@@ -40,7 +40,7 @@ public sealed class FieldSecurityQueries(SqlSugarUnitOfWork unitOfWork, FieldSec
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysFieldSecurityRule>(unitOfWork.ConnectionFor(typeof(SysFieldSecurityRule)), context).OwnedByCurrentTenant(context);
+        var query = (await TenantScopedQuery.ForAsync<SysFieldSecurityRule>(unitOfWork.ConnectionFor(typeof(SysFieldSecurityRule)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

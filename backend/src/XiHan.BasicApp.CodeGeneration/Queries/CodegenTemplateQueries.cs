@@ -40,7 +40,7 @@ public sealed class CodegenTemplateQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysCodeGenTemplate>(unitOfWork.ConnectionFor(typeof(SysCodeGenTemplate)), context);
+        var query = await TenantScopedQuery.ForAsync<SysCodeGenTemplate>(unitOfWork.ConnectionFor(typeof(SysCodeGenTemplate)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

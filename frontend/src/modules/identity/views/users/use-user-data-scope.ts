@@ -6,6 +6,7 @@
 import type { DepartmentNode, MemberDataScopeDraft } from '@/modules/access/views/roles/data-scope'
 import type { ResponseOf } from '~/contracts'
 import { computed, ref } from 'vue'
+import { useDataScopeDimensions } from '@/modules/access/views/roles/data-scope-dimensions'
 import { departments as departmentsApi, userDataScopes as userDataScopesApi } from '~/contracts'
 import { ApiError } from '~/request'
 
@@ -24,7 +25,7 @@ function same(left: MemberDataScopeDraft, right: MemberDataScopeDraft): boolean 
 }
 
 /**
- * 成员数据范围抽屉：「跟随角色」即不覆盖；覆盖完全取代角色的数据范围。只在租户侧
+ * 成员数据范围抽屉：「跟随角色」即不覆盖；覆盖完全取代角色的数据范围（含业务维度取值，只有覆盖时才能挑）。只在租户侧
  */
 export function useUserDataScope() {
   const open = ref(false)
@@ -35,16 +36,18 @@ export function useUserDataScope() {
   const draft = ref<MemberDataScopeDraft>({ dataScope: null, departments: [] })
   const original = ref<MemberDataScopeDraft>({ dataScope: null, departments: [] })
 
-  const dirty = computed(() => !same(draft.value, original.value))
+  const dimensions = useDataScopeDimensions()
+  const dirty = computed(() => !same(draft.value, original.value) || (draft.value.dataScope !== null && dimensions.dirty.value))
   /** 自定义要至少一个部门才能保存 */
   const complete = computed(() => draft.value.dataScope !== 'Custom' || draft.value.departments.length > 0)
 
-  async function start(row: UserRow) {
+  async function start(row: UserRow, canReadDimensions = false) {
     user.value = row
     open.value = true
     error.value = null
     draft.value = { dataScope: null, departments: [] }
     original.value = { dataScope: null, departments: [] }
+    await dimensions.load(false, [])
     loading.value = true
     try {
       const [setting, departments] = await Promise.all([
@@ -64,6 +67,7 @@ export function useUserDataScope() {
         ...loaded,
         departments: [...loaded.departments],
       }
+      await dimensions.load(canReadDimensions, setting.dimensions)
     }
     catch (e) {
       error.value = describe(e)
@@ -85,7 +89,11 @@ export function useUserDataScope() {
         departments: draft.value.dataScope === 'Custom'
           ? draft.value.departments
           : [],
+        dimensions: draft.value.dataScope === null
+          ? undefined
+          : dimensions.payload(),
       })
+      dimensions.commit()
       original.value = {
         ...draft.value,
         departments: [...draft.value.departments],
@@ -106,6 +114,7 @@ export function useUserDataScope() {
     draft,
     dirty,
     complete,
+    dimensions,
     start,
     save,
   }

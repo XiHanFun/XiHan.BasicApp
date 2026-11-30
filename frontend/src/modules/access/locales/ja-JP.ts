@@ -138,6 +138,11 @@ export default {
         inherit: 'ロールに従う',
         hint_inherit: 'このテナントでのメンバーのロールの和集合',
       },
+      scope_dimensions: {
+        title: '業務ディメンション',
+        help: '選んだ値のデータだけが見えます。選ばなければこのディメンションは制限しません。複数ロールでは、全ロールが値を選んだときだけ制限し、値は合わせます。',
+        placeholder: '値を検索して選択',
+      },
       action_grant: '付与',
       action_deny: '拒否',
       validity_range: '{from} ～ {to}',

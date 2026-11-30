@@ -317,6 +317,37 @@ public static class AccessMessages
     public const string SetUserDataScopeDescription = "user_data_scopes.set.description";
 
     /// <summary>
+    /// 操作 <c>data-scope-dimensions.list</c> 的说明
+    /// </summary>
+    public const string ListDataScopeDimensionsDescription = "data_scope_dimensions.list.description";
+
+    /// <summary>
+    /// 操作 <c>data-scope-dimensions.options</c> 的说明
+    /// </summary>
+    public const string SearchDataScopeDimensionOptionsDescription = "data_scope_dimensions.options.description";
+
+    /// <summary>
+    /// 数据范围维度没有登记
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>dimension</c>
+    /// </remarks>
+    public const string DataScopeDimensionUnknown = "access.data_scope.dimension_unknown";
+
+    /// <summary>
+    /// 数据范围维度的键不合法
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>dimension</c>、<c>max</c>
+    /// </remarks>
+    public const string DataScopeDimensionKeysInvalid = "access.data_scope.dimension_keys_invalid";
+
+    /// <summary>
+    /// 没有用户级覆盖却给了维度取值
+    /// </summary>
+    public const string UserDataScopeDimensionsWithoutOverride = "access.user_data_scope.dimensions_without_override";
+
+    /// <summary>
     /// 有效期不合法
     /// </summary>
     /// <remarks>

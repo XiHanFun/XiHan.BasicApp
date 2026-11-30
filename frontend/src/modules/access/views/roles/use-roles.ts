@@ -18,6 +18,7 @@ import { partitionApprovals } from '../constraint-rules/constraint-rule'
 import { applyPermissionTransfer, diffPermissionGrants } from '../permissions/grant-actions'
 import { usePermissionNames } from '../permissions/permission-names'
 import { buildNameMap, isDataScopeComplete, isDataScopeDirty, toDataScopePayload } from './data-scope'
+import { useDataScopeDimensions } from './data-scope-dimensions'
 import { emptyGrantWindow, isGrantWindowValid, toGrantWindowPayload, toPermissionWindowPayload } from './grant-window'
 import { summarizeInheritedPermissions } from './role-parents'
 
@@ -650,8 +651,8 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
 // ── 数据范围 ──
 
 /**
- * 数据范围抽屉：档位与自定义部门一次保存，只在租户侧（平台角色固定为全部）
- * 保存走 roles.update，其余字段按打开时的详情原样回传，自定义部门整体替换
+ * 数据范围抽屉：档位、自定义部门与业务维度取值一次保存，只在租户侧（平台角色固定为全部）
+ * 保存走 roles.update，其余字段按打开时的详情原样回传，自定义部门与维度取值整体替换
  */
 export function useRoleDataScopeEditor() {
   const open = ref(false)
@@ -663,8 +664,9 @@ export function useRoleDataScopeEditor() {
   const original = ref<DataScopeDraft>({ dataScope: 'SelfOnly', departments: [] })
   const loading = ref(false)
   const saving = ref(false)
+  const dimensions = useDataScopeDimensions()
 
-  const dirty = computed(() => isDataScopeDirty(draft.value, original.value))
+  const dirty = computed(() => isDataScopeDirty(draft.value, original.value) || dimensions.dirty.value)
   const complete = computed(() => isDataScopeComplete(draft.value))
 
   function applyDraft(next: DataScopeDraft) {
@@ -672,11 +674,12 @@ export function useRoleDataScopeEditor() {
     original.value = next
   }
 
-  async function start(row: RoleRow, canReadDepartments: boolean): Promise<void> {
+  async function start(row: RoleRow, canReadDepartments: boolean, canReadDimensions = false): Promise<void> {
     role.value = row
     detail.value = null
     tree.value = []
     applyDraft({ dataScope: row.dataScope, departments: [] })
+    await dimensions.load(false, [])
     open.value = true
     loading.value = true
     try {
@@ -694,6 +697,7 @@ export function useRoleDataScopeEditor() {
           ? current.customDepartments.map(item => ({ departmentId: item.departmentId, includeChildren: item.includeChildren ?? false }))
           : [],
       })
+      await dimensions.load(canReadDimensions, current.dimensions)
     }
     finally {
       loading.value = false
@@ -710,7 +714,9 @@ export function useRoleDataScopeEditor() {
       await rolesApi.update({
         ...updateBody(current.role),
         ...toDataScopePayload(draft.value),
+        dimensions: dimensions.payload(),
       })
+      dimensions.commit()
       open.value = false
       return true
     }
@@ -729,6 +735,7 @@ export function useRoleDataScopeEditor() {
     complete,
     loading,
     saving,
+    dimensions,
     start,
     save,
   }

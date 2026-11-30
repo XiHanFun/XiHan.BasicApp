@@ -42,7 +42,7 @@ public sealed class MembershipChangedHandler(ChatStore store, ChatConversationSe
 
         var userId = changed.UserId;
         var departmentId = changed.DepartmentId;
-        var inDepartment = await TenantScopedQuery.For<SysUserDepartment>(context).Where(m => m.DepartmentId == departmentId && m.UserId == userId).AnyAsync(context.CancellationToken).ConfigureAwait(false);
+        var inDepartment = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false)).Where(m => m.DepartmentId == departmentId && m.UserId == userId).AnyAsync(context.CancellationToken).ConfigureAwait(false);
         var member = await store.MemberAsync(side, conversation.Id, userId, context.CancellationToken).ConfigureAwait(false);
         if (inDepartment && member is null)
         {

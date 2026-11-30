@@ -138,6 +138,11 @@ export default {
         inherit: 'Rollen folgen',
         hint_inherit: 'Vereinigung der Rollen des Mitglieds in diesem Mandanten',
       },
+      scope_dimensions: {
+        title: 'Fachliche Dimensionen',
+        help: 'Nur Daten mit den gewählten Werten sind sichtbar; leer lassen für keine Einschränkung. Bei mehreren Rollen wird nur eingeschränkt, wenn jede Rolle Werte wählt, die Werte werden zusammengeführt.',
+        placeholder: 'Werte suchen und wählen',
+      },
       action_grant: 'Erteilen',
       action_deny: 'Verweigern',
       validity_range: '{from} bis {to}',

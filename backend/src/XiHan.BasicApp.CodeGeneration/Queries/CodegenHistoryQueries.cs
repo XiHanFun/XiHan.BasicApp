@@ -42,7 +42,7 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysCodeGenHistory>(unitOfWork.ConnectionFor(typeof(SysCodeGenHistory)), context);
+        var query = await TenantScopedQuery.ForAsync<SysCodeGenHistory>(unitOfWork.ConnectionFor(typeof(SysCodeGenHistory)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
@@ -100,7 +100,7 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
     public async Task<Result<SysCodeGenHistory>> FindAsync(Guid id, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var history = await TenantScopedQuery.For<SysCodeGenHistory>(unitOfWork.ConnectionFor(typeof(SysCodeGenHistory)), context)
+        var history = await (await TenantScopedQuery.ForAsync<SysCodeGenHistory>(unitOfWork.ConnectionFor(typeof(SysCodeGenHistory)), context).ConfigureAwait(false))
             .Where(h => h.Id == id)
             .FirstAsync(context.CancellationToken)
             .ConfigureAwait(false);

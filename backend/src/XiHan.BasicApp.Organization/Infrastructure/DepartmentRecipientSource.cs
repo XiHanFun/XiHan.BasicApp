@@ -31,7 +31,7 @@ public sealed class DepartmentRecipientSource : IRecipientSource
             return [];
         }
 
-        var departments = await TenantScopedQuery.For<SysDepartmentHierarchy>(context)
+        var departments = await (await TenantScopedQuery.ForAsync<SysDepartmentHierarchy>(context).ConfigureAwait(false))
             .Where(h => ids.Contains(h.AncestorId))
             .Select(static h => h.DescendantId)
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
@@ -40,7 +40,7 @@ public sealed class DepartmentRecipientSource : IRecipientSource
             return [];
         }
 
-        var members = await TenantScopedQuery.For<SysUserDepartment>(context)
+        var members = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => departments.Contains(m.DepartmentId))
             .Select(static m => m.UserId)
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);

@@ -163,7 +163,7 @@ public sealed class DemoAccessSeeder(
         IReadOnlyList<Guid> found = [];
         var ran = await runner.RunAsync(DemoTenantSeeder.DemoTenantId, async ctx =>
         {
-            found = await TenantScopedQuery.For<SysDepartment>(ctx).Where(d => codes.Contains(d.Code)).Select(static d => d.Id).ToListAsync(ctx.CancellationToken).ConfigureAwait(false);
+            found = await (await TenantScopedQuery.ForAsync<SysDepartment>(ctx).ConfigureAwait(false)).Where(d => codes.Contains(d.Code)).Select(static d => d.Id).ToListAsync(ctx.CancellationToken).ConfigureAwait(false);
             return Result.Success();
         }, context.CancellationToken).ConfigureAwait(false);
         return ran.IsFailure ? ran.Error! : Result.Success(found);

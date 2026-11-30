@@ -40,7 +40,7 @@ public sealed class CodegenDatasourceQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysCodeGenDataSource>(unitOfWork.ConnectionFor(typeof(SysCodeGenDataSource)), context);
+        var query = await TenantScopedQuery.ForAsync<SysCodeGenDataSource>(unitOfWork.ConnectionFor(typeof(SysCodeGenDataSource)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
@@ -96,7 +96,7 @@ public sealed class CodegenDatasourceQueries(SqlSugarUnitOfWork unitOfWork)
     public async Task<IReadOnlyList<CodegenDatasourceResponse>> OptionsAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var rows = await TenantScopedQuery.For<SysCodeGenDataSource>(unitOfWork.ConnectionFor(typeof(SysCodeGenDataSource)), context)
+        var rows = await (await TenantScopedQuery.ForAsync<SysCodeGenDataSource>(unitOfWork.ConnectionFor(typeof(SysCodeGenDataSource)), context).ConfigureAwait(false))
             .OrderBy(s => s.Order, OrderByType.Asc)
             .OrderBy(s => s.SourceName, OrderByType.Asc)
             .ToListAsync(context.CancellationToken)

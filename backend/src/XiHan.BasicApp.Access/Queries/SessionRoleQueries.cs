@@ -41,7 +41,7 @@ public sealed class SessionRoleQueries(SqlSugarUnitOfWork unitOfWork, IRepositor
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysSessionRole>(unitOfWork.ConnectionFor(typeof(SysSessionRole)), context).OwnedByCurrentTenant(context);
+        var query = (await TenantScopedQuery.ForAsync<SysSessionRole>(unitOfWork.ConnectionFor(typeof(SysSessionRole)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);

@@ -55,7 +55,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
             return Error.Validation(PrintingErrors.ScopeInvalid, PrintingMessages.ScopeInvalid);
         }
 
-        var query = TenantScopedQuery.For<SysPrintTemplate>(unitOfWork.ConnectionFor(typeof(SysPrintTemplate)), context);
+        var query = await TenantScopedQuery.ForAsync<SysPrintTemplate>(unitOfWork.ConnectionFor(typeof(SysPrintTemplate)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

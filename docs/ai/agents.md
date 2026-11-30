@@ -15,7 +15,7 @@
 后端规则：
 - 每个公开方法一个 [Operation("<资源>.<动词>")]，显式写 Expose（XHG004 编译期强制），返回 Result；不写 Controller 或 Minimal API 业务接口。
 - 权限码 <包>.<资源>.<动作>，在 <包>Permissions.cs 用 PermissionDescriptor 声明；按钮即操作，没有按钮码。
-- 平台库实体不实现 IMultiTenant（需要属主用 OwnerTenantId），租户库实体用 TenantScoped* 基类；分页查询以 TenantScopedQuery.For<T> 起手。
+- 平台库实体不实现 IMultiTenant（需要属主用 OwnerTenantId），租户库实体用 TenantScoped* 基类；分页查询以 TenantScopedQuery.ForAsync<T> 起手。
 - 文案不进代码：<包>Messages + Localization/<区域>.json × 10，键集一致。
 - 请求 DTO 有缺省值的属性用 set 不用 init；时间用 DateTimeOffset（UTC）。
 

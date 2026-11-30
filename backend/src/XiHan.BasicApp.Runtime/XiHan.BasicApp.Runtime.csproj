@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <XiHanFrameworkReference Include="XiHan.Framework.Kernel" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Auditing.Abstractions" />
     <XiHanFrameworkReference Include="XiHan.Framework.Domain" />
     <XiHanFrameworkReference Include="XiHan.Framework.Persistence.Abstractions" />
     <XiHanFrameworkReference Include="XiHan.Framework.Persistence.SqlSugar" />

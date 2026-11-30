@@ -37,7 +37,7 @@ public sealed class MembershipQueries(SqlSugarUnitOfWork unitOfWork, MembershipS
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysUserDepartment>(unitOfWork.ConnectionFor(typeof(SysUserDepartment)), context)
+        var query = (await TenantScopedQuery.ForAsync<SysUserDepartment>(unitOfWork.ConnectionFor(typeof(SysUserDepartment)), context).ConfigureAwait(false))
             .ApplyDataScope(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false), static m => m.UserId, static m => m.DepartmentId);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {

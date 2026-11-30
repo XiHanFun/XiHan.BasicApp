@@ -116,6 +116,11 @@
       "description": "Maintain separation-of-duty, mutual exclusion, cardinality and condition rules."
     },
     {
+      "name": "data-scope-dimensions",
+      "x-displayName": "Data scope dimensions",
+      "description": "Business dimensions of data scopes: list dimensions and search their values."
+    },
+    {
       "name": "delegations",
       "x-displayName": "Delegations",
       "description": "Hand a permission or a role to another user for a limited time."
@@ -20206,6 +20211,146 @@
                     "items",
                     "total",
                     "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-scope-dimensions": {
+      "get": {
+        "operationId": "data-scope-dimensions.list",
+        "tags": [
+          "data-scope-dimensions"
+        ],
+        "summary": "List data scope dimensions",
+        "description": "List the data scope dimensions registered by business packages (customers, partners, stores and so on), for the dimension value pickers of role and user data scopes.\n\nRequires permission access.data-scope-dimensions.read (Read data scope dimensions).",
+        "x-xihan-permission": "access.data-scope-dimensions.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u767B\u8BB0\u4E86\u7684\u4E1A\u52A1\u7EF4\u5EA6",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "DataScopeDimensionsResponse",
+                  "description": "\u767B\u8BB0\u4E86\u7684\u4E1A\u52A1\u7EF4\u5EA6",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u7EF4\u5EA6\uFF0C\u6309\u7F16\u7801\u6392\u5E8F",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DataScopeDimensionResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-scope-dimensions:options": {
+      "get": {
+        "operationId": "data-scope-dimensions.options",
+        "tags": [
+          "data-scope-dimensions"
+        ],
+        "summary": "Search dimension values",
+        "description": "Search the values of a data scope dimension by keyword, or resolve the display names of selected keys; at most 50 items.\n\nRequires permission access.data-scope-dimensions.read (Read data scope dimensions).",
+        "x-xihan-permission": "access.data-scope-dimensions.read",
+        "parameters": [
+          {
+            "name": "dimension",
+            "in": "query",
+            "description": "\u7EF4\u5EA6\u7F16\u7801",
+            "required": true,
+            "schema": {
+              "description": "\u7EF4\u5EA6\u7F16\u7801",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "\u5173\u952E\u5B57",
+            "required": false,
+            "schema": {
+              "description": "\u5173\u952E\u5B57",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "keys",
+            "in": "query",
+            "description": "\u8981\u56DE\u663E\u7684\u952E\uFF1B\u7ED9\u4E86\u5373\u53EA\u6309\u5B83\u67E5",
+            "required": false,
+            "schema": {
+              "description": "\u8981\u56DE\u663E\u7684\u952E\uFF1B\u7ED9\u4E86\u5373\u53EA\u6309\u5B83\u67E5",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u7EF4\u5EA6\u7684\u53D6\u503C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "DataScopeDimensionOptionsResponse",
+                  "description": "\u7EF4\u5EA6\u7684\u53D6\u503C",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u53D6\u503C",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DataScopeDimensionOptionResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
                   ]
                 }
               }
@@ -53926,6 +54071,13 @@
                       "items": {
                         "$ref": "#/components/schemas/PermissionRuleResponse"
                       }
+                    },
+                    "dimensions": {
+                      "description": "\u4E1A\u52A1\u7EF4\u5EA6\u4E0A\u5141\u8BB8\u7684\u952E\uFF08\u6CA1\u51FA\u73B0\u7684\u7EF4\u5EA6\u4E0D\u53D7\u9650\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DataScopeDimensionValuesRequest"
+                      }
                     }
                   },
                   "required": [
@@ -53933,7 +54085,8 @@
                     "permissions",
                     "memberCount",
                     "customDepartments",
-                    "rules"
+                    "rules",
+                    "dimensions"
                   ]
                 }
               }
@@ -54039,6 +54192,16 @@
                       "boolean",
                       "null"
                     ]
+                  },
+                  "dimensions": {
+                    "description": "\u4E1A\u52A1\u7EF4\u5EA6\u4E0A\u5141\u8BB8\u7684\u952E\uFF0C\u6574\u4F53\u66FF\u6362\uFF08\u6CA1\u7ED9\u7684\u7EF4\u5EA6\u4E0D\u53D7\u9650\uFF09\uFF1B\u4E0D\u5199\u5373\u4FDD\u6301",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/components/schemas/DataScopeDimensionValuesRequest"
+                    }
                   }
                 },
                 "required": [
@@ -63090,11 +63253,19 @@
                       "items": {
                         "$ref": "#/components/schemas/DataScopeDepartmentRequest"
                       }
+                    },
+                    "dimensions": {
+                      "description": "\u4E1A\u52A1\u7EF4\u5EA6\u4E0A\u5141\u8BB8\u7684\u952E\uFF08\u6CA1\u51FA\u73B0\u7684\u7EF4\u5EA6\u4E0D\u53D7\u9650\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DataScopeDimensionValuesRequest"
+                      }
                     }
                   },
                   "required": [
                     "userId",
-                    "departments"
+                    "departments",
+                    "dimensions"
                   ]
                 }
               }
@@ -63158,6 +63329,16 @@
                     "items": {
                       "$ref": "#/components/schemas/DataScopeDepartmentRequest"
                     }
+                  },
+                  "dimensions": {
+                    "description": "\u4E1A\u52A1\u7EF4\u5EA6\u4E0A\u5141\u8BB8\u7684\u952E\uFF0C\u6574\u4F53\u66FF\u6362\uFF08\u6CA1\u7ED9\u7684\u7EF4\u5EA6\u4E0D\u53D7\u9650\uFF09\uFF1B\u53EA\u6709\u8BBE\u4E86\u8986\u76D6\u65F6\u624D\u80FD\u7ED9",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/components/schemas/DataScopeDimensionValuesRequest"
+                    }
                   }
                 },
                 "required": [
@@ -63199,11 +63380,19 @@
                       "items": {
                         "$ref": "#/components/schemas/DataScopeDepartmentRequest"
                       }
+                    },
+                    "dimensions": {
+                      "description": "\u4E1A\u52A1\u7EF4\u5EA6\u4E0A\u5141\u8BB8\u7684\u952E\uFF08\u6CA1\u51FA\u73B0\u7684\u7EF4\u5EA6\u4E0D\u53D7\u9650\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DataScopeDimensionValuesRequest"
+                      }
                     }
                   },
                   "required": [
                     "userId",
-                    "departments"
+                    "departments",
+                    "dimensions"
                   ]
                 }
               }
@@ -73569,6 +73758,65 @@
         },
         "required": [
           "departmentId"
+        ]
+      },
+      "DataScopeDimensionOptionResponse": {
+        "description": "\u7EF4\u5EA6\u7684\u4E00\u4E2A\u53D6\u503C",
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "\u952E",
+            "type": "string"
+          },
+          "label": {
+            "description": "\u663E\u793A\u540D",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ]
+      },
+      "DataScopeDimensionResponse": {
+        "description": "\u4E00\u4E2A\u767B\u8BB0\u4E86\u7684\u4E1A\u52A1\u7EF4\u5EA6",
+        "type": "object",
+        "properties": {
+          "code": {
+            "description": "\u7EF4\u5EA6\u7F16\u7801",
+            "type": "string"
+          },
+          "label": {
+            "description": "\u7EF4\u5EA6\u540D\u79F0\uFF08\u6309\u5F53\u524D\u8BED\u8A00\uFF09",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ]
+      },
+      "DataScopeDimensionValuesRequest": {
+        "description": "\u4E00\u4E2A\u7EF4\u5EA6\u4E0A\u5141\u8BB8\u7684\u952E",
+        "type": "object",
+        "properties": {
+          "dimension": {
+            "description": "\u7EF4\u5EA6\u7F16\u7801",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "keys": {
+            "description": "\u5141\u8BB8\u7684\u952E\uFF1B\u7A7A\u5373\u8FD9\u4E2A\u7EF4\u5EA6\u4E0D\u53D7\u9650",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "dimension",
+          "keys"
         ]
       },
       "DelegationResponse": {
@@ -84707,6 +84955,11 @@
         "displayName": "Update constraint rules",
         "description": "Edit, enable and disable constraint rules."
       },
+      "access.data-scope-dimensions.read": {
+        "code": "access.data-scope-dimensions.read",
+        "displayName": "Read data scope dimensions",
+        "description": "List the business dimensions of data scopes and search their values, to pick the values a role or user may see."
+      },
       "access.delegations.create": {
         "code": "access.delegations.create",
         "displayName": "Create delegations",
@@ -85958,6 +86211,7 @@
       "name": "Authorization",
       "tags": [
         "constraint-rules",
+        "data-scope-dimensions",
         "delegations",
         "field-security",
         "login-bans",

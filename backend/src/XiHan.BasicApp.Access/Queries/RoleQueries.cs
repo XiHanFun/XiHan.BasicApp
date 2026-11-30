@@ -34,7 +34,7 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysRole>(unitOfWork.ConnectionFor(typeof(SysRole)), context).OwnedByCurrentTenant(context);
+        var query = (await TenantScopedQuery.ForAsync<SysRole>(unitOfWork.ConnectionFor(typeof(SysRole)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
@@ -88,7 +88,7 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
     public async Task<IReadOnlyList<SysRole>> ActiveAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return await TenantScopedQuery.For<SysRole>(unitOfWork.ConnectionFor(typeof(SysRole)), context).OwnedByCurrentTenant(context)
+        return await (await TenantScopedQuery.ForAsync<SysRole>(unitOfWork.ConnectionFor(typeof(SysRole)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context)
             .Where(r => r.Status == RoleStatus.Active)
             .OrderBy(r => r.Order, OrderByType.Asc)
             .OrderBy(r => r.Code, OrderByType.Asc)

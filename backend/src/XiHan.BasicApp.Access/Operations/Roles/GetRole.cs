@@ -20,8 +20,9 @@ namespace XiHan.BasicApp.Access.Operations.Roles;
 /// <param name="scopes">角色数据范围服务</param>
 /// <param name="members">指派仓储</param>
 /// <param name="rules">授予规则</param>
+/// <param name="dimensions">维度取值服务</param>
 [Operation(Id, Expose = Expose.Http, Permission = AccessPermissions.RolesRead)]
-public sealed class GetRole(RoleService service, RoleGrants grants, IRepository<SysUserRole, Guid> members, RoleDataScopeService scopes, PermissionRuleWriter rules) : IOperation<GetRoleRequest, RoleDetailResponse>
+public sealed class GetRole(RoleService service, RoleGrants grants, IRepository<SysUserRole, Guid> members, RoleDataScopeService scopes, PermissionRuleWriter rules, DataScopeDimensionValueService dimensions) : IOperation<GetRoleRequest, RoleDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -50,6 +51,7 @@ public sealed class GetRole(RoleService service, RoleGrants grants, IRepository<
             ? (await scopes.ListAsync(role.Id, context.CancellationToken).ConfigureAwait(false)).Select(static s => new DataScopeDepartmentRequest(s.DepartmentId, s.IncludeChildren)).ToList()
             : [];
         var ruleRows = await rules.ListAsync(role.OwnerTenantId, GrantSubjectKind.Role, role.Id, context.CancellationToken).ConfigureAwait(false);
-        return new RoleDetailResponse(RoleResponse.From(role), permissions, count, custom, ruleRows.OrderBy(static r => r.Permission, StringComparer.Ordinal).Select(PermissionRuleResponse.From).ToList());
+        var dimensionValues = await dimensions.ListAsync(role.OwnerTenantId, DataScopeSubjectKind.Role, role.Id, context.CancellationToken).ConfigureAwait(false);
+        return new RoleDetailResponse(RoleResponse.From(role), permissions, count, custom, ruleRows.OrderBy(static r => r.Permission, StringComparer.Ordinal).Select(PermissionRuleResponse.From).ToList(), dimensionValues);
     }
 }

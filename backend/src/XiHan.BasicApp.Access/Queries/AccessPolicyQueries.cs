@@ -38,7 +38,7 @@ public sealed class AccessPolicyQueries(SqlSugarUnitOfWork unitOfWork, AccessPol
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysAccessPolicy>(unitOfWork.ConnectionFor(typeof(SysAccessPolicy)), context).OwnedByCurrentTenant(context);
+        var query = (await TenantScopedQuery.ForAsync<SysAccessPolicy>(unitOfWork.ConnectionFor(typeof(SysAccessPolicy)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

@@ -138,7 +138,7 @@ public sealed class ChatConversationService(
             return Error.NotFound(ChatErrors.DepartmentNotFound, ChatMessages.DepartmentNotFound, MessageArguments.Of(("id", departmentId)));
         }
 
-        var departmentUsers = (await TenantScopedQuery.For<SysUserDepartment>(context).Where(m => m.DepartmentId == departmentId).Select(static m => m.UserId).ToListAsync(context.CancellationToken).ConfigureAwait(false)).Distinct().ToList();
+        var departmentUsers = (await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false)).Where(m => m.DepartmentId == departmentId).Select(static m => m.UserId).ToListAsync(context.CancellationToken).ConfigureAwait(false)).Distinct().ToList();
         if (!departmentUsers.Contains(caller.UserId))
         {
             return Error.Denied(ChatErrors.NotInDepartment, ChatMessages.NotInDepartment);

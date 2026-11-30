@@ -41,7 +41,7 @@ public sealed class DelegationQueries(SqlSugarUnitOfWork unitOfWork, DelegationS
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var now = clock.GetUtcNow();
-        var query = TenantScopedQuery.For<SysPermissionDelegation>(unitOfWork.ConnectionFor(typeof(SysPermissionDelegation)), context).OwnedByCurrentTenant(context);
+        var query = (await TenantScopedQuery.ForAsync<SysPermissionDelegation>(unitOfWork.ConnectionFor(typeof(SysPermissionDelegation)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

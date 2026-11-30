@@ -176,6 +176,8 @@ export const routes = {
   'constraint-rules.list': { method: 'POST', template: '/api/constraint-rules:list', path: [], query: [], success: 200 },
   'constraint-rules.set-status': { method: 'POST', template: '/api/constraint-rules/{id}:set-status', path: ['id'], query: [], success: 200 },
   'constraint-rules.update': { method: 'PUT', template: '/api/constraint-rules/{id}', path: ['id'], query: [], success: 200 },
+  'data-scope-dimensions.list': { method: 'GET', template: '/api/data-scope-dimensions', path: [], query: [], success: 200 },
+  'data-scope-dimensions.options': { method: 'GET', template: '/api/data-scope-dimensions:options', path: [], query: ['dimension', 'keyword', 'keys'], success: 200 },
   'delegations.create': { method: 'POST', template: '/api/delegations', path: [], query: [], success: 201 },
   'delegations.delete': { method: 'DELETE', template: '/api/delegations', path: [], query: ['ids'], success: 200 },
   'delegations.list': { method: 'POST', template: '/api/delegations:list', path: [], query: [], success: 200 },
@@ -839,6 +841,12 @@ export const constraintRules = {
   list: (request: RequestOf<'constraint-rules.list'>, options?: CallOptions) => invoke<RequestOf<'constraint-rules.list'>, ResponseOf<'constraint-rules.list'>>('constraint-rules.list', routes['constraint-rules.list'], request, options),
   setStatus: (request: RequestOf<'constraint-rules.set-status'>, options?: CallOptions) => invoke<RequestOf<'constraint-rules.set-status'>, ResponseOf<'constraint-rules.set-status'>>('constraint-rules.set-status', routes['constraint-rules.set-status'], request, options),
   update: (request: RequestOf<'constraint-rules.update'>, options?: CallOptions) => invoke<RequestOf<'constraint-rules.update'>, ResponseOf<'constraint-rules.update'>>('constraint-rules.update', routes['constraint-rules.update'], request, options),
+}
+
+/** 资源 `data-scope-dimensions` 的操作 */
+export const dataScopeDimensions = {
+  list: (request: RequestOf<'data-scope-dimensions.list'>, options?: CallOptions) => invoke<RequestOf<'data-scope-dimensions.list'>, ResponseOf<'data-scope-dimensions.list'>>('data-scope-dimensions.list', routes['data-scope-dimensions.list'], request, options),
+  options: (request: RequestOf<'data-scope-dimensions.options'>, options?: CallOptions) => invoke<RequestOf<'data-scope-dimensions.options'>, ResponseOf<'data-scope-dimensions.options'>>('data-scope-dimensions.options', routes['data-scope-dimensions.options'], request, options),
 }
 
 /** 资源 `delegations` 的操作 */

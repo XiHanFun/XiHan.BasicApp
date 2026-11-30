@@ -370,7 +370,7 @@ public sealed class ChatQueries(ChatStore store, IRealtimePresence presence)
     /// </summary>
     public static async Task<ChatDepartmentTreeResponse> DepartmentTreeAsync(InvocationContext context)
     {
-        var departments = await TenantScopedQuery.For<SysDepartment>(context).Where(d => d.Status == OrganizationStatus.Active).OrderBy(d => d.Order).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var departments = await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false)).Where(d => d.Status == OrganizationStatus.Active).OrderBy(d => d.Order).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         var ids = departments.Select(static d => d.Id).ToHashSet();
         var children = departments.ToLookup(d => d.ParentId is { } parent && ids.Contains(parent) ? parent : Guid.Empty);
         return new ChatDepartmentTreeResponse(Build(Guid.Empty));
@@ -390,7 +390,7 @@ public sealed class ChatQueries(ChatStore store, IRealtimePresence presence)
         var cancellationToken = context.CancellationToken;
         var members = (await store.TenantMembersAsync(caller.Side, cancellationToken).ConfigureAwait(false)).ToList();
         var side = caller.Side;
-        var query = TenantScopedQuery.For<SysUser>(context).Where(u => u.Status == UserStatus.Active && (u.HomeTenantId == side || members.Contains(u.Id)));
+        var query = (await TenantScopedQuery.ForAsync<SysUser>(context).ConfigureAwait(false)).Where(u => u.Status == UserStatus.Active && (u.HomeTenantId == side || members.Contains(u.Id)));
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
@@ -420,10 +420,10 @@ public sealed class ChatQueries(ChatStore store, IRealtimePresence presence)
     private static async Task<List<Guid>> DepartmentStaffAsync(InvocationContext context, Guid departmentId)
     {
         // 闭包表带深度 0 的自身行，一次取到部门自身与全部下级
-        var subtree = await TenantScopedQuery.For<SysDepartmentHierarchy>(context).Where(h => h.AncestorId == departmentId).Select(static h => h.DescendantId).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var subtree = await (await TenantScopedQuery.ForAsync<SysDepartmentHierarchy>(context).ConfigureAwait(false)).Where(h => h.AncestorId == departmentId).Select(static h => h.DescendantId).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         return subtree.Count == 0
             ? []
-            : [.. (await TenantScopedQuery.For<SysUserDepartment>(context).Where(m => subtree.Contains(m.DepartmentId)).Select(static m => m.UserId).ToListAsync(context.CancellationToken).ConfigureAwait(false)).Distinct()];
+            : [.. (await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false)).Where(m => subtree.Contains(m.DepartmentId)).Select(static m => m.UserId).ToListAsync(context.CancellationToken).ConfigureAwait(false)).Distinct()];
     }
 
     private static async Task<Dictionary<Guid, string>> PrimaryDepartmentNamesAsync(InvocationContext context, List<Guid> userIds)
@@ -433,14 +433,14 @@ public sealed class ChatQueries(ChatStore store, IRealtimePresence presence)
             return [];
         }
 
-        var primary = await TenantScopedQuery.For<SysUserDepartment>(context).Where(m => userIds.Contains(m.UserId) && m.IsPrimary).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var primary = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false)).Where(m => userIds.Contains(m.UserId) && m.IsPrimary).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         if (primary.Count == 0)
         {
             return [];
         }
 
         var departmentIds = primary.Select(static m => m.DepartmentId).Distinct().ToList();
-        var names = (await TenantScopedQuery.For<SysDepartment>(context).Where(d => departmentIds.Contains(d.Id)).ToListAsync(context.CancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id, static d => d.Name);
+        var names = (await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false)).Where(d => departmentIds.Contains(d.Id)).ToListAsync(context.CancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id, static d => d.Name);
         var result = new Dictionary<Guid, string>(primary.Count);
         foreach (var membership in primary)
         {

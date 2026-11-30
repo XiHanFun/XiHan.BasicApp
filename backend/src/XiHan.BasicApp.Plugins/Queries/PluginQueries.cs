@@ -38,7 +38,7 @@ public sealed class PluginQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = TenantScopedQuery.For<SysPlugin>(unitOfWork.ConnectionFor(typeof(SysPlugin)), context);
+        var query = await TenantScopedQuery.ForAsync<SysPlugin>(unitOfWork.ConnectionFor(typeof(SysPlugin)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();

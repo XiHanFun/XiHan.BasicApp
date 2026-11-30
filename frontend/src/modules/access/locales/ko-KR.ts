@@ -138,6 +138,11 @@ export default {
         inherit: '역할 따름',
         hint_inherit: '이 테넌트에서 멤버가 가진 역할의 합집합',
       },
+      scope_dimensions: {
+        title: '업무 차원',
+        help: '선택한 값의 데이터만 보입니다. 선택하지 않으면 이 차원은 제한하지 않습니다. 역할이 여러 개면 모든 역할이 값을 골랐을 때만 제한하고 값은 합칩니다.',
+        placeholder: '값을 검색해 선택',
+      },
       action_grant: '부여',
       action_deny: '거부',
       validity_range: '{from} ~ {to}',

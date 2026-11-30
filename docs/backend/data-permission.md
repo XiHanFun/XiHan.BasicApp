@@ -4,7 +4,7 @@
 
 权限码决定能否调用某个操作，数据范围决定能看到哪些行，字段安全决定行里哪些字段可读、可写。两者都在 Access 包实现：
 
-- 数据范围由各包在查询与按 ID 取单条处经 `Runtime` 的 `DataScopeQuery` 显式套用；
+- 用户与部门两档数据范围由各包在查询与按 ID 取单条处经 `Runtime` 的 `DataScopeQuery` 显式套用；业务维度（客户、合作方、门店等）按实体登记后由仓储与直查入口自动套用；
 - 字段安全由各包登记「哪些操作读、建、改哪个实体」，Access 的中间件与响应过滤器统一套用，操作本身不写字段安全代码。
 
 ## 数据范围
@@ -41,7 +41,7 @@
 
 ```csharp
 // Organization 的部门成员列表：归属人列是成员的用户 ID，部门列是所在部门
-var query = TenantScopedQuery.For<SysUserDepartment>(unitOfWork.ConnectionFor(typeof(SysUserDepartment)), context)
+var query = (await TenantScopedQuery.ForAsync<SysUserDepartment>(unitOfWork.ConnectionFor(typeof(SysUserDepartment)), context))
     .ApplyDataScope(await DataScopeQuery.ResolveAsync(context), static m => m.UserId, static m => m.DepartmentId);
 ```
 
@@ -65,6 +65,52 @@ var query = rows.Query<SysFile>(SideRows.SideOf(context))
 | Notification | 通知管理列表（按创建人；收件箱不受影响） |
 
 导出中心只列本人提交的任务，不再套数据范围。
+
+### 业务维度
+
+用户与部门之外的范围（客户归属、合作方、门店、项目）做成维度：业务包登记维度与实体的列，管理员给角色或用户挑取值，仓储与直查自动过滤，操作里不写判断。
+
+**登记维度。** 实现 `IDataScopeDimension`（Contracts），在 Feature 里登记：
+
+```csharp
+context.Services.AddDataScopeDimension<CustomerDimension>();
+```
+
+- `Code` 是维度编码：小写字母开头，由小写字母、数字、点与连字符组成，最长 64，不能是内置的 `user`、`department`。
+- `LabelKey` 是维度名称的消息键。
+- `SearchAsync` 给选择器出取值：按关键字搜，或按已选的键回显显示名，只返回当前一侧看得到的。
+- `RestrictAsync`（可选）按当前主体直接给出范围，与管理员挑的取交集，没挑过即取它；外部主体只看自己就靠它。
+
+**登记实体。** 把实体的一列登记到维度，键类型可以是字符串、`Guid`、`long`、`int` 及其可空形式：
+
+```csharp
+context.Services.AddDataScopedEntity<CrmOrder, Guid>("crm.customer", static o => o.CustomerId);
+```
+
+- 仓储的读、改、删与 `TenantScopedQuery.ForAsync` 都只看键在范围内的行，范围外的行按不存在处理；导出中心逐页调用列表操作，随之受限。
+- 一个实体登记多列时各列都要满足。内置的 `user`、`department` 也能这样登记，同一实体两个都登记是「且」；要「归属人或部门」用 `ApplyDataScope`。
+- 后台调用（没有当前调用）不受限。调用里确要看范围外的行用 `DataScopeFilter.Suspend(context, 原因)`，原因记进日志与这次调用的审计细节（`basicapp.data-scope.bypass`）。
+
+**取值与合并。**
+
+- 角色经 `roles.update` 的 `dimensions`、用户覆盖经 `user-data-scopes.set` 的 `dimensions` 整体替换（`SysDataScopeDimensionValue`）；某个维度没有取值即不受它限制。每个维度最多 200 个键，键 1 到 128 个字符。
+- 有用户级覆盖时取覆盖的取值；否则取生效角色的：一个维度只有每个角色都挑了取值才受限，键取并集。
+- 平台角色也能挑维度（数据范围仍只能全部），平台账号同样受限。
+- 插件主体在租户侧缺省什么都看不到，业务维度一样。
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `data-scope-dimensions.list` | `access.data-scope-dimensions.read` | 登记了的维度（编码与名称） |
+| `data-scope-dimensions.options` | `access.data-scope-dimensions.read` | 一个维度的取值：按关键字搜，或按键回显，最多 50 条 |
+
+| 错误码 | 含义 |
+| --- | --- |
+| `ACCESS_NOTFOUND_014` | 查取值的维度没有登记 |
+| `ACCESS_VALIDATION_061` | 给角色或用户挑的维度没有登记 |
+| `ACCESS_VALIDATION_062` | 键为空白、超过 128 个字符，或一个维度超过 200 个 |
+| `ACCESS_VALIDATION_063` | 没有用户级覆盖却给了维度取值 |
+
+前端在角色的数据范围抽屉与用户的数据范围抽屉里，每个登记了的维度出一个可搜索的多选框；没有登记维度或没有读取权限时整块不出现。
 
 ## 字段安全
 

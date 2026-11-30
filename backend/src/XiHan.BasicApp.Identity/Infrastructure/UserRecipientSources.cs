@@ -32,7 +32,7 @@ internal static class SideAccounts
             }
         }
 
-        var query = TenantScopedQuery.For<SysUser>(context).Where(u => u.Status == UserStatus.Active && (u.HomeTenantId == home || members.Contains(u.Id)));
+        var query = (await TenantScopedQuery.ForAsync<SysUser>(context).ConfigureAwait(false)).Where(u => u.Status == UserStatus.Active && (u.HomeTenantId == home || members.Contains(u.Id)));
         if (within is not null)
         {
             var ids = within.Distinct().ToList();

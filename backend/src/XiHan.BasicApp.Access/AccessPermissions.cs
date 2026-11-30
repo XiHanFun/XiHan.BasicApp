@@ -75,6 +75,11 @@ public static class AccessPermissions
     public const string UserDataScopesUpdate = "access.user-data-scopes.update";
 
     /// <summary>
+    /// 列出数据范围维度与查维度取值：<c>data-scope-dimensions.list / options</c>
+    /// </summary>
+    public const string DataScopeDimensionsRead = "access.data-scope-dimensions.read";
+
+    /// <summary>
     /// 查看字段安全规则与实体目录
     /// </summary>
     /// <remarks>
@@ -299,6 +304,7 @@ public static class AccessPermissions
         new(UserGrantsGrant, "Manage user grants", PermissionScope.Both, audited: true, description: "Grant, deny and revoke permissions directly on users, with optional validity windows."),
         new(UserDataScopesRead, "Read user data scopes", PermissionScope.Tenant, description: "View per-user data scope overrides."),
         new(UserDataScopesUpdate, "Update user data scopes", PermissionScope.Tenant, audited: true, description: "Override a user's data scope in place of their roles' scopes, or clear the override."),
+        new(DataScopeDimensionsRead, "Read data scope dimensions", PermissionScope.Both, description: "List the business dimensions of data scopes and search their values, to pick the values a role or user may see."),
         new(FieldSecurityRead, "Read field security", PermissionScope.Both, description: "View field security rules and the entities and fields they can protect."),
         new(FieldSecurityCreate, "Create field security", PermissionScope.Both, audited: true, description: "Create rules that mask or lock fields for roles, users or departments."),
         new(FieldSecurityUpdate, "Update field security", PermissionScope.Both, audited: true, description: "Edit, enable and disable field security rules."),
