@@ -1869,12 +1869,12 @@
           "properties": {
             "RateLimit": {
               "type": "object",
-              "description": "按来源地址限流：在读请求体之前取许可，超出即 429 带 Retry-After（错误码 KERNEL_UNAVAILABLE_002），不读请求体、不写报文；IPv6 按前 64 位分区，额度在框架的限流存储里（配了 Redis 即多实例共用）；写错即启动失败",
+              "description": "按来源地址限流，缺省关闭：打开后在读请求体之前取许可，超出即 429 带 Retry-After（错误码 KERNEL_UNAVAILABLE_002），不读请求体、不写报文；IPv6 按前 64 位分区，额度在框架的限流存储里（配了 Redis 即多实例共用）；写错即启动失败",
               "properties": {
                 "Enabled": {
                   "type": "boolean",
-                  "default": true,
-                  "description": "是否限流"
+                  "default": false,
+                  "description": "是否限流；不写即不限，部署方自己打开"
                 },
                 "PermitLimit": {
                   "type": "integer",

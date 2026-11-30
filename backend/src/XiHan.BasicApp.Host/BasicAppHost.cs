@@ -100,7 +100,7 @@ public static class BasicAppHost
             builder.Services.AddCors(options => options.AddDefaultPolicy(cors.Apply));
         }
 
-        // 入站 Webhook 的来源限流：写错启动即报错
+        // 入站 Webhook 的来源限流：缺省关闭，写错启动即报错
         builder.Services.AddSingleton(InboundWebhookRateLimitSettings.FromConfiguration(builder.Configuration));
 
         builder.AddXiHan(xihan =>
@@ -226,7 +226,7 @@ public static class BasicAppHost
     /// ASP.NET Core 的认证与授权排在 <c>UseXiHan()</c> 之前：只有实时 Hub 的端点带授权策略（指定框架的 <c>XiHan</c> 认证方案，不设为缺省），操作照旧由内核认证
     /// 转发头排在最前，之后的中间件、内核管道与普通端点拿到的都是还原后的客户端地址与协议；跨域（配了来源才启用）紧随其后，维护期间的 503 也带上跨域头
     /// 维护模式随后：别的节点升级共享的库期间，除健康检查外一律 503
-    /// 入站 Webhook 的来源限流再随后：在端点读请求体之前按还原后的客户端地址拦下，超出 429
+    /// 入站 Webhook 的来源限流再随后（缺省关闭）：在端点读请求体之前按还原后的客户端地址拦下，超出 429
     /// </remarks>
     public static void Map(WebApplication app)
     {

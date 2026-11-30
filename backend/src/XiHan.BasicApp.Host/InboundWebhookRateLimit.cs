@@ -23,7 +23,7 @@ namespace XiHan.BasicApp.Host;
 /// <remarks>
 /// 宿主在入站端点读请求体之前按来源地址取许可（<see cref="InboundWebhookRateLimitMiddleware"/>）：超出即 429 带 <c>Retry-After</c>，不读请求体、不写报文存储，大请求与洪泛请求在这里就挡下
 /// 每个来源每 <see cref="PeriodSeconds"/> 秒补 <see cref="PermitLimit"/> 个许可、最多攒 <see cref="Burst"/> 个；额度在框架的限流存储里，配了 Redis 即多实例共用一份
-/// 缺省开启；<see cref="Enabled"/> 写 <see langword="false"/> 即不限。配置写错启动即报错
+/// 缺省不限流，部署方把 <see cref="Enabled"/> 写成 <see langword="true"/> 才打开。配置写错启动即报错
 /// </remarks>
 public sealed record InboundWebhookRateLimitSettings
 {
@@ -45,7 +45,7 @@ public sealed record InboundWebhookRateLimitSettings
     /// <summary>
     /// 是否限流
     /// </summary>
-    public bool Enabled { get; init; } = true;
+    public bool Enabled { get; init; }
 
     /// <summary>
     /// 每个周期补充的许可数
@@ -74,13 +74,13 @@ public sealed record InboundWebhookRateLimitSettings
     /// 从配置读取
     /// </summary>
     /// <remarks>
-    /// 没写即缺省开启；开关不是 true / false、数字不是正整数、周期超过一天或突发大于补充数抛出 <see cref="ArgumentException"/>
+    /// 开关没写即不限流；开关不是 true / false、数字不是正整数、周期超过一天或突发大于补充数抛出 <see cref="ArgumentException"/>
     /// </remarks>
     public static InboundWebhookRateLimitSettings FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(ConfigurationSection);
-        var enabled = true;
+        var enabled = false;
         var rawEnabled = section[nameof(Enabled)];
         if (!string.IsNullOrWhiteSpace(rawEnabled) && !bool.TryParse(rawEnabled, out enabled))
         {

@@ -164,7 +164,7 @@ public sealed class PaymentNotifyReceiver(PaymentKeys keys) : IWebhookReceiver
 - 作用侧是接收方派发调用的那一侧：`Platform` 的码只在不给 `Tenant` 的调用里算数，`Tenant` 的只在给了 `Tenant` 的调用里算数，`Both` 两侧都算。声明的码不在权限目录里、不属于声明的作用侧，或同一类型声明了两次，启动即失败；只调匿名操作或不调操作的接收方（如 Telegram）不用声明。
 - 处理方式 `Dispatch` 在请求内处理、结果决定应答；`Defer` 放进有上限的后台队列（`XiHan:Protocols:Webhooks:DeferredCapacity`）后立即按成功应答，进程停止时没处理完的在入站报文页重放补上。
 - 处理方必须幂等：对方会重推，管理员也会重放。来源 IP 白名单另登记 `IWebhookSourceFilter`（`AddWebhookSourceFilter<T>()`）。
-- 按来源限流在宿主：读请求体之前按连接的客户端地址取许可（[`BasicApp:InboundWebhooks:RateLimit`](../configuration#basicapp-inboundwebhooks)，缺省每个来源每 60 秒 300 次，IPv6 按前 64 位），超出 429 带 `Retry-After`、错误码 `KERNEL_UNAVAILABLE_002`，不读请求体、不进存储，大请求与洪泛请求在这里就挡下。额度在框架的限流存储里，配了 Redis 即多实例共用；地址取转发头还原后的，经反向代理时要配好 [`BasicApp:ForwardedHeaders`](../configuration#basicapp-forwardedheaders)，否则所有回调共用代理的那一份额度。框架的分区限流规则（协议含 `webhooks`）照旧作用在派发出的操作调用上。
+- 按来源限流在宿主，缺省关闭，部署方在 [`BasicApp:InboundWebhooks:RateLimit`](../configuration#basicapp-inboundwebhooks) 里打开：读请求体之前按连接的客户端地址取许可（打开后缺省每个来源每 60 秒 300 次，IPv6 按前 64 位），超出 429 带 `Retry-After`、错误码 `KERNEL_UNAVAILABLE_002`，不读请求体、不进存储，大请求与洪泛请求在这里就挡下。额度在框架的限流存储里，配了 Redis 即多实例共用；地址取转发头还原后的，经反向代理时要配好 [`BasicApp:ForwardedHeaders`](../configuration#basicapp-forwardedheaders)，否则所有回调共用代理的那一份额度。框架的分区限流规则（协议含 `webhooks`）照旧作用在派发出的操作调用上。
 
 Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/webhooks/telegram/{机器人名称}`，见[消息通知](./messaging#telegram-机器人)）。
 

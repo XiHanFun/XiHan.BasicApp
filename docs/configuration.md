@@ -557,11 +557,11 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ## `BasicApp:InboundWebhooks`
 
-入站 Webhook 端点 `/webhooks/{kind}` 的来源限流在子节 `RateLimit`：宿主在读请求体之前按客户端地址取许可，超出即 429 带 `Retry-After`（错误码 `KERNEL_UNAVAILABLE_002`），不读请求体、不写报文。IPv6 按前 64 位算一个来源；额度在框架的限流存储里，配了 Redis 即多实例共用一份。地址取 [`BasicApp:ForwardedHeaders`](#basicapp-forwardedheaders) 还原后的，经反向代理时要配好受信代理。写错即启动失败（见[开放平台](./backend/open-api#入站-webhook)）。
+入站 Webhook 端点 `/webhooks/{kind}` 的来源限流在子节 `RateLimit`，缺省关闭，不配置即不限流，由部署方按回调来源的实际流量打开。打开后宿主在读请求体之前按客户端地址取许可，超出即 429 带 `Retry-After`（错误码 `KERNEL_UNAVAILABLE_002`），不读请求体、不写报文。IPv6 按前 64 位算一个来源；额度在框架的限流存储里，配了 Redis 即多实例共用一份。地址取 [`BasicApp:ForwardedHeaders`](#basicapp-forwardedheaders) 还原后的，经反向代理时要配好受信代理。写错即启动失败（见[开放平台](./backend/open-api#入站-webhook)）。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `RateLimit:Enabled` | `true` | 是否限流 |
+| `RateLimit:Enabled` | `false` | 是否限流 |
 | `RateLimit:PermitLimit` | `300` | 每个来源每个周期补充的许可数（正整数） |
 | `RateLimit:PeriodSeconds` | `60` | 补充许可的周期（秒，1–86400） |
 | `RateLimit:Burst` | 等于 `PermitLimit` | 最多攒下的许可数，即一次突发的上限（1 到 `PermitLimit`） |

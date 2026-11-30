@@ -32,7 +32,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 第三方回调经 <c>/webhooks/{kind}</c> 进来，报文存进平台库：密钥类请求头、查询串与 JSON、表单正文里的敏感字段展示时打码，验签不通过的也留着；
 /// 处理结果、业务键与处理次数回写；重放用加密保存的原值重新验签、处理次数加 1、逐项给出结果；只有平台一侧能看与重放；过了保留期的被作业删掉
-/// 接收方的服务主体只持有它声明的、属于派发那一侧的权限码，声明不合格的启动即失败；宿主在读请求体之前按来源限流，超出 429，被挡下的不读体、不进存储
+/// 接收方的服务主体只持有它声明的、属于派发那一侧的权限码，声明不合格的启动即失败；宿主的来源限流缺省关闭，打开后在读请求体之前按来源限流，超出 429，被挡下的不读体、不进存储
 /// </remarks>
 public sealed class InboundWebhooksTests : IDisposable
 {
@@ -322,7 +322,7 @@ public sealed class InboundWebhooksTests : IDisposable
     [Fact]
     public async Task Sources_OverTheirRate_AreRefusedBeforeTheBodyIsRead()
     {
-        // 每个来源一小时 2 次；测试服务器没有对端地址，按请求头给出连接上的地址
+        // 显式打开，每个来源一小时 2 次；测试服务器没有对端地址，按请求头给出连接上的地址
         const string ClientIp = "X-Test-Client-Ip";
         var state = new PartnerState();
         var (server, platform, _) = await SettingsTestHost.StartAsync(
@@ -331,6 +331,7 @@ public sealed class InboundWebhooksTests : IDisposable
             {
                 builder.Configuration.AddInMemoryCollection(
                 [
+                    new($"{InboundWebhookRateLimitSettings.ConfigurationSection}:Enabled", "true"),
                     new($"{InboundWebhookRateLimitSettings.ConfigurationSection}:PermitLimit", "2"),
                     new($"{InboundWebhookRateLimitSettings.ConfigurationSection}:PeriodSeconds", "3600"),
                 ]);
@@ -378,6 +379,46 @@ public sealed class InboundWebhooksTests : IDisposable
 
         // 被挡下的没有读体、没有进存储，也没有派发
         Assert.Equal(["A-1", "A-2", "B-1"], (await ListAsync(server, platform)).Select(static r => r.GetProperty("businessKey").GetString()).ToList());
+        Assert.Equal(3, state.Dispatched);
+    }
+
+    [Fact]
+    public async Task Sources_AreNotLimited_UnlessTheDeploymentTurnsItOn()
+    {
+        // 只写了额度、没写开关：缺省不限流
+        Assert.False(InboundWebhookRateLimitSettings.FromConfiguration(new ConfigurationBuilder().Build()).Enabled);
+        const string ClientIp = "X-Test-Client-Ip";
+        var state = new PartnerState();
+        var (server, platform, _) = await SettingsTestHost.StartAsync(
+            _database.ConnectionString,
+            configure: builder =>
+            {
+                builder.Configuration.AddInMemoryCollection([new($"{InboundWebhookRateLimitSettings.ConfigurationSection}:PermitLimit", "1")]);
+                builder.Services.AddSingleton(state).AddWebhookReceiver<PartnerReceiver>("partner");
+            },
+            configureApp: static app => app.Use(async (http, next) =>
+            {
+                if (http.Request.Headers.TryGetValue(ClientIp, out var ip))
+                {
+                    http.Connection.RemoteIpAddress = IPAddress.Parse(ip.ToString());
+                }
+
+                await next();
+            }));
+        await using var running = server;
+        Assert.False(server.Services.GetRequiredService<InboundWebhookRateLimitSettings>().Enabled);
+
+        // 同一来源连发三次都照常处理
+        foreach (var order in new[] { "C-1", "C-2", "C-3" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/webhooks/partner") { Content = new StringContent($$"""{"action":"ignore","order":"{{order}}"}""", Encoding.UTF8, "application/json") };
+            request.Headers.Add("X-Partner-Secret", Secret);
+            request.Headers.Add(ClientIp, "203.0.113.9");
+            using var response = await server.Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        Assert.Equal(["C-1", "C-2", "C-3"], (await ListAsync(server, platform)).Select(static r => r.GetProperty("businessKey").GetString()).ToList());
         Assert.Equal(3, state.Dispatched);
     }
 

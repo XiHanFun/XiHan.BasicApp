@@ -165,7 +165,7 @@ server {
 `client_max_body_size` 与 `BasicApp:Files:MaxUploadBytes`（缺省 100 MiB）保持一致；大文件走分片上传，分片经签名地址直传存储。
 
 ::: tip 真实客户端 IP
-宿主还原 `X-Forwarded-For` / `-Proto` / `-Host`，但只信本机回环。反向代理不在本机时，把它的地址或网段写进 `BasicApp:ForwardedHeaders:KnownProxies` / `KnownNetworks`（见[配置参考](./configuration#basicapp-forwardedheaders)），否则访问日志、登录地点、会话 IP 与访问策略的 IP / 地区条件看到的都是代理地址，入站 Webhook 的来源限流（[`BasicApp:InboundWebhooks`](./configuration#basicapp-inboundwebhooks)）也会让所有回调共用代理地址的那一份额度。
+宿主还原 `X-Forwarded-For` / `-Proto` / `-Host`，但只信本机回环。反向代理不在本机时，把它的地址或网段写进 `BasicApp:ForwardedHeaders:KnownProxies` / `KnownNetworks`（见[配置参考](./configuration#basicapp-forwardedheaders)），否则访问日志、登录地点、会话 IP 与访问策略的 IP / 地区条件看到的都是代理地址，打开了入站 Webhook 的来源限流（[`BasicApp:InboundWebhooks`](./configuration#basicapp-inboundwebhooks)，缺省关闭）时也会让所有回调共用代理地址的那一份额度。
 :::
 
 ## gRPC 与 CloudEvents
