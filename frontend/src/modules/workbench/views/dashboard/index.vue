@@ -4,9 +4,9 @@
 -->
 
 <script setup lang="ts">
-import type { BoardItem } from './components'
+import type { BoardItem, WidgetDef } from './components'
 import { XhButton, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhPopoverContent, XhPopoverPositioner, XhPopoverRoot, XhPopoverTrigger, XhSortableItem, XhSortableItemDragTrigger, XhSortableLiveRegion, XhSortableRoot } from '@xihan-ui/vue'
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XIconButton } from '~/components'
 import SyncStatusBadge from '~/components/common/SyncStatusBadge.vue'
@@ -15,6 +15,7 @@ import { usePermission } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppStore, useAuthStore } from '~/stores'
 import { canShowWidget, DEFAULT_BOARD, WIDGET_MAP, WIDGETS } from './components'
+import { useRuntimeWidgets } from './components/runtime-widgets'
 
 defineOptions({ name: 'WorkbenchDashboardPage' })
 
@@ -45,9 +46,19 @@ const pages = computed(() => new Set(auth.permissions?.pages ?? []))
 // 场景键保持 'workbench:widgets'（历史键），避免更名导致用户已保存布局丢失
 const sync = useUserSettingSync('workbench:widgets')
 
-// 小组件是否对当前用户可见：按声明的权限码与所属页面门控，都没声明则人人可见
+// 运行期小组件（插件贡献的）由后端列出、已按权限滤过
+const runtime = useRuntimeWidgets()
+
+function defOf(key: string): WidgetDef | undefined {
+  return WIDGET_MAP[key] ?? runtime.map.value[key]
+}
+
+// 小组件是否对当前用户可见：内置的按声明的权限码与所属页面门控，都没声明则人人可见；运行期的看后端列不列，
+// 列表还没取回时先留着（布局里存的插件小组件不能因为先渲染一帧就被滤掉）
 function canShow(key: string): boolean {
-  return canShowWidget(WIDGET_MAP[key], hasPermission, pages.value)
+  if (WIDGET_MAP[key])
+    return canShowWidget(WIDGET_MAP[key], hasPermission, pages.value)
+  return !runtime.loaded.value || key in runtime.map.value
 }
 function clampSpan(span: number) {
   if (!Number.isFinite(span))
@@ -148,6 +159,11 @@ const remote = sync.bindSection<{ items: BoardItem[] }>('board', {
   isDirty: () => dirty.value,
 })
 const ready = remote.ready
+// 运行期小组件的定义取回时把看不到的滤掉（与内置小组件随权限滤掉同一规则）；取回之前它们的格子先空着，内置小组件照常首屏就摆
+watch(() => runtime.loaded.value, (loaded) => {
+  if (loaded)
+    board.value = sanitize(board.value)
+})
 onUnmounted(() => {
   remote.dispose()
   window.removeEventListener('keydown', onPanelEsc)
@@ -155,7 +171,10 @@ onUnmounted(() => {
 })
 
 const activeKeys = computed(() => new Set(board.value.map(item => item.key)))
-const available = computed(() => WIDGETS.filter(widget => !activeKeys.value.has(widget.key) && canShow(widget.key)))
+const available = computed(() => [
+  ...WIDGETS,
+  ...runtime.list.value,
+].filter(widget => !activeKeys.value.has(widget.key) && canShow(widget.key)))
 const ids = computed(() => board.value.map(item => item.key))
 
 function onSort(move: { from: number, to: number }) {
@@ -168,7 +187,7 @@ function onSort(move: { from: number, to: number }) {
   dirty.value = true
 }
 function addWidget(key: string) {
-  const def = WIDGET_MAP[key]
+  const def = defOf(key)
   if (!def)
     return
   board.value = [
@@ -368,7 +387,7 @@ onUnmounted(() => window.removeEventListener('pointermove', onResizeMove))
         :style="{ '--widget-span': item.span }"
       >
         <div class="relative h-full" :class="customizing ? 'rounded-xl ring-1 ring-dashed ring-[hsl(var(--primary)/0.45)]' : ''">
-          <component :is="WIDGET_MAP[item.key]?.component" />
+          <component :is="defOf(item.key)?.component" />
           <!-- 边缘拖拽调宽：左右各一把手，拖动按 12 栅格吸附到最近档位（Windows 窗口式） -->
           <template v-if="customizing">
             <div
@@ -448,10 +467,10 @@ onUnmounted(() => window.removeEventListener('pointermove', onResizeMove))
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-foreground">
-                {{ t(widget.titleKey) }}
+                {{ widget.title ?? t(widget.titleKey) }}
               </div>
               <div class="truncate text-xs text-muted-foreground">
-                {{ t(widget.descKey) }}
+                {{ widget.title ? widget.description : t(widget.descKey) }}
               </div>
             </div>
             <XhButton icon-only size="sm" tone="brand" variant="subtle" :aria-label="t('workbench.widgets.add')" @click="addWidget(widget.key)">

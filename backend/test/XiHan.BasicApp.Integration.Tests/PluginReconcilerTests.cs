@@ -193,6 +193,20 @@ public sealed class PluginReconcilerTests : IDisposable
     }
 
     [Fact]
+    public async Task CatalogWithoutTheWidgetTitle_FailsTheLoad()
+    {
+        var (server, platform, host) = await StartAsync();
+        await using var _ = server;
+
+        // 小组件的标题取插件握手的消息目录：替身的目录只有接口文档的分组名，这次加载算失败，插件被卸掉
+        var id = await InstallAsync(server, platform, PluginsTests.Package(descriptor: static d => d["extends"] = PluginsTests.Widgets()), Cache, Config);
+        await SwitchAsync(server, platform, id, enable: true);
+        var failed = await StatusAsync(server, platform, id);
+        Assert.Equal((false, PluginsErrors.CatalogIncomplete), (failed.GetProperty("isLoaded").GetBoolean(), ErrorCodeOf(failed, "errorCode")));
+        Assert.Equal([PluginsTests.ManifestId], host.Unloads);
+    }
+
+    [Fact]
     public async Task Startup_RestoresEnabledPlugins_ReExtractingFromFiles_AndDeleteUnloads()
     {
         string id;

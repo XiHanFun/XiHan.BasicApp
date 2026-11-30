@@ -166,7 +166,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             () => CheckPermissions(manifest, descriptor, name),
             () => CheckPages(package, name),
             () => CheckCallbacks(manifest, descriptor),
-            () => descriptor.Extends.Count > 0 ? Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.ExtendsUnsupported) : null,
+            () => CheckExtensions(manifest, descriptor, name),
             () => CheckConflicts(manifest, owned),
         };
         foreach (var check in checks)
@@ -454,6 +454,55 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return false;
         }
     }
+
+    /// <summary>
+    /// 扩展点是已开放的，每一项合它的规则
+    /// </summary>
+    /// <remarks>
+    /// 工作台小组件：键 <c>&lt;短名&gt;.&lt;名&gt;</c> 不重复，取数操作是本插件的，形态已定义，有标题键，宽度 1 到 12；
+    /// 标题与说明在插件握手的消息目录里，加载之后才核对（<see cref="PluginsErrors.CatalogIncomplete"/>）
+    /// </remarks>
+    private static Error? CheckExtensions(Manifest manifest, PluginDescriptor descriptor, string name)
+    {
+        var widgets = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < descriptor.Extends.Count; index++)
+        {
+            var extension = descriptor.Extends[index];
+            var point = PluginExtensionPoints.PointOf(extension);
+            if (!PluginExtensionPoints.Supported.Contains(point, StringComparer.Ordinal))
+            {
+                return Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.ExtendsUnsupported, MessageArguments.Of(("point", point), ("supported", string.Join(", ", PluginExtensionPoints.Supported))));
+            }
+
+            PluginWidgetExtension? widget;
+            try
+            {
+                widget = extension.Deserialize(PluginsJsonContext.Default.PluginWidgetExtension);
+            }
+            catch (JsonException exception)
+            {
+                return ExtensionInvalid(index, exception.Path ?? "$");
+            }
+
+            var path = widget is null ? "$"
+                : !PageCodePattern().IsMatch(widget.Code) || !widget.Code.StartsWith(name + ".", StringComparison.Ordinal) || !widgets.Add(widget.Code) ? "code"
+                : !manifest.Contributes.Operations.Contains(widget.Operation, StringComparer.Ordinal) ? "operation"
+                : !Enum.IsDefined(widget.Kind) ? "kind"
+                : string.IsNullOrWhiteSpace(widget.TitleKey) ? "titleKey"
+                : widget.DescriptionKey is { } description && string.IsNullOrWhiteSpace(description) ? "descriptionKey"
+                : widget.Span is < 1 or > 12 ? "span"
+                : null;
+            if (path is not null)
+            {
+                return ExtensionInvalid(index, path);
+            }
+        }
+
+        return null;
+    }
+
+    private static Error ExtensionInvalid(int index, string path)
+        => Error.Validation(PluginsErrors.ExtensionInvalid, PluginsMessages.ExtensionInvalid, MessageArguments.Of(("index", index), ("path", path)));
 
     /// <summary>
     /// 回调要持有的码都是宿主已登记的，且清单申请了回调要的管道能力

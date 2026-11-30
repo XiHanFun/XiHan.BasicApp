@@ -15,6 +15,7 @@
 
 - 四个权限码都在租户侧，写操作审计。租户要用，平台先把它们加进租户的套餐，再授给角色。
 - 页面 `crm.customers`（`/plugins/crm/customers`），声明式描述在 `pages/customers.json`：列表、新建、修改与删除各绑一个操作，前端文案在 `locales/<区域>.json`，嵌套在短名 `crm` 之下。
+- 工作台小组件 `crm.recent`（最近的客户，列表形态）：取数操作 `crm-customers.recent` 不对外发布，返回当前租户的客户总数与最后加进来的五位，标题与说明在握手的消息目录里。
 - 页面 `crm.board`（`/plugins/crm/board`）是脚本页面：客户看板，源码 `frontend/pages/board.vue`，经插件运行时调 `crm-customers.list`、按短名取文案。带脚本页面的包要有受信任的签名，安装时批准 `ui:script`。
 - 握手的消息目录（`CrmCatalog`）带失败文案、权限码显示名、操作标题、接口文档的分组名 `openapi.groups.crm.*` 与资源标签名 `openapi.tags.crm_customers.*`。
 - 失败码：名称为空 `CRM_VALIDATION_001`，客户不存在或不在本租户 `CRM_NOTFOUND_001`。

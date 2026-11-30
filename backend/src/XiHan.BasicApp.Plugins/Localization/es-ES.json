@@ -45,7 +45,7 @@
   "plugins.contribution.page_invalid": "La página '{code}' no es válida: revise su código, ruta, clave de título, permiso y archivo de vista de esquema.",
   "plugins.contribution.callback_unknown": "El código de permiso de devolución de llamada '{code}' no está registrado en la aplicación.",
   "plugins.contribution.callback_pipeline_required": "Un plugin que llame a la aplicación debe solicitar capability:kernel.pipeline en su manifiesto.",
-  "plugins.contribution.extends_unsupported": "Los puntos de extensión aún no son compatibles; quite extends de basicapp.plugin.json.",
+  "plugins.contribution.extends_unsupported": "El punto de extensión '{point}' no está disponible; los disponibles son: {supported}.",
   "plugins.grants.missing": "A la aprobación le faltan concesiones obligatorias: {grants}.",
   "plugins.grants.invalid": "La concesión '{grant}' no es obligatoria ni opcional para este plugin.",
   "plugins.query.filter_unsupported": "No se admite el filtro '{field}' con el operador '{operator}'.",
@@ -85,5 +85,9 @@
   "plugins.upgrade.not_newer": "La versión {version} no es más reciente que la versión actual {current}; para volver a una versión subida, use la reversión.",
   "plugins.upgrade.version_uploaded": "La versión {version} de este complemento ya se subió antes; para cambiar a ella, use la reversión.",
   "plugins.script.untrusted": "Las páginas de script se ejecutan con todos los permisos de frontend del usuario que ha iniciado sesión, por lo que un complemento con páginas de script debe estar firmado por un editor de confianza.",
-  "plugins.web.not_found": "No se encontró el archivo de frontend '{path}' del complemento '{name}' {version}."
+  "plugins.web.not_found": "No se encontró el archivo de frontend '{path}' del complemento '{name}' {version}.",
+  "plugins.contribution.extension_invalid": "El elemento {index} de extends en basicapp.plugin.json no es válido en '{path}'.",
+  "plugins.widget.not_found": "No se encontró el widget del complemento '{key}'.",
+  "plugins.widget.unreadable": "Los datos del widget del complemento '{key}' no se pueden leer: la respuesta debe tener la forma de los widgets integrados.",
+  "plugins.widget.credential_missing": "El widget del complemento '{key}' obtiene sus datos como el llamador, pero esta llamada no trae credenciales."
 }

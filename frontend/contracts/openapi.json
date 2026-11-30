@@ -82142,6 +82142,35 @@
           "kind": {
             "description": "\u53D6\u6570\u5F62\u6001",
             "$ref": "#/components/schemas/WorkbenchWidgetKind"
+          },
+          "title": {
+            "description": "\u8FD0\u884C\u671F\u5C0F\u7EC4\u4EF6\u7684\u6807\u9898",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "\u8FD0\u884C\u671F\u5C0F\u7EC4\u4EF6\u7684\u8BF4\u660E",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "description": "\u8FD0\u884C\u671F\u5C0F\u7EC4\u4EF6\u7684\u56FE\u6807",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "span": {
+            "description": "\u8FD0\u884C\u671F\u5C0F\u7EC4\u4EF6\u7684\u7F3A\u7701\u5BBD\u5EA6\uFF0812 \u6805\u683C\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         },
         "required": [

@@ -31,6 +31,11 @@ public static class PluginsErrors
     public const string WebFileNotFound = "PLUGINS_NOTFOUND_103";
 
     /// <summary>
+    /// 本节点没有这个插件小组件
+    /// </summary>
+    public const string WidgetNotFound = "PLUGINS_NOTFOUND_104";
+
+    /// <summary>
     /// 插件包读不出、过大或结构不对
     /// </summary>
     public const string PackageInvalid = "PLUGINS_VALIDATION_101";
@@ -79,6 +84,11 @@ public static class PluginsErrors
     /// 升级用的包是另一个插件
     /// </summary>
     public const string UpgradeMismatch = "PLUGINS_VALIDATION_110";
+
+    /// <summary>
+    /// 旁挂清单 <c>extends</c> 的一项不合它所在扩展点的规则
+    /// </summary>
+    public const string ExtensionInvalid = "PLUGINS_VALIDATION_111";
 
     /// <summary>
     /// 清单 ID 或短名已经安装过
@@ -137,4 +147,17 @@ public static class PluginsErrors
     /// 版本的包文件不在了或与安装时的散列不一致
     /// </summary>
     public const string PackageUnavailable = "PLUGINS_UNAVAILABLE_102";
+
+    /// <summary>
+    /// 插件小组件的取数应答读不出
+    /// </summary>
+    /// <remarks>
+    /// 应答要与内置小组件同一形状（<c>WorkbenchWidgetData</c>）
+    /// </remarks>
+    public const string WidgetUnreadable = "PLUGINS_UNAVAILABLE_103";
+
+    /// <summary>
+    /// 插件小组件取数要以调用方的身份调插件的操作，这次调用没有带凭据
+    /// </summary>
+    public const string WidgetCredentialMissing = "PLUGINS_UNAVAILABLE_104";
 }

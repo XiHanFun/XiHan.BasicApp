@@ -4,18 +4,18 @@
 -->
 
 <script setup lang="ts">
-import type { WidgetData } from './widget-data'
+import type { WidgetData, WidgetEntry } from './widget-data'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { workbench as workbenchApi } from '~/contracts'
 import { Icon } from '~/iconify'
 import { useFormatters } from './charts/chart-helpers'
-import { errorText, viewerOffset } from './widget-data'
+import { errorText, isRuntimeWidget, runtimeIcon, viewerOffset } from './widget-data'
 import WidgetCard from './WidgetCard.vue'
 
 /**
  * 今日统计：各包登记的单值指标（今日登录、今日访问、今日异常、在线用户……），只列调用方看得到的，
- * 后端加了新指标这里自动多一格。较昨日的变化写在悬停提示里
+ * 后端加了新指标这里自动多一格；插件贡献的指标用后端翻译好的标题与它的图标。较昨日的变化写在悬停提示里
  */
 defineOptions({ name: 'StatsWidget' })
 
@@ -31,7 +31,7 @@ const METRIC_META: Record<string, { icon: string, color: string }> = {
 }
 const FALLBACK_META = { icon: 'lucide:gauge', color: 'var(--xh-color-blue-500)' }
 
-const metrics = ref<Array<{ key: string, data: WidgetData | null }>>([])
+const metrics = ref<Array<{ entry: WidgetEntry, data: WidgetData | null }>>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
@@ -43,11 +43,11 @@ onMounted(async () => {
     const rank = (key: string) => (order.includes(key)
       ? order.indexOf(key)
       : order.length)
-    const keys = items.filter(item => item.kind === 'Metric').map(item => item.key).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    const entries = items.filter(item => item.kind === 'Metric').sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key))
     const offset = viewerOffset()
-    metrics.value = await Promise.all(keys.map(async key => ({
-      key,
-      data: await workbenchApi.widgetData({ key, offset }).catch(() => null),
+    metrics.value = await Promise.all(entries.map(async entry => ({
+      entry,
+      data: await workbenchApi.widgetData({ key: entry.key, offset }).catch(() => null),
     })))
   }
   catch (cause) {
@@ -63,20 +63,26 @@ function labelOf(key: string): string {
   return t(`workbench.metrics.${key.replace(/[.-]/g, '_')}`)
 }
 
-const statCards = computed(() => metrics.value.map(({ key, data }) => {
+const statCards = computed(() => metrics.value.map(({ entry, data }) => {
+  const { key } = entry
+  const runtime = isRuntimeWidget(entry)
   const meta = METRIC_META[key] ?? FALLBACK_META
   const value = data?.value
   const previous = data?.previous
   return {
     key,
-    label: labelOf(key),
+    label: runtime
+      ? entry.title ?? key
+      : labelOf(key),
     value,
     hint: value == null || previous == null
       ? undefined
       : t('workbench.charts.vs_yesterday_count', {
           value: formatters.value.number(previous),
         }),
-    icon: meta.icon,
+    icon: runtime
+      ? runtimeIcon(entry)
+      : meta.icon,
     color: meta.color,
   }
 }))

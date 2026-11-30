@@ -106,6 +106,21 @@ public sealed class PluginEndToEndTests : IDisposable
         var (_, chinese) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/plugin-views", token: contoso, acceptLanguage: "zh-CN"));
         Assert.Equal("客户", chinese.GetProperty("plugins")[0].GetProperty("texts").GetProperty("crm.customers.title").GetString());
 
+        // 工作台小组件：标题与说明取插件握手的消息目录、按调用方的语言；取数经插件的操作，按调用方的租户
+        var (_, widgets) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/workbench:widgets", token: contoso, acceptLanguage: "zh-CN"));
+        var widget = widgets.GetProperty("items").EnumerateArray().Single(static w => w.GetProperty("key").GetString() == CrmPluginPackage.Widget);
+        Assert.Equal(("List", "最近的客户", "lucide:contact", 4), (widget.GetProperty("kind").GetString(), widget.GetProperty("title").GetString(), widget.GetProperty("icon").GetString(), widget.GetProperty("span").GetInt32()));
+        Assert.Contains("示例客户管理插件", widget.GetProperty("description").GetString(), StringComparison.Ordinal);
+        var builtIn = widgets.GetProperty("items").EnumerateArray().First(static w => w.GetProperty("key").GetString() != CrmPluginPackage.Widget);
+        Assert.Equal(JsonValueKind.Null, builtIn.GetProperty("title").ValueKind);
+        var (counted, count) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workbench:widget-data?key={CrmPluginPackage.Widget}&days=30&offset=480", token: contoso));
+        Assert.True(counted.StatusCode == HttpStatusCode.OK, count.GetRawText());
+        Assert.Equal(1, count.GetProperty("value").GetInt64());
+        var recent = Assert.Single(count.GetProperty("items").EnumerateArray());
+        Assert.Equal((customerId, "Ada Lovelace", "ada@contoso.test", "/plugins/crm/customers"), (recent.GetProperty("id").GetString(), recent.GetProperty("title").GetString(), recent.GetProperty("kind").GetString(), recent.GetProperty("link").GetString()));
+        var (_, none) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workbench:widget-data?key={CrmPluginPackage.Widget}&days=30&offset=480", token: fabrikam));
+        Assert.Equal(0, none.GetProperty("value").GetInt64());
+
         // 权限目录：插件资源的显示名同样取握手带来的消息目录（资源标签），授权穿梭框按它分段
         var (_, catalog) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/permissions?side=tenant", token: platform, acceptLanguage: "zh-CN"));
         var crmRead = catalog.GetProperty("items").EnumerateArray().Single(static i => i.GetProperty("code").GetString() == CrmPluginPackage.Read);
@@ -120,9 +135,12 @@ public sealed class PluginEndToEndTests : IDisposable
         Assert.Equal("CRM", document.GetProperty("info").GetProperty("title").GetString());
         Assert.Equal(["/api/crm-customers", "/api/crm-customers/{id}"], document.GetProperty("paths").EnumerateObject().Select(static p => p.Name).Order(StringComparer.Ordinal));
 
-        // 套餐收回插件码：租户立即用不了
+        // 套餐收回插件码：租户立即用不了，小组件随之看不到
         await SetEditionAsync(server, platform, enterprise, remove: plugin);
         Assert.Equal(HttpStatusCode.Forbidden, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/crm-customers", token: contoso))).Response.StatusCode);
+        var (_, gated) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/workbench:widgets", token: contoso));
+        Assert.DoesNotContain(gated.GetProperty("items").EnumerateArray(), static w => w.GetProperty("key").GetString() == CrmPluginPackage.Widget);
+        Assert.Equal(HttpStatusCode.Forbidden, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workbench:widget-data?key={CrmPluginPackage.Widget}", token: contoso))).Response.StatusCode);
 
         // 停用：路由、分组文档与插件页面一起撤回
         var (disabled, disabledBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/plugins:disable", JsonSerializer.Serialize(new { ids = new[] { id } }), platform));

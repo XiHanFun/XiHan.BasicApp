@@ -1,6 +1,6 @@
 # 插件
 
-本页说明插件包的格式、脚本页面、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
+本页说明插件包的格式、脚本页面、扩展点、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
 
 Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省开）：平台一侧上传 `.xhplugin` 包，核对通过、批准授予后登记安装。插件由框架的插件宿主隔离运行（缺省只允许进程外），宿主不编译、不执行插件源码；核对只读包，插件代码一行不跑。安装只登记包与授予，装好的插件缺省停用；启用后各节点按库加载，没有任何启用的插件时不起插件进程。
 
@@ -119,6 +119,33 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 
 模块由普通端点 `GET /api/plugins/{name}/{version}/web/{path}` 读出。动态 `import()` 带不了认证头，这个端点匿名可读，只放前端代码与资源、不含数据：只有本节点加载着、带脚本页面的插件的当前版本可读，扩展名只收 `.js`、`.mjs`、`.css`、`.json`、`.map` 与常见图片、字体（不提供 HTML 与 SVG），越出 `web/` 的路径、停用后与别的版本一律 404 `PLUGINS_NOTFOUND_103`；内容按版本不变，长期缓存。
 
+## 扩展点
+
+旁挂清单的 `extends` 把插件的操作接进宿主现有的能力，每一项按 `point` 分；还没开放的扩展点安装时即拒（`PLUGINS_VALIDATION_105`，错误参数带上已开放的扩展点）。现在开放的是工作台小组件：
+
+```json
+{
+  "point": "workbench.widget",
+  "code": "crm.recent",
+  "operation": "crm-customers.recent",
+  "kind": "List",
+  "titleKey": "crm.widgets.recent.title",
+  "descriptionKey": "crm.widgets.recent.description",
+  "icon": "lucide:contact",
+  "span": 4
+}
+```
+
+| 成员 | 规则 |
+| --- | --- |
+| `code` | 小组件的键 `<短名>.<名>`，同一插件里不重复，也是看板布局里存的键 |
+| `operation` | 本插件的操作，不必发布到 HTTP；请求是 `{ "days", "offset" }`（区间天数、查看者相对 UTC 的分钟数），应答与内置小组件同一形状（`value`、`previous`、`series`、`slices`、`items`），应当只读、只返回调用方租户的数据 |
+| `kind` | `Metric`、`Chart` 或 `List`：数值并进「今日统计」，图表与列表在看板上各占一块 |
+| `titleKey` / `descriptionKey` | 标题与添加面板里的说明，取插件握手的消息目录（不是前端文案）；加载后核对 en-US 里有，缺了即 `PLUGINS_VALIDATION_108` |
+| `icon` / `span` | 图标（iconify 名，缺省按形态）与缺省宽度（12 栅格，1 到 12，缺省 4） |
+
+不合规则即 `PLUGINS_VALIDATION_111`，错误参数是出错项的序号 `index` 与成员 `path`。看小组件要的权限码取取数操作要的权限码，工作台按它判可见与取数；取数是一次嵌套调用：新的作用域、调用方的凭据与区域，经完整管道调插件的操作，授权、租户、套餐门控与审计照常，应答读不出即 `PLUGINS_UNAVAILABLE_103`。
+
 ## 签名与可信发布者
 
 发布者用 ECDSA P-256 私钥给包签名，签名文件 `basicapp.signature.json` 放在包根上，有未知字段即当读不出：
@@ -170,7 +197,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | 权限码 | 与框架清单的 `contributes.permissions` 是同一组；合 `<短名>.<资源>.<动作>`，资源段是本插件某个操作的资源段 | `PLUGINS_VALIDATION_105` |
 | 页面 | 码 `<短名>.<页>`、路由 `/plugins/<短名>/<页>`、有标题键；视图种类 `schema`（文件在包里，描述合上节的规则）或 `script`（`web/` 下的 `.js`，在包里）；所需权限码是本插件的或宿主已登记的；标题与描述用到的文案键 en-US 里都有 | `PLUGINS_VALIDATION_105` |
 | 回调 | 码是宿主已登记的；有回调时框架清单的 `permissions` 要申请 `capability:kernel.pipeline` | `PLUGINS_VALIDATION_105` |
-| 扩展点 | `extends` 为空 | `PLUGINS_VALIDATION_105` |
+| 扩展点 | `extends` 每一项的扩展点已开放、合它的规则，见[扩展点](#扩展点) | `PLUGINS_VALIDATION_105`、`PLUGINS_VALIDATION_111` |
 | 登记冲突 | 操作与权限码都还没被登记 | `PLUGINS_CONFLICT_102` |
 | 脚本页面 | 带脚本页面的包是受信任的发布者签的 | `PLUGINS_DENIED_104` |
 | 已安装 | 清单 ID 与短名都没被已安装的插件占用 | `PLUGINS_CONFLICT_101` |
@@ -233,7 +260,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | 信任复核 | 按版本的签名结论与当时的 `TrustedPublishers`、`AllowUnsigned` 再判一次，不过即记 `PLUGINS_DENIED_102` / `PLUGINS_DENIED_103`，不起插件；带脚本页面的还要此刻受信任（放行开关不算），不过即 `PLUGINS_DENIED_104` |
 | 解包 | 每个版本解到 `<CacheDirectory>/<清单 ID>/<版本 ID>/`，目录在就直接用；不在时从 Files 取包，按安装时的 SHA-256 核对后解开，对不上或存储读不出即 `PLUGINS_UNAVAILABLE_102`。当前平台的 `runtimes/<运行时标识>/` 铺到目录的根上，别的平台的不解 |
 | 加载 | 按隔离级别交给对应的插件宿主（没装该宿主即 `PLUGINS_UNAVAILABLE_101`），带上批准的授予（`callback:`、`data-scope:` 与 `ui:script` 由 BasicApp 自己解释，不交给宿主）。宿主把握手的消息目录、权限码与代理操作一次登记，插件的操作随即有 HTTP 路由；成功后贡献的权限码等接进来（见下节） |
-| 文案核对 | 加载成功后核对插件的消息目录：接口文档的分组名与说明 `openapi.groups.<短名>.name` / `.description`、插件每个资源的标签名 `openapi.tags.<资源>.name` 要有 en-US（键里的连字符写成下划线），缺了即卸掉、记 `PLUGINS_VALIDATION_108` |
+| 文案核对 | 加载成功后核对插件的消息目录：接口文档的分组名与说明 `openapi.groups.<短名>.name` / `.description`、插件每个资源的标签名 `openapi.tags.<资源>.name`（键里的连字符写成下划线）与小组件的标题、说明要有 en-US，缺了即卸掉、记 `PLUGINS_VALIDATION_108` |
 | 重新加载 | 版本或授予变了先卸后载；换版本失败即重载旧版本，新版本的错误码留着 |
 | 停用、卸载 | 先撤回权限码与回调授予，再让宿主停掉插件；在途调用照常完成或以框架的 `PLUGINS_UNAVAILABLE_001` 结束 |
 | 失败 | 只让这个插件失败：错误码记进 `lastErrorCode`，健康项 `basicapp.plugins` 降级；原因排除后再启用一次即重试 |
@@ -262,7 +289,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 每个加载成功的插件在接口文档里单独一组：组名是短名，归属是清单 ID，排在各包的分组之后（序号从 1000 起）。全量 `/openapi.json` 的 `x-tagGroups` 多出这一组，`/openapi/<短名>.json` 只含这个插件的操作，标题与说明取插件的消息目录；停用或卸载即撤回。导出的契约快照（`frontend/contracts`）不加载插件，只有内置操作。
 
-`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述与脚本页面（客户看板）怎样写；集成测试用它走安装到卸载的全程，前端端到端用它在插件页面里增删改查、打开客户看板。
+`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述、脚本页面（客户看板）与工作台小组件（最近的客户）怎样写；集成测试用它走安装到卸载的全程，前端端到端用它在插件页面里增删改查、打开客户看板、把小组件摆上工作台。
 
 ## 卸载
 

@@ -59,6 +59,11 @@ internal static class CrmPluginPackage
     public const string Publisher = "XiHanFun";
 
     /// <summary>
+    /// 工作台小组件「最近的客户」的键
+    /// </summary>
+    public const string Widget = "crm.recent";
+
+    /// <summary>
     /// 看板（脚本页面）的模块在包里的路径
     /// </summary>
     public const string BoardModule = "web/board.js";

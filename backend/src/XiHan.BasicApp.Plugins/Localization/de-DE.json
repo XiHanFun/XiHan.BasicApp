@@ -45,7 +45,7 @@
   "plugins.contribution.page_invalid": "Die Seite '{code}' ist ungültig: Code, Route, Titelschlüssel, Berechtigung und Schema-Ansichtsdatei prüfen.",
   "plugins.contribution.callback_unknown": "Der Callback-Berechtigungscode '{code}' ist in der Anwendung nicht registriert.",
   "plugins.contribution.callback_pipeline_required": "Ein Plugin, das die Anwendung zurückruft, muss im Manifest capability:kernel.pipeline anfordern.",
-  "plugins.contribution.extends_unsupported": "Erweiterungspunkte werden noch nicht unterstützt; entfernen Sie extends aus basicapp.plugin.json.",
+  "plugins.contribution.extends_unsupported": "Der Erweiterungspunkt '{point}' ist nicht verfügbar; verfügbar sind: {supported}.",
   "plugins.grants.missing": "Der Genehmigung fehlen erforderliche Freigaben: {grants}.",
   "plugins.grants.invalid": "Die Freigabe '{grant}' ist für dieses Plugin weder erforderlich noch optional.",
   "plugins.query.filter_unsupported": "Der Filter '{field}' mit dem Operator '{operator}' wird nicht unterstützt.",
@@ -85,5 +85,9 @@
   "plugins.upgrade.not_newer": "Version {version} ist nicht neuer als die aktuelle Version {current}; wechseln Sie zu einer hochgeladenen Version stattdessen per Zurücksetzen.",
   "plugins.upgrade.version_uploaded": "Version {version} dieses Plugins wurde bereits hochgeladen; wechseln Sie stattdessen per Zurücksetzen zu ihr.",
   "plugins.script.untrusted": "Skriptseiten laufen mit allen Frontend-Berechtigungen des angemeldeten Benutzers; ein Plugin mit Skriptseiten muss daher von einem vertrauenswürdigen Herausgeber signiert sein.",
-  "plugins.web.not_found": "Die Frontend-Datei '{path}' des Plugins '{name}' {version} wurde nicht gefunden."
+  "plugins.web.not_found": "Die Frontend-Datei '{path}' des Plugins '{name}' {version} wurde nicht gefunden.",
+  "plugins.contribution.extension_invalid": "Eintrag {index} von extends in basicapp.plugin.json ist bei '{path}' ungültig.",
+  "plugins.widget.not_found": "Das Plugin-Widget '{key}' wurde nicht gefunden.",
+  "plugins.widget.unreadable": "Die Daten des Plugin-Widgets '{key}' sind nicht lesbar: Die Antwort hat die Form der integrierten Widgets.",
+  "plugins.widget.credential_missing": "Das Plugin-Widget '{key}' ruft seine Daten als Aufrufer ab, dieser Aufruf enthält aber keine Anmeldeinformationen."
 }

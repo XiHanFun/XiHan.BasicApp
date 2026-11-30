@@ -5,6 +5,7 @@ using System.ComponentModel.DataAnnotations;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
+using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Permissions;
 using SecurityPolicies = XiHan.BasicApp.Contracts.Security.Policies;
@@ -19,9 +20,29 @@ public sealed record WorkbenchWidgetsRequest;
 /// <summary>
 /// 调用方看得到的一个小组件
 /// </summary>
+/// <remarks>
+/// 运行期小组件（插件贡献的）另带按调用方区域翻译好的标题与说明、图标与缺省宽度；内置小组件这几项为空，前端按键找自己的定义
+/// </remarks>
 /// <param name="Key">键</param>
 /// <param name="Kind">取数形态</param>
-public sealed record WorkbenchWidgetResponse(string Key, WorkbenchWidgetKind Kind);
+/// <param name="Title">运行期小组件的标题</param>
+/// <param name="Description">运行期小组件的说明</param>
+/// <param name="Icon">运行期小组件的图标</param>
+/// <param name="Span">运行期小组件的缺省宽度（12 栅格）</param>
+public sealed record WorkbenchWidgetResponse(string Key, WorkbenchWidgetKind Kind, string? Title = null, string? Description = null, string? Icon = null, int? Span = null)
+{
+    /// <summary>
+    /// 由登记的小组件给出，运行期小组件的文案按调用方区域翻译
+    /// </summary>
+    public static WorkbenchWidgetResponse From(WorkbenchWidget widget, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(widget);
+        ArgumentNullException.ThrowIfNull(context);
+        return widget.Display is { } display
+            ? new WorkbenchWidgetResponse(widget.Key, widget.Kind, context.Localize(display.TitleKey), display.DescriptionKey is { } description ? context.Localize(description) : null, display.Icon, display.Span)
+            : new WorkbenchWidgetResponse(widget.Key, widget.Kind);
+    }
+}
 
 /// <summary>
 /// 调用方看得到的小组件
@@ -133,7 +154,7 @@ public sealed class ListWidgets(WidgetCatalog catalog) : IOperation<WorkbenchWid
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var visible = await catalog.VisibleAsync(context).ConfigureAwait(false);
-        return visible.Map(static widgets => new WorkbenchWidgetsResponse(widgets.Select(static w => new WorkbenchWidgetResponse(w.Key, w.Kind)).ToList()));
+        return visible.Map(widgets => new WorkbenchWidgetsResponse(widgets.Select(w => WorkbenchWidgetResponse.From(w, context)).ToList()));
     }
 }
 

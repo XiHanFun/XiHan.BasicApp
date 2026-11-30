@@ -68,6 +68,23 @@ export function useWidgetData(key: string, days: MaybeRefOrGetter<number> = 30) 
   return { data, loading, error, reload: load }
 }
 
+/** 运行期小组件的缺省图标：按形态 */
+const RUNTIME_ICONS: Record<WidgetEntry['kind'], string> = {
+  Metric: 'lucide:gauge',
+  Chart: 'lucide:chart-line',
+  List: 'lucide:list',
+}
+
+/** 后端带了标题的是运行期小组件（插件贡献的）：前端没有它的定义，按形态通用渲染 */
+export function isRuntimeWidget(entry: WidgetEntry): boolean {
+  return entry.title != null
+}
+
+/** 运行期小组件的图标：后端给了用它，没给按形态 */
+export function runtimeIcon(entry: WidgetEntry): string {
+  return entry.icon || RUNTIME_ICONS[entry.kind]
+}
+
 /** 序列里按键取一条的值（没有这条为空数组） */
 export function lineOf(data: WidgetData | null | undefined, key: string): number[] {
   return data?.series?.lines.find(line => line.key === key)?.values ?? []

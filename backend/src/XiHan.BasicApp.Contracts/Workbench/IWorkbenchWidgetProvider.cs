@@ -57,10 +57,23 @@ public enum WorkbenchWidgetKind
 /// <summary>
 /// 一个登记的小组件
 /// </summary>
+/// <remarks>
+/// 内置小组件的标题、图标与渲染由前端按键登记；运行期才有的小组件（插件贡献的）前端不认得，带上 <see cref="Display"/>，前端按形态通用渲染
+/// </remarks>
 /// <param name="Key">键，以包名开头，如 <c>auditing.login-trend</c></param>
 /// <param name="Kind">取数形态</param>
 /// <param name="Permission">看它要的权限码；为空即登录就能看</param>
-public sealed record WorkbenchWidget(string Key, WorkbenchWidgetKind Kind, string? Permission);
+/// <param name="Display">运行期小组件的展示信息；内置小组件为空</param>
+public sealed record WorkbenchWidget(string Key, WorkbenchWidgetKind Kind, string? Permission, WorkbenchWidgetDisplay? Display = null);
+
+/// <summary>
+/// 运行期小组件的展示信息
+/// </summary>
+/// <param name="TitleKey">标题的消息键</param>
+/// <param name="DescriptionKey">添加面板里说明的消息键；为空即没有说明</param>
+/// <param name="Icon">图标（iconify 名）；为空用形态的缺省图标</param>
+/// <param name="Span">缺省宽度（12 栅格）</param>
+public sealed record WorkbenchWidgetDisplay(string TitleKey, string? DescriptionKey, string? Icon, int Span);
 
 /// <summary>
 /// 取小组件数据的参数

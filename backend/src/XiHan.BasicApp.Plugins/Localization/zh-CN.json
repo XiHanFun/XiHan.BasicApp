@@ -45,7 +45,7 @@
   "plugins.contribution.page_invalid": "页面 '{code}' 不合规则：检查页面码、路由、标题键、权限码与声明式视图文件。",
   "plugins.contribution.callback_unknown": "回调权限码 '{code}' 应用没有登记。",
   "plugins.contribution.callback_pipeline_required": "要回调应用的插件须在清单里申请 capability:kernel.pipeline。",
-  "plugins.contribution.extends_unsupported": "还不支持扩展点；请从 basicapp.plugin.json 里去掉 extends。",
+  "plugins.contribution.extends_unsupported": "扩展点 '{point}' 还没开放，已开放的是：{supported}。",
   "plugins.grants.missing": "批准的授予缺少必须项：{grants}。",
   "plugins.grants.invalid": "授予 '{grant}' 对这个插件既不是必须项也不是可选项。",
   "plugins.query.filter_unsupported": "不支持对 '{field}' 用 '{operator}' 筛选。",
@@ -85,5 +85,9 @@
   "plugins.upgrade.not_newer": "版本 {version} 不比当前版本 {current} 新；要换回已上传过的版本请用回退。",
   "plugins.upgrade.version_uploaded": "这个插件的 {version} 版本以前上传过；要换上它请用回退。",
   "plugins.script.untrusted": "脚本页面拥有当前登录用户的全部前端权限，带脚本页面的插件必须由受信任的发布者签名。",
-  "plugins.web.not_found": "插件 '{name}' {version} 的前端文件 '{path}' 不存在。"
+  "plugins.web.not_found": "插件 '{name}' {version} 的前端文件 '{path}' 不存在。",
+  "plugins.contribution.extension_invalid": "basicapp.plugin.json 的 extends 第 {index} 项在 '{path}' 处不合规则。",
+  "plugins.widget.not_found": "插件小组件 '{key}' 不存在。",
+  "plugins.widget.unreadable": "插件小组件 '{key}' 的数据读不出：应答要与内置小组件同一形状。",
+  "plugins.widget.credential_missing": "插件小组件 '{key}' 要以调用方的身份取数，这次调用没有带凭据。"
 }

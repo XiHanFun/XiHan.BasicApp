@@ -45,7 +45,7 @@
   "plugins.contribution.page_invalid": "La page '{code}' n’est pas valide : vérifiez son code, sa route, sa clé de titre, son autorisation et son fichier de vue de schéma.",
   "plugins.contribution.callback_unknown": "Le code d’autorisation de rappel '{code}' n’est pas enregistré par l’application.",
   "plugins.contribution.callback_pipeline_required": "Un plugin qui rappelle l’application doit demander capability:kernel.pipeline dans son manifeste.",
-  "plugins.contribution.extends_unsupported": "Les points d’extension ne sont pas encore pris en charge ; retirez extends de basicapp.plugin.json.",
+  "plugins.contribution.extends_unsupported": "Le point d’extension '{point}' n’est pas disponible ; les points disponibles sont : {supported}.",
   "plugins.grants.missing": "Il manque des autorisations requises dans l’approbation : {grants}.",
   "plugins.grants.invalid": "L’autorisation '{grant}' n’est ni requise ni facultative pour ce plugin.",
   "plugins.query.filter_unsupported": "Le filtre '{field}' avec l’opérateur '{operator}' n’est pas pris en charge.",
@@ -85,5 +85,9 @@
   "plugins.upgrade.not_newer": "La version {version} n’est pas plus récente que la version actuelle {current} ; pour revenir à une version téléversée, utilisez le retour arrière.",
   "plugins.upgrade.version_uploaded": "La version {version} de ce plugin a déjà été téléversée ; pour y passer, utilisez le retour arrière.",
   "plugins.script.untrusted": "Les pages de script s’exécutent avec toutes les autorisations frontend de l’utilisateur connecté : un plugin qui en contient doit être signé par un éditeur de confiance.",
-  "plugins.web.not_found": "Le fichier frontend '{path}' du plugin '{name}' {version} est introuvable."
+  "plugins.web.not_found": "Le fichier frontend '{path}' du plugin '{name}' {version} est introuvable.",
+  "plugins.contribution.extension_invalid": "L’élément {index} de extends dans basicapp.plugin.json est invalide à '{path}'.",
+  "plugins.widget.not_found": "Le widget de plugin '{key}' est introuvable.",
+  "plugins.widget.unreadable": "Les données du widget de plugin '{key}' sont illisibles : la réponse doit avoir la forme des widgets intégrés.",
+  "plugins.widget.credential_missing": "Le widget de plugin '{key}' récupère ses données en tant qu’appelant, mais cet appel ne porte aucun identifiant."
 }

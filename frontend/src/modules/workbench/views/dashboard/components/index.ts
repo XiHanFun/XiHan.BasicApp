@@ -4,6 +4,7 @@
  */
 
 import type { Component } from 'vue'
+import type { WidgetEntry } from './widget-data'
 import type { WorkbenchListWidget } from '~/stores'
 import { defineComponent, h, markRaw } from 'vue'
 import { useWorkbenchWidgets } from '~/stores'
@@ -21,15 +22,21 @@ import TopOperationsWidget from './charts/TopOperationsWidget.vue'
 import ClockWidget from './ClockWidget.vue'
 import FavoritesWidget from './FavoritesWidget.vue'
 import RegisteredListWidget from './RegisteredListWidget.vue'
+import RuntimeWidget from './RuntimeWidget.vue'
 import StatsWidget from './StatsWidget.vue'
 import TodoWidget from './TodoWidget.vue'
 import WelcomeWidget from './WelcomeWidget.vue'
+import { runtimeIcon } from './widget-data'
 
-/** 小组件定义：键、i18n 标题/描述键、图标、默认宽度（12 栅格）、组件、可选权限码 */
+/** 小组件定义：键、i18n 标题/描述键（运行期小组件是后端翻译好的标题/描述）、图标、默认宽度（12 栅格）、组件、可选权限码 */
 export interface WidgetDef {
   key: string
   titleKey: string
   descKey: string
+  /** 运行期小组件的标题：后端已按区域翻译，有它就不查 titleKey */
+  title?: string
+  /** 运行期小组件的说明 */
+  description?: string
   icon: string
   defaultSpan: number
   component: Component
@@ -95,6 +102,26 @@ function registered(widget: WorkbenchListWidget): WidgetDef {
 
 // 模块 setup 在挂载之前登记完，看板这一块按需加载时已经齐了
 WIDGETS.push(...useWorkbenchWidgets().map(registered))
+
+/**
+ * 运行期小组件（插件贡献的）的定义：标题与说明是后端翻译好的文本，按形态通用渲染
+ * 可见与否后端已按权限判过，不再带权限码
+ */
+export function runtimeWidget(entry: WidgetEntry): WidgetDef {
+  return {
+    key: entry.key,
+    titleKey: '',
+    descKey: '',
+    title: entry.title ?? entry.key,
+    description: entry.description ?? undefined,
+    icon: runtimeIcon(entry),
+    defaultSpan: entry.span ?? 4,
+    component: markRaw(defineComponent({
+      name: 'RuntimeWidgetCell',
+      setup: () => () => h(RuntimeWidget, { widget: entry }),
+    })),
+  }
+}
 
 /**
  * 小组件对当前用户是否可见，按声明的权限码与所属页面门控

@@ -88,6 +88,7 @@ public sealed record PluginRelease(
             descriptor.PluginApi,
             [.. descriptor.Permissions.Select(p => new PermissionDescriptor(p.Code, text(PermissionKey(p.Code, "name")) ?? p.Code, p.Scope, p.Audited, text(PermissionKey(p.Code, "description"))))],
             [.. descriptor.Pages.Select(p => new LoadedPluginPage(p.Code, p.Route, p.TitleKey, p.Icon, p.Order, p.Permission, p.View.Kind, p.View.IsSchema ? files[p.View.File] : null, p.View.IsScript ? p.View.File : null))],
+            PluginExtensionPoints.WidgetsOf(descriptor),
             PluginInspector.Locales.ToDictionary(static locale => locale, locale => TextsOf(files[PluginTexts.EntryOf(locale)], locale), StringComparer.Ordinal),
             [.. Grants.Where(static g => g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal)).Select(static g => g[PluginInspector.CallbackPrefix.Length..])],
             Grants.Contains(PluginInspector.DataScopeAll, StringComparer.Ordinal),

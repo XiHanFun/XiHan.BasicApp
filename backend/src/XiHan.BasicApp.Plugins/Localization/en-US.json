@@ -45,7 +45,7 @@
   "plugins.contribution.page_invalid": "Page '{code}' is invalid: check its code, route, title key, permission and schema view file.",
   "plugins.contribution.callback_unknown": "Callback permission code '{code}' is not registered by the application.",
   "plugins.contribution.callback_pipeline_required": "A plugin that calls back the application must request capability:kernel.pipeline in its manifest.",
-  "plugins.contribution.extends_unsupported": "Extension points are not supported yet; remove extends from basicapp.plugin.json.",
+  "plugins.contribution.extends_unsupported": "Extension point '{point}' is not available; the available points are: {supported}.",
   "plugins.grants.missing": "The approval lacks required grants: {grants}.",
   "plugins.grants.invalid": "Grant '{grant}' is neither required nor optional for this plugin.",
   "plugins.query.filter_unsupported": "Filter '{field}' with operator '{operator}' is not supported.",
@@ -85,5 +85,9 @@
   "plugins.upgrade.not_newer": "Version {version} is not newer than the current version {current}; switch to an uploaded version with rollback instead.",
   "plugins.upgrade.version_uploaded": "Version {version} of this plugin was uploaded before; switch to it with rollback instead.",
   "plugins.script.untrusted": "Script pages run with all the front-end permissions of the signed-in user, so a plugin with script pages must be signed by a trusted publisher.",
-  "plugins.web.not_found": "Front-end file '{path}' of plugin '{name}' {version} was not found."
+  "plugins.web.not_found": "Front-end file '{path}' of plugin '{name}' {version} was not found.",
+  "plugins.contribution.extension_invalid": "Item {index} of extends in basicapp.plugin.json is invalid at '{path}'.",
+  "plugins.widget.not_found": "Plugin widget '{key}' was not found.",
+  "plugins.widget.unreadable": "The data of plugin widget '{key}' is unreadable: the response takes the shape of the built-in widgets.",
+  "plugins.widget.credential_missing": "Plugin widget '{key}' fetches its data as the caller, but this call carries no credential."
 }

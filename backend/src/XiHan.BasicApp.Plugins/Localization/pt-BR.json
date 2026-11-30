@@ -45,7 +45,7 @@
   "plugins.contribution.page_invalid": "A página '{code}' é inválida: verifique o código, a rota, a chave de título, a permissão e o arquivo de visão de esquema.",
   "plugins.contribution.callback_unknown": "O código de permissão de callback '{code}' não está registrado pela aplicação.",
   "plugins.contribution.callback_pipeline_required": "Um plugin que chama de volta a aplicação deve solicitar capability:kernel.pipeline no manifesto.",
-  "plugins.contribution.extends_unsupported": "Pontos de extensão ainda não são suportados; remova extends de basicapp.plugin.json.",
+  "plugins.contribution.extends_unsupported": "O ponto de extensão '{point}' não está disponível; os disponíveis são: {supported}.",
   "plugins.grants.missing": "Faltam concessões obrigatórias na aprovação: {grants}.",
   "plugins.grants.invalid": "A concessão '{grant}' não é obrigatória nem opcional para este plugin.",
   "plugins.query.filter_unsupported": "O filtro '{field}' com o operador '{operator}' não é suportado.",
@@ -85,5 +85,9 @@
   "plugins.upgrade.not_newer": "A versão {version} não é mais nova que a versão atual {current}; para voltar a uma versão enviada, use a reversão.",
   "plugins.upgrade.version_uploaded": "A versão {version} deste plugin já foi enviada antes; para trocar para ela, use a reversão.",
   "plugins.script.untrusted": "Páginas de script são executadas com todas as permissões de frontend do usuário conectado, por isso um plugin com páginas de script precisa ser assinado por um editor confiável.",
-  "plugins.web.not_found": "O arquivo de frontend '{path}' do plugin '{name}' {version} não foi encontrado."
+  "plugins.web.not_found": "O arquivo de frontend '{path}' do plugin '{name}' {version} não foi encontrado.",
+  "plugins.contribution.extension_invalid": "O item {index} de extends em basicapp.plugin.json é inválido em '{path}'.",
+  "plugins.widget.not_found": "O widget do plugin '{key}' não foi encontrado.",
+  "plugins.widget.unreadable": "Os dados do widget do plugin '{key}' não podem ser lidos: a resposta deve ter o formato dos widgets integrados.",
+  "plugins.widget.credential_missing": "O widget do plugin '{key}' obtém os dados como o chamador, mas esta chamada não traz credencial."
 }

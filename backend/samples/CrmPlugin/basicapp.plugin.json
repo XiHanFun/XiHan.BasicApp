@@ -30,5 +30,16 @@
     }
   ],
   "callbacks": [],
-  "extends": []
+  "extends": [
+    {
+      "point": "workbench.widget",
+      "code": "crm.recent",
+      "operation": "crm-customers.recent",
+      "kind": "List",
+      "titleKey": "crm.widgets.recent.title",
+      "descriptionKey": "crm.widgets.recent.description",
+      "icon": "lucide:contact",
+      "span": 4
+    }
+  ]
 }

@@ -43,6 +43,16 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     public const string DeleteOperation = "crm-customers.delete";
 
     /// <summary>
+    /// 最近的客户：工作台小组件的取数操作，不对外发布
+    /// </summary>
+    public const string RecentOperation = "crm-customers.recent";
+
+    /// <summary>
+    /// 小组件列出的客户数
+    /// </summary>
+    private const int RecentCount = 5;
+
+    /// <summary>
     /// 租户的 Baggage 键
     /// </summary>
     private const string TenantKey = "xihan.tenant";
@@ -109,6 +119,14 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
             RequestSchema = """{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]}""",
             ResponseSchema = """{"type":"object","properties":{}}""",
         });
+        response.Operations.Add(new OperationDeclaration
+        {
+            Id = RecentOperation,
+            Stability = "experimental",
+            Permission = "crm.crm-customers.read",
+            RequestSchema = """{"type":"object","properties":{"days":{"type":"integer"},"offset":{"type":"integer"}}}""",
+            ResponseSchema = """{"type":"object","properties":{"value":{"type":"integer"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"kind":{"type":["string","null"]},"link":{"type":"string"}}}}},"required":["value","items"]}""",
+        });
         response.Catalogs.Add(CrmCatalog.Create());
         return Task.FromResult(response);
     }
@@ -167,7 +185,7 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     public override Task<InvokeResponse> Invoke(InvokeRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Operation is not (ListOperation or CreateOperation or UpdateOperation or DeleteOperation))
+        if (request.Operation is not (ListOperation or CreateOperation or UpdateOperation or DeleteOperation or RecentOperation))
         {
             throw new RpcException(new Grpc.Core.Status(StatusCode.Unimplemented, $"Operation '{request.Operation}' is not served by this plugin."));
         }
@@ -182,10 +200,27 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
         return Task.FromResult(request.Operation switch
         {
             ListOperation => Success(new JsonObject { ["items"] = new JsonArray([.. customers.List(tenant).Select(ToJson)]) }),
+            RecentOperation => Recent(tenant),
             CreateOperation => Create(tenant, payload),
             UpdateOperation => Update(tenant, payload),
             _ => Delete(tenant, payload),
         });
+    }
+
+    /// <summary>
+    /// 最近的客户：总数与最后加进来的几位，与内置列表小组件同一形状
+    /// </summary>
+    private InvokeResponse Recent(string tenant)
+    {
+        var all = customers.List(tenant);
+        var items = all.Reverse().Take(RecentCount).Select(static c => (JsonNode)new JsonObject
+        {
+            ["id"] = c.Id.ToString(),
+            ["title"] = c.Name,
+            ["kind"] = c.Email,
+            ["link"] = "/plugins/crm/customers",
+        });
+        return Success(new JsonObject { ["value"] = all.Count, ["items"] = new JsonArray([.. items]) });
     }
 
     /// <summary>

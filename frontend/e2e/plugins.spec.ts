@@ -143,6 +143,25 @@ test('租户管理员从「插件应用」菜单进客户页面，增删改查�
   await expect(page.getByText('共 1 位客户，1 位留了邮箱')).toBeVisible()
   // 客户页留在标签页缓存里，同一个邮箱在页面上不止一处：只看看板的卡片
   await expect(page.getByRole('listitem').filter({ hasText: 'ada@crm.e2e.test' })).toContainText('Ada Lovelace')
+
+  // 插件的工作台小组件：添加面板里有「最近的客户」（标题来自插件的消息目录），摆上看板后列出刚改过名的客户
+  await page.goto('/#/workbench/dashboard')
+  await page.getByTitle('自定义', { exact: true }).click()
+  // 折叠按钮还在退场动画里，名字也是「自定义」：取操作栏里后出现的那个
+  await page.getByRole('button', { name: '自定义', exact: true }).last().click()
+  await page.getByRole('button', { name: '添加小组件' }).first().click()
+  const panel = page.getByRole('dialog', { name: '可添加的小组件' })
+  await expect(panel.getByText('当前租户最后加进来的客户，来自示例客户管理插件。')).toBeVisible()
+  await panel.locator('div').filter({ hasText: '最近的客户' }).filter({
+    has: page.getByRole('button', { name: '添加小组件' }),
+  }).last().getByRole('button', { name: '添加小组件' }).click()
+  // 关面板用它的关闭按钮：Escape 会连看板的悬浮操作栏一起收起
+  await panel.getByRole('button', { name: '关闭' }).click()
+  await expect(panel).toBeHidden()
+  await page.getByRole('button', { name: '完成', exact: true }).click()
+  const widget = page.locator('section').filter({ hasText: '最近的客户' })
+  await expect(widget.getByRole('button', { name: /Ada Lovelace/ })).toBeVisible()
+
   await sidebar.getByText('客户', { exact: true }).click()
   await expect(page).toHaveURL(/#\/plugins\/crm\/customers/)
 

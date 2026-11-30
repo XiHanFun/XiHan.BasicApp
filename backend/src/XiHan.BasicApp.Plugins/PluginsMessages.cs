@@ -262,9 +262,20 @@ public static class PluginsMessages
     public const string CallbackPipelineRequired = "plugins.contribution.callback_pipeline_required";
 
     /// <summary>
-    /// 扩展点还不支持
+    /// 扩展点还没开放
     /// </summary>
+    /// <remarks>
+    /// 参数：<c>point</c>、<c>supported</c>（已开放的扩展点，逗号分隔）
+    /// </remarks>
     public const string ExtendsUnsupported = "plugins.contribution.extends_unsupported";
+
+    /// <summary>
+    /// 旁挂清单 <c>extends</c> 的一项不合规则
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>index</c>、<c>path</c>（这一项里出错的成员）
+    /// </remarks>
+    public const string ExtensionInvalid = "plugins.contribution.extension_invalid";
 
     /// <summary>
     /// 清单 ID 或短名已经安装过
@@ -376,6 +387,30 @@ public static class PluginsMessages
     /// 参数：<c>name</c>、<c>version</c>、<c>path</c>（<c>web/</c> 之后的路径）
     /// </remarks>
     public const string WebFileNotFound = "plugins.web.not_found";
+
+    /// <summary>
+    /// 本节点没有这个插件小组件
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>key</c>
+    /// </remarks>
+    public const string WidgetNotFound = "plugins.widget.not_found";
+
+    /// <summary>
+    /// 插件小组件的取数应答读不出
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>key</c>
+    /// </remarks>
+    public const string WidgetUnreadable = "plugins.widget.unreadable";
+
+    /// <summary>
+    /// 插件小组件取数没有调用方的凭据
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>key</c>
+    /// </remarks>
+    public const string WidgetCredentialMissing = "plugins.widget.credential_missing";
 
     /// <summary>
     /// 插件没有这个版本

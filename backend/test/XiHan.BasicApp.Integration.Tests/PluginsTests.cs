@@ -131,6 +131,19 @@ public sealed class PluginsTests : IDisposable
     }
 
     /// <summary>
+    /// 合规的工作台小组件扩展，可以先改再用
+    /// </summary>
+    /// <remarks>
+    /// 数值形态，取数绑插件的 <c>weather.get</c>
+    /// </remarks>
+    internal static JsonArray Widgets(Action<JsonObject>? change = null)
+    {
+        var widget = JsonNode.Parse("""{"point":"workbench.widget","code":"weather.now","operation":"weather.get","kind":"Metric","titleKey":"weather.widgets.now.title","span":3}""")!.AsObject();
+        change?.Invoke(widget);
+        return [widget];
+    }
+
+    /// <summary>
     /// 拼一个插件包
     /// </summary>
     /// <remarks>
@@ -325,7 +338,14 @@ public sealed class PluginsTests : IDisposable
             ("page view text", Package(files: static f => f["pages/forecast.json"] = Encoding.UTF8.GetBytes(View(static v => v["columns"]![0]!["titleKey"] = "weather.alerts.level"))), PluginsErrors.ContributionInvalid, "code=weather.forecast;key=weather.alerts.level"),
             ("unknown callback", Package(manifest: static m => m["permissions"] = new JsonArray(PluginInspector.PipelineCapability), descriptor: static d => d["callbacks"] = new JsonArray("weather.nothing.read")), PluginsErrors.ContributionInvalid, "code=weather.nothing.read"),
             ("callback without pipeline", Package(descriptor: static d => d["callbacks"] = new JsonArray(PluginsPermissions.PluginsRead)), PluginsErrors.ContributionInvalid, null),
-            ("extends", Package(descriptor: static d => d["extends"] = JsonNode.Parse("""[{"point":"users.detail"}]""")), PluginsErrors.ContributionInvalid, null),
+            ("extension point", Package(descriptor: static d => d["extends"] = JsonNode.Parse("""[{"point":"users.detail"}]""")), PluginsErrors.ContributionInvalid, "point=users.detail;supported=workbench.widget"),
+            ("widget member", Package(descriptor: static d => d["extends"] = Widgets(static w => w["size"] = 2)), PluginsErrors.ExtensionInvalid, "index=0;path=$.size"),
+            ("widget code", Package(descriptor: static d => d["extends"] = Widgets(static w => w["code"] = "now")), PluginsErrors.ExtensionInvalid, "index=0;path=code"),
+            ("widget code twice", Package(descriptor: static d => d["extends"] = new JsonArray(Widgets()[0]!.DeepClone(), Widgets()[0]!.DeepClone())), PluginsErrors.ExtensionInvalid, "index=1;path=code"),
+            ("widget operation", Package(descriptor: static d => d["extends"] = Widgets(static w => w["operation"] = "files.list")), PluginsErrors.ExtensionInvalid, "index=0;path=operation"),
+            ("widget kind", Package(descriptor: static d => d["extends"] = Widgets(static w => w["kind"] = "Gauge")), PluginsErrors.ExtensionInvalid, "index=0;path=$.kind"),
+            ("widget title", Package(descriptor: static d => d["extends"] = Widgets(static w => w["titleKey"] = " ")), PluginsErrors.ExtensionInvalid, "index=0;path=titleKey"),
+            ("widget span", Package(descriptor: static d => d["extends"] = Widgets(static w => w["span"] = 13)), PluginsErrors.ExtensionInvalid, "index=0;path=span"),
         };
         // 同一错误码下的几种情形按错误参数区分（形如 键=值，没有参数的为空）
         foreach (var (name, package, code, detail) in cases)
@@ -334,6 +354,11 @@ public sealed class PluginsTests : IDisposable
             var actual = body.TryGetProperty("details", out var details) ? string.Join(';', details.EnumerateObject().Select(static p => $"{p.Name}={(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.GetRawText())}")) : null;
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest && body.GetProperty("code").GetString() == code && actual == detail, $"{name}: {(int)response.StatusCode} {body.GetRawText()}");
         }
+
+        // 合规的工作台小组件不另要授予
+        var (widget, widgetBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Widgets())));
+        Assert.True(widget.StatusCode == HttpStatusCode.OK, widgetBody.GetRawText());
+        Assert.Equal(["binding:cache", "config:XiHan:Weather"], Strings(widgetBody.GetProperty("requiredGrants")));
 
         // 回调持有宿主已登记的码、清单申请了管道能力：回调进必须批准的授予
         var (callback, callbackBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(manifest: static m => m["permissions"] = new JsonArray(PluginInspector.PipelineCapability), descriptor: static d => d["callbacks"] = new JsonArray(PluginsPermissions.PluginsRead))));

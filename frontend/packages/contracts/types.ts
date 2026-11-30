@@ -17551,6 +17551,17 @@ export interface components {
             key: string;
             /** @description 取数形态 */
             kind: components["schemas"]["WorkbenchWidgetKind"];
+            /** @description 运行期小组件的标题 */
+            title?: string | null;
+            /** @description 运行期小组件的说明 */
+            description?: string | null;
+            /** @description 运行期小组件的图标 */
+            icon?: string | null;
+            /**
+             * Format: int32
+             * @description 运行期小组件的缺省宽度（12 栅格）
+             */
+            span?: number | null;
         };
         /** @description 活动的一个输入属性 */
         WorkflowActivityInputResponse: {

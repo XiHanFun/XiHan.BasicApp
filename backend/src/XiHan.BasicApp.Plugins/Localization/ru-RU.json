@@ -45,7 +45,7 @@
   "plugins.contribution.page_invalid": "Страница '{code}' некорректна: проверьте код, маршрут, ключ заголовка, разрешение и файл схемы представления.",
   "plugins.contribution.callback_unknown": "Код разрешения обратного вызова '{code}' не зарегистрирован в приложении.",
   "plugins.contribution.callback_pipeline_required": "Плагин, вызывающий приложение, должен запросить capability:kernel.pipeline в манифесте.",
-  "plugins.contribution.extends_unsupported": "Точки расширения пока не поддерживаются; удалите extends из basicapp.plugin.json.",
+  "plugins.contribution.extends_unsupported": "Точка расширения '{point}' недоступна; доступны: {supported}.",
   "plugins.grants.missing": "В одобрении не хватает обязательных разрешений: {grants}.",
   "plugins.grants.invalid": "Разрешение '{grant}' не является ни обязательным, ни необязательным для этого плагина.",
   "plugins.query.filter_unsupported": "Фильтр '{field}' с оператором '{operator}' не поддерживается.",
@@ -85,5 +85,9 @@
   "plugins.upgrade.not_newer": "Версия {version} не новее текущей версии {current}; чтобы вернуться к загруженной версии, используйте откат.",
   "plugins.upgrade.version_uploaded": "Версия {version} этого плагина уже загружалась; чтобы переключиться на неё, используйте откат.",
   "plugins.script.untrusted": "Страницы-скрипты выполняются со всеми правами фронтенда вошедшего пользователя, поэтому плагин со страницами-скриптами должен быть подписан доверенным издателем.",
-  "plugins.web.not_found": "Файл фронтенда '{path}' плагина '{name}' {version} не найден."
+  "plugins.web.not_found": "Файл фронтенда '{path}' плагина '{name}' {version} не найден.",
+  "plugins.contribution.extension_invalid": "Элемент {index} из extends в basicapp.plugin.json неверен в '{path}'.",
+  "plugins.widget.not_found": "Виджет плагина '{key}' не найден.",
+  "plugins.widget.unreadable": "Данные виджета плагина '{key}' не читаются: ответ должен иметь форму встроенных виджетов.",
+  "plugins.widget.credential_missing": "Виджет плагина '{key}' получает данные от имени вызывающего, но в этом вызове нет учётных данных."
 }

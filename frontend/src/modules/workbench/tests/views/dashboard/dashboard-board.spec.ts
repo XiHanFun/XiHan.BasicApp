@@ -21,6 +21,18 @@ const remote = vi.hoisted(() => ({
   listener: null as null | ((value: unknown) => void),
 }))
 
+// 运行期小组件（插件贡献的）另有用例：这里没有，列表视作已取回
+vi.mock('@/modules/workbench/views/dashboard/components/runtime-widgets', async () => {
+  const { computed, ref, shallowRef } = await import('vue')
+  return {
+    useRuntimeWidgets: () => ({
+      list: shallowRef([]),
+      map: computed(() => ({})),
+      loaded: ref(true),
+    }),
+  }
+})
+
 vi.mock('@/modules/workbench/views/dashboard/components', () => {
   const stub = (key: string) => markRaw(defineComponent({
     name: `Stub-${key}`,

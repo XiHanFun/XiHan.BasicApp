@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Plugins.Domain.Packages;
 
 namespace XiHan.BasicApp.Plugins.Infrastructure;
 
@@ -14,6 +15,7 @@ namespace XiHan.BasicApp.Plugins.Infrastructure;
 /// <param name="PluginApi">旁挂清单的插件接口大版本：脚本页面要与前端运行时的大版本一致</param>
 /// <param name="Permissions">插件贡献的权限描述（作用侧与审计取自旁挂清单）</param>
 /// <param name="Pages">插件的页面，带视图描述</param>
+/// <param name="Widgets">插件贡献的工作台小组件</param>
 /// <param name="Texts">插件的前端文案：按区域，键是点号连接的路径</param>
 /// <param name="Callbacks">平台批准的回调权限码：插件主体持有的宿主权限码</param>
 /// <param name="UnrestrictedData">平台批准了 <c>data-scope:all</c>：插件主体不受数据范围限制</param>
@@ -25,6 +27,7 @@ public sealed record LoadedPlugin(
     string PluginApi,
     IReadOnlyList<PermissionDescriptor> Permissions,
     IReadOnlyList<LoadedPluginPage> Pages,
+    IReadOnlyList<PluginWidgetExtension> Widgets,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Texts,
     IReadOnlyList<string> Callbacks,
     bool UnrestrictedData,

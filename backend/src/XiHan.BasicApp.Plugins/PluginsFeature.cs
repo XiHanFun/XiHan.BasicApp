@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Plugins.Domain.Packages;
 using XiHan.BasicApp.Plugins.Domain.Services;
 using XiHan.BasicApp.Plugins.Infrastructure;
@@ -98,6 +99,8 @@ public sealed class PluginsFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<IRuntimePageSource>(static sp => sp.GetRequiredService<PluginPages>());
         // 每个已加载的插件一组接口文档，随加载与卸载出现与撤回
         context.Services.AddSingleton<IOpenApiGroupSource, PluginOpenApiGroups>();
+        // 插件贡献的工作台小组件：工作台按作用域汇总各包的提供方，取数在当前调用里执行插件的操作
+        context.Services.AddScoped<IWorkbenchWidgetProvider, PluginWidgets>();
         context.Services.AddSingleton<PluginCache>();
         context.Services.AddSingleton<PluginReconciler>();
         context.Services.AddScoped<PluginChanges>();

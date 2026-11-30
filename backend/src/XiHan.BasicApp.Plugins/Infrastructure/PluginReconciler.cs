@@ -359,6 +359,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// </summary>
     /// <remarks>
     /// 分组名与说明（组名即短名）、插件每个资源的标签显示名，都按 en-US 找；资源取宿主里归属这个插件的操作。键里的连字符换成下划线，与接口文档生成器的找法一致
+    /// 工作台小组件的标题与说明也在这里找
     /// </remarks>
     private string? MissingKey(PluginRelease release, IMessageLocalizer localizer)
     {
@@ -368,8 +369,11 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             .Select(static d => d.Contract.Resource.Replace('-', '_'))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
+        var widgets = PluginExtensionPoints.WidgetsOf(release.ReadDescriptor());
         return new[] { $"openapi.groups.{group}.name", $"openapi.groups.{group}.description" }
             .Concat(resources.Select(static r => $"openapi.tags.{r}.name"))
+            .Concat(widgets.Select(static w => w.TitleKey))
+            .Concat(widgets.Select(static w => w.DescriptionKey).OfType<string>())
             .FirstOrDefault(key => !localizer.Find(key, SourceLocale).HasValue);
     }
 
