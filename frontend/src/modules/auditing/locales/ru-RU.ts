@@ -138,6 +138,7 @@ export default {
         two_factor_reset: 'Сброс двухфакторной проверки',
         role_activation: 'Смена ролей',
         recovery_codes_generate: 'Создание кодов восстановления',
+        step_up: 'Повторная проверка',
       },
       account_tenant: 'Арендатор учётной записи',
       impersonator: 'Инициатор входа от имени',

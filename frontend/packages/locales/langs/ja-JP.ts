@@ -614,6 +614,7 @@ export default {
           token_refreshed: 'トークン更新',
           two_factor_failed: '二要素認証失敗',
           recovery_codes_generated: 'リカバリーコード生成',
+          step_up_verified: '本人確認',
         },
         section_desc: '最近のログイン履歴です。不審な点があれば速やかにパスワードを変更し、不審な端末をログアウトしてください。',
         section_title: 'ログインログ',

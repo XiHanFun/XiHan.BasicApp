@@ -614,6 +614,7 @@ export default {
           token_refreshed: 'Jeton actualisé',
           two_factor_failed: 'Échec de la double authentification',
           recovery_codes_generated: 'Codes de récupération générés',
+          step_up_verified: 'Identité vérifiée',
         },
         section_desc: 'Connexions récentes. Si vous remarquez une activité inhabituelle, changez votre mot de passe et déconnectez les appareils suspects.',
         section_title: 'Journaux de connexion',

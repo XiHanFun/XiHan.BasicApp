@@ -138,6 +138,7 @@ export default {
         two_factor_reset: '重設雙重驗證',
         role_activation: '切換角色',
         recovery_codes_generate: '產生復原碼',
+        step_up: '二次驗證',
       },
       account_tenant: '帳號所屬租戶',
       impersonator: '模擬發起人',

@@ -23,9 +23,9 @@ public sealed class ImpersonationTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
-    private async Task<BasicAppTestServer> StartAsync(TimeProvider? clock = null)
+    private async Task<BasicAppTestServer> StartAsync(TimeProvider? clock = null, params KeyValuePair<string, string?>[] settings)
     {
-        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")], configure: clock is null ? null : builder => builder.Services.AddSingleton(clock));
+        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true"), .. settings], configure: clock is null ? null : builder => builder.Services.AddSingleton(clock));
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
         return server;
@@ -130,10 +130,10 @@ public sealed class ImpersonationTests : IDisposable
         var (platformOnly, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants:list", "{}", impersonating));
         Assert.Equal(HttpStatusCode.Forbidden, platformOnly.StatusCode);
 
-        // 模仿态里：不能再模仿、不能切租户
+        // 模仿态里：不能再模仿（发起要求二次验证，模仿会话一律不满足）、不能切租户
         var (nested, nestedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/impersonation:start", $$"""{"targetUserId":"{{helperId}}","tenantId":"demo"}""", impersonating));
-        Assert.Equal(HttpStatusCode.Conflict, nested.StatusCode);
-        Assert.Equal("IDENTITY_CONFLICT_003", nestedBody.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, nested.StatusCode);
+        Assert.Equal("SECURITY_DENIED_008", nestedBody.GetProperty("code").GetString());
 
         // 原会话还挂着一条模仿会话：再发起被拒，要先结束
         var (second, secondBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/impersonation:start", $$"""{"targetUserId":"{{demoAdminId}}","tenantId":"demo","reason":"again"}""", superadmin));
@@ -193,8 +193,9 @@ public sealed class ImpersonationTests : IDisposable
     [Fact]
     public async Task Session_LastsThirtyMinutesByDefault_RefreshCannotExtendIt_AndItEndsOnTime()
     {
+        // 令牌校验用真实时间：时钟要拨到 30 分钟以后，放宽时钟偏移，拨钟之后签的令牌（生效时间在真实时间之后）也认
         var clock = new ManualClock(DateTimeOffset.UtcNow);
-        await using var server = await StartAsync(clock);
+        await using var server = await StartAsync(clock, new KeyValuePair<string, string?>("XiHan:Security:Jwt:ClockSkewSeconds", "3600"));
         var superadminLogin = await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123");
         var superadmin = superadminLogin.GetProperty("accessToken").GetString()!;
         var demoAdminId = await DemoAdminIdAsync(server, superadmin);
@@ -214,7 +215,6 @@ public sealed class ImpersonationTests : IDisposable
         Assert.NotEqual(started.GetProperty("refreshToken").GetString(), refreshedBody.GetProperty("refreshToken").GetString());
 
         // 到期：刷新被拒，手里的访问令牌过不了门禁，结束模仿也一样，只能重新发起
-        // （令牌校验用真实时间，拨钟之后还算没过期的只有拨钟之前签的那一枚，用它看门禁）
         clock.Set(deadline.AddSeconds(1));
         var (expired, expiredBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:refresh", $$"""{"refreshToken":"{{refreshedBody.GetProperty("refreshToken").GetString()}}"}"""));
         Assert.Equal(HttpStatusCode.Forbidden, expired.StatusCode);
@@ -227,11 +227,18 @@ public sealed class ImpersonationTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, stop.StatusCode);
         Assert.Equal("IDENTITY_DENIED_001", stopBody.GetProperty("code").GetString());
 
-        // 发起人自己的会话不受影响，照常按 7 天顺延；再发起一次又是 30 分钟
+        // 发起人自己的会话不受影响，照常按 7 天顺延
         var (own, ownBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:refresh", $$"""{"refreshToken":"{{superadminLogin.GetProperty("refreshToken").GetString()}}"}"""));
         Assert.Equal(HttpStatusCode.OK, own.StatusCode);
         Assert.Equal(clock.GetUtcNow().AddDays(7), ownBody.GetProperty("refreshExpiresAt").GetDateTimeOffset());
-        var again = await StartImpersonationAsync(server, superadmin, demoAdminId, "demo");
+
+        // 再发起：登录已是 30 分钟前，先二次验证；到期的那一条不再占着原会话，新的一条又是 30 分钟
+        var refreshedOwn = ownBody.GetProperty("accessToken").GetString()!;
+        var (stale, staleBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/impersonation:start", $$"""{"targetUserId":"{{demoAdminId}}","tenantId":"demo"}""", refreshedOwn));
+        Assert.Equal((HttpStatusCode.Unauthorized, "SECURITY_DENIED_007"), (stale.StatusCode, staleBody.GetProperty("code").GetString()));
+        var (stepped, steppedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:step-up", """{"method":"Password","password":"SuperAdmin@123"}""", refreshedOwn));
+        Assert.Equal(HttpStatusCode.OK, stepped.StatusCode);
+        var again = await StartImpersonationAsync(server, steppedBody.GetProperty("accessToken").GetString()!, demoAdminId, "demo");
         Assert.Equal(clock.GetUtcNow().AddMinutes(30), again.GetProperty("refreshExpiresAt").GetDateTimeOffset());
     }
 

@@ -28,6 +28,8 @@ import XSelect from './XSelect.vue'
 defineOptions({ name: 'AppStepUpDialog' })
 
 const CODE_LENGTH = 6
+/** 验证码的第一格（组件库的格子带 data-index） */
+const FIRST_CELL_SELECTOR = '[data-scope="pin-input"][data-part="input"][data-index="0"]'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -43,6 +45,7 @@ const method = ref<null | StepUpMethod>(null)
 const code = ref<string[]>([])
 const password = ref('')
 const passwordInput = useTemplateRef<InstanceType<typeof XInput>>('passwordInput')
+const codeCells = useTemplateRef<HTMLElement>('codeCells')
 const fieldError = ref<null | string>(null)
 const resendSeconds = ref(0)
 
@@ -60,6 +63,7 @@ const methodOptions = computed(() => methods.value.map(value => ({
   value,
 })))
 const usesPassword = computed(() => method.value === 'Password')
+const usesTotp = computed(() => method.value === 'Totp')
 const sendsCode = computed(() => method.value === 'Email' || method.value === 'Phone')
 const codeHelp = computed(() => method.value === 'Email'
   ? t('component.step_up.code_help_email')
@@ -123,11 +127,22 @@ watch(method, () => {
   resendSeconds.value = 0
 })
 
-// 框弹出时方式还没取回、没有密码框，初始焦点落不到它上面：选定密码、框渲染出来之后再聚焦
+// 框弹出时方式还没取回、没有输入框，初始焦点落不到它上面：选定密码或认证器、框渲染出来之后再聚焦（密码框、验证码第一格）
 watch(usesPassword, (next) => {
   if (next)
     passwordInput.value?.focus()
 }, { flush: 'post' })
+
+watch(usesTotp, (next) => {
+  if (next)
+    codeCells.value?.querySelector<HTMLInputElement>(FIRST_CELL_SELECTOR)?.focus()
+}, { flush: 'post' })
+
+const initialFocus = computed(() => usesPassword.value
+  ? 'input[name=password]'
+  : usesTotp.value
+    ? FIRST_CELL_SELECTOR
+    : undefined)
 
 async function sendCode() {
   if (!method.value || !sendsCode.value)
@@ -207,7 +222,7 @@ function onShowChange(value: boolean) {
     :save-disabled="loading || !method"
     :save-text="t('component.step_up.verify')"
     :form-id="formId"
-    :initial-focus="usesPassword ? 'input[name=password]' : undefined"
+    :initial-focus="initialFocus"
     @update:show="onShowChange"
   >
     <XhFormRoot :id="formId" class="step-up-form" novalidate @submit="verify">
@@ -252,7 +267,7 @@ function onShowChange(value: boolean) {
             <XhFieldControl>
               <XhPinInputRoot v-model:value="code" :length="CODE_LENGTH" otp @value-complete="verify">
                 <!-- 格间距长在格子自己身上，这层包裹只负责排成一行 -->
-                <div class="step-up-cells">
+                <div ref="codeCells" class="step-up-cells">
                   <XhPinInputInput v-for="i in CODE_LENGTH" :key="i" :index="i - 1" />
                 </div>
               </XhPinInputRoot>

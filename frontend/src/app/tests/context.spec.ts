@@ -1008,6 +1008,18 @@ describe('应用上下文：壳层接口接到契约操作', () => {
         null,
         'RolesActivated',
       ],
+      [
+        'StepUp',
+        true,
+        null,
+        'StepUpVerified',
+      ],
+      [
+        'StepUp',
+        false,
+        'IDENTITY_DENIED_024',
+        'Failed',
+      ],
     ]
     const log = {
       id: 'l-0',

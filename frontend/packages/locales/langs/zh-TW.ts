@@ -614,6 +614,7 @@ export default {
           token_refreshed: 'Token 更新',
           two_factor_failed: '二次驗證失敗',
           recovery_codes_generated: '產生復原碼',
+          step_up_verified: '驗證身分',
         },
         section_desc: '最近的登入紀錄，發現異常請及時修改密碼並登出可疑裝置。',
         section_title: '登入日誌',

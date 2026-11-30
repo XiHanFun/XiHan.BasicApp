@@ -78,4 +78,12 @@ public enum LoginEvent
     /// 本人生成一组新的双因素恢复码（旧的一组作废）
     /// </summary>
     RecoveryCodesGenerate = 12,
+
+    /// <summary>
+    /// 敏感操作之前本人再验证一次
+    /// </summary>
+    /// <remarks>
+    /// <c>auth.step-up</c>，说明里是验证方式。码错、密码错与连错用完吊销会话都是失败，按错误码区分
+    /// </remarks>
+    StepUp = 13,
 }

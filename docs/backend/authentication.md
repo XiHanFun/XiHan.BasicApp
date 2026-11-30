@@ -215,9 +215,9 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | --- | --- |
 | `auth.step-up-methods` | 自助，当前用户能用的方式：开了双因素即它开着的方式（认证器、邮箱、短信，不认恢复码与密码），没开时是登录密码与已验证的邮箱、手机号；有密码时预选密码；为空（没有密码、也没验证过联系方式）即须先设置密码或验证联系方式 |
 | `auth.send-step-up-code` | 自助，把码发到已验证的邮箱或手机号（验证类模板，标题「邮箱身份验证」/「手机身份验证」），限频同其他验证码 |
-| `auth.step-up` | 自助，凭认证器的码、发出的码（`code`）或登录密码（`password`）再验证一次：会话的认证时刻记为此刻，按 `auth.refresh` 的形态换发令牌对（刷新令牌轮换）；码错 `IDENTITY_DENIED_024`、密码错 `IDENTITY_DENIED_029`（都带剩余次数），两者按会话合并计数，连错 5 次即吊销会话（`IDENTITY_DENIED_025`）、只能重新登录；模仿会话 `IDENTITY_CONFLICT_003` |
+| `auth.step-up` | 自助，凭认证器的码、发出的码（`code`）或登录密码（`password`）再验证一次：会话的认证时刻记为此刻，按 `auth.refresh` 的形态换发令牌对（刷新令牌轮换）；码错 `IDENTITY_DENIED_024`、密码错 `IDENTITY_DENIED_029`（都带剩余次数），两者按会话合并计数，连错 5 次即吊销会话（`IDENTITY_DENIED_025`）、只能重新登录；模仿会话 `IDENTITY_CONFLICT_003`；每次核对记一条登录日志（事件 `StepUp`，说明是验证方式），成败与错误码取调用结果，失败的调用回滚了也照样记 |
 
-代码里声明了 5 分钟（`StepUpMaxAges.Sensitive`）的操作：`users.reset-password`、`users.reset-two-factor`、`my-api-credentials.create`、`my-api-credentials.rotate-secret`、`oauth-apps.create`、`oauth-apps.reset-secret`、`tenants.delete`、`tenants.transfer-owner`。
+代码里声明了 5 分钟（`StepUpMaxAges.Sensitive`）的操作：`users.reset-password`、`users.reset-two-factor`、`impersonation.start`、`my-api-credentials.create`、`my-api-credentials.rotate-secret`、`oauth-apps.create`、`oauth-apps.reset-secret`、`webhook-subscriptions.create`、`webhook-subscriptions.reset-secret`、`my-webhook-subscriptions.create`、`my-webhook-subscriptions.reset-secret`、`tenants.delete`、`tenants.transfer-owner`。
 
 **运营加严**：平台侧的「二次验证规则」页（`step-up-rules.*`，权限码 `access.step-up-rules.*`）给要求登录的操作（`auth` 下的除外）额外要求二次验证，或把代码声明的有效期缩短（30 到 86400 秒）；规则作用于平台与所有租户的调用，只能比代码更严（不比它短即 `ACCESS_VALIDATION_060`），生效的是两者较短的那个，由 Access 的 `StepUpRuleMiddleware` 在框架授权之后补判。规则缓存 60 秒，写入后在工作单元结束时失效，下一个调用即按新规则。
 
@@ -235,7 +235,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 **权限上限**：不能模仿超级管理员；除平台侧持 `*` 的超级管理员外，发起人不能模仿持 `*` 的账号，目标在目标上下文持有的权限码都要在发起人手里。
 
-**二次验证**：模仿会话的令牌没有 `auth_time`、带 `act`，声明或配置了二次验证的操作一律 403 `SECURITY_DENIED_008`（见[二次验证](#二次验证)）。
+**二次验证**：发起本身要求发起人 5 分钟内认证过，过了即 401 `SECURITY_DENIED_007`，前端弹验证框、通过后重放。模仿会话的令牌没有 `auth_time`、带 `act`，声明或配置了二次验证的操作一律 403 `SECURITY_DENIED_008`（见[二次验证](#二次验证)），在模仿态里再发起模仿也是它。
 
 **模仿态拒绝的权限码**：接管账号（重置密码、重置双因素、锁定、登录策略）、变更授权（角色的修改、授予、指派、继承，用户直授，用户数据范围，委托的新建、撤销与删除）、销毁数据（删除用户、角色、租户，初始化独立库）、OAuth 应用的修改（含重置客户端密钥）。持 `*` 也拦，`auth.permissions` 也不返回这些。
 

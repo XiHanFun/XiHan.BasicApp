@@ -138,6 +138,7 @@ export default {
         two_factor_reset: 'Reset two-factor',
         role_activation: 'Role activation',
         recovery_codes_generate: 'Generate recovery codes',
+        step_up: 'Step-up verification',
       },
       account_tenant: 'Account tenant',
       impersonator: 'Impersonator',

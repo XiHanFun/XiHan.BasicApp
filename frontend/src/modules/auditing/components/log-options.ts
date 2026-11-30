@@ -51,6 +51,7 @@ export function loginEventLabel(t: Translate, value: LoginEvent): string {
     case 'TwoFactorReset': return t('auditing.login_logs.events.two_factor_reset')
     case 'RoleActivation': return t('auditing.login_logs.events.role_activation')
     case 'RecoveryCodesGenerate': return t('auditing.login_logs.events.recovery_codes_generate')
+    case 'StepUp': return t('auditing.login_logs.events.step_up')
   }
 }
 

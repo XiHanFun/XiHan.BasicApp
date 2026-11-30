@@ -614,6 +614,7 @@ export default {
           token_refreshed: '토큰 갱신',
           two_factor_failed: '2단계 인증 실패',
           recovery_codes_generated: '복구 코드 생성',
+          step_up_verified: '본인 확인',
         },
         section_desc: '최근 로그인 기록이에요. 이상한 점이 있으면 바로 비밀번호를 바꾸고 의심스러운 기기를 로그아웃해 주세요.',
         section_title: '로그인 로그',

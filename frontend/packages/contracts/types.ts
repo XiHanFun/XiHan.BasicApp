@@ -4990,6 +4990,8 @@ export interface paths {
          * @description Sign in as another user: opens a separate session for the target and returns tokens carrying the actor claim. Tenant subjects stay in their own tenant.
          *
          *     Requires permission identity.impersonation.start (Impersonate users).
+         *
+         *     Requires identity verification within the last 300 seconds.
          */
         post: operations["impersonation.start"];
         delete?: never;
@@ -15800,7 +15802,7 @@ export interface components {
             remainingSeconds: number;
         };
         /** @enum {string} */
-        LoginEvent: "Login" | "Refresh" | "Logout" | "SwitchTenant" | "ImpersonationStart" | "ImpersonationStop" | "ChangePassword" | "TwoFactorChallenge" | "TwoFactorEnable" | "TwoFactorDisable" | "TwoFactorReset" | "RoleActivation" | "RecoveryCodesGenerate";
+        LoginEvent: "Login" | "Refresh" | "Logout" | "SwitchTenant" | "ImpersonationStart" | "ImpersonationStop" | "ChangePassword" | "TwoFactorChallenge" | "TwoFactorEnable" | "TwoFactorDisable" | "TwoFactorReset" | "RoleActivation" | "RecoveryCodesGenerate" | "StepUp";
         /** @description 一条登录日志 */
         LoginLogResponse: {
             /**

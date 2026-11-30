@@ -48,6 +48,7 @@ const RESULT_LABELS: Record<LoginAuditResult, () => string> = {
   RequiresTwoFactor: () => t('component.profile.login_logs.results.requires_two_factor'),
   RolesActivated: () => t('component.profile.login_logs.results.roles_activated'),
   SessionRevoked: () => t('component.profile.login_logs.results.session_revoked'),
+  StepUpVerified: () => t('component.profile.login_logs.results.step_up_verified'),
   Success: () => t('component.profile.login_logs.results.success'),
   TenantSwitched: () => t('component.profile.login_logs.results.tenant_switched'),
   TokenRefreshed: () => t('component.profile.login_logs.results.token_refreshed'),
@@ -64,7 +65,7 @@ const ERROR_RESULTS: LoginAuditResult[] = ['InvalidCredentials', 'TwoFactorFaile
 const NEUTRAL_RESULTS: LoginAuditResult[] = ['Logout', 'TokenRefreshed', 'TenantSwitched']
 
 function resultTagType(result: LoginAuditResult): TagType {
-  if (result === 'Success')
+  if (result === 'Success' || result === 'StepUpVerified')
     return 'success'
   if (NEUTRAL_RESULTS.includes(result))
     return 'info'
@@ -84,6 +85,8 @@ function resultIcon(result: LoginAuditResult) {
     return 'lucide:building-2'
   if (result === 'SessionRevoked')
     return 'lucide:shield-off'
+  if (result === 'StepUpVerified')
+    return 'lucide:shield-check'
   if (result === 'ImpersonationStarted' || result === 'ImpersonationEnded')
     return 'lucide:user-round-cog'
   if (result === 'PasswordChanged' || result === 'PasswordReset' || result === 'MfaBound' || result === 'MfaUnbound' || result === 'RecoveryCodesGenerated')

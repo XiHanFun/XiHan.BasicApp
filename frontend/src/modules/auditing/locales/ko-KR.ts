@@ -138,6 +138,7 @@ export default {
         two_factor_reset: '2단계 인증 초기화',
         role_activation: '역할 전환',
         recovery_codes_generate: '복구 코드 생성',
+        step_up: '재인증',
       },
       account_tenant: '계정 소속 테넌트',
       impersonator: '대리 로그인 실행자',

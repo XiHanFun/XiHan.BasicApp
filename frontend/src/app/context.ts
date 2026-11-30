@@ -257,6 +257,7 @@ const LOGIN_EVENT_RESULTS: Record<Exclude<LoginEvent, 'Login'>, LoginAuditResult
   TwoFactorReset: 'MfaUnbound',
   RoleActivation: 'RolesActivated',
   RecoveryCodesGenerate: 'RecoveryCodesGenerated',
+  StepUp: 'StepUpVerified',
 }
 
 /** 登录失败按错误码细分成壳层的结果：账号或密码不对、双因素验证码不对，其余是 Failed */

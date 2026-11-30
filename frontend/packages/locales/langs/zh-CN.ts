@@ -614,6 +614,7 @@ export default {
           token_refreshed: '令牌刷新',
           two_factor_failed: '二次验证失败',
           recovery_codes_generated: '生成恢复码',
+          step_up_verified: '验证身份',
         },
         section_desc: '最近的登录记录，发现异常请及时修改密码并登出可疑设备。',
         section_title: '登录日志',

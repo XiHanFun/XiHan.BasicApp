@@ -93,6 +93,7 @@ export type LoginAuditResult
     | 'RequiresTwoFactor'
     | 'RolesActivated'
     | 'SessionRevoked'
+    | 'StepUpVerified'
     | 'Success'
     | 'TenantSwitched'
     | 'TokenRefreshed'

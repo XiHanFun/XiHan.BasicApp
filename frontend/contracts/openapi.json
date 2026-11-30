@@ -30647,8 +30647,9 @@
           "impersonation"
         ],
         "summary": "Start impersonation",
-        "description": "Sign in as another user: opens a separate session for the target and returns tokens carrying the actor claim. Tenant subjects stay in their own tenant.\n\nRequires permission identity.impersonation.start (Impersonate users).",
+        "description": "Sign in as another user: opens a separate session for the target and returns tokens carrying the actor claim. Tenant subjects stay in their own tenant.\n\nRequires permission identity.impersonation.start (Impersonate users).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "identity.impersonation.start",
+        "x-xihan-step-up-max-age": 300,
         "parameters": [],
         "requestBody": {
           "description": "impersonation.start \u7684\u8BF7\u6C42",
@@ -81178,7 +81179,8 @@
           "TwoFactorDisable",
           "TwoFactorReset",
           "RoleActivation",
-          "RecoveryCodesGenerate"
+          "RecoveryCodesGenerate",
+          "StepUp"
         ]
       },
       "LoginLogResponse": {

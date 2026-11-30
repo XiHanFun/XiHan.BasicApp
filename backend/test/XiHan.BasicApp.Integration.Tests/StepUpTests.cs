@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
@@ -82,6 +83,21 @@ public sealed class StepUpTests : IDisposable
         var challenge = response.Headers.WwwAuthenticate.ToString();
         Assert.Contains("error=\"insufficient_user_authentication\"", challenge, StringComparison.Ordinal);
         Assert.Contains($"max_age=\"{maxAge}\"", challenge, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 平台一侧某个账号的二次验证日志
+    /// </summary>
+    /// <returns>说明、成败与错误码，排好序</returns>
+    private static async Task<List<(string? Detail, bool Succeeded, string? ErrorCode)>> StepUpLogsAsync(BasicAppTestServer server, string token, string userName)
+    {
+        await server.Services.GetRequiredService<AuditLogWriter>().FlushAsync(CancellationToken.None);
+        var (response, json) = await SendAsync(server, HttpMethod.Post, "/api/login-logs:list", new { page = new { index = 1, size = 200 }, filters = new[] { new { field = "event", @operator = "eq", value = "StepUp" } } }, token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. json.GetProperty("items").EnumerateArray()
+            .Where(l => l.GetProperty("userName").GetString() == userName)
+            .Select(static l => (l.GetProperty("detail").GetString(), l.GetProperty("succeeded").GetBoolean(), l.GetProperty("errorCode").GetString()))
+            .Order()];
     }
 
     private static async Task<string> CreateUserAsync(BasicAppTestServer server, string token, string userName)
@@ -244,6 +260,10 @@ public sealed class StepUpTests : IDisposable
         Assert.Equal("IDENTITY_DENIED_025", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Email", code = "000000" }, fresh));
         Assert.Equal("IDENTITY_DENIED_001", await CodeOfAsync(server, HttpMethod.Get, "/api/auth:me", null, fresh));
         Assert.Equal("IDENTITY_DENIED_001", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:refresh", new { refreshToken = steppedBody.GetProperty("refreshToken").GetString() }, null));
+
+        // 每次核对都进登录日志（失败的调用回滚了也照样记）：方式不可用、通过、码错与连错用完吊销，成败与错误码取调用结果
+        (string?, bool, string?)[] expected = [("Email", false, "IDENTITY_VALIDATION_008"), ("Email", true, null), .. Enumerable.Repeat<(string?, bool, string?)>(("Email", false, "IDENTITY_DENIED_024"), SessionLockReasons.MaxStepUpAttempts - 1), ("Email", false, "IDENTITY_DENIED_025")];
+        Assert.Equal(expected.Order(), await StepUpLogsAsync(server, platform, "ann"));
     }
 
     [Fact]
@@ -294,6 +314,10 @@ public sealed class StepUpTests : IDisposable
         var (_, none) = await SendAsync(server, HttpMethod.Get, "/api/auth:step-up-methods", null, fresh);
         Assert.Equal((0, JsonValueKind.Null), (none.GetProperty("methods").GetArrayLength(), none.GetProperty("method").ValueKind));
         Assert.Equal("IDENTITY_VALIDATION_008", await CodeOfAsync(server, HttpMethod.Post, "/api/auth:step-up", new { method = "Password", password = "SuperAdmin@123" }, fresh));
+
+        // 请求不合法的两次没到核对，不进登录日志；密码错与通过各有记录
+        (string?, bool, string?)[] expected = [("Password", false, "IDENTITY_DENIED_029"), ("Password", true, null), ("Password", false, "IDENTITY_DENIED_029"), ("Password", false, "IDENTITY_VALIDATION_008")];
+        Assert.Equal(expected.Order(), await StepUpLogsAsync(server, fresh, "superadmin"));
     }
 
     [Fact]
@@ -314,6 +338,7 @@ public sealed class StepUpTests : IDisposable
         Assert.False(string.IsNullOrEmpty(resetPassword.GetProperty("title").GetString()));
         Assert.Equal(JsonValueKind.Null, Assert.Single(items, static o => o.GetProperty("id").GetString() == "users.create").GetProperty("declaredMaxAge").ValueKind);
         Assert.DoesNotContain(items, static o => o.GetProperty("id").GetString()!.StartsWith("auth.", StringComparison.Ordinal));
+        Assert.Equal(300, Assert.Single(items, static o => o.GetProperty("id").GetString() == "impersonation.start").GetProperty("declaredMaxAge").GetInt32());
 
         // 不能放宽、不能配给 auth 下的操作、操作要存在、有效期有下限
         Assert.Equal("ACCESS_VALIDATION_060", await CodeOfAsync(server, HttpMethod.Post, "/api/step-up-rules", new { operationId = "users.reset-password", maxAge = 300 }, token));

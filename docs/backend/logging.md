@@ -29,7 +29,7 @@ Auditing 包（Tier 2）负责日志的写入队列与查询面。九类日志�
 ### 各类的内容
 
 - 操作日志：操作 ID、本地化的描述（取操作的 `.title`，按调用方语言）、结果与错误码、耗时、登录名与会话，以及客户端 IP、浏览器、系统、设备、归属地（经 `IIpRegionResolver` 离线库）。
-- 登录日志：事件 `Login`、`Refresh`、`Logout`、`SwitchTenant`、`ImpersonationStart` / `ImpersonationStop`、`ChangePassword`、`TwoFactorChallenge` / `TwoFactorEnable` / `TwoFactorDisable` / `TwoFactorReset`、`RoleActivation`；验证码错误、节流拒绝与第二步码错都作为失败的登录带错误码记下。
+- 登录日志：事件 `Login`、`Refresh`、`Logout`、`SwitchTenant`、`ImpersonationStart` / `ImpersonationStop`、`ChangePassword`、`TwoFactorChallenge` / `TwoFactorEnable` / `TwoFactorDisable` / `TwoFactorReset`、`RoleActivation`、`RecoveryCodesGenerate`、`StepUp`；验证码错误、节流拒绝与第二步码错都作为失败的登录带错误码记下，二次验证（`StepUp`，说明是验证方式）的码错、密码错与连错用完吊销同样作为失败带错误码记下。
 - 数据变更日志：类型 `Insert`、`Update`、`Delete`、`Restore`（软删除标记由真变假）。只记全审计实体（`AppAuditedEntity` 及其租户变体），实体类标 `[DiffLogIgnored]` 即不记（会话、个人偏好、账号安全、API 凭证、发送记录、OAuth 令牌等）；修改按主键配对前后值，列名含 password / hash / secret / token / salt 的值打码；只动了时间戳、操作人、并发戳的修改不记；作业与种子的写入不记。
 - 权限变更日志：`RoleGrant` / `RoleRevoke` / `RoleDeny`、`RoleAssign` / `RoleUnassign` / `RoleAssignmentWindow`、`RoleDataScope`、`RoleDelete`、`RoleInheritance`、`UserGrant` / `UserDeny` / `UserRevoke`、`UserDataScope`、`Delegation`、`FieldSecurity`、`ConditionChange`、`ConstraintViolation`、`EditionPermissions`、`TenantEdition`、`TenantOwner`。
 - 条件命中：来源（访问策略 / 权限条件）、时机（认证前、认证后、登录、授权）、动作与是否拦截、请求属性快照。

@@ -138,6 +138,7 @@ export default {
         two_factor_reset: 'Redefinir dois fatores',
         role_activation: 'Ativação de funções',
         recovery_codes_generate: 'Gerar códigos de recuperação',
+        step_up: 'Reverificação',
       },
       account_tenant: 'Locatário da conta',
       impersonator: 'Personificador',

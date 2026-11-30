@@ -614,6 +614,7 @@ export default {
           token_refreshed: 'Token Refreshed',
           two_factor_failed: 'Two-Factor Failed',
           recovery_codes_generated: 'Recovery Codes Generated',
+          step_up_verified: 'Identity Verified',
         },
         section_desc: 'Recent login records. If you notice anything unusual, change your password and log out suspicious devices.',
         section_title: 'Login Logs',

@@ -138,6 +138,7 @@ export default {
         two_factor_reset: 'Zwei-Faktor zurücksetzen',
         role_activation: 'Rollenaktivierung',
         recovery_codes_generate: 'Wiederherstellungscodes erzeugen',
+        step_up: 'Erneute Bestätigung',
       },
       account_tenant: 'Mandant des Kontos',
       impersonator: 'Übernehmender Benutzer',

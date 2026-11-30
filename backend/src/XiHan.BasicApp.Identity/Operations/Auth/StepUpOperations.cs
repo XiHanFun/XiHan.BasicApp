@@ -3,6 +3,7 @@
 
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
@@ -146,6 +147,7 @@ public sealed class SendStepUpCode(IRepository<SysUser, Guid> users, UserAccount
 /// <c>POST /api/auth:step-up</c>。敏感操作要求最近若干秒内验证过（框架 <c>SECURITY_DENIED_007</c>）时调用，通过即按 <c>auth.refresh</c> 的形态换发令牌对：会话的最近一次认证时间记为此刻，新访问令牌的 <c>auth_time</c> 随之更新，刷新令牌轮换
 /// 方式见 <see cref="StepUpMethods"/>：认证器的码按时间步防重放，邮箱与短信的码先调 <c>auth.send-step-up-code</c> 发出、一次有效，密码与登录同样核对。模仿会话一律被拒（模仿者不能替本人确认）
 /// 码错与密码错按会话合并计数，失败的调用会回滚，所以计数与吊销在调用之外提交；连错 <see cref="SessionLockReasons.MaxStepUpAttempts"/> 次即吊销会话（<c>step-up-exhausted</c>），只能重新登录，登录的失败计数与锁定接着生效
+/// 每次核对记一条登录日志（<see cref="LoginEvent.StepUp"/>，说明是验证方式），成败与错误码取调用结果
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="sessions">会话仓储</param>
@@ -198,6 +200,9 @@ public sealed class StepUp(
         {
             return Error.Validation(IdentityErrors.NoSession, IdentityMessages.NoSession);
         }
+
+        // 成败都进登录日志：日志在调用结束后另行落库，失败的调用回滚了也照样记下
+        context.AddAuditLog(new LoginLogEntry(LoginEvent.StepUp) { Detail = request.Method.ToString() });
 
         // 与登录同一把锁：认证器用过的时间步与会话的失败次数都在锁里读写，次数以拿到锁之后读到的为准
         var signIn = await SignInLocks.AcquireAsync(locks, userId, context.CancellationToken).ConfigureAwait(false);

@@ -138,6 +138,7 @@ export default {
         two_factor_reset: '重置双因素',
         role_activation: '切换角色',
         recovery_codes_generate: '生成恢复码',
+        step_up: '二次验证',
       },
       account_tenant: '账号所在租户',
       impersonator: '模仿发起人',

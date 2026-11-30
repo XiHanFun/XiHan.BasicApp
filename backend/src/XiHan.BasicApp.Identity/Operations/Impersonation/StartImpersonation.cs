@@ -30,6 +30,7 @@ namespace XiHan.BasicApp.Identity.Operations.Impersonation;
 /// 范围：不填租户即发起人当前所在的上下文；租户主体只能在自己的租户里模仿；平台主体可指定租户（目标须是该租户的注册地用户或成员）或平台（目标须是平台账号）
 /// 不能模仿自己，不能在模仿态里再模仿，不能模仿超级管理员，也不能模仿同级或更高权限的账号（<see cref="IImpersonationGuard"/>）
 /// 模仿会话的时长与要不要通知被模仿者看系统参数 <see cref="ImpersonationSettings.ConfigKey"/>（缺省 30 分钟、通知）。时长是从发起算起的硬期限，<c>auth.refresh</c> 只换令牌不顺延，到期即结束，要接着用就重新发起
+/// 发起人要在 <see cref="StepUpMaxAges.Sensitive"/> 秒内认证过：被盗用的会话不能借它换成别人的身份
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="sessions">会话仓储</param>
@@ -42,7 +43,7 @@ namespace XiHan.BasicApp.Identity.Operations.Impersonation;
 /// <param name="activators">会话角色激活（令牌只带激活的角色）</param>
 /// <param name="notices">通知被模仿者</param>
 /// <param name="guards">模仿的权限上限（Access 实现）</param>
-[Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.ImpersonationStart)]
+[Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.ImpersonationStart, StepUpMaxAge = StepUpMaxAges.Sensitive)]
 public sealed class StartImpersonation(
     IRepository<SysUser, Guid> users,
     IRepository<SysUserSession, Guid> sessions,

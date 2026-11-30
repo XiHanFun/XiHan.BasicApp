@@ -21,10 +21,11 @@ export function accessResultTone(result: unknown): Tone {
   }
 }
 
-/** 登录事件：登录绿、会话类（刷新、退出、切换租户）蓝、模仿与改密黄 */
+/** 登录事件：登录与二次验证绿、会话类（刷新、退出、切换租户）蓝、模仿与改密黄 */
 export function loginEventTone(event: unknown): Tone {
   switch (event as LoginEvent) {
-    case 'Login': return 'success'
+    case 'Login':
+    case 'StepUp': return 'success'
     case 'Refresh':
     case 'Logout':
     case 'SwitchTenant': return 'info'

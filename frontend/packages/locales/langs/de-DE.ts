@@ -614,6 +614,7 @@ export default {
           token_refreshed: 'Token aktualisiert',
           two_factor_failed: 'Zwei-Faktor-Authentifizierung fehlgeschlagen',
           recovery_codes_generated: 'Wiederherstellungscodes erzeugt',
+          step_up_verified: 'Identität bestätigt',
         },
         section_desc: 'Aktuelle Anmeldedatensätze. Bei Auffälligkeiten ändern Sie Ihr Passwort und melden Sie verdächtige Geräte ab.',
         section_title: 'Anmeldeprotokolle',

@@ -614,6 +614,7 @@ export default {
           token_refreshed: 'Token renovado',
           two_factor_failed: 'Falha na verificação em duas etapas',
           recovery_codes_generated: 'Códigos de recuperação gerados',
+          step_up_verified: 'Identidade verificada',
         },
         section_desc: 'Logins recentes. Se notar algo incomum, altere sua senha e desconecte os dispositivos suspeitos.',
         section_title: 'Registros de login',
