@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "部門所属の更新",
   "permissions.organization.memberships.update.description": "所属の役職、主所属、社員番号、等級、入社日を変更します。",
   "permissions.organization.memberships.delete.name": "部門所属の削除",
-  "permissions.organization.memberships.delete.description": "ユーザーを部門から外します。"
+  "permissions.organization.memberships.delete.description": "ユーザーを部門から外します。",
+  "organization.public_events.membership_changed": "部門所属の変更"
 }

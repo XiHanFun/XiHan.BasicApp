@@ -80,6 +80,16 @@ public sealed class PublicEventsTests : IDisposable
         Assert.Equal(["displayName", "homeTenantId", "occurredAt", "userId", "userName"], created.GetProperty("schema").GetProperty("properties").EnumerateObject().Select(static p => p.Name).Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void AddPublicEvent_TakesOnlyPublicEvents_AndCountsATopicOnce()
+    {
+        var services = new ServiceCollection().AddPublicEvent(Topics.IdentityUserCreated).AddPublicEvent(Topics.IdentityUserCreated);
+        Assert.Same(PublicEvents.Find(Topics.IdentityUserCreated), Assert.Single(services, static d => d.ServiceType == typeof(PublicEvent)).ImplementationInstance);
+
+        // 包内自用的主题不是公开事件
+        Assert.Throws<ArgumentException>(static () => new ServiceCollection().AddPublicEvent(Topics.RealtimePresenceChanged));
+    }
+
     private static JsonElement Data(MessageDelivery delivery) => JsonDocument.Parse(delivery.Envelope.Data).RootElement;
 
     private static async Task EventuallyAsync(Func<bool> condition)

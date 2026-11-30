@@ -127,5 +127,6 @@
   "tenancy.database.connection_required": "専用データベースには接続文字列が必要です。",
   "tenancy.database.not_isolated": "テナント '{tenantId}' は共有データベースを使っており、初期化する専用データベースはありません。",
   "jobs.tenancy.tenants.expire.title": "テナントの期限切れ処理",
-  "jobs.tenancy.tenants.expire.description": "有効期限を過ぎた有効なテナントを期限切れにし、テナントディレクトリで無効にします。期限を過ぎた時点でサインインは拒否され、このジョブを待ちません。"
+  "jobs.tenancy.tenants.expire.description": "有効期限を過ぎた有効なテナントを期限切れにし、テナントディレクトリで無効にします。期限を過ぎた時点でサインインは拒否され、このジョブを待ちません。",
+  "tenancy.public_events.tenant_created": "テナントの作成"
 }

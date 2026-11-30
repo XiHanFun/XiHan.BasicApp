@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "Editar pertenencias",
   "permissions.organization.memberships.update.description": "Cambiar el puesto, la marca principal, el número de empleado, el grado y la fecha de alta de una pertenencia.",
   "permissions.organization.memberships.delete.name": "Eliminar pertenencias",
-  "permissions.organization.memberships.delete.description": "Quitar usuarios de departamentos."
+  "permissions.organization.memberships.delete.description": "Quitar usuarios de departamentos.",
+  "organization.public_events.membership_changed": "Pertenencia a departamento cambiada"
 }

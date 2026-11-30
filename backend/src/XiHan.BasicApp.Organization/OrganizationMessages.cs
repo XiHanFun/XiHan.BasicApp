@@ -194,6 +194,14 @@ public static class OrganizationMessages
     /// </summary>
     public const string TenantOnly = "organization.tenant_only";
 
+    /// <summary>
+    /// 公开事件「部门成员已变更」的显示名
+    /// </summary>
+    /// <remarks>
+    /// Contracts 的 <c>PublicEvents</c> 里这个事件的 <c>NameKey</c>；Webhook 订阅选事件时按调用方区域显示
+    /// </remarks>
+    public const string PublicEventMembershipChanged = "organization.public_events.membership_changed";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(OrganizationMessages)));
 
     /// <summary>

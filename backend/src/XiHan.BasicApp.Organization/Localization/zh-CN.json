@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "修改部门成员",
   "permissions.organization.memberships.update.description": "修改部门成员的岗位、主部门、工号、职级与入职时间。",
   "permissions.organization.memberships.delete.name": "删除部门成员",
-  "permissions.organization.memberships.delete.description": "把用户移出部门。"
+  "permissions.organization.memberships.delete.description": "把用户移出部门。",
+  "organization.public_events.membership_changed": "部门成员已变更"
 }

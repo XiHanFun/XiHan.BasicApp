@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "Introduzca el código.",
   "identity.step_up.password_required": "Introduzca su contraseña.",
   "identity.code.title.step_up_email": "Verificación de identidad por correo",
-  "identity.code.title.step_up_phone": "Verificación de identidad por teléfono"
+  "identity.code.title.step_up_phone": "Verificación de identidad por teléfono",
+  "identity.public_events.user_created": "Usuario creado",
+  "identity.public_events.user_status_changed": "Estado de usuario cambiado"
 }

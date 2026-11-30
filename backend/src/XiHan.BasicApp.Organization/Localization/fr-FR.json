@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "Modifier les affectations",
   "permissions.organization.memberships.update.description": "Modifier le poste, l’indicateur principal, le matricule, le grade et la date d’embauche d’une affectation.",
   "permissions.organization.memberships.delete.name": "Supprimer les affectations",
-  "permissions.organization.memberships.delete.description": "Retirer des utilisateurs de services."
+  "permissions.organization.memberships.delete.description": "Retirer des utilisateurs de services.",
+  "organization.public_events.membership_changed": "Appartenance au service modifiée"
 }

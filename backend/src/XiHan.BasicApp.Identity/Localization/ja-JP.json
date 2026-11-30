@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "コードを入力してください。",
   "identity.step_up.password_required": "パスワードを入力してください。",
   "identity.code.title.step_up_email": "メールによる本人確認",
-  "identity.code.title.step_up_phone": "電話による本人確認"
+  "identity.code.title.step_up_phone": "電話による本人確認",
+  "identity.public_events.user_created": "ユーザーの作成",
+  "identity.public_events.user_status_changed": "ユーザーの状態変更"
 }

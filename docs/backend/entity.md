@@ -114,7 +114,7 @@ public enum ConfigDataType
 
 `contracts export` 另出 `frontend/contracts/events.json`：每个公开事件的主题、CloudEvents 类型（与主题相同）、发出的包、说明与载荷的 JSON Schema，给插件开发者对照，CI 的契约漂移门禁一并比对。
 
-每个公开事件登记时带显示名的消息键（`PublicEvent.NameKey`），键与 10 种区域的文案在 Runtime 的消息目录（`RuntimeMessages`）里：发出它的包关掉时名字照样取得到，Webhook 订阅选事件时按调用方区域显示。新加公开事件时两边一起补，架构测试核对键在 `RuntimeMessages` 里。
+每个公开事件带显示名的消息键（`PublicEvent.NameKey`），键是发出它的包的消息常量（`<包>Messages`），10 种区域的文案在那个包的 `Localization/<区域>.json` 里；发出它的包还要在 `Configure` 里 `AddPublicEvent(主题)` 登记，Webhook 订阅选事件只列出登记过的、按调用方区域显示名称。可选模块关掉时它的事件不登记，也就不列出、不取名字。二开新加公开事件时：在 Contracts 的 `PublicEvents` 加一项（`Package` 写发出它的包，`NameKey` 取本包的键），本包的 `<包>Messages` 加常量、10 个区域文件补文案，`Configure` 里 `AddPublicEvent`；架构测试核对键是那个包的消息常量、10 个区域都有。
 
 订阅方在自己的 `Configure` 里 `AddMessageHandler<THandler>(topic)` 登记。投递至少一次、可能乱序，处理器要按处理时的当前状态核对，重复处理无副作用。其余跨包协作走 Contracts 里的接口（如经 `IMessageSender` 排队邮件与短信），推送走 `IRealtimePush`。
 

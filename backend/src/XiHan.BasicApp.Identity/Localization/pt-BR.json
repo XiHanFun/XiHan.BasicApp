@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "Informe o código.",
   "identity.step_up.password_required": "Informe sua senha.",
   "identity.code.title.step_up_email": "Verificação de identidade por e-mail",
-  "identity.code.title.step_up_phone": "Verificação de identidade por telefone"
+  "identity.code.title.step_up_phone": "Verificação de identidade por telefone",
+  "identity.public_events.user_created": "Usuário criado",
+  "identity.public_events.user_status_changed": "Status do usuário alterado"
 }

@@ -75,8 +75,9 @@ public sealed class TenancyFeature : IFeature
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddMessageCatalog(TenancyMessages.Catalog);
 
-        // 公开事件（Contracts 的 PublicEvents）：随租户写入进发件箱，主体是租户 ID
+        // 公开事件（Contracts 的 PublicEvents）：随租户写入进发件箱，主体是租户 ID；登记后 Webhook 订阅才列出，显示名在本包的消息目录
         context.Services.AddDomainEvent(Topics.TenancyTenantCreated, Topics.TenancyTenantCreated, PublicEventsJsonContext.Default.TenantCreated, static e => e.TenantId);
+        context.Services.AddPublicEvent(Topics.TenancyTenantCreated);
         context.Services.AddGeneratedRepositories();
         context.Services.AddScoped<TenantService>();
         context.Services.AddScoped<TenantDomains>();

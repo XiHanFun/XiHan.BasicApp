@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "코드를 입력하세요.",
   "identity.step_up.password_required": "비밀번호를 입력하세요.",
   "identity.code.title.step_up_email": "이메일 본인 확인",
-  "identity.code.title.step_up_phone": "휴대폰 본인 확인"
+  "identity.code.title.step_up_phone": "휴대폰 본인 확인",
+  "identity.public_events.user_created": "사용자 생성",
+  "identity.public_events.user_status_changed": "사용자 상태 변경"
 }

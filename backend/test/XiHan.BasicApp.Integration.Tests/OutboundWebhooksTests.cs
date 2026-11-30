@@ -405,6 +405,21 @@ public sealed class OutboundWebhooksTests : IDisposable
         Assert.Equal(PublicEvents.All.Select(static e => e.Topic).Order(StringComparer.Ordinal), english.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(("User created", "用户已创建"), (english[UserCreated], chinese[UserCreated]));
         Assert.Equal(("Approval completed", "审批已结束"), (english[Quiet], chinese[Quiet]));
+        Assert.Equal(("Department membership changed", "部门成员已变更"), (english[Topics.OrganizationMembershipChanged], chinese[Topics.OrganizationMembershipChanged]));
+        Assert.Equal(("Tenant created", "租户已创建"), (english[Topics.TenancyTenantCreated], chinese[Topics.TenancyTenantCreated]));
+    }
+
+    [Fact]
+    public async Task EventTypes_LeaveOutTheEventsOfAModuleThatIsOff()
+    {
+        // Workflow 关掉时它的公开事件不登记，不列出；其余的名字照样从发出它的包的目录按区域取
+        var (server, platform, _) = await StartAsync(new Receiver(), ("BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds", string.Empty), ("BasicApp:Modules:Workflow:Enabled", "false"));
+        await using var _ = server;
+        var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/webhook-subscriptions:event-types", token: platform, acceptLanguage: "ja-JP"));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body.GetRawText());
+        var names = body.GetProperty("items").EnumerateArray().ToDictionary(static t => t.GetProperty("type").GetString()!, static t => t.GetProperty("name").GetString()!);
+        Assert.Equal(PublicEvents.All.Where(static e => e.Package != "workflow").Select(static e => e.Topic).Order(StringComparer.Ordinal), names.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(("ユーザーの作成", "テナントの作成"), (names[UserCreated], names[Topics.TenancyTenantCreated]));
     }
 
     [Theory]

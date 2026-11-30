@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "請輸入驗證碼。",
   "identity.step_up.password_required": "請輸入密碼。",
   "identity.code.title.step_up_email": "電子郵件身分驗證",
-  "identity.code.title.step_up_phone": "手機身分驗證"
+  "identity.code.title.step_up_phone": "手機身分驗證",
+  "identity.public_events.user_created": "使用者已建立",
+  "identity.public_events.user_status_changed": "使用者狀態已變更"
 }

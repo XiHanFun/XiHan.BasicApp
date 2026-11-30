@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "请输入验证码。",
   "identity.step_up.password_required": "请输入密码。",
   "identity.code.title.step_up_email": "邮箱身份验证",
-  "identity.code.title.step_up_phone": "手机身份验证"
+  "identity.code.title.step_up_phone": "手机身份验证",
+  "identity.public_events.user_created": "用户已创建",
+  "identity.public_events.user_status_changed": "用户状态已变更"
 }

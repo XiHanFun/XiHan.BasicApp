@@ -81,9 +81,10 @@ public sealed class IdentityFeature : IFeature
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddMessageCatalog(IdentityMessages.Catalog);
 
-        // 公开事件（Contracts 的 PublicEvents）：随用户写入进发件箱，主体是用户 ID
+        // 公开事件（Contracts 的 PublicEvents）：随用户写入进发件箱，主体是用户 ID；登记后 Webhook 订阅才列出，显示名在本包的消息目录
         context.Services.AddDomainEvent(Topics.IdentityUserCreated, Topics.IdentityUserCreated, PublicEventsJsonContext.Default.UserCreated, static e => e.UserId.ToString());
         context.Services.AddDomainEvent(Topics.IdentityUserStatusChanged, Topics.IdentityUserStatusChanged, PublicEventsJsonContext.Default.UserStatusChanged, static e => e.UserId.ToString());
+        context.Services.AddPublicEvent(Topics.IdentityUserCreated).AddPublicEvent(Topics.IdentityUserStatusChanged);
         context.Services.AddSingleton(IdentityOptions.FromConfiguration(context.Configuration));
         // 仓储登记由 Persistence.Generators 从实体类生成
         context.Services.AddGeneratedRepositories();

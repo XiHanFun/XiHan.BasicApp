@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "Изменение членств в подразделениях",
   "permissions.organization.memberships.update.description": "Изменить должность, признак основного, табельный номер, грейд и дату приёма членства.",
   "permissions.organization.memberships.delete.name": "Удаление членств в подразделениях",
-  "permissions.organization.memberships.delete.description": "Убрать пользователей из подразделений."
+  "permissions.organization.memberships.delete.description": "Убрать пользователей из подразделений.",
+  "organization.public_events.membership_changed": "Членство в подразделении изменено"
 }

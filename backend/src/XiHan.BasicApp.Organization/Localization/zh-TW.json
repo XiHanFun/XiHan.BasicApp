@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "修改部門成員",
   "permissions.organization.memberships.update.description": "變更歸屬的崗位、主部門標記、工號、職級與到職日期。",
   "permissions.organization.memberships.delete.name": "刪除部門成員",
-  "permissions.organization.memberships.delete.description": "將使用者移出部門。"
+  "permissions.organization.memberships.delete.description": "將使用者移出部門。",
+  "organization.public_events.membership_changed": "部門成員已變更"
 }

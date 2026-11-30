@@ -403,6 +403,14 @@ public static class TenancyMessages
     /// </summary>
     public const string ExpiryJobDescription = "jobs.tenancy.tenants.expire.description";
 
+    /// <summary>
+    /// 公开事件「租户已创建」的显示名
+    /// </summary>
+    /// <remarks>
+    /// Contracts 的 <c>PublicEvents</c> 里这个事件的 <c>NameKey</c>；Webhook 订阅选事件时按调用方区域显示
+    /// </remarks>
+    public const string PublicEventTenantCreated = "tenancy.public_events.tenant_created";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(TenancyMessages)));
 
     /// <summary>

@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "부서 소속 수정",
   "permissions.organization.memberships.update.description": "부서 소속의 직위, 주 소속, 사번, 직급, 입사일을 변경합니다.",
   "permissions.organization.memberships.delete.name": "부서 소속 삭제",
-  "permissions.organization.memberships.delete.description": "사용자를 부서에서 제거합니다."
+  "permissions.organization.memberships.delete.description": "사용자를 부서에서 제거합니다.",
+  "organization.public_events.membership_changed": "부서 소속 변경"
 }

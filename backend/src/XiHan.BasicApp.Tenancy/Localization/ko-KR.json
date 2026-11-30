@@ -127,5 +127,6 @@
   "tenancy.database.connection_required": "전용 데이터베이스에는 연결 문자열이 필요합니다.",
   "tenancy.database.not_isolated": "테넌트 '{tenantId}'은(는) 공유 데이터베이스를 사용하므로 초기화할 전용 데이터베이스가 없습니다.",
   "jobs.tenancy.tenants.expire.title": "테넌트 만료 처리",
-  "jobs.tenancy.tenants.expire.description": "만료 시각이 지난 활성 테넌트를 만료로 표시하고 테넌트 디렉터리에서 비활성화합니다. 만료 시각이 지나면 이 작업을 기다리지 않고 로그인이 거부됩니다."
+  "jobs.tenancy.tenants.expire.description": "만료 시각이 지난 활성 테넌트를 만료로 표시하고 테넌트 디렉터리에서 비활성화합니다. 만료 시각이 지나면 이 작업을 기다리지 않고 로그인이 거부됩니다.",
+  "tenancy.public_events.tenant_created": "테넌트 생성"
 }

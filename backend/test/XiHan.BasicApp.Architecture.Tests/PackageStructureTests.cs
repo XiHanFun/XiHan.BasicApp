@@ -7,7 +7,6 @@ using System.Text.Json;
 using XiHan.BasicApp.Architecture.Tests.Model;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Events;
-using XiHan.BasicApp.Runtime;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Localization.Abstractions.Locales;
 using XiHan.Framework.Primitives;
@@ -18,7 +17,7 @@ namespace XiHan.BasicApp.Architecture.Tests;
 /// 检查包的目录名、区域文件、错误码与清单
 /// </summary>
 /// <remarks>
-/// 方案 5.3：目录名在白名单内；10 个区域文件键集一致且与消息键常量一一对应；错误码带包前缀、包内不重复，与框架同领域段的从 101 起编；清单 ID、包名与版本按附录 B；公开事件的显示名键在运行时的消息目录里
+/// 方案 5.3：目录名在白名单内；10 个区域文件键集一致且与消息键常量一一对应；错误码带包前缀、包内不重复，与框架同领域段的从 101 起编；清单 ID、包名与版本按附录 B；公开事件的显示名键在发出它的包的消息目录里
 /// </remarks>
 public sealed class PackageStructureTests
 {
@@ -94,16 +93,29 @@ public sealed class PackageStructureTests
     }
 
     [Fact]
-    public void PublicEventNames_AreRuntimeMessages()
+    public void PublicEventNames_AreMessagesOfThePackageThatRegistersThem()
     {
-        // 公开事件登记在 Contracts，显示名的键要在常驻的运行时目录里：键对不上时界面按区域取不到名字
-        var runtime = typeof(RuntimeMessages).GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Where(static f => f.IsLiteral && f.FieldType == typeof(string))
-            .Select(static f => (string)f.GetRawConstantValue()!)
-            .ToHashSet(StringComparer.Ordinal);
+        // 公开事件列在 Contracts，由发出它的包登记；显示名的键是那个包的消息常量、10 个区域文件都有，否则界面按区域取不到名字
         foreach (var item in PublicEvents.All)
         {
-            Assert.True(runtime.Contains(item.NameKey), $"public event '{item.Topic}': name key '{item.NameKey}' is not a {nameof(RuntimeMessages)} constant");
+            var package = Packages.Projects.Keys.SingleOrDefault(p => string.Equals(p, item.Package, StringComparison.OrdinalIgnoreCase));
+            Assert.True(package is not null, $"public event '{item.Topic}': package '{item.Package}' does not exist");
+            var messagesType = Packages.TypeOf(package, "Messages");
+            Assert.True(messagesType is not null, $"public event '{item.Topic}': {package}Messages does not exist");
+            var constants = messagesType.GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(static f => f.IsLiteral && f.FieldType == typeof(string))
+                .Select(static f => (string)f.GetRawConstantValue()!)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.True(constants.Contains(item.NameKey), $"public event '{item.Topic}': name key '{item.NameKey}' is not a {package}Messages constant");
+
+            var localization = Path.Combine(Path.GetDirectoryName(Packages.Projects[package])!, "Localization");
+            foreach (var locale in SupportedLocales.All)
+            {
+                using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(localization, locale + ".json")));
+                Assert.True(
+                    document.RootElement.TryGetProperty(item.NameKey, out var name) && name.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(name.GetString()),
+                    $"public event '{item.Topic}': {package}/Localization/{locale}.json has no name for '{item.NameKey}'");
+            }
         }
     }
 

@@ -244,10 +244,11 @@ public sealed class DeleteWebhookSubscriptions(WebhookSubscriptionService servic
 /// 可订阅的事件类型
 /// </summary>
 /// <remarks>
-/// <c>GET /api/webhook-subscriptions:event-types</c>。即 Contracts 的公开事件，名称按调用方区域取，管理页与个人中心选事件用，已登录即可
+/// <c>GET /api/webhook-subscriptions:event-types</c>。即发出它的包登记过的公开事件（可选模块关掉时不在），名称按调用方区域从发出它的包的消息目录取，管理页与个人中心选事件用，已登录即可
 /// </remarks>
+/// <param name="registered">各包登记的公开事件</param>
 [Operation(Id, ReadOnly = true, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class ListWebhookEventTypes : IOperation<WebhookEventTypesRequest, WebhookEventTypesResponse>
+public sealed class ListWebhookEventTypes(IEnumerable<PublicEvent> registered) : IOperation<WebhookEventTypesRequest, WebhookEventTypesResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -259,7 +260,7 @@ public sealed class ListWebhookEventTypes : IOperation<WebhookEventTypesRequest,
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var items = PublicEvents.All
+        var items = registered
             .OrderBy(static e => e.Topic, StringComparer.Ordinal)
             .Select(static e => new WebhookEventTypeResponse(e.Topic, e.NameKey.L(), e.Package, e.Description))
             .ToList();

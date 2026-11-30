@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "Update memberships",
   "permissions.organization.memberships.update.description": "Change a membership's position, primary flag, employee number, grade and hire date.",
   "permissions.organization.memberships.delete.name": "Delete memberships",
-  "permissions.organization.memberships.delete.description": "Remove users from departments."
+  "permissions.organization.memberships.delete.description": "Remove users from departments.",
+  "organization.public_events.membership_changed": "Department membership changed"
 }

@@ -3,11 +3,6 @@
   "openapi.tags.cloud_events.name": "CloudEvents",
   "permissions.runtime.cloud_events.deliver.description": "Entregar eventos al punto de conexión de entrada de CloudEvents; concederlo solo a cuentas de servicio de la plataforma o a roles de servicio.",
   "permissions.runtime.cloud_events.deliver.name": "Entregar CloudEvents",
-  "runtime.public_events.identity_user_created": "Usuario creado",
-  "runtime.public_events.identity_user_status_changed": "Estado de usuario cambiado",
-  "runtime.public_events.organization_membership_changed": "Pertenencia a departamento cambiada",
-  "runtime.public_events.tenancy_tenant_created": "Inquilino creado",
-  "runtime.public_events.workflow_approval_completed": "Aprobación finalizada",
   "runtime.schema.tenant_unavailable": "La base de datos del inquilino '{tenant}' aún no se ha actualizado a la versión actual y no está disponible por ahora; contacte con su administrador.",
   "runtime.sweep.incomplete": "El trabajo en segundo plano '{job}' falló en {failures} lugares; consulte los registros para ver los detalles."
 }

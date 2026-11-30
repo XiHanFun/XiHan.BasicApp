@@ -404,6 +404,14 @@ public static class WorkflowMessages
     /// </summary>
     public const string ReceiptCleanupJobDescription = "jobs.workflow.receipts.cleanup.description";
 
+    /// <summary>
+    /// 公开事件「审批已结束」的显示名
+    /// </summary>
+    /// <remarks>
+    /// Contracts 的 <c>PublicEvents</c> 里这个事件的 <c>NameKey</c>；Webhook 订阅选事件时按调用方区域显示
+    /// </remarks>
+    public const string PublicEventApprovalCompleted = "workflow.public_events.approval_completed";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(WorkflowMessages)));
 
     /// <summary>

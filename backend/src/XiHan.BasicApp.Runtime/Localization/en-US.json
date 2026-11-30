@@ -3,11 +3,6 @@
   "openapi.tags.cloud_events.name": "CloudEvents",
   "permissions.runtime.cloud_events.deliver.description": "Deliver events to the CloudEvents inbound endpoint; grant it only to platform service accounts or service roles.",
   "permissions.runtime.cloud_events.deliver.name": "Deliver CloudEvents",
-  "runtime.public_events.identity_user_created": "User created",
-  "runtime.public_events.identity_user_status_changed": "User status changed",
-  "runtime.public_events.organization_membership_changed": "Department membership changed",
-  "runtime.public_events.tenancy_tenant_created": "Tenant created",
-  "runtime.public_events.workflow_approval_completed": "Approval completed",
   "runtime.schema.tenant_unavailable": "The database of tenant '{tenant}' has not been upgraded to the current version and is unavailable for now; contact your administrator.",
   "runtime.sweep.incomplete": "Background job '{job}' failed in {failures} places; see the logs for details."
 }

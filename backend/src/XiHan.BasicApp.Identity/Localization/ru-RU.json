@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "Введите код.",
   "identity.step_up.password_required": "Введите пароль.",
   "identity.code.title.step_up_email": "Подтверждение личности по почте",
-  "identity.code.title.step_up_phone": "Подтверждение личности по телефону"
+  "identity.code.title.step_up_phone": "Подтверждение личности по телефону",
+  "identity.public_events.user_created": "Пользователь создан",
+  "identity.public_events.user_status_changed": "Статус пользователя изменён"
 }

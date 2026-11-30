@@ -1477,6 +1477,19 @@ public static class IdentityMessages
     /// </summary>
     public const string CodeTitleStepUpPhone = "identity.code.title.step_up_phone";
 
+    /// <summary>
+    /// 公开事件「用户已创建」的显示名
+    /// </summary>
+    /// <remarks>
+    /// Contracts 的 <c>PublicEvents</c> 里这个事件的 <c>NameKey</c>；Webhook 订阅选事件时按调用方区域显示
+    /// </remarks>
+    public const string PublicEventUserCreated = "identity.public_events.user_created";
+
+    /// <summary>
+    /// 公开事件「用户状态已变更」的显示名
+    /// </summary>
+    public const string PublicEventUserStatusChanged = "identity.public_events.user_status_changed";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(IdentityMessages)));
 
     /// <summary>

@@ -401,5 +401,7 @@
   "identity.step_up.code_required": "Geben Sie den Code ein.",
   "identity.step_up.password_required": "Geben Sie Ihr Passwort ein.",
   "identity.code.title.step_up_email": "Identitätsbestätigung per E-Mail",
-  "identity.code.title.step_up_phone": "Identitätsbestätigung per SMS"
+  "identity.code.title.step_up_phone": "Identitätsbestätigung per SMS",
+  "identity.public_events.user_created": "Benutzer angelegt",
+  "identity.public_events.user_status_changed": "Benutzerstatus geändert"
 }

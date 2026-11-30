@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "Editar vínculos",
   "permissions.organization.memberships.update.description": "Alterar o cargo, a marca principal, a matrícula, o nível e a data de admissão de um vínculo.",
   "permissions.organization.memberships.delete.name": "Excluir vínculos",
-  "permissions.organization.memberships.delete.description": "Remover usuários de departamentos."
+  "permissions.organization.memberships.delete.description": "Remover usuários de departamentos.",
+  "organization.public_events.membership_changed": "Associação a departamento alterada"
 }

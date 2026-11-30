@@ -73,5 +73,6 @@
   "permissions.organization.memberships.update.name": "Abteilungszugehörigkeiten bearbeiten",
   "permissions.organization.memberships.update.description": "Stelle, Hauptkennzeichen, Personalnummer, Stufe und Eintrittsdatum einer Zugehörigkeit ändern.",
   "permissions.organization.memberships.delete.name": "Abteilungszugehörigkeiten löschen",
-  "permissions.organization.memberships.delete.description": "Benutzer aus Abteilungen entfernen."
+  "permissions.organization.memberships.delete.description": "Benutzer aus Abteilungen entfernen.",
+  "organization.public_events.membership_changed": "Abteilungszugehörigkeit geändert"
 }

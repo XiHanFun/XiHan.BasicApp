@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
@@ -96,8 +97,9 @@ public sealed class WorkflowFeature : IFeature
         context.Services.AddMessageHandler<TaskTransferredHandler>(WorkflowTopics.TaskTransferred);
         context.Services.AddMessageHandler<InstanceFaultedHandler>(WorkflowTopics.InstanceFaulted);
 
-        // 公开事件：审批业务的顶层实例走到结论，转发给插件等关心结果的一方
+        // 公开事件：审批业务的顶层实例走到结论，转发给插件等关心结果的一方；登记后 Webhook 订阅才列出，模块关掉时不登记
         context.Services.AddMessageHandler<ApprovalCompletedRelay>(WorkflowTopics.InstanceCompleted);
+        context.Services.AddPublicEvent(Topics.WorkflowApprovalCompleted);
         context.Services.AddScoped<IWorkbenchWidgetProvider, WorkflowWidgets>();
 
         // 构造一次登记表：同一业务码登记两次在启动阶段就失败
