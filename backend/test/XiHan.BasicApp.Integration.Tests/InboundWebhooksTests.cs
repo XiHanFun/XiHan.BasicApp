@@ -1,13 +1,17 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Webhooks;
+using XiHan.BasicApp.Host;
 using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.OpenPlatform;
@@ -28,7 +32,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 第三方回调经 <c>/webhooks/{kind}</c> 进来，报文存进平台库：密钥类请求头、查询串与 JSON、表单正文里的敏感字段展示时打码，验签不通过的也留着；
 /// 处理结果、业务键与处理次数回写；重放用加密保存的原值重新验签、处理次数加 1、逐项给出结果；只有平台一侧能看与重放；过了保留期的被作业删掉
-/// 接收方的服务主体只持有它声明的、属于派发那一侧的权限码，声明不合格的启动即失败
+/// 接收方的服务主体只持有它声明的、属于派发那一侧的权限码，声明不合格的启动即失败；宿主在读请求体之前按来源限流，超出 429，被挡下的不读体、不进存储
 /// </remarks>
 public sealed class InboundWebhooksTests : IDisposable
 {
@@ -313,6 +317,84 @@ public sealed class InboundWebhooksTests : IDisposable
 
         // 通配符在登记时就拒绝
         Assert.Throws<ArgumentException>(static () => new ServiceCollection().AddWebhookReceiverPermissions("erp", PermissionScope.Platform, "*"));
+    }
+
+    [Fact]
+    public async Task Sources_OverTheirRate_AreRefusedBeforeTheBodyIsRead()
+    {
+        // 每个来源一小时 2 次；测试服务器没有对端地址，按请求头给出连接上的地址
+        const string ClientIp = "X-Test-Client-Ip";
+        var state = new PartnerState();
+        var (server, platform, _) = await SettingsTestHost.StartAsync(
+            _database.ConnectionString,
+            configure: builder =>
+            {
+                builder.Configuration.AddInMemoryCollection(
+                [
+                    new($"{InboundWebhookRateLimitSettings.ConfigurationSection}:PermitLimit", "2"),
+                    new($"{InboundWebhookRateLimitSettings.ConfigurationSection}:PeriodSeconds", "3600"),
+                ]);
+                builder.Services.AddSingleton(state).AddWebhookReceiver<PartnerReceiver>("partner");
+            },
+            configureApp: static app => app.Use(async (http, next) =>
+            {
+                if (http.Request.Headers.TryGetValue(ClientIp, out var ip))
+                {
+                    http.Connection.RemoteIpAddress = IPAddress.Parse(ip.ToString());
+                }
+
+                await next();
+            }));
+        await using var running = server;
+
+        async Task<HttpResponseMessage> SendAsync(string address, string body)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/webhooks/partner") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            request.Headers.Add("X-Partner-Secret", Secret);
+            request.Headers.Add(ClientIp, address);
+            request.Headers.AcceptLanguage.ParseAdd("zh-CN");
+            return await server.Client.SendAsync(request);
+        }
+
+        // 额度内照常处理；用完后 429 带 Retry-After，错误码与内核的限流相同
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync("203.0.113.9", """{"action":"ignore","order":"A-1"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync("203.0.113.9", """{"action":"ignore","order":"A-2"}""")).StatusCode);
+        using (var limited = await SendAsync("203.0.113.9", """{"action":"ignore","order":"A-3"}"""))
+        {
+            Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+            Assert.InRange(int.Parse(limited.Headers.GetValues("Retry-After").Single(), CultureInfo.InvariantCulture), 1, 3600);
+            using var problem = JsonDocument.Parse(await limited.Content.ReadAsStringAsync());
+            Assert.Equal("KERNEL_UNAVAILABLE_002", problem.RootElement.GetProperty("code").GetString());
+            Assert.Contains("/webhooks/partner", problem.RootElement.GetProperty("detail").GetString()!, StringComparison.Ordinal);
+        }
+
+        // 超出上限的大请求体也在读之前挡下：是 429 而不是请求体过大的 400
+        var oversized = $$"""{"action":"ignore","order":"A-4","pad":"{{new string('x', 128 * 1024)}}"}""";
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SendAsync("203.0.113.9", oversized)).StatusCode);
+
+        // 别的来源各有各的额度；那边的大请求体照常读到上限即 400
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync("198.51.100.4", """{"action":"ignore","order":"B-1"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync("198.51.100.4", oversized)).StatusCode);
+
+        // 被挡下的没有读体、没有进存储，也没有派发
+        Assert.Equal(["A-1", "A-2", "B-1"], (await ListAsync(server, platform)).Select(static r => r.GetProperty("businessKey").GetString()).ToList());
+        Assert.Equal(3, state.Dispatched);
+    }
+
+    [Fact]
+    public async Task RateLimitSettings_ThatAreWrong_FailTheStartup()
+    {
+        // 补充数不是正整数、突发大于补充数、开关不是布尔、周期超过一天
+        foreach (var (key, value) in new[] { ("PermitLimit", "0"), ("Burst", "5"), ("Enabled", "maybe"), ("PeriodSeconds", "86401") })
+        {
+            var settings = new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [$"{InboundWebhookRateLimitSettings.ConfigurationSection}:PermitLimit"] = "2",
+                [$"{InboundWebhookRateLimitSettings.ConfigurationSection}:{key}"] = value,
+            };
+            var failure = await Assert.ThrowsAsync<ArgumentException>(() => BasicAppTestServer.StartAsync(_database.ConnectionString, settings: settings));
+            Assert.StartsWith($"'{InboundWebhookRateLimitSettings.ConfigurationSection}", failure.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

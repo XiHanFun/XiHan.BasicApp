@@ -116,7 +116,7 @@ id_token 用 RS256 签名，私钥加密存平台库，第一次签发时自动�
 第三方回调常常是表单或原始文本，签名在报文里，还要按对方的格式应答（纯文本 `success`、对方规定的 JSON），进不了只收 JSON 的操作。它们一律走框架的入站 Webhook 适配器，不写绕过管道的普通端点：
 
 - 端点 `GET` / `POST /webhooks/{kind}/{**subpath}`，宿主 `MapXiHanWebhooks()` 映射，不经内核管道：不认 `Authorization` 与 Cookie，发送方的身份只由接收方验签确定。`kind` 是接收方类型（小写字母、数字与连字符），子路径交给接收方区分同一类型下的来源（商户号、机器人名称）。
-- 一次回调依次是：找接收方（没登记 404）→ 按接收方声明的上限有界地读请求体（超过 400，不进存储）→ 原始报文写进入站报文存储（写不下 503，让对方重试）→ 验签（不通过按接收方的格式应答，不进管道）→ 派发，以服务身份经完整管道调用内部操作（事务、审计、trace-id 照常）→ 按对方的格式应答。
+- 一次回调依次是：宿主按来源地址限流（超出 429，见下）→ 找接收方（没登记 404）→ 按接收方声明的上限有界地读请求体（超过 400，不进存储）→ 原始报文写进入站报文存储（写不下 503，让对方重试）→ 验签（不通过按接收方的格式应答，不进管道）→ 派发，以服务身份经完整管道调用内部操作（事务、审计、trace-id 照常）→ 按对方的格式应答。
 - 反向代理要把 `/webhooks/` 转给后端，见[部署](../deployment)。
 
 ### 写一个接收方
@@ -163,7 +163,8 @@ public sealed class PaymentNotifyReceiver(PaymentKeys keys) : IWebhookReceiver
 - 内部调用的主体是认证方案 `Webhook`、ID 为接收方类型的服务主体，照常鉴权：它持有的只是接收方经 Contracts 的 `AddWebhookReceiverPermissions(类型, 作用侧, 权限码…)` 声明的码，没声明的操作一律 403，不能声明 `*`。授予不落在授予存储里，命中后照常经作用侧与套餐收窄，以租户调用的还受那个租户的套餐限制。
 - 作用侧是接收方派发调用的那一侧：`Platform` 的码只在不给 `Tenant` 的调用里算数，`Tenant` 的只在给了 `Tenant` 的调用里算数，`Both` 两侧都算。声明的码不在权限目录里、不属于声明的作用侧，或同一类型声明了两次，启动即失败；只调匿名操作或不调操作的接收方（如 Telegram）不用声明。
 - 处理方式 `Dispatch` 在请求内处理、结果决定应答；`Defer` 放进有上限的后台队列（`XiHan:Protocols:Webhooks:DeferredCapacity`）后立即按成功应答，进程停止时没处理完的在入站报文页重放补上。
-- 处理方必须幂等：对方会重推，管理员也会重放。来源 IP 白名单另登记 `IWebhookSourceFilter`（`AddWebhookSourceFilter<T>()`），按来源限流复用框架的分区限流（规则的协议含 `webhooks`、按 `address` 分区）。
+- 处理方必须幂等：对方会重推，管理员也会重放。来源 IP 白名单另登记 `IWebhookSourceFilter`（`AddWebhookSourceFilter<T>()`）。
+- 按来源限流在宿主：读请求体之前按连接的客户端地址取许可（[`BasicApp:InboundWebhooks:RateLimit`](../configuration#basicapp-inboundwebhooks)，缺省每个来源每 60 秒 300 次，IPv6 按前 64 位），超出 429 带 `Retry-After`、错误码 `KERNEL_UNAVAILABLE_002`，不读请求体、不进存储，大请求与洪泛请求在这里就挡下。额度在框架的限流存储里，配了 Redis 即多实例共用；地址取转发头还原后的，经反向代理时要配好 [`BasicApp:ForwardedHeaders`](../configuration#basicapp-forwardedheaders)，否则所有回调共用代理的那一份额度。框架的分区限流规则（协议含 `webhooks`）照旧作用在派发出的操作调用上。
 
 Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/webhooks/telegram/{机器人名称}`，见[消息通知](./messaging#telegram-机器人)）。
 

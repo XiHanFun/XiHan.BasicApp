@@ -58,6 +58,7 @@ appsettings.json
    ├─ ForwardedHeaders      反向代理转发头
    ├─ Cors                  跨域
    ├─ CloudEvents           CloudEvents 入站端点
+   ├─ InboundWebhooks       入站 Webhook 的来源限流
    ├─ DataProtection        数据保护的密钥目录
    ├─ Auth                  令牌、锁定、密码、验证码、双因素与自助注册；OAuth 第三方登录
    ├─ Access                权限条件与访问策略
@@ -553,6 +554,17 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 端点只收持有权限码 `runtime.cloud-events.deliver`（「投递 CloudEvents 事件」，只在平台一侧）的调用方，认证用同一套 JWT。这个码只授给平台的服务账号或服务角色：在角色管理里给平台侧的服务角色授予它，再把服务账号指派进去；普通用户投递即 403 `SECURITY_DENIED_004`，持 `*` 的租户管理员也调不了。端点与 gRPC 一样只开放给内网，不要经反向代理暴露到公网。
 
 入站只收在 `XiHan:Protocols:CloudEvents:Topics` 映射过的事件类型，没映射的是 400 `PROTOCOLS_VALIDATION_009`。登记了处理器的主题都是应用内部事件（断开连接、部门归属变更、工作流的任务与故障），映射到其余主题的事件在派发模式下是 404 `PROTOCOLS_NOTFOUND_003`。主题映射、入站方式与出站 Webhook 见 [`XiHan:Protocols`](#xihan-protocols) 的 `CloudEvents:*`。
+
+## `BasicApp:InboundWebhooks`
+
+入站 Webhook 端点 `/webhooks/{kind}` 的来源限流在子节 `RateLimit`：宿主在读请求体之前按客户端地址取许可，超出即 429 带 `Retry-After`（错误码 `KERNEL_UNAVAILABLE_002`），不读请求体、不写报文。IPv6 按前 64 位算一个来源；额度在框架的限流存储里，配了 Redis 即多实例共用一份。地址取 [`BasicApp:ForwardedHeaders`](#basicapp-forwardedheaders) 还原后的，经反向代理时要配好受信代理。写错即启动失败（见[开放平台](./backend/open-api#入站-webhook)）。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `RateLimit:Enabled` | `true` | 是否限流 |
+| `RateLimit:PermitLimit` | `300` | 每个来源每个周期补充的许可数（正整数） |
+| `RateLimit:PeriodSeconds` | `60` | 补充许可的周期（秒，1–86400） |
+| `RateLimit:Burst` | 等于 `PermitLimit` | 最多攒下的许可数，即一次突发的上限（1 到 `PermitLimit`） |
 
 ## `BasicApp:DataProtection`
 

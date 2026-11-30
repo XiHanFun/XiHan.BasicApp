@@ -1863,6 +1863,41 @@
             }
           }
         },
+        "InboundWebhooks": {
+          "type": "object",
+          "description": "入站 Webhook 端点 /webhooks/{kind} 的宿主设置",
+          "properties": {
+            "RateLimit": {
+              "type": "object",
+              "description": "按来源地址限流：在读请求体之前取许可，超出即 429 带 Retry-After（错误码 KERNEL_UNAVAILABLE_002），不读请求体、不写报文；IPv6 按前 64 位分区，额度在框架的限流存储里（配了 Redis 即多实例共用）；写错即启动失败",
+              "properties": {
+                "Enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "是否限流"
+                },
+                "PermitLimit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 300,
+                  "description": "每个来源每个周期补充的许可数"
+                },
+                "PeriodSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400,
+                  "default": 60,
+                  "description": "补充许可的周期（秒，至多一天）"
+                },
+                "Burst": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "最多攒下的许可数，即一次突发的上限（1 到 PermitLimit）；不写即等于 PermitLimit"
+                }
+              }
+            }
+          }
+        },
         "DataProtection": {
           "type": "object",
           "description": "数据保护（ASP.NET Core Data Protection）：加密参数、存储密钥、租户连接串、认证器密钥、通道密钥与机器人 Webhook 地址都用它加密",

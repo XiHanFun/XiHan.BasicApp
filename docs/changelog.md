@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- **新增** 入站 Webhook 按来源限流：宿主在读请求体之前按客户端地址限流（`BasicApp:InboundWebhooks:RateLimit`，缺省每个来源每 60 秒 300 次、IPv6 按前 64 位），超出返回 429 并带 `Retry-After`，不读请求体、不进报文存储，大请求与洪泛请求在这里就挡下；配了 Redis 即多实例共用额度。**部署要跟着改**：经反向代理时配好 `BasicApp:ForwardedHeaders` 的受信代理，否则所有回调共用代理地址的那一份额度（见[配置](./configuration#basicapp-inboundwebhooks)）
 - **新增** 外部账号与外部主体：客户、合作方、供应商等外部组织建成外部主体，账号挂进去成为主账号或子账号，和员工走同一个登录入口；外部账号只拿得到对外开放的权限码，子账号以主账号持有的为上限，主体或主账号停用即不能登录，登录后的首页与菜单按类别区分，双因素可以只要求外部账号或某些类别（见[统一认证](./backend/authentication#外部账号与外部主体)）。二开的权限码要开给外部账号时在 `<包>Permissions.All` 里标 `external: true`
 - **新增** Telegram 群绑定：管理员在「Telegram 群绑定」页给本侧的业务主体生成一次性绑定码，在群里发 `/bind 绑定码` 后回到页上确认即生效，可随时解绑；确认过的群不必再进机器人的群组白名单，命令处理器拿到绑定的所属侧与主体，机器人模板先取绑定所属侧的、没有再取平台的。可绑定的主体类型由业务包登记（见[消息通知](./backend/messaging#群绑定)）
 - **调整** Telegram 长轮询多实例只有一个实例轮询：按调度的领导租约选主，没选上的不调 Bot API，持有者挂了另一个最迟 30 秒（`BasicApp:Notification:Telegram:PollingLeaseTimeToLive`）后接手；生产仍建议用 Webhook 模式
