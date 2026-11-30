@@ -211,7 +211,7 @@ public sealed class PluginPackage
 
             // 缺的文件由核对报错，这里只读包里有的
             var documents = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var path in PluginInspector.Locales.Select(PluginTexts.EntryOf).Concat(descriptor.Pages.Where(static p => p.View.IsSchema).Select(static p => p.View.File)).Where(entries.Contains).Distinct(StringComparer.Ordinal))
+            foreach (var path in PluginInspector.Locales.Select(PluginTexts.EntryOf).Concat(descriptor.Pages.Where(static p => p.View.IsSchema).Select(static p => p.View.File)).Concat(PluginExtensionPoints.FilesOf(descriptor)).Where(entries.Contains).Distinct(StringComparer.Ordinal))
             {
                 var text = await ReadTextAsync(archive, path, cancellationToken).ConfigureAwait(false);
                 if (!text.TryGetValue(out var content))

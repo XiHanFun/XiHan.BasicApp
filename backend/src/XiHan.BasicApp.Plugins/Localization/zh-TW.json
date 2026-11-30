@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "basicapp.plugin.json 的 extends 第 {index} 項在 '{path}' 處不合規則。",
   "plugins.widget.not_found": "外掛小工具 '{key}' 不存在。",
   "plugins.widget.unreadable": "外掛小工具 '{key}' 的資料讀不出：回應要與內建小工具同一形狀。",
-  "plugins.widget.credential_missing": "外掛小工具 '{key}' 要以呼叫方的身分取數，這次呼叫沒有帶憑證。"
+  "plugins.widget.credential_missing": "外掛小工具 '{key}' 要以呼叫方的身分取數，這次呼叫沒有帶憑證。",
+  "plugins.contribution.print_invalid": "列印資料來源 '{code}' 不合規則：{problem}"
 }

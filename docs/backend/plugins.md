@@ -16,6 +16,7 @@ Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省
 | `<entry>` | Wasm 插件的模块，在包根上 |
 | `locales/<区域>.json` | 10 种区域的前端文案，写法见[前端文案与页面描述](#前端文案与页面描述) |
 | `pages/*.json` | 声明式页面的描述，由旁挂清单的 `pages[].view.file` 指向，写法见[前端文案与页面描述](#前端文案与页面描述) |
+| `prints/*.json` | 打印数据源的定义，由 `extends` 里 `printing.data-source` 的 `file` 指向，见[打印数据源](#打印数据源) |
 | `web/` | 脚本页面的模块与它们引用的前端资源（构建产物），见[脚本页面](#脚本页面) |
 | `basicapp.signature.json` | 发布者签名（可选），见[签名与可信发布者](#签名与可信发布者) |
 
@@ -121,7 +122,11 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 
 ## 扩展点
 
-旁挂清单的 `extends` 把插件的操作接进宿主现有的能力，每一项按 `point` 分；还没开放的扩展点安装时即拒（`PLUGINS_VALIDATION_105`，错误参数带上已开放的扩展点）。现在开放的是工作台小组件：
+旁挂清单的 `extends` 把插件的操作接进宿主现有的能力，每一项按 `point` 分；还没开放的扩展点安装时即拒（`PLUGINS_VALIDATION_105`，错误参数带上已开放的扩展点）。现在开放的是工作台小组件与打印数据源。
+
+### 工作台小组件
+
+
 
 ```json
 {
@@ -145,6 +150,29 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 | `icon` / `span` | 图标（iconify 名，缺省按形态）与缺省宽度（12 栅格，1 到 12，缺省 4） |
 
 不合规则即 `PLUGINS_VALIDATION_111`，错误参数是出错项的序号 `index` 与成员 `path`。看小组件要的权限码取取数操作要的权限码，工作台按它判可见与取数；取数是一次嵌套调用：新的作用域、调用方的凭据与区域，经完整管道调插件的操作，授权、租户、套餐门控与审计照常，应答读不出即 `PLUGINS_UNAVAILABLE_103`。
+
+### 打印数据源
+
+插件带一份字段契约与样例，打印模板可以绑定它（见[打印](./printing#数据源)）：
+
+```json
+{ "point": "printing.data-source", "code": "crm.customer", "file": "prints/customer.json" }
+```
+
+定义文件在包里的 `prints/` 下，有未知成员即拒：
+
+```json
+{
+  "name": "客户卡片",
+  "fields": [
+    { "key": "name", "label": "客户名称" },
+    { "key": "code", "label": "客户二维码", "kind": "qrcode" }
+  ],
+  "sample": { "name": "Ada Lovelace", "code": "crm:ada-lovelace" }
+}
+```
+
+编码是 `<短名>.<名>`、同一插件里不重复（`PLUGINS_VALIDATION_111`）；定义按打印数据源的同一套规则核对，不合即 `PLUGINS_VALIDATION_112`（错误参数 `problem` 是规则给出的说明）；编码被宿主启动时登记的数据源占用即 `PLUGINS_CONFLICT_102`。名称、字段名与列名是设计器里显示的文本。插件加载后它的数据源进数据源目录，停用即撤回；数据由打印的一方交给打印服务，宿主不向插件取数。
 
 ## 签名与可信发布者
 
@@ -197,7 +225,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 | 权限码 | 与框架清单的 `contributes.permissions` 是同一组；合 `<短名>.<资源>.<动作>`，资源段是本插件某个操作的资源段 | `PLUGINS_VALIDATION_105` |
 | 页面 | 码 `<短名>.<页>`、路由 `/plugins/<短名>/<页>`、有标题键；视图种类 `schema`（文件在包里，描述合上节的规则）或 `script`（`web/` 下的 `.js`，在包里）；所需权限码是本插件的或宿主已登记的；标题与描述用到的文案键 en-US 里都有 | `PLUGINS_VALIDATION_105` |
 | 回调 | 码是宿主已登记的；有回调时框架清单的 `permissions` 要申请 `capability:kernel.pipeline` | `PLUGINS_VALIDATION_105` |
-| 扩展点 | `extends` 每一项的扩展点已开放、合它的规则，见[扩展点](#扩展点) | `PLUGINS_VALIDATION_105`、`PLUGINS_VALIDATION_111` |
+| 扩展点 | `extends` 每一项的扩展点已开放、合它的规则，见[扩展点](#扩展点) | `PLUGINS_VALIDATION_105`、`PLUGINS_VALIDATION_111`、`PLUGINS_VALIDATION_112`、`PLUGINS_CONFLICT_102` |
 | 登记冲突 | 操作与权限码都还没被登记 | `PLUGINS_CONFLICT_102` |
 | 脚本页面 | 带脚本页面的包是受信任的发布者签的 | `PLUGINS_DENIED_104` |
 | 已安装 | 清单 ID 与短名都没被已安装的插件占用 | `PLUGINS_CONFLICT_101` |
@@ -289,7 +317,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 每个加载成功的插件在接口文档里单独一组：组名是短名，归属是清单 ID，排在各包的分组之后（序号从 1000 起）。全量 `/openapi.json` 的 `x-tagGroups` 多出这一组，`/openapi/<短名>.json` 只含这个插件的操作，标题与说明取插件的消息目录；停用或卸载即撤回。导出的契约快照（`frontend/contracts`）不加载插件，只有内置操作。
 
-`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述、脚本页面（客户看板）与工作台小组件（最近的客户）怎样写；集成测试用它走安装到卸载的全程，前端端到端用它在插件页面里增删改查、打开客户看板、把小组件摆上工作台。
+`backend/samples/CrmPlugin` 是一个进程外插件示例（短名 `crm`）：按租户在进程内存客户，演示两份清单、握手的消息目录、前端文案、页面描述、脚本页面（客户看板）、工作台小组件（最近的客户）与打印数据源（客户卡片）怎样写；集成测试用它走安装到卸载的全程，前端端到端用它在插件页面里增删改查、打开客户看板、把小组件摆上工作台。
 
 ## 卸载
 

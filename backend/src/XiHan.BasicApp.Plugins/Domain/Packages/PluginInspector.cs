@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using XiHan.BasicApp.Contracts.Pages;
+using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Plugins.Domain.Entities;
 using XiHan.Framework.Kernel.Operations;
@@ -30,7 +31,8 @@ namespace XiHan.BasicApp.Plugins.Domain.Packages;
 /// <param name="permissions">权限登记表</param>
 /// <param name="permissionSections">各包登记的权限目录片段</param>
 /// <param name="pageSections">各包登记的页面片段</param>
-public sealed partial class PluginInspector(PluginsOptions options, PluginTrust trust, OperationRegistry operations, PermissionRegistry permissions, IEnumerable<PermissionCatalogSection> permissionSections, IEnumerable<PageCatalogSection> pageSections)
+/// <param name="printDataSources">启动时登记的打印数据源：插件的数据源编码不能与它们重</param>
+public sealed partial class PluginInspector(PluginsOptions options, PluginTrust trust, OperationRegistry operations, PermissionRegistry permissions, IEnumerable<PermissionCatalogSection> permissionSections, IEnumerable<PageCatalogSection> pageSections, IEnumerable<PrintDataSourceRegistration> printDataSources)
 {
     /// <summary>
     /// 旁挂清单当前的接口版本
@@ -166,7 +168,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             () => CheckPermissions(manifest, descriptor, name),
             () => CheckPages(package, name),
             () => CheckCallbacks(manifest, descriptor),
-            () => CheckExtensions(manifest, descriptor, name),
+            () => CheckExtensions(package, name),
             () => CheckConflicts(manifest, owned),
         };
         foreach (var check in checks)
@@ -461,44 +463,100 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <remarks>
     /// 工作台小组件：键 <c>&lt;短名&gt;.&lt;名&gt;</c> 不重复，取数操作是本插件的，形态已定义，有标题键，宽度 1 到 12；
     /// 标题与说明在插件握手的消息目录里，加载之后才核对（<see cref="PluginsErrors.CatalogIncomplete"/>）
+    /// 打印数据源：编码 <c>&lt;短名&gt;.&lt;名&gt;</c> 不重复、没被启动时登记的数据源占用，定义文件是 <c>prints/</c> 下的 <c>.json</c>，合打印数据源的规则（<see cref="PrintDataSourceRules"/>）
     /// </remarks>
-    private static Error? CheckExtensions(Manifest manifest, PluginDescriptor descriptor, string name)
+    private Error? CheckExtensions(PluginPackage package, string name)
     {
         var widgets = new HashSet<string>(StringComparer.Ordinal);
+        var prints = new HashSet<string>(StringComparer.Ordinal);
+        var descriptor = package.Descriptor;
         for (var index = 0; index < descriptor.Extends.Count; index++)
         {
             var extension = descriptor.Extends[index];
             var point = PluginExtensionPoints.PointOf(extension);
-            if (!PluginExtensionPoints.Supported.Contains(point, StringComparer.Ordinal))
+            var error = point switch
             {
-                return Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.ExtendsUnsupported, MessageArguments.Of(("point", point), ("supported", string.Join(", ", PluginExtensionPoints.Supported))));
-            }
-
-            PluginWidgetExtension? widget;
-            try
+                PluginExtensionPoints.WorkbenchWidget => CheckWidget(package.Manifest, extension, index, name, widgets),
+                PluginExtensionPoints.PrintingDataSource => CheckPrint(package, extension, index, name, prints),
+                _ => Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.ExtendsUnsupported, MessageArguments.Of(("point", point), ("supported", string.Join(", ", PluginExtensionPoints.Supported)))),
+            };
+            if (error is not null)
             {
-                widget = extension.Deserialize(PluginsJsonContext.Default.PluginWidgetExtension);
-            }
-            catch (JsonException exception)
-            {
-                return ExtensionInvalid(index, exception.Path ?? "$");
-            }
-
-            var path = widget is null ? "$"
-                : !PageCodePattern().IsMatch(widget.Code) || !widget.Code.StartsWith(name + ".", StringComparison.Ordinal) || !widgets.Add(widget.Code) ? "code"
-                : !manifest.Contributes.Operations.Contains(widget.Operation, StringComparer.Ordinal) ? "operation"
-                : !Enum.IsDefined(widget.Kind) ? "kind"
-                : string.IsNullOrWhiteSpace(widget.TitleKey) ? "titleKey"
-                : widget.DescriptionKey is { } description && string.IsNullOrWhiteSpace(description) ? "descriptionKey"
-                : widget.Span is < 1 or > 12 ? "span"
-                : null;
-            if (path is not null)
-            {
-                return ExtensionInvalid(index, path);
+                return error;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 一项工作台小组件合规则
+    /// </summary>
+    private static Error? CheckWidget(Manifest manifest, JsonElement extension, int index, string name, HashSet<string> widgets)
+    {
+        PluginWidgetExtension? widget;
+        try
+        {
+            widget = extension.Deserialize(PluginsJsonContext.Default.PluginWidgetExtension);
+        }
+        catch (JsonException exception)
+        {
+            return ExtensionInvalid(index, exception.Path ?? "$");
+        }
+
+        var path = widget is null ? "$"
+            : !PageCodePattern().IsMatch(widget.Code) || !widget.Code.StartsWith(name + ".", StringComparison.Ordinal) || !widgets.Add(widget.Code) ? "code"
+            : !manifest.Contributes.Operations.Contains(widget.Operation, StringComparer.Ordinal) ? "operation"
+            : !Enum.IsDefined(widget.Kind) ? "kind"
+            : string.IsNullOrWhiteSpace(widget.TitleKey) ? "titleKey"
+            : widget.DescriptionKey is { } description && string.IsNullOrWhiteSpace(description) ? "descriptionKey"
+            : widget.Span is < 1 or > 12 ? "span"
+            : null;
+        return path is null ? null : ExtensionInvalid(index, path);
+    }
+
+    /// <summary>
+    /// 一项打印数据源合规则
+    /// </summary>
+    private Error? CheckPrint(PluginPackage package, JsonElement extension, int index, string name, HashSet<string> prints)
+    {
+        PluginPrintExtension? print;
+        try
+        {
+            print = extension.Deserialize(PluginsJsonContext.Default.PluginPrintExtension);
+        }
+        catch (JsonException exception)
+        {
+            return ExtensionInvalid(index, exception.Path ?? "$");
+        }
+
+        var path = print is null ? "$"
+            : !PageCodePattern().IsMatch(print.Code) || !print.Code.StartsWith(name + ".", StringComparison.Ordinal) || !prints.Add(print.Code) ? "code"
+            : !print.File.StartsWith(PluginExtensionPoints.PrintsDirectory, StringComparison.Ordinal) || !print.File.EndsWith(".json", StringComparison.Ordinal) || !package.Documents.ContainsKey(print.File) ? "file"
+            : null;
+        if (path is not null)
+        {
+            return ExtensionInvalid(index, path);
+        }
+
+        PluginPrintDataSourceFile file;
+        try
+        {
+            file = PluginExtensionPoints.ReadPrintFile(package.Documents[print!.File]);
+        }
+        catch (JsonException exception)
+        {
+            return ExtensionInvalid(index, "file:" + (exception.Path ?? "$"));
+        }
+
+        if (PrintDataSourceRules.Problem(PluginExtensionPoints.ToDefinition(print.Code, file)) is { } problem)
+        {
+            return Error.Validation(PluginsErrors.PrintDataSourceInvalid, PluginsMessages.PrintDataSourceInvalid, MessageArguments.Of(("code", print.Code), ("problem", problem)));
+        }
+
+        return printDataSources.Any(r => string.Equals(r.Definition.Code, print.Code, StringComparison.Ordinal))
+            ? Error.Conflict(PluginsErrors.ContributionConflict, PluginsMessages.ContributionConflict, MessageArguments.Of(("item", print.Code)))
+            : null;
     }
 
     private static Error ExtensionInvalid(int index, string path)

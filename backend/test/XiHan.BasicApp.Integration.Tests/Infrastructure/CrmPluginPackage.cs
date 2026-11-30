@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Integration.Tests.Infrastructure;
 /// 把示例插件 CrmPlugin 的构建产物装成插件包
 /// </summary>
 /// <remarks>
-/// 根上放两份清单、前端文案、页面描述与脚本页面的 <c>web/</c>，其余构建产物放进 <c>runtimes/&lt;当前运行时标识&gt;/</c>；旁挂清单的 <c>runtimes</c> 换成当前运行时标识，与包里有的一致
+/// 根上放两份清单、前端文案、页面描述、打印数据源的定义与脚本页面的 <c>web/</c>，其余构建产物放进 <c>runtimes/&lt;当前运行时标识&gt;/</c>；旁挂清单的 <c>runtimes</c> 换成当前运行时标识，与包里有的一致
 /// 脚本页面要受信任的签名：包用本进程的测试密钥签名，宿主经 <see cref="Trust"/> 信任它；集成测试不跑前端构建，没构建过 <c>web/</c> 时看板的模块换成最小的 ES 模块（浏览器之外不执行）
 /// 构建产物取与测试同一配置的输出：工程目录下的 <c>bin/&lt;配置&gt;/&lt;目标框架&gt;</c>，或 <c>--artifacts-path</c> 布局里的 <c>bin/CrmPlugin/&lt;配置&gt;</c>；测试工程引用示例插件只为让它先构建
 /// </remarks>
@@ -64,11 +64,16 @@ internal static class CrmPluginPackage
     public const string Widget = "crm.recent";
 
     /// <summary>
+    /// 打印数据源「客户卡片」的编码
+    /// </summary>
+    public const string PrintDataSource = "crm.customer";
+
+    /// <summary>
     /// 看板（脚本页面）的模块在包里的路径
     /// </summary>
     public const string BoardModule = "web/board.js";
 
-    private static readonly string[] _rootEntries = ["xihan.manifest.json", "basicapp.plugin.json", "locales/", "pages/", "web/"];
+    private static readonly string[] _rootEntries = ["xihan.manifest.json", "basicapp.plugin.json", "locales/", "pages/", "prints/", "web/"];
 
     private static readonly ECDsa _signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 

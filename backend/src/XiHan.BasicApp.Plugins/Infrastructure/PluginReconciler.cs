@@ -329,7 +329,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     }
 
     /// <summary>
-    /// 读入前端文件：声明式页面的视图描述与 10 种区域的文案
+    /// 读入运行期要的文件：声明式页面的视图描述、10 种区域的文案与打印数据源的定义
     /// </summary>
     /// <remarks>
     /// 安装时核对过文件在包里，这里读不出同样当包不可用
@@ -337,7 +337,8 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     private async Task<Result<IReadOnlyDictionary<string, string>>> ReadFrontendAsync(PluginRelease release, string directory, CancellationToken cancellationToken)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        var paths = release.ReadDescriptor().Pages.Where(static p => p.View.IsSchema).Select(static p => p.View.File).Concat(PluginInspector.Locales.Select(PluginTexts.EntryOf)).Distinct(StringComparer.Ordinal);
+        var descriptor = release.ReadDescriptor();
+        var paths = descriptor.Pages.Where(static p => p.View.IsSchema).Select(static p => p.View.File).Concat(PluginExtensionPoints.FilesOf(descriptor)).Concat(PluginInspector.Locales.Select(PluginTexts.EntryOf)).Distinct(StringComparer.Ordinal);
         foreach (var file in paths)
         {
             try

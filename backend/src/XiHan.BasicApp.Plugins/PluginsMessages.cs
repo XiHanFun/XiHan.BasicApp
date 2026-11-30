@@ -278,6 +278,14 @@ public static class PluginsMessages
     public const string ExtensionInvalid = "plugins.contribution.extension_invalid";
 
     /// <summary>
+    /// 插件的打印数据源定义不合规则
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>code</c>、<c>problem</c>（规则给出的英文说明）
+    /// </remarks>
+    public const string PrintDataSourceInvalid = "plugins.contribution.print_invalid";
+
+    /// <summary>
     /// 清单 ID 或短名已经安装过
     /// </summary>
     /// <remarks>

@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "O item {index} de extends em basicapp.plugin.json é inválido em '{path}'.",
   "plugins.widget.not_found": "O widget do plugin '{key}' não foi encontrado.",
   "plugins.widget.unreadable": "Os dados do widget do plugin '{key}' não podem ser lidos: a resposta deve ter o formato dos widgets integrados.",
-  "plugins.widget.credential_missing": "O widget do plugin '{key}' obtém os dados como o chamador, mas esta chamada não traz credencial."
+  "plugins.widget.credential_missing": "O widget do plugin '{key}' obtém os dados como o chamador, mas esta chamada não traz credencial.",
+  "plugins.contribution.print_invalid": "A fonte de dados de impressão '{code}' é inválida: {problem}"
 }

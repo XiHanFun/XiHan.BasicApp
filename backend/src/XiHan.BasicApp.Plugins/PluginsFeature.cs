@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Pages;
+using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Plugins.Domain.Packages;
@@ -91,6 +92,8 @@ public sealed class PluginsFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<PluginRuntimeCatalog>();
         context.Services.AddSingleton<IRuntimePermissionSource>(static sp => sp.GetRequiredService<PluginRuntimeCatalog>());
         context.Services.AddSingleton<IPluginDataScopes>(static sp => sp.GetRequiredService<PluginRuntimeCatalog>());
+        // 插件贡献的打印数据源：打印的注册表与启动时登记的合在一起列出与查找
+        context.Services.AddSingleton<IRuntimePrintDataSources>(static sp => sp.GetRequiredService<PluginRuntimeCatalog>());
         context.Services.AddSingleton<IPermissionGrantSource, PluginGrantSource>();
 
         // 插件宿主按隔离级别取键控服务；测试可以先登记替身，这里只在没登记时补上框架的进程外宿主

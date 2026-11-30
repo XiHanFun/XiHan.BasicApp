@@ -9,6 +9,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Plugins;
 using XiHan.BasicApp.Plugins.Domain.Packages;
@@ -141,6 +143,21 @@ public sealed class PluginsTests : IDisposable
         var widget = JsonNode.Parse("""{"point":"workbench.widget","code":"weather.now","operation":"weather.get","kind":"Metric","titleKey":"weather.widgets.now.title","span":3}""")!.AsObject();
         change?.Invoke(widget);
         return [widget];
+    }
+
+    /// <summary>
+    /// 合规的打印数据源扩展，定义文件另放
+    /// </summary>
+    internal static JsonArray Prints() => [JsonNode.Parse("""{"point":"printing.data-source","code":"weather.card","file":"prints/card.json"}""")];
+
+    /// <summary>
+    /// 合规的打印数据源定义，可以先改再写出
+    /// </summary>
+    internal static byte[] PrintFile(Action<JsonObject>? change = null)
+    {
+        var file = JsonNode.Parse("""{"name":"天气卡片","fields":[{"key":"city","label":"城市"},{"key":"temperature","label":"气温"}],"sample":{"city":"杭州","temperature":"21°C"}}""")!.AsObject();
+        change?.Invoke(file);
+        return Encoding.UTF8.GetBytes(file.ToJsonString());
     }
 
     /// <summary>
@@ -338,7 +355,7 @@ public sealed class PluginsTests : IDisposable
             ("page view text", Package(files: static f => f["pages/forecast.json"] = Encoding.UTF8.GetBytes(View(static v => v["columns"]![0]!["titleKey"] = "weather.alerts.level"))), PluginsErrors.ContributionInvalid, "code=weather.forecast;key=weather.alerts.level"),
             ("unknown callback", Package(manifest: static m => m["permissions"] = new JsonArray(PluginInspector.PipelineCapability), descriptor: static d => d["callbacks"] = new JsonArray("weather.nothing.read")), PluginsErrors.ContributionInvalid, "code=weather.nothing.read"),
             ("callback without pipeline", Package(descriptor: static d => d["callbacks"] = new JsonArray(PluginsPermissions.PluginsRead)), PluginsErrors.ContributionInvalid, null),
-            ("extension point", Package(descriptor: static d => d["extends"] = JsonNode.Parse("""[{"point":"users.detail"}]""")), PluginsErrors.ContributionInvalid, "point=users.detail;supported=workbench.widget"),
+            ("extension point", Package(descriptor: static d => d["extends"] = JsonNode.Parse("""[{"point":"users.detail"}]""")), PluginsErrors.ContributionInvalid, "point=users.detail;supported=workbench.widget, printing.data-source"),
             ("widget member", Package(descriptor: static d => d["extends"] = Widgets(static w => w["size"] = 2)), PluginsErrors.ExtensionInvalid, "index=0;path=$.size"),
             ("widget code", Package(descriptor: static d => d["extends"] = Widgets(static w => w["code"] = "now")), PluginsErrors.ExtensionInvalid, "index=0;path=code"),
             ("widget code twice", Package(descriptor: static d => d["extends"] = new JsonArray(Widgets()[0]!.DeepClone(), Widgets()[0]!.DeepClone())), PluginsErrors.ExtensionInvalid, "index=1;path=code"),
@@ -346,6 +363,11 @@ public sealed class PluginsTests : IDisposable
             ("widget kind", Package(descriptor: static d => d["extends"] = Widgets(static w => w["kind"] = "Gauge")), PluginsErrors.ExtensionInvalid, "index=0;path=$.kind"),
             ("widget title", Package(descriptor: static d => d["extends"] = Widgets(static w => w["titleKey"] = " ")), PluginsErrors.ExtensionInvalid, "index=0;path=titleKey"),
             ("widget span", Package(descriptor: static d => d["extends"] = Widgets(static w => w["span"] = 13)), PluginsErrors.ExtensionInvalid, "index=0;path=span"),
+            ("print code", Package(descriptor: static d => d["extends"] = new JsonArray(JsonNode.Parse("""{"point":"printing.data-source","code":"card","file":"prints/card.json"}""")), files: static f => f["prints/card.json"] = PrintFile()), PluginsErrors.ExtensionInvalid, "index=0;path=code"),
+            ("print file missing", Package(descriptor: static d => d["extends"] = Prints()), PluginsErrors.ExtensionInvalid, "index=0;path=file"),
+            ("print file outside prints", Package(descriptor: static d => d["extends"] = new JsonArray(JsonNode.Parse("""{"point":"printing.data-source","code":"weather.card","file":"pages/forecast.json"}"""))), PluginsErrors.ExtensionInvalid, "index=0;path=file"),
+            ("print file member", Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile(static p => p["title"] = "x")), PluginsErrors.ExtensionInvalid, "index=0;path=file:$.title"),
+            ("print field kind", Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile(static p => p["fields"]![0]!["kind"] = "chart")), PluginsErrors.PrintDataSourceInvalid, "code=weather.card;problem=Print field 'city' of 'weather.card' has an unknown kind 'chart'."),
         };
         // 同一错误码下的几种情形按错误参数区分（形如 键=值，没有参数的为空）
         foreach (var (name, package, code, detail) in cases)
@@ -354,6 +376,10 @@ public sealed class PluginsTests : IDisposable
             var actual = body.TryGetProperty("details", out var details) ? string.Join(';', details.EnumerateObject().Select(static p => $"{p.Name}={(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.GetRawText())}")) : null;
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest && body.GetProperty("code").GetString() == code && actual == detail, $"{name}: {(int)response.StatusCode} {body.GetRawText()}");
         }
+
+        // 合规的打印数据源不另要授予
+        var (print, printBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile())));
+        Assert.True(print.StatusCode == HttpStatusCode.OK, printBody.GetRawText());
 
         // 合规的工作台小组件不另要授予
         var (widget, widgetBody) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Widgets())));
@@ -369,6 +395,22 @@ public sealed class PluginsTests : IDisposable
         var (absent, absentBody) = await InspectAsync(server, platform, Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
         Assert.NotNull(absentBody.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task PrintDataSource_TakenByTheHost_Conflicts()
+    {
+        // 宿主启动时已经登记了同一编码的数据源：插件的数据源不能顶替它
+        await using var server = await BasicAppTestServer.StartAsync(
+            _database.ConnectionString,
+            settings: [new("BasicApp:Files:LocalRootPath", _root)],
+            configure: static builder => builder.Services.AddPrintDataSource(new PrintDataSourceDefinition("weather.card", "天气卡片", [new("city", "城市")], """{"city":"杭州"}""")));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var platform = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+
+        var (response, body) = await InspectAsync(server, platform, await UploadAsync(server, platform, Package(descriptor: static d => d["extends"] = Prints(), files: static f => f["prints/card.json"] = PrintFile())));
+        Assert.True(response.StatusCode == HttpStatusCode.Conflict && body.GetProperty("code").GetString() == PluginsErrors.ContributionConflict, body.GetRawText());
     }
 
     [Fact]

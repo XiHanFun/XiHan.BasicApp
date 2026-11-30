@@ -91,6 +91,11 @@ public static class PluginsErrors
     public const string ExtensionInvalid = "PLUGINS_VALIDATION_111";
 
     /// <summary>
+    /// 插件的打印数据源定义不合打印数据源的规则
+    /// </summary>
+    public const string PrintDataSourceInvalid = "PLUGINS_VALIDATION_112";
+
+    /// <summary>
     /// 清单 ID 或短名已经安装过
     /// </summary>
     public const string AlreadyInstalled = "PLUGINS_CONFLICT_101";

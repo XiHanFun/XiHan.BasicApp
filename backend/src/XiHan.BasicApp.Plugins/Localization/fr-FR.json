@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "L’élément {index} de extends dans basicapp.plugin.json est invalide à '{path}'.",
   "plugins.widget.not_found": "Le widget de plugin '{key}' est introuvable.",
   "plugins.widget.unreadable": "Les données du widget de plugin '{key}' sont illisibles : la réponse doit avoir la forme des widgets intégrés.",
-  "plugins.widget.credential_missing": "Le widget de plugin '{key}' récupère ses données en tant qu’appelant, mais cet appel ne porte aucun identifiant."
+  "plugins.widget.credential_missing": "Le widget de plugin '{key}' récupère ses données en tant qu’appelant, mais cet appel ne porte aucun identifiant.",
+  "plugins.contribution.print_invalid": "La source de données d’impression '{code}' est invalide : {problem}"
 }

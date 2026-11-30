@@ -1,0 +1,9 @@
+{
+  "name": "客户卡片",
+  "fields": [
+    { "key": "name", "label": "客户名称" },
+    { "key": "email", "label": "邮箱", "placeholder": "ada@contoso.test" },
+    { "key": "code", "label": "客户二维码", "kind": "qrcode" }
+  ],
+  "sample": { "name": "Ada Lovelace", "email": "ada@contoso.test", "code": "crm:ada-lovelace" }
+}

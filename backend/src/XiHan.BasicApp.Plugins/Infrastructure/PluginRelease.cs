@@ -72,7 +72,7 @@ public sealed record PluginRelease(
     /// <remarks>
     /// 权限码的作用侧与审计取旁挂清单，显示名与说明取插件消息目录里 en-US 的 <c>permissions.&lt;码&gt;.name</c> / <c>.description</c>，没有显示名就用权限码本身
     /// </remarks>
-    /// <param name="files">前端文件的原文：声明式页面的描述与 10 种区域的文案，按包里的路径</param>
+    /// <param name="files">读入的文件原文：声明式页面的描述、10 种区域的文案与打印数据源的定义，按包里的路径</param>
     /// <param name="text">按消息键取 en-US 模板，没有为空</param>
     /// <param name="directory">解开的包所在的本地目录</param>
     public LoadedPlugin ToLoaded(IReadOnlyDictionary<string, string> files, Func<string, string?> text, string directory)
@@ -89,6 +89,7 @@ public sealed record PluginRelease(
             [.. descriptor.Permissions.Select(p => new PermissionDescriptor(p.Code, text(PermissionKey(p.Code, "name")) ?? p.Code, p.Scope, p.Audited, text(PermissionKey(p.Code, "description"))))],
             [.. descriptor.Pages.Select(p => new LoadedPluginPage(p.Code, p.Route, p.TitleKey, p.Icon, p.Order, p.Permission, p.View.Kind, p.View.IsSchema ? files[p.View.File] : null, p.View.IsScript ? p.View.File : null))],
             PluginExtensionPoints.WidgetsOf(descriptor),
+            [.. PluginExtensionPoints.PrintsOf(descriptor).Select(p => PluginExtensionPoints.ToDefinition(p.Code, PluginExtensionPoints.ReadPrintFile(files[p.File])))],
             PluginInspector.Locales.ToDictionary(static locale => locale, locale => TextsOf(files[PluginTexts.EntryOf(locale)], locale), StringComparer.Ordinal),
             [.. Grants.Where(static g => g.StartsWith(PluginInspector.CallbackPrefix, StringComparison.Ordinal)).Select(static g => g[PluginInspector.CallbackPrefix.Length..])],
             Grants.Contains(PluginInspector.DataScopeAll, StringComparer.Ordinal),

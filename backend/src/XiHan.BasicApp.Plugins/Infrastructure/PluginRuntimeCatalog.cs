@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using Microsoft.Extensions.Primitives;
+using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.Framework.Primitives;
 
@@ -15,7 +16,7 @@ namespace XiHan.BasicApp.Plugins.Infrastructure;
 /// 插件加载成功后放进来、卸载时撤回，每次变动触发变更令牌：权限码随之进出 <see cref="RegisteredPermissions"/>（权限目录、审计、套餐），
 /// 回调权限码经 <see cref="PluginGrantSource"/> 给插件主体，批准了 <c>data-scope:all</c> 的插件主体不受数据范围限制
 /// </remarks>
-public sealed class PluginRuntimeCatalog : IRuntimePermissionSource, IPluginDataScopes, IDisposable
+public sealed class PluginRuntimeCatalog : IRuntimePermissionSource, IPluginDataScopes, IRuntimePrintDataSources, IDisposable
 {
     private readonly Lock _gate = new();
     private ImmutableDictionary<string, LoadedPlugin> _loaded = ImmutableDictionary.Create<string, LoadedPlugin>(StringComparer.Ordinal);
@@ -28,6 +29,9 @@ public sealed class PluginRuntimeCatalog : IRuntimePermissionSource, IPluginData
 
     /// <inheritdoc />
     public IReadOnlyList<PermissionCatalogSection> Sections => [.. Loaded.Select(static p => new PermissionCatalogSection(p.Name, p.Permissions))];
+
+    /// <inheritdoc />
+    public IReadOnlyList<PrintDataSourceDefinition> PrintDataSources => [.. Loaded.SelectMany(static p => p.PrintDataSources)];
 
     /// <summary>
     /// 按清单 ID 找已加载的插件

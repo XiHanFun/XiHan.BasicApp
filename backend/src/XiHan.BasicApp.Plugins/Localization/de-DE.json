@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "Eintrag {index} von extends in basicapp.plugin.json ist bei '{path}' ungültig.",
   "plugins.widget.not_found": "Das Plugin-Widget '{key}' wurde nicht gefunden.",
   "plugins.widget.unreadable": "Die Daten des Plugin-Widgets '{key}' sind nicht lesbar: Die Antwort hat die Form der integrierten Widgets.",
-  "plugins.widget.credential_missing": "Das Plugin-Widget '{key}' ruft seine Daten als Aufrufer ab, dieser Aufruf enthält aber keine Anmeldeinformationen."
+  "plugins.widget.credential_missing": "Das Plugin-Widget '{key}' ruft seine Daten als Aufrufer ab, dieser Aufruf enthält aber keine Anmeldeinformationen.",
+  "plugins.contribution.print_invalid": "Die Druckdatenquelle '{code}' ist ungültig: {problem}"
 }

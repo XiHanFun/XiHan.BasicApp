@@ -121,6 +121,14 @@ public sealed class PluginEndToEndTests : IDisposable
         var (_, none) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workbench:widget-data?key={CrmPluginPackage.Widget}&days=30&offset=480", token: fabrikam));
         Assert.Equal(0, none.GetProperty("value").GetInt64());
 
+        // 打印数据源：插件的「客户卡片」进数据源目录，模板可以绑它
+        var (_, sources) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/print-data-sources", token: platform));
+        var card = sources.GetProperty("items").EnumerateArray().Single(static s => s.GetProperty("code").GetString() == CrmPluginPackage.PrintDataSource);
+        Assert.Equal("客户卡片", card.GetProperty("name").GetString());
+        Assert.Equal(["name", "email", "code"], card.GetProperty("fields").EnumerateArray().Select(static f => f.GetProperty("key").GetString()!));
+        var (bound, boundBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/print-templates", JsonSerializer.Serialize(new { templateCode = "crm.customer-card", templateName = "客户卡片", templateJson = """{"schemaVersion":1,"name":"客户卡片","pages":[{"id":"page-1","paper":"A4","elements":[]}]}""", dataSourceCode = CrmPluginPackage.PrintDataSource }), platform));
+        Assert.True(bound.StatusCode == HttpStatusCode.Created, boundBody.GetRawText());
+
         // 权限目录：插件资源的显示名同样取握手带来的消息目录（资源标签），授权穿梭框按它分段
         var (_, catalog) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/permissions?side=tenant", token: platform, acceptLanguage: "zh-CN"));
         var crmRead = catalog.GetProperty("items").EnumerateArray().Single(static i => i.GetProperty("code").GetString() == CrmPluginPackage.Read);
@@ -150,6 +158,8 @@ public sealed class PluginEndToEndTests : IDisposable
         Assert.DoesNotContain((await DocumentAsync(server, "/openapi.json")).Body.GetProperty("x-tagGroups").EnumerateArray(), static g => g.GetProperty("name").GetString() == "CRM");
         var (_, hidden) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/plugin-views", token: contoso));
         Assert.Empty(hidden.GetProperty("plugins").EnumerateArray());
+        var (_, withdrawn) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/print-data-sources", token: platform));
+        Assert.DoesNotContain(withdrawn.GetProperty("items").EnumerateArray(), static s => s.GetProperty("code").GetString() == CrmPluginPackage.PrintDataSource);
 
         // 卸载：安装记录与包都不在，同一个包可以再装
         var (deleted, deletedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/plugins?ids={id}", token: platform));

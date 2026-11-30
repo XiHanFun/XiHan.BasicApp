@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Contracts.Workbench;
 
 namespace XiHan.BasicApp.Plugins.Domain.Packages;
@@ -21,9 +22,19 @@ public static class PluginExtensionPoints
     public const string WorkbenchWidget = "workbench.widget";
 
     /// <summary>
+    /// 打印数据源：插件包里的一份字段契约与样例，打印模板可以绑定它
+    /// </summary>
+    public const string PrintingDataSource = "printing.data-source";
+
+    /// <summary>
+    /// 打印数据源的定义文件在包里的目录
+    /// </summary>
+    public const string PrintsDirectory = "prints/";
+
+    /// <summary>
     /// 已开放的扩展点
     /// </summary>
-    public static IReadOnlyList<string> Supported { get; } = [WorkbenchWidget];
+    public static IReadOnlyList<string> Supported { get; } = [WorkbenchWidget, PrintingDataSource];
 
     /// <summary>
     /// 一项扩展的扩展点
@@ -51,6 +62,69 @@ public static class PluginExtensionPoints
             .Where(static e => PointOf(e) == WorkbenchWidget)
             .Select(static e => e.Deserialize(PluginsJsonContext.Default.PluginWidgetExtension) ?? throw new InvalidOperationException("A workbench widget extension is empty."))];
     }
+
+    /// <summary>
+    /// 旁挂清单里的打印数据源
+    /// </summary>
+    /// <remarks>
+    /// 安装时核对过；这里读不出说明旁挂清单被改过
+    /// </remarks>
+    /// <param name="descriptor">旁挂清单</param>
+    public static IReadOnlyList<PluginPrintExtension> PrintsOf(PluginDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        return [.. descriptor.Extends
+            .Where(static e => PointOf(e) == PrintingDataSource)
+            .Select(static e => e.Deserialize(PluginsJsonContext.Default.PluginPrintExtension) ?? throw new InvalidOperationException("A print data source extension is empty."))];
+    }
+
+    /// <summary>
+    /// 扩展引用的包内文件
+    /// </summary>
+    /// <remarks>
+    /// 读包时按它读入文本；还没核对过，写错的项跳过，由安装核对报错
+    /// </remarks>
+    /// <param name="descriptor">旁挂清单</param>
+    public static IEnumerable<string> FilesOf(PluginDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        foreach (var extension in descriptor.Extends.Where(static e => PointOf(e) == PrintingDataSource))
+        {
+            if (extension.TryGetProperty("file", out var file) && file.ValueKind == JsonValueKind.String && file.GetString() is { Length: > 0 } path)
+            {
+                yield return path;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 把插件的数据源定义文件转成打印数据源
+    /// </summary>
+    /// <param name="code">数据源编码</param>
+    /// <param name="file">定义文件</param>
+    public static PrintDataSourceDefinition ToDefinition(string code, PluginPrintDataSourceFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return new PrintDataSourceDefinition(
+            code,
+            file.Name,
+            [.. file.Fields.Select(static f => new PrintDataSourceField(
+                f.Key,
+                f.Label,
+                f.Kind,
+                f.Columns?.Select(static c => new PrintDataSourceTableColumn(c.Field, c.Title, c.Width, c.InputType, c.Placeholder)).ToList(),
+                f.InputType,
+                f.Placeholder))],
+            file.Sample.ValueKind == JsonValueKind.Undefined ? string.Empty : file.Sample.GetRawText());
+    }
+
+    /// <summary>
+    /// 读一份数据源定义文件
+    /// </summary>
+    /// <param name="json">文件原文</param>
+    /// <exception cref="JsonException">读不出或有未知成员</exception>
+    public static PluginPrintDataSourceFile ReadPrintFile(string json)
+        => JsonSerializer.Deserialize(json, PluginsJsonContext.Default.PluginPrintDataSourceFile) ?? throw new JsonException("The print data source file is empty.");
 }
 
 /// <summary>
@@ -108,4 +182,129 @@ public sealed record PluginWidgetExtension
     /// 缺省宽度（12 栅格，1 到 12）
     /// </summary>
     public int Span { get; set; } = 4;
+}
+
+/// <summary>
+/// 插件贡献的打印数据源
+/// </summary>
+/// <remarks>
+/// 字段契约与样例在包里的定义文件，打印模板可以绑定它；数据由打印的一方（如插件的脚本页面）交给打印服务
+/// </remarks>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PluginPrintExtension
+{
+    /// <summary>
+    /// 扩展点：<see cref="PluginExtensionPoints.PrintingDataSource"/>
+    /// </summary>
+    public string Point { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 数据源编码：<c>&lt;短名&gt;.&lt;名&gt;</c>
+    /// </summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 定义文件在包里的路径
+    /// </summary>
+    /// <remarks>
+    /// 在 <c>prints/</c> 下的 <c>.json</c>，如 <c>prints/customer.json</c>
+    /// </remarks>
+    public string File { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// 插件的打印数据源定义文件
+/// </summary>
+/// <remarks>
+/// 与内置数据源同一套规则（<see cref="PrintDataSourceRules"/>）；名称、字段名与列名是显示在设计器里的文本
+/// </remarks>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PluginPrintDataSourceFile
+{
+    /// <summary>
+    /// 数据源名称
+    /// </summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 字段
+    /// </summary>
+    public IReadOnlyList<PluginPrintField> Fields { get; set; } = [];
+
+    /// <summary>
+    /// 样例数据：根为对象或数组
+    /// </summary>
+    public JsonElement Sample { get; set; }
+}
+
+/// <summary>
+/// 数据源定义文件里的一个字段
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PluginPrintField
+{
+    /// <summary>
+    /// 字段键
+    /// </summary>
+    public string Key { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 字段名
+    /// </summary>
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 字段种类
+    /// </summary>
+    /// <remarks>
+    /// <c>text</c>（缺省）、<c>image</c>、<c>barcode</c>、<c>qrcode</c> 或 <c>table</c>
+    /// </remarks>
+    public string Kind { get; set; } = PrintFieldKinds.Text;
+
+    /// <summary>
+    /// 明细表的列
+    /// </summary>
+    public IReadOnlyList<PluginPrintColumn>? Columns { get; set; }
+
+    /// <summary>
+    /// 样例表单里的控件
+    /// </summary>
+    public string? InputType { get; set; }
+
+    /// <summary>
+    /// 样例表单里的占位提示
+    /// </summary>
+    public string? Placeholder { get; set; }
+}
+
+/// <summary>
+/// 明细表的一列
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PluginPrintColumn
+{
+    /// <summary>
+    /// 行里的字段键
+    /// </summary>
+    public string Field { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 列名
+    /// </summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 列宽
+    /// </summary>
+    public int? Width { get; set; }
+
+    /// <summary>
+    /// 样例表单里的控件
+    /// </summary>
+    public string? InputType { get; set; }
+
+    /// <summary>
+    /// 样例表单里的占位提示
+    /// </summary>
+    public string? Placeholder { get; set; }
 }

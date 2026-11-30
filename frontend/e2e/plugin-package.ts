@@ -17,6 +17,7 @@ const ROOT_ENTRIES = [
   'basicapp.plugin.json',
   'locales/',
   'pages/',
+  'prints/',
   'web/',
 ]
 

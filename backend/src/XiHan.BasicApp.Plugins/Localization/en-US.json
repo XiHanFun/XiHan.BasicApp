@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "Item {index} of extends in basicapp.plugin.json is invalid at '{path}'.",
   "plugins.widget.not_found": "Plugin widget '{key}' was not found.",
   "plugins.widget.unreadable": "The data of plugin widget '{key}' is unreadable: the response takes the shape of the built-in widgets.",
-  "plugins.widget.credential_missing": "Plugin widget '{key}' fetches its data as the caller, but this call carries no credential."
+  "plugins.widget.credential_missing": "Plugin widget '{key}' fetches its data as the caller, but this call carries no credential.",
+  "plugins.contribution.print_invalid": "Print data source '{code}' is invalid: {problem}"
 }

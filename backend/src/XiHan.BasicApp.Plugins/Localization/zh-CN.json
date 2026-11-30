@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "basicapp.plugin.json 的 extends 第 {index} 项在 '{path}' 处不合规则。",
   "plugins.widget.not_found": "插件小组件 '{key}' 不存在。",
   "plugins.widget.unreadable": "插件小组件 '{key}' 的数据读不出：应答要与内置小组件同一形状。",
-  "plugins.widget.credential_missing": "插件小组件 '{key}' 要以调用方的身份取数，这次调用没有带凭据。"
+  "plugins.widget.credential_missing": "插件小组件 '{key}' 要以调用方的身份取数，这次调用没有带凭据。",
+  "plugins.contribution.print_invalid": "打印数据源 '{code}' 不合规则：{problem}"
 }

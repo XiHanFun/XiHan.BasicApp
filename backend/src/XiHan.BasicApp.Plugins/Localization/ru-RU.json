@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "Элемент {index} из extends в basicapp.plugin.json неверен в '{path}'.",
   "plugins.widget.not_found": "Виджет плагина '{key}' не найден.",
   "plugins.widget.unreadable": "Данные виджета плагина '{key}' не читаются: ответ должен иметь форму встроенных виджетов.",
-  "plugins.widget.credential_missing": "Виджет плагина '{key}' получает данные от имени вызывающего, но в этом вызове нет учётных данных."
+  "plugins.widget.credential_missing": "Виджет плагина '{key}' получает данные от имени вызывающего, но в этом вызове нет учётных данных.",
+  "plugins.contribution.print_invalid": "Источник данных печати '{code}' неверен: {problem}"
 }

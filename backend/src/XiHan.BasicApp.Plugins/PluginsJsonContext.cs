@@ -41,6 +41,8 @@ namespace XiHan.BasicApp.Plugins;
 [JsonSerializable(typeof(PluginDescriptor))]
 [JsonSerializable(typeof(PluginSchemaView))]
 [JsonSerializable(typeof(PluginWidgetExtension))]
+[JsonSerializable(typeof(PluginPrintExtension))]
+[JsonSerializable(typeof(PluginPrintDataSourceFile))]
 [JsonSerializable(typeof(WorkbenchWidgetData))]
 [JsonSerializable(typeof(PluginSignatureDocument))]
 [JsonSerializable(typeof(PageRequest))]

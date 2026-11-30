@@ -40,6 +40,11 @@
       "descriptionKey": "crm.widgets.recent.description",
       "icon": "lucide:contact",
       "span": 4
+    },
+    {
+      "point": "printing.data-source",
+      "code": "crm.customer",
+      "file": "prints/customer.json"
     }
   ]
 }

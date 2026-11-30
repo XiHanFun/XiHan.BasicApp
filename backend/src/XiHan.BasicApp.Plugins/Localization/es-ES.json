@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "El elemento {index} de extends en basicapp.plugin.json no es válido en '{path}'.",
   "plugins.widget.not_found": "No se encontró el widget del complemento '{key}'.",
   "plugins.widget.unreadable": "Los datos del widget del complemento '{key}' no se pueden leer: la respuesta debe tener la forma de los widgets integrados.",
-  "plugins.widget.credential_missing": "El widget del complemento '{key}' obtiene sus datos como el llamador, pero esta llamada no trae credenciales."
+  "plugins.widget.credential_missing": "El widget del complemento '{key}' obtiene sus datos como el llamador, pero esta llamada no trae credenciales.",
+  "plugins.contribution.print_invalid": "El origen de datos de impresión '{code}' no es válido: {problem}"
 }

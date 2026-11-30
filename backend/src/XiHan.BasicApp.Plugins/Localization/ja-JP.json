@@ -89,5 +89,6 @@
   "plugins.contribution.extension_invalid": "basicapp.plugin.json の extends の {index} 番目の項目は '{path}' が不正です。",
   "plugins.widget.not_found": "プラグインのウィジェット '{key}' が見つかりません。",
   "plugins.widget.unreadable": "プラグインのウィジェット '{key}' のデータを読み取れません。応答は組み込みウィジェットと同じ形にしてください。",
-  "plugins.widget.credential_missing": "プラグインのウィジェット '{key}' は呼び出し元としてデータを取得しますが、この呼び出しには資格情報がありません。"
+  "plugins.widget.credential_missing": "プラグインのウィジェット '{key}' は呼び出し元としてデータを取得しますが、この呼び出しには資格情報がありません。",
+  "plugins.contribution.print_invalid": "印刷データソース '{code}' が規則に合いません：{problem}"
 }
