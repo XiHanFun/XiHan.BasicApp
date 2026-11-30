@@ -211,6 +211,9 @@ export type ImportTaskStatus = (typeof ImportTaskStatus)[number]
 export const ImportValueType = ['Text', 'Number', 'Boolean', 'Date', 'DateTime', 'Json', 'List'] as const
 export type ImportValueType = (typeof ImportValueType)[number]
 
+export const InboundWebhookStatus = ['Received', 'Rejected', 'Verified', 'Succeeded', 'Failed'] as const
+export type InboundWebhookStatus = (typeof InboundWebhookStatus)[number]
+
 export const JobRetryBackoff = ['Fixed', 'Exponential'] as const
 export type JobRetryBackoff = (typeof JobRetryBackoff)[number]
 
@@ -473,6 +476,7 @@ export const enums = {
   GrantSubjectKind,
   ImportTaskStatus,
   ImportValueType,
+  InboundWebhookStatus,
   JobRetryBackoff,
   JobRunState,
   JobScheduleKind,

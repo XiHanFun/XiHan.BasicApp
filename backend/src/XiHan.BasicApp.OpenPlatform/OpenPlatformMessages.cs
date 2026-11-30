@@ -364,6 +364,44 @@ public static class OpenPlatformMessages
     /// </summary>
     public const string OAuthCleanupJobDescription = "jobs.openplatform.oauth_cleanup.description";
 
+    /// <summary>
+    /// 操作 <c>inbound-webhooks.list</c> 的说明
+    /// </summary>
+    public const string InboundWebhooksListDescription = "inbound_webhooks.list.description";
+
+    /// <summary>
+    /// 操作 <c>inbound-webhooks.get</c> 的说明
+    /// </summary>
+    public const string InboundWebhooksGetDescription = "inbound_webhooks.get.description";
+
+    /// <summary>
+    /// 操作 <c>inbound-webhooks.replay</c> 的说明
+    /// </summary>
+    public const string InboundWebhooksReplayDescription = "inbound_webhooks.replay.description";
+
+    /// <summary>
+    /// 入站报文不存在（或已过保留期删掉）
+    /// </summary>
+    public const string InboundWebhookNotFound = "openplatform.inbound_webhooks.not_found";
+
+    /// <summary>
+    /// 入站报文保留天数的参数值不合法
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>value</c>
+    /// </remarks>
+    public const string RetentionInvalid = "openplatform.inbound_webhooks.retention_invalid";
+
+    /// <summary>
+    /// 作业 <c>openplatform.inbound-webhooks.cleanup</c> 的显示名
+    /// </summary>
+    public const string InboundWebhookCleanupJobTitle = "jobs.openplatform.inbound_webhooks.cleanup.title";
+
+    /// <summary>
+    /// 作业 <c>openplatform.inbound-webhooks.cleanup</c> 的说明
+    /// </summary>
+    public const string InboundWebhookCleanupJobDescription = "jobs.openplatform.inbound_webhooks.cleanup.description";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(OpenPlatformMessages)));
 
     /// <summary>

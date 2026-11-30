@@ -84,7 +84,7 @@ Webhook 地址带凭据：经 `ISecretProtector` 加密存放，响应只给主�
 `SysTelegramBot`：平台托管（权限码只在平台一侧），多个机器人实例，令牌加密存储、不回显，带管理员、群组白名单、命令白名单与广播群。
 
 - 平台的系统参数 `notification.telegram`（JSON）管总开关（缺省关）、Webhook 对外根地址、刷新周期与网络（代理、Bot API 根地址、超时），运行中改了下一个刷新周期生效；自建 Bot API Server 的主机要在 `XiHan:Security:Outbound:AllowedHosts` 放行。
-- 配了 Webhook 根地址即走普通端点 `POST /api/telegram-bot/webhook/{botName}`，校验 secret token（加密参数 `notification.telegram.webhook-secret-token`）；没配即长轮询（`BasicApp:Notification:Telegram:PollingTimeoutSeconds`）。
+- 配了 Webhook 根地址即注册 `{根地址}/webhooks/telegram/{botName}`：Telegram 是入站 Webhook 的一种接收方（见[开放平台](./open-api#入站-webhook)），按请求头核对 secret token（加密参数 `notification.telegram.webhook-secret-token`），不对即 401；验过的立即 200 并交给后台处理，报文进入站报文页，JSON 坏、机器人没在运行的记成处理失败、可以重放，业务键是「机器人名称:update_id」。没配根地址即长轮询（`BasicApp:Notification:Telegram:PollingTimeoutSeconds`）。
 - 交互按路由与守卫处理消息与回调，内置 `/start`、`/help`、`/myid`，可由处理器扩展；处理器登记有误（命令重复、正则写错）启动即失败。
 - 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；回复文案在 `BasicApp:Notification:Telegram:Texts`。
 

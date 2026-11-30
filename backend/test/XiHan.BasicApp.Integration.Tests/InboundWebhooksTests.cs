@@ -1,0 +1,266 @@
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.OpenPlatform;
+using XiHan.BasicApp.OpenPlatform.Jobs;
+using XiHan.Framework.Primitives;
+using XiHan.Framework.Protocols.Webhooks;
+using XiHan.Framework.Protocols.Webhooks.Receivers;
+using XiHan.Framework.Protocols.Webhooks.Storage;
+using XiHan.Framework.Scheduling.Abstractions.Jobs;
+using XiHan.Framework.Scheduling.Abstractions.Schedulers;
+
+namespace XiHan.BasicApp.Integration.Tests;
+
+/// <summary>
+/// 验证入站 Webhook 报文的存储、查看与重放
+/// </summary>
+/// <remarks>
+/// 第三方回调经 <c>/webhooks/{kind}</c> 进来，报文存进平台库：密钥类请求头、查询串与 JSON、表单正文里的敏感字段展示时打码，验签不通过的也留着；
+/// 处理结果、业务键与处理次数回写；重放用加密保存的原值重新验签、处理次数加 1、逐项给出结果；只有平台一侧能看与重放；过了保留期的被作业删掉
+/// </remarks>
+public sealed class InboundWebhooksTests : IDisposable
+{
+    private const string Secret = "s3cret-Partner";
+
+    private readonly TestDatabase _database = new();
+
+    public void Dispose() => _database.Dispose();
+
+    /// <summary>
+    /// 假合作方的约定：密钥（可换）与派发次数
+    /// </summary>
+    private sealed class PartnerState
+    {
+        private int _dispatched;
+
+        public string Secret { get; set; } = InboundWebhooksTests.Secret;
+
+        public int Dispatched => Volatile.Read(ref _dispatched);
+
+        public void CountDispatch() => Interlocked.Increment(ref _dispatched);
+    }
+
+    /// <summary>
+    /// 假合作方的接收方
+    /// </summary>
+    /// <remarks>
+    /// 请求头带密钥；正文（JSON 或表单）的 action 决定调用操作、不调用或派发失败，order 是业务键
+    /// </remarks>
+    private sealed class PartnerReceiver(PartnerState state) : IWebhookReceiver
+    {
+        public long MaxBodyBytes => 64 * 1024;
+
+        public WebhookProcessing Processing => WebhookProcessing.Dispatch;
+
+        public ValueTask<Result> VerifyAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+            => ValueTask.FromResult(webhook.Header("X-Partner-Secret").TryGetValue(out var secret) && secret == state.Secret
+                ? Result.Success()
+                : Result.Failure(Error.Denied(WebhooksErrors.SignatureInvalid, WebhooksMessages.SignatureInvalid, MessageArguments.Of(("kind", webhook.Kind)))));
+
+        public ValueTask<Result<WebhookDispatch>> DispatchAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+        {
+            state.CountDispatch();
+            string? action;
+            string? order;
+            if (webhook.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                using var json = JsonDocument.Parse(webhook.Body);
+                action = json.RootElement.GetProperty("action").GetString();
+                order = json.RootElement.GetProperty("order").GetString();
+            }
+            else
+            {
+                var form = webhook.ReadForm();
+                action = form.First(static p => p.Key == "action").Value;
+                order = form.First(static p => p.Key == "order").Value;
+            }
+
+            Result<WebhookDispatch> dispatched = action switch
+            {
+                "invoke" => WebhookDispatch.Invoke("auth.login-config", "{}"u8.ToArray()) with { BusinessKey = order },
+                "ignore" => WebhookDispatch.Ignore with { BusinessKey = order },
+                _ => Error.Validation(OpenPlatformErrors.QueryUnsupported, OpenPlatformMessages.FilterUnsupported, MessageArguments.Of(("field", "order"), ("operator", action))),
+            };
+            return ValueTask.FromResult(dispatched);
+        }
+
+        public async ValueTask WriteAckAsync(HttpResponse response, WebhookAck ack, CancellationToken cancellationToken)
+        {
+            response.StatusCode = !ack.Verified ? StatusCodes.Status401Unauthorized : ack.IsSuccess ? StatusCodes.Status200OK : StatusCodes.Status500InternalServerError;
+            await response.WriteAsync(ack.IsSuccess ? "success" : "fail", cancellationToken);
+        }
+    }
+
+    private static Task<(BasicAppTestServer Server, string Platform, string Tenant)> StartAsync(string connectionString, PartnerState state)
+        => SettingsTestHost.StartAsync(connectionString, configure: builder => builder.Services.AddSingleton(state).AddWebhookReceiver<PartnerReceiver>("partner"));
+
+    private static async Task<(HttpStatusCode Status, string Body)> CallbackAsync(BasicAppTestServer server, string path, string body, string contentType, string? secret = Secret)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(body, Encoding.UTF8, contentType) };
+        if (secret is not null)
+        {
+            request.Headers.Add("X-Partner-Secret", secret);
+        }
+
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer partner-token");
+        request.Headers.Add("X-Partner-Trace", "trace-7");
+        using var response = await server.Client.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<List<JsonElement>> ListAsync(BasicAppTestServer server, string token, string filters = "")
+    {
+        var (response, page) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbound-webhooks:list", $$"""{"page":{"index":1,"size":100},"filters":[{{filters}}],"sorts":[{"field":"receivedAt"}]}""", token));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, page.ToString());
+        return page.GetProperty("items").EnumerateArray().ToList();
+    }
+
+    private static async Task<JsonElement> DetailAsync(BasicAppTestServer server, string token, string id)
+    {
+        var (response, detail) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/inbound-webhooks/{id}", token: token));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, detail.ToString());
+        return detail;
+    }
+
+    private static async Task<(HttpStatusCode Status, JsonElement Body)> ReplayAsync(BasicAppTestServer server, string token, params string[] ids)
+    {
+        var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbound-webhooks:replay", JsonSerializer.Serialize(new { ids }), token));
+        return (response.StatusCode, body);
+    }
+
+    private static string Header(JsonElement detail, string name)
+        => detail.GetProperty("headers").EnumerateArray().Single(h => string.Equals(h.GetProperty("name").GetString(), name, StringComparison.OrdinalIgnoreCase)).GetProperty("value").GetString()!;
+
+    [Fact]
+    public async Task Callbacks_AreStoredWithSecretsMasked_AndCarryTheirVerificationAndProcessing()
+    {
+        var state = new PartnerState();
+        var (server, platform, tenant) = await StartAsync(_database.ConnectionString, state);
+        await using var running = server;
+
+        // 调用操作成功、不调用操作、派发失败、验签不通过；接收方按自己的格式应答
+        Assert.Equal((HttpStatusCode.OK, "success"), await CallbackAsync(server, "/webhooks/partner/merchant-1?sign=abc&page=2", """{"action":"invoke","order":"ORD-1","password":"p@ss","nested":{"api_key":"k-9"}}""", "application/json"));
+        Assert.Equal((HttpStatusCode.OK, "success"), await CallbackAsync(server, "/webhooks/partner/merchant-1", "action=ignore&order=ORD-2&sign=zzz", "application/x-www-form-urlencoded"));
+        Assert.Equal((HttpStatusCode.InternalServerError, "fail"), await CallbackAsync(server, "/webhooks/partner", """{"action":"explode","order":"ORD-3"}""", "application/json"));
+        Assert.Equal((HttpStatusCode.Unauthorized, "fail"), await CallbackAsync(server, "/webhooks/partner/merchant-1", """{"action":"invoke","order":"ORD-4"}""", "application/json", secret: "forged"));
+        Assert.Equal(3, state.Dispatched);
+        // 没有登记的类型：404，不进存储
+        var (unknown, _) = await CallbackAsync(server, "/webhooks/nobody", "{}", "application/json");
+        Assert.Equal(HttpStatusCode.NotFound, unknown);
+
+        var rows = await ListAsync(server, platform);
+        Assert.Equal(["Succeeded", "Succeeded", "Failed", "Rejected"], rows.Select(static r => r.GetProperty("status").GetString()).ToList());
+        Assert.Equal(["ORD-1", "ORD-2", null, null], rows.Select(static r => r.GetProperty("businessKey").GetString()).ToList());
+        Assert.Equal([1, 1, 1, 0], rows.Select(static r => r.GetProperty("attempts").GetInt32()).ToList());
+        Assert.Equal(("auth.login-config", "partner", "merchant-1", "POST"), (rows[0].GetProperty("operationId").GetString(), rows[0].GetProperty("kind").GetString(), rows[0].GetProperty("subpath").GetString(), rows[0].GetProperty("method").GetString()));
+        Assert.Equal(JsonValueKind.Null, rows[1].GetProperty("operationId").ValueKind);
+        Assert.Equal(("OPENPLATFORM_VALIDATION_013", "PROTOCOLS_DENIED_003"), (rows[2].GetProperty("errorCode").GetString(), rows[3].GetProperty("errorCode").GetString()));
+        Assert.All(rows[2..], static r => Assert.False(string.IsNullOrWhiteSpace(r.GetProperty("errorMessage").GetString())));
+        Assert.Equal(JsonValueKind.Null, rows[0].GetProperty("errorCode").ValueKind);
+        Assert.All(rows, static r => Assert.False(string.IsNullOrEmpty(r.GetProperty("traceId").GetString())));
+
+        // 详情：密钥类请求头、查询串与正文里的敏感字段打码，别的原样
+        var invoked = await DetailAsync(server, platform, rows[0].GetProperty("id").GetString()!);
+        Assert.Equal(("***", "***", "trace-7"), (Header(invoked, "X-Partner-Secret"), Header(invoked, "Authorization"), Header(invoked, "X-Partner-Trace")));
+        Assert.Equal("?sign=***&page=2", invoked.GetProperty("queryString").GetString());
+        var body = invoked.GetProperty("body").GetString()!;
+        Assert.Contains("\"order\":\"ORD-1\"", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("p@ss", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("k-9", body, StringComparison.Ordinal);
+        Assert.False(invoked.GetProperty("bodyBase64").GetBoolean());
+        Assert.Equal("action=ignore&order=ORD-2&sign=***", (await DetailAsync(server, platform, rows[1].GetProperty("id").GetString()!)).GetProperty("body").GetString());
+        var (missing, missingBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/inbound-webhooks/{Guid.CreateVersion7()}", token: platform));
+        Assert.Equal((HttpStatusCode.NotFound, "OPENPLATFORM_NOTFOUND_004"), (missing.StatusCode, missingBody.GetProperty("code").GetString()));
+
+        // 筛选：业务键、状态（可多选）、类型、接收时间
+        Assert.Equal("ORD-2", Assert.Single(await ListAsync(server, platform, """{"field":"businessKey","operator":"eq","value":"ORD-2"}""")).GetProperty("businessKey").GetString());
+        Assert.Equal(2, (await ListAsync(server, platform, """{"field":"status","operator":"in","value":"Failed,Rejected"}""")).Count);
+        Assert.Empty(await ListAsync(server, platform, """{"field":"kind","operator":"eq","value":"telegram"}"""));
+        Assert.Empty(await ListAsync(server, platform, $$"""{"field":"receivedAt","operator":"ge","value":"{{DateTimeOffset.UtcNow.AddHours(1):O}}"}"""));
+        Assert.Equal(4, (await ListAsync(server, platform, $$"""{"field":"receivedAt","operator":"ge","value":"{{DateTimeOffset.UtcNow.AddHours(-1):O}}"}""")).Count);
+
+        // 报文落平台库、只在平台一侧看与重放
+        Assert.Equal(HttpStatusCode.Forbidden, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbound-webhooks:list", """{"page":{"index":1,"size":10}}""", tenant))).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ReplayAsync(server, tenant, rows[0].GetProperty("id").GetString()!)).Status);
+    }
+
+    [Fact]
+    public async Task Replay_VerifiesAgainWithTheOriginal_CountsAttempts_AndReportsEachItem()
+    {
+        var state = new PartnerState();
+        var (server, platform, _) = await StartAsync(_database.ConnectionString, state);
+        await using var running = server;
+        Assert.Equal(HttpStatusCode.OK, (await CallbackAsync(server, "/webhooks/partner/merchant-1", """{"action":"ignore","order":"ORD-5"}""", "application/json")).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallbackAsync(server, "/webhooks/partner/merchant-1", """{"action":"ignore","order":"ORD-6"}""", "application/json", secret: "forged")).Status);
+        var rows = await ListAsync(server, platform);
+        var (good, forged) = (rows[0].GetProperty("id").GetString()!, rows[1].GetProperty("id").GetString()!);
+        var stranger = Guid.CreateVersion7().ToString();
+
+        // 存下的密钥头是打码的，重放用加密保存的原值：验签照样通过、再派发一次、处理次数加 1；重复的只处理一次，找不到与验签不过的是失败项
+        var (status, result) = await ReplayAsync(server, platform, good, good, stranger, forged);
+        Assert.True(status == HttpStatusCode.OK, result.ToString());
+        Assert.Equal([good], result.GetProperty("succeeded").EnumerateArray().Select(static e => e.GetString()).ToList());
+        var failed = result.GetProperty("failed").EnumerateArray().ToDictionary(static f => f.GetProperty("id").GetString()!, static f => f.GetProperty("code").GetString());
+        Assert.Equal(new Dictionary<string, string?> { [stranger] = "PROTOCOLS_NOTFOUND_006", [forged] = "PROTOCOLS_DENIED_003" }, failed);
+        Assert.All(result.GetProperty("failed").EnumerateArray(), static f => Assert.False(string.IsNullOrWhiteSpace(f.GetProperty("message").GetString())));
+        Assert.Equal(2, state.Dispatched);
+        var replayed = await DetailAsync(server, platform, good);
+        Assert.Equal(("Succeeded", 2, "ORD-5"), (replayed.GetProperty("status").GetString(), replayed.GetProperty("attempts").GetInt32(), replayed.GetProperty("businessKey").GetString()));
+        Assert.Equal("***", Header(replayed, "X-Partner-Secret"));
+
+        // 重放的处理方要幂等：同一报文每次重放都会再派发
+        Assert.Single((await ReplayAsync(server, platform, good)).Body.GetProperty("succeeded").EnumerateArray());
+        Assert.Equal((3, 3), (state.Dispatched, (await DetailAsync(server, platform, good)).GetProperty("attempts").GetInt32()));
+
+        // 重新验签：对方换了密钥，存下的报文验不过，记成验签不通过，处理次数不变
+        state.Secret = "rotated";
+        var (_, rejected) = await ReplayAsync(server, platform, good);
+        Assert.Equal("PROTOCOLS_DENIED_003", Assert.Single(rejected.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+        var after = await DetailAsync(server, platform, good);
+        Assert.Equal(("Rejected", 3, "PROTOCOLS_DENIED_003"), (after.GetProperty("status").GetString(), after.GetProperty("attempts").GetInt32(), after.GetProperty("errorCode").GetString()));
+        Assert.Equal(3, state.Dispatched);
+
+        // 一次最多 100 条
+        var (tooMany, _) = await ReplayAsync(server, platform, Enumerable.Range(0, 101).Select(static _ => Guid.CreateVersion7().ToString()).ToArray());
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany);
+    }
+
+    [Fact]
+    public async Task Retention_RemovesWebhooksOlderThanTheRetentionDays()
+    {
+        var state = new PartnerState();
+        var (server, platform, _) = await StartAsync(_database.ConnectionString, state);
+        await using var running = server;
+        Assert.Equal(HttpStatusCode.OK, (await CallbackAsync(server, "/webhooks/partner", """{"action":"ignore","order":"ORD-NEW"}""", "application/json")).Status);
+        var old = DateTimeOffset.UtcNow.AddDays(-40);
+        await server.Services.GetRequiredService<IInboundWebhookStore>().SaveAsync(new InboundWebhook
+        {
+            Id = Guid.CreateVersion7(old).ToString("N"),
+            Kind = "partner",
+            Method = "POST",
+            Path = "/webhooks/partner",
+            Body = "{}"u8.ToArray(),
+            ReceivedAt = old,
+        }, CancellationToken.None);
+        Assert.Equal(2, (await ListAsync(server, platform)).Count);
+
+        async Task<Result> RunAsync() => await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+            await ctx.Services.GetRequiredService<InboundWebhookRetentionJob>().RunAsync(JobRun.Create(new JobName(InboundWebhookRetentionJob.Name), DateTimeOffset.UtcNow, JobTrigger.Manual), ctx));
+
+        // 缺省保留 30 天：40 天前的删掉，刚收到的留着
+        Assert.True((await RunAsync()).IsSuccess);
+        Assert.Equal("ORD-NEW", Assert.Single(await ListAsync(server, platform)).GetProperty("businessKey").GetString());
+
+        // 参数写了不合法的值：作业失败，不按错误的保留期删
+        var (config, _) = await SettingsTestHost.SetBuiltInConfigAsync(server, platform, InboundWebhookRetentionJob.RetentionDaysConfigKey, "0");
+        Assert.Equal(HttpStatusCode.OK, config);
+        Assert.Equal(OpenPlatformErrors.RetentionInvalid, (await RunAsync()).Error?.Code);
+    }
+}

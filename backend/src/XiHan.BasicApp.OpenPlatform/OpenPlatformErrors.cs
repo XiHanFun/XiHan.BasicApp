@@ -223,4 +223,20 @@ public static class OpenPlatformErrors
     /// 参数 <c>keyId</c>
     /// </remarks>
     public const string SigningKeyInUse = "OPENPLATFORM_CONFLICT_005";
+
+    /// <summary>
+    /// 入站报文不存在（或已过保留期删掉）
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>（只进详情，文案不带）
+    /// </remarks>
+    public const string InboundWebhookNotFound = "OPENPLATFORM_NOTFOUND_004";
+
+    /// <summary>
+    /// 入站报文保留天数的参数值不合法
+    /// </summary>
+    /// <remarks>
+    /// 须是 1 到 3650 的整数。参数 <c>value</c>
+    /// </remarks>
+    public const string RetentionInvalid = "OPENPLATFORM_VALIDATION_016";
 }

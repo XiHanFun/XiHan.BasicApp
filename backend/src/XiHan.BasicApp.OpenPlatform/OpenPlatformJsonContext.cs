@@ -4,6 +4,7 @@
 using System.Text.Json.Serialization;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.OpenPlatform.Operations.InboundWebhooks;
 using XiHan.BasicApp.OpenPlatform.Operations.MyOauthApps;
 using XiHan.BasicApp.OpenPlatform.Operations.OauthApps;
 using XiHan.BasicApp.OpenPlatform.Operations.OauthConsents;
@@ -51,4 +52,8 @@ namespace XiHan.BasicApp.OpenPlatform;
 [JsonSerializable(typeof(OAuthSigningKeysRequest))]
 [JsonSerializable(typeof(OAuthSigningKeyIdRequest))]
 [JsonSerializable(typeof(OAuthSigningKeysResponse))]
+[JsonSerializable(typeof(PageResult<InboundWebhookResponse>))]
+[JsonSerializable(typeof(InboundWebhookIdRequest))]
+[JsonSerializable(typeof(InboundWebhookDetailResponse))]
+[JsonSerializable(typeof(ReplayInboundWebhooksRequest))]
 public sealed partial class OpenPlatformJsonContext : JsonSerializerContext;

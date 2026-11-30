@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.OpenPlatform;
 /// 开放平台包的权限码
 /// </summary>
 /// <remarks>
-/// OAuth 应用只在平台一侧管理。签名开放接口不走权限（调用方不成为主体），我的应用是自助的、只要求已登录，都不在这里
+/// OAuth 应用与入站 Webhook 报文只在平台一侧管理。签名开放接口不走权限（调用方不成为主体），我的应用是自助的、只要求已登录，都不在这里
 /// </remarks>
 public static class OpenPlatformPermissions
 {
@@ -49,6 +49,16 @@ public static class OpenPlatformPermissions
     public const string OAuthSigningKeysRetire = "openplatform.oauth-signing-keys.retire";
 
     /// <summary>
+    /// 查看入站 Webhook 报文
+    /// </summary>
+    public const string InboundWebhooksRead = "openplatform.inbound-webhooks.read";
+
+    /// <summary>
+    /// 重放入站 Webhook 报文
+    /// </summary>
+    public const string InboundWebhooksReplay = "openplatform.inbound-webhooks.replay";
+
+    /// <summary>
     /// 本包全部权限码
     /// </summary>
     public static IReadOnlyList<PermissionDescriptor> All { get; } =
@@ -60,5 +70,7 @@ public static class OpenPlatformPermissions
         new(OAuthSigningKeysRead, "Read OAuth signing keys", PermissionScope.Platform, description: "View the id_token signing keys and which one signs now; private keys are never shown."),
         new(OAuthSigningKeysRotate, "Rotate OAuth signing keys", PermissionScope.Platform, audited: true, description: "Generate a new id_token signing key; it is published at once and takes over signing after a short lead."),
         new(OAuthSigningKeysRetire, "Retire OAuth signing keys", PermissionScope.Platform, audited: true, description: "Stop publishing an id_token signing key that no longer signs; id_tokens it signed no longer validate."),
+        new(InboundWebhooksRead, "Read inbound webhooks", PermissionScope.Platform, description: "View the callbacks received from third parties, their headers and bodies with secrets masked, and how they were verified and processed."),
+        new(InboundWebhooksReplay, "Replay inbound webhooks", PermissionScope.Platform, audited: true, description: "Hand stored callbacks to their receivers again to verify and process them; the handlers must be idempotent."),
     ];
 }

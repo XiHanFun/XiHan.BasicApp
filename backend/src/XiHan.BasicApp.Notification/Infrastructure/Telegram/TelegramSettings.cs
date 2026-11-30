@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Primitives;
+using XiHan.Framework.Protocols.Webhooks.Inbound;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 
@@ -73,9 +74,9 @@ public sealed record TelegramSettings
     /// Webhook 的路由前缀
     /// </summary>
     /// <remarks>
-    /// 不可配，端点在宿主启动时映射
+    /// 不可配：宿主按缺省前缀映射入站 Webhook 端点，Telegram 是其中类型为 <see cref="TelegramWebhookReceiver.Kind"/> 的接收方
     /// </remarks>
-    public const string RoutePrefix = "/api/telegram-bot/webhook";
+    public const string RoutePrefix = WebhooksEndpointRouteBuilderExtensions.DefaultPrefix + "/" + TelegramWebhookReceiver.Kind;
 
     /// <summary>
     /// 缺省设置

@@ -4940,6 +4940,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbound-webhooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an inbound webhook
+         * @description Get one inbound webhook with its query string, headers and body; signatures, secrets and tokens are masked.
+         *
+         *     Requires permission openplatform.inbound-webhooks.read (Read inbound webhooks).
+         */
+        get: operations["inbound-webhooks.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbound-webhooks:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List inbound webhooks
+         * @description Page through the callbacks received from third parties (inbound webhooks). The keyword matches the kind, subpath, business key, source address and operation ID; filter by received time, kind, method, status and business key. Headers and bodies are left out.
+         *
+         *     Requires permission openplatform.inbound-webhooks.read (Read inbound webhooks).
+         */
+        post: operations["inbound-webhooks.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbound-webhooks:replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay inbound webhooks
+         * @description Replay stored inbound webhooks in a batch: each one goes through its receiver again, is verified and processed again with its attempt count increased, with a result per item. Handlers must be idempotent.
+         *
+         *     Requires permission openplatform.inbound-webhooks.replay (Replay inbound webhooks).
+         */
+        post: operations["inbound-webhooks.replay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox": {
         parameters: {
             query?: never;
@@ -14570,6 +14636,75 @@ export interface components {
              */
             id: string;
         };
+        /** @description 一个请求头 */
+        InboundWebhookHeader: {
+            /** @description 名字 */
+            name: string;
+            /** @description 值；签名、密钥、令牌这类是 *** */
+            value: string;
+        };
+        /** @description 入站报文列表项 */
+        InboundWebhookResponse: {
+            /**
+             * Format: uuid
+             * @description 报文标识
+             */
+            id: string;
+            /** @description 接收方类型 */
+            kind: string;
+            /** @description 请求方法 */
+            method: string;
+            /** @description 请求路径（不含查询串） */
+            path: string;
+            /** @description 类型之后的子路径 */
+            subpath: string;
+            /**
+             * Format: date-time
+             * @description 接收时间
+             */
+            receivedAt: string;
+            /** @description 状态（最近一次验签或处理的结果） */
+            status: components["schemas"]["InboundWebhookStatus"];
+            /**
+             * Format: int32
+             * @description 处理次数；首次处理为 1，每次重放加 1，还没处理为 0
+             */
+            attempts: number;
+            /** @description 接收方派发时给出的业务键 */
+            businessKey?: string | null;
+            /** @description 最近一次处理调用的操作 ID */
+            operationId?: string | null;
+            /** @description 来源地址 */
+            remoteAddress?: string | null;
+            /** @description 内容类型 */
+            contentType?: string | null;
+            /**
+             * Format: int64
+             * @description 请求体字节数
+             */
+            bodySize: number;
+            /** @description 失败的错误码；验签不通过或处理失败时有 */
+            errorCode?: string | null;
+            /** @description 失败原因（按调用方区域） */
+            errorMessage?: string | null;
+            /**
+             * Format: date-time
+             * @description 最近一次验签的时间
+             */
+            verifiedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 最近一次处理完成的时间
+             */
+            processedAt?: string | null;
+            /** @description 最近一次处理所在的 trace-id */
+            traceId?: string | null;
+        };
+        /**
+         * @description 入站 Webhook 报文的状态
+         * @enum {string}
+         */
+        InboundWebhookStatus: "Received" | "Rejected" | "Verified" | "Succeeded" | "Failed";
         /** @description 收件箱的一条（本人的，带通知的展示字段） */
         InboxItemResponse: {
             /**
@@ -34107,6 +34242,184 @@ export interface operations {
                          * @description 提交时间
                          */
                         createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "inbound-webhooks.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报文标识 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 入站报文详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 报文标识
+                         */
+                        id: string;
+                        /** @description 接收方类型 */
+                        kind: string;
+                        /** @description 请求方法 */
+                        method: string;
+                        /** @description 请求路径（不含查询串） */
+                        path: string;
+                        /** @description 类型之后的子路径 */
+                        subpath: string;
+                        /**
+                         * Format: date-time
+                         * @description 接收时间
+                         */
+                        receivedAt: string;
+                        /** @description 状态（最近一次验签或处理的结果） */
+                        status: components["schemas"]["InboundWebhookStatus"];
+                        /**
+                         * Format: int32
+                         * @description 处理次数；首次处理为 1，每次重放加 1，还没处理为 0
+                         */
+                        attempts: number;
+                        /** @description 接收方派发时给出的业务键 */
+                        businessKey?: string | null;
+                        /** @description 最近一次处理调用的操作 ID */
+                        operationId?: string | null;
+                        /** @description 来源地址 */
+                        remoteAddress?: string | null;
+                        /** @description 内容类型 */
+                        contentType?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 请求体字节数
+                         */
+                        bodySize: number;
+                        /** @description 失败的错误码；验签不通过或处理失败时有 */
+                        errorCode?: string | null;
+                        /** @description 失败原因（按调用方区域） */
+                        errorMessage?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近一次验签的时间
+                         */
+                        verifiedAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近一次处理完成的时间
+                         */
+                        processedAt?: string | null;
+                        /** @description 最近一次处理所在的 trace-id */
+                        traceId?: string | null;
+                        /** @description 查询串（带开头的 ?，已打码）；没有时为空串 */
+                        queryString: string;
+                        /** @description 请求头（同名的多个值各一项，已打码） */
+                        headers: components["schemas"]["InboundWebhookHeader"][];
+                        /** @description 请求体（JSON、表单里要打码的字段已打码）；没有请求体为空 */
+                        body?: string | null;
+                        /** @description 请求体不是 UTF-8 文本、以 Base64 给出 */
+                        bodyBase64: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "inbound-webhooks.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["InboundWebhookResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "inbound-webhooks.replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 批量重放的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 报文标识，1 到 100 个 */
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
                     };
                 };
             };

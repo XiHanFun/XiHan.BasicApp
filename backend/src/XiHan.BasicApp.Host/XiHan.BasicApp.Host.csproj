@@ -48,6 +48,8 @@
     <XiHanFrameworkReference Include="XiHan.Framework.Workflow.Database" />
     <XiHanFrameworkReference Include="XiHan.Framework.Localization.Database" />
     <XiHanFrameworkReference Include="XiHan.Framework.Messaging.Abstractions" />
+    <!-- 入站 Webhook：第三方回调按接收方类型进 /webhooks/{kind}，报文存进开放平台的入站报文表 -->
+    <XiHanFrameworkReference Include="XiHan.Framework.Protocols.Webhooks" />
     <!-- 分布式 Provider：配了连接才装配（HostProviders），没配即 Full Profile 的内存实现 -->
     <XiHanFrameworkReference Include="XiHan.Framework.Caching.Redis" />
     <XiHanFrameworkReference Include="XiHan.Framework.Caching.Hybrid" />

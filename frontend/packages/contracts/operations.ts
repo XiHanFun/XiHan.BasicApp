@@ -256,6 +256,9 @@ export const routes = {
   'import-histories.recent': { method: 'GET', template: '/api/import-histories:recent', path: [], query: ['pageCode', 'count'], success: 200 },
   'import-tasks.get': { method: 'GET', template: '/api/import-tasks/{id}', path: ['id'], query: [], success: 200 },
   'import-tasks.submit': { method: 'POST', template: '/api/import-tasks:submit', path: [], query: [], success: 200 },
+  'inbound-webhooks.get': { method: 'GET', template: '/api/inbound-webhooks/{id}', path: ['id'], query: [], success: 200 },
+  'inbound-webhooks.list': { method: 'POST', template: '/api/inbound-webhooks:list', path: [], query: [], success: 200 },
+  'inbound-webhooks.replay': { method: 'POST', template: '/api/inbound-webhooks:replay', path: [], query: [], success: 200 },
   'inbox.banners': { method: 'GET', template: '/api/inbox:banners', path: [], query: [], success: 200 },
   'inbox.confirm': { method: 'POST', template: '/api/inbox/{id}:confirm', path: ['id'], query: [], success: 200 },
   'inbox.delete': { method: 'DELETE', template: '/api/inbox', path: [], query: ['ids'], success: 200 },
@@ -985,6 +988,13 @@ export const importHistories = {
 export const importTasks = {
   get: (request: RequestOf<'import-tasks.get'>, options?: CallOptions) => invoke<RequestOf<'import-tasks.get'>, ResponseOf<'import-tasks.get'>>('import-tasks.get', routes['import-tasks.get'], request, options),
   submit: (request: RequestOf<'import-tasks.submit'>, options?: CallOptions) => invoke<RequestOf<'import-tasks.submit'>, ResponseOf<'import-tasks.submit'>>('import-tasks.submit', routes['import-tasks.submit'], request, options),
+}
+
+/** 资源 `inbound-webhooks` 的操作 */
+export const inboundWebhooks = {
+  get: (request: RequestOf<'inbound-webhooks.get'>, options?: CallOptions) => invoke<RequestOf<'inbound-webhooks.get'>, ResponseOf<'inbound-webhooks.get'>>('inbound-webhooks.get', routes['inbound-webhooks.get'], request, options),
+  list: (request: RequestOf<'inbound-webhooks.list'>, options?: CallOptions) => invoke<RequestOf<'inbound-webhooks.list'>, ResponseOf<'inbound-webhooks.list'>>('inbound-webhooks.list', routes['inbound-webhooks.list'], request, options),
+  replay: (request: RequestOf<'inbound-webhooks.replay'>, options?: CallOptions) => invoke<RequestOf<'inbound-webhooks.replay'>, ResponseOf<'inbound-webhooks.replay'>>('inbound-webhooks.replay', routes['inbound-webhooks.replay'], request, options),
 }
 
 /** 资源 `inbox` 的操作 */

@@ -1,11 +1,12 @@
 # 开放平台
 
-本页说明 OpenPlatform 包（Tier 2）提供的两种对外接入方式，适用于后端开发者与第三方对接方。
+本页说明 OpenPlatform 包（Tier 2）提供的三种对外接入方式，适用于后端开发者与第三方对接方。
 
 | 方式 | 适合 | 凭据 |
 | --- | --- | --- |
 | 签名开放接口 | 服务端到服务端，调用 `open.*` 操作 | 个人中心申请的 AppKey / 密钥，HMAC 签名，可加密请求与响应 |
 | OAuth 2.0 / OIDC 服务端 | 第三方应用以用户身份登录、取用户信息 | OAuth 应用的客户端 ID / 密钥，授权码 + PKCE |
+| 入站 Webhook | 第三方回调本系统（支付通知、短信回执、Telegram 等） | 各家自己的签名或密钥，由接收方核对 |
 
 本页的「开放接口」与接口文档的 `/openapi.json`（OpenAPI 规范文档）不是一回事。
 
@@ -108,6 +109,74 @@ id_token 用 RS256 签名，私钥加密存平台库，第一次签发时自动�
 被接替的密钥至少留过 id_token 有效期（`IdTokenLifetimeSeconds`）再停用。
 
 权限码只在平台一侧。作业 `openplatform.oauth-cleanup` 每天 03:30（UTC）物理删除过期一天的授权码与过期七天的令牌。
+
+## 入站 Webhook
+
+第三方回调常常是表单或原始文本，签名在报文里，还要按对方的格式应答（纯文本 `success`、对方规定的 JSON），进不了只收 JSON 的操作。它们一律走框架的入站 Webhook 适配器，不写绕过管道的普通端点：
+
+- 端点 `GET` / `POST /webhooks/{kind}/{**subpath}`，宿主 `MapXiHanWebhooks()` 映射，不经内核管道：不认 `Authorization` 与 Cookie，发送方的身份只由接收方验签确定。`kind` 是接收方类型（小写字母、数字与连字符），子路径交给接收方区分同一类型下的来源（商户号、机器人名称）。
+- 一次回调依次是：找接收方（没登记 404）→ 按接收方声明的上限有界地读请求体（超过 400，不进存储）→ 原始报文写进入站报文存储（写不下 503，让对方重试）→ 验签（不通过按接收方的格式应答，不进管道）→ 派发，以服务身份经完整管道调用内部操作（事务、审计、trace-id 照常）→ 按对方的格式应答。
+- 反向代理要把 `/webhooks/` 转给后端，见[部署](../deployment)。
+
+### 写一个接收方
+
+接收方实现框架的 `IWebhookReceiver`，放在用到它的能力包里（工程加 `<XiHanFrameworkReference Include="XiHan.Framework.Protocols.Webhooks" />`，清单 `Requires` 加 `protocols.webhooks@1`），在 `<包>Feature.Configure` 里按类型登记：
+
+```csharp
+context.Services.AddWebhookReceiver<PaymentNotifyReceiver>("payment");   // POST /webhooks/payment/{商户号}
+```
+
+```csharp
+public sealed class PaymentNotifyReceiver(PaymentKeys keys) : IWebhookReceiver
+{
+    public long MaxBodyBytes => 64 * 1024;
+    public WebhookProcessing Processing => WebhookProcessing.Dispatch;
+
+    // 按原始字节验签；时效以接收时刻为准，重放才能再次通过
+    public ValueTask<Result> VerifyAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+        => ValueTask.FromResult(keys.Verify(webhook.Subpath, webhook.Body.Span, webhook.Header("X-Signature"), webhook.ReceivedAt)
+            ? Result.Success()
+            : Result.Failure(Error.Denied(WebhooksErrors.SignatureInvalid, WebhooksMessages.SignatureInvalid, MessageArguments.Of(("kind", webhook.Kind)))));
+
+    // 决定以服务身份调用哪个操作；业务键存进报文，入站报文页按它查
+    public ValueTask<Result<WebhookDispatch>> DispatchAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+    {
+        var order = webhook.ReadForm().First(p => p.Key == "out_trade_no").Value;
+        var dispatch = WebhookDispatch.Invoke("payments.confirm", new ConfirmPaymentRequest(order), PaymentJsonContext.Default.ConfirmPaymentRequest);
+        return ValueTask.FromResult(Result.Success(dispatch with { BusinessKey = order }));
+    }
+
+    // 按对方的格式应答：失败写对方会重试的状态
+    public async ValueTask WriteAckAsync(HttpResponse response, WebhookAck ack, CancellationToken cancellationToken)
+    {
+        response.StatusCode = ack.Verified ? StatusCodes.Status200OK : StatusCodes.Status401Unauthorized;
+        await response.WriteAsync(ack.IsSuccess ? "success" : "fail", cancellationToken);
+    }
+}
+```
+
+- 接收方是作用域服务，验签可以查库里的密钥；验签与派发返回失败结果，不抛异常（抛出的记 Error 日志，结果是 `KERNEL_UNEXPECTED_001`）。读法有 `Header`、`ReadQuery`、`ReadForm`、`ReadText`，签名要按原始字节核对的用 `Body`。
+- 派发返回 `WebhookDispatch.Invoke(操作 ID, 请求)` 调一个内部操作，给了 `Tenant` 即以那个租户调用、不给是平台调用；返回 `WebhookDispatch.Ignore` 不调用操作（握手、心跳、不关心的事件，或像 Telegram 那样自己交给后台处理）。返回失败即处理失败、不调用操作。
+- 内部调用的主体是认证方案 `Webhook`、ID 为接收方类型的服务主体，照常鉴权；BasicApp 的授予只给用户与插件，这个主体不持有权限码，所以派发的操作要是匿名操作，带权限码的业务操作走不通。
+- 处理方式 `Dispatch` 在请求内处理、结果决定应答；`Defer` 放进有上限的后台队列（`XiHan:Protocols:Webhooks:DeferredCapacity`）后立即按成功应答，进程停止时没处理完的在入站报文页重放补上。
+- 处理方必须幂等：对方会重推，管理员也会重放。来源 IP 白名单另登记 `IWebhookSourceFilter`（`AddWebhookSourceFilter<T>()`），按来源限流复用框架的分区限流（规则的协议含 `webhooks`、按 `address` 分区）。
+
+Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/webhooks/telegram/{机器人名称}`，见[消息通知](./messaging#telegram-机器人)）。
+
+### 入站报文
+
+报文存进平台库按月分表的 `SysInboundWebhook`（替换框架缺省的内存环形缓冲），写入独立于任何调用的事务：
+
+- 请求头与查询串里名字像签名、密钥、令牌、授权的值，以及 JSON、表单正文里的同类字段，展示时是 `***`；原值连同路径经数据保护加密另存一列，只给重放用。
+- 验签不通过的也留着；验签与处理的结果、处理次数、调用的操作、业务键、错误与 trace-id 回写到同一行，只留最近的一次。
+- 平台参数 `openplatform.inbound-webhooks.retention-days`（缺省 30 天）之前的由作业 `openplatform.inbound-webhooks.cleanup` 每天 03:45（UTC）删掉。
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `inbound-webhooks.list` / `get` | `openplatform.inbound-webhooks.read` | 按接收时间、类型、方法、状态、业务键、来源地址、操作与 trace-id 筛选；详情带请求头与请求体 |
+| `inbound-webhooks.replay` | `openplatform.inbound-webhooks.replay` | 批量重放（一次最多 100 条）：用存下的原值再走一遍接收方，重新验签、处理次数加 1，逐项给出结果（找不到、类型没有接收方、验签不过与处理失败都是失败项） |
+
+页面在「集成中心 → 开放接口 → 入站 Webhook」，只在平台一侧。
 
 ## 第三方登录
 

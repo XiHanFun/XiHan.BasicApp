@@ -93,6 +93,7 @@
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Protocols.Grpc/XiHan.Framework.Protocols.Grpc.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Protocols.Http/XiHan.Framework.Protocols.Http.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Protocols.Mcp/XiHan.Framework.Protocols.Mcp.csproj" />
+    <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Protocols.Webhooks/XiHan.Framework.Protocols.Webhooks.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Scheduling.Abstractions/XiHan.Framework.Scheduling.Abstractions.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Scheduling.Conformance/XiHan.Framework.Scheduling.Conformance.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Scheduling.Database/XiHan.Framework.Scheduling.Database.csproj" />

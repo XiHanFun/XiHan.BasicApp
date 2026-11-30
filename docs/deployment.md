@@ -15,7 +15,7 @@
 
 ## 容器（docker compose）
 
-仓库根的 `docker-compose.yml` 起一套单实例环境：PostgreSQL（`postgres:17-alpine`）、后端与前端（`nginx:1.29-alpine` 托管构建产物，并把 `/api`、`/blobs`、`/hubs`、`/health` 同源反代到后端）。
+仓库根的 `docker-compose.yml` 起一套单实例环境：PostgreSQL（`postgres:17-alpine`）、后端与前端（`nginx:1.29-alpine` 托管构建产物，并把 `/api`、`/blobs`、`/hubs`、`/webhooks`、`/health` 同源反代到后端）。
 
 ```bash
 cp .env.example .env    # 改数据库密码、JWT_SECRET、SIGNED_URLS_SECRET 与 SUPERADMIN_PASSWORD
@@ -119,13 +119,21 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
-    # 操作、文件、OAuth、Telegram Webhook
+    # 操作、文件、OAuth
     location /api/ {
         proxy_pass http://127.0.0.1:9710;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         client_max_body_size 100m;
+    }
+
+    # 第三方回调（入站 Webhook，含 Telegram）
+    location /webhooks/ {
+        proxy_pass http://127.0.0.1:9710;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 
     # 本地存储的签名地址

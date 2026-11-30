@@ -1,0 +1,171 @@
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using SqlSugar;
+using XiHan.BasicApp.Contracts.Settings;
+using XiHan.BasicApp.OpenPlatform.Domain.Entities;
+using XiHan.BasicApp.Runtime.MultiTenancy;
+using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.Framework.Persistence.SqlSugar;
+using XiHan.Framework.Primitives;
+using XiHan.Framework.Scheduling.Abstractions.Jobs;
+using XiHan.Framework.Scheduling.Abstractions.Schedules;
+
+namespace XiHan.BasicApp.OpenPlatform.Jobs;
+
+/// <summary>
+/// 入站报文保留清理：删除早于保留期的报文
+/// </summary>
+/// <remarks>
+/// 保留天数读平台参数 <see cref="RetentionDaysConfigKey"/>（1 到 <see cref="MaxRetentionDays"/>），没建即 <see cref="DefaultRetentionDays"/>，值不合法直接失败（不按错误的保留期删数据）
+/// 只看起始月份早于截止时间的月表，逐表逐批（每批 <see cref="BatchSize"/> 条，一批一个工作单元）按主键删；一张表失败只记日志、计入失败，不影响别的表
+/// </remarks>
+/// <param name="readers">参数读取（没装 Settings 即用缺省值）</param>
+/// <param name="scopes">作用域工厂</param>
+/// <param name="clock">时间源</param>
+/// <param name="logger">日志</param>
+public sealed partial class InboundWebhookRetentionJob(IEnumerable<IConfigValueReader> readers, IServiceScopeFactory scopes, TimeProvider clock, ILogger<InboundWebhookRetentionJob> logger) : IJob
+{
+    /// <summary>
+    /// 作业名
+    /// </summary>
+    public const string Name = "openplatform.inbound-webhooks.cleanup";
+
+    /// <summary>
+    /// 保留天数的参数键
+    /// </summary>
+    public const string RetentionDaysConfigKey = "openplatform.inbound-webhooks.retention-days";
+
+    /// <summary>
+    /// 缺省保留天数
+    /// </summary>
+    public const int DefaultRetentionDays = 30;
+
+    /// <summary>
+    /// 保留天数的上限（十年）
+    /// </summary>
+    public const int MaxRetentionDays = 3650;
+
+    /// <summary>
+    /// 一批删除的条数
+    /// </summary>
+    public const int BatchSize = 1000;
+
+    /// <summary>
+    /// 每天 03:45
+    /// </summary>
+    public static JobSchedule Schedule { get; } = JobSchedule.FromCron("45 3 * * *");
+
+    /// <summary>
+    /// 保留天数内建参数的元数据
+    /// </summary>
+    public static ConfigDescriptor RetentionDaysConfig { get; } = new(
+        RetentionDaysConfigKey,
+        "入站报文保留天数",
+        "开放平台",
+        ConfigDataType.Number,
+        "30",
+        "第三方回调（入站 Webhook）报文保留的天数（1–3650 的整数），保留清理作业删掉更早的；只认平台的，写错即清理失败",
+        Order: 600);
+
+    /// <inheritdoc />
+    public async ValueTask<Result> RunAsync(JobRun run, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(context);
+        var days = await RetentionDaysAsync(context).ConfigureAwait(false);
+        if (!days.TryGetValue(out var retention))
+        {
+            return days.Error!;
+        }
+
+        var cancellationToken = context.CancellationToken;
+        var cutoff = clock.GetUtcNow().AddDays(-retention).UtcDateTime;
+        var tables = await StoreScope.ReadAsync(scopes, (services, _) => Task.FromResult(ClientOf(services).SplitHelper<SysInboundWebhook>().GetTables().Where(t => t.Date < cutoff).Select(static t => t.TableName).ToList()), cancellationToken).ConfigureAwait(false);
+        var removed = 0L;
+        var failures = 0;
+        foreach (var table in tables)
+        {
+            try
+            {
+                removed += await PurgeAsync(table, cutoff, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failures++;
+                LogPurgeFailed(logger, exception, table);
+            }
+        }
+
+        LogPurged(logger, retention, cutoff, removed, failures);
+        return TenantSides.Outcome(Name, failures);
+    }
+
+    /// <summary>
+    /// 一张月表的清理：逐批取出早于截止时间的主键再删，取不满一批即结束
+    /// </summary>
+    private async Task<long> PurgeAsync(string table, DateTime cutoff, CancellationToken cancellationToken)
+    {
+        var removed = 0L;
+        while (true)
+        {
+            var batch = 0;
+            (await StoreScope.WriteAsync(scopes, async (services, ct) =>
+            {
+                var client = ClientOf(services);
+                var ids = await client.Queryable<SysInboundWebhook>().AS(table).Where(e => e.ReceivedAt < cutoff).OrderBy(e => e.Id).Take(BatchSize).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+                batch = ids.Count == 0 ? 0 : await client.Deleteable<SysInboundWebhook>().AS(table).In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false);
+                return Result.Success();
+            }, cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
+            removed += batch;
+            if (batch < BatchSize)
+            {
+                return removed;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 读取保留天数
+    /// </summary>
+    /// <remarks>
+    /// 参数没建用缺省值；建了必须是 1 到 <see cref="MaxRetentionDays"/> 的整数
+    /// </remarks>
+    private async ValueTask<Result<int>> RetentionDaysAsync(InvocationContext context)
+    {
+        if (readers.FirstOrDefault() is not { } reader)
+        {
+            return DefaultRetentionDays;
+        }
+
+        var configured = await reader.GetAsync(RetentionDaysConfigKey, context).ConfigureAwait(false);
+        if (!configured.TryGetValue(out var value))
+        {
+            return configured.Error!;
+        }
+
+        if (!value.TryGetValue(out var text))
+        {
+            return DefaultRetentionDays;
+        }
+
+        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days is >= 1 and <= MaxRetentionDays
+            ? days
+            : Error.Validation(OpenPlatformErrors.RetentionInvalid, OpenPlatformMessages.RetentionInvalid, MessageArguments.Of(("value", text)));
+    }
+
+    /// <summary>
+    /// 入站报文表所在的连接
+    /// </summary>
+    private static ISqlSugarClient ClientOf(IServiceProvider services)
+        => services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysInboundWebhook));
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Inbound webhook retention ({Days} days, before {Cutoff:O}) removed {Removed} webhooks with {Failures} failures.")]
+    private static partial void LogPurged(ILogger logger, int days, DateTime cutoff, long removed, int failures);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Inbound webhook retention failed for table '{Table}'.")]
+    private static partial void LogPurgeFailed(ILogger logger, Exception exception, string table);
+}

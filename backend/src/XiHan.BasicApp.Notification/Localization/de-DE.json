@@ -240,5 +240,7 @@
   "permissions.notification.sms.delete.description": "SMS-Sendeprotokolle der eigenen Seite löschen.",
   "notification.retention.invalid": "Der Wert {value} des Systemparameters notification.retention-days ist ungültig: Verwenden Sie eine ganze Zahl von 1 bis 3650.",
   "jobs.notification.messages.cleanup.title": "Nachrichtenprotokolle bereinigen",
-  "jobs.notification.messages.cleanup.description": "Löscht abgeschlossene E-Mail-, SMS- und Bot-Nachrichtenprotokolle, Telegram-Ausgangsprüfungen sowie vom System gesendete In-App-Benachrichtigungen (Workflow-Aufgaben, Kontosicherheitshinweise usw.) samt Posteingangseinträgen, die älter als die Aufbewahrungsfrist sind (Plattformparameter notification.retention-days, standardmäßig 180 Tage); wartende und sendende Nachrichten bleiben, von Administratoren gesendete Ankündigungen werden nicht gelöscht."
+  "jobs.notification.messages.cleanup.description": "Löscht abgeschlossene E-Mail-, SMS- und Bot-Nachrichtenprotokolle, Telegram-Ausgangsprüfungen sowie vom System gesendete In-App-Benachrichtigungen (Workflow-Aufgaben, Kontosicherheitshinweise usw.) samt Posteingangseinträgen, die älter als die Aufbewahrungsfrist sind (Plattformparameter notification.retention-days, standardmäßig 180 Tage); wartende und sendende Nachrichten bleiben, von Administratoren gesendete Ankündigungen werden nicht gelöscht.",
+  "notification.telegram.update_invalid": "Die von Telegram gesendeten Daten sind kein gültiges Update.",
+  "notification.telegram.bot_not_running": "Der Telegram-Bot {bot} läuft nicht (ausgeschaltet, deaktiviert oder nicht vorhanden)."
 }

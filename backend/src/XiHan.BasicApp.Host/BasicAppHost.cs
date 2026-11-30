@@ -15,7 +15,6 @@ using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Identity.Infrastructure.External;
 using XiHan.BasicApp.Maintenance;
 using XiHan.BasicApp.Notification;
-using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.BasicApp.OpenPlatform;
 using XiHan.BasicApp.OpenPlatform.Infrastructure;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
@@ -51,6 +50,8 @@ using XiHan.Framework.Protocols.Grpc.Services;
 using XiHan.Framework.Protocols.Http.OpenApi;
 using XiHan.Framework.Protocols.Http.Routing;
 using XiHan.Framework.Protocols.Mcp.Transports;
+using XiHan.Framework.Protocols.Webhooks;
+using XiHan.Framework.Protocols.Webhooks.Inbound;
 using XiHan.Framework.Scheduling.Database;
 using XiHan.Framework.Workflow.Database;
 using XiHan.Framework.Security.Database;
@@ -132,6 +133,8 @@ public static class BasicAppHost
             // 配了 Redis 即跨实例：SignalR 背板、共享的在线登记、广播断开连接（方案 N3 第二批）
             .UseFeature(new RealtimeFeature(scaleOut: providers.Redis))
             .UseFeature<MaintenanceFeature>()
+            // 入站 Webhook：第三方回调按接收方类型进 /webhooks/{kind}，报文存进开放平台的入站报文表（替换框架缺省的内存存储）
+            .UseFeature<WebhooksProtocolFeature>()
             .UseFeature<OpenPlatformFeature>();
             if (providers.Redis)
             {
@@ -216,7 +219,7 @@ public static class BasicAppHost
     /// </summary>
     /// <remarks>
     /// 包括探针、操作（<c>/api/**</c>）、接口文档（按 <c>BasicApp:ApiDocs:Enabled</c>）、MCP、gRPC 与 <c>.proto</c>、实时 Hub、签名地址的收发端点（<c>/blobs</c>）、
-    /// CloudEvents 入站端点（按 <c>BasicApp:CloudEvents:Enabled</c>）、普通端点
+    /// 入站 Webhook 端点（<c>/webhooks/{kind}</c>，不经内核管道、身份只由接收方验签确定）、CloudEvents 入站端点（按 <c>BasicApp:CloudEvents:Enabled</c>）、普通端点
     /// ASP.NET Core 的认证与授权排在 <c>UseXiHan()</c> 之前：只有实时 Hub 的端点带授权策略（指定框架的 <c>XiHan</c> 认证方案，不设为缺省），操作照旧由内核认证
     /// 转发头排在最前，之后的中间件、内核管道与普通端点拿到的都是还原后的客户端地址与协议；跨域（配了来源才启用）紧随其后，维护期间的 503 也带上跨域头
     /// 维护模式随后：别的节点升级共享的库期间，除健康检查外一律 503
@@ -260,6 +263,7 @@ public static class BasicAppHost
         app.MapXiHanGrpc();
         app.MapXiHanProto();
         app.MapXiHanBlobs();
+        app.MapXiHanWebhooks();
         if (CloudEventsSettings.FromConfiguration(app.Configuration).Enabled)
         {
             // 内部服务投递事件：入站的信封带着租户等扩展属性直接进各包的处理器，只收持有入站权限码的调用方（平台的服务账号或服务角色）
@@ -273,7 +277,7 @@ public static class BasicAppHost
     /// 映射不能用操作表达的普通端点
     /// </summary>
     /// <remarks>
-    /// 包括根路径的应用信息、文件的上传与下载、头像与站点图片、实时 Hub、聊天附件的上传（聊天模块开着时）、代码生成产物包的下载（代码生成模块开着时）、插件的前端资源（插件模块开着时）；OAuth 重定向、Webhook 随各包补入
+    /// 包括根路径的应用信息、文件的上传与下载、头像与站点图片、实时 Hub、聊天附件的上传（聊天模块开着时）、代码生成产物包的下载（代码生成模块开着时）、插件的前端资源（插件模块开着时）；OAuth 重定向随各包补入，第三方回调走入站 Webhook 的接收方、不在这里
     /// </remarks>
     public static IEndpointRouteBuilder MapBasicAppEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -301,7 +305,6 @@ public static class BasicAppHost
             endpoints.MapPluginEndpoints();
         }
 
-        endpoints.MapTelegramWebhook();
         endpoints.MapOAuthServer();
         endpoints.MapExternalLogin();
         return endpoints;

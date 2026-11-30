@@ -240,5 +240,7 @@
   "permissions.notification.sms.delete.description": "現在の側の SMS 送信記録を削除します。",
   "notification.retention.invalid": "システムパラメーター notification.retention-days の値 {value} が不正です。1 から 3650 の整数にしてください。",
   "jobs.notification.messages.cleanup.title": "メッセージ記録の保持クリーンアップ",
-  "jobs.notification.messages.cleanup.description": "保持期間（プラットフォームパラメーター notification.retention-days、既定 180 日）より古い、完了済みのメール・SMS・ボットメッセージの送信記録、Telegram 送信監査、およびシステムが自動送信したサイト内通知（ワークフローのタスク、アカウントのセキュリティ通知など）と受信箱のエントリを削除します。キュー中と送信中のものは残し、管理者が送ったお知らせは削除しません。"
+  "jobs.notification.messages.cleanup.description": "保持期間（プラットフォームパラメーター notification.retention-days、既定 180 日）より古い、完了済みのメール・SMS・ボットメッセージの送信記録、Telegram 送信監査、およびシステムが自動送信したサイト内通知（ワークフローのタスク、アカウントのセキュリティ通知など）と受信箱のエントリを削除します。キュー中と送信中のものは残し、管理者が送ったお知らせは削除しません。",
+  "notification.telegram.update_invalid": "Telegram から届いたデータは正しい Update ではありません。",
+  "notification.telegram.bot_not_running": "Telegram ボット {bot} は稼働していません（全体スイッチがオフ、無効、または存在しません）。"
 }

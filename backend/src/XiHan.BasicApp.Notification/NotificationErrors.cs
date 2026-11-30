@@ -302,4 +302,20 @@ public static class NotificationErrors
     /// 参数 <c>value</c>
     /// </remarks>
     public const string RetentionInvalid = "NOTIFICATION_VALIDATION_017";
+
+    /// <summary>
+    /// Telegram 推来的报文不是合法的 Update
+    /// </summary>
+    /// <remarks>
+    /// JSON 坏了，或不是带 <c>update_id</c> 的对象
+    /// </remarks>
+    public const string TelegramUpdateInvalid = "NOTIFICATION_VALIDATION_018";
+
+    /// <summary>
+    /// 收到 Update 的机器人没在运行
+    /// </summary>
+    /// <remarks>
+    /// 总开关关着、机器人停用或不存在（名称区分大小写）。参数 <c>bot</c>
+    /// </remarks>
+    public const string TelegramBotNotRunning = "NOTIFICATION_UNAVAILABLE_005";
 }

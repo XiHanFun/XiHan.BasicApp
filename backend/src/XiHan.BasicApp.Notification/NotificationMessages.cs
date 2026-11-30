@@ -359,6 +359,19 @@ public static class NotificationMessages
     public const string TelegramSettingsInvalid = "notification.telegram.settings_invalid";
 
     /// <summary>
+    /// Telegram 推来的报文不是合法的 Update
+    /// </summary>
+    public const string TelegramUpdateInvalid = "notification.telegram.update_invalid";
+
+    /// <summary>
+    /// 收到 Update 的机器人没在运行
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>bot</c>
+    /// </remarks>
+    public const string TelegramBotNotRunning = "notification.telegram.bot_not_running";
+
+    /// <summary>
     /// Telegram 机器人不存在
     /// </summary>
     /// <remarks>

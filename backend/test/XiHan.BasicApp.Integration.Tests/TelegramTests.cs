@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证 Telegram 机器人的交互
 /// </summary>
 /// <remarks>
-/// 平台参数打开后 Webhook 注册（带密钥与订阅种类）、<c>getMe</c> 回填用户名、同步命令菜单；Webhook 的密钥校验与 200；
+/// 平台参数打开后 Webhook 注册（带密钥与订阅种类）、<c>getMe</c> 回填用户名、同步命令菜单；Webhook 走入站 Webhook 端点，密钥校验与 200、报文与处理结果进入站报文存储；
 /// 内置 <c>/start</c> <c>/help</c> <c>/myid</c>、去重、群组白名单（fail-closed，常驻命令例外）、命令白名单、只给管理员的命令与回调、回调总会应答、内联查询、会话状态、兜底回复；
 /// 出站重试与审计、最终失败告警管理员；Telegram 广播走同一出站；关掉总开关删 Webhook；长轮询
 /// </remarks>
@@ -44,10 +44,10 @@ public sealed class TelegramTests : IDisposable
 
     private static async Task<HttpStatusCode> WebhookAsync(BasicAppTestServer server, string bot, string body, string? secret = Secret)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/telegram-bot/webhook/{bot}") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/webhooks/telegram/{bot}") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         if (secret is not null)
         {
-            request.Headers.Add(TelegramWebhookEndpoints.SecretHeader, secret);
+            request.Headers.Add(TelegramWebhookReceiver.SecretHeader, secret);
         }
 
         using var response = await server.Client.SendAsync(request);
@@ -119,7 +119,7 @@ public sealed class TelegramTests : IDisposable
         // 启动：getMe、setWebhook（地址、密钥、订阅种类）、两个作用域的命令菜单（按登记顺序、不含只给管理员的，短说明补齐；测试的处理器先于内置的登记）
         Assert.Equal(["getMe", "setWebhook", "setMyCommands", "setMyCommands"], _api.Calls.Select(static c => c.Method).ToList());
         var webhook = _api.Calls[1].Payload;
-        Assert.Equal(("https://bot.example.com/api/telegram-bot/webhook/ops", Secret), (webhook["url"]!.GetValue<string>(), webhook["secret_token"]!.GetValue<string>()));
+        Assert.Equal(("https://bot.example.com/webhooks/telegram/ops", Secret), (webhook["url"]!.GetValue<string>(), webhook["secret_token"]!.GetValue<string>()));
         Assert.Equal(TelegramUpdate.AllowedUpdates, webhook["allowed_updates"]!.AsArray().Select(static n => n!.GetValue<string>()).ToList());
         var menu = _api.Calls[2].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList();
         Assert.Equal(["ask", "start", "help", "myid"], menu);
@@ -140,6 +140,24 @@ public sealed class TelegramTests : IDisposable
         var start = Assert.Single(await DeliverAsync(server, Message(1, 1001, 1001, "/start@ops_bot")));
         Assert.Equal(("你好，欢迎使用 ops_bot！发送 /help 查看可用命令。", 10), (start["text"]!.GetValue<string>(), start["reply_parameters"]!["message_id"]!.GetValue<int>()));
         Assert.Empty(await DeliverAsync(server, Message(1, 1001, 1001, "/start")));
+
+        // 每条回调都进入站报文：验签不过、处理失败与成功的各有结果，业务键是「机器人:update_id」，密钥头打码
+        var (inboundStatus, inbound) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbound-webhooks:list", """{"page":{"index":1,"size":50},"filters":[{"field":"kind","operator":"eq","value":"telegram"}],"sorts":[{"field":"receivedAt"}]}""", platform));
+        Assert.True(inboundStatus.StatusCode == HttpStatusCode.OK, inbound.ToString());
+        var hooks = inbound.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(["Rejected", "Rejected", "Failed", "Failed", "Failed", "Succeeded", "Succeeded"], hooks.Select(static h => h.GetProperty("status").GetString()).ToList());
+        Assert.Equal(["PROTOCOLS_DENIED_003", "PROTOCOLS_DENIED_003", "NOTIFICATION_VALIDATION_018", "NOTIFICATION_UNAVAILABLE_005", "NOTIFICATION_UNAVAILABLE_005", null, null], hooks.Select(static h => h.GetProperty("errorCode").GetString()).ToList());
+        Assert.Equal(["OPS", "ops:1", "ops:1"], hooks[4..].Select(static h => h.GetProperty("subpath").GetString() == "OPS" ? "OPS" : h.GetProperty("businessKey").GetString()).ToList());
+        var startHook = hooks[5].GetProperty("id").GetString()!;
+        var (_, hookDetail) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/inbound-webhooks/{startHook}", token: platform));
+        Assert.Contains(hookDetail.GetProperty("headers").EnumerateArray(), static h => h.GetProperty("name").GetString() == TelegramWebhookReceiver.SecretHeader && h.GetProperty("value").GetString() == "***");
+
+        // 重放已处理过的 Update：重新验签、再交给机器人，按 update_id 去重不再回复
+        var callsBeforeReplay = _api.Calls.Count;
+        var (_, replayed) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbound-webhooks:replay", $$"""{"ids":["{{startHook}}"]}""", platform));
+        await manager.DrainAsync();
+        Assert.Equal(startHook, Assert.Single(replayed.GetProperty("succeeded").EnumerateArray()).GetString());
+        Assert.Equal(callsBeforeReplay, _api.Calls.Count);
 
         // /help：非管理员不列只给管理员的；/myid；发给别的机器人的命令不处理
         Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));

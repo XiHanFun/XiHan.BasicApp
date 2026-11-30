@@ -126,8 +126,9 @@ builder.AddXiHan(xihan =>
 | `MapXiHanMcp()` | `/mcp` |
 | `MapXiHanGrpc()` / `MapXiHanProto()` | gRPC 服务与 `/operations.proto` |
 | `MapXiHanBlobs()` | `/blobs`：本地存储的签名地址 |
+| `MapXiHanWebhooks()` | `/webhooks/{kind}`：第三方回调（入站 Webhook），身份只由接收方验签确定，报文进开放平台的入站报文表 |
 | `MapXiHanCloudEvents()` | `/events`：内部服务投递的 CloudEvents（`BasicApp:CloudEvents:Enabled`，缺省关，只收持有 `runtime.cloud-events.deliver` 的调用方） |
-| `MapBasicAppEndpoints()` | 根路径自述 `/`、文件上传与内容、头像上传、实时 Hub（`/hubs/notification`、`/hubs/chat`）、聊天附件上传与代码生成产物包下载（模块开着时）、Telegram Webhook、OAuth 2.0 / OIDC 服务端、第三方登录的跳转与回调 |
+| `MapBasicAppEndpoints()` | 根路径自述 `/`、文件上传与内容、头像上传、实时 Hub（`/hubs/notification`、`/hubs/chat`）、聊天附件上传与代码生成产物包下载（模块开着时）、OAuth 2.0 / OIDC 服务端、第三方登录的跳转与回调 |
 
 ## 协议暴露
 
@@ -153,11 +154,11 @@ builder.AddXiHan(xihan =>
 | Access | `basicapp.access@1` | 角色、权限目录、授权申请、字段安全、访问策略、约束规则、菜单 | `AccessPolicyMiddleware`（Tenant）、`PermissionConditionMiddleware`（Authorize）、`FieldSecurityMiddleware`（Handle）、权限过滤器与授予来源 |
 | Settings | `basicapp.settings@1` | 参数配置、字典、业务编号 | — |
 | Files | `basicapp.files@1` | 文件管理、存储配置、导出中心 | `files.uploads.expire`、`files.temporary.purge`、导出执行循环 |
-| Notification | `basicapp.notification@1` | 我的消息、通知公告、消息模板、邮件短信、邮件 / 短信 / 机器人配置、Telegram 机器人 | 发送循环、Telegram 接收、`PublishProgressMiddleware`（Transaction 开头） |
+| Notification | `basicapp.notification@1` | 我的消息、通知公告、消息模板、邮件短信、邮件 / 短信 / 机器人配置、Telegram 机器人 | 发送循环、Telegram 的入站 Webhook 接收方、`PublishProgressMiddleware`（Transaction 开头） |
 | Auditing | `basicapp.auditing@1` | 链路追踪与八类日志 | `AuditLogMiddleware`（Observe）、日志写入循环、`auditing.retention` |
 | Realtime | `basicapp.realtime@1` | — | `/hubs/notification`、`RealtimeDispatchMiddleware`（Transaction 开头） |
 | Maintenance | `basicapp.maintenance@1` | 任务调度、缓存管理、服务监控、版本管理、升级记录 | — |
-| OpenPlatform | `basicapp.openplatform@1` | 应用管理（OAuth 应用） | `RequestSigningMiddleware`（Authenticate）、`openplatform.oauth-cleanup` |
+| OpenPlatform | `basicapp.openplatform@1` | 应用管理（OAuth 应用）、入站 Webhook | `RequestSigningMiddleware`（Authenticate）、入站报文存储、`openplatform.oauth-cleanup`、`openplatform.inbound-webhooks.cleanup` |
 | Workbench | `basicapp.workbench@1` | 工作台 | — |
 | Printing | `basicapp.printing@1` | 打印模板 | — |
 | Chat | `basicapp.chat@1` | 在线聊天（含语音与视频通话、屏幕共享）、聊天审计 | `/hubs/chat`、`chat.messages.cleanup`、`chat.calls.sweep` |

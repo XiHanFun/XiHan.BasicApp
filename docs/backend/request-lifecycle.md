@@ -18,7 +18,7 @@
 | 6 | `UseOpenApiRequestBuffer` | 为签名开放接口留下请求体原文（验签要原文，加密的要先解密） |
 | 7 | `UseXiHan()` | 进入内核管道 |
 
-绕过内核管道的端点（`BypassXiHanPipeline()`）：Scalar 页面、根路径自述、实时 Hub、OAuth 2.0 / OIDC 端点、第三方登录的跳转与回调、Telegram Webhook。它们没有调用上下文，自己处理认证与错误。
+绕过内核管道的端点（`BypassXiHanPipeline()`）：Scalar 页面、根路径自述、实时 Hub、OAuth 2.0 / OIDC 端点、第三方登录的跳转与回调、入站 Webhook（`/webhooks/**`）。它们没有调用上下文，自己处理认证与错误；入站 Webhook 验签之后经完整管道以服务身份调用内部操作（见[开放平台](./open-api#入站-webhook)）。
 
 ## 二、内核管道
 

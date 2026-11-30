@@ -1002,6 +1002,30 @@
               },
               "description": "CloudEvents：入站端点由 BasicApp:CloudEvents:Enabled 控制"
             },
+            "Webhooks": {
+              "type": "object",
+              "properties": {
+                "DeferredCapacity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 1000,
+                  "description": "先存后应答方式的接收方用的后台队列容量（条）；满了报文按失败应答（PROTOCOLS_UNAVAILABLE_004），发送方稍后重试"
+                },
+                "MaxReplayBatchSize": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 100,
+                  "description": "一次重放的报文数上限，超过为 PROTOCOLS_VALIDATION_018；重放操作 inbound-webhooks.replay 本身一次最多 100 条"
+                },
+                "StoreCapacity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 1000,
+                  "description": "框架缺省内存存储的容量（条）；本应用把报文存进平台库的入站报文表，这一项不起作用"
+                }
+              },
+              "description": "入站 Webhook：第三方回调进 /webhooks/{kind}，接收方由各包登记，报文存进平台库、在开放平台的「入站 Webhook」页查看与重放"
+            },
             "Grpc": {
               "type": "object",
               "properties": {

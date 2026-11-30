@@ -436,7 +436,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ## `XiHan:Protocols`
 
-同一个操作按 `Expose` 发布到 HTTP、gRPC、MCP 与 CloudEvents。
+同一个操作按 `Expose` 发布到 HTTP、gRPC、MCP 与 CloudEvents；第三方回调走入站 Webhook（`Webhooks:*`）。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -457,6 +457,9 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `CloudEvents:AcceptUnmappedTypes` | `false` | 入站是否接受没映射的事件类型（以类型本身为主题）；缺省只收映射过的，发送方不能投进任意有订阅的主题 |
 | `CloudEvents:MaxRequestBodyBytes` / `CloudEvents:MaxBatchSize` | `1048576`（1 MiB）/ `100` | 入站请求体的字节上限（`PROTOCOLS_VALIDATION_013`）与 batch 的事件数上限（`PROTOCOLS_VALIDATION_014`） |
 | `CloudEvents:Webhooks:<主题>` | 不写 | 主题对应的出站 Webhook 地址 |
+| `Webhooks:DeferredCapacity` | `1000` | 先存后应答方式的接收方用的后台队列容量（条）；满了按失败应答（`PROTOCOLS_UNAVAILABLE_004`），对方稍后重试 |
+| `Webhooks:MaxReplayBatchSize` | `100` | 一次重放的报文数上限（`PROTOCOLS_VALIDATION_018`）；重放操作本身一次最多 100 条 |
+| `Webhooks:StoreCapacity` | `1000` | 框架缺省内存存储的容量；本应用把报文存进平台库，这一项不起作用 |
 
 入站端点是否映射由 [`BasicApp:CloudEvents`](#basicapp-cloudevents) 决定。
 

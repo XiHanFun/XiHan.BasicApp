@@ -196,6 +196,11 @@
       "description": "Server-side imports: upload the source file, submit the import and view your own import tasks."
     },
     {
+      "name": "inbound-webhooks",
+      "x-displayName": "Inbound webhooks",
+      "description": "Callbacks received from third parties: review how they were verified and processed, and replay them in batches."
+    },
+    {
       "name": "inbox",
       "x-displayName": "My inbox",
       "description": "Your own inbox: view entries, banners and popups, mark them read, confirm and delete them."
@@ -30596,6 +30601,371 @@
                     "sourceFileName",
                     "rowErrors",
                     "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbound-webhooks/{id}": {
+      "get": {
+        "operationId": "inbound-webhooks.get",
+        "tags": [
+          "inbound-webhooks"
+        ],
+        "summary": "Get an inbound webhook",
+        "description": "Get one inbound webhook with its query string, headers and body; signatures, secrets and tokens are masked.\n\nRequires permission openplatform.inbound-webhooks.read (Read inbound webhooks).",
+        "x-xihan-permission": "openplatform.inbound-webhooks.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u62A5\u6587\u6807\u8BC6",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u6587\u6807\u8BC6",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u5165\u7AD9\u62A5\u6587\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "InboundWebhookDetailResponse",
+                  "description": "\u5165\u7AD9\u62A5\u6587\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u62A5\u6587\u6807\u8BC6",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "kind": {
+                      "description": "\u63A5\u6536\u65B9\u7C7B\u578B",
+                      "type": "string"
+                    },
+                    "method": {
+                      "description": "\u8BF7\u6C42\u65B9\u6CD5",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "\u8BF7\u6C42\u8DEF\u5F84\uFF08\u4E0D\u542B\u67E5\u8BE2\u4E32\uFF09",
+                      "type": "string"
+                    },
+                    "subpath": {
+                      "description": "\u7C7B\u578B\u4E4B\u540E\u7684\u5B50\u8DEF\u5F84",
+                      "type": "string"
+                    },
+                    "receivedAt": {
+                      "description": "\u63A5\u6536\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001\uFF08\u6700\u8FD1\u4E00\u6B21\u9A8C\u7B7E\u6216\u5904\u7406\u7684\u7ED3\u679C\uFF09",
+                      "$ref": "#/components/schemas/InboundWebhookStatus"
+                    },
+                    "attempts": {
+                      "description": "\u5904\u7406\u6B21\u6570\uFF1B\u9996\u6B21\u5904\u7406\u4E3A 1\uFF0C\u6BCF\u6B21\u91CD\u653E\u52A0 1\uFF0C\u8FD8\u6CA1\u5904\u7406\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "businessKey": {
+                      "description": "\u63A5\u6536\u65B9\u6D3E\u53D1\u65F6\u7ED9\u51FA\u7684\u4E1A\u52A1\u952E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "operationId": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u5904\u7406\u8C03\u7528\u7684\u64CD\u4F5C ID",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "remoteAddress": {
+                      "description": "\u6765\u6E90\u5730\u5740",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "contentType": {
+                      "description": "\u5185\u5BB9\u7C7B\u578B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodySize": {
+                      "description": "\u8BF7\u6C42\u4F53\u5B57\u8282\u6570",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "errorCode": {
+                      "description": "\u5931\u8D25\u7684\u9519\u8BEF\u7801\uFF1B\u9A8C\u7B7E\u4E0D\u901A\u8FC7\u6216\u5904\u7406\u5931\u8D25\u65F6\u6709",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "errorMessage": {
+                      "description": "\u5931\u8D25\u539F\u56E0\uFF08\u6309\u8C03\u7528\u65B9\u533A\u57DF\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "verifiedAt": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u9A8C\u7B7E\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "processedAt": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u5904\u7406\u5B8C\u6210\u7684\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "traceId": {
+                      "description": "\u6700\u8FD1\u4E00\u6B21\u5904\u7406\u6240\u5728\u7684 trace-id",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "queryString": {
+                      "description": "\u67E5\u8BE2\u4E32\uFF08\u5E26\u5F00\u5934\u7684 ?\uFF0C\u5DF2\u6253\u7801\uFF09\uFF1B\u6CA1\u6709\u65F6\u4E3A\u7A7A\u4E32",
+                      "type": "string"
+                    },
+                    "headers": {
+                      "description": "\u8BF7\u6C42\u5934\uFF08\u540C\u540D\u7684\u591A\u4E2A\u503C\u5404\u4E00\u9879\uFF0C\u5DF2\u6253\u7801\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboundWebhookHeader"
+                      }
+                    },
+                    "body": {
+                      "description": "\u8BF7\u6C42\u4F53\uFF08JSON\u3001\u8868\u5355\u91CC\u8981\u6253\u7801\u7684\u5B57\u6BB5\u5DF2\u6253\u7801\uFF09\uFF1B\u6CA1\u6709\u8BF7\u6C42\u4F53\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyBase64": {
+                      "description": "\u8BF7\u6C42\u4F53\u4E0D\u662F UTF-8 \u6587\u672C\u3001\u4EE5 Base64 \u7ED9\u51FA",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "method",
+                    "path",
+                    "subpath",
+                    "receivedAt",
+                    "status",
+                    "attempts",
+                    "bodySize",
+                    "queryString",
+                    "headers",
+                    "bodyBase64"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbound-webhooks:list": {
+      "post": {
+        "operationId": "inbound-webhooks.list",
+        "tags": [
+          "inbound-webhooks"
+        ],
+        "summary": "List inbound webhooks",
+        "description": "Page through the callbacks received from third parties (inbound webhooks). The keyword matches the kind, subpath, business key, source address and operation ID; filter by received time, kind, method, status and business key. Headers and bodies are left out.\n\nRequires permission openplatform.inbound-webhooks.read (Read inbound webhooks).",
+        "x-xihan-permission": "openplatform.inbound-webhooks.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfInboundWebhookResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboundWebhookResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbound-webhooks:replay": {
+      "post": {
+        "operationId": "inbound-webhooks.replay",
+        "tags": [
+          "inbound-webhooks"
+        ],
+        "summary": "Replay inbound webhooks",
+        "description": "Replay stored inbound webhooks in a batch: each one goes through its receiver again, is verified and processed again with its attempt count increased, with a result per item. Handlers must be idempotent.\n\nRequires permission openplatform.inbound-webhooks.replay (Replay inbound webhooks).",
+        "x-xihan-permission": "openplatform.inbound-webhooks.replay",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u6279\u91CF\u91CD\u653E\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ReplayInboundWebhooksRequest",
+                "description": "\u6279\u91CF\u91CD\u653E\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "\u62A5\u6587\u6807\u8BC6\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
                   ]
                 }
               }
@@ -76056,6 +76426,157 @@
           "id"
         ]
       },
+      "InboundWebhookHeader": {
+        "description": "\u4E00\u4E2A\u8BF7\u6C42\u5934",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "\u540D\u5B57",
+            "type": "string"
+          },
+          "value": {
+            "description": "\u503C\uFF1B\u7B7E\u540D\u3001\u5BC6\u94A5\u3001\u4EE4\u724C\u8FD9\u7C7B\u662F ***",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ]
+      },
+      "InboundWebhookResponse": {
+        "description": "\u5165\u7AD9\u62A5\u6587\u5217\u8868\u9879",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u62A5\u6587\u6807\u8BC6",
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "description": "\u63A5\u6536\u65B9\u7C7B\u578B",
+            "type": "string"
+          },
+          "method": {
+            "description": "\u8BF7\u6C42\u65B9\u6CD5",
+            "type": "string"
+          },
+          "path": {
+            "description": "\u8BF7\u6C42\u8DEF\u5F84\uFF08\u4E0D\u542B\u67E5\u8BE2\u4E32\uFF09",
+            "type": "string"
+          },
+          "subpath": {
+            "description": "\u7C7B\u578B\u4E4B\u540E\u7684\u5B50\u8DEF\u5F84",
+            "type": "string"
+          },
+          "receivedAt": {
+            "description": "\u63A5\u6536\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "description": "\u72B6\u6001\uFF08\u6700\u8FD1\u4E00\u6B21\u9A8C\u7B7E\u6216\u5904\u7406\u7684\u7ED3\u679C\uFF09",
+            "$ref": "#/components/schemas/InboundWebhookStatus"
+          },
+          "attempts": {
+            "description": "\u5904\u7406\u6B21\u6570\uFF1B\u9996\u6B21\u5904\u7406\u4E3A 1\uFF0C\u6BCF\u6B21\u91CD\u653E\u52A0 1\uFF0C\u8FD8\u6CA1\u5904\u7406\u4E3A 0",
+            "type": "integer",
+            "format": "int32"
+          },
+          "businessKey": {
+            "description": "\u63A5\u6536\u65B9\u6D3E\u53D1\u65F6\u7ED9\u51FA\u7684\u4E1A\u52A1\u952E",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operationId": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5904\u7406\u8C03\u7528\u7684\u64CD\u4F5C ID",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remoteAddress": {
+            "description": "\u6765\u6E90\u5730\u5740",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contentType": {
+            "description": "\u5185\u5BB9\u7C7B\u578B",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bodySize": {
+            "description": "\u8BF7\u6C42\u4F53\u5B57\u8282\u6570",
+            "type": "integer",
+            "format": "int64"
+          },
+          "errorCode": {
+            "description": "\u5931\u8D25\u7684\u9519\u8BEF\u7801\uFF1B\u9A8C\u7B7E\u4E0D\u901A\u8FC7\u6216\u5904\u7406\u5931\u8D25\u65F6\u6709",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "description": "\u5931\u8D25\u539F\u56E0\uFF08\u6309\u8C03\u7528\u65B9\u533A\u57DF\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verifiedAt": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u9A8C\u7B7E\u7684\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "processedAt": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5904\u7406\u5B8C\u6210\u7684\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "traceId": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5904\u7406\u6240\u5728\u7684 trace-id",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "method",
+          "path",
+          "subpath",
+          "receivedAt",
+          "status",
+          "attempts",
+          "bodySize"
+        ]
+      },
+      "InboundWebhookStatus": {
+        "description": "\u5165\u7AD9 Webhook \u62A5\u6587\u7684\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Received",
+          "Rejected",
+          "Verified",
+          "Succeeded",
+          "Failed"
+        ]
+      },
       "InboxItemResponse": {
         "description": "\u6536\u4EF6\u7BB1\u7684\u4E00\u6761\uFF08\u672C\u4EBA\u7684\uFF0C\u5E26\u901A\u77E5\u7684\u5C55\u793A\u5B57\u6BB5\uFF09",
         "type": "object",
@@ -85790,6 +86311,16 @@
         "displayName": "Update Telegram bots",
         "description": "Edit Telegram bots: token, admins, group and command allow-lists, fallback reply and broadcast chats."
       },
+      "openplatform.inbound-webhooks.read": {
+        "code": "openplatform.inbound-webhooks.read",
+        "displayName": "Read inbound webhooks",
+        "description": "View the callbacks received from third parties, their headers and bodies with secrets masked, and how they were verified and processed."
+      },
+      "openplatform.inbound-webhooks.replay": {
+        "code": "openplatform.inbound-webhooks.replay",
+        "displayName": "Replay inbound webhooks",
+        "description": "Hand stored callbacks to their receivers again to verify and process them; the handlers must be idempotent."
+      },
       "openplatform.oauth-apps.create": {
         "code": "openplatform.oauth-apps.create",
         "displayName": "Create OAuth apps",
@@ -86309,6 +86840,7 @@
     {
       "name": "Open platform",
       "tags": [
+        "inbound-webhooks",
         "my-oauth-apps",
         "oauth-apps",
         "oauth-consents",
