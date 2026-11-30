@@ -6,8 +6,12 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Contracts.Webhooks;
+using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.OpenPlatform;
+using XiHan.BasicApp.Tenancy;
 using XiHan.BasicApp.OpenPlatform.Jobs;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Protocols.Webhooks;
@@ -24,6 +28,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 第三方回调经 <c>/webhooks/{kind}</c> 进来，报文存进平台库：密钥类请求头、查询串与 JSON、表单正文里的敏感字段展示时打码，验签不通过的也留着；
 /// 处理结果、业务键与处理次数回写；重放用加密保存的原值重新验签、处理次数加 1、逐项给出结果；只有平台一侧能看与重放；过了保留期的被作业删掉
+/// 接收方的服务主体只持有它声明的、属于派发那一侧的权限码，声明不合格的启动即失败
 /// </remarks>
 public sealed class InboundWebhooksTests : IDisposable
 {
@@ -98,8 +103,47 @@ public sealed class InboundWebhooksTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// 按正文调用操作的接收方
+    /// </summary>
+    /// <remarks>
+    /// 正文的 operation 是操作 ID、request 是请求、tenant 给了即以那个租户调用；应答体是处理结果的错误码，成功为 success
+    /// </remarks>
+    private sealed class OperatorReceiver : IWebhookReceiver
+    {
+        public long MaxBodyBytes => 64 * 1024;
+
+        public WebhookProcessing Processing => WebhookProcessing.Dispatch;
+
+        public ValueTask<Result> VerifyAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+            => ValueTask.FromResult(webhook.Header("X-Partner-Secret").TryGetValue(out var secret) && secret == Secret
+                ? Result.Success()
+                : Result.Failure(Error.Denied(WebhooksErrors.SignatureInvalid, WebhooksMessages.SignatureInvalid, MessageArguments.Of(("kind", webhook.Kind)))));
+
+        public ValueTask<Result<WebhookDispatch>> DispatchAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+        {
+            using var json = JsonDocument.Parse(webhook.Body);
+            var root = json.RootElement;
+            var dispatch = WebhookDispatch.Invoke(root.GetProperty("operation").GetString()!, Encoding.UTF8.GetBytes(root.GetProperty("request").GetRawText()));
+            return ValueTask.FromResult(Result.Success(root.TryGetProperty("tenant", out var tenant) ? dispatch with { Tenant = tenant.GetString() } : dispatch));
+        }
+
+        public async ValueTask WriteAckAsync(HttpResponse response, WebhookAck ack, CancellationToken cancellationToken)
+        {
+            response.StatusCode = ack.IsSuccess ? StatusCodes.Status200OK : StatusCodes.Status500InternalServerError;
+            await response.WriteAsync(ack.Outcome.Error?.Code ?? "success", cancellationToken);
+        }
+    }
+
     private static Task<(BasicAppTestServer Server, string Platform, string Tenant)> StartAsync(string connectionString, PartnerState state)
         => SettingsTestHost.StartAsync(connectionString, configure: builder => builder.Services.AddSingleton(state).AddWebhookReceiver<PartnerReceiver>("partner"));
+
+    /// <summary>
+    /// 一次以接收方的服务身份调用操作
+    /// </summary>
+    /// <returns>应答状态与处理结果（错误码或 success）</returns>
+    private static Task<(HttpStatusCode Status, string Body)> InvokeAsync(BasicAppTestServer server, string kind, string operation, string request, string? tenant = null)
+        => CallbackAsync(server, $"/webhooks/{kind}", tenant is null ? $$"""{"operation":"{{operation}}","request":{{request}}}""" : $$"""{"operation":"{{operation}}","request":{{request}},"tenant":"{{tenant}}"}""", "application/json");
 
     private static async Task<(HttpStatusCode Status, string Body)> CallbackAsync(BasicAppTestServer server, string path, string body, string contentType, string? secret = Secret)
     {
@@ -230,6 +274,45 @@ public sealed class InboundWebhooksTests : IDisposable
         // 一次最多 100 条
         var (tooMany, _) = await ReplayAsync(server, platform, Enumerable.Range(0, 101).Select(static _ => Guid.CreateVersion7().ToString()).ToArray());
         Assert.Equal(HttpStatusCode.BadRequest, tooMany);
+    }
+
+    [Fact]
+    public async Task Receivers_HoldOnlyTheirDeclaredPermissions_OnTheirOwnSide()
+    {
+        // erp 是平台接收方、shop 是租户接收方，都只声明了读用户；bare 没有声明
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: static builder => builder.Services
+            .AddWebhookReceiver<OperatorReceiver>("erp").AddWebhookReceiverPermissions("erp", PermissionScope.Platform, IdentityPermissions.UsersRead)
+            .AddWebhookReceiver<OperatorReceiver>("shop").AddWebhookReceiverPermissions("shop", PermissionScope.Tenant, IdentityPermissions.UsersRead)
+            .AddWebhookReceiver<OperatorReceiver>("bare"));
+        await using var running = server;
+        const string Page = """{"page":{"index":1,"size":10}}""";
+
+        // 声明过的码：以服务身份照常经管道调通
+        Assert.Equal((HttpStatusCode.OK, "success"), await InvokeAsync(server, "erp", "users.list", Page));
+        Assert.Equal((HttpStatusCode.OK, "success"), await InvokeAsync(server, "shop", "users.list", Page, tenant: "contoso"));
+
+        // 没声明的码、不在自己那一侧的调用、没有声明的接收方：一律拒绝
+        foreach (var (kind, operation, tenant) in new[] { ("erp", "roles.list", (string?)null), ("shop", "roles.list", "contoso"), ("erp", "users.list", "contoso"), ("shop", "users.list", null), ("bare", "users.list", null) })
+        {
+            var (status, code) = await InvokeAsync(server, kind, operation, Page, tenant);
+            Assert.True(status == HttpStatusCode.InternalServerError && code.StartsWith("SECURITY_DENIED_", StringComparison.Ordinal), $"{kind} {operation} {tenant}: {status} {code}");
+        }
+    }
+
+    [Fact]
+    public async Task ReceiverPermissions_OutsideTheCatalogOrTheirSide_FailTheStartup()
+    {
+        var unknown = await Assert.ThrowsAnyAsync<Exception>(() => BasicAppTestServer.StartAsync(_database.ConnectionString, configure: static builder => builder.Services
+            .AddWebhookReceiver<OperatorReceiver>("erp").AddWebhookReceiverPermissions("erp", PermissionScope.Platform, "identity.users.teleport")));
+        Assert.Contains("identity.users.teleport", unknown.ToString(), StringComparison.Ordinal);
+
+        // 租户接收方声明只属于平台的码
+        var platformOnly = await Assert.ThrowsAnyAsync<Exception>(() => BasicAppTestServer.StartAsync(_database.ConnectionString, configure: static builder => builder.Services
+            .AddWebhookReceiver<OperatorReceiver>("shop").AddWebhookReceiverPermissions("shop", PermissionScope.Tenant, TenancyPermissions.TenantsRead)));
+        Assert.Contains(TenancyPermissions.TenantsRead, platformOnly.ToString(), StringComparison.Ordinal);
+
+        // 通配符在登记时就拒绝
+        Assert.Throws<ArgumentException>(static () => new ServiceCollection().AddWebhookReceiverPermissions("erp", PermissionScope.Platform, "*"));
     }
 
     [Fact]

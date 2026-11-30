@@ -38,6 +38,7 @@ using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Scheduling.Abstractions.Schedules;
 using XiHan.Framework.Security.Abstractions;
 using XiHan.Framework.Security.Abstractions.Authentication;
+using XiHan.Framework.Security.Abstractions.Permissions;
 
 [assembly: AppPackage("OpenPlatform", AppPackageRanks.Platform)]
 
@@ -50,7 +51,7 @@ namespace XiHan.BasicApp.OpenPlatform;
 /// Tier 2：签名开放接口（<c>open.*</c> 操作）。宿主在 <c>UseXiHan()</c> 之前装 <see cref="OpenApiRequestBuffer.UseOpenApiRequestBuffer"/> 留下请求体原文，
 /// Authenticate 阶段的 <see cref="RequestSigningMiddleware"/> 验签、解密与加密响应，凭证经 Contracts 的 <see cref="Contracts.Security.IApiCredentialDirectory"/> 取（Identity 实现），
 /// 开放接口日志经 <see cref="Contracts.Auditing.OpenApiLogEntry"/> 交给 Auditing 落库。OAuth 应用（平台库实体）：平台的「应用管理」与个人中心的「我的应用」；OAuth 2.0 / OIDC 服务端（宿主映射 <see cref="OAuthEndpoints.MapOAuthServer"/>，同意经 <c>oauth-consents.*</c>，令牌只用于身份，id_token 的签名密钥经 <c>oauth-signing-keys.*</c> 轮换与停用）
-/// 入站 Webhook 报文：替换框架适配器缺省的内存存储为平台库按月分表的 <see cref="InboundWebhookStore"/>，平台经 <c>inbound-webhooks.*</c> 查看与批量重放，过了保留期由作业清理
+/// 入站 Webhook 报文：替换框架适配器缺省的内存存储为平台库按月分表的 <see cref="InboundWebhookStore"/>，平台经 <c>inbound-webhooks.*</c> 查看与批量重放，过了保留期由作业清理；接收方的服务主体持有各包经 <see cref="WebhookReceiverPermissions"/> 声明的权限码（<see cref="InboundWebhookGrantSource"/>）
 /// 出站 Webhook：两侧的订阅（<c>webhook-subscriptions.*</c>，个人中心的 <c>my-webhook-subscriptions.*</c>）与按月分表的投递记录（<c>webhook-deliveries.*</c>）；公开事件与 Contracts 的 <see cref="IWebhookDispatcher"/> 入队，每次尝试经框架的延迟消息排期，签名发出，按退避重试，连续失败达到阈值自动停用
 /// </remarks>
 public sealed class OpenPlatformFeature : IFeature
@@ -110,6 +111,10 @@ public sealed class OpenPlatformFeature : IFeature
         context.Services.AddScoped<InboundWebhookQueries>();
         context.Services.AddJob<InboundWebhookRetentionJob>(new JobName(InboundWebhookRetentionJob.Name), InboundWebhookRetentionJob.Schedule);
         context.Services.AddConfigCatalog("openplatform", [InboundWebhookRetentionJob.RetentionDaysConfig]);
+        // 接收方的服务主体持有各包声明的权限码；构造一次即核对声明，码不在权限目录里或不属于声明的一侧在启动阶段就失败
+        context.Services.AddSingleton<InboundWebhookGrants>();
+        context.Services.AddSingleton<IPermissionGrantSource, InboundWebhookGrantSource>();
+        context.AddStartupCheck(static services => _ = services.GetRequiredService<InboundWebhookGrants>());
         // 出站 Webhook：配置在装配时读（写错即启动失败）；投递记录随业务写入，每次尝试经延迟消息排期，公开事件转成投递
         var webhooks = OutboundWebhookOptions.FromConfiguration(context.Configuration);
         context.Services.AddSingleton(webhooks);
