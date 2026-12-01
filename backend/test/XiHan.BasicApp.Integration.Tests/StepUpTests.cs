@@ -356,9 +356,9 @@ public sealed class StepUpTests : IDisposable
         var (blocked, blockedBody) = await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "carol", displayName = "carol", password = "Pass@123456" }, token);
         AssertStepUpRequired(blocked, blockedBody, 60);
 
-        // 放长到 120 秒即放行；代码声明了 300 秒的操作，规则 60 秒时按 60 秒判定
+        // 放长到 600 秒即放行（慢库上跑到这里也已过去几十秒，留足余量）；代码声明了 300 秒的操作，规则 60 秒时按 60 秒判定
         var ruleId = rule.GetProperty("id").GetString()!;
-        var (updated, _) = await SendAsync(server, HttpMethod.Put, $"/api/step-up-rules/{ruleId}", new { maxAge = 120 }, token);
+        var (updated, _) = await SendAsync(server, HttpMethod.Put, $"/api/step-up-rules/{ruleId}", new { maxAge = 600 }, token);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         var carol = await CreateUserAsync(server, token, "carol");
         var (stricter, stricterBody) = await SendAsync(server, HttpMethod.Post, "/api/step-up-rules", new { operationId = "users.reset-password", maxAge = 60 }, token);

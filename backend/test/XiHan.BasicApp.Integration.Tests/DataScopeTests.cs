@@ -258,10 +258,15 @@ public sealed class DataScopeTests : IDisposable
         var others = Enumerable.Range(0, 1100).Select(static _ => Guid.CreateVersion7()).ToList();
         (await server.InvokeAsync(async ctx =>
         {
-            var rows = others.Select(user => new SysUserDepartment { Id = Guid.CreateVersion7(), UserId = user, DepartmentId = Guid.Parse(hq) }).ToList();
-            foreach (var outcome in await ctx.Services.GetRequiredService<IRepository<SysUserDepartment, Guid>>().AddRangeAsync(rows, ctx.CancellationToken))
+            // 分批写入：SQL Server 一条语句最多 2100 个参数，一次插上千行会超
+            var memberships = ctx.Services.GetRequiredService<IRepository<SysUserDepartment, Guid>>();
+            foreach (var batch in others.Chunk(200))
             {
-                outcome.ThrowIfFailure();
+                var rows = batch.Select(user => new SysUserDepartment { Id = Guid.CreateVersion7(), UserId = user, DepartmentId = Guid.Parse(hq) }).ToList();
+                foreach (var outcome in await memberships.AddRangeAsync(rows, ctx.CancellationToken))
+                {
+                    outcome.ThrowIfFailure();
+                }
             }
 
             return Result.Success();

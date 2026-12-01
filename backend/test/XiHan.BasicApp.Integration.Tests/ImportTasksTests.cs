@@ -68,6 +68,18 @@ public sealed class ImportTasksTests : IDisposable
         return (response.StatusCode, body);
     }
 
+    /// <summary>
+    /// 上海时区那天的零点
+    /// </summary>
+    /// <remarks>
+    /// 偏移照时区库取：1986 到 1991 年夏天中国用过夏令时（+09:00），Linux 的时区库有这段历史，Windows 的没有
+    /// </remarks>
+    private static DateTimeOffset ShanghaiMidnight(int year, int month, int day)
+    {
+        var local = new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai").GetUtcOffset(local));
+    }
+
     private static object Submission(string fileId, object[]? columns = null, string businessType = "users.import", string timeZone = "Asia/Shanghai", object? parameters = null) => new
     {
         businessType,
@@ -142,7 +154,7 @@ public sealed class ImportTasksTests : IDisposable
 
         // 成功的一行：生日按导入时区那天零点，初始密码随其余字段交过去，能登录
         var ann = await UserAsync(server, platform, "imp-ann");
-        Assert.Equal(new DateTimeOffset(1990, 5, 1, 0, 0, 0, TimeSpan.FromHours(8)), ann.GetProperty("birthday").GetDateTimeOffset());
+        Assert.Equal(ShanghaiMidnight(1990, 5, 1), ann.GetProperty("birthday").GetDateTimeOffset());
         Assert.Equal("Ann", ann.GetProperty("displayName").GetString());
         await AuthFlowTests.LoginAsync(server, "imp-ann", Password);
 
@@ -174,7 +186,7 @@ public sealed class ImportTasksTests : IDisposable
         Assert.Equal([(2, "显示名")], RowErrors(task));
 
         var xl = await UserAsync(server, platform, "imp-xl");
-        Assert.Equal(("XL", new DateTimeOffset(1990, 5, 1, 0, 0, 0, TimeSpan.FromHours(8))), (xl.GetProperty("displayName").GetString(), xl.GetProperty("birthday").GetDateTimeOffset()));
+        Assert.Equal(("XL", ShanghaiMidnight(1990, 5, 1)), (xl.GetProperty("displayName").GetString(), xl.GetProperty("birthday").GetDateTimeOffset()));
 
         Assert.EndsWith(".xlsx", task.GetProperty("resultFileName").GetString(), StringComparison.Ordinal);
         var result = await DownloadAsync(server, platform, task.GetProperty("resultFileId").GetString()!);
