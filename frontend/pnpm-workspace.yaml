@@ -1,12 +1,12 @@
 minimumReleaseAgeExcludePrune: true
 # pnpm 对刚发布的包有最短发布时长闸门，升级时由它自己登记当时刚发布的版本；锁文件不再解析到的条目由 minimumReleaseAgeExcludePrune 在之后的 add / update / remove 时清掉
 minimumReleaseAgeExclude:
-  - '@xihan-flow/core@1.0.0'
-  - '@xihan-flow/designer@1.0.0'
-  - '@xihan-flow/runtime@1.0.0'
-  - '@xihan-print/core@1.0.0'
-  - '@xihan-print/designer@1.0.0'
-  - '@xihan-print/runtime@1.0.0'
+  - '@xihan-flow/core@1.1.0'
+  - '@xihan-flow/designer@1.1.0'
+  - '@xihan-flow/runtime@1.1.0'
+  - '@xihan-print/core@1.1.0'
+  - '@xihan-print/designer@1.1.0'
+  - '@xihan-print/runtime@1.1.0'
   - '@xihan-ui/backgrounds@6.0.1'
   - '@xihan-ui/code-highlight@6.0.1'
   - '@xihan-ui/core@6.0.1'
@@ -60,12 +60,12 @@ catalog:
   '@vitejs/plugin-vue': ^6.0.11
   '@vue/test-utils': ^2.5.1
   '@vueuse/core': ^15.0.0
-  '@xihan-flow/core': ^1.0.0
-  '@xihan-flow/designer': ^1.0.0
-  '@xihan-flow/runtime': ^1.0.0
-  '@xihan-print/core': ^1.0.0
-  '@xihan-print/designer': ^1.0.0
-  '@xihan-print/runtime': ^1.0.0
+  '@xihan-flow/core': ^1.1.0
+  '@xihan-flow/designer': ^1.1.0
+  '@xihan-flow/runtime': ^1.1.0
+  '@xihan-print/core': ^1.1.0
+  '@xihan-print/designer': ^1.1.0
+  '@xihan-print/runtime': ^1.1.0
   '@xihan-ui/backgrounds': ^6.0.1
   '@xihan-ui/code-highlight': ^6.0.1
   '@xihan-ui/core': ^6.0.1
