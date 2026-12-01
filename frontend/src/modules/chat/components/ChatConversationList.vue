@@ -393,7 +393,7 @@ function handleItemAction(key: string) {
 }
 
 .chat-conv-item--pinned {
-  background: color-mix(in srgb, var(--xh-bg-muted) 40%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 40%, transparent);
 }
 
 .chat-conv-item--pinned.chat-conv-item--active {

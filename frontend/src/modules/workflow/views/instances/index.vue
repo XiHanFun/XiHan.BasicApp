@@ -453,7 +453,7 @@ function onAction(payload: SchemaActionPayload) {
 <template>
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <!-- 详情抽屉：实例信息 + 变量 + 执行历史 + 等待点 -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-4xl">
         <XhDrawerTitle>{{ t('workflow.instances.detail_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />

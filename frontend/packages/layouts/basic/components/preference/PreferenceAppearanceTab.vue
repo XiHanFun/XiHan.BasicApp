@@ -772,7 +772,7 @@ const loaderItems = computed(() =>
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--xh-bg-muted);
+  background: var(--xh-bg-subtle);
   color: var(--xh-fg-muted);
 }
 
@@ -872,7 +872,7 @@ const loaderItems = computed(() =>
   aspect-ratio: 4 / 3;
   border-radius: var(--xh-shape-control);
   border: 2px solid var(--xh-border-default);
-  background: var(--xh-bg-muted);
+  background: var(--xh-bg-subtle);
   /* clip-path 只在视觉上裁，元素照样算进祖先的可滚动区：预览块滑到 115% 时看不见，
      却把抽屉撑出一条横向滚动条。overflow: clip 才真正把它移出滚动区，
      clip-margin 与 clip-path 的 -7px 外扩对齐，观感不变 */

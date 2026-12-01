@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- **调整** 前端组件库升到 XiHan.UI 6.0：树、树选择、列表框与级联的多选改为行首勾选框，与复选框同一副样子；锚定的弹层从贴着触发处的那条边放大；表格表头与穿梭框标头取单独的表头底色；菜单里的单选条目改画对号；气泡卡片与提示条关闭钮的叉收到 12px。**二次开发要跟着改**：自写页面里用到 XiHan.UI 的地方在 `frontend/` 下执行 `npx -y @xihan-ui/cli migrate 5 6 src`，按 6.0 的改名改写，报出的几处照 XiHan.UI 更新日志的升级须知手改；公共组件的属性随组件库改名：`XDataTable` 与 `SchemaTablePanel` 的 `ruled` 改 `split`，`XSegmented` 的 `block` 改 `fullWidth`，`XTagsInput` 的 `max` 改 `maxTags`
 - **修复** SQL Server 上一次批量写入几百上千行时超出一次请求 2100 个参数的上限而失败：随框架 5.0.0，仓储的批量写入按数据库的上限分成几条命令，仍在同一事务里
 - **新增** 入站 Webhook 可按来源限流：缺省关闭，部署方把 `BasicApp:InboundWebhooks:RateLimit:Enabled` 写成 `true` 打开后，宿主在读请求体之前按客户端地址限流（缺省每个来源每 60 秒 300 次、IPv6 按前 64 位），超出返回 429 并带 `Retry-After`，不读请求体、不进报文存储，大请求与洪泛请求在这里就挡下；配了 Redis 即多实例共用额度。打开时经反向代理要配好 `BasicApp:ForwardedHeaders` 的受信代理，否则所有回调共用代理地址的那一份额度（见[配置](./configuration#basicapp-inboundwebhooks)）
 - **修复** 数据范围按部门展开时，自定义部门、看得见的部门里的人或下级部门超过 1000 个，多出来的那些人与部门的数据看不到

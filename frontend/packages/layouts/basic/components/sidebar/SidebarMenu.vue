@@ -107,8 +107,8 @@ watch(
   /* 菜单字用正文色本身：字形细，再减淡在换了主题色、底色带色时就看不清 */
   --xh-side-nav-row-fg: var(--xh-fg-default);
   --xh-side-nav-row-bg-hover: var(--xh-bg-subtle-hover);
-  --xh-side-nav-row-bg-active: color-mix(in srgb, var(--xh-fg-brand) 15%, transparent);
-  --xh-side-nav-row-fg-active: var(--xh-fg-brand);
+  --xh-side-nav-row-bg-current: color-mix(in srgb, var(--xh-fg-brand) 15%, transparent);
+  --xh-side-nav-row-fg-current: var(--xh-fg-brand);
   /* 只有当前叶子高亮，展开中的父级分支不着色 */
   --xh-side-nav-row-bg-in-path: transparent;
 

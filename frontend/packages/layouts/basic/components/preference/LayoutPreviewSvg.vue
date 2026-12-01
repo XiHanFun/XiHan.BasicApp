@@ -246,7 +246,7 @@ svg {
 }
 
 .svg-bg {
-  fill: color-mix(in srgb, var(--xh-bg-muted) 40%, transparent);
+  fill: color-mix(in srgb, var(--xh-bg-subtle) 40%, transparent);
   stroke: var(--xh-border-default);
   stroke-width: 0.5;
 }

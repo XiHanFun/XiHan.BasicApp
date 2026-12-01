@@ -1072,7 +1072,7 @@ defineExpose({ acceptsFiles, addFiles })
   padding: var(--xh-space-1) var(--xh-space-1_5);
   border: 1px solid var(--xh-border-default);
   border-radius: var(--xh-shape-control);
-  background: color-mix(in srgb, var(--xh-bg-muted) 40%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 40%, transparent);
 }
 
 .chat-attach-thumb {

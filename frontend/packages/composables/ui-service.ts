@@ -32,7 +32,7 @@ function toastService(): NotificationService {
   toastInstance ??= createNotificationService({
     preset: 'toast',
     placement: 'top',
-    max: 5,
+    maxVisible: 5,
     config: xhConfigValue,
     translations: () => xhTranslationsOfCurrentLocale().notification ?? {},
   })
@@ -43,7 +43,7 @@ function toastService(): NotificationService {
 function notificationService(): NotificationService {
   notificationInstance ??= createNotificationService({
     placement: 'bottom-end',
-    max: 5,
+    maxVisible: 5,
     config: xhConfigValue,
     translations: () => xhTranslationsOfCurrentLocale().notification ?? {},
   })

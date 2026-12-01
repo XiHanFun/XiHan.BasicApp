@@ -545,7 +545,7 @@ function onPresetChange(v: string | null): void {
             size="sm"
             class="cron-presets"
             :value="activePreset"
-            disallow-empty
+            :allow-empty="false"
             :aria-label="t('component.cron.presets_label')"
             @update:value="onPresetChange"
           >
@@ -761,7 +761,7 @@ function onPresetChange(v: string | null): void {
 
 .cron-preview {
   border-radius: var(--xh-shape-control);
-  background: color-mix(in srgb, var(--xh-bg-muted) 40%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 40%, transparent);
   padding: var(--xh-space-2) var(--xh-space-3);
 }
 

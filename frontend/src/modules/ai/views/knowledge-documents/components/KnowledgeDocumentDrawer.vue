@@ -104,7 +104,7 @@ watch(() => props.document, async (document) => {
 </script>
 
 <template>
-  <XhDrawerRoot v-model:open="visible" side="right">
+  <XhDrawerRoot v-model:open="visible" placement="right">
     <XhDrawerContent class="w-4xl">
       <XhDrawerTitle>{{ t('ai.knowledge_documents.detail_title') }}</XhDrawerTitle>
       <XhDrawerCloseTrigger />

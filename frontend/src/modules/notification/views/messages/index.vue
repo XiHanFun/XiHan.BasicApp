@@ -497,7 +497,7 @@ function userRef(sender: null | string | undefined, receiver: null | string | un
     </XhTabsRoot>
     <SchemaPage v-else ref="emailPageRef" :schema="emailSchema" @action="onEmailAction" />
 
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent style="--xh-drawer-size: 38.75rem">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ detailTab === 'email' ? t('notification.messages.detail_email_title') : t('notification.messages.detail_sms_title') }}</XhDrawerTitle>

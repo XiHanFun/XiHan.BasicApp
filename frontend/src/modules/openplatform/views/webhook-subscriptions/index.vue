@@ -421,7 +421,7 @@ async function handleDelete(row: WebhookSubscriptionRow) {
 <template>
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <!-- 详情抽屉 -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-2xl">
         <XhDrawerTitle>{{ t('openplatform.webhook_subscriptions.detail_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />
@@ -563,7 +563,7 @@ async function handleDelete(row: WebhookSubscriptionRow) {
     </XEditModal>
 
     <!-- 一次性的签名密钥 -->
-    <XhDrawerRoot v-model:open="secretVisible" side="right">
+    <XhDrawerRoot v-model:open="secretVisible" placement="right">
       <XhDrawerContent class="w-lg">
         <XhDrawerTitle>{{ t('openplatform.webhook_subscriptions.secret_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />

@@ -328,7 +328,7 @@ function handleReleaseLock(row: VersionRow) {
     </template>
 
     <!-- 详情抽屉：版本信息 -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerTitle>{{ t('maintenance.versions.detail_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />
@@ -428,7 +428,7 @@ function handleReleaseLock(row: VersionRow) {
     </XhDrawerRoot>
 
     <!-- 升级预览抽屉：只读，列出要执行的脚本、要建的表与列、要建的索引 -->
-    <XhDrawerRoot v-model:open="planVisible" side="right">
+    <XhDrawerRoot v-model:open="planVisible" placement="right">
       <XhDrawerContent class="w-5xl">
         <XhDrawerTitle>{{ t('maintenance.versions.plan_title', { database: planDatabase }) }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />

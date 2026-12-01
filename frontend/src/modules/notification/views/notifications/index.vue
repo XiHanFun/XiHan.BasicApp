@@ -784,7 +784,7 @@ async function exportUnread() {
     </XEditModal>
 
     <!-- 详情（抽屉） -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent style="--xh-drawer-size: 35rem">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('notification.notifications.detail_title') }}</XhDrawerTitle>
@@ -891,7 +891,7 @@ async function exportUnread() {
     </XhDrawerRoot>
 
     <!-- 运营数据（抽屉） -->
-    <XhDrawerRoot v-model:open="statsVisible" side="right">
+    <XhDrawerRoot v-model:open="statsVisible" placement="right">
       <XhDrawerContent style="--xh-drawer-size: 45rem">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ statsTitle }}</XhDrawerTitle>

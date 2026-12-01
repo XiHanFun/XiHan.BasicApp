@@ -252,7 +252,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
   padding: var(--xh-space-1) var(--xh-space-1_5) var(--xh-space-1) var(--xh-space-2_5);
   border-radius: var(--xh-shape-pill);
-  background: var(--xh-bg-muted);
+  background: var(--xh-bg-subtle);
   color: color-mix(in srgb, var(--xh-fg-default) 85%, transparent);
   font-size: var(--xh-font-size-sm);
   line-height: 20px;
@@ -265,7 +265,7 @@ onBeforeUnmount(() => {
 }
 
 .fav-chip:hover {
-  background: color-mix(in srgb, var(--xh-bg-brand) 14%, var(--xh-bg-muted));
+  background: color-mix(in srgb, var(--xh-bg-brand) 14%, var(--xh-bg-subtle));
   color: var(--xh-fg-default);
 }
 

@@ -738,7 +738,7 @@ watch(() => callStore.notice, (notice) => {
   gap: var(--xh-space-2);
   min-block-size: 0;
   padding: var(--xh-space-2);
-  background: var(--xh-bg-muted);
+  background: var(--xh-bg-subtle);
   overflow: hidden;
 }
 

@@ -60,7 +60,7 @@ const showShortcut = computed(() => appStore.shortcutEnable && appStore.shortcut
   padding: 0 var(--xh-space-2_5);
   border: 1px solid var(--xh-border-default);
   border-radius: var(--xh-shape-pill);
-  background: color-mix(in srgb, var(--xh-bg-muted) 40%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 40%, transparent);
   cursor: pointer;
   transition:
     background var(--xh-motion-duration-micro) var(--xh-motion-ease-enter),
@@ -69,7 +69,7 @@ const showShortcut = computed(() => appStore.shortcutEnable && appStore.shortcut
 }
 
 .search-trigger:hover {
-  background: color-mix(in srgb, var(--xh-bg-muted) 80%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 80%, transparent);
 }
 
 /* 文字与键帽取正文色的 85%（与标签栏、面包屑同一档）：次要色在换了主题色、底色带色时看不清 */

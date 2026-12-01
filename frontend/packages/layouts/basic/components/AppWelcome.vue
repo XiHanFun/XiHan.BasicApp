@@ -1080,7 +1080,7 @@ onBeforeUnmount(() => {
 .app-welcome__plain {
   --xh-button-bg: var(--xh-bg-surface);
   --xh-button-bg-hover: var(--xh-bg-subtle);
-  --xh-button-bg-active: var(--xh-bg-subtle-hover);
+  --xh-button-bg-pressed: var(--xh-bg-subtle-hover);
 }
 
 /* 演示舞台：外圈一道流动的光，翻页时整块摆一下 */

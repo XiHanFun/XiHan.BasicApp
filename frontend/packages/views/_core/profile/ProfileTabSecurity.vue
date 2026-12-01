@@ -1126,7 +1126,7 @@ function handleDeleteAccount() {
   height: 38px;
   flex-shrink: 0;
   border-radius: var(--xh-shape-sheet);
-  background: var(--xh-bg-muted);
+  background: var(--xh-bg-subtle);
   color: var(--xh-fg-muted);
   transition:
     background var(--xh-motion-duration-enter) var(--xh-motion-ease-enter),
@@ -1156,7 +1156,7 @@ function handleDeleteAccount() {
 }
 
 .pf-2fa-method:hover {
-  background: color-mix(in srgb, var(--xh-bg-muted) 42%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 42%, transparent);
 }
 
 /* 修改密码 */
@@ -1214,7 +1214,7 @@ function handleDeleteAccount() {
   word-break: break-all;
   padding: var(--xh-space-1_5) var(--xh-space-2_5);
   border-radius: var(--xh-shape-control);
-  background: var(--xh-bg-muted);
+  background: var(--xh-bg-subtle);
   font-family: var(--xh-font-family-mono);
   font-size: var(--xh-font-size-xs);
 }

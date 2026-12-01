@@ -175,7 +175,7 @@ const cards = computed(() => {
 
 /* 迷你图铺满卡片宽度，高度取一个控件高 */
 .kpi-spark {
-  --xh-sparkline-width: 100%;
-  --xh-sparkline-height: var(--xh-control-h-md);
+  --xh-sparkline-w: 100%;
+  --xh-sparkline-h: var(--xh-control-h-md);
 }
 </style>

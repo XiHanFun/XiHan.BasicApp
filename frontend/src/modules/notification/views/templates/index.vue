@@ -527,7 +527,7 @@ async function removeRow(row: TemplateRow) {
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
-  background: var(--xh-bg-muted);
+  background: var(--xh-bg-subtle);
   border: 1px solid var(--xh-border-subtle);
   border-radius: var(--xh-shape-inset);
 }

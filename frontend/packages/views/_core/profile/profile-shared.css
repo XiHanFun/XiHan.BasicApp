@@ -192,7 +192,7 @@
 }
 
 .pf-list-item:hover {
-  background-color: color-mix(in srgb, var(--xh-bg-muted) 20%, transparent);
+  background-color: color-mix(in srgb, var(--xh-bg-subtle) 20%, transparent);
 }
 
 .pf-list-item--active {

@@ -4,8 +4,7 @@
  */
 
 import type { KbdResolvedPlatform } from '@xihan-ui/core/hotkey'
-import { detectKbdPlatform, formatHotkey, matchesHotkey } from '@xihan-ui/core/hotkey'
-import { isTypingTarget } from '@xihan-ui/headless'
+import { detectKbdPlatform, formatHotkey, isTypingTarget, matchesHotkey } from '@xihan-ui/core/hotkey'
 import { onBeforeUnmount, onMounted, ref, toValue, watchEffect } from 'vue'
 
 export interface HotkeyTriggerDetails {

@@ -194,7 +194,7 @@ defineExpose({ confirmDiscard })
 
 /* 满屏编辑器贴满视口：定位层缺省留一圈 --xh-space-4 的视口间距，它不收作者属性，只能从面板反查 */
 [data-scope='dialog'][data-part='positioner']:has(> .print-template-editor-modal) {
-  --xh-dialog-positioner-padding: var(--xh-space-0);
+  --xh-dialog-positioner-p: var(--xh-space-0);
 }
 
 .print-template-editor-modal > .editor-layout {

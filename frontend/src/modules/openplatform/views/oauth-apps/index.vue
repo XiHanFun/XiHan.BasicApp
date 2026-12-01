@@ -515,7 +515,7 @@ async function handleDelete(row: OAuthAppRow) {
     @action="onAction"
   >
     <!-- 详情抽屉 -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-2xl">
         <XhDrawerTitle>{{ t('openplatform.oauth_apps.detail_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />
@@ -795,7 +795,7 @@ async function handleDelete(row: OAuthAppRow) {
     </XEditModal>
 
     <!-- 密钥抽屉 -->
-    <XhDrawerRoot v-model:open="secretVisible" side="right">
+    <XhDrawerRoot v-model:open="secretVisible" placement="right">
       <XhDrawerContent class="w-lg">
         <XhDrawerTitle>{{ t('openplatform.oauth_apps.secret_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />

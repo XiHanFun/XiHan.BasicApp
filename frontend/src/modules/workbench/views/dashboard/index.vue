@@ -447,7 +447,7 @@ onUnmounted(() => window.removeEventListener('pointermove', onResizeMove))
       <XhSortableLiveRegion />
     </XhSortableRoot>
 
-    <XhDrawerRoot v-model:open="showAdd" side="right">
+    <XhDrawerRoot v-model:open="showAdd" placement="right">
       <XhDrawerContent class="w-sm">
         <XhDrawerTitle>{{ t('workbench.widgets.add_panel_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />

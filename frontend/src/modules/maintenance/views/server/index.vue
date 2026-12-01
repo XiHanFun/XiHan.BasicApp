@@ -126,7 +126,7 @@ onBeforeUnmount(polling.stop)
       </div>
 
       <!-- CPU 与内存各 6 行明细 -->
-      <XhGridRoot :cols="{ base: 1, md: 2 }" gap="md">
+      <XhGridRoot :columns="{ base: 1, md: 2 }" gap="md">
         <XhGridItem v-for="i in 2" :key="`sk-perf-${i}`">
           <XhCardRoot variant="ghost" class="sv-card">
             <XhCardHeader>
@@ -155,7 +155,7 @@ onBeforeUnmount(polling.stop)
           <span class="xh-skeleton-bone" style="inline-size: 5.5rem; block-size: 0.875rem" />
         </XhCardHeader>
         <XhCardContent>
-          <XhGridRoot :cols="{ base: 1, sm: 2, lg: 3 }" gap="md">
+          <XhGridRoot :columns="{ base: 1, sm: 2, lg: 3 }" gap="md">
             <XhGridItem v-for="i in 3" :key="`sk-disk-${i}`">
               <div class="sv-disk-item">
                 <div class="sv-disk-head">
@@ -242,7 +242,7 @@ onBeforeUnmount(polling.stop)
       </div>
 
       <!-- CPU & 内存 -->
-      <XhGridRoot :cols="{ base: 1, md: 2 }" gap="md">
+      <XhGridRoot :columns="{ base: 1, md: 2 }" gap="md">
         <XhGridItem>
           <XhCardRoot variant="ghost" class="sv-card">
             <XhCardHeader>
@@ -357,7 +357,7 @@ onBeforeUnmount(polling.stop)
           <div v-if="!disks.length" class="sv-empty">
             {{ t('common.no_data') }}
           </div>
-          <XhGridRoot v-else :cols="{ base: 1, sm: 2, lg: 3 }" gap="md">
+          <XhGridRoot v-else :columns="{ base: 1, sm: 2, lg: 3 }" gap="md">
             <XhGridItem v-for="disk in disks" :key="disk.key">
               <div class="sv-disk-item">
                 <div class="sv-disk-head">
@@ -480,7 +480,7 @@ onBeforeUnmount(polling.stop)
                 </XhAccordionTrigger>
               </XhAccordionHeader>
               <XhAccordionContent>
-                <XhGridRoot :cols="{ base: 1, md: 2 }" gap="sm">
+                <XhGridRoot :columns="{ base: 1, md: 2 }" gap="sm">
                   <XhGridItem>
                     <div class="sv-collapse-body">
                       <div class="sv-kv">
@@ -592,7 +592,7 @@ onBeforeUnmount(polling.stop)
           <div v-if="!health.length" class="sv-empty">
             {{ t('common.no_data') }}
           </div>
-          <XhGridRoot v-else :cols="{ base: 1, md: 2, lg: 3 }" gap="md">
+          <XhGridRoot v-else :columns="{ base: 1, md: 2, lg: 3 }" gap="md">
             <XhGridItem v-for="(item, index) in health" :key="`${index}:${item.name}`">
               <div class="sv-health-item">
                 <div class="sv-health-head">

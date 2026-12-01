@@ -17,11 +17,11 @@ const props = withDefaults(defineProps<{
   /** 不写时随外层 Field / Form 的 disabled 走；写了以本处为准 */
   disabled?: boolean
   /** 铺满容器宽度，各段等分 */
-  block?: boolean
+  fullWidth?: boolean
 }>(), {
   size: 'sm',
   disabled: undefined,
-  block: false,
+  fullWidth: false,
 })
 
 // 组本身就是控件，字段挂来的 id 与 aria-* 落在根上，见 control-attrs.ts
@@ -56,7 +56,7 @@ function onValueChange(details: { value: string | null }) {
     :value="String(value)"
     :disabled="disabled"
     :size="size"
-    :block="block"
+    :full-width="fullWidth"
     @value-change="onValueChange"
   />
 </template>

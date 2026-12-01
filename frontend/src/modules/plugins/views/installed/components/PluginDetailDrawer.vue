@@ -202,7 +202,7 @@ const versionColumns = computed<XDataTableColumn<VersionRow>[]>(() => [
 </script>
 
 <template>
-  <XhDrawerRoot v-model:open="open" side="right">
+  <XhDrawerRoot v-model:open="open" placement="right">
     <XhDrawerContent class="w-4xl">
       <XhDrawerTitle>{{ detail ? detail.plugin.name : t('plugins.installed.detail_title') }}</XhDrawerTitle>
       <XhDrawerCloseTrigger />

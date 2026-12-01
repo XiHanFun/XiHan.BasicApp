@@ -296,7 +296,7 @@ watch(() => appStore.sidebarCollapsed, (val) => {
           <span>{{ t('preference.layout.header.mode') }}</span>
           <PrefTip :content="t('preference.layout.header.mode_tip')" />
         </div>
-        <XhToggleGroupRoot v-model:value="appStore.headerMode" :disabled="headerItemDisabled" disallow-empty size="sm" :aria-label="t('preference.layout.header.mode')">
+        <XhToggleGroupRoot v-model:value="appStore.headerMode" :disabled="headerItemDisabled" :allow-empty="false" size="sm" :aria-label="t('preference.layout.header.mode')">
           <XhToggleGroupItem value="fixed">
             {{ t('preference.layout.header.mode_fixed') }}
           </XhToggleGroupItem>
@@ -307,7 +307,7 @@ watch(() => appStore.sidebarCollapsed, (val) => {
       </div>
       <div class="pref-row" :class="{ 'opacity-50': headerItemDisabled }">
         <span>{{ t('preference.layout.header.menu_align') }}</span>
-        <XhToggleGroupRoot v-model:value="appStore.headerMenuAlign" :disabled="headerItemDisabled" disallow-empty size="sm" :aria-label="t('preference.layout.header.menu_align')">
+        <XhToggleGroupRoot v-model:value="appStore.headerMenuAlign" :disabled="headerItemDisabled" :allow-empty="false" size="sm" :aria-label="t('preference.layout.header.menu_align')">
           <XhToggleGroupItem value="start">
             {{ t('preference.layout.header.menu_align_left') }}
           </XhToggleGroupItem>
@@ -328,7 +328,7 @@ watch(() => appStore.sidebarCollapsed, (val) => {
       </div>
       <div class="pref-row" :class="{ 'opacity-50': navDisabled }">
         <span>{{ t('preference.layout.navigation.style') }}</span>
-        <XhToggleGroupRoot v-model:value="appStore.navigationStyle" :disabled="navDisabled" disallow-empty size="sm" :aria-label="t('preference.layout.navigation.style')">
+        <XhToggleGroupRoot v-model:value="appStore.navigationStyle" :disabled="navDisabled" :allow-empty="false" size="sm" :aria-label="t('preference.layout.navigation.style')">
           <XhToggleGroupItem value="rounded">
             {{ t('preference.layout.navigation.style_rounded') }}
           </XhToggleGroupItem>
@@ -379,7 +379,7 @@ watch(() => appStore.sidebarCollapsed, (val) => {
       </div>
       <div class="pref-row" :class="{ 'opacity-50': breadcrumbItemDisabled }">
         <span>{{ t('preference.layout.breadcrumb.style') }}</span>
-        <XhToggleGroupRoot v-model:value="appStore.breadcrumbStyle" :disabled="breadcrumbItemDisabled" disallow-empty size="sm" :aria-label="t('preference.layout.breadcrumb.style')">
+        <XhToggleGroupRoot v-model:value="appStore.breadcrumbStyle" :disabled="breadcrumbItemDisabled" :allow-empty="false" size="sm" :aria-label="t('preference.layout.breadcrumb.style')">
           <XhToggleGroupItem value="normal">
             {{ t('preference.layout.breadcrumb.style_normal') }}
           </XhToggleGroupItem>

@@ -689,7 +689,7 @@ async function removeRow(row: AccessPolicyRow) {
 <template>
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <!-- 详情 -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-4xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ detail?.name }}</XhDrawerTitle>
@@ -764,7 +764,7 @@ async function removeRow(row: AccessPolicyRow) {
     </XhDrawerRoot>
 
     <!-- 从模板新建 -->
-    <XhDrawerRoot v-model:open="templatesVisible" side="right">
+    <XhDrawerRoot v-model:open="templatesVisible" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('access.policies.template_title') }}</XhDrawerTitle>

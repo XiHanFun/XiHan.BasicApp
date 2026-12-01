@@ -153,7 +153,7 @@ watch(open, (value) => {
 </script>
 
 <template>
-  <XhDrawerRoot v-model:open="open" side="right">
+  <XhDrawerRoot v-model:open="open" placement="right">
     <XhDrawerContent class="w-6xl">
       <XhDrawerHeader>
         <XhDrawerTitle>{{ t('openplatform.signing_keys.title') }}</XhDrawerTitle>

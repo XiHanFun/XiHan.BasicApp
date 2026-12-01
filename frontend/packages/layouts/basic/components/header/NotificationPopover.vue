@@ -537,7 +537,7 @@ function handleItemClick(item: NotificationItem) {
   align-items: center;
   justify-content: center;
   padding: var(--xh-space-2);
-  background: color-mix(in srgb, var(--xh-bg-muted) 25%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 25%, transparent);
   border-top: 1px solid var(--xh-border-default);
 }
 </style>

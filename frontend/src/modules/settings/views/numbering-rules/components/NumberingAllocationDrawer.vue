@@ -130,7 +130,7 @@ function changePage(page: number): void {
 <template>
   <XhDrawerRoot
     :open="show"
-    side="right"
+    placement="right"
     @update:open="(open: boolean) => emit('update:show', open)"
   >
     <XhDrawerContent class="w-7xl">

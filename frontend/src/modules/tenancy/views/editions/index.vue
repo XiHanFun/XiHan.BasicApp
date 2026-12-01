@@ -531,7 +531,7 @@ async function saveWhitelist() {
       </XhFormRoot>
     </XEditModal>
 
-    <XhDrawerRoot v-model:open="whitelist.open.value" side="right">
+    <XhDrawerRoot v-model:open="whitelist.open.value" placement="right">
       <XhDrawerContent class="w-6xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('tenancy.editions.permissions_title', { name: whitelist.edition.value?.name ?? '' }) }}</XhDrawerTitle>

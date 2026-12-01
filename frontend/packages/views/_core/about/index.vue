@@ -422,7 +422,7 @@ onMounted(() => {
   border-radius: var(--xh-shape-surface);
   background:
     radial-gradient(circle at 85% 0%, color-mix(in oklab, var(--xh-bg-brand) 16%, transparent), transparent 45%),
-    linear-gradient(135deg, var(--xh-bg-subtle), var(--xh-bg-muted));
+    var(--xh-bg-subtle);
   border: 1px solid var(--xh-border-default);
 }
 
@@ -453,7 +453,7 @@ onMounted(() => {
 .ab-banner-action {
   --xh-button-bg: var(--xh-bg-surface);
   --xh-button-bg-hover: var(--xh-bg-subtle);
-  --xh-button-bg-active: var(--xh-bg-subtle-hover);
+  --xh-button-bg-pressed: var(--xh-bg-subtle-hover);
 
   position: relative;
   margin-inline-start: auto;

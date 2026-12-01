@@ -1,6 +1,6 @@
 /**
  * 表格设置的对齐：数据列一起换，缺省靠起始边；随「保存」落地、随「恢复默认」回到靠左
- * 密度与竖线：直接存组件库的尺寸档与 ruled，旧值 small / medium / large 与 singleLine 读到时换算
+ * 密度与竖线：直接存组件库的尺寸档与 split，旧值 small / medium / large 与 singleLine 读到时换算
  * 跨端同步换成替身：这里只看本地状态与本地存储
  */
 import type { ListFieldSchema } from '~/components/schema/types'
@@ -88,21 +88,21 @@ describe('useTableSettings 密度与竖线', () => {
   it('缺省中间档、显示竖线', () => {
     const { settings, stop } = setup('density-test')
     expect(settings.density.value).toBe('md')
-    expect(settings.style.value.ruled).toBe(true)
+    expect(settings.style.value.split).toBe(true)
     stop()
   })
 
   it('存下的是组件库尺寸档，保存后读回同一档', () => {
     const first = setup('density-test')
     first.settings.setDensity('sm')
-    first.settings.setStyle('ruled', false)
+    first.settings.setStyle('split', false)
     first.settings.save()
     expect(storage.get<{ density?: string }>('xh:table-settings:density-test')?.density).toBe('sm')
     first.stop()
 
     const second = setup('density-test')
     expect(second.settings.density.value).toBe('sm')
-    expect(second.settings.style.value.ruled).toBe(false)
+    expect(second.settings.style.value.split).toBe(false)
     second.stop()
   })
 
@@ -128,22 +128,22 @@ describe('useTableSettings 密度与竖线', () => {
   })
 
   it('旧值 singleLine 反过来读成竖线开关', () => {
-    storage.set('xh:table-settings:ruled-off', {
+    storage.set('xh:table-settings:split-off', {
       columns: [
         { key: 'name', visible: true },
       ],
       style: { striped: true, bordered: true, singleLine: true },
     })
-    storage.set('xh:table-settings:ruled-on', {
+    storage.set('xh:table-settings:split-on', {
       columns: [
         { key: 'name', visible: true },
       ],
       style: { striped: false, bordered: true, singleLine: false },
     })
-    const off = setup('ruled-off')
-    const on = setup('ruled-on')
-    expect(off.settings.style.value).toStrictEqual({ striped: true, bordered: true, ruled: false })
-    expect(on.settings.style.value).toStrictEqual({ striped: false, bordered: true, ruled: true })
+    const off = setup('split-off')
+    const on = setup('split-on')
+    expect(off.settings.style.value).toStrictEqual({ striped: true, bordered: true, split: false })
+    expect(on.settings.style.value).toStrictEqual({ striped: false, bordered: true, split: true })
     off.stop()
     on.stop()
   })

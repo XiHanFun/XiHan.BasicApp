@@ -646,7 +646,7 @@ async function saveScope() {
     @action="onAction"
   >
     <!-- 详情 -->
-    <XhDrawerRoot v-model:open="detailView.open.value" side="right">
+    <XhDrawerRoot v-model:open="detailView.open.value" placement="right">
       <XhDrawerContent class="w-5xl">
         <XhDrawerTitle>{{ t('access.roles.detail_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />
@@ -999,7 +999,7 @@ async function saveScope() {
     </XEditModal>
 
     <!-- 权限分配 -->
-    <XhDrawerRoot v-model:open="permissionEditor.open.value" side="right">
+    <XhDrawerRoot v-model:open="permissionEditor.open.value" placement="right">
       <XhDrawerContent class="w-6xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('access.roles.perm_drawer_title', { name: permissionEditor.role.value?.name ?? '' }) }}</XhDrawerTitle>
@@ -1123,7 +1123,7 @@ async function saveScope() {
     </XhDrawerRoot>
 
     <!-- 角色成员 -->
-    <XhDrawerRoot v-model:open="memberEditor.open.value" side="right">
+    <XhDrawerRoot v-model:open="memberEditor.open.value" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('access.roles.members_title', { name: memberEditor.role.value?.name ?? '' }) }}</XhDrawerTitle>
@@ -1192,7 +1192,7 @@ async function saveScope() {
     </XhDrawerRoot>
 
     <!-- 数据范围（租户侧） -->
-    <XhDrawerRoot v-model:open="scopeEditor.open.value" side="right">
+    <XhDrawerRoot v-model:open="scopeEditor.open.value" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('access.roles.scope_editor.drawer_title', { name: scopeEditor.role.value?.name ?? '' }) }}</XhDrawerTitle>

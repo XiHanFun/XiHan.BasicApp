@@ -222,7 +222,7 @@ function handleClear() {
                   <XhEmptyStateTitle>{{ t('common.no_result') }}</XhEmptyStateTitle>
                   <XhEmptyStateDescription>{{ t('component.icon_picker.empty') }}</XhEmptyStateDescription>
                 </XhEmptyStateRoot>
-                <XhGridRoot v-else cols="6" gap="sm">
+                <XhGridRoot v-else columns="6" gap="sm">
                   <!-- 网格格子只管排布，可点的是格子里的原生按钮：键盘能停靠、Enter / Space 能选 -->
                   <XhGridItem
                     v-for="name in displayIcons"

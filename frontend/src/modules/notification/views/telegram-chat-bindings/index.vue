@@ -403,7 +403,7 @@ async function removeRow(row: TelegramChatBindingRow) {
       </XhFormRoot>
     </XEditModal>
 
-    <XhDrawerRoot v-model:open="codeVisible" side="right">
+    <XhDrawerRoot v-model:open="codeVisible" placement="right">
       <XhDrawerContent class="w-lg">
         <XhDrawerTitle>{{ t('notification.telegram_chat_bindings.code.title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />

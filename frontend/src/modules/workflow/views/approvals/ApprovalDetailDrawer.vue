@@ -223,7 +223,7 @@ async function withdraw() {
 </script>
 
 <template>
-  <XhDrawerRoot v-model:open="open" side="right">
+  <XhDrawerRoot v-model:open="open" placement="right">
     <XhDrawerContent class="approval-drawer w-4xl">
       <XhDrawerTitle>{{ detail?.title || t('workflow.approvals.detail_title') }}</XhDrawerTitle>
       <XhDrawerCloseTrigger />

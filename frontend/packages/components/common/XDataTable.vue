@@ -71,7 +71,7 @@ const props = withDefaults(defineProps<{
   /** 表头吸顶 */
   stickyHeader?: boolean
   /** 列间分隔线，缺省开启：与列表页表格（SchemaTablePanel 缺省的非单行模式）同一副样式 */
-  ruled?: boolean
+  split?: boolean
   /** 分页底栏；不给则不出底栏 */
   pagination?: XDataTablePagination
   emptyText?: string
@@ -84,7 +84,7 @@ const props = withDefaults(defineProps<{
   size: 'md',
   maxHeight: undefined,
   stickyHeader: true,
-  ruled: true,
+  split: true,
   pagination: undefined,
   emptyText: undefined,
   rowProps: undefined,
@@ -201,7 +201,7 @@ function cellContent(column: XDataTableColumn<T>, row: T, index: number): VNodeC
       :loading="loading"
       :size="size"
       :sticky-header="stickyHeader"
-      :ruled="ruled"
+      :split="split"
       @update:selection="onSelectionChange"
     >
       <XhTableHeader>

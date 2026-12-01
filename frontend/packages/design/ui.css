@@ -309,7 +309,7 @@
  */
 .app-icon-btn {
   --xh-button-bg-hover: var(--xh-bg-brand-subtle);
-  --xh-button-bg-active: var(--xh-bg-brand-subtle-hover);
+  --xh-button-bg-pressed: var(--xh-bg-brand-subtle-hover);
   flex-shrink: 0;
 }
 

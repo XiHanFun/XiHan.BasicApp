@@ -40,14 +40,14 @@ export interface TableStyle {
   /** 边框 */
   bordered: boolean
   /** 列之间的竖线 */
-  ruled: boolean
+  split: boolean
 }
 
 /** 表格对齐：数据列都按这一档排，缺省靠起始边，与组件库一致 */
 export type TableAlign = 'left' | 'center' | 'right'
 
 /** 表格风格默认值：不打斑马纹、显示竖线 */
-const DEFAULT_STYLE: TableStyle = { striped: false, bordered: true, ruled: true }
+const DEFAULT_STYLE: TableStyle = { striped: false, bordered: true, split: true }
 
 /** 旧值里的密度词（small / medium / large），读到时换成尺寸档 */
 const LEGACY_DENSITY: Record<string, TableDensity> = { small: 'sm', medium: 'md', large: 'lg' }
@@ -59,14 +59,14 @@ function readDensity(value: string | undefined): TableDensity {
   return (value && LEGACY_DENSITY[value]) || 'md'
 }
 
-/** 读出持久化的风格：旧值按 singleLine 存竖线（true 表示无竖线），换成 ruled */
+/** 读出持久化的风格：旧值按 singleLine 存竖线（true 表示无竖线），换成 split */
 function readStyle(value: PersistedTableSettings['style']): TableStyle {
   const { singleLine, ...rest } = value ?? {}
   return {
     ...DEFAULT_STYLE,
     ...(singleLine === undefined
       ? {}
-      : { ruled: !singleLine }),
+      : { split: !singleLine }),
     ...rest,
   }
 }

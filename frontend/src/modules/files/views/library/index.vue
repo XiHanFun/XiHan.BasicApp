@@ -1015,7 +1015,7 @@ async function copyPreviewText() {
     </XhDialogRoot>
 
     <!-- 编辑元数据：访问级别、临时与到期、标签与备注 -->
-    <XhDrawerRoot v-model:open="metadataVisible" side="right">
+    <XhDrawerRoot v-model:open="metadataVisible" placement="right">
       <XhDrawerContent class="w-lg">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('files.library.metadata.title') }}</XhDrawerTitle>
@@ -1068,7 +1068,7 @@ async function copyPreviewText() {
     </XhDrawerRoot>
 
     <!-- 详情：文件与副本共用 -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ detailTitle }}</XhDrawerTitle>
@@ -1219,7 +1219,7 @@ async function copyPreviewText() {
     </XhDrawerRoot>
 
     <!-- 存储副本：列出这个文件的全部副本（主副本在前），可看详情、设主副本、校验、启停 -->
-    <XhDrawerRoot v-model:open="storagesVisible" side="right">
+    <XhDrawerRoot v-model:open="storagesVisible" placement="right">
       <XhDrawerContent class="w-4xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('files.library.storage_list.title', { name: storageFile ? displayName(storageFile) : '' }) }}</XhDrawerTitle>

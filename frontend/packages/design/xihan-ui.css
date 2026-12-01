@@ -62,12 +62,10 @@
     --xh-bg-subtle: hsl(var(--muted));
     --xh-bg-subtle-hover: hsl(var(--accent));
     --xh-bg-subtle-active: hsl(var(--heavy));
-    --xh-bg-muted: hsl(var(--muted));
     /* 不透明的一族（表格表头、行悬停、斑马纹、头像底）：应用这几色本身是实色，直接接，表格与 .xh-plain-table 才同色 */
     --xh-bg-subtle-opaque: hsl(var(--muted));
     --xh-bg-subtle-hover-opaque: hsl(var(--accent));
     --xh-bg-subtle-active-opaque: hsl(var(--heavy));
-    --xh-bg-muted-opaque: hsl(var(--muted));
     /* 实心底走色阶，不用用户挑的原色：原色的明度由用户定，浅一点白字就压不住 */
     --xh-bg-brand: var(--xh-color-brand-600);
     --xh-bg-brand-hover: var(--xh-color-brand-700);

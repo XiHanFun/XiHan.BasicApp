@@ -441,7 +441,7 @@ const accountColumns = computed<XDataTableColumn<ExternalPartyAccount>[]>(() => 
       </XhFormRoot>
     </XEditModal>
 
-    <XhDrawerRoot v-model:open="accountsDrawer.open.value" side="right">
+    <XhDrawerRoot v-model:open="accountsDrawer.open.value" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('identity.external_parties.accounts_title', { name: accountsDrawer.detail.value?.party.name ?? '' }) }}</XhDrawerTitle>

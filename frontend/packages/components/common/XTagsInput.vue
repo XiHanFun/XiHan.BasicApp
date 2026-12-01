@@ -24,13 +24,13 @@ withDefaults(defineProps<{
   /** 不写时随外层 Field / Form 的 disabled 走；写了以本处为准 */
   disabled?: boolean
   /** 最多几条 */
-  max?: number
+  maxTags?: number
   /** 与表单里的其它字段同一档：缺省 sm，与 XInput / XSelect 一致 */
   size?: Size
 }>(), {
   placeholder: undefined,
   disabled: undefined,
-  max: undefined,
+  maxTags: undefined,
   size: 'sm',
 })
 
@@ -50,7 +50,7 @@ const value = defineModel<string[]>('value', {
     :style="attrs.style"
     :value="value"
     :disabled="disabled"
-    :max="max"
+    :max-tags="maxTags"
     :size="size"
     @update:value="(next: string[]) => (value = next)"
   >

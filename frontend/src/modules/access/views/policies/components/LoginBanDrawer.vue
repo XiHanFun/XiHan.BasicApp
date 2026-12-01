@@ -74,7 +74,7 @@ watch(open, (value) => {
 </script>
 
 <template>
-  <XhDrawerRoot v-model:open="open" side="right">
+  <XhDrawerRoot v-model:open="open" placement="right">
     <XhDrawerContent class="w-3xl">
       <XhDrawerHeader>
         <XhDrawerTitle>{{ t('access.policies.bans.title') }}</XhDrawerTitle>

@@ -156,11 +156,11 @@ const bucketText = computed(() => {
 
 /* 流向图节点多（类型、十来个模块、结果三列），比缺省图高一些，名字才排得开 */
 .trace-analysis__flow {
-  --xh-sankey-chart-height: calc(var(--xh-chart-height) * 1.3);
+  --xh-sankey-chart-h: calc(var(--xh-chart-height) * 1.3);
 }
 
 .trace-analysis__time {
-  --xh-cartesian-chart-height: calc(var(--xh-chart-height) * 0.8);
+  --xh-cartesian-chart-h: calc(var(--xh-chart-height) * 0.8);
 }
 
 .trace-analysis__hint {

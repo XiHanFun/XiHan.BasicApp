@@ -925,7 +925,7 @@ const skeletonColumns = computed(() => {
             :density="settings.density.value"
             :striped="settings.style.value.striped"
             :bordered="settings.style.value.bordered"
-            :ruled="settings.style.value.ruled"
+            :split="settings.style.value.split"
             :align="settings.align.value"
             :show-index="settings.showIndex.value"
             :loading="loading"

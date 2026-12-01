@@ -124,7 +124,7 @@ const entries = computed(() => {
 </script>
 
 <template>
-  <XhDrawerRoot v-model:open="visible" side="right">
+  <XhDrawerRoot v-model:open="visible" placement="right">
     <XhDrawerContent class="w-4xl">
       <XhDrawerTitle>{{ t('openplatform.inbound_webhooks.detail_title') }}</XhDrawerTitle>
       <XhDrawerCloseTrigger />

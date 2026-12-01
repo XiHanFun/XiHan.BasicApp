@@ -245,7 +245,7 @@ usePageScrollLock(() => lockMode.value !== 'off')
               v-if="enrollMethods.length > 1"
               size="sm"
               :value="String(enrollMethod)"
-              disallow-empty
+              :allow-empty="false"
               :aria-label="t('component.lock_screen.two_factor_method_label')"
               @update:value="onEnrollMethodChange"
             >

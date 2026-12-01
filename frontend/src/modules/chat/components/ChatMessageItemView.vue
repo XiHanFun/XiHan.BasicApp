@@ -555,7 +555,7 @@ async function handleDownload(fileId: string) {
 }
 
 .chat-bubble--other {
-  background: color-mix(in srgb, var(--xh-bg-muted) 60%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 60%, transparent);
   color: var(--xh-fg-default);
   border-top-left-radius: var(--xh-shape-inset);
 }
@@ -612,7 +612,7 @@ async function handleDownload(fileId: string) {
   padding: var(--xh-space-1) var(--xh-space-2);
   border-left: 2px solid color-mix(in srgb, var(--xh-fg-brand) 50%, transparent);
   border-radius: var(--xh-shape-inset);
-  background: color-mix(in srgb, var(--xh-bg-muted) 50%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 50%, transparent);
   font-size: var(--xh-font-size-xs);
   color: var(--xh-fg-muted);
 }

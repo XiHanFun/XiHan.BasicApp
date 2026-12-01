@@ -540,7 +540,7 @@ function onAction(payload: SchemaActionPayload) {
 <template>
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <!-- 详情抽屉 -->
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerTitle>{{ t('workflow.definitions.detail_title') }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />
@@ -721,7 +721,7 @@ function onAction(payload: SchemaActionPayload) {
 
 /* 满屏编辑器贴满视口：定位层缺省留一圈视口间距，它不收作者属性，只能从面板反查 */
 [data-scope='dialog'][data-part='positioner']:has(> .workflow-designer-modal) {
-  --xh-dialog-positioner-padding: var(--xh-space-0);
+  --xh-dialog-positioner-p: var(--xh-space-0);
 }
 
 /* 高度全给设计器 */

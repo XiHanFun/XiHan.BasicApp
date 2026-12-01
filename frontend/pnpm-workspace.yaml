@@ -7,24 +7,24 @@ minimumReleaseAgeExclude:
   - '@xihan-print/core@1.0.0'
   - '@xihan-print/designer@1.0.0'
   - '@xihan-print/runtime@1.0.0'
-  - '@xihan-ui/backgrounds@5.7.1'
-  - '@xihan-ui/code-highlight@5.7.1'
-  - '@xihan-ui/core@5.7.1'
-  - '@xihan-ui/designer-kit@5.7.1'
-  - '@xihan-ui/designer-shell@5.7.1'
-  - '@xihan-ui/expression@5.7.1'
-  - '@xihan-ui/headless@5.7.1'
-  - '@xihan-ui/icons@5.7.1'
-  - '@xihan-ui/markdown@5.7.1'
-  - '@xihan-ui/motion@5.7.1'
-  - '@xihan-ui/pointer@5.7.1'
-  - '@xihan-ui/position@5.7.1'
-  - '@xihan-ui/sound@5.7.1'
-  - '@xihan-ui/styles@5.7.1'
-  - '@xihan-ui/tokens@5.7.1'
-  - '@xihan-ui/viz@5.7.1'
-  - '@xihan-ui/vue@5.7.1'
-  - '@xihan-ui/web-components@5.7.1'
+  - '@xihan-ui/backgrounds@6.0.1'
+  - '@xihan-ui/code-highlight@6.0.1'
+  - '@xihan-ui/core@6.0.1'
+  - '@xihan-ui/designer-kit@6.0.1'
+  - '@xihan-ui/designer-shell@6.0.1'
+  - '@xihan-ui/expression@6.0.1'
+  - '@xihan-ui/headless@6.0.1'
+  - '@xihan-ui/icons@6.0.1'
+  - '@xihan-ui/markdown@6.0.1'
+  - '@xihan-ui/motion@6.0.1'
+  - '@xihan-ui/pointer@6.0.1'
+  - '@xihan-ui/position@6.0.1'
+  - '@xihan-ui/sound@6.0.1'
+  - '@xihan-ui/styles@6.0.1'
+  - '@xihan-ui/tokens@6.0.1'
+  - '@xihan-ui/viz@6.0.1'
+  - '@xihan-ui/vue@6.0.1'
+  - '@xihan-ui/web-components@6.0.1'
 
 trustPolicy: no-downgrade
 shellEmulator: true
@@ -66,20 +66,23 @@ catalog:
   '@xihan-print/core': ^1.0.0
   '@xihan-print/designer': ^1.0.0
   '@xihan-print/runtime': ^1.0.0
-  '@xihan-ui/backgrounds': ^5.7.1
-  '@xihan-ui/code-highlight': ^5.7.1
-  '@xihan-ui/core': ^5.7.1
-  '@xihan-ui/designer-kit': ^5.7.1
-  '@xihan-ui/designer-shell': ^5.7.1
-  '@xihan-ui/headless': ^5.7.1
-  '@xihan-ui/icons': ^5.7.1
-  '@xihan-ui/markdown': ^5.7.1
-  '@xihan-ui/motion': ^5.7.1
-  '@xihan-ui/sound': ^5.7.1
-  '@xihan-ui/styles': ^5.7.1
-  '@xihan-ui/tokens': ^5.7.1
-  '@xihan-ui/vue': ^5.7.1
-  '@xihan-ui/web-components': ^5.7.1
+  '@xihan-ui/backgrounds': ^6.0.1
+  '@xihan-ui/code-highlight': ^6.0.1
+  '@xihan-ui/core': ^6.0.1
+  '@xihan-ui/designer-kit': ^6.0.1
+  '@xihan-ui/designer-shell': ^6.0.1
+  '@xihan-ui/expression': ^6.0.1
+  '@xihan-ui/headless': ^6.0.1
+  '@xihan-ui/icons': ^6.0.1
+  '@xihan-ui/markdown': ^6.0.1
+  '@xihan-ui/motion': ^6.0.1
+  '@xihan-ui/pointer': ^6.0.1
+  '@xihan-ui/sound': ^6.0.1
+  '@xihan-ui/styles': ^6.0.1
+  '@xihan-ui/tokens': ^6.0.1
+  '@xihan-ui/viz': ^6.0.1
+  '@xihan-ui/vue': ^6.0.1
+  '@xihan-ui/web-components': ^6.0.1
   cross-env: ^10.1.0
   dayjs: ^1.11.23
   dompurify: ^3.4.17

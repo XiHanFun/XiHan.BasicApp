@@ -706,7 +706,7 @@ function handleRestore(row: JobRow) {
       </div>
     </template>
 
-    <XhDrawerRoot v-model:open="detailVisible" side="right">
+    <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-3xl">
         <XhDrawerHeader>
           <XhDrawerTitle>{{ t('maintenance.jobs.detail_title') }}</XhDrawerTitle>
@@ -1036,7 +1036,7 @@ function handleRestore(row: JobRow) {
     </XhDrawerRoot>
 
     <!-- 执行日志抽屉：按任务过滤的运行历史，行点击查看这次运行的详情与异常信息 -->
-    <XhDrawerRoot v-model:open="logVisible" side="right">
+    <XhDrawerRoot v-model:open="logVisible" placement="right">
       <XhDrawerContent class="w-5xl">
         <XhDrawerTitle>{{ t('maintenance.jobs.log_title', { name: logJob?.title ?? '' }) }}</XhDrawerTitle>
         <XhDrawerCloseTrigger />

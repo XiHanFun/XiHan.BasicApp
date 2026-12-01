@@ -627,7 +627,7 @@ watch(
   font-size: var(--xh-font-size-xs);
   font-family: var(--xh-font-family-mono);
   color: var(--xh-fg-muted);
-  background: color-mix(in srgb, var(--xh-bg-muted) 60%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 60%, transparent);
   border-radius: var(--xh-shape-control);
   flex-shrink: 0;
 }
@@ -704,7 +704,7 @@ watch(
   padding: var(--xh-space-0_5) var(--xh-space-1_5);
   font-size: var(--xh-font-size-xs);
   color: var(--xh-fg-muted);
-  background: color-mix(in srgb, var(--xh-bg-muted) 60%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 60%, transparent);
   border-radius: var(--xh-shape-pill);
 }
 
@@ -736,7 +736,7 @@ watch(
   margin-inline-end: 2px;
   font-family: var(--xh-font-family-mono);
   font-size: var(--xh-font-size-xs);
-  background: color-mix(in srgb, var(--xh-bg-muted) 60%, transparent);
+  background: color-mix(in srgb, var(--xh-bg-subtle) 60%, transparent);
   border-radius: var(--xh-shape-inset);
 }
 
