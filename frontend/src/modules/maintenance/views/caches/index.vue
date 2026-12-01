@@ -82,7 +82,7 @@ const saving = ref(false)
 // ── 键列表（左侧） ──
 const keyList = useCacheKeys()
 const { keys: cacheKeys, objectKeys, continuation, loading: loadingKeys, appending } = keyList
-const selectedKeys = ref<string[]>([])
+const checkedKeys = ref<string[]>([])
 const expandedKeys = ref<string[]>([])
 
 const treeData = computed(() => buildKeyTree(cacheKeys.value))
@@ -92,7 +92,7 @@ const hasMore = computed(() => continuation.value !== null)
 const keyCountText = computed(() => (hasMore.value
   ? `${keyCount.value}+`
   : String(keyCount.value)))
-const selectedCount = computed(() => selectedKeys.value.length)
+const checkedCount = computed(() => checkedKeys.value.length)
 
 function renderTreeLabel(option: Record<string, unknown>) {
   const node = option as unknown as CacheTreeOption
@@ -135,7 +135,7 @@ async function loadKeys() {
   }
   try {
     if (await keyList.load(prefix)) {
-      selectedKeys.value = []
+      checkedKeys.value = []
       syncExpanded(true)
     }
   }
@@ -183,25 +183,26 @@ async function loadNamespaceList() {
   }
 }
 
-/**
- * 勾选变化：滤掉分组键，只新增一个键时把它加载到右侧详情
- * 勾目录一次进来一批，右侧不动
- */
+/** 树上的选中就是右侧详情那一个键 */
+const currentKeys = computed(() => (detailKey.value
+  ? [detailKey.value]
+  : []))
+
+/** 点行看详情：分组行不是键，选中留在当前详情上 */
 function handleSelect(keys: string[]) {
-  const leaves = leafKeys(keys)
-  const previous = new Set(selectedKeys.value)
-  const added = leaves.filter(key => !previous.has(key))
-  selectedKeys.value = leaves
-  const only = added.length === 1
-    ? added[0]
-    : undefined
-  if (only && only !== detailKey.value) {
-    void loadValue(only)
+  const key = leafKeys(keys)[0]
+  if (key && key !== detailKey.value) {
+    void loadValue(key)
   }
 }
 
-function clearSelection() {
-  selectedKeys.value = []
+/** 勾选变化：滤掉分组键，留下批量删除的键 */
+function handleCheck(keys: string[]) {
+  checkedKeys.value = leafKeys(keys)
+}
+
+function clearChecked() {
+  checkedKeys.value = []
 }
 
 // ── 键值（右侧） ──
@@ -308,7 +309,7 @@ function showToast(result: CacheToast) {
 function afterDelete(gone: readonly string[]) {
   const set = new Set(gone)
   keyList.discard(gone)
-  selectedKeys.value = selectedKeys.value.filter(key => !set.has(key))
+  checkedKeys.value = checkedKeys.value.filter(key => !set.has(key))
   if (detailKey.value && set.has(detailKey.value)) {
     resetDetail()
   }
@@ -340,7 +341,7 @@ function handleDeleteCurrent() {
 }
 
 function handleBatchDelete() {
-  const targets = [...selectedKeys.value]
+  const targets = [...checkedKeys.value]
   if (targets.length === 0) {
     return
   }
@@ -478,18 +479,20 @@ onMounted(async () => {
                     </XhEmptyStateDescription>
                   </XhEmptyStateRoot>
                 </div>
-                <!-- 点行只管选中（可删除时勾目录即连同整枝），展开一律交给箭头 -->
+                <!-- 点行看详情；可删除时行首勾选框勾一批（勾目录连同整枝）；展开一律交给箭头 -->
                 <XTree
                   v-else-if="cacheKeys.length > 0"
                   v-model:expanded-keys="expandedKeys"
-                  :selected-keys="selectedKeys"
+                  :selected-keys="currentKeys"
+                  :checked-keys="checkedKeys"
                   :data="treeData"
                   :aria-label="t('maintenance.caches.cache_keys')"
-                  :multiple="canDelete"
+                  :checkable="canDelete"
                   :cascade="canDelete"
                   checked-strategy="child"
                   :render-label="renderTreeLabel"
                   @update:selected-keys="handleSelect"
+                  @update:checked-keys="handleCheck"
                 />
                 <!-- 续页：Redis 的一页可能是空的，空态下也要能往下翻 -->
                 <div v-if="hasMore" class="cache-load-more">
@@ -503,17 +506,17 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- 选中/批量操作条（始终一行，不占树空间） -->
+          <!-- 勾选 / 批量操作条（始终一行，不占树空间） -->
           <div v-if="canDelete" class="cache-batch-bar">
-            <span v-if="selectedCount > 0" class="cache-batch-count">
-              {{ t('maintenance.caches.selected') }} <strong>{{ selectedCount }}</strong> {{ t('maintenance.caches.count_unit') }}
+            <span v-if="checkedCount > 0" class="cache-batch-count">
+              {{ t('maintenance.caches.selected') }} <strong>{{ checkedCount }}</strong> {{ t('maintenance.caches.count_unit') }}
             </span>
             <span v-else class="cache-batch-hint">{{ t('maintenance.caches.multi_select_hint') }}</span>
             <div class="cache-batch-actions">
-              <XhButton v-if="selectedCount > 0" size="sm" variant="ghost" @click="clearSelection">
+              <XhButton v-if="checkedCount > 0" size="sm" variant="ghost" @click="clearChecked">
                 {{ t('maintenance.caches.clear') }}
               </XhButton>
-              <XhButton v-if="selectedCount > 0" variant="subtle" size="sm" tone="danger" @click="handleBatchDelete">
+              <XhButton v-if="checkedCount > 0" variant="subtle" size="sm" tone="danger" @click="handleBatchDelete">
                 {{ t('maintenance.caches.delete_selected') }}
               </XhButton>
               <XhButton v-else size="sm" variant="ghost" tone="warning" :disabled="searchPrefix === null" @click="handleDeleteByPrefix">

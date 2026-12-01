@@ -1,9 +1,8 @@
 /**
- * XTree 的交互契约：点行只管选中，展开只归箭头
+ * XTree 的交互契约：点行只管选中，展开只归箭头；可勾选时勾选与选中分开
  *
- * XiHan.UI 2.1.0 起 Tree 的 expandOnClick 缺省为 false，选中改为行尾对号、勾选框部件删除
- * 封装此前把 expandOnClick 定死成 true，点目录名会顺手展开，与选中混在同一下点击里；
- * 这里钉住：点文字不动展开集合，点箭头不动选中集合，每一行（含分支）都有行尾指示位
+ * 钉住：点文字不动展开集合，点箭头不动选中集合，每一行（含分支）都有指示位；
+ * checkable 下点行框只改勾选集合、点行只改选中集合
  */
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -90,5 +89,48 @@ describe('xTree 选中与展开各管各的', () => {
     const selected = wrapper.emitted<[string[]]>('update:selectedKeys')?.at(-1)?.[0] ?? []
     expect([...selected].sort()).toEqual(['hz', 'sh'])
     expect(wrapper.emitted('update:expandedKeys')).toBeUndefined()
+  })
+})
+
+describe('xTree 可勾选：勾选与选中分开', () => {
+  function mountCheckable() {
+    return mount(XTree, {
+      props: {
+        data,
+        checkable: true,
+        cascade: true,
+        checkedStrategy: 'child',
+        expandedKeys: ['east'],
+      },
+    })
+  }
+
+  it('点行只选中这一项，不动勾选集合', async () => {
+    const wrapper = mountCheckable()
+    await wrapper.find('[data-part="item"][data-value="bj"]').find('[data-part="item-text"]').trigger('click')
+
+    expect(wrapper.emitted('update:selectedKeys')?.at(-1)).toEqual([
+      ['bj'],
+    ])
+    expect(wrapper.emitted('update:checkedKeys')).toBeUndefined()
+  })
+
+  it('点行首勾选框只改勾选集合，不动选中', async () => {
+    const wrapper = mountCheckable()
+    await wrapper.find('[data-part="item"][data-value="bj"]').find('[data-part="item-indicator"]').trigger('click')
+
+    expect(wrapper.emitted('update:checkedKeys')?.at(-1)).toEqual([
+      ['bj'],
+    ])
+    expect(wrapper.emitted('update:selectedKeys')).toBeUndefined()
+  })
+
+  it('勾目录的方框连同整枝勾上，只回传叶子', async () => {
+    const wrapper = mountCheckable()
+    await branchControl(wrapper, '华东').find('[data-part="item-indicator"]').trigger('click')
+
+    const checked = wrapper.emitted<[string[]]>('update:checkedKeys')?.at(-1)?.[0] ?? []
+    expect([...checked].sort()).toEqual(['hz', 'sh'])
+    expect(wrapper.emitted('update:selectedKeys')).toBeUndefined()
   })
 })

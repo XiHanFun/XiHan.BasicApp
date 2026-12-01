@@ -10,17 +10,19 @@ import { XhTreeLabel, XhTreeRoot, XhTreeTree } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import XTreeNodes from './XTreeNodes.vue'
 
-/** 层级列表：点行只管选中，展开交给箭头与左右方向键。选中集合与展开集合都双向绑定 */
+/** 层级列表：点行只管选中，展开交给箭头与左右方向键。选中、勾选与展开集合都双向绑定 */
 defineOptions({ name: 'XTree' })
 
 const props = withDefaults(defineProps<{
   /** 节点除键与文本外可挂业务字段，渲染标签时原样拿得到 */
   data: ReadonlyArray<{ value: string | number, label?: string, children?: readonly unknown[] }>
-  /** 多选：选中集合可多项，行尾对号逐项切换；缺省单选 */
+  /** 多选：点行逐项切换选中，行首画勾选框，适合纯勾选清单；缺省单选 */
   multiple?: boolean
+  /** 可勾选：行首勾选框与空格只改勾选集合（批量操作），点行照单选 / 多选选中（看详情） */
+  checkable?: boolean
   /** 逐节点自定义标签 */
   renderLabel?: (node: Record<string, unknown>) => VNodeChild
-  /** 多选档的父子联动：勾目录连带整枝，子项勾一部分时目录呈半选 */
+  /** 父子联动：勾目录连带整枝，子项勾一部分时目录呈半选；作用在勾选集合上，不开 checkable 时作用在多选的选中集合上 */
   cascade?: boolean
   /** 联动下回传哪些键：all 全部勾中节点、parent 只收最高整枝、child 只留叶，缺省 child */
   checkedStrategy?: 'all' | 'parent' | 'child'
@@ -31,6 +33,7 @@ const props = withDefaults(defineProps<{
   ariaLabel?: string
 }>(), {
   multiple: false,
+  checkable: false,
   renderLabel: undefined,
   cascade: false,
   checkedStrategy: undefined,
@@ -38,6 +41,9 @@ const props = withDefaults(defineProps<{
 })
 
 const selectedKeys = defineModel<string[]>('selectedKeys', {
+  default: () => [],
+})
+const checkedKeys = defineModel<string[]>('checkedKeys', {
   default: () => [],
 })
 const expandedKeys = defineModel<string[]>('expandedKeys', {
@@ -70,10 +76,13 @@ const collection = computed(() => toNodes(props.data))
     :collection="collection"
     :selection-mode="multiple ? 'multiple' : 'single'"
     :selection="selectedKeys"
+    :checkable="checkable"
+    :checked="checkedKeys"
     :expanded-value="expandedKeys"
     :cascade="cascade"
     :checked-strategy="checkedStrategy"
     @update:selection="(value: string[]) => (selectedKeys = value)"
+    @update:checked="(value: string[]) => (checkedKeys = value)"
     @update:expanded-value="(value: string[]) => (expandedKeys = value)"
   >
     <XhTreeLabel v-if="ariaLabel" class="sr-only">
