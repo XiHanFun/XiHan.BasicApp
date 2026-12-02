@@ -40,13 +40,14 @@ x-backend-env: &backend-env
 
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # 18 起的镜像把数据放在 /var/lib/postgresql/<大版本>/docker，卷挂在 /var/lib/postgresql；旧卷的升级见 docs/deployment.md
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

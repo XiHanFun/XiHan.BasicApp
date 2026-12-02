@@ -15,7 +15,7 @@
 
 ## 容器（docker compose）
 
-仓库根的 `docker-compose.yml` 起一套单实例环境：PostgreSQL（`postgres:17-alpine`）、后端与前端（`nginx:1.29-alpine` 托管构建产物，并把 `/api`、`/blobs`、`/hubs`、`/webhooks`、`/health` 同源反代到后端）。
+仓库根的 `docker-compose.yml` 起一套单实例环境：PostgreSQL（`postgres:19-alpine`）、后端与前端（`nginx:1.29-alpine` 托管构建产物，并把 `/api`、`/blobs`、`/hubs`、`/webhooks`、`/health` 同源反代到后端）。
 
 ```bash
 cp .env.example .env    # 改数据库密码、JWT_SECRET、SIGNED_URLS_SECRET 与 SUPERADMIN_PASSWORD
@@ -26,6 +26,7 @@ docker compose up -d --build
 - 后端镜像（`backend/Dockerfile`）构建时按 `props/framework.props` 的版本从 NuGet 还原 XiHan.Framework，与 CI 同一做法，需要能访问 nuget.org（或在构建环境里配好 NuGet 镜像源）。
 - 不想本地构建后端的，拉发布的镜像：每个版本标签都按 `backend/Dockerfile` 构建并推到 `ghcr.io/xihanfun/xihan-basicapp`（`xihan.app.json` 登记的仓库），tag 是版本号，正式版另有 `latest`，只有 `linux/amd64`。把 `init` 与 `backend` 的 `image` 改成 `ghcr.io/xihanfun/xihan-basicapp:<版本>` 并去掉 `build` 即可。前端镜像不发布，照旧用 `frontend/Dockerfile` 构建。
 - `init` 服务先执行 `schema upgrade` 与 `seed`（可重复执行，每次 `up` 都会跑一遍），成功退出后后端才启动；后端以 `Production` 运行，接口文档不映射，演示数据按 `.env` 的 `ENABLE_DEMO_DATA`（缺省 `false`）。
+- 数据库的卷挂在 `/var/lib/postgresql`，数据在其下按大版本分目录（PostgreSQL 18 起的官方镜像如此）。早先用 `postgres:17-alpine`、卷挂在 `/var/lib/postgresql/data` 的环境不能直接换镜像，新镜像会拒绝启动：先用旧的编排 `docker compose exec db pg_dumpall -U <用户> > backup.sql` 导出，`docker compose down` 后删掉 `db-data` 卷，换成新的编排只起 `db`，再 `docker compose exec -T db psql -U <用户> -d postgres < backup.sql` 导入（已存在的角色与库报错可以忽略），最后 `docker compose up -d --build`。
 - 可写的数据都在后端容器的 `/app/data` 卷：文件存储、数据保护密钥与框架缺省的文件系统存储。`init` 与后端共用这个卷，种子加密写入的值才解得开。
 - 编排网络固定为 `172.30.0.0/24`，后端只信这个网段里的 Nginx 转发头（`BasicApp__ForwardedHeaders__KnownNetworks__0`）。
 - Redis（`redis:8-alpine`）、RabbitMQ（`rabbitmq:4-alpine`）、Qdrant（`qdrant/qdrant:v1.15.1`）与通话的 TURN 中继（`coturn/coturn:4-alpine`，见[语音与视频通话](#语音与视频通话)）在 `docker-compose.yml` 里以注释给出，打开服务后再取消 `x-backend-env` 里对应配置的注释。其余配置按 `appsettings.json` 的键名加环境变量（双下划线分节）。
