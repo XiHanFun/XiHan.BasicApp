@@ -12,7 +12,7 @@
 | Node.js | 24+ | 前端与文档站 |
 | pnpm | 11+ | 前端包管理（`frontend` 没有锁文件，安装用 `--no-frozen-lockfile`） |
 | Git | 任意近期版本 | 检出 BasicApp；以源码联调框架时再检出 XiHan.Framework |
-| PostgreSQL | 14+（CI 用 `postgres:17-alpine`） | 平台库；独立库租户另建库 |
+| PostgreSQL | 14+（CI 用 `postgres:19-alpine`） | 平台库；独立库租户另建库 |
 
 开发只要求 PostgreSQL。Redis、RabbitMQ、对象存储都不是必需：不配连接时缓存与消息走框架的进程内实现，文件落本地目录 `App_Data/files`。要在本机联调 Redis / RabbitMQ，在 `appsettings.Development.json` 打开绑定 `cache` / `queue` 的注释即可（见[配置参考](./configuration#分布式缓存与消息)）。
 
