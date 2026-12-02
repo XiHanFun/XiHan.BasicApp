@@ -189,6 +189,7 @@ const nav: DefaultTheme.NavItem[] = [
     text: `v${version}`,
     items: [
       { text: "更新日志", link: "/changelog" },
+      { text: "旧版文档", link: "https://github.com/XiHanFun/XiHan.BasicApp/tree/release/v5/docs" },
     ],
   },
 ];
