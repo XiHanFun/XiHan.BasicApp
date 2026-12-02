@@ -24,11 +24,49 @@
 
 **密码**：PBKDF2-SHA256 散列；规则见[密码策略](#密码策略)。
 
+### 外部账号与外部主体
+
+外部主体（`SysExternalParty`）是一个外部组织：客户、合作方、供应商等，类别由业务包登记。主体按侧分属平台或租户，编码本侧唯一。账号经 `SysUser.ExternalPartyId` 挂进来，有值即外部账号：其中一个是主账号（主体的 `MasterUserId`），其余是子账号。外部账号和员工走同一个登录入口，首页与菜单按类别区分。
+
+**登记类别。** 业务包在 Feature 里登记，首页可选：
+
+```csharp
+context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partner.label", HomePath: "/crm/partner-home"));
+```
+
+**权限。** 权限码在 `<包>Permissions.All` 里标 `external: true` 才对外开放。
+
+- 外部账号只能持有对外开放的码：直接授予不对外开放的码逐项被拒（`ACCESS_VALIDATION_064`）；委托给外部账号时，委托的码不对外开放、或委托的角色（连同它的上级）授予了不对外开放的码，新建即拒绝（`ACCESS_VALIDATION_065`，提示带个数并列出被拒的码，过多时只列前 10 个）；经角色等别的途径拿到的，判定与 `auth.permissions` 时一律去掉，写入时的拒绝之外这一道照旧兜底。
+- 子账号再以主账号此刻持有的为上限（按指派判定）：主账号持有的随时会变，只在判定时收窄，写入时不核对。
+- 管理类包（Identity、Tenancy、Organization、Access、Settings、Auditing、Maintenance、Plugins、CodeGeneration）的码不能对外开放，架构测试守护。
+
+**登录与会话。**
+
+- 外部账号只能登录所属主体的那一侧（`IDENTITY_DENIED_028`）。
+- 主体停用（`IDENTITY_DENIED_026`）、或子账号的主账号停用（`IDENTITY_DENIED_027`），都不能登录与续期；已有会话在会话缓存到期后的下一次请求失效。
+- 令牌带 `account_kind=external` 与 `external_party`。挂入或移出账号会吊销它的会话，重新登录后才换种类。
+
+**首页与数据范围。**
+
+- `auth.permissions` 的 `homePath` 是所属主体类别登记的首页，前端登录后与访问根路径时先去这里。
+- 外部主体是数据范围维度 `identity.external-party`（键是主体主键）。业务包把实体上「所属外部主体」那一列登记到这个维度，外部账号就只看得到自己主体的行；员工默认不受限，可以给角色或用户挑几个主体（见[数据权限](./data-permission#业务维度)）。
+- 外部主体也是 Telegram 群绑定的主体类型（同一编码）：给主体绑定的群里，命令处理器拿到的就是这个主体。
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `external-parties.list` / `get` / `categories` | `identity.external-parties.read` | 列表带主账号与账号数；详情带账号，主账号在前 |
+| `external-parties.create` | `identity.external-parties.create` | 类别必须登记过（`IDENTITY_VALIDATION_030`），编码重复为 `IDENTITY_CONFLICT_020` |
+| `external-parties.update` / `set-status` | `identity.external-parties.update` | 编码不能改；启停批量 |
+| `external-parties.attach-accounts` / `detach-accounts` / `set-master` | `identity.external-parties.update` | 只能挂本侧注册的、不是系统账号、也没挂在别处的用户（`IDENTITY_VALIDATION_031`）；没有主账号时第一个挂入的成为主账号 |
+| `external-parties.delete` | `identity.external-parties.delete` | 还挂着账号的不能删（`IDENTITY_CONFLICT_021`） |
+
+页面 `identity.external-parties`（系统权限目录下）：列表、新建与修改、启停、删除，「账号」抽屉里挂入、移出与指定主账号。账号先在用户管理里建好。
+
 ## 令牌与会话
 
 | 项 | 说明 |
 | --- | --- |
-| 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）；声明 `sub` 用户 ID、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色、模仿时 `act` |
+| 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）；声明 `sub` 用户 ID、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色、模仿时 `act`；`auth_time` 是会话最近一次认证的时刻（登录或[二次验证](#二次验证)时写入，续签、切换租户与激活角色沿用，模仿会话没有） |
 | 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、旧的立即失效，并顺延会话有效期；模仿会话的到期时间不顺延 |
 | 会话 | `SysUserSession` 一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与客户端报的设备标识 |
 | 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；不带 `sid` 的令牌不经门禁 |
@@ -46,8 +84,8 @@
 依次过三关：
 
 1. 登录节流（`LoginThrottle`）：固定窗口只数失败，同一账号同一地址每个窗口 `LoginThrottleAccountLimit`（5）次、同一地址跨账号 `LoginThrottleIpLimit`（30）次，窗口 `LoginThrottleWindowSeconds`（60 秒）；超限 `IDENTITY_UNAVAILABLE_001` 并带 `retryAfter`。
-2. 图形验证码（`CaptchaEnabled`，缺省开）：`auth.captcha` 发一张 4 位数字的 SVG，共享缓存里只存散列，`CaptchaSeconds`（300 秒）内用一次即作废，错了是 `IDENTITY_VALIDATION_007`。
-3. 账号与密码：租户账号先核对租户存在、启用且没到期；连续失败达到 `MaxFailedAccessAttempts`（5）次锁定 `LockoutMinutes`（15）分钟。用户名错还是密码错不区分，都是 `IDENTITY_DENIED_003`。
+2. 图形验证码（`CaptchaEnabled`，缺省开）：`auth.captcha` 发一张 4 位数字的 SVG（数字画成随机变形的路径、混着干扰曲线，SVG 里没有可直接读出的文本），共享缓存里只存散列，`CaptchaSeconds`（300 秒）内用一次即作废，错了是 `IDENTITY_VALIDATION_007`。
+3. 账号与密码：租户账号先核对租户存在、启用且没到期；连续失败达到 `MaxFailedAccessAttempts`（5）次锁定 `LockoutMinutes`（15）分钟。用户名错还是密码错不区分，都是 `IDENTITY_DENIED_003`。同一账号的核对排队（分布式锁）：并发的尝试排不上即 `IDENTITY_UNAVAILABLE_001`、不核对密码，失败次数一次不少记，锁定才作数；两步验证的第二步同一把锁。
 
 账号开了双因素即返回挑战（见[双因素](#双因素)）；否则先过登录守卫（Access 实现：访问策略的登录时机、登录失败自动封禁），再开会话、签令牌对。
 
@@ -89,11 +127,11 @@
 | --- | --- |
 | 码的有效期 | `VerificationCodeMinutes`（10 分钟） |
 | 同一用途、同一目标两次发码的间隔 | `VerificationCodeIntervalSeconds`（60 秒） |
-| 每个目标每天（UTC） | `VerificationCodeDailyPerTarget`（10 次） |
-| 每个客户端地址每天（UTC） | `VerificationCodeDailyPerAddress`（50 次） |
+| 每个目标每个业务日（按业务时区 `settings.business-time-zone` 切，缺省 UTC） | `VerificationCodeDailyPerTarget`（10 次） |
+| 每个客户端地址每个业务日 | `VerificationCodeDailyPerAddress`（50 次） |
 | 输错即作废 | `VerificationCodeMaxFailures`（5 次），之后锁定 `VerificationCodeLockoutMinutes`（10 分钟） |
 
-这组限制对找回密码、个人中心验证联系方式与双因素的邮件 / 短信码同样适用。码对、发码之后联系方式没变才认账号，再核对状态与锁定期；账号开了双因素照样要第二步。
+这组限制对找回密码、个人中心验证联系方式与双因素的邮件 / 短信码同样适用。码对、发码之后联系方式没变才认账号，再核对状态与锁定期；账号开了双因素照样要第二步。码连同错误次数加密后存在共享缓存里（数据保护密钥），缓存管理里 `identity:` 命名空间不回显值；同一个码的核对排队，并发的猜测不会少记次数。
 
 ### 第三方登录
 
@@ -127,18 +165,24 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 ### 双因素
 
-方式有认证器（`Totp`）、邮箱（`Email`）与短信（`Phone`）。启用双因素的账号在第一步只得到挑战：
+方式有认证器（`Totp`）、邮箱（`Email`）与短信（`Phone`），另有一次性恢复码（`RecoveryCode`，只在第二步用）。启用双因素的账号在第一步只得到挑战：
 
 ```json
 { "token": null, "twoFactor": { "ticket": "…", "methods": ["Totp", "Email"], "method": null, "codeSent": false, "expiresAt": "…" } }
 ```
 
-- `method` 只在唯一可用的方式是认证器时预先选定，否则为 `null`，由用户选。
+- `method` 只在恢复码之外唯一可用的方式是认证器时预先选定，否则为 `null`，由用户选；手里还有恢复码时 `methods` 末尾另有 `RecoveryCode`。
 - `auth.send-two-factor-code` 凭票据把码发到账号已验证的邮箱或手机号（认证器不发码），`auth.verify-two-factor` 凭票据与码换令牌；第二步重新核对账号状态、锁定期与租户。
 - 票据有效期 `TwoFactorTicketMinutes`（10 分钟，从签发起算、不顺延），输错 `TwoFactorTicketMaxFailures`（5）次即作废、须重新登录（`IDENTITY_DENIED_008`）；码错同时计入账号的失败计数与登录节流。认证器的码按时间步防重放。
 - 验证码登录的第二步不能用同一种渠道（`IDENTITY_DENIED_017`）。
 
-个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。不提供恢复码：丢了认证器由管理员 `users.reset-two-factor` 清掉（不能重置自己）。
+个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
+
+恢复码：开着双因素时 `profile.generate-recovery-codes` 一次生成 10 个（`XXXXX-XXXXX`，各用一次），明文只在响应里给一次，库里只存散列，重新生成即作废旧的一组；`profile.get` 给出剩余个数。登录第二步以 `RecoveryCode` 方式提交，不分大小写、不要连字符，用掉即删、随登录提交，登录日志的说明记为 `RecoveryCode`；输错与别的方式一样计数。关闭最后一种方式或管理员 `users.reset-two-factor`（不能重置自己）时恢复码一并作废。
+
+### 强制双因素
+
+系统参数 `identity.two-factor` 的 `requiredForAll` 要求所有账号开启，`requiredForExternal` 要求所有外部账号开启，`requiredCategories` 要求这些类别的外部主体下的账号开启；只对部分员工要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
 
 ## 刷新、注销、切换
 
@@ -165,6 +209,22 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 `auth.lock` 给当前会话记下锁屏密码的散列，之后这个会话除 `auth.unlock` 与 `auth.logout` 外都以 `IDENTITY_DENIED_002` 拒绝（`details.reason` 是 `ScreenLock`），只影响这一个端。解锁密码错一次是 `IDENTITY_DENIED_013`（带剩余次数），连错 5 次吊销会话（`IDENTITY_DENIED_014`）。强制改密的锁（`PasswordChangeRequired`）用不了锁屏密码（`IDENTITY_CONFLICT_006`），见[强制修改由他人设置的密码与过期的密码](#强制修改由他人设置的密码与过期的密码)；锁屏的会话也不能靠改密解开。
 
+## 二次验证
+
+改密钥、重置他人凭据、删除租户这类操作在 `[Operation]` 上声明 `StepUpMaxAge`（秒），要求最近这么久之内认证过：框架在权限之后按令牌的 `auth_time` 判定，过了或没有即 401 `SECURITY_DENIED_007`（`WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"`，`details.maxAge`）；模仿会话一律 403 `SECURITY_DENIED_008`，模仿者不能替本人确认。续签不算认证，`auth.refresh` 换来的令牌沿用原来的认证时刻。
+
+| 操作 | 说明 |
+| --- | --- |
+| `auth.step-up-methods` | 自助，当前用户能用的方式：开了双因素即它开着的方式（认证器、邮箱、短信，不认恢复码与密码），没开时是登录密码与已验证的邮箱、手机号；有密码时预选密码；为空（没有密码、也没验证过联系方式）即须先设置密码或验证联系方式 |
+| `auth.send-step-up-code` | 自助，把码发到已验证的邮箱或手机号（验证类模板，标题「邮箱身份验证」/「手机身份验证」），限频同其他验证码 |
+| `auth.step-up` | 自助，凭认证器的码、发出的码（`code`）或登录密码（`password`）再验证一次：会话的认证时刻记为此刻，按 `auth.refresh` 的形态换发令牌对（刷新令牌轮换）；码错 `IDENTITY_DENIED_024`、密码错 `IDENTITY_DENIED_029`（都带剩余次数），两者按会话合并计数，连错 5 次即吊销会话（`IDENTITY_DENIED_025`）、只能重新登录；模仿会话 `IDENTITY_CONFLICT_003`；每次核对记一条登录日志（事件 `StepUp`，说明是验证方式），成败与错误码取调用结果，失败的调用回滚了也照样记 |
+
+代码里声明了 5 分钟（`StepUpMaxAges.Sensitive`）的操作：`users.reset-password`、`users.reset-two-factor`、`impersonation.start`、`my-api-credentials.create`、`my-api-credentials.rotate-secret`、`oauth-apps.create`、`oauth-apps.reset-secret`、`webhook-subscriptions.create`、`webhook-subscriptions.reset-secret`、`my-webhook-subscriptions.create`、`my-webhook-subscriptions.reset-secret`、`tenants.delete`、`tenants.transfer-owner`。
+
+**运营加严**：平台侧的「二次验证规则」页（`step-up-rules.*`，权限码 `access.step-up-rules.*`）给要求登录的操作（`auth` 下的除外）额外要求二次验证，或把代码声明的有效期缩短（30 到 86400 秒）；规则作用于平台与所有租户的调用，只能比代码更严（不比它短即 `ACCESS_VALIDATION_060`），生效的是两者较短的那个，由 Access 的 `StepUpRuleMiddleware` 在框架授权之后补判。规则缓存 60 秒，写入后在工作单元结束时失效，下一个调用即按新规则。
+
+前端请求层拦下 `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 的质询）即弹统一的验证框，通过后换上新令牌并重放原调用，取消则原调用失败；并发的几个调用只弹一个框、通过后一起重放；验证框的等待不算进原调用的截止时间。`SECURITY_DENIED_008` 不弹框，提示先退出模仿。
+
 ## 模仿登录
 
 | 操作 | 说明 |
@@ -176,6 +236,8 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 范围不填即发起人当前所在的上下文；租户主体只能在自己的租户里模仿；平台主体可指定租户（目标须是该租户的注册地用户或成员）或平台。不能模仿自己，不能在模仿态里再模仿；一条原会话同时只挂一条模仿会话，还没结束时再发起是 `IDENTITY_CONFLICT_015`（先 `impersonation.stop`，或等它到期）。权限码 `identity.impersonation.start`，开始与结束都进登录日志。
 
 **权限上限**：不能模仿超级管理员；除平台侧持 `*` 的超级管理员外，发起人不能模仿持 `*` 的账号，目标在目标上下文持有的权限码都要在发起人手里。
+
+**二次验证**：发起本身要求发起人 5 分钟内认证过，过了即 401 `SECURITY_DENIED_007`，前端弹验证框、通过后重放。模仿会话的令牌没有 `auth_time`、带 `act`，声明或配置了二次验证的操作一律 403 `SECURITY_DENIED_008`（见[二次验证](#二次验证)），在模仿态里再发起模仿也是它。
 
 **模仿态拒绝的权限码**：接管账号（重置密码、重置双因素、锁定、登录策略）、变更授权（角色的修改、授予、指派、继承，用户直授，用户数据范围，委托的新建、撤销与删除）、销毁数据（删除用户、角色、租户，初始化独立库）、OAuth 应用的修改（含重置客户端密钥）。持 `*` 也拦，`auth.permissions` 也不返回这些。
 

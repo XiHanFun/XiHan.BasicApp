@@ -12,7 +12,7 @@
 
 ## Hub
 
-Realtime 自己登记通知 Hub，别的包的 Hub 继承 `RealtimeHub` 并在自己的 Feature 里 `AddRealtimeHub<THub>(路径)` 登记，宿主的 `MapRealtimeHubs()` 把登记过的 Hub 一并映射（包没装配即不映射）。路径必须在 `/hubs` 下，同一路径或类型重复登记即启动失败。
+Realtime 自己登记通知 Hub，别的包的 Hub 继承 `RealtimeHub` 并在自己的 Feature 里 `AddRealtimeHub<THub>(路径, 推送方法, 可调方法)` 登记，宿主的 `MapRealtimeHubs()` 把登记过的 Hub 一并映射（包没装配即不映射）。路径必须在 `/hubs` 下，同一路径或类型重复登记即启动失败；可调方法必须是 Hub 的公开实例方法。`contracts export` 按这份登记写出 `realtime.json`，加 Hub 不改宿主。
 
 | 项 | 值 |
 | --- | --- |
@@ -29,7 +29,7 @@ Realtime 自己登记通知 Hub，别的包的 Hub 继承 `RealtimeHub` 并在�
 | --- | --- | --- |
 | `ForceLogout` | Identity | 会话被吊销（强制下线、改密、锁定、停用、删除），带给用户看的原因 |
 | `ReceiveNotification` | Notification | 发布或提醒时按接收人推送；Identity 的[安全通知](./authentication#安全通知)（别处登录、退出、强制下线等）也经它推给本人的端 |
-| `TaskProgress` | Files、Notification | 导出任务与通知发布的进度，只推给发起人，见[任务进度](#任务进度) |
+| `TaskProgress` | Files、Notification | 导出、导入任务与通知发布的进度，只推给发起人，见[任务进度](#任务进度) |
 | `UserSettingChanged` | Identity | 个人设置在其他设备上改了（偏好、收藏、看板布局跨端同步） |
 | `ReceiveChatMessage` 等 | Chat | 聊天 Hub 上的消息、撤回、编辑、回应、已读位、会话变更、正在输入与通话（状态与信令），见[在线聊天](./chat#推送) |
 
@@ -64,11 +64,11 @@ await push.SendAsync(RealtimeHubs.Notification, RealtimeAudience.UsersIn(side, u
 
 | 字段 | 说明 |
 | --- | --- |
-| `taskId` | 任务标识：导出是 `export:<任务 ID>`，通知发布是 `notification-publish:<trace-id>` |
+| `taskId` | 任务标识：导出是 `export:<任务 ID>`，导入是 `import:<任务 ID>`，通知发布是 `notification-publish:<trace-id>` |
 | `label` / `detail` | 文案与副文本，服务端按发起人的区域翻好 |
 | `state` | `loading`、`success` 或 `error` |
 | `progress` | 进度 0 到 100，为空是不确定态 |
-| `link` | 点击跳转的路由（导出中心、通知公告） |
+| `link` | 点击跳转的路由（导出中心、通知公告）；导入没有 |
 
 | 任务 | 什么时候推 | 怎么发出 |
 | --- | --- | --- |

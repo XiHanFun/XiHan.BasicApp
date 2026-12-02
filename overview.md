@@ -28,7 +28,7 @@ Ring 1  Kernel（操作、管道、Result / Error、消息目录）    Ring 0  P
 Tier 0 基座       Contracts → Runtime
 Tier 1 身份租户    Identity → Tenancy → Organization → Access
 Tier 2 平台能力    Settings | Notification | Files | Auditing | Maintenance | OpenPlatform | Realtime
-Tier 3 可选模块    Workbench | Workflow | Printing | CodeGeneration | Chat | AI
+Tier 3 可选模块    Workbench | Workflow | Printing | CodeGeneration | Chat | AI | Plugins
 Host              XiHan.BasicApp.Host
 ```
 
@@ -60,7 +60,7 @@ Host              XiHan.BasicApp.Host
 | `Organization` | 1 | 部门（闭包表）、岗位、部门成员 |
 | `Access` | 1 | 角色与授权、Deny、继承、委托、数据范围、字段安全、权限条件、访问策略、约束规则、菜单 |
 | `Settings` | 2 | 参数配置、字典、业务编号 |
-| `Files` | 2 | 存储配置、文件与副本、秒传、分片上传、签名地址、导出中心、导入历史 |
+| `Files` | 2 | 存储配置、文件与副本、秒传、分片上传、签名地址、导出中心、导入任务、导入历史 |
 | `Notification` | 2 | 通知公告、收件箱、消息模板、邮件 / 短信、群机器人、Telegram 机器人 |
 | `Auditing` | 2 | 八类日志与链路追踪的查询面、日志写入队列、保留清理 |
 | `Maintenance` | 2 | 任务调度、缓存管理、服务监控、版本与升级记录 |
@@ -72,6 +72,7 @@ Host              XiHan.BasicApp.Host
 | `CodeGeneration` | 3 | 数据源、表结构导入、模板、代码生成、零代码只读运行时 |
 | `Chat` | 3 | 单聊、群聊、部门群与助手会话、聊天 Hub、聊天审计、保留清理 |
 | `AI` | 3 | AI 提供商、提示词、知识库、助手 |
+| `Plugins` | 3 | 插件包的安装前核对、安装、授予与卸载 |
 
 ## 技术栈
 

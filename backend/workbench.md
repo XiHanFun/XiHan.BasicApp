@@ -12,7 +12,7 @@ Workbench 是 Tier 3 的可选模块（`BasicApp:Modules:Workbench:Enabled`，�
 
 | 成员 | 说明 |
 | --- | --- |
-| `Widgets` | 本包登记的小组件（`WorkbenchWidget`）：键、取数形态与所需权限码（为空即登录就能看） |
+| `Widgets` | 本包登记的小组件（`WorkbenchWidget`）：键、取数形态与所需权限码（为空即登录就能看）；运行期才有的小组件另带展示信息 `Display`（标题与说明的消息键、图标、缺省宽度） |
 | `GetAsync(key, query, context)` | 按键返回 `WorkbenchWidgetData`；权限已由工作台核过，键一定是本包登记的 |
 
 取数形态 `WorkbenchWidgetKind`：
@@ -23,13 +23,13 @@ Workbench 是 Tier 3 的可选模块（`BasicApp:Modules:Workbench:Enabled`，�
 | `Chart` | 类目加序列，或构成 |
 | `List` | 条目（可带总数） |
 
-数据只取当前一侧（租户主体是本租户、平台主体是平台一侧），与各包列表页同一口径。标题、图标、宽度、图表类型等呈现全在前端，后端只给数据。
+数据只取当前一侧（租户主体是本租户、平台主体是平台一侧），与各包列表页同一口径。内置小组件的标题、图标、宽度、图表类型等呈现全在前端，后端只给数据；插件贡献的小组件前端不认得，由后端给出展示信息（见[插件](./plugins#扩展点)）。
 
 ## 操作
 
 | 操作 | 说明 |
 | --- | --- |
-| `workbench.widgets` | `GET /api/workbench:widgets`，自助、只读：按调用方的权限列出可见的小组件 |
+| `workbench.widgets` | `GET /api/workbench:widgets`，自助、只读：按调用方的权限列出可见的小组件；带展示信息的另给按调用方区域翻译好的 `title` / `description` 与 `icon` / `span`，内置的这几项为空 |
 | `workbench.widget-data` | `GET /api/workbench:widget-data`，自助、只读：找不到键 `WORKBENCH_NOTFOUND_001`，没有权限 `WORKBENCH_DENIED_001`，再交给登记它的包取数 |
 
 `workbench.widget-data` 带统计天数 `days`（1–366，缺省 30，趋势与构成类用）与查看者的时区偏移 `offset`（分钟，-840–840，前端取应用时区此刻的偏移）：「今日」「按日」这类统计按查看者的本地日计算（库里按 UTC 小时分组再换算）。
@@ -69,6 +69,8 @@ Workbench 是 Tier 3 的可选模块（`BasicApp:Modules:Workbench:Enabled`，�
 1. 在包的 `Infrastructure/` 实现 `IWorkbenchWidgetProvider`，登记键（`<包>.<名>`）、形态与权限码；
 2. 在 `Configure` 里 `context.Services.AddScoped<IWorkbenchWidgetProvider, XxxWidgets>()`；
 3. 在前端 `src/modules/workbench` 里加呈现（标题、图标、尺寸、图表类型与文案）。
+
+插件贡献的小组件不用改前端：数值形态并进「今日统计」，标题与图标用后端给的；图表与列表形态在添加面板里列出，摆上看板后按形态通用渲染（图表每条线一个系列，列表点条目跳站内链接）。看板的运行期小组件随 `workbench.widgets` 取回，取回之前布局里存的这些格子先空着，取回时看不到的滤掉。
 
 可选模块不改工作台：在模块的 `setup.ts` 里以 `registerWorkbenchWidget`（`~/stores`）登记列表型小组件——看板上的键、后端小组件键、标题 / 说明 / 空态文案键、图标、缺省宽度、所属页面与「查看全部」的路由；看板用同一个列表外观渲染（标题栏是总数与「查看全部」，正文是最近几条），排在内置小组件之后、进缺省看板，按所属页面是否下发决定显隐，模块关掉时随之隐藏。工作流的「我的待办」就是这样接的。
 

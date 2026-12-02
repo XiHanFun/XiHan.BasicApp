@@ -1,6 +1,6 @@
 # 曦寒基础应用 · 前端手册
 
-共 13 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+共 14 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
 
 ---
 
@@ -335,6 +335,128 @@ islandStatus('fleet:car', t('fleet.car.title'), {
 
 ---
 
+来源：https://basicapp.docs.xihanfun.com/frontend/guide
+
+# 页面引导
+
+本页说明界面与页面引导何时出现、由哪几章组成、怎样给业务页写自己的一章，适用于前端开发者。
+
+页面引导用 XiHan.UI 的 Tour 组件逐步高亮界面上的区域与按钮：遮罩盖住页面，高亮框落在目标上，旁边的气泡讲它做什么，底部有上一步、下一步与跳过。播放器 `AppGuide` 挂在基础布局里；播什么、什么时候播由 `~/stores` 的 `useGuideStore` 决定，壳层、列表页与业务页只管登记自己的章节。
+
+## 三章
+
+| 章节 | 记录键 | 内容 | 登记位置 |
+| --- | --- | --- | --- |
+| 界面导览 | `shell` | 菜单、顶栏、标签栏、内容区、页脚，以及顶栏和标签栏上的各个按钮 | `packages/layouts/basic/components/guide/shell-guide.ts` |
+| 列表页 | `schema` | 搜索区（查询、重置、搜索设置、条件预设、高级搜索）、操作区（刷新、导入、导出、表格设置、全屏）、表格（排序、勾选与批量、悬停速览、行操作、分页） | `packages/components/schema/guide.ts`，SchemaPage 自动登记 |
+| 业务页 | `page:<页面码>` | 本页自己的列与操作 | 页面的 `PageSchema.guide` |
+
+步骤只指向锚点：元素上的 `data-guide` 属性。开播前把此刻不在页面上的步骤去掉（被偏好藏起的按钮、挪进悬浮组的工具、这个布局里没有的菜单、没有权限的导入导出、没有数据时的行操作），一个目标都指不到的章节整章不播。
+
+## 何时出现
+
+| 情形 | 行为 |
+| --- | --- |
+| 进入壳层，界面导览没看过 | 自动播放 |
+| 第一次进入某个列表页 | 列表页那一章没看过就播，接着播本页没看过的业务一章；界面导览也没看过时排在最前，连成一串 |
+| 看完、跳过、按 Esc 或关掉 | 这一串都记成看过（用户设置，偏好场景、键 `guide`，记每一章看过的版本），换设备登录不再出现；跳过后到离开这一页之前不再自动播放 |
+| 中途换了页面 | 收起，不记成看过，下次进来再播 |
+| 欢迎层开着、登录后的公告没处理完、锁屏期间 | 等它们结束再判断 |
+| 模仿登录 | 不自动播放，也不读记录 |
+| 读不到记录 | 这一次不自动播放，下次进入再判断 |
+
+页面在首批数据回来、表格按同步后的设置摆好之后才算就绪，自动播放等它，再等页面进场动画播完才量目标。分屏副侧的页面不登记引导，入口与自动播放只认当前页。
+
+章节的 `version` 是内容版本：步骤有实质变化时加一，看过旧版的人会再看到一次。
+
+## 重看入口
+
+- 标签栏右侧的「页面引导」：当前页登记了引导才出现，重播本页的列表页一章与业务一章。
+- 命令面板里的「页面引导」与「界面导览」。
+- 帮助中心的项目概览页上的「界面导览」。
+
+重看不论看过没有都从头播。构建时把环境变量 `VITE_APP_GUIDE` 设为 `false` 即整个关掉：不自动播放、不读记录，入口也都收起。端到端测试的那份构建就是这样关掉的，免得遮罩挡住用例的点击。
+
+## 给业务页写一章
+
+列表页在 `PageSchema.guide` 里写步骤，排在列表页通用的一章之后：
+
+```ts
+import { schemaGuideTarget } from '~/components'
+
+const schema = computed<PageSchema>(() => ({
+  pageCode: 'identity.users',
+  // …
+  guide: {
+    version: 1,
+    steps: [
+      {
+        id: 'create',
+        target: schemaGuideTarget.action('create'),
+        titleKey: 'identity.users.guide.create.title',
+        descriptionKey: 'identity.users.guide.create.description',
+        placement: 'bottom-start',
+      },
+      {
+        id: 'status',
+        target: schemaGuideTarget.column('status'),
+        titleKey: 'identity.users.guide.status.title',
+        descriptionKey: 'identity.users.guide.status.description',
+      },
+    ],
+  },
+}))
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `version` | 内容版本，步骤有实质变化时加一 |
+| `steps[].id` | 同一章里唯一 |
+| `steps[].target` | 高亮的目标；不给即气泡居中（开场、收尾） |
+| `steps[].titleKey`、`descriptionKey` | 标题与说明的文案键，写进模块的十个区域文件 |
+| `steps[].placement` | 气泡的首选方位，缺省在目标下方，放不下时组件库自动翻到另一侧 |
+| `steps[].when` | 另外的出现条件（如偏好关掉了对应功能） |
+
+`schemaGuideTarget` 取列表页里的元素，都只在本页的根里找：
+
+| 写法 | 指向 |
+| --- | --- |
+| `column(key)` | 字段 `key` 那一列的列头 |
+| `cell(key)` | 第一行里字段 `key` 那一格 |
+| `action(key)` | 页面级操作按钮（`actions` 里 `scope` 为 `page` 的那一项） |
+| `rowActions()` | 第一行的行操作（「更多」菜单的触发钮） |
+
+不是 SchemaPage 的页面用 `~/composables` 的 `usePageGuide` 登记：
+
+```ts
+import { usePageGuide } from '~/composables'
+
+const rootRef = ref<HTMLElement | null>(null)
+usePageGuide({
+  root: () => rootRef.value,
+  ready: () => loaded.value,
+  chapters: () => [{
+    key: 'page:workflow.designer',
+    version: 1,
+    title: () => t('workflow.designer.title'),
+    steps: () => [
+      { id: 'canvas', target: 'workflow.canvas', titleKey: 'workflow.designer.guide.canvas.title', descriptionKey: 'workflow.designer.guide.canvas.description' },
+    ],
+  }],
+})
+```
+
+字符串目标是锚点名，在页面根里找 `data-guide` 等于它的元素；也可以写函数 `(root) => Element | null` 自己取。
+
+## 写法建议
+
+- 一步只讲一件事：标题说是什么，说明讲它做什么、什么时候用，两三句以内。
+- 通用一章已经讲过的（搜索、导出、表格设置、行操作的概念）业务一章不再重复，只讲本页特有的列、标记与操作。
+- 锚点改名或删掉时这一步会悄悄消失。壳层与列表页的锚点有单测核对，业务页的步骤要在浏览器里看一遍。
+- 文案里不写 `@`（vue-i18n 会当成链接引用）。
+
+---
+
 来源：https://basicapp.docs.xihanfun.com/frontend/i18n
 
 # 国际化与时区
@@ -343,9 +465,20 @@ islandStatus('fleet:car', t('fleet.car.title'), {
 
 ## 十种区域
 
-前后端一致的 10 种内置区域：`en-US`、`zh-CN`、`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`、`es-ES`、`fr-FR`、`pt-BR`、`ru-RU`（`~/locales` 的 `LOCALES`）。
+前后端一致的 10 种内置区域，文案齐全：`en-US`、`zh-CN`、`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`、`es-ES`、`fr-FR`、`pt-BR`、`ru-RU`（`~/locales` 的 `LOCALES`）。
 
-初始区域依次取本机保存的偏好、浏览器语言（`navigator.languages` 中第一个能匹配的）、`en-US`；缺键时回退到 `en-US`。
+初始区域依次取本机保存的偏好、浏览器语言（`navigator.languages` 中第一个能匹配的，附加语言也参与匹配）、`en-US`；缺键时回退到 `en-US`。
+
+## 附加语言
+
+内置的 10 种之外的语言由二开放在自己的仓库里，前后端各放一份，可以只翻一部分，缺的键都回落 `en-US`：
+
+| 端 | 放在哪里 | 怎么接上 |
+| --- | --- | --- |
+| 前端 | `src/languages/<区域>/`：`language.ts` 默认导出 `{ name }`（语言自己的名字，切换器里显示），`shell.ts` 是壳层文案，`<包>.ts` 是这个能力包的文案，形状都与 `en-US` 的同名文件一样 | 启动时自动登记（`src/app/languages.ts`），排在切换器的内置语言后面；切过去时先装上 `en-US` 再合并这种语言的文案 |
+| 后端 | 一个资源工程，文件是 `Localization/<目录名>/<区域>.json`（目录名是各包的 `<包>Messages.CatalogName`，如 `basicapp.files`），嵌入资源写 `<EmbeddedResource Include="Localization/**/*.json" LogicalName="Localization/%(RecursiveDir)%(Filename)%(Extension)" />` | 宿主里 `services.AddLanguagePack(typeof(语言包里的任意类型))`（`XiHan.BasicApp.Runtime.Languages`），并把区域写进配置 `XiHan:Localization:Locales`；语言包只加新区域，改内置区域已有的文案会启动失败 |
+
+区域形如 `hi-IN`，不能与内置区域重名。XiHan.UI 组件库没有这种语言的语言包时，组件自带的文案用英文。
 
 ## 文案位置
 
@@ -380,7 +513,8 @@ vue-i18n 把 `@` 当链接语法，文案里不要写裸 `@`。
 `pnpm i18n:check`：
 
 - 壳层与每个模块的 10 个区域文件分别以 `en-US` 为准核对，键集完全对称；
-- 源码里静态引用的 `t('…')` / `$t('…')` 键必须存在。
+- 源码里静态引用的 `t('…')` / `$t('…')` 键必须存在；
+- 附加语言（`src/languages/<区域>/`）不要求齐全，但要有 `language.ts` 的名字，文件只能是 `shell.ts` 或某个能力包的 `<包>.ts`，键都要在对应的 `en-US` 里。
 
 动态拼出来的键门禁看不到，枚举文案等应写成静态的 `switch` 或映射：
 
@@ -831,7 +965,9 @@ const result = await users.lock({ ids: [id] }) // BatchResult：{ succeeded, fai
 | `code` | 钩子 | 行为 |
 | --- | --- | --- |
 | `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新）并重放；刷新也失败即回登录页 |
-| `IDENTITY_DENIED_001` | `onSessionInvalid` | 会话已吊销，清会话回登录页 |
+| `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 质询） | `onStepUpRequired` | 敏感操作要求最近验证过身份：弹统一的二次验证框（并发请求共用一个），通过即以换发的令牌重放原调用（截止时间重新算），取消即原调用以这个错误结束 |
+| `SECURITY_DENIED_008` | — | 模仿状态下调敏感操作：不弹框，正文换成 `getStepUpDelegatedMessage` 给的说明 |
+| `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页 |
 | `IDENTITY_DENIED_002` | `onLocked` | 按 `details.reason` 拉起锁屏或强制改密表单 |
 | `RUNTIME_UNAVAILABLE_003`、`KERNEL_UNAVAILABLE_001` | `onMaintenance` | 维护提示（10 秒内只提示一次） |
 
@@ -903,6 +1039,7 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 - 视图路径要求 kebab-case 且全局唯一，由 `pnpm modules:check` 检查；
 - 每个页面包一层「名字 = 路由名」的壳组件，KeepAlive 按路由名命中缓存，页面组件自己的名字不参与；
 - 审批中心按审批业务登记的单据组件路径（如 `access/permission-request-approval/index`）用同一个 `resolveView` 加载；
+- 模块视图表之外的组件路径交给视图来源（`registerViewSource`）：守卫装路由之前把菜单里模块视图表认不得的组件路径交给各来源准备一次（`prepareViewSources`），`resolveView` 先查模块视图表再问各来源。插件模块登记了一个来源：菜单里有 `plugins/<短名>/<页>/index` 时取一次 `plugin-views.list`，声明式页面按页面描述用 `SchemaPage` 与编辑弹窗渲染，脚本页面动态导入插件的模块、在外面放好插件上下文（插件接口大版本不一致或模块加载失败时显示错误态，原因记在控制台），插件的前端文案并进当前区域、换语言时重取；取不到时插件页面回落到 404 并在控制台记下原因，内置页面照常可用（见[插件](../backend/plugins#插件的页面与接口文档)）。插件审批业务的单据组件 `plugins/<短名>/approvals/<名>/index` 不在菜单里：审批详情打开它之前再交给来源准备一次（来源已认得的组件不重取），组件拿到审批详情给的属性；用户菜单里没有插件页面时，插件的文案（如审批中心里业务的显示名）在第一次缺键时补载一次插件描述（`~/locales` 的 `onMissingText`）；
 - 后端集成测试 `PageViewsTests` 双向核对：各包登记的页面与审批单据都能按上面的规则找到视图，`src/modules/*/views/**/index.vue` 也都有登记，多出来的视图没有入口能到。
 
 ## 守卫
@@ -1030,7 +1167,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | `remove` | 删除单条；行删除与批量删除都调它 |
 | `updateStatus(id, enabled)` | 启停单条；批量启停调它 |
 | `create(record)` | 导入时逐行新建 |
-| `importMany(records)` | 导入时按批交给后端的批量导入操作，返回其中不能导入的记录（与 `create` 二选一） |
+| `importCenter` | 服务端导入：批量导入操作 ID、交给它的其余字段与字段的取值形状（与 `create` 二选一） |
 | `export` | 接入导出中心：用 `~/contracts` 的 `exportCenter(列表操作 ID, 筛选登记或请求构造, { wholeList?, columnPaths? })` 生成 |
 
 `toPageRequest(params, mapping)`：
@@ -1061,12 +1198,12 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 `files/tests/views/export-center/page-columns.spec.ts` 挂载每个声明了导出的页面，核对导出的列都能在列表操作的响应里取到值、业务类型都登记在导出中心页的 `KNOWN_BUSINESS_TYPES` 里（导出中心按它把业务类型显示成页面或页签的标题）。
 
-有导入字段且资源实现了 `create` 或 `importMany` 时出导入按钮，声明了 `importPermission` 的还要有该权限（导入用新建权限）。导入字段缺省是标了 `importable` 的字段；模板与列表列对不上时（列表一列合并显示了几个字段，或导入要的字段列表里没有）在页面上写 `importFields` 显式给出，选项直接写 `options`。导入时下载按导入字段生成的 CSV 模板，上传 CSV 后前端解析、校验必填与取值，再交给资源：
+有导入字段且资源实现了 `create` 或 `importCenter` 时出导入按钮，声明了 `importPermission` 的还要有该权限（导入用新建权限）。导入字段缺省是标了 `importable` 的字段；模板与列表列对不上时（列表一列合并显示了几个字段，或导入要的字段列表里没有）在页面上写 `importFields` 显式给出，选项直接写 `options`。导入时可下载按导入字段生成的 CSV 模板：
 
-- `create`：并发 4 逐行新建；
-- `importMany`：每批 100 条、一批接一批地交给后端（后一批能看到前一批写入的结果），后端逐行校验，返回的失败按字段挂回各行；整批被拒（如缺少权限）时这一批每行都记为失败。
+- `create`：只收 CSV，前端解析、校验必填与取值，并发 4 逐行新建；失败行可下载错误明细，导入完由前端记一条导入历史（`import-histories.create`，记下 `pageCode` 与页面声明的 `resourceCode`）。
+- `importCenter`：收 CSV 与 Excel（XLSX），文件上传后交给服务端导入（`import-tasks.submit`，见[导入任务](../backend/file#导入任务)），对话框按秒查进度，结束后列出前 200 条行错误，失败行连同原因在结果文件里下载；导入历史由后端记。导入字段按 `dataType` 换成列的取值形状（数字、布尔、日期、日期时间、JSON，其余是文本），一格多个编码的在 `valueTypes` 里写 `List`；`parameters` 是与行一起交过去的其余字段，日期按当前的显示时区换算。
 
-导入前要页面自己补的输入（如用户导入共用的初始密码）放进 `#import-options` 插槽，`importReady` 返回是否已填好，没填好时「开始导入」不可点。失败行可下载错误明细；每次导入记一条导入历史（`import-histories.create`，记下 `pageCode` 与页面声明的 `resourceCode`），对话框里显示最近几次。
+导入前要页面自己补的输入（如用户导入共用的初始密码）放进 `#import-options` 插槽，`importReady` 返回是否已填好，没填好时「开始导入」不可点。对话框里显示本人在这一页最近几次导入。
 
 ## 个人设置
 

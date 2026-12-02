@@ -113,7 +113,7 @@ CodeGeneration 是 Tier 3 的可选模块（`BasicApp:Modules:CodeGeneration:Ena
 - 控件由列的类型与配置单点决定（开关、日期、时间、上传、关联下拉、关联树、选项下拉、数字框、文本框），表单模型、缺省值、回填、提交与导入共用同一组判据。日期按 `DateTimeOffset` 收发；上传控件是公共组件 `XFileRefUpload`，存文件库的文件 ID。
 - 必填在提交前校验并挂到字段上，后端的字段错误也挂回字段；按钮按权限码门控：导出用读、导入用新建、启停用修改。
 - 文案一律写键，键在 `<包>.<资源>` 下：页面标题（也是菜单标题键）、字段名、按钮、弹窗标题、必填提示与枚举选项（选项静态写出，`Active` / `Disabled` 用固定用语，其余成员名原样）。
-- 新建包另出 `setup.ts`（登记文案）与 `locales/<区域>.ts` 共 10 种区域；登记片段写明把模块名加进 `scripts/check-modules.mjs` 的 `KNOWN`，视图键 `<资源>/index` 要全局唯一。加入已有包时，登记片段按区域列出要合进 `locales` 的文案块。
+- 新建包另出 `setup.ts`（登记文案）与 `locales/<区域>.ts` 共 10 种区域；模块目录就是它的声明，不另登记，视图键 `<资源>/index` 要全局唯一。后端的新包在生成的 `<包>Feature.cs` 里以 `[assembly: AppPackage(名称, AppPackageRanks.Module)]` 声明层级，架构测试据此收集。加入已有包时，登记片段按区域列出要合进 `locales` 的文案块。
 
 ## 生成与生成历史
 
@@ -159,7 +159,7 @@ XIHAN_TEST_CODEGEN_COMPILE=<框架源码的 src 目录>/ \
 
 ## 模块开关
 
-`BasicApp:Modules:CodeGeneration:Enabled` 设为 `false` 时宿主不装配 CodeGeneration：权限码与页面不下发、操作 404，产物包下载端点不映射，已登记的外部数据源连接不再建立；`sys_code_gen_data_source`、`sys_code_gen_table`、`sys_code_gen_table_column`、`sys_code_gen_template` 与 `sys_code_gen_history` 五张表仍由正式库的基线脚本建出（开发库的 `InitTables` 只建装配了的包的表）。
+`BasicApp:Modules:CodeGeneration:Enabled` 设为 `false` 时宿主不装配 CodeGeneration：权限码与页面不下发、操作 404，产物包下载端点不映射，已登记的外部数据源连接不再建立；`sys_code_gen_data_source`、`sys_code_gen_table`、`sys_code_gen_table_column`、`sys_code_gen_template` 与 `sys_code_gen_history` 五张表也不建（开发库的 `InitTables` 与正式库的表结构升级器都只按装配了的包的实体建表补列），关掉之前建好的表与数据留着，不删也不再补列。
 
 ## 下一步
 

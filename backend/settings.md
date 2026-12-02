@@ -34,13 +34,17 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号三类「运�
 | --- | --- | --- | --- |
 | `identity.login-methods` | Identity | 数组 | 登录页开放的方式（只认平台的，不许租户覆盖）：`password`、`email`、`phone`、`passkey`（还要宿主配了 `XiHan:Security:WebAuthn`）；缺省 `["password"]` 即只有密码登录，写错即登录配置报错 |
 | `settings.site` | Settings | JSON | 站点设置（允许租户覆盖：租户的同键参数是它的品牌，只写要改的字段）：缺省系统名 `XiHan.BasicApp`、版权方 `XiHanFun`，写错的值保存时即拒绝，见下文[站点设置与租户品牌](#站点设置与租户品牌) |
+| `settings.business-time-zone` | Settings | 文本 | 业务时区（租户可覆盖，缺省 `UTC`）：业务日按它切，经 Contracts 的 `IBusinessClock` 读（`DayOfAsync` 给出某一时刻所在业务日的日期与 UTC 起止）；验证码的每日上限按它清零。写 IANA 时区名，认不出的保存即拒绝 |
 | `identity.password` | Identity | JSON | 密码策略（只认平台的）：最短长度、须含的字符、历史深度、有效天数与强制改密，写错的值保存时即拒绝，见[统一认证](./authentication#密码策略) |
+| `identity.two-factor` | Identity | JSON | 强制双因素（只认平台的）：`requiredForAll` 缺省 `false`，打开后所有账号都要开启双因素；只对部分账号要求时在角色上勾选，写错的值保存时即拒绝，见[统一认证](./authentication#强制双因素) |
 | `identity.impersonation` | Identity | JSON | 模仿登录（租户可覆盖）：`sessionMinutes` 缺省 30、`notifyTarget` 缺省 `true`；写错即不能发起，见[统一认证](./authentication#模仿登录) |
 | `access.security.login-auto-ban` | Access | JSON | 登录失败自动封禁（只认平台的，缺省关闭），见[访问策略](./access-policy) |
 | `auditing.retention-days` | Auditing | 数字 | 日志保留天数（1–3650，只认平台的）；不给缺省值，为空即配置项 `BasicApp:Auditing:DefaultRetentionDays`（缺省 180） |
 | `notification.telegram` | Notification | JSON | Telegram 的总开关、Webhook 根地址、刷新周期、兜底回复与网络设置（只认平台的，缺省关） |
 | `notification.telegram.webhook-secret-token` | Notification | 文本（加密） | Telegram Webhook 密钥（只认平台的） |
 | `notification.retention-days` | Notification | 数字 | 消息记录保留天数（1–3650，缺省 180，只认平台的）：作业 `notification.messages.cleanup` 删掉更早的、已结束的邮件、短信与机器人消息记录、Telegram 出站审计，以及系统投递的站内通知连同收件箱条目（管理员发的通知公告不删）；写错即清理失败 |
+| `openplatform.inbound-webhooks.retention-days` | OpenPlatform | 数字 | 入站报文保留天数（1–3650，缺省 30，只认平台的）：作业 `openplatform.inbound-webhooks.cleanup` 删掉更早的入站 Webhook 报文；写错即清理失败 |
+| `openplatform.webhook-deliveries.retention-days` | OpenPlatform | 数字 | Webhook 投递记录保留天数（1–3650，缺省 30，只认平台的）：作业 `openplatform.webhook-deliveries.cleanup` 删掉更早入队、已经结束的出站 Webhook 投递记录（还在等待的不删）；写错即清理失败 |
 | `chat.policy` | Chat | JSON | 聊天策略（Chat 模块开着才有，敏感词租户可覆盖）：`retentionDays`（消息与通话记录的保留天数，1–3650，缺省 365）与 `sensitiveWords`；写错即失败，不按错误的值删数据或放过敏感词 |
 
 ## 字典
@@ -70,9 +74,10 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号三类「运�
 
 ## 业务编号
 
-`SysNumberingRule` + `SysNumberingAllocation`：编码、前缀、分隔符、日期格式（`None`、`Yyyy`、`YyyyMM`、`YyyyMMdd`、`YyMM`、`YyMMdd`、`MMdd`）、流水长度、重置周期（`Never`、`Daily`、`Monthly`、`Yearly`）、时区（缺省 `UTC`）。
+`SysNumberingRule` + `SysNumberingAllocation`：编码、前缀、分隔符、日期格式（`None`、`Yyyy`、`YyyyMM`、`YyyyMMdd`、`YyMM`、`YyMMdd`、`MMdd`）、流水长度、重置周期（`Never`、`Daily`、`Monthly`、`Yearly`）、时区（缺省 `UTC`）、发号方式（`Strict` 严格连续，缺省；`Segment` 号段）与号段大小（缺省 100）。
 
-- 发号在独立的作用域与事务里完成（`StoreScope`），号一经发出永久消耗、外层调用失败也不回收、允许空洞；先对规则行加锁更新，同一规则的发号由此串行，并发发号不重复。
+- 发号在独立的作用域与事务里完成（`StoreScope`），号一经发出永久消耗、外层调用失败也不回收、允许空洞；严格连续时先对规则行加锁更新，同一规则的发号由此串行，并发发号不重复。
+- 号段模式一次锁规则行取一段号（号段大小与这次要的数量中较大的）、单独提交，之后在本进程内存里接着发，不再每次锁规则行；多实例各取各的段，号码不重复但不按时间递增。进程重启、周期翻转、剩下的不够一次要的数量、规则改回严格连续或往回重置流水（规则行的当前值退到号段末尾之下）时，手上没发出的号跳过；往大里重置时，各实例手上的号段照常发完再从新值取段。规则行的当前值在号段模式下是已取走的段尾。
 - 幂等键：同一幂等键参数相同即重放（`isReplay`），不同即 `SETTINGS_CONFLICT_013`。
 - 日期格式要能区分重置周期，时区要能解析，流水位数要装得下已发出的流水值。
 - 租户看得见自己的规则与平台标为「供租户使用」的规则，只能改自己的；编码在所属一侧内唯一。
@@ -95,7 +100,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号三类「运�
 | `site.update`（`PUT /api/site`） | `settings.site.update` | 整体覆盖调用方这一侧；图片只能保留现在的或去掉（去掉的随即回收），给别的文件 ID 即 `SETTINGS_VALIDATION_012` |
 | `POST /api/site/assets/{slot}` | `settings.site.update` | 换掉 `logo` 或 `favicon`：按文件头认 PNG、JPEG、WebP 与 ICO（不认 SVG），不超过 2 MB，否则 `SETTINGS_VALIDATION_013`；旧图回收 |
 | `site.resolve`（`GET /api/site:resolve?host=`） | 匿名 | 前端壳层用：登录了按令牌里的租户，没登录按 `host` 找绑定了这个域名的租户，返回生效的设置（租户的叠在平台的之上）与按域名找到的租户 ID |
-| `GET /api/site/assets/{id}` | 匿名 | 读站点图片（登录页在登录之前就要显示），只认经上面的端点上传的文件，按不可变内容缓存一年 |
+| `GET /api/site/assets/{id}` | 匿名 | 读站点图片（登录页在登录之前就要显示），只认经上面的端点上传的文件、只出那四种图片类型，带沙箱 CSP，按不可变内容缓存一年 |
 
 邮件、短信与机器人消息模板里的变量 `brand` 调用方没传时，取发送这一侧生效的系统名（经 Contracts 的 `ISiteBrand`），租户发出的消息即带它自己的品牌。
 

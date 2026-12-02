@@ -104,11 +104,19 @@ public enum ConfigDataType
 3. 工作单元在提交前经发件箱把事件打成 CloudEvents 信封，与业务写入同事务（宿主已装 `OutboxFeature`），再由后台投递。
 4. 聚合记了没登记的事件，提交时调用失败（`MESSAGING_VALIDATION_003`）。
 
-主题常量集中在 Contracts 的 `Topics`，事件记录放在 Contracts 里发出方的目录（订阅方不引用发出方的包）。目前登记的领域事件：
+主题常量集中在 Contracts 的 `Topics`，事件记录放在 Contracts 里发出方的目录（订阅方不引用发出方的包），序列化用 Contracts 的 `PublicEventsJsonContext`。信封带发生时的租户：平台代租户做的改动在平台一侧、不带租户，事件里另有注册地等字段。目前的公开事件（Contracts 的 `PublicEvents`，插件可以订阅，见[插件](./plugins#订阅公开事件)）：
 
 | 主题 | 发出 | 订阅 |
 | --- | --- | --- |
-| `basicapp.organization.membership-changed` | Organization：加入或移出部门（`SysUserDepartment` 是聚合根） | Chat：同步部门群成员（见[在线聊天](./chat#部门群同步)） |
+| `basicapp.identity.user-created` | Identity：管理员新建、导入、自助注册与开通租户时初始化管理员（`SysUser` 是聚合根）；种子建的不发 | 插件 |
+| `basicapp.identity.user-status-changed` | Identity：停用、启用、锁定、解锁与本人注销，状态真的变了才发 | 插件 |
+| `basicapp.organization.membership-changed` | Organization：加入或移出部门（`SysUserDepartment` 是聚合根） | Chat：同步部门群成员（见[在线聊天](./chat#部门群同步)）；插件 |
+| `basicapp.tenancy.tenant-created` | Tenancy：平台开通租户（`SysTenant` 是聚合根），信封不带租户 | 插件 |
+| `basicapp.workflow.approval-completed` | Workflow：收到框架的实例完成事件后转发审批业务的顶层实例（不是领域事件、不经发件箱，消息 ID 取原消息的） | 插件 |
+
+`contracts export` 另出 `frontend/contracts/events.json`：每个公开事件的主题、CloudEvents 类型（与主题相同）、发出的包、说明与载荷的 JSON Schema，给插件开发者对照，CI 的契约漂移门禁一并比对。
+
+每个公开事件带显示名的消息键（`PublicEvent.NameKey`），键是发出它的包的消息常量（`<包>Messages`），10 种区域的文案在那个包的 `Localization/<区域>.json` 里；发出它的包还要在 `Configure` 里 `AddPublicEvent(主题)` 登记，Webhook 订阅选事件只列出登记过的、按调用方区域显示名称。可选模块关掉时它的事件不登记，也就不列出、不取名字。二开新加公开事件时：在 Contracts 的 `PublicEvents` 加一项（`Package` 写发出它的包，`NameKey` 取本包的键），本包的 `<包>Messages` 加常量、10 个区域文件补文案，`Configure` 里 `AddPublicEvent`；架构测试核对键是那个包的消息常量、10 个区域都有。
 
 订阅方在自己的 `Configure` 里 `AddMessageHandler<THandler>(topic)` 登记。投递至少一次、可能乱序，处理器要按处理时的当前状态核对，重复处理无副作用。其余跨包协作走 Contracts 里的接口（如经 `IMessageSender` 排队邮件与短信），推送走 `IRealtimePush`。
 

@@ -59,7 +59,7 @@ public sealed class SettingsFeature : IFeature
 Tier 0 基座       Contracts → Runtime
 Tier 1 身份租户    Identity → Tenancy → Organization → Access
 Tier 2 平台能力    Settings | Notification | Files | Auditing | Maintenance | OpenPlatform | Realtime
-Tier 3 可选模块    Workbench | Workflow | Printing | CodeGeneration | Chat | AI
+Tier 3 可选模块    Workbench | Workflow | Printing | CodeGeneration | Chat | AI | Plugins
 Host              XiHan.BasicApp.Host
 ```
 
@@ -112,7 +112,7 @@ builder.AddXiHan(xihan =>
         xihan.UseFeature<WorkbenchFeature>();
     }
 
-    // Printing、Chat、Workflow、CodeGeneration 同理；AI 另装 OpenAIFeature，配了 Qdrant 再装知识库
+    // Printing、Chat、Workflow、CodeGeneration 同理；AI 另装 OpenAIFeature，配了 Qdrant 再装知识库；Plugins 另装进程外插件宿主
 });
 ```
 
@@ -128,8 +128,9 @@ builder.AddXiHan(xihan =>
 | `MapXiHanMcp()` | `/mcp` |
 | `MapXiHanGrpc()` / `MapXiHanProto()` | gRPC 服务与 `/operations.proto` |
 | `MapXiHanBlobs()` | `/blobs`：本地存储的签名地址 |
+| `MapXiHanWebhooks()` | `/webhooks/{kind}`：第三方回调（入站 Webhook），身份只由接收方验签确定，报文进开放平台的入站报文表 |
 | `MapXiHanCloudEvents()` | `/events`：内部服务投递的 CloudEvents（`BasicApp:CloudEvents:Enabled`，缺省关，只收持有 `runtime.cloud-events.deliver` 的调用方） |
-| `MapBasicAppEndpoints()` | 根路径自述 `/`、文件上传与内容、头像上传、实时 Hub（`/hubs/notification`、`/hubs/chat`）、聊天附件上传与代码生成产物包下载（模块开着时）、Telegram Webhook、OAuth 2.0 / OIDC 服务端、第三方登录的跳转与回调 |
+| `MapBasicAppEndpoints()` | 根路径自述 `/`、文件上传与内容、头像上传、实时 Hub（`/hubs/notification`、`/hubs/chat`）、聊天附件上传与代码生成产物包下载（模块开着时）、OAuth 2.0 / OIDC 服务端、第三方登录的跳转与回调 |
 
 ## 协议暴露
 
@@ -149,23 +150,24 @@ builder.AddXiHan(xihan =>
 | --- | --- | --- | --- |
 | Contracts | — | — | — |
 | Runtime | `basicapp.runtime@1` | — | `AuditorStampMiddleware`、`CacheInvalidationMiddleware`（Transaction）、`MaintenanceModeMiddleware`（ASP.NET Core）、表结构升级、种子执行 |
-| Identity | `basicapp.identity@1` | 用户、在线用户 | `SessionGateMiddleware`（Authenticate） |
-| Tenancy | `basicapp.tenancy@1` | 租户、套餐、我的订阅 | `tenancy.tenants.expire` |
+| Identity | `basicapp.identity@1` | 用户、在线用户 | `SessionGateMiddleware`（Authenticate）、领域事件 `basicapp.identity.user-created` / `user-status-changed` |
+| Tenancy | `basicapp.tenancy@1` | 租户、套餐、我的订阅 | `tenancy.tenants.expire`、领域事件 `basicapp.tenancy.tenant-created` |
 | Organization | `basicapp.organization@1` | 部门、岗位 | 领域事件 `basicapp.organization.membership-changed` |
 | Access | `basicapp.access@1` | 角色、权限目录、授权申请、字段安全、访问策略、约束规则、菜单 | `AccessPolicyMiddleware`（Tenant）、`PermissionConditionMiddleware`（Authorize）、`FieldSecurityMiddleware`（Handle）、权限过滤器与授予来源 |
 | Settings | `basicapp.settings@1` | 参数配置、字典、业务编号 | — |
 | Files | `basicapp.files@1` | 文件管理、存储配置、导出中心 | `files.uploads.expire`、`files.temporary.purge`、导出执行循环 |
-| Notification | `basicapp.notification@1` | 我的消息、通知公告、消息模板、邮件短信、邮件 / 短信 / 机器人配置、Telegram 机器人 | 发送循环、Telegram 接收、`PublishProgressMiddleware`（Transaction 开头） |
+| Notification | `basicapp.notification@1` | 我的消息、通知公告、消息模板、邮件短信、邮件 / 短信 / 机器人配置、Telegram 机器人、Telegram 群绑定 | 发送循环、Telegram 的入站 Webhook 接收方与长轮询选主、`PublishProgressMiddleware`（Transaction 开头） |
 | Auditing | `basicapp.auditing@1` | 链路追踪与八类日志 | `AuditLogMiddleware`（Observe）、日志写入循环、`auditing.retention` |
 | Realtime | `basicapp.realtime@1` | — | `/hubs/notification`、`RealtimeDispatchMiddleware`（Transaction 开头） |
 | Maintenance | `basicapp.maintenance@1` | 任务调度、缓存管理、服务监控、版本管理、升级记录 | — |
-| OpenPlatform | `basicapp.openplatform@1` | 应用管理（OAuth 应用） | `RequestSigningMiddleware`（Authenticate）、`openplatform.oauth-cleanup` |
+| OpenPlatform | `basicapp.openplatform@1` | 应用管理（OAuth 应用）、入站 Webhook、Webhook 订阅与投递记录 | `RequestSigningMiddleware`（Authenticate）、入站报文存储、`openplatform.oauth-cleanup`、`openplatform.inbound-webhooks.cleanup`、`openplatform.webhook-deliveries.cleanup`、公开事件转出站 Webhook 的处理器 |
 | Workbench | `basicapp.workbench@1` | 工作台 | — |
 | Printing | `basicapp.printing@1` | 打印模板 | — |
 | Chat | `basicapp.chat@1` | 在线聊天（含语音与视频通话、屏幕共享）、聊天审计 | `/hubs/chat`、`chat.messages.cleanup`、`chat.calls.sweep` |
 | Workflow | `basicapp.workflow@1` | 审批中心、流程定义、流程实例 | 待办、转办与故障通知的消息处理器 |
 | CodeGeneration | `basicapp.codegeneration@1` | 代码生成 | — |
 | AI | `basicapp.ai@1` | AI 提供商、助手、提示词、知识库 | `AiProviderCatalogMiddleware`（Transaction 开头） |
+| Plugins | `basicapp.plugins@1` | — | 进程外插件宿主 `plugins.out-of-process@1` |
 
 ## 下一步
 

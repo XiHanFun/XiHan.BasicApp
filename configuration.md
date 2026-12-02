@@ -60,6 +60,7 @@ appsettings.json
    ├─ ForwardedHeaders      反向代理转发头
    ├─ Cors                  跨域
    ├─ CloudEvents           CloudEvents 入站端点
+   ├─ InboundWebhooks       入站 Webhook 的来源限流
    ├─ DataProtection        数据保护的密钥目录
    ├─ Auth                  令牌、锁定、密码、验证码、双因素与自助注册；OAuth 第三方登录
    ├─ Access                权限条件与访问策略
@@ -70,7 +71,8 @@ appsettings.json
    ├─ Chat                  语音与视频通话的穿透服务器
    ├─ OpenPlatform          开放接口签名与 OAuth2 / OIDC 授权服务
    ├─ CodeGeneration        代码生成
-   └─ AI                    知识库的向量库（Qdrant）
+   ├─ AI                    知识库的向量库（Qdrant）
+   └─ Plugins               隔离级别、插件包上限、解包目录与对齐时限
 ```
 
 各节点的键、缺省值与说明见下文对应小节。
@@ -188,6 +190,7 @@ appsettings.json
 | --- | --- | --- |
 | 绑定 `XiHan:Bindings:cache`（类型 `cache:distributed`）或 `XiHan:Caching:Redis:Configuration` | `Caching.Redis`：`ISharedCache`、字节存储、分布式锁与幂等去重；`Caching.Hybrid`：`ICache` 成为本机 L1 + Redis L2，写入经 Redis 频道失效各实例的 L1 | `caching.redis.connection` |
 | 绑定 `XiHan:Bindings:queue`（类型 `queue`）或 `XiHan:Messaging:RabbitMQ:Configuration` | `Messaging.RabbitMQ`：发件箱派发、CloudEvents 发布模式与广播订阅经它，各实例按主题竞争消费 | `messaging.rabbitmq.connection` |
+| 绑定 `XiHan:Bindings:queue`（类型 `cache:distributed`）或 `XiHan:Messaging:Redis:Configuration` | `Messaging.Redis`：同上，换成 Redis Streams，每个主题一条流、订阅方按消费组竞争消费，未确认的条目到期由别的实例接手，投递次数用完进死信流；与 RabbitMQ 只能二选一，两个都配了启动即失败 | `messaging.redis.connection` |
 
 ```json
 {
@@ -436,7 +439,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ## `XiHan:Protocols`
 
-同一个操作按 `Expose` 发布到 HTTP、gRPC、MCP 与 CloudEvents。
+同一个操作按 `Expose` 发布到 HTTP、gRPC、MCP 与 CloudEvents；第三方回调走入站 Webhook（`Webhooks:*`）。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -457,6 +460,9 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `CloudEvents:AcceptUnmappedTypes` | `false` | 入站是否接受没映射的事件类型（以类型本身为主题）；缺省只收映射过的，发送方不能投进任意有订阅的主题 |
 | `CloudEvents:MaxRequestBodyBytes` / `CloudEvents:MaxBatchSize` | `1048576`（1 MiB）/ `100` | 入站请求体的字节上限（`PROTOCOLS_VALIDATION_013`）与 batch 的事件数上限（`PROTOCOLS_VALIDATION_014`） |
 | `CloudEvents:Webhooks:<主题>` | 不写 | 主题对应的出站 Webhook 地址 |
+| `Webhooks:DeferredCapacity` | `1000` | 先存后应答方式的接收方用的后台队列容量（条）；满了按失败应答（`PROTOCOLS_UNAVAILABLE_004`），对方稍后重试 |
+| `Webhooks:MaxReplayBatchSize` | `100` | 一次重放的报文数上限（`PROTOCOLS_VALIDATION_018`）；重放操作本身一次最多 100 条 |
+| `Webhooks:StoreCapacity` | `1000` | 框架缺省内存存储的容量；本应用把报文存进平台库，这一项不起作用 |
 
 入站端点是否映射由 [`BasicApp:CloudEvents`](#basicapp-cloudevents) 决定。
 
@@ -498,7 +504,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ## `BasicApp:Modules`
 
-可选模块开关 `BasicApp:Modules:<名>:Enabled`：没写即开启，写了必须是 `true` / `false`。关掉的模块宿主不装配：它的页面与权限码不下发，前端模块随菜单不再出现，操作返回 404。
+可选模块开关 `BasicApp:Modules:<名>:Enabled`：没写即开启，写了必须是 `true` / `false`。关掉的模块宿主不装配：它的页面与权限码不下发，前端模块随菜单不再出现，操作返回 404；它的表也不建（开发库的 `InitTables` 与正式库的表结构升级器都只按装配了的包的实体建表补列），关掉之前建好的表与数据留着，不删也不再补列。
 
 | 名 | 模块 | 关掉之后 |
 | --- | --- | --- |
@@ -506,8 +512,9 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `Printing` | 打印模板 | 其他包登记的打印数据源没有消费方，见[打印模板](./backend/printing#开关) |
 | `Chat` | 在线聊天与聊天审计 | 聊天 Hub 与附件上传端点不映射，Organization 的部门归属事件没有订阅方，见[在线聊天](./backend/chat#开关) |
 | `Workflow` | 流程定义、流程实例与审批中心 | 引擎与它的表照旧（宿主恒装数据库工作流）；其他包登记的审批业务没有消费方，见[工作流](./backend/workflow#模块开关) |
-| `CodeGeneration` | 代码生成（只在平台一侧） | 表照样建，已登记的外部数据源连接不再建立，产物包下载端点不映射，见[代码生成](./backend/code-generation#模块开关) |
-| `AI` | AI 提供商、提示词、知识库与助手 | 表照样建；框架的工具目录与 MCP 工具照常，聊天照常、助手入口隐藏，见[AI 能力](./backend/ai#模块开关) |
+| `CodeGeneration` | 代码生成（只在平台一侧） | 已登记的外部数据源连接不再建立，产物包下载端点不映射，见[代码生成](./backend/code-generation#模块开关) |
+| `AI` | AI 提供商、提示词、知识库与助手 | 框架的工具目录与 MCP 工具照常，聊天照常、助手入口隐藏，见[AI 能力](./backend/ai#模块开关) |
+| `Plugins` | 插件（只在平台一侧） | 进程外插件宿主不装，见[插件](./backend/plugins#开关) |
 
 ## `BasicApp:ApiDocs`
 
@@ -524,6 +531,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `KnownProxies` | `[]` | 受信代理的单个地址，如 `10.0.0.5` |
 | `KnownNetworks` | `[]` | 受信代理的网段（CIDR，主机位必须为 0，如 `10.0.0.0/8`） |
 | `ForwardLimit` | `1` | 从右往左认几层转发（正整数） |
+| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时写这个头名（如 `CF-Connecting-IP`）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-` |
 
 ## `BasicApp:Cors`
 
@@ -548,6 +556,17 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 端点只收持有权限码 `runtime.cloud-events.deliver`（「投递 CloudEvents 事件」，只在平台一侧）的调用方，认证用同一套 JWT。这个码只授给平台的服务账号或服务角色：在角色管理里给平台侧的服务角色授予它，再把服务账号指派进去；普通用户投递即 403 `SECURITY_DENIED_004`，持 `*` 的租户管理员也调不了。端点与 gRPC 一样只开放给内网，不要经反向代理暴露到公网。
 
 入站只收在 `XiHan:Protocols:CloudEvents:Topics` 映射过的事件类型，没映射的是 400 `PROTOCOLS_VALIDATION_009`。登记了处理器的主题都是应用内部事件（断开连接、部门归属变更、工作流的任务与故障），映射到其余主题的事件在派发模式下是 404 `PROTOCOLS_NOTFOUND_003`。主题映射、入站方式与出站 Webhook 见 [`XiHan:Protocols`](#xihan-protocols) 的 `CloudEvents:*`。
+
+## `BasicApp:InboundWebhooks`
+
+入站 Webhook 端点 `/webhooks/{kind}` 的来源限流在子节 `RateLimit`，缺省关闭，不配置即不限流，由部署方按回调来源的实际流量打开。打开后宿主在读请求体之前按客户端地址取许可，超出即 429 带 `Retry-After`（错误码 `KERNEL_UNAVAILABLE_002`），不读请求体、不写报文。IPv6 按前 64 位算一个来源；额度在框架的限流存储里，配了 Redis 即多实例共用一份。地址取 [`BasicApp:ForwardedHeaders`](#basicapp-forwardedheaders) 还原后的，经反向代理时要配好受信代理。写错即启动失败（见[开放平台](./backend/open-api#入站-webhook)）。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `RateLimit:Enabled` | `false` | 是否限流 |
+| `RateLimit:PermitLimit` | `300` | 每个来源每个周期补充的许可数（正整数） |
+| `RateLimit:PeriodSeconds` | `60` | 补充许可的周期（秒，1–86400） |
+| `RateLimit:Burst` | 等于 `PermitLimit` | 最多攒下的许可数，即一次突发的上限（1 到 `PermitLimit`） |
 
 ## `BasicApp:DataProtection`
 
@@ -668,6 +687,7 @@ BasicApp 自己的访问、异常、登录与变更日志，按月分表。
 | `Telegram:MaxDispatchConcurrency` | `16` | 全部机器人共用的同时处理上限 |
 | `Telegram:DedupLifetime` | `00:30:00` | 消息去重标记的保留时长 |
 | `Telegram:PollingTimeoutSeconds` | `50` | 长轮询每次等待的秒数（不配 Webhook 时用长轮询） |
+| `Telegram:PollingLeaseTimeToLive` | `00:00:30` | 长轮询领导租约的存活时长（至少 3 秒）：多实例只有持有租约的那个轮询，每三分之一个时长续约，持有者挂了别的实例最迟一个时长后接手 |
 | `Telegram:Texts:*` | 见 `appsettings.json` | 回复文案；写成空串即不发该条回复，`{botUsername}`、`{chatId}`、`{userId}` 会被替换 |
 | `Telegram:Retry:MaxRetries` | `3` | 出站调用 Bot API 失败后最多再试的次数 |
 | `Telegram:Retry:BaseDelayMs` / `MaxDelayMs` | `500` / `10000` | 退避：第 n 次等 min(`MaxDelayMs`, `BaseDelayMs` × 2^(n-1)) |
@@ -727,6 +747,13 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `ConsentPageUrl` | `/#/oauth/authorize` | 授权同意页（前端路由），授权端点把查询串原样带过去 |
 | `IdTokenLifetimeSeconds` | `600` | `id_token` 有效期（60–3600） |
 
+出站 Webhook 的投递在子节 `Webhooks`，写错即启动失败（见[开放平台](./backend/open-api#出站-webhook)）：
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Webhooks:RetryDelaySeconds` | `60,300,1800,7200,21600` | 失败后的重试间隔，逗号分隔的秒数（每项 1–604800，至多 20 项）：第 n 次尝试失败后隔第 n 项再试，用完即放弃；空串即不重试 |
+| `Webhooks:TimeoutSeconds` | `10` | 一次推送请求的超时（1–120） |
+
 ## `BasicApp:CodeGeneration`
 
 | 键 | 缺省 | 说明 |
@@ -749,6 +776,20 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `ApiKey` | 不写 | API 密钥，不要提交到仓库 |
 
 向量维度、检索条数与切块参数在 [`XiHan:AI`](#xihan-ai) 的 `Knowledge:*`。
+
+## `BasicApp:Plugins`
+
+插件的安装与加载，见[插件](./backend/plugins)。写错的值启动即失败。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Isolations` | `["out-of-process"]` | 允许安装的隔离级别：`out-of-process`、`wasm`；不在里面的包核对即拒（`PLUGINS_VALIDATION_103`） |
+| `MaxPackageSizeMegabytes` | `100` | 插件包上限（MB，正整数）；上传还受 [`BasicApp:Files`](#basicapp-files) 的 `MaxUploadBytes` 限制 |
+| `CacheDirectory` | `App_Data/plugins` | 本机解包目录，相对路径相对内容根目录；每个版本解到 `<清单 ID>/<版本 ID>/`，插件进程从这里启动 |
+| `ReconcileTimeoutSeconds` | `60` | 一次对齐的时限（秒，正整数）；启动时对齐完成之前节点不就绪，超时没轮到的插件留到下一次 |
+| `ReconcileIntervalSeconds` | `60` | 定时对齐的间隔（秒，正整数）；各节点每过这么久读一次库，要加载的样子变了才对齐，补上漏掉的广播 |
+| `AllowUnsigned` | Development 为 `true`，其余 `false` | 是否放行没有签名或签名不受信任的包；写了必须是 `true` / `false`。签名与内容对不上的包照样拒绝；关掉后已装的这类版本不再加载 |
+| `TrustedPublishers` | `[]` | 受信任的发布者：每项 `Name`（与旁挂清单的 `publisher` 一致）与 `PublicKey`（P-256 公钥 SubjectPublicKeyInfo DER 的 Base64，`plugins keygen` 打出）；缺名字或公钥读不出即启动失败，见[签名与可信发布者](./backend/plugins#签名与可信发布者) |
 
 ## 前端 `.env`
 

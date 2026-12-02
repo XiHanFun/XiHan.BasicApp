@@ -17,7 +17,7 @@
 
 ## 容器（docker compose）
 
-仓库根的 `docker-compose.yml` 起一套单实例环境：PostgreSQL（`postgres:17-alpine`）、后端与前端（`nginx:1.29-alpine` 托管构建产物，并把 `/api`、`/blobs`、`/hubs`、`/health` 同源反代到后端）。
+仓库根的 `docker-compose.yml` 起一套单实例环境：PostgreSQL（`postgres:17-alpine`）、后端与前端（`nginx:1.29-alpine` 托管构建产物，并把 `/api`、`/blobs`、`/hubs`、`/webhooks`、`/health` 同源反代到后端）。
 
 ```bash
 cp .env.example .env    # 改数据库密码、JWT_SECRET、SIGNED_URLS_SECRET 与 SUPERADMIN_PASSWORD
@@ -58,7 +58,7 @@ dotnet publish backend/src/XiHan.BasicApp.Host -c Release -o ./publish/basicapp
 | `BasicApp__OpenPlatform__Issuer` | 对外的 OIDC 签发者（反向代理后必须显式配置） |
 | `BasicApp__Auth__OAuth__CallbackBaseUrl` | 第三方登录回调的后端对外地址 |
 | `XiHan__Bindings__cache__value` | Redis 连接（多实例时配；不配即进程内缓存） |
-| `XiHan__Bindings__queue__value` | RabbitMQ 连接（AMQP URI；不配即进程内消息） |
+| `XiHan__Bindings__queue__value` | 消息代理的连接：RabbitMQ 写 AMQP URI；Redis Streams 写 Redis 连接并把 `XiHan__Bindings__queue__type` 设为 `cache:distributed`（不配即进程内消息，两个只能二选一） |
 
 Kubernetes 也可以经 Service Binding 提供三个连接：`SERVICE_BINDING_ROOT` 下的 `db`、`cache`、`queue` 目录，各放 `type` 与 `uri` 文件（`db` 另可放 `provider`）。`appsettings.json` 不写这几个绑定，挂进来的 Secret 不会被配置文件盖掉。
 
@@ -121,13 +121,21 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
-    # 操作、文件、OAuth、Telegram Webhook
+    # 操作、文件、OAuth
     location /api/ {
         proxy_pass http://127.0.0.1:9710;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         client_max_body_size 100m;
+    }
+
+    # 第三方回调（入站 Webhook，含 Telegram）
+    location /webhooks/ {
+        proxy_pass http://127.0.0.1:9710;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 
     # 本地存储的签名地址
@@ -159,7 +167,7 @@ server {
 `client_max_body_size` 与 `BasicApp:Files:MaxUploadBytes`（缺省 100 MiB）保持一致；大文件走分片上传，分片经签名地址直传存储。
 
 ::: tip 真实客户端 IP
-宿主还原 `X-Forwarded-For` / `-Proto` / `-Host`，但只信本机回环。反向代理不在本机时，把它的地址或网段写进 `BasicApp:ForwardedHeaders:KnownProxies` / `KnownNetworks`（见[配置参考](./configuration#basicapp-forwardedheaders)），否则访问日志、登录地点、会话 IP 与访问策略的 IP / 地区条件看到的都是代理地址。
+宿主还原 `X-Forwarded-For` / `-Proto` / `-Host`，但只信本机回环。反向代理不在本机时，把它的地址或网段写进 `BasicApp:ForwardedHeaders:KnownProxies` / `KnownNetworks`（见[配置参考](./configuration#basicapp-forwardedheaders)），否则访问日志、登录地点、会话 IP 与访问策略的 IP / 地区条件看到的都是代理地址，打开了入站 Webhook 的来源限流（[`BasicApp:InboundWebhooks`](./configuration#basicapp-inboundwebhooks)，缺省关闭）时也会让所有回调共用代理地址的那一份额度。
 :::
 
 ## gRPC 与 CloudEvents
@@ -220,10 +228,11 @@ BasicApp__Chat__Calls__TurnSecret=<与 static-auth-secret 相同的随机串>
 | 方面 | 单实例（不配连接） | 多实例 |
 | --- | --- | --- |
 | 缓存 | 进程内实现 | 配 Redis（`XiHan__Bindings__cache__value`）：授权规则、会话门禁、验证码、登录节流、开放接口防重放等共享缓存跨实例一致，写入方的失效对所有实例生效 |
-| 消息 | 进程内代理 | 配 RabbitMQ（`XiHan__Bindings__queue__value`）：发件箱派发与 CloudEvents 发布模式经它，各实例按主题竞争消费；队列由订阅方声明，没人订阅的主题（如框架的 `scheduling.*` 事件）发布即丢弃 |
+| 消息 | 进程内代理 | 配 RabbitMQ（`XiHan__Bindings__queue__value`）或 Redis Streams（同一个绑定，类型 `cache:distributed`）：发件箱派发与 CloudEvents 发布模式经它，各实例按主题竞争消费；队列由订阅方声明，没人订阅的主题（如框架的 `scheduling.*` 事件）发布即丢弃 |
 | 实时推送 | 进程内的连接登记与组 | 配 Redis 即跨实例：SignalR 接 Redis 背板，在线状态汇总各实例写进共享缓存的连接；强制下线时别的实例上的连接经背板移出全部组，再配 RabbitMQ 时还由所在实例断开（见[实时推送](./backend/realtime#跨实例)） |
 | 数据库译文 | 平台库 `message_translation` | 各实例按 `XiHan:Localization:Database:RefreshIntervalSeconds` 各自重载 |
 | 作业 | `Scheduling.Database` | 同左，按框架的数据库调度选主协调 |
+| Telegram 机器人 | Webhook 或长轮询 | Webhook 模式各实例都收回调（建议）；长轮询按调度的领导租约选主，只有一个实例轮询，它挂了另一个最迟 `BasicApp:Notification:Telegram:PollingLeaseTimeToLive`（缺省 30 秒）后接手 |
 | 数据保护 | 本机密钥目录 | 必须共享 `BasicApp:DataProtection:KeysDirectory` |
 | 密钥 | — | `Jwt:Secret` 与 `SignedUrls:Secret` 各实例一致 |
 | 表结构升级 | 升级器取数据库租约锁 | 同左，同一时刻只有一个节点执行，其他节点进入维护模式 |

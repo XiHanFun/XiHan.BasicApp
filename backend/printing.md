@@ -44,16 +44,19 @@ context.Services.AddPrintDataSource(new PrintDataSourceDefinition(
     """{ "orderNo": "SO-0001", "qr": "SO-0001", "items": [] }"""));
 ```
 
-Printing 的注册表在启动时收下全部登记并校验，编码重复或契约不合法即启动失败：
+Printing 的注册表在启动时收下全部登记并按 `Contracts` 的 `PrintDataSourceRules` 校验，编码重复或契约不合法即启动失败：
 
 | 项 | 规则 |
 | --- | --- |
 | 编码 / 字段键 | 不超过 100 个字符、不含空白，字段键在本数据源里唯一 |
+| 名称 | 不为空 |
 | 样例 | 根是对象或数组的 JSON |
 | 字段种类 | `text`、`image`、`barcode`、`qrcode`、`table`；只有 `table` 能带列，且至少一列、列不重复 |
 | 样例控件 | `boolean`、`date`、`datetime`、`number`、`text`、`textarea`，不写即按样例值推断 |
 
 内置数据源 `system.print-demo`（全部字段种类的样板）总会登记。Printing 关掉时登记照样无害，没有消费方。
+
+运行期贡献的数据源（`Contracts` 的 `IRuntimePrintDataSources`，现在是插件的，见[插件](./plugins#扩展点)）在列出与查找时合进来：它们安装时已按同一套规则核对过，插件停用即不再列出；已绑定它的模板留着，前端打印时数据源没登记即报错。浏览器里的数据源目录每个会话取一次，插件启用之后要刷新页面才看得到它的数据源。
 
 ## 操作与权限
 

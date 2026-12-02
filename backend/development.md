@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 操作 ID | `<资源>.<动词>`，资源复数 kebab | `configs.create`、`users.reset-password` |
 | 权限码 | `<包>.<资源>.<动作>`，资源段与操作 ID 的资源段相同 | `settings.configs.create` |
-| 错误码 | `<包大写>_<KIND>_<NNN>` | `SETTINGS_CONFLICT_001` |
+| 错误码 | `<包大写>_<KIND>_<NNN>`；与框架同一个前缀的包（`AI`、`AUDITING`、`WORKFLOW`）从 101 起编，001 段留给框架 | `SETTINGS_CONFLICT_001`、`AUDITING_VALIDATION_101` |
 | 消息键 | `<操作 ID>.title` / `.description`（资源段的 `-` 换 `_`），以及包内的错误文案键 | `configs.create.title` |
 
 动词约定：标准动词 `create / get / list / update / delete`；写动作用动词原形（`lock`、`reset-password`、`transfer-owner`）；查询变体用 `list-<限定>`（如 `approvals.list-done`）或独立资源，`get` / `list` 以外的只读动词一律声明 `ReadOnly = true`。对已有对象按标识的写操作（删除、启停、授权、撤销）只提供批量形态，返回 `BatchResult`。
@@ -91,7 +91,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
 - 失败是值：可恢复的失败返回 `Error.Validation / NotFound / Conflict / Denied / Unavailable(...)`，不抛业务异常；异常只用于编程错误与基础设施故障。批量操作的失败项用 `BatchFailure.From(id, error)` 带上文案。
 - 不写事务代码：管道的 Transaction 阶段为每次调用开工作单元，成功提交、失败回滚。直接用 SqlSugar 客户端写入之前先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`。
 - 取消：`context.CancellationToken` 一路传下去。
-- 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.For<T>(client, context)` 起手，见[数据库配置](./database#数据访问)。
+- 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，见[数据库配置](./database#数据访问)。
 - 同一个调用上下文里不能再调另一个操作；要改操作的响应用框架的 `IOperationResponseFilter`。
 
 操作由 Feature 里的 `context.AddGeneratedOperations()` 统一登记，不需要逐个注册。Feature 的 `Configure` 显式登记本包的其余部分：
@@ -137,7 +137,7 @@ public static IReadOnlyList<PermissionDescriptor> All { get; } =
 }
 ```
 
-10 个区域文件（`en-US`、`zh-CN`、`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`、`es-ES`、`fr-FR`、`pt-BR`、`ru-RU`）的键集必须一致，且与消息常量一一对应（`PackageStructureTests`）。`<操作 ID>.title` / `.description` 同时是 OpenAPI 的摘要与说明和 MCP 工具说明；OpenAPI 生成器会在说明末尾按区域追加一行授权要求，不要手写。
+10 个区域文件（`en-US`、`zh-CN`、`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`、`es-ES`、`fr-FR`、`pt-BR`、`ru-RU`）的键集必须一致，且与消息常量一一对应（`PackageStructureTests`）。`<操作 ID>.title` / `.description` 同时是 OpenAPI 的摘要与说明和 MCP 工具说明；OpenAPI 生成器会在说明末尾按区域追加一行授权要求，不要手写。资源标签 `openapi.tags.<资源>.name` 同时是权限目录里的资源显示名（授权穿梭框的段名），只给普通端点用的权限码也要给它的资源登记标签。
 
 ## 五、登记页面（可选）
 

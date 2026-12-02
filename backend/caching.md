@@ -48,17 +48,18 @@
 
 ### 命名空间与缓存管理
 
-每个包用 `AddCacheNamespace(包名, editable)` 登记键前缀 `<包名>:`。缓存管理只开放登记过的前缀，框架自己的键（如分布式锁）不出现：
+每个包用 `AddCacheNamespace(包名, CacheValueAccess)` 登记键前缀 `<包名>:` 与缓存管理里对值的权限（`Editable` 能看能改、`ReadOnly` 只能看、`Hidden` 不给值）。缓存管理只开放登记过的前缀，框架自己的键（如分布式锁）不出现：
 
-| 命名空间 | 能否改写值 |
+| 命名空间 | 对值的权限 |
 | --- | --- |
-| `access:`、`identity:`、`tenancy:`、`openplatform:` | 否（鉴权、签名与套餐门控相关） |
-| `settings:`、`organization:` | 否（参数里有密文，部门数据要整份一致） |
-| `ai:` | 否（提供商目录的戳键） |
-| `realtime:`（配了 Redis 时才有） | 否（在线状态） |
-| `notification:`、`printing:` | 是 |
+| `identity:` | 不回显（登录与找回流程的票据、验证码与节流计数，看到值就可能冒用；只列键、大小与过期） |
+| `access:`、`tenancy:`、`openplatform:` | 只读（鉴权、签名与套餐门控相关） |
+| `settings:`、`organization:` | 只读（参数里有密文，部门数据要整份一致） |
+| `ai:` | 只读（提供商目录的戳键） |
+| `realtime:`（配了 Redis 时才有） | 只读（在线状态） |
+| `notification:`、`printing:` | 能改写 |
 
-不可改写的命名空间仍可删除，删除后缓存按需重建。
+只读与不回显的命名空间仍可删除，删除后缓存按需重建。
 
 缓存管理在 Maintenance 包，权限码只在平台一侧：
 
@@ -79,8 +80,8 @@ BasicApp 没有自建的后台任务框架，异步工作分下面几类：
 | 类型 | 机制 | 例子 |
 | --- | --- | --- |
 | 定时作业 | 框架 `Scheduling.Database`：Feature 里 `AddJob<T>(名称, 计划)` 代码登记；运行时作业经 Maintenance 的作业管理登记 | 见下表 |
-| 后台循环 | `IHostedFeature` 随应用启停 | Notification 的发送循环与 Telegram 机器人；Auditing 的日志批量写入；Files 的导出执行；Realtime 的在线状态心跳（配了 Redis 时） |
-| 有界队列 | 调用里只入队，后台批量落库 | 七类分表日志（`BasicApp:Auditing:QueueCapacity` / `BatchSize` / `FlushIntervalSeconds`）；操作日志走框架的 `XiHan:Auditing:Database` 队列 |
+| 后台循环 | 能力包里的由 `IHostedFeature` 随特性启停；与特性无关的宿主级循环可以直接登记成 `BackgroundService`，它在特性就绪之后才开始、特性停止之前停下 | Notification 的发送循环与 Telegram 机器人；Auditing 的日志批量写入；Files 的导出执行；Realtime 的在线状态心跳（配了 Redis 时） |
+| 有界队列 | 调用里只入队，后台批量落库 | 八类分表日志（`BasicApp:Auditing:QueueCapacity` / `BatchSize` / `FlushIntervalSeconds`）；操作日志走框架的 `XiHan:Auditing:Database` 队列 |
 | 提交后推送 | `IRealtimePush.SendAsync` 在调用里暂存，`RealtimeDispatchMiddleware` 在调用成功、事务提交之后发出 | `ForceLogout`、`ReceiveNotification`、`TaskProgress` |
 | 提交后失效 | `CacheInvalidation` 暂存，`CacheInvalidationMiddleware` 在工作单元结束后删键 | Access 的授权类缓存、会话门禁、套餐白名单、参数、字典选项、用户设置、部门、消息模板 |
 | 领域事件 | 发件箱随业务写入同一事务，后台投递给订阅方 | 见[实体基类](./entity#领域事件) |
@@ -111,7 +112,7 @@ BasicApp 没有自建的后台任务框架，异步工作分下面几类：
 
 ### 导出
 
-导出任务（`export-tasks.submit`）进进程内队列，后台以发起人的凭据逐页调用对应的列表操作（权限、租户、数据范围与字段安全照常生效），生成 CSV / XLSX 存成 7 天的临时文件，进度经 `TaskProgress` 推送。见[文件与存储](./file#导出中心)。
+导出任务（`export-tasks.submit`）进进程内队列，后台以发起人的凭据逐页调用对应的列表操作（权限、租户、数据范围与字段安全照常生效），生成 CSV / XLSX 存成 7 天的临时文件，进度经 `TaskProgress` 推送。见[文件与存储](./file#导出中心)。导入任务（`import-tasks.submit`）同样进进程内队列，以发起人的凭据按批调批量导入操作，见[导入任务](./file#导入任务)。
 
 ## 下一步
 

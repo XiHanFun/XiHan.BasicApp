@@ -65,12 +65,13 @@
 | 包 | 实体 |
 | --- | --- |
 | Settings | `SysConfig`、`SysDict`、`SysDictItem`、`SysNumberingRule`、`SysNumberingAllocation`（均 `IOwnedByTenant`） |
-| Notification | `SysMessageTemplate`、`SysEmail`、`SysSms`、`SysBotMessage`、`SysEmailConfig`、`SysSmsConfig`、`SysBotConfig`（均 `IOwnedByTenant`）；`SysTelegramBot`、`SysTelegramMessage`（只在平台） |
+| Notification | `SysMessageTemplate`、`SysEmail`、`SysSms`、`SysBotMessage`、`SysEmailConfig`、`SysSmsConfig`、`SysBotConfig`、`SysTelegramChatBinding`（均 `IOwnedByTenant`）；`SysTelegramBot`、`SysTelegramMessage`（只在平台） |
 | Files | `SysStorageConfig`（`IOwnedByTenant`，密钥加密存储） |
-| OpenPlatform | `SysOAuthApp`、`SysOAuthCode`、`SysOAuthToken`、`SysOAuthConsent`、`SysOAuthSigningKey` |
+| OpenPlatform | `SysOAuthApp`、`SysOAuthCode`、`SysOAuthToken`、`SysOAuthConsent`、`SysOAuthSigningKey`；`SysInboundWebhook`（入站 Webhook 报文，只在平台，按月分表）；`SysWebhookSubscription`（出站 Webhook 订阅，按侧）、`SysWebhookDelivery`（出站 Webhook 投递，按侧，按月分表） |
 | Printing | `SysPrintTemplate`（`IOwnedByTenant`） |
 | AI | `SysAiProvider`、`SysAiPrompt`、`SysAiAssistant`（只在平台） |
 | CodeGeneration | `SysCodeGenDataSource`、`SysCodeGenTable`、`SysCodeGenTableColumn`、`SysCodeGenTemplate`、`SysCodeGenHistory`（只在平台） |
+| Plugins | `SysPlugin`、`SysPluginVersion`、`SysPluginGrant`（只在平台） |
 | Runtime | `SysVersion`、`SysMigrationHistory`：结构版本台账与升级脚本记录，平台库与每个独立库各一份 |
 
 ## 租户库实体
@@ -79,9 +80,9 @@
 | --- | --- | --- |
 | Organization | `SysDepartment`、`SysDepartmentHierarchy`、`SysPosition`、`SysUserDepartment` | 部门（闭包表维护层级）、岗位、部门成员（聚合根，发出领域事件） |
 | Access | `SysPermissionRequest` | 授权申请 |
-| Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入历史 |
+| Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入任务、导入历史 |
 | Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
-| Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog` | 七类日志，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
+| Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
 | Workflow | `SysWorkflowTaskRecord`、`SysWorkflowMessageReceipt` | 审批记录（办理、转办、加签、抄送）与已处理的工作流事件回执 |
 | Chat | `SysChatConversation`、`SysChatConversationMember`、`SysChatMessage`、`SysChatMessageReaction` | 会话、成员、消息、表情回应 |
 | AI | `SysKnowledgeDocument` | 知识文档 |

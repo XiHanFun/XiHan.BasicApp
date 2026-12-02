@@ -6,9 +6,9 @@
 
 ## 机读资产
 
-- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 59 页正文
-- [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 29 页后端手册
-- [llms-frontend.txt](https://basicapp.docs.xihanfun.com/llms-frontend.txt): 13 页前端手册
+- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 61 页正文
+- [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 30 页后端手册
+- [llms-frontend.txt](https://basicapp.docs.xihanfun.com/llms-frontend.txt): 14 页前端手册
 - 每页 Markdown：把站点地址后缀成 `.md`，如 https://basicapp.docs.xihanfun.com/ai/agents.md
 
 ## 开始
@@ -51,12 +51,13 @@
 - [文件与存储](https://basicapp.docs.xihanfun.com/backend/file): 本页说明存储配置、文件与副本、上传下载、导出中心与存储配额，适用于后端开发者与运维人员。
 - [健康与可观测性](https://basicapp.docs.xihanfun.com/backend/health-observability): 本页说明健康检查、维护模式、服务监控、链路关联与弹性限制，适用于运维人员与后端开发者。
 - [架构总览](https://basicapp.docs.xihanfun.com/backend/introduction): 本页说明能力包的组成、包之间的分层与宿主的装配方式，适用于开始阅读或修改后端代码的开发者。
-- [日志审计](https://basicapp.docs.xihanfun.com/backend/logging): 本页说明八类日志的来源与内容、链路追踪、写入方式与保留清理，适用于后端开发者与运维、审计人员。
+- [日志审计](https://basicapp.docs.xihanfun.com/backend/logging): 本页说明九类日志的来源与内容、链路追踪、写入方式与保留清理，适用于后端开发者与运维、审计人员。
 - [消息通知](https://basicapp.docs.xihanfun.com/backend/messaging): 本页说明站内通知与收件箱、消息模板、邮件与短信、群机器人与 Telegram 机器人，适用于后端开发者与运营配置人员。
 - [多租户 SaaS](https://basicapp.docs.xihanfun.com/backend/multi-tenancy): 本页说明租户的标识与上下文、租户目录、开通流程、成员、套餐与配额，适用于后端开发者与平台运维人员。
-- [开放平台](https://basicapp.docs.xihanfun.com/backend/open-api): 本页说明 OpenPlatform 包（Tier 2）提供的两种对外接入方式，适用于后端开发者与第三方对接方。
+- [开放平台](https://basicapp.docs.xihanfun.com/backend/open-api): 本页说明 OpenPlatform 包（Tier 2）提供的四种对外接入方式，适用于后端开发者与第三方对接方。
 - [组织架构](https://basicapp.docs.xihanfun.com/backend/organization): 本页说明 Organization 包（Tier 1，依赖 Identity 与 Tenancy）提供的部门、岗位与部门成员，适用于后端开发者。
 - [权限管理](https://basicapp.docs.xihanfun.com/backend/permission): 本页说明权限码、角色、授权规则、套餐门控与菜单，适用于后端开发者与权限配置人员。
+- [插件](https://basicapp.docs.xihanfun.com/backend/plugins): 本页说明插件包的格式、脚本页面、扩展点、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
 - [打印模板](https://basicapp.docs.xihanfun.com/backend/printing): 本页说明打印模板的作用域、数据源登记、操作与权限、演示数据和模块开关，适用于接入单据打印的后端与前端开发者。
 - [实时推送](https://basicapp.docs.xihanfun.com/backend/realtime): 本页说明 Hub 的登记、推送方法、推送契约、在线状态与跨实例，适用于后端开发者。
 - [请求生命周期](https://basicapp.docs.xihanfun.com/backend/request-lifecycle): 本页说明一次调用从进入宿主到返回响应所经过的各个阶段，以及 BasicApp 在各阶段贡献的中间件，适用于排查认证、权限与审计问题的后端开发者。
@@ -71,6 +72,7 @@
 - [常用组件](https://basicapp.docs.xihanfun.com/frontend/components): 本页列出前端常用的组件及其用途，适用于前端开发者。
 - [开发流程](https://basicapp.docs.xihanfun.com/frontend/development): 本页以 Settings 模块的参数页为例，说明前端新增页面的步骤，适用于前端开发者。
 - [灵动岛](https://basicapp.docs.xihanfun.com/frontend/dynamic-island): 本页说明灵动岛能呈现什么、各区放什么由谁决定，以及调用方怎样把一件事放上岛，适用于前端开发者。
+- [页面引导](https://basicapp.docs.xihanfun.com/frontend/guide): 本页说明界面与页面引导何时出现、由哪几章组成、怎样给业务页写自己的一章，适用于前端开发者。
 - [国际化与时区](https://basicapp.docs.xihanfun.com/frontend/i18n): 本页说明前端的区域、文案组织、文案门禁与时区处理，适用于前端开发者。
 - [字体图标](https://basicapp.docs.xihanfun.com/frontend/icon): 本页说明前端的图标写法、离线图标集与图标选择器，适用于前端开发者。
 - [框架简介](https://basicapp.docs.xihanfun.com/frontend/introduction): 本页说明前端的技术栈、目录结构、模块划分与启动流程，适用于前端开发者。

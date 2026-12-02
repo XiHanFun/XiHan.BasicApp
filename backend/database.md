@@ -96,7 +96,7 @@
 | 场景 | 用什么 | 约束 |
 | --- | --- | --- |
 | 按 ID 取、按规约列、计数、增删改、批量 | `IRepository<TEntity, Guid>`（Feature 里 `AddGeneratedRepositories()` 登记） | 自动处理租户、软删除、并发戳、时间；`EntityQuery` 的 `Take` 只收 1–1000 |
-| 分页、投影、联表、聚合 | 包内 `Queries/`，用 `ISqlSugarClient` | 必须以 `TenantScopedQuery.For<T>(context)` 或 `For<T>(client, context)` 起手（按落点取连接，补软删除与租户条件）；平台库里分侧的实体再接 `OwnedByCurrentTenantOrPlatform(context)` 或 `OwnedByCurrentTenant(context)` |
+| 分页、投影、联表、聚合 | 包内 `Queries/`，用 `ISqlSugarClient` | 必须以 `await TenantScopedQuery.ForAsync<T>(context)` 或 `ForAsync<T>(client, context)` 起手（按落点取连接，补软删除、租户与实体过滤器的条件）；平台库里分侧的实体再接 `OwnedByCurrentTenantOrPlatform(context)` 或 `OwnedByCurrentTenant(context)` |
 | 平台一侧的租户库实体 | Runtime 的 `SideRows` | 框架仓储要求调用带租户；平台一侧的行（`platform`）经它按侧读写，写之前开事务 |
 | 按月分表的日志 | 仓储按 `[SplitTable(SplitType.Month)]` 自动走分表入口，`EntityQuery<T>.Within(from, to)` 限定扫描的表；`Queries/` 里用 `.SplitTable(from, to)` | 不给时间范围即扫全部分表 |
 | 独立于调用事务的读写 | `Runtime.Persistence.StoreScope.ReadAsync` / `ReadPrimaryAsync` / `WriteAsync` | 失败计数、会话门禁、读穿缓存的加载 |
@@ -123,7 +123,7 @@
 | PostgreSQL 用例（两库冒烟、从库读主库、并发发号、Provider 一致性、表结构升级等） | 读环境变量 `XIHAN_TEST_POSTGRES`（服务器级连接串，不含库名），测试自建临时库；没设置即跳过 |
 | 整套换一种库跑 | 环境变量 `XIHAN_TEST_DB` 设为 `postgresql`、`mysql`、`sqlserver` 或 `oracle`，每个用例在 `XIHAN_TEST_POSTGRES`、`XIHAN_TEST_MYSQL`、`XIHAN_TEST_SQLSERVER`、`XIHAN_TEST_ORACLE` 指向的服务器上建临时库（Oracle 是临时用户，连接账号要能建用户）；选了库却没配服务器即失败。直接用 SQLite 语句准备数据的用例固定在 SQLite 上 |
 
-CI（`.github/workflows/ci.yml`）的主作业起 `postgres:17-alpine` 服务并设置 `XIHAN_TEST_POSTGRES`；另有一组作业按库各跑一遍集成测试（PostgreSQL 17、MySQL 8.4、SQL Server 2022），测试库关掉刷盘以缩短建表时间。
+CI（`.github/workflows/ci.yml`）的主作业起 `postgres:17-alpine` 服务并设置 `XIHAN_TEST_POSTGRES`；另有一组作业按库各跑一遍集成测试（PostgreSQL 17、MySQL 8.4、SQL Server 2022），测试库关掉刷盘以缩短建表时间。每种库分 3 片并行：`.github/scripts/test-shard.mjs` 按 `test-weights.json` 里这种库上各测试类的实测耗时把类均衡分到各片（没测过的类按平均单例耗时估），每片自己起库，只跑分到的类（`--filter-class`）。各片耗时差得多了就重算权重：用 `gh run download` 下载一轮全绿 CI 的各片结果，交给 `.github/scripts/test-weights.mjs` 重新生成。本机要复现某一片，先用测试程序的 `-list methods/json -noColor` 列出方法，再用分片脚本算出这一片的类。
 
 ## 下一步
 
