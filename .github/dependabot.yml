@@ -1,0 +1,42 @@
+# 依赖自动更新：NuGet 与 npm 每月一查、Actions 每周一查，限制并发 PR 数量避免刷屏。
+# 版本号以仓库手工的依赖升级提交（build(deps)）为准，Dependabot 只负责发现与提醒。
+# 版本更新的 PR 开到 dev：main 与 preview 只接收从 dev 快进的发版提交。
+# 安全更新不受 target-branch 管，只开到默认分支 main：收到后关掉，在 dev 上手工升级。
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/backend"
+    target-branch: "dev"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "build(deps)"
+    ignore:
+      # Microsoft 与 System 的包跟随目标框架的版本线，大版本随目标框架一起手工升级
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    target-branch: "dev"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "build(deps)"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "build(deps)"
