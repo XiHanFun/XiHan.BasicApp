@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -45,7 +45,7 @@ jobs:
           --health-retries 10
       # 宿主配了连接才装的 Redis 与 RabbitMQ：DistributedProvidersTests 读 XIHAN_TEST_REDIS / XIHAN_TEST_RABBITMQ，没设即跳过
       redis:
-        image: redis:7-alpine
+        image: redis:8-alpine
         ports:
           - 6379:6379
         options: >-
@@ -124,17 +124,17 @@ jobs:
         run: |
           case "${{ matrix.db }}" in
             postgresql)
-              docker run -d --name db -p 5432:5432 -e POSTGRES_PASSWORD="$DB_PASSWORD" postgres:17-alpine \
+              docker run -d --name db -p 5432:5432 -e POSTGRES_PASSWORD="$DB_PASSWORD" postgres:19-alpine \
                 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
               echo "XIHAN_TEST_POSTGRES=Host=127.0.0.1;Port=5432;Username=postgres;Password=$DB_PASSWORD" >> "$GITHUB_ENV"
               ready() { docker exec db pg_isready -U postgres; } ;;
             mysql)
-              docker run -d --name db -p 3306:3306 -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" mysql:8.4 \
+              docker run -d --name db -p 3306:3306 -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" mysql:9.7 \
                 --max-connections=1000 --innodb-flush-log-at-trx-commit=0 --sync-binlog=0 --skip-log-bin --innodb-doublewrite=OFF
               echo "XIHAN_TEST_MYSQL=Server=127.0.0.1;Port=3306;User ID=root;Password=$DB_PASSWORD" >> "$GITHUB_ENV"
               ready() { docker exec db mysql -uroot -p"$DB_PASSWORD" -e "SELECT 1"; } ;;
             sqlserver)
-              docker run -d --name db -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$DB_PASSWORD" mcr.microsoft.com/mssql/server:2022-latest
+              docker run -d --name db -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$DB_PASSWORD" mcr.microsoft.com/mssql/server:2025-latest
               echo "XIHAN_TEST_SQLSERVER=Server=127.0.0.1,1433;User ID=sa;Password=$DB_PASSWORD;TrustServerCertificate=True;Encrypt=False" >> "$GITHUB_ENV"
               ready() { docker exec db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_PASSWORD" -Q "SELECT 1"; } ;;
             oracle)
@@ -203,7 +203,7 @@ jobs:
       - name: 安装 Node
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
 
       # 后端导出的 openapi.json 必须与入库的一致；再由它重新生成契约层，diff 也须为空。
       # dotnet run 以工程目录为工作目录，--out 必须给绝对路径
@@ -237,7 +237,7 @@ jobs:
       - name: 安装 Node
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
 
       # 没有锁文件
       - name: 安装依赖
@@ -260,7 +260,7 @@ jobs:
     # 宿主以 Development 环境启动：建库 xihan_basicapp_e2e、建表、播种，凭据与 e2e/env.ts 的缺省连接串一致
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -290,7 +290,7 @@ jobs:
       - name: 安装 Node
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: 安装依赖
         run: pnpm install --no-frozen-lockfile

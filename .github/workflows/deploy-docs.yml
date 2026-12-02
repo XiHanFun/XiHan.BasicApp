@@ -36,10 +36,10 @@ jobs:
       - name: 安装 Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: 安装 pnpm
-        run: npm install -g pnpm@11
+        run: npm install -g pnpm@12
 
       - name: 安装依赖
         run: pnpm install
