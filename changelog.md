@@ -337,3 +337,7 @@
 - **新增** SQL 日志、错误日志与慢 SQL 可配；SignalR 的保活、超时与消息大小可配；转发头（缺省只信本机回环）与跨域（不配即不启用）可配
 - **新增** 数据库宕了，`persistence.sqlsugar.database` 与运行时数据源的健康项如实报失败（`KERNEL_UNAVAILABLE_005`）；代码生成的数据源连接测试有上限，缺省 15 秒（`XiHan:Persistence:DataSources:HealthProbeIntervalSeconds`）
 - **新增** `docker-compose.yml` 一键起 PostgreSQL、后端与前端，`init` 服务先执行表结构升级与种子（见[部署](./deployment#容器-docker-compose)）
+
+## 旧版日志
+
+5.x 及更早版本的更新日志见 [release/v5 分支的 changelog.md](https://github.com/XiHanFun/XiHan.BasicApp/blob/release/v5/docs/changelog.md)。
