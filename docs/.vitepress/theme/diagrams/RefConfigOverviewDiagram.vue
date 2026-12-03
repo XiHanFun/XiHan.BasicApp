@@ -3,15 +3,15 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="宿主配置分三块：ASP.NET Core 自带的键、框架节 XiHan:*（框架各特性装配时读取）与应用节 BasicApp:*（宿主与各能力包读取）；都在启动时读一次，改了要重启" :min-width="720">
+  <DiagramFrame caption="宿主配置分三块：ASP.NET Core 自带的键、框架节 XiHan:*（框架各特性装配时读取）与应用节 BasicApp:*（宿主与各能力包读取）；都在启动时读一次，改了要重启，只有 Logging 的日志级别随配置重载" :min-width="720">
     <div class="ref-cfg">
       <div class="xd-group">
         <div class="xd-group-title">XiHan:* 框架节 · 框架各特性在装配时按清单读取，值不合法即启动失败</div>
         <div class="xd-col">
           <div class="xd-node">
             <strong>内核与宿主</strong>
-            <span class="xd-tag">Kernel</span><span class="xd-tag">Hosting</span><span class="xd-tag">Bindings</span>
-            <small>特性启停与韧性、节点角色；绑定解析器读 db / cache / queue</small>
+            <span class="xd-tag">Kernel</span><span class="xd-tag">Hosting</span><span class="xd-tag">Bindings</span><span class="xd-tag">Configuration</span>
+            <small>特性启停与韧性、节点角色；绑定解析器读 db / cache / queue；配了 Nacos 才接入配置中心</small>
           </div>
           <div class="xd-node">
             <strong>数据与消息</strong>

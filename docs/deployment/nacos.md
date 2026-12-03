@@ -1,10 +1,6 @@
 # 配置中心 Nacos
 
-[Nacos](https://nacos.io/docs/v2.5/what-is-nacos/) 是一个开源的配置中心与服务注册中心。本页讲两件事：用 Docker 部署 Nacos 服务；让 BasicApp 从 Nacos 读配置要改什么、改了之后哪些配置能在运行中生效、Nacos 出故障时应用会怎样。配置中心本身的概念与取舍见[配置中心与服务发现](../concepts/config-center)。
-
-::: warning BasicApp 没有内置 Nacos 接入
-宿主工程没有引用框架的 Nacos 包，`BasicAppHost.Create` 里也没有加入 Nacos 配置源。只在宿主工程加一行包引用、再写 `XiHan:Configuration:Nacos` 配置节**不会生效**：框架不会因为引用了包就自动加配置源，应用照常启动，Nacos 一次请求也收不到（本页实测如此）。要用 Nacos，按下文[接入 BasicApp](#接入-basicapp)在宿主里加十几行代码。这是二次开发改动，不是开箱即用的功能，升级 BasicApp 时要自己合并。
-:::
+[Nacos](https://nacos.io/docs/v2.5/what-is-nacos/) 是一个开源的配置中心与服务注册中心。BasicApp 的宿主内置了 Nacos 配置源，缺省关闭：配了 Nacos 地址才接入，没配时宿主只读本地配置，与不带这项功能时完全一样。本页讲三件事：用 Docker 部署 Nacos 服务；在 BasicApp 里开启接入；开启后哪些配置能在运行中生效、Nacos 出故障时应用会怎样。配置中心本身的概念与取舍见[配置中心与服务发现](../concepts/config-center)。
 
 ## 需不需要配置中心
 
@@ -14,20 +10,20 @@ BasicApp 的配置几乎都在启动时读一次：`BasicApp:*` 由宿主与各�
 | --- | --- |
 | 单机或一套 Docker Compose | `appsettings.json` 加环境变量（`.env`）就够了，不需要 Nacos，见[部署前准备](./prerequisites) |
 | Kubernetes | 不敏感的配置做成 ConfigMap，挂载后用环境变量 `XIHAN_CONFIG_PATH` 指向它（框架的[配置目录](https://framework.docs.xihanfun.com/configuration/config-directory)）；连接与密钥用 Secret 按 Service Binding 挂载。同样不需要 Nacos |
-| 已经在用 Nacos，多套环境、多个实例要在一处管理配置 | 按本页接入 |
+| 已经在用 Nacos，多套环境、多个实例要在一处管理配置 | 按本页开启 |
 | 想在运行中改业务开关 | 用系统参数，不用配置中心 |
 
-## 接入后的样子
+## 开启后的样子
 
 <DeployNacosTopologyDiagram />
 
-接入之后，每个实例启动时按「命名空间 → 分组 → Data ID」从 Nacos 取一份 JSON 文档，叠在本地配置之上；取不到就启动失败。运行中，实例一直挂着一个长轮询请求，Nacos 上的内容一变就应答，实例随即取回整份文档、替换这一层配置并触发重载。数据库连接串、各类密钥与 Nacos 自己的账号仍由环境变量或 Service Binding 提供，不放进 Nacos。
+开启之后，每个实例启动时按「命名空间 → 分组 → Data ID」从 Nacos 取一份文档，叠在本地配置之上；取不到就启动失败。运行中，实例一直挂着一个长轮询请求，Nacos 上的内容一变就应答，实例随即取回整份文档、替换这一层配置并触发重载。数据库连接串、各类密钥与 Nacos 自己的账号仍由环境变量或 Service Binding 提供，不放进 Nacos。
 
 ## 部署 Nacos 服务
 
 ### 选版本
 
-BasicApp 当前使用的框架 Nacos 客户端不依赖 Nacos SDK，直接调 Nacos 的 HTTP 配置接口 v1：取配置 `/v1/cs/configs`、监听 `/v1/cs/configs/listener`、登录 `/v1/auth/login`。所以服务端要用 **Nacos 2.x**，本页以 `nacos/nacos-server:v2.5.5` 实测通过。较新的 Nacos 3.x 不再提供这组 v1 接口（实测 `v3.3.1` 对它们答 404），连不上。
+框架的 Nacos 客户端不依赖 Nacos SDK，直接调 Nacos 的 HTTP 配置接口 v1：取配置 `/v1/cs/configs`、监听 `/v1/cs/configs/listener`、登录 `/v1/auth/login`。所以服务端要用 **Nacos 2.x**，本页以 `nacos/nacos-server:v2.5.5` 实测通过。较新的 Nacos 3.x 不再提供这组 v1 接口（实测 `v3.3.1` 对它们答 404），连不上。
 
 客户端只用 8848 端口，HTTP 接口与控制台都在上下文路径 `/nacos` 下。9848 等 gRPC 端口是给 Nacos 官方 SDK 与集群节点之间用的，BasicApp 用不到。
 
@@ -73,7 +69,7 @@ curl -X POST http://127.0.0.1:8848/nacos/v1/auth/users/admin --data-urlencode 'p
 
 ### 加进 Docker Compose
 
-用[一体部署](./docker-compose)时，可以另写一个覆盖文件 `docker-compose.nacos.yml`，与仓库里的 `docker-compose.yml` 一起使用。`init`（执行 `schema upgrade` 与 `seed`）和 `backend` 都经 `BasicAppHost.Create` 构建宿主，都要读 Nacos，所以两者都等 Nacos 就绪再启动：
+用[一体部署](./docker-compose)时，可以另写一个覆盖文件 `docker-compose.nacos.yml`，与仓库里的 `docker-compose.yml` 一起使用。`init`（执行 `schema upgrade` 与 `seed`）和 `backend` 都经同一个宿主启动，都要读 Nacos，所以两者都等 Nacos 就绪再启动：
 
 ```yaml
 x-nacos-env: &nacos-env
@@ -134,7 +130,7 @@ docker compose -f docker-compose.yml -f docker-compose.nacos.yml up -d nacos
 docker compose -f docker-compose.yml -f docker-compose.nacos.yml up -d --build
 ```
 
-后端镜像要用改过的源码重新构建（`--build`），发布的 `ghcr.io/xihanfun/xihan-basicapp` 镜像里没有这段接入代码。
+只用 `docker-compose.yml` 时不起 Nacos，后端也不接入。
 
 ### 生产集群
 
@@ -148,7 +144,7 @@ Nacos 用三级定位一份配置，与 BasicApp 的对应关系如下：
 | --- | --- | --- |
 | 命名空间 | `XiHan:Configuration:Nacos:Tenant`，填命名空间 **ID**，不是名称；留空是公共命名空间 | 一个环境一个：`basicapp-dev`、`basicapp-test`、`basicapp-prod` |
 | 分组 | `XiHan:Configuration:Nacos:Group`，缺省 `DEFAULT_GROUP` | 一个系统一个，如 `XIHAN_BASICAPP` |
-| Data ID | 接入代码里写定的 `xihan-basicapp.json` | 一个应用一份 |
+| Data ID | 宿主写定，随格式取：`Json` 是 `xihan-basicapp.json`，`Properties` 是 `xihan-basicapp.properties` | 一个应用一份 |
 
 文档内容与 `appsettings.json` 同一个结构，只放随环境变化、又不敏感的值：
 
@@ -166,7 +162,7 @@ Nacos 用三级定位一份配置，与 BasicApp 的对应关系如下：
 }
 ```
 
-读法与 `appsettings.json` 相同：嵌套对象展平成 `A:B`，数组按下标展平成 `A:0`、`A:1`，与本地同名数组按下标合并；空对象与空数组不产生键。键不区分大小写，同一个键在文档里出现两次（含只差大小写）时整份文档不合法，一个也不取。也可以用 properties 格式（每行 `BasicApp.ApiDocs.Enabled=false`），在 BasicApp 里把 `XiHan:Configuration:Nacos:Format` 设为 `Properties`。
+读法与 `appsettings.json` 相同：嵌套对象展平成 `A:B`，数组按下标展平成 `A:0`、`A:1`，与本地同名数组按下标合并；空对象与空数组不产生键。键不区分大小写，同一个键在文档里出现两次（含只差大小写）时整份文档不合法，一个也不取。也可以用 properties 格式（每行 `BasicApp.ApiDocs.Enabled=false`），这时把 `XiHan:Configuration:Nacos:Format` 设为 `Properties`，Data ID 随之换成 `xihan-basicapp.properties`。
 
 ### 账号与权限
 
@@ -195,49 +191,9 @@ curl -X POST -H "$H" $N/v1/cs/configs -d dataId=xihan-basicapp.json -d group=XIH
 
 各接口的参数见 Nacos 官方的 [Open API 指南](https://nacos.io/docs/v2.5/guide/user/open-api/)。
 
-## 接入 BasicApp
+## 在 BasicApp 里开启
 
-框架的 Nacos 包提供两样东西：配置源扩展 `AddXiHanNacos`，以及能力包 `NacosConfigurationFeature`。把 Nacos 的内容放进 `IConfiguration` 的是前者，它要在宿主构建配置时调用，而且要早于 `AddXiHan`，因为框架在 `AddXiHan` 里就读取选项与绑定；后者只往容器里登记一个 `IRemoteConfigurationClient`，不往配置里加任何东西，接配置源用不到它。BasicApp 的宿主两样都没用，所以要按下面的步骤改源码。
-
-先在宿主工程 `backend/src/XiHan.BasicApp.Host/XiHan.BasicApp.Host.csproj` 的框架引用里加一行（`XiHanFrameworkReference` 由 `backend/Directory.Build.targets` 按解决方案翻译成 NuGet 包或源码引用，不写版本）：
-
-```xml{3}
-    <!-- 命令模式：help / graph / pipeline / operations / invoke 由框架提供，seed 由本宿主登记 -->
-    <XiHanFrameworkReference Include="XiHan.Framework.Hosting.CommandLine" />
-    <XiHanFrameworkReference Include="XiHan.Framework.Configuration.Nacos" />
-  </ItemGroup>
-```
-
-再改 `backend/src/XiHan.BasicApp.Host/BasicAppHost.cs`：文件顶部加两个 `using`，`Create` 方法里在 `configure?.Invoke(builder);` 之后加入配置源：
-
-```csharp
-using XiHan.Framework.Configuration.Abstractions.Remote;
-using XiHan.Framework.Configuration.Nacos;
-```
-
-```csharp{4-14}
-        // 先让调用方改配置与服务：AddXiHan 在这一步就读配置、装配特性
-        configure?.Invoke(builder);
-
-        // 配了 Nacos 地址才接入配置中心：要在读模块开关与 AddXiHan 之前加入，宿主与框架的选项才读得到远端的值
-        if (!string.IsNullOrWhiteSpace(builder.Configuration[$"{NacosOptions.ConfigurationSection}:ServerAddresses"]))
-        {
-            builder.Configuration.AddXiHanNacos(
-                NacosOptions.FromConfiguration(builder.Configuration),
-                new RemoteConfigurationOptions("xihan-basicapp.json")
-                {
-                    // 配置在日志之前构建，加载与轮询的失败只能从这里报告
-                    OnError = static error => Console.Error.WriteLine($"Nacos: {error}"),
-                });
-        }
-
-        // 可选模块的开关在调用方改完配置之后读（测试可以关掉模块）
-        var modules = HostModules.FromConfiguration(builder.Configuration);
-```
-
-位置有讲究：紧随其后的 `HostModules.FromConfiguration` 与 `HostProviders.FromConfiguration` 决定装哪些模块与 Provider，再往后是 `AddXiHan`。配置源加在它们之后，Nacos 里的模块开关与框架节就都不起作用。没配 `ServerAddresses` 时这段什么都不做，开发机、集成测试与 `contracts export` 照旧。
-
-然后提供连接设置。Nacos 的账号密码是密钥，部署时用环境变量给：
+开启只要提供连接设置，不改代码。Nacos 地址给出即开启，地址可以来自配置节 `XiHan:Configuration:Nacos:ServerAddresses`，也可以来自资源绑定 `nacos`；两处都没有（或只有空白）就不接入。账号密码是密钥，部署时用环境变量给：
 
 ::: code-group
 
@@ -267,48 +223,61 @@ XiHan__Configuration__Nacos__AllowInsecureHttp=true
 }
 ```
 
+```bash [资源绑定]
+# 与 db、cache 同样的写法：值是地址，username / password 属性是账号
+XiHan__Bindings__nacos__type=configuration:remote
+XiHan__Bindings__nacos__value=https://nacos.example.com
+XiHan__Bindings__nacos__username=basicapp
+XiHan__Bindings__nacos__password=<应用账号密码>
+# 分组、命名空间与其余选项仍写在 XiHan:Configuration:Nacos 节
+XiHan__Configuration__Nacos__Tenant=basicapp-prod
+XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
+```
+
 :::
 
-最后重新构建、发布并启动。验证接入是否生效，可以在 Nacos 的文档里临时写 `"BasicApp": { "ApiDocs": { "Enabled": true } }`：Production 环境缺省不映射接口文档，`/openapi.json` 答 404；读到 Nacos 之后答 200。看完记得改回去。Nacos 服务端的 `/home/nacos/logs/config-client-request.log` 也会记下每次取配置的请求。
+`appsettings.json` 里这一节缺省是注释掉的。宿主在 `BasicAppHost.Create` 里加入 Nacos 配置源，位置在读可选模块开关、选 Provider 与 `AddXiHan` 之前，所以 Nacos 文档里的模块开关与框架节在启动时就生效（集成测试 `HostConfigurationCenterTests` 用 Nacos 文档关掉聊天模块，聊天接口随之答 404）。接入逻辑在 `backend/src/XiHan.BasicApp.Host/HostConfigurationCenter.cs`。
+
+验证接入是否生效，可以在 Nacos 的文档里临时写 `"BasicApp": { "ApiDocs": { "Enabled": true } }`：Production 环境缺省不映射接口文档，`/openapi.json` 答 404；读到 Nacos 之后答 200。看完记得改回去。Nacos 服务端的 `/home/nacos/logs/config-client-request.log` 也会记下每次取配置的请求。
 
 ### 连接选项
 
-`XiHan:Configuration:Nacos` 节由框架的 `NacosOptions.FromConfiguration` 读取：
+`XiHan:Configuration:Nacos` 节的读法与框架的 `NacosOptions.FromConfiguration` 相同：
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `ServerAddresses` | 无，必填 | 绝对的 `http` / `https` 地址，逗号或分号分隔，按顺序尝试。地址里的路径是 Nacos 的上下文路径，不写时用 `/nacos`，`http://host:8848` 与 `http://host:8848/nacos` 等价 |
+| `ServerAddresses` | 无 | 绝对的 `http` / `https` 地址，逗号或分号分隔，按顺序尝试。地址里的路径是 Nacos 的上下文路径，不写时用 `/nacos`，`http://host:8848` 与 `http://host:8848/nacos` 等价。绑定 `nacos` 的值优先；两处都没有即不开启 |
 | `Group` | `DEFAULT_GROUP` | 分组 |
 | `Tenant` | 空（公共命名空间） | 命名空间 ID |
-| `UserName` / `Password` | 无 | 两个都给出时先登录取令牌，到期前一分钟续期；令牌放在 `Authorization` 请求头里 |
+| `UserName` / `Password` | 无 | 两个都给出时先登录取令牌，到期前一分钟续期；令牌放在 `Authorization` 请求头里。绑定 `nacos` 的 `username` / `password` 属性各自优先 |
 | `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址会让启动失败（口令与令牌是明文）；链路另有保护时才设为 `true` |
-| `Format` | `Json` | `Json` 或 `Properties` |
+| `Format` | `Json` | `Json` 或 `Properties`，Data ID 随之取 `xihan-basicapp.json` 或 `xihan-basicapp.properties` |
 | `LongPollTimeoutSeconds` | `30` | 长轮询的等待窗口 |
 | `RequestTimeoutSeconds` | `10` | 取配置与登录的单次超时 |
 
-`Format`、两个超时与 `AllowInsecureHttp` 写了值就必须合法，写错启动即失败。接入代码里的 `RemoteConfigurationOptions` 决定这一层配置源怎么加载：
+`Format`、两个超时与 `AllowInsecureHttp` 写了值就必须合法，写错启动即失败。下面几项由宿主固定，不经配置调整：
 
-| 属性 | 接入代码里的取值 | 说明 |
+| 项 | 取值 | 说明 |
 | --- | --- | --- |
-| 命名空间（构造参数） | `xihan-basicapp.json` | 即 Nacos 的 Data ID |
-| `PollInterval` | 缺省 30 秒 | 轮询周期；每次轮询带着已知版本发长轮询 |
-| `LoadTimeout` | 缺省 10 秒 | 启动时首次加载的超时 |
-| `Optional` | 缺省 `false` | 首次加载失败即启动失败 |
-| `Prefix` | 不设 | 文档挂在配置根上，与 `appsettings.json` 同结构 |
-| `OnError` | 写到标准错误 | 加载与轮询失败的唯一报告渠道 |
+| Data ID | `xihan-basicapp.json` / `xihan-basicapp.properties` | 随 `Format` |
+| 挂载位置 | 配置根 | 文档与 `appsettings.json` 同结构，不加前缀 |
+| 轮询周期 | 30 秒 | 每次轮询带着已知版本发长轮询 |
+| 首次加载超时 | 10 秒 | 超时即启动失败 |
+| 首次加载失败 | 启动失败 | 不提供「Nacos 不可用也照样启动」的开关 |
+| 失败报告 | 标准错误 | 加载与轮询失败的唯一报告渠道，见[故障时的行为](#故障时的行为) |
 
-框架的 `NacosConfigurationFeature` 还声明了一个可选的资源绑定 `nacos`（地址与账号可来自 Service Binding），但那只作用于容器里的客户端；上面的配置源只读 `XiHan:Configuration:Nacos` 节。
+`ConfigurationSchema.json` 里登记了这一节与绑定 `nacos`，编辑 `appsettings*.json` 时有提示与校验。
 
 ## 配置的加载顺序
 
 <DeployConfigSourcesDiagram />
 
-宿主的配置来源从低到高是：`DOTNET_` / `ASPNETCORE_` 前缀的主机环境变量 → `appsettings.json` → `appsettings.{环境}.json` → `XIHAN_CONFIG_PATH` 目录里的 JSON 文件（框架在 `AddXiHan` 时插在 appsettings 之后，没设这个变量就没有）→ 用户机密（只在 Development）→ 环境变量 → 命令行参数 → Nacos（按上面的改动追加在最后）。同一个键，后面的覆盖前面的。
+宿主的配置来源从低到高是：`DOTNET_` / `ASPNETCORE_` 前缀的主机环境变量 → `appsettings.json` → `appsettings.{环境}.json` → `XIHAN_CONFIG_PATH` 目录里的 JSON 文件（框架在 `AddXiHan` 时插在 appsettings 之后，没设这个变量就没有）→ 用户机密（只在 Development）→ 环境变量 → 命令行参数 → Nacos（配了才有）。同一个键，后面的覆盖前面的。
 
 由此有三点要注意：
 
 - Nacos 排在环境变量之后，同一个键两处都写时 Nacos 赢。部署时用环境变量临时改的值会被 Nacos 盖住，所以一个键只在一处维护。
-- 资源绑定（`db`、`cache`、`queue`）不是配置源。框架先读 `SERVICE_BINDING_ROOT` 目录，再从合成后的配置里读 `XiHan:Bindings:<名>`，同名时配置整个盖掉目录里的那一份。在 Nacos 里写 `XiHan:Bindings` 会盖掉 Kubernetes 挂进来的 Secret，不要这样做。
+- 资源绑定（`db`、`cache`、`queue`）不是配置源。框架先读 `SERVICE_BINDING_ROOT` 目录，再从合成后的配置里读 `XiHan:Bindings:<名>`，同名时配置整个盖掉目录里的那一份。在 Nacos 里写 `XiHan:Bindings` 会盖掉 Kubernetes 挂进来的 Secret，不要这样做。绑定 `nacos` 本身在加入 Nacos 之前就读完了，写进 Nacos 也不起作用。
 - 用户机密只在 Development 读，部署环境不受它影响。
 
 框架这一侧的规则见[远程配置与密钥](https://framework.docs.xihanfun.com/configuration/remote)与[资源绑定](https://framework.docs.xihanfun.com/configuration/bindings)，ASP.NET Core 的缺省顺序见 [ASP.NET Core 中的配置](https://learn.microsoft.com/zh-cn/aspnet/core/fundamentals/configuration/)。
@@ -319,10 +288,10 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 
 | 配置 | 改了之后 | 原因 |
 | --- | --- | --- |
-| `Logging:LogLevel:*` | 运行中生效。实测把 `Microsoft.AspNetCore` 从 `Warning` 改成 `Information`，不重启，请求日志随即出现 | ASP.NET Core 的日志筛选随配置重载 |
+| `Logging:LogLevel:*` | 运行中生效。实测把 `Microsoft.AspNetCore` 从 `Warning` 改成 `Information`，不重启，十几秒后请求日志出现 | ASP.NET Core 的日志筛选随配置重载 |
 | `BasicApp:*` | 重启后生效。实测把 `BasicApp:Modules:Chat:Enabled` 从 `false` 改成 `true`，不重启时接口文档里没有聊天模块的操作，重启后才出现 | 宿主在启动时按它装配模块、映射端点，各能力包在装配时把选项读进单例 |
 | `XiHan:*` | 重启后生效 | 框架在 `AddXiHan` 时读取选项，登记为单例 |
-| `XiHan:Bindings:*`、`Kestrel` | 不放进 Nacos | 连接、密钥与监听地址属于部署，见上一节 |
+| `XiHan:Bindings:*`、`XiHan:Configuration:Nacos`、`Kestrel` | 不放进 Nacos | 连接、密钥、Nacos 自己的连接设置与监听地址属于部署，见上一节 |
 
 多个实例各自监听、各自重载。要重启才生效的改动，发布后按[多实例集群](./cluster)滚动重启各实例；滚动期间新旧实例的取值不同，模块开关这类影响接口与菜单的改动放在低峰期做。
 
@@ -340,30 +309,30 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 
 | 情形 | 结果 |
 | --- | --- |
-| 启动时连不上 Nacos（地址错、服务没起、超过 10 秒） | 标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] …`，随后 `FrameworkException` 让进程退出；`schema upgrade`、`seed` 等命令同样失败。实测如此 |
+| 启动时连不上 Nacos（地址错、服务没起、超过 10 秒） | 标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] …`，随后 `FrameworkException` 让进程退出；`schema upgrade`、`seed` 等命令同样失败。实测如此，集成测试也覆盖了 |
 | 启动时该命名空间与分组下没有这个 Data ID | `CONFIGURATION_NOTFOUND_001`，启动失败。实测如此 |
 | 文档不是合法的 JSON，或有重复的键 | `CONFIGURATION_VALIDATION_001`：启动时遇到即启动失败；运行中发布了坏文档，保留上一份，每个周期报告一次 |
 | 运行中 Nacos 停了 | 继续用最后一份成功取到的配置，标准错误每个周期一条 `CONFIGURATION_UNAVAILABLE_001`；Nacos 恢复后自动接上。实测如此 |
 | 应用账号缺公共命名空间的读权限 | 启动正常，之后每个周期一条 `Nacos listen failed with status 403`，改动不生效。实测如此 |
 | 配了账号，地址却是非本机的 `http` | 启动时抛出 `ArgumentException: Nacos credentials would be sent in clear text to …`。实测如此 |
 
-把 `RemoteConfigurationOptions.Optional` 设为 `true` 可以让 Nacos 不可用时照样启动，但那时应用用的是本地配置，与 Nacos 上的期望值不一致，而且不会有任何提示进入应用日志。建议保持缺省，让问题在启动时暴露。
+宿主不提供「Nacos 不可用也照样启动」的开关：那样应用会带着本地配置运行，与 Nacos 上的期望值不一致，而且应用日志里没有任何提示。问题在启动时暴露，比带着错误的配置跑起来更容易处理。
 
 ## 进阶与大型项目
 
-- **公共配置与应用配置分开**：多个应用共用的一部分（如日志级别）放一个公共 Data ID，在 `xihan-basicapp.json` 之前再调用一次 `AddXiHanNacos` 挂上它，后加入的覆盖先加入的。
-- **Data ID 做成可配置**：接入代码里写定了 `xihan-basicapp.json`；同一个命名空间与分组下要跑多套 BasicApp 时，改成从某个配置键或环境变量读。这是你自己维护的代码，键名自定。
+- **一个命名空间与分组下只放一套 BasicApp**：Data ID 由宿主写定，同一个环境要跑多套 BasicApp 时，用不同的分组（或命名空间）把它们分开。
+- **公共配置与应用配置分开**：宿主只挂一份文档。多个应用要共用一部分配置（如日志级别）时，属于二次开发：在 `HostConfigurationCenter.AddNacos` 里于应用文档之前再调用一次 `AddXiHanNacos` 挂上公共 Data ID，后加入的覆盖先加入的。
 - **回滚**：Nacos 控制台保留每份配置的历史版本，可以直接回滚到某一版；回滚同样会触发各实例重载，要重启才生效的项照旧要重启。
 - **Nacos 本身的高可用**：见上文[生产集群](#生产集群)。BasicApp 实例只在启动时强依赖 Nacos，所以 Nacos 集群维护期间不要同时重启应用实例。
 
 ## 常见问题
 
-::: details 只在宿主加了包引用和配置节，为什么没有效果？
-框架不会因为引用了包就把 Nacos 加成配置源，`NacosConfigurationFeature` 也只登记客户端、不加配置源。必须在 `BasicAppHost.Create` 里调用 `AddXiHanNacos`，见[接入 BasicApp](#接入-basicapp)。
+::: details 怎么确认应用读到了 Nacos？
+看 `XiHan:Configuration:Nacos:ServerAddresses`（或绑定 `nacos` 的值）是否真的传进了进程：环境变量里的分节用双下划线，写成单下划线或冒号不会生效。然后用上文[在 BasicApp 里开启](#在-basicapp-里开启)最后的办法，临时在 Nacos 里打开接口文档，看 `/openapi.json` 是否从 404 变成 200。
 :::
 
 ::: details 改了 Nacos 里的值，应用没有变化？
-依次排查：这个键是不是要重启才生效（见[哪些配置改了立即生效](#哪些配置改了立即生效)）；标准错误里有没有 `listen failed with status 403`（应用账号缺公共命名空间的读权限）；`Tenant` 填的是不是命名空间 ID 而不是名称；`Group` 与发布时的分组是否一致；同一个键是不是在环境变量里也写了（Nacos 排在环境变量之后，此时以 Nacos 为准，反过来就不是这个原因）。
+依次排查：这个键是不是要重启才生效（见[哪些配置改了立即生效](#哪些配置改了立即生效)）；标准错误里有没有 `listen failed with status 403`（应用账号缺公共命名空间的读权限）；`Tenant` 填的是不是命名空间 ID 而不是名称；`Group` 与发布时的分组是否一致；发布的 Data ID 与 `Format` 是否对应；同一个键是不是在环境变量里也写了（Nacos 排在环境变量之后，此时以 Nacos 为准，反过来就不是这个原因）。
 :::
 
 ::: details 启动报 Nacos credentials would be sent in clear text
@@ -371,18 +340,18 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 :::
 
 ::: details 能用 Nacos 3.x 吗？
-不能。BasicApp 当前使用的框架 Nacos 客户端只走 v1 接口，较新的 Nacos 3.x 不再提供这组接口（实测 `v3.3.1` 取配置答 404）。请用 Nacos 2.x。
+不能。框架的 Nacos 客户端只走 v1 接口，较新的 Nacos 3.x 不再提供这组接口（实测 `v3.3.1` 取配置答 404）。请用 Nacos 2.x。
 :::
 
 ::: details 应用日志里为什么看不到 Nacos 的报错？
-配置在日志系统建好之前加载，接入代码把失败写到标准错误。看容器或服务管理器收集的标准错误输出。
+配置在日志系统建好之前加载，宿主把失败写到标准错误。看容器或服务管理器收集的标准错误输出。
 :::
 
 ## 延伸阅读
 
 - [配置中心与服务发现](../concepts/config-center)：配置中心解决什么问题、怎么取舍
 - [部署前准备](./prerequisites)：配置项、密钥与 Service Binding
-- [配置参考](../configuration)：每个配置项的含义
+- [配置参考](../configuration#xihan-configuration-nacos)：这一节每个键的含义
 - [Docker Compose 一体部署](./docker-compose)、[多实例集群](./cluster)、[安全加固](./security)
 - 框架文档：[远程配置与密钥](https://framework.docs.xihanfun.com/configuration/remote)、[配置目录与热更新](https://framework.docs.xihanfun.com/configuration/config-directory)、[资源绑定](https://framework.docs.xihanfun.com/configuration/bindings)
 - Nacos 官方：[Docker 快速开始](https://nacos.io/docs/v2.5/quickstart/quick-start-docker/)、[权限校验](https://nacos.io/docs/v2.5/guide/user/auth/)、[集群部署说明](https://nacos.io/docs/v2.5/guide/admin/cluster-mode-quick-start/)、[Open API 指南](https://nacos.io/docs/v2.5/guide/user/open-api/)

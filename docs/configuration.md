@@ -16,6 +16,7 @@
 | 4 | 用户机密 | 只在 Development 读取；宿主工程登记了 `UserSecretsId`，本机的密钥可以放这里，不写进文件 |
 | 5 | 环境变量 | 容器与服务器部署的主要方式，写法见下一节 |
 | 6 | 命令行参数 | `--键=值`，如 `dotnet XiHan.BasicApp.Host.dll --BasicApp:Seed:RunOnStartup=true` |
+| 7 | Nacos | 配了 Nacos 地址才有：从配置中心取一份与 `appsettings.json` 同结构的文档，叠在以上全部来源之上，见 [`XiHan:Configuration:Nacos`](#xihan-configuration-nacos) |
 
 叠加规则与各来源的细节见 ASP.NET Core 文档的[配置](https://learn.microsoft.com/zh-cn/aspnet/core/fundamentals/configuration/)与[机密管理](https://learn.microsoft.com/zh-cn/aspnet/core/security/app-secrets)；配置目录这一层由框架加进来，见框架文档的[配置目录](https://framework.docs.xihanfun.com/configuration/config-directory)。
 
@@ -23,7 +24,7 @@
 
 服务绑定 `XiHan:Bindings:*` 另有一个来源：环境变量 `SERVICE_BINDING_ROOT` 指向的目录（Kubernetes Service Binding）。配置里有同名绑定时，以配置为准，目录里的那份整个不读，见 [`XiHan:Bindings:db`](#xihan-bindings-db)。
 
-宿主缺省只读上面这些来源。宿主目录下的 `xihan.app.json` 是框架打包工具读的应用清单，宿主运行时不读它。接入远程配置中心见 [配置中心 Nacos](./deployment/nacos)。
+没配 Nacos 时宿主只读前六层本地来源。宿主目录下的 `xihan.app.json` 是框架打包工具读的应用清单，宿主运行时不读它。部署 Nacos 与开启接入见 [配置中心 Nacos](./deployment/nacos)。
 
 ### 环境变量的写法
 
@@ -59,7 +60,7 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 
 - 框架节 `XiHan:*` 由 XiHan.Framework 的各个特性在装配时读一次。写了就校验，类型、范围或枚举值不合法时启动即失败，不退回缺省值。框架这一侧的配置模型见框架文档的[配置模型与选项](https://framework.docs.xihanfun.com/configuration/options)。
 - 应用节 `BasicApp:*` 由宿主与各能力包的 Options 读取。多数节写错同样启动即失败；少数节宽松处理（不合法的值按缺省值或夹到范围内），在对应小节里写明。
-- 两组都只在启动时读：改了配置要重启进程。`Logging` 的日志级别例外，它由 ASP.NET Core 监听配置文件，改了文件即时生效。
+- 两组都只在启动时读：改了配置要重启进程。`Logging` 的日志级别例外，它随配置重载：改了配置文件或 Nacos 上的文档即时生效。
 - 运行中要调的参数不放配置文件，而是后台「参数配置」里的系统参数，改了即时生效：密码策略 `identity.password`、登录方式 `identity.login-methods`、聊天策略 `chat.policy`、Telegram 机器人 `notification.telegram`、日志保留天数 `auditing.retention-days` 等，见[系统设置](./backend/settings)。
 
 | 文件 | 入库 | 用途 |
@@ -192,6 +193,23 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 ```
 
 独立库租户的连接串不写在配置里：由 `tenants.configure-database` 写进租户目录，以 `ISecretProtector` 密文存放。
+
+## `XiHan:Configuration:Nacos`
+
+Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载失败即启动失败，加载与轮询的失败写到标准错误。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `ServerAddresses` | 不写（不接入） | 绝对的 `http` / `https` 地址，逗号或分号分隔，按顺序尝试；路径是 Nacos 的上下文路径，不写即 `/nacos`。绑定 `nacos` 的值优先 |
+| `Group` | `DEFAULT_GROUP` | 分组 |
+| `Tenant` | 空（公共命名空间） | 命名空间 ID，不是名称 |
+| `UserName` / `Password` | 不写 | 两个都给出时先登录取令牌；绑定 `nacos` 的 `username` / `password` 属性优先。部署时用环境变量提供 |
+| `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址启动即失败；只在链路另有保护时打开 |
+| `Format` | `Json` | `Json` 或 `Properties` |
+| `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口 |
+| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时 |
+
+用绑定提供时写法与 `db` 相同：`XiHan__Bindings__nacos__type=configuration:remote`、`XiHan__Bindings__nacos__value=<地址>`，账号放在属性 `username`、`password` 里；分组、命名空间与其余选项仍写在本节。
 
 ## 分布式缓存与消息
 

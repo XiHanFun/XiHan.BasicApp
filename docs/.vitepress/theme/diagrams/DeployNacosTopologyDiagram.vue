@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="接入 Nacos 后：每个实例启动时按命名空间、分组与 Data ID 取一份 JSON 文档，运行中挂着长轮询等变化；连接串、密钥与 Nacos 账号仍由环境变量或 Service Binding 提供" :min-width="620">
+  <DiagramFrame caption="接入 Nacos 后：每个实例启动时按命名空间、分组与 Data ID 取一份文档，运行中挂着长轮询等变化；连接串、密钥与 Nacos 账号仍由环境变量或 Service Binding 提供" :min-width="620">
     <svg viewBox="0 0 760 380" role="img" aria-label="Nacos 接入拓扑">
       <defs>
         <marker id="dnt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

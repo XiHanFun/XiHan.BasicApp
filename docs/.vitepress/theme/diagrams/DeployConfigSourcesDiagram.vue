@@ -40,9 +40,9 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
           </div>
         </div>
         <div class="xd-layer">
-          <div class="xd-layer-label">配置中心<small>二次开发后</small></div>
+          <div class="xd-layer-label">配置中心<small>配了才有</small></div>
           <div class="xd-row">
-            <div class="xd-node is-warn"><strong>Nacos（AddXiHanNacos）</strong><small>在 BasicAppHost.Create 里追加在最后，覆盖上面全部；缺省没有这一层</small></div>
+            <div class="xd-node is-warn"><strong>Nacos</strong><small>配了 ServerAddresses 或绑定 nacos 才加入，排在最后、覆盖上面全部；在读模块开关与 AddXiHan 之前加入</small></div>
           </div>
         </div>
       </div>
@@ -54,7 +54,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
           <div class="xd-arrow is-down" />
           <div class="xd-node is-brand"><strong>XiHan:Bindings:&lt;名&gt;</strong><small>从左侧合成后的配置里读，同名时整个覆盖目录里的</small></div>
           <div class="xd-arrow is-down" />
-          <div class="xd-node"><strong>AddXiHan 解析</strong><small>特性按绑定名取用 db、cache、queue</small></div>
+          <div class="xd-node"><strong>AddXiHan 解析</strong><small>特性按绑定名取用 db、cache、queue；nacos 在加入配置中心时先读一次</small></div>
         </div>
       </div>
     </div>
@@ -67,6 +67,10 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
   grid-template-columns: minmax(0, 1fr) 220px;
   gap: 16px;
   align-items: start;
+}
+
+.dcs .xd-node strong {
+  overflow-wrap: anywhere;
 }
 
 .dcs-hint {

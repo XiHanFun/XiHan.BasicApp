@@ -8,6 +8,10 @@
 - **用 `docker-compose.yml` 部署的要跟着改**：编排里的 PostgreSQL 换成 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（18 起的官方镜像把数据放在其下按大版本分的目录）。原先用 `postgres:17-alpine`、卷挂在 `/var/lib/postgresql/data` 的环境不能直接换镜像，新镜像会拒绝启动：先用原来的编排 `docker compose exec db pg_dumpall -U <用户> > backup.sql` 导出，`docker compose down` 后删掉 `db-data` 卷，换成新的编排只起 `db`，再 `docker compose exec -T db psql -U <用户> -d postgres < backup.sql` 导入（已存在的角色与库报错可以忽略），最后 `docker compose up -d --build`。
 :::
 
+### 新增
+
+- **新增** 可选接入 Nacos 配置中心：宿主内置 Nacos 配置源，缺省关闭；配了 `XiHan:Configuration:Nacos:ServerAddresses`（或绑定 `nacos`）才接入，启动时按格式取 Data ID `xihan-basicapp.json` 或 `xihan-basicapp.properties`，叠在全部本地来源之上，在读模块开关与装配框架之前生效；运行中监听变化并重载，日志级别即时生效，其余配置仍要重启。首次取不到即启动失败，失败写到标准错误。需要 Nacos 2.x（见[配置中心 Nacos](./deployment/nacos)）
+
 ### 调整
 
 - **调整** `docker-compose.yml` 的 PostgreSQL 升到 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（见[Docker Compose 一体部署](./deployment/docker-compose)）
