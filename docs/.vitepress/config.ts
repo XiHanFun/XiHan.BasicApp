@@ -272,6 +272,7 @@ const nav: DefaultTheme.NavItem[] = [
         text: "学习路线",
         items: [
           { text: "新手路线", link: "/guide/beginner" },
+          { text: "动手加一个业务功能", link: "/guide/first-feature" },
           { text: "大型项目路线", link: "/guide/large-project" },
           { text: "二次开发路线", link: "/guide/customization" },
         ],
