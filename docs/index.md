@@ -57,12 +57,12 @@ features:
 
 <div class="bap-status">
 <h2 class="bap-title">开始使用</h2>
-<p class="bap-desc">按快速开始在本机建库，启动后端（启动时自动升级表结构）、写入种子，再启动前端。</p>
+<p class="bap-desc">按快速开始在本机起好 PostgreSQL 与 Redis，启动后端（开发环境自动建库、建表并写入种子），再启动前端。</p>
 <div class="bap-actions">
 <a class="bap-btn" href="/getting-started">快速开始</a>
 <a class="bap-link" href="/changelog">更新日志</a>
 </div>
-<p class="bap-cred">开发环境初始账号 <code>superadmin</code> · 密码 <code>SuperAdmin@123</code>（<code>appsettings.Development.json</code> 配置，由 <code>seed</code> 写入）</p>
+<p class="bap-cred">开发环境初始账号 <code>superadmin</code> · 密码 <code>SuperAdmin@123</code>（<code>appsettings.Development.json</code> 配置，启动时写入）</p>
 <h2 class="bap-title bap-subtitle">按目标选路线</h2>
 <div class="bap-paths">
 <a class="bap-path" href="/guide/beginner"><strong>新手路线</strong><span>克隆、起依赖、跑起来，再动手加一个业务功能</span></a>

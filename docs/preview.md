@@ -4,65 +4,66 @@
 const previewImages = import.meta.glob('../assets/preview/*.png', { eager: true, query: '?url', import: 'default' })
 </script>
 
-本页说明界面截图与在本机查看各个页面的方法，适用于希望直观了解功能的读者。逐项能力见[功能清单](./features)。
+本页给出界面截图，以及在本机把主要页面走一遍的路线，适合想先直观看看界面的读者。每个功能做什么见[功能清单](./features)，本页不再重复。
+
+## 截图
+
+截图在仓库的 `assets/preview/`，点开看原图。
 
 <table class="feature-preview-table">
   <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/theme-light-dark.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/theme-light-dark.png']" alt="亮 / 暗双主题" loading="lazy" /></a><br/><b>亮 / 暗双主题</b><br/>每个页面、每个组件逐一对过色</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/theme-colors.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/theme-colors.png']" alt="一个色值生成整套配色" loading="lazy" /></a><br/><b>一个色值生成整套配色</b><br/>Material You 动态取色，21 个中国传统色预设</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/theme-light-dark.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/theme-light-dark.png']" alt="亮色与暗色主题" loading="lazy" /></a><br/><b>亮色与暗色主题</b><br/>全部页面都有亮暗两套配色，可跟随系统</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/theme-colors.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/theme-colors.png']" alt="主题色" loading="lazy" /></a><br/><b>主题色</b><br/>选一个主色，可从它推导整套色阶，也可用预设色</td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><a :href="previewImages['../assets/preview/preference-center.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/preference-center.png']" alt="偏好中心" loading="lazy" /></a><br/><b>偏好中心</b><br/>布局、配色、密度、快捷键与云端同步一处调好，另一台设备实时生效</td>
+    <td align="center" colspan="2"><a :href="previewImages['../assets/preview/preference-center.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/preference-center.png']" alt="偏好设置" loading="lazy" /></a><br/><b>偏好设置</b><br/>布局、配色、密度、快捷键、水印等集中调整，保存在用户设置里，换一台设备登录也是同样的界面</td>
   </tr>
   <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/schema-list.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/schema-list.png']" alt="Schema 驱动列表页" loading="lazy" /></a><br/><b>Schema 驱动列表页</b><br/>行悬停速览、高级搜索、列设置开箱即用</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/command-palette.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/command-palette.png']" alt="命令面板式全局搜索" loading="lazy" /></a><br/><b>命令面板式全局搜索</b><br/><code>Ctrl / ⌘ + K</code> 呼出，拼音首字母直达页面与操作</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/schema-list.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/schema-list.png']" alt="列表页" loading="lazy" /></a><br/><b>列表页</b><br/><code>SchemaPage</code> 的组合搜索、列设置与行速览</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/command-palette.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/command-palette.png']" alt="全局搜索" loading="lazy" /></a><br/><b>全局搜索</b><br/><code>Ctrl / ⌘ + K</code> 打开，可按拼音首字母查找页面</td>
   </tr>
   <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/split-view.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/split-view.png']" alt="应用内分屏" loading="lazy" /></a><br/><b>应用内分屏</b><br/>两个页面左右并排，互换不重载</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/control-center.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/control-center.png']" alt="多租户控制中心" loading="lazy" /></a><br/><b>多租户控制中心</b><br/>平台管理与各租户之间一处切换</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/split-view.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/split-view.png']" alt="应用内分屏" loading="lazy" /></a><br/><b>应用内分屏</b><br/>两个页面左右并排</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/control-center.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/control-center.png']" alt="控制中心" loading="lazy" /></a><br/><b>控制中心</b><br/>在平台与各租户之间切换</td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><a :href="previewImages['../assets/preview/mobile.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/mobile.png']" alt="小屏适配" loading="lazy" /></a><br/><b>小屏适配</b><br/>登录、工作台、抽屉菜单、命令面板与列表页，手机浏览器打开即可使用</td>
+    <td align="center" colspan="2"><a :href="previewImages['../assets/preview/mobile.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/mobile.png']" alt="窄屏" loading="lazy" /></a><br/><b>窄屏</b><br/>登录、工作台、抽屉菜单、命令面板与列表页在手机浏览器上的样子</td>
   </tr>
   <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/dashboard.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/dashboard.png']" alt="工作台" loading="lazy" /></a><br/><b>工作台</b><br/>小组件拖拽排布，看板布局云端保存</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/log-trace.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/log-trace.png']" alt="一个 TraceId 看全链路" loading="lazy" /></a><br/><b>一个 TraceId 看全链路</b><br/>八类日志串成时间线，桑基图看流向</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/dashboard.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/dashboard.png']" alt="工作台" loading="lazy" /></a><br/><b>工作台</b><br/>小组件可拖拽排布，布局保存在用户设置里</td>
+    <td align="center" width="50%"><a :href="previewImages['../assets/preview/log-trace.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/log-trace.png']" alt="链路追踪" loading="lazy" /></a><br/><b>链路追踪</b><br/>按 trace-id 把各类日志串成时间线与流向图</td>
   </tr>
 </table>
 
-页面背后的数据都来自后端的操作，菜单与按钮按当前主体的权限码门控。
+## 本机走一遍
 
-## 本地查看
+按[快速开始](./getting-started)启动后端与前端。Development 配置会在启动后写入种子与演示数据，不用另跑命令。用 `superadmin` / `SuperAdmin@123` 登录后，可以照下面的路线走：
 
-按[快速开始](./getting-started)启动后端、执行 `seed`（开发环境写入演示数据）、启动前端，用 `superadmin` 登录，之后可按下表查看各页面：
+<StartPreviewTourDiagram />
 
-| 想看 | 页面路由 | 看点 |
-| --- | --- | --- |
-| 工作台 | 登录后的首页 `/workbench/dashboard` | 公告轮播、今日统计与各包登记的图表、列表都来自 `workbench.widget-data`；拖拽排布后在另一个浏览器里实时同步 |
-| 控制中心 | 顶栏入口 | 可进入的租户与平台（`superadmin` 已是演示租户 `demo` 的成员），切换后整页重建 |
-| 用户管理 | `/identity/users` | SchemaPage 高级搜索、列设置、行速览；权限直授（授予 / 拒绝）、数据范围、强制下线、模仿登录 |
-| 角色与授权 | `/access/roles` | 权限分配抽屉、Deny、有效期、上级角色、成员指派有效期 |
-| 字段安全 | `/access/field-security` | 给某个角色把手机号设成部分脱敏，回到用户列表看效果 |
-| 访问策略 | `/access/policies` | 六个模板、试运行、条件命中日志 |
-| 租户 | `/tenancy/tenants`、`/tenancy/editions` | 开通三步、套餐白名单、配额与我的订阅 |
-| 文件 | `/files/library` | 上传、秒传、预览（签名地址）、副本与主存储 |
-| 导出中心 | 任一列表页导出 → `/files/export-center` | 后台按发起人身份逐页导出，完成后推送进度 |
-| 日志链路 | `/auditing/traces` | 按 trace-id 串起访问、操作、登录、异常、数据变更日志的时间线与流向图 |
-| 任务调度 | `/maintenance/jobs` | 代码登记的作业、Cron 构建器、立即执行与运行历史 |
-| 在线聊天 | `/chat/conversations` | 两个浏览器各登录一个账号互发消息：已读回执、正在输入、撤回、回应、转发；建群与部门群 |
-| 流程定义与实例 | `/workflow/definitions`、`/workflow/instances` | 全屏设计器、发布与新版本；实例详情里看变量、节点执行历史与流程图 |
-| 审批中心 | `/workflow/approvals` | 待我审批、我已审批、我发起的、抄送我的；打开演示数据时演示租户里有费用报销、请假、采购、入职四个流程 |
-| 打印模板 | `/printing/print-templates` | 拖拽设计、样例数据、预览与直打 |
-| 代码生成 | `/codegeneration/code-gen` | 数据源、表结构导入、模板、预览产物、生成历史与零代码运行时 |
-| AI | `/ai/providers`、`/ai/assistants`、`/ai/knowledge-documents` | 配好提供商后，在聊天的「新建」菜单里找助手，回复流式显示；知识库有检索试玩页签 |
-| 接口文档 | `http://localhost:9710/scalar` | 全量与按包分组的文档，说明按 `Accept-Language` 本地化 |
+1. **登录与工作台**：登录后的首页是工作台（`/workbench/dashboard`）。拖动小组件调整布局，再在另一个浏览器里登录同一账号，布局会同步过去。
+2. **平台管理**：在「字段安全」（`/access/field-security`）给某个角色把手机号设成部分脱敏，再到「用户管理」（`/identity/users`）用属于这个角色的账号查看列表。
+3. **控制中心**：从顶栏进入控制中心，切到演示租户 `demo`（`superadmin` 种子里就是它的成员）。切换后整页重建，菜单换成租户一侧的。
+4. **发起演示流程**：打开演示数据时，`demo` 里有费用报销、请假、采购、入职四个演示流程。在「流程定义」（`/workflow/definitions`）对其中一个点「发起」，到「流程实例」（`/workflow/instances`）的详情里看流程图与当前节点。
+5. **模仿经办人办理**：在「用户管理」里对当前节点的经办人发起模仿登录，在「审批中心」（`/workflow/approvals`）办理；结束模仿回到自己。
+6. **回看链路**：在「链路追踪」（`/auditing/traces`）按用户或 trace-id 查刚才这些调用，看访问、操作、登录与数据变更日志排成的时间线。
 
-亮暗主题、窄视口、键盘导航与减少动态效果都随壳层可用，可以在偏好中心里切换。
+其他值得单独看的页面：
 
-## 相关
+| 页面 | 怎么试 |
+| --- | --- |
+| 在线聊天（`/chat/conversations`） | 两个浏览器各登录一个账号互发消息，看已读回执与正在输入；配好 AI 提供商后可在「新建」菜单里找助手 |
+| 导出中心（`/files/export-center`） | 在任一列表页导出，完成后到这里下载 |
+| 访问策略（`/access/policies`） | 从模板新建一条策略并试运行，到「条件命中日志」看记录 |
+| 打印模板（`/printing/print-templates`） | 打开设计器拖几个字段，用样例数据预览 |
+| 代码生成（`/codegeneration/code-gen`） | 导入一张表，预览生成的后端包与前端模块 |
+| 接口文档（`http://localhost:9710/scalar`） | 后端直接提供，全量与按包分组；说明按 `Accept-Language` 本地化 |
 
-- [功能清单](./features) · [快速开始](./getting-started)
+壳层的亮暗主题、窄视口、键盘导航与减少动态效果都可以在偏好设置里切换。
+
+## 相关页面
+
+- [功能清单](./features) · [快速开始](./getting-started) · [接口对接指南](./api-guide)
 
 <style scoped>
 .feature-preview-table {
