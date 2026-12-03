@@ -2,6 +2,16 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## 未发布
+
+::: warning 升级须知
+- **用 `docker-compose.yml` 部署的要跟着改**：编排里的 PostgreSQL 换成 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（18 起的官方镜像把数据放在其下按大版本分的目录）。原先用 `postgres:17-alpine`、卷挂在 `/var/lib/postgresql/data` 的环境不能直接换镜像，新镜像会拒绝启动：先用原来的编排 `docker compose exec db pg_dumpall -U <用户> > backup.sql` 导出，`docker compose down` 后删掉 `db-data` 卷，换成新的编排只起 `db`，再 `docker compose exec -T db psql -U <用户> -d postgres < backup.sql` 导入（已存在的角色与库报错可以忽略），最后 `docker compose up -d --build`。
+:::
+
+### 调整
+
+- **调整** `docker-compose.yml` 的 PostgreSQL 升到 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（见[Docker Compose 一体部署](./deployment/docker-compose)）
+
 ## v6.0.0-rc.1 (2026-12-01)
 
 ::: warning 候选版须知
