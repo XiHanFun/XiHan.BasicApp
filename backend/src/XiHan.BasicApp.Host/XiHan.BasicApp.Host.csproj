@@ -59,6 +59,8 @@
     <XiHanFrameworkReference Include="XiHan.Framework.AI.VectorData" />
     <!-- 插件模块开着时装配进程外插件宿主：插件由插件模块在运行期按库加载，配置里不列目录 -->
     <XiHanFrameworkReference Include="XiHan.Framework.Plugins.OutOfProcess" />
+    <!-- 配置中心：配了 Nacos 地址才加入配置源（HostConfigurationCenter），没配即只有本地配置 -->
+    <XiHanFrameworkReference Include="XiHan.Framework.Configuration.Nacos" />
     <!-- 命令模式：help / graph / pipeline / operations / invoke 由框架提供，seed 由本宿主登记 -->
     <XiHanFrameworkReference Include="XiHan.Framework.Hosting.CommandLine" />
   </ItemGroup>

@@ -277,6 +277,63 @@
           },
           "description": "缓存：不配 Redis 时用进程内缓存（单机）；配了绑定 cache 或 Redis:Configuration 即换成 Redis + 两级缓存"
         },
+        "Configuration": {
+          "type": "object",
+          "properties": {
+            "Nacos": {
+              "type": "object",
+              "properties": {
+                "ServerAddresses": {
+                  "type": "string",
+                  "description": "Nacos 服务地址（绝对的 http / https 地址，逗号或分号分隔，按序尝试；路径是 Nacos 的上下文路径，不写即 /nacos）；绑定 nacos 的值优先；不是空白才接入配置中心，没配即只有本地配置"
+                },
+                "Group": {
+                  "type": "string",
+                  "default": "DEFAULT_GROUP",
+                  "description": "配置分组"
+                },
+                "Tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "命名空间 ID（不是名称），空即公共命名空间"
+                },
+                "UserName": {
+                  "type": "string",
+                  "description": "登录用户名，与 Password 一起给出时先登录取令牌；绑定 nacos 的 username 属性优先；部署时用环境变量提供"
+                },
+                "Password": {
+                  "type": "string",
+                  "description": "登录密码；绑定 nacos 的 password 属性优先；部署时用环境变量提供，不写进配置文件"
+                },
+                "AllowInsecureHttp": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "配了账号时是否允许经非本机的 http 地址发送凭据；默认否，非回环的 http 地址启动即失败；只在链路另有保护时打开"
+                },
+                "Format": {
+                  "type": "string",
+                  "enum": [ "Json", "Properties" ],
+                  "default": "Json",
+                  "description": "文档格式；Data ID 随之取 xihan-basicapp.json 或 xihan-basicapp.properties"
+                },
+                "LongPollTimeoutSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 30,
+                  "description": "监听变化的长轮询窗口（秒）"
+                },
+                "RequestTimeoutSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 10,
+                  "description": "取文档与登录的单次超时（秒）"
+                }
+              },
+              "description": "Nacos 配置中心（配了地址才接入）：启动时取一份与 appsettings.json 同结构的文档叠在全部本地来源之上，取不到即启动失败；运行中监听变化并重载配置"
+            }
+          },
+          "description": "远程配置源"
+        },
         "Kernel": {
           "type": "object",
           "properties": {
@@ -1458,7 +1515,7 @@
         },
         "Bindings": {
           "type": "object",
-          "description": "服务绑定：平台库 db（必需）、Redis 缓存 cache 与 RabbitMQ 消息 queue（可选）；框架先读 SERVICE_BINDING_ROOT 目录（Kubernetes Service Binding），再读这一节；这一节里的同名绑定会整个盖掉目录里挂进来的（值为空也一样），所以 appsettings.json 不写任何绑定：本机开发写在 appsettings.Development.json，部署用环境变量（XiHan__Bindings__db__value）或 Service Binding；绑定名与属性名区分大小写，一律小写：db、cache、queue、type、value、provider、username、password",
+          "description": "服务绑定：平台库 db（必需）、Redis 缓存 cache、RabbitMQ 消息 queue 与 Nacos 配置中心 nacos（可选）；框架先读 SERVICE_BINDING_ROOT 目录（Kubernetes Service Binding），再读这一节；这一节里的同名绑定会整个盖掉目录里挂进来的（值为空也一样），所以 appsettings.json 不写任何绑定：本机开发写在 appsettings.Development.json，部署用环境变量（XiHan__Bindings__db__value）或 Service Binding；绑定名与属性名区分大小写，一律小写：db、cache、queue、nacos、type、value、provider、username、password",
           "additionalProperties": {
             "type": "object",
             "properties": {
@@ -1500,6 +1557,10 @@
             "queue": {
               "$ref": "#/properties/XiHan/properties/Bindings/additionalProperties",
               "description": "RabbitMQ：配了即装消息代理（发件箱派发、CloudEvents 发布、广播订阅经它）；不配即单机内存消息；口令规则同 cache"
+            },
+            "nacos": {
+              "$ref": "#/properties/XiHan/properties/Bindings/additionalProperties",
+              "description": "Nacos 配置中心：类型 configuration:remote，值是服务地址，username / password 属性是登录凭据；配了即接入配置中心，与 XiHan:Configuration:Nacos 同名的项以绑定为准"
             }
           },
           "minProperties": 1

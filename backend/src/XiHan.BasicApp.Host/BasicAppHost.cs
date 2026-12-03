@@ -86,6 +86,9 @@ public static class BasicAppHost
         // 先让调用方改配置与服务：AddXiHan 在这一步就读配置、装配特性
         configure?.Invoke(builder);
 
+        // 配置中心：配了 Nacos 才加入，叠在全部本地来源之上；排在读开关与 AddXiHan 之前，远端的值对宿主与框架都生效
+        HostConfigurationCenter.AddNacos(builder.Configuration);
+
         // 可选模块的开关在调用方改完配置之后读（测试可以关掉模块）
         var modules = HostModules.FromConfiguration(builder.Configuration);
         // 分布式 Provider 同样在调用方改完配置之后判定：配了连接才装，没配即内存实现
