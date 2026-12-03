@@ -36,6 +36,7 @@ const guideSidebar = numbered([
     text: "开始",
     items: [
       ["应用简介", "/introduction"],
+      ["为什么是曦寒", "/why-xihan"],
       ["设计取舍", "/why"],
       ["系统概述", "/overview"],
       ["开发环境", "/dev-environment"],
@@ -258,7 +259,7 @@ const nav: DefaultTheme.NavItem[] = [
   {
     text: "指南",
     activeMatch:
-      "^/(introduction|why|overview|dev-environment|getting-started|project-structure|faq|api-guide|configuration|features|preview|changelog|guide/.*|ai/.*)$",
+      "^/(introduction|why-xihan|why|overview|dev-environment|getting-started|project-structure|faq|api-guide|configuration|features|preview|changelog|guide/.*|ai/.*)$",
     items: [
       {
         text: "快速开始",
