@@ -4,6 +4,20 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## 未发布
+
+::: warning 升级须知
+- **用 `docker-compose.yml` 部署的要跟着改**：编排里的 PostgreSQL 换成 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（18 起的官方镜像把数据放在其下按大版本分的目录）。原先用 `postgres:17-alpine`、卷挂在 `/var/lib/postgresql/data` 的环境不能直接换镜像，新镜像会拒绝启动：先用原来的编排 `docker compose exec db pg_dumpall -U <用户> > backup.sql` 导出，`docker compose down` 后删掉 `db-data` 卷，换成新的编排只起 `db`，再 `docker compose exec -T db psql -U <用户> -d postgres < backup.sql` 导入（已存在的角色与库报错可以忽略），最后 `docker compose up -d --build`。
+:::
+
+### 新增
+
+- **新增** 可选接入 Nacos 配置中心：宿主内置 Nacos 配置源，缺省关闭；配了 `XiHan:Configuration:Nacos:ServerAddresses`（或绑定 `nacos`）才接入，启动时按格式取 Data ID `xihan-basicapp.json` 或 `xihan-basicapp.properties`，叠在全部本地来源之上，在读模块开关与装配框架之前生效；运行中监听变化并重载，日志级别即时生效，其余配置仍要重启。首次取不到即启动失败，失败写到标准错误。需要 Nacos 2.x（见[配置中心 Nacos](./deployment/nacos)）
+
+### 调整
+
+- **调整** `docker-compose.yml` 的 PostgreSQL 升到 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（见[Docker Compose 一体部署](./deployment/docker-compose)）
+
 ## v6.0.0-rc.1 (2026-12-01)
 
 ::: warning 候选版须知
@@ -37,7 +51,7 @@
 - **新增** 页面引导：遮罩逐步高亮界面上的区域与按钮，分「界面导览」（菜单、顶栏、标签栏与各个工具钮）、「列表页」（搜索区、操作区与表格）与「业务页」（本页自己的列与操作，用户管理带了一章）三章；进入壳层与第一次进入某个列表页时自动播放没看过的章节，看过的记在账号上，换设备不再出现，模仿登录时不自动播放。标签栏右侧的「页面引导」、命令面板与帮助中心的项目概览页可以重看；构建时 `VITE_APP_GUIDE=false` 整个关掉。二开的页面在 `PageSchema.guide` 里写自己的一章（见[页面引导](./frontend/guide)）
 - **新增** 消息代理可以用 Redis Streams：绑定 `queue` 的类型写 `cache:distributed`（或配 `XiHan:Messaging:Redis:Configuration`）即接上，不再只能用 RabbitMQ；两个都配了启动即失败
 - **新增** 反向代理的转发头可以改读 CDN 带来的客户端地址头：`BasicApp:ForwardedHeaders:ClientIpHeader` 写头名（如 `CF-Connecting-IP`）即改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；访问策略、登录防护与审计拿到的都是这一个地址
-- **新增** 后端镜像随版本发布：每个版本标签都构建后端镜像推到 `ghcr.io/xihanfun/xihan-basicapp`，tag 是版本号（正式版另有 `latest`，只有 `linux/amd64`），docker compose 部署可以直接拉取，不用本地构建（见[部署](./deployment#容器-docker-compose)）
+- **新增** 后端镜像随版本发布：每个版本标签都构建后端镜像推到 `ghcr.io/xihanfun/xihan-basicapp`，tag 是版本号（正式版另有 `latest`，只有 `linux/amd64`），docker compose 部署可以直接拉取，不用本地构建（见[部署](./deployment/docker-compose)）
 
 ### 调整
 
@@ -128,7 +142,7 @@
 - **调整** 表结构改由 ORM 按实体建出，各种库、开发与正式环境走同一条路径：新库按实体建出全部表并登记当前结构版本；已有库先执行比台账新的、本库类型的升级脚本，再按实体补缺的表与列（升级记录里记一步 `orm-sync`），只在新库、执行了脚本或应用版本变了时做。基线 `Schema/6.0.0/0001-baseline.sql` 去掉；升级脚本只放 ORM 做不了的改动（改名、改类型、删列、搬数据），按库类型分目录 `Schema/<版本>/<库类型>/*.sql`，租户独立库的在其下的 `tenant/`，没有脚本时 `Schema` 目录可以不存在。建表一律只增不改，开发环境的 `InitTables` 也不再删掉实体里没有的列，不再按实体改已有列的类型、长度与可空（见[表结构升级](./backend/upgrade)）
 - **调整** 结构版本升到 `6.0.1`，新库直接登记为 `6.0.1`。PostgreSQL 的已有库启动时执行 `Schema/6.0.1/postgresql/0001-passkey-credential-hash.sql`：给通行密钥加凭据 ID 的 SHA-256 列 `credential_hash` 并回填，唯一索引由 `ux_sys_user_passkey_credential_id` 换成 `ux_sys_user_passkey_credential_hash`（凭据 ID 最长 1364 个字符，超过 MySQL 与 SQL Server 的索引键上限）
 - **调整** 租户独立库升级失败不再中断启动：平台库失败照旧中断；独立库失败时接着升下一个库，这个租户在升级成功之前的调用一律 503（`RUNTIME_UNAVAILABLE_007`），健康项 `basicapp.schema` 降级，别的租户与平台照常。节点进入服务状态后把已就绪的独立库核对一遍，之后每分钟复查不可用的库，别的节点或版本管理页重试成功后随之放行。只有独立库失败时，`schema upgrade` 照样输出报告（`from`、`to`、`applied`、`runId`、`failures`）再以失败退出。新命令 `schema plan` 不启动应用、只读输出每个库要做的变更，发版前可以用新版本的程序对旧库跑一遍（见[表结构升级](./backend/upgrade#执行时机)）
-- **调整** 核心包的操作定为稳定（Stable）：Identity、Tenancy、Organization、Access、Settings、Notification、Files、Auditing、Maintenance、OpenPlatform 的操作，连同这些包与 Runtime、Realtime 的清单，6.x 内不改操作 ID、路由、请求与响应字段、权限码与错误码，要去掉的先标 `Deprecated`、下个大版本再删。可选模块 Chat、Workflow、CodeGeneration、AI、Printing、Workbench 与代码生成出的操作仍是预览（Preview），小版本里可能破坏；`openapi.json` 只给非 Stable 的操作写 `x-xihan-stability`（见[开发流程](./backend/development#三、实现操作)）
+- **调整** 核心包的操作定为稳定（Stable）：Identity、Tenancy、Organization、Access、Settings、Notification、Files、Auditing、Maintenance、OpenPlatform 的操作，连同这些包与 Runtime、Realtime 的清单，6.x 内不改操作 ID、路由、请求与响应字段、权限码与错误码，要去掉的先标 `Deprecated`、下个大版本再删。可选模块 Chat、Workflow、CodeGeneration、AI、Printing、Workbench 与代码生成出的操作仍是预览（Preview），小版本里可能破坏；`openapi.json` 只给非 Stable 的操作写 `x-xihan-stability`（见[开发流程](./backend/development#实现操作)）
 - **调整** 实体的表名、列名、长度、可空、说明与索引名都显式写在实体上，不再由类名、属性名按命名约定推出（缩写会被拆错）；拆错的名字随之改正：表 `sys_o_auth_app`、`sys_o_auth_code`、`sys_o_auth_consent`、`sys_o_auth_signing_key`、`sys_o_auth_token` 改为 `sys_oauth_app`、`sys_oauth_code`、`sys_oauth_consent`、`sys_oauth_signing_key`、`sys_oauth_token`（主键约束与索引名随之改为 `sys_oauth_*`），`sys_code_gen_table_column` 的列 `c_sharp_type`、`c_sharp_property` 改为 `csharp_type`、`csharp_property`，其余表名、列名与索引名不变。代码生成出的实体同样显式写表名、列名、长度、可空、说明与唯一索引名（见[实体](./backend/entity)）
 - **调整** 账号的安全戳接上会话核对：会话签发时记下账号的安全戳，门禁与刷新令牌时对不上即失效，与改密并发的登录开出的会话也用不了；本人开关双因素时其余会话下线、当前会话照常可用，管理员重置双因素时该用户的会话全部下线（见[认证](./backend/authentication#令牌与会话)）
 - **调整** 标签栏的固定标签改由菜单决定：菜单里设为固定标签的页面在菜单装好后就排在最前（没访问过也在，直接打开别的页面时也带着它的标题与图标），不能关闭，也不能取消固定。工作台登记为缺省固定，首页不再特殊，不固定时可以关；手动固定的标签照旧可以取消（见[菜单与路由](./frontend/routing#标签页与缓存)）
@@ -333,10 +347,10 @@
 
 - **新增** 配了 Redis（绑定 `cache`）即装分布式缓存，配了 RabbitMQ（绑定 `queue`）即装消息代理，不配仍是单机零外部依赖；配了连不上启动即失败
 - **新增** 出站地址策略：向用户填的地址发请求时，缺省只能连公网地址（`XiHan:Security:Outbound`）。工作流 `Http` 活动、群机器人 Webhook、SMTP 服务器、AI 提供商、第三方登录、S3 兼容存储与代码生成的外部数据源都受约束。**自建 MinIO、内网 Webhook、内网 SMTP 中继、内网业务库、流程调内网服务、本机模型端点要在这一节放行**；Telegram 的 `Network.BaseUrl` 改成自建地址时，主机要在 `AllowedHosts` 放行
-- **新增** 平台库可以配从库（`BasicApp:Database:Replicas`），从库健康探测缺省开；授予、租户目录与决定授权的读取都读主库（见[部署](./deployment#读写分离)）
+- **新增** 平台库可以配从库（`BasicApp:Database:Replicas`），从库健康探测缺省开；授予、租户目录与决定授权的读取都读主库（见[部署](./deployment/cluster)）
 - **新增** SQL 日志、错误日志与慢 SQL 可配；SignalR 的保活、超时与消息大小可配；转发头（缺省只信本机回环）与跨域（不配即不启用）可配
 - **新增** 数据库宕了，`persistence.sqlsugar.database` 与运行时数据源的健康项如实报失败（`KERNEL_UNAVAILABLE_005`）；代码生成的数据源连接测试有上限，缺省 15 秒（`XiHan:Persistence:DataSources:HealthProbeIntervalSeconds`）
-- **新增** `docker-compose.yml` 一键起 PostgreSQL、后端与前端，`init` 服务先执行表结构升级与种子（见[部署](./deployment#容器-docker-compose)）
+- **新增** `docker-compose.yml` 一键起 PostgreSQL、后端与前端，`init` 服务先执行表结构升级与种子（见[部署](./deployment/docker-compose)）
 
 ## 旧版日志
 

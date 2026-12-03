@@ -2,9 +2,39 @@
 
 # 多租户 SaaS
 
-本页说明租户的标识与上下文、租户目录、开通流程、成员、套餐与配额，适用于后端开发者与平台运维人员。
+本页说明租户的标识与上下文、租户目录、开通流程、成员、套餐与配额，适用于后端开发者与平台运维人员。多租户的一般概念（隔离模型、租户识别、取舍）见[多租户 SaaS 概念](/concepts/multi-tenancy)，本页只讲本应用的做法与操作。
 
-多租户是三件事的组合：框架解析租户上下文并严格过滤租户库实体；Tenancy 包管租户的业务（开通、套餐、成员、配额、所有权）；Runtime 把租户连接与分片接到 SqlSugar 上。
+## 概念
+
+### 三方分工
+
+多租户是三件事的组合：
+
+| 谁 | 管什么 |
+| --- | --- |
+| 框架 | 从令牌解析租户上下文、核对租户目录、对租户库实体严格过滤、按租户绑定分片 |
+| Tenancy 包 | 租户的业务：开通、套餐、成员、配额、所有权、到期 |
+| Runtime 包 | 把租户连接与分片接到 SqlSugar 上，独立库的结构版本闸门 |
+
+### 平台不是租户
+
+平台一侧（平台管理员、平台运维）不是一个特殊的租户：平台主体的令牌里没有 `tenant` 声明。平台库里需要分侧的实体用 `OwnerTenantId` 区分「平台的还是某个租户的」，租户库实体在平台一侧一行都查不到。这样做的好处是租户的数据不可能因为「平台也是一个租户」而被平台的查询顺带读到；代价是平台要看某个租户的业务数据时，必须以成员身份切进那个租户（运维支持成员），并留下切换与操作的记录。
+
+### 共库还是独立库
+
+<AuthTenantProvisionDiagram />
+
+每个租户的隔离方式二选一，可以混用：
+
+| | 共库 `Field`（缺省） | 独立库 `Database` |
+| --- | --- | --- |
+| 数据放哪 | 租户库实体的表就在平台库里，与其他共库租户同表，按 `tenant_id` 隔离 | 这个租户的租户库实体落在它自己的库里，表里仍带 `tenant_id` |
+| 开通 | 一步，立即可用 | 多两步：配置连接、初始化数据库 |
+| 成本 | 低：一套库服务所有租户 | 每个租户一个库，连接、备份、升级都按库计 |
+| 隔离与合规 | 逻辑隔离，靠框架的过滤 | 物理隔离，能单独备份、迁移、放到客户指定的位置 |
+| 升级 | 随平台库一起升级 | 逐库升级；某个库升级失败只让这个租户暂不可用 |
+
+小租户、试用租户用共库；数据量大、有合规或单独备份要求、愿意为此付费的租户用独立库。账号、角色、套餐这些平台库实体无论哪种方式都在平台库里。
 
 ## 标识与上下文
 
@@ -15,15 +45,30 @@
 | 解析链 | 令牌 `tenant` 声明 → Baggage `xihan.tenant`（只来自内部调用：作业、消息处理、工作流）；不支持查询串与 `X-Tenant-Id` 头。HTTP、gRPC、MCP 入站丢掉调用方写的 `xihan.tenant`、`xihan.principal`：平台令牌带 `baggage` 头也还在平台一侧，进租户走 `auth.switch-tenant`。CloudEvents 入站的 `xihantenant` 能选租户，这是协议的设计，所以 `/events` 缺省关闭，打开后要 `runtime.cloud-events.deliver`，这个权限只在平台一侧，只授给平台的服务账号 |
 | 隔离方式 | `Field`（缺省，共库、按 `tenant_id` 过滤）与 `Database`（独立库） |
 
-框架仓储对实现 `IMultiTenant` 的实体做严格相等过滤，没有租户上下文时看不到任何行；`XiHan:MultiTenancy:RequireTenant` 为 `false`，平台主体可以调用平台侧操作。
+框架仓储对实现 `IMultiTenant` 的实体做严格相等过滤，没有租户上下文时看不到任何行。宿主配置 `XiHan:MultiTenancy`：`RequireTenant` 为 `false`（平台主体可以调用平台侧操作），`ValidateAgainstStore` 为 `true`（每次调用都核对租户目录），`TenantClaim` 为 `tenant`。
 
 ## 租户目录与业务实体
 
-租户目录是框架 `MultiTenancy.Database` 的 `tenant_record`：租户 ID、显示名、是否启用、`ConnectionString`、`DatabaseProvider` 等属性，带有界缓存（`XiHan:MultiTenancy:Database`）。`SysTenant` 是 Tenancy 的业务实体：套餐、到期时间、席位与存储上限、管理员（所有者）、隔离方式、独立库状态与自定义域名。开通、启停、改名与修改连接时，两者在同一个工作单元中同步写入；目录里的连接串是密文，由 Runtime 的分片解析器解密。
+租户分两处存：
+
+- **租户目录**是框架 `MultiTenancy.Database` 的 `tenant_record`：租户 ID、显示名、是否启用，以及 `ConnectionString`、`DatabaseProvider`、到期时间等属性。目录带缓存（`XiHan:MultiTenancy:Database:CacheTimeToLiveSeconds`，缺省 30 秒），经目录写入的停用、改连接即时对所有共用缓存的实例失效；删除的行留作墓碑，同一个租户 ID 不能再开通。
+- **`SysTenant`**（`sys_tenant`）是 Tenancy 的业务实体：套餐、到期时间、席位与存储上限、管理员（所有者）、隔离方式、独立库状态与自定义域名。
+
+开通、启停、到期、改名、配置与初始化独立库时，两者在同一个工作单元中同步写入；目录里的连接串是密文，由 Runtime 的分片解析器解密，解不开即 `RUNTIME_UNAVAILABLE_004`，不会退回共库。
+
+| 状态 | 含义 |
+| --- | --- |
+| `Active` | 生效，租户用户可登录 |
+| `Suspended` | 停用（`tenants.suspend`）：目录标记为禁用，带该租户声明的调用被框架拒绝（`MULTITENANCY_DENIED_001`），登录同样被拒绝 |
+| `Expired` | 到期：见下面「到期与续期」 |
+
+独立库另有状态：共库不需要（`NotRequired`）、待初始化（`Pending`）、已就绪（`Ready`）、初始化失败（`Failed`）。
+
+### 自定义域名
 
 自定义域名（`domain`，`tenants.create` / `update` 填，小写、不带端口与末尾的点，一个域名只能绑一个租户，否则 `TENANCY_CONFLICT_018`）只用于登录前按访问的域名显示租户的品牌、预填租户框（`site.resolve`，见[系统设置](./settings#站点设置与租户品牌)），停用或到期的租户不再按域名显示；身份仍只认令牌声明，不接受按域名切换租户。
 
-租户停用（`tenants.suspend`）后，目录将其标记为禁用，带该租户声明的调用被框架拒绝（`MULTITENANCY_DENIED_001`），登录同样被拒绝。
+### 到期与续期
 
 租户有到期时间（`expiresAt`，为空即不限），它随目录属性同步：
 
@@ -39,20 +84,50 @@ tenants.create                        写 SysTenant + 登记租户目录（启�
 tenants.initialize-admin              建租户管理员（系统参数 identity.password 打开时首次登录必须改密），成为所有者，并建租户内置角色 admin
 ```
 
+以平台管理员的身份开通一个共库租户（`{id}` 是 `tenants.create` 返回的租户主键，不是租户 ID）：
+
+```http
+POST /api/tenants
+Content-Type: application/json
+Authorization: Bearer <平台管理员的令牌>
+
+{ "tenantId": "acme", "name": "Acme 公司", "expiresAt": "2027-12-31T16:00:00Z" }
+
+POST /api/tenants/{id}:initialize-admin
+Content-Type: application/json
+
+{ "userName": "admin", "password": "<初始密码>", "displayName": "Acme 管理员" }
+```
+
+独立库在两步之间加上：
+
+```http
+POST /api/tenants/{id}:configure-database
+Content-Type: application/json
+
+{ "isolationMode": "Database", "databaseProvider": "postgresql", "connectionString": "<独立库的连接串>" }
+
+POST /api/tenants/{id}:initialize-database
+```
+
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
-| `tenants.create` / `update` / `get` / `list` | `tenancy.tenants.create` / `update` / `read` | 平台侧；套餐不存在 `TENANCY_NOTFOUND_004`，已停用 `TENANCY_CONFLICT_016` |
-| `tenants.delete` | `tenancy.tenants.delete` | 还有用户的租户不能删（`TENANCY_CONFLICT_003`） |
+| `tenants.create` / `update` / `get` / `list` | `tenancy.tenants.create` / `update` / `read` | 平台侧；租户 ID 已占用 `TENANCY_CONFLICT_001`；套餐不存在 `TENANCY_NOTFOUND_004`，已停用 `TENANCY_CONFLICT_016`；没指定套餐又没有缺省套餐 `TENANCY_VALIDATION_003` |
+| `tenants.delete` | `tenancy.tenants.delete` | 要求近期二次验证；还有用户的租户不能删（`TENANCY_CONFLICT_003`） |
 | `tenants.suspend` / `resume` | `tenancy.tenants.suspend` | 批量启停；停用与到期的都能恢复，要没过到期时间（`TENANCY_CONFLICT_015`） |
 | `tenants.change-edition` | `tenancy.tenants.update` | 换套餐，进权限变更日志 |
-| `tenants.configure-database` | `tenancy.tenants.configure-database` | 设隔离方式与独立库连接（`ISecretProtector` 加密）；独立库就绪后不能再改（`TENANCY_CONFLICT_013`） |
-| `tenants.initialize-database` | `tenancy.tenants.initialize-database` | 建库、只建租户库实体的表、在该库登记结构版本；幂等，失败记原因，改连接后可重试 |
-| `tenants.initialize-admin` | `tenancy.tenants.initialize-admin` | 每个租户只能一次；独立库要先初始化数据库（`TENANCY_CONFLICT_014`） |
-| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 所有权转移给注册地用户或生效中的普通成员；新所有者进 `admin` 角色，原所有者保留已有角色 |
+| `tenants.configure-database` | `tenancy.tenants.configure-database` | 设隔离方式与独立库连接（`ISecretProtector` 加密，独立库要给连接串 `TENANCY_VALIDATION_008`）；独立库就绪后不能再改（`TENANCY_CONFLICT_013`） |
+| `tenants.initialize-database` | `tenancy.tenants.initialize-database` | 建库、只建租户库实体的表、在该库登记结构版本；幂等，失败记原因，改连接后可重试；共库租户即 `TENANCY_VALIDATION_009` |
+| `tenants.initialize-admin` | `tenancy.tenants.initialize-admin` | 每个租户只能一次（`TENANCY_CONFLICT_002`）；独立库要先初始化数据库（`TENANCY_CONFLICT_014`） |
+| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 要求近期二次验证；所有权转移给注册地用户或生效中的普通成员（启用、未锁定，否则 `TENANCY_VALIDATION_005`）；新所有者进 `admin` 角色，原所有者保留已有角色 |
 | `tenants.quotas` | `tenancy.tenants.read` | 各租户的用量与配额（平台侧） |
 | `tenants.mine` | 登录即可 | 我能进入的租户（控制中心、个人中心「我的租户」） |
 
-独立库支持的库类型：`postgresql`、`sqlite`、`mysql`、`sqlserver`（表结构按实体建出，见[表结构升级](./upgrade)）。跨库写入是顺序提交，不是两阶段提交，见[数据库配置](./database)。
+除 `tenants.mine` 外都只有平台主体能调用（`TENANCY_DENIED_001`）。二次验证见[认证](./authentication#二次验证)。
+
+独立库的库类型：`postgresql`、`sqlite`、`mysql`、`sqlserver`，不填即与平台库相同（表结构按实体建出，见[表结构升级](./upgrade)）。跨库写入是顺序提交，不是两阶段提交，见[数据库配置](./database)。独立库没有升级到当前结构版本时，这个租户的调用一律 503（`RUNTIME_UNAVAILABLE_007`），平台一侧不受影响，管理员在维护页里预览与重试这个库的升级。
+
+初始化管理员时由 Access 经 `Contracts` 的 `ITenantInitializer` 建内置角色并把管理员指派进去；没有任何实现时开通管理员失败（`TENANCY_UNAVAILABLE_001`），不会建出一个没有权限的管理员。
 
 ## 成员与切换
 
@@ -62,7 +137,9 @@ tenants.initialize-admin              建租户管理员（系统参数 identity
 | 普通成员（`Member`） | 别处注册的账号加入该租户，带生效 / 到期 |
 | 运维支持（`Support`） | 只能是平台账号，平台运维进入租户排障用 |
 
-`tenant-members.list / create / delete`（`tenancy.tenant-members.read / create / delete`，平台侧）。登录后用 `auth.switch-tenant` 在注册地、生效中的成员租户与平台之间切换：会话续用、令牌重签、前端整页重建。
+`tenant-members.list / create / delete`（`tenancy.tenant-members.read / create / delete`，平台侧，表 `sys_tenant_member`）。平台账号只能以运维支持加入、运维支持只能是平台账号（`TENANCY_VALIDATION_006`）；到期时间要晚于生效时间（`TENANCY_VALIDATION_007`）；已是成员或注册地就在该租户即 `TENANCY_CONFLICT_005`；所有者不能移出，要先转移所有权（`TENANCY_CONFLICT_012`）。
+
+登录后用 `auth.switch-tenant` 在注册地、生效中的成员租户与平台之间切换：会话续用、令牌重签、前端整页重建。进不去的租户即 `IDENTITY_DENIED_006`。
 
 ### 外部成员
 
@@ -85,20 +162,20 @@ tenants.initialize-admin              建租户管理员（系统参数 identity
 
 ## 套餐与配额
 
-`SysEdition` / `SysEditionGrant`：
+`SysEdition`（`sys_edition`）/ `SysEditionGrant`（`sys_edition_grant`）：
 
 | 字段 | 说明 |
 | --- | --- |
-| 白名单 | 租户能生效的权限码（作用侧 Tenant / Both），至多 500 个；与有效权限求交（套餐门控，见[权限管理](./permission#套餐门控)） |
+| 白名单 | 租户能生效的权限码（作用侧 Tenant / Both），至多 500 个，不是租户能生效的即 `TENANCY_VALIDATION_002`；与有效权限求交（套餐门控，见[权限管理](./permission#套餐门控)） |
 | 席位上限 / 存储上限（MB） | 为空不限；租户自己的上限优先于套餐的 |
-| 价格 / 计费周期 / 是否免费 | 展示与订阅用，免费套餐不能标价 |
+| 价格 / 计费周期 / 是否免费 | 展示与订阅用，免费套餐不能标价（`TENANCY_VALIDATION_004`） |
 | 缺省套餐 | 新租户不指定时绑定它；必须启用（`TENANCY_CONFLICT_017`），要停用先把别的启用套餐设为缺省 |
 | 状态 | 启用 / 停用，启停并入 `editions.update`。停用后不能再分配给租户（开通或换套餐到它即 `TENANCY_CONFLICT_016`，下拉也不列）；已绑定的租户不受影响，白名单与配额照旧 |
 
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `editions.list` / `get` | `tenancy.editions.read` | 平台侧 |
-| `editions.create` / `update` / `delete` | `tenancy.editions.create` / `update` / `delete` | 还有租户绑定的不能删（`TENANCY_CONFLICT_007`） |
+| `editions.create` / `update` / `delete` | `tenancy.editions.create` / `update` / `delete` | 编码已占用 `TENANCY_CONFLICT_006`；还有租户绑定的不能删（`TENANCY_CONFLICT_007`） |
 | `editions.set-permissions` | `tenancy.editions.update` | 整体替换白名单，绑定的租户立即跟随，进权限变更日志 |
 
 种子 `tenancy.editions` 写四个套餐，只首写（编码已存在即跳过）：
@@ -108,9 +185,9 @@ tenants.initialize-admin              建租户管理员（系统参数 identity
 | `free` / 免费版（缺省） | 租户侧全部 `read` 权限 | 5 | 1 GB | 免费 |
 | `basic` / 基础版 | 免费版 + Identity、Organization、Settings、Files 的管理权限（不含模仿登录） | 20 | 10 GB | 99 / 月 |
 | `pro` / 专业版 | 基础版 + Access 的全部权限 | 100 | 100 GB | 299 / 月 |
-| `enterprise` / 企业版 | 创建时的全部租户侧权限 | 不限 | 不限 | 按年 |
+| `enterprise` / 企业版 | 创建时的全部租户侧权限 | 不限 | 不限 | 不标价，按年 |
 
-配额经 `Contracts` 的 `ITenantQuota` 约束租户一侧的建用户、上传与秒传（平台主体代租户办事不受限，已超额的只报告不阻止既有数据）；头像不计入租户存储。`subscription.get`（`tenancy.subscription.read`，租户侧）给租户看自己的套餐、期限与用量（「我的订阅」页）。
+配额经 `Contracts` 的 `ITenantQuota` 约束租户一侧的建用户（含导入）、上传与秒传：席位按注册地是该租户的用户与普通成员计（运维支持成员不占），存储按 Files 报的用量计；超额即 `TENANCY_CONFLICT_009`（席位）或 `TENANCY_CONFLICT_008`（存储）。平台主体代租户办事不受限，已超额的只报告不阻止既有数据；头像不计入租户存储。`subscription.get`（`tenancy.subscription.read`，租户侧；平台调用即 `TENANCY_DENIED_002`）给租户看自己的套餐、期限与用量（「我的订阅」页）。
 
 ## 平台扫租户库
 
@@ -120,13 +197,49 @@ tenants.initialize-admin              建租户管理员（系统参数 identity
 
 `BasicApp:Seed:EnableDemoData` 打开时：
 
-- 种子 `tenancy.demo` 写演示租户 `demo`（绑定企业版）、其管理员 `admin`、平台超级管理员在 `demo` 的成员身份（演示切换租户与模仿），以及流程演示要用的成员账号 `manager`、`lead`、`hr`（密码同管理员，初始密码见 `DemoTenantSeeder`；系统参数 `identity.password` 打开时首次登录都须改密）。
-- 种子 `access.demo` 在 `demo` 里建角色 `employee`（只看本人数据，工作流的查看与发起、聊天的查看与发送，指派给三个成员）与 `hr_specialist`（自定义数据范围研发部与市场部，指派给 `hr`），可选模块的权限码只授出已登记的。
+- 种子 `tenancy.demo` 写演示租户 `demo`（绑定企业版）、其管理员 `admin`、平台超级管理员在 `demo` 的运维支持成员身份（演示切换租户与模仿），以及流程演示要用的成员账号 `manager`、`lead`、`hr`（密码同管理员，初始密码见 `DemoTenantSeeder`；系统参数 `identity.password` 打开时首次登录都须改密）。
+- 种子 `access.demo` 在 `demo` 里建角色 `employee`（只看本人数据，工作流的查看与发起、聊天的查看与发送，指派给三个成员）与 `hr_specialist`（自定义数据范围研发中心与市场部，指派给 `hr`），可选模块的权限码只授出已登记的。
 - 种子 `access.demo-policies` 在 `demo` 里写两条只记录的访问策略（`demo.off-hours`、`demo.overseas`，内容取同名模板），让命中记录页有数据。
 - 种子 `settings.demo` 写两个平台字典（`demo_customer_level` 带缺省项与停用项，`demo_region` 是树形）；`notification.demo` 写三条草稿通知（平台的上手指南，`demo` 里一条按部门、一条按角色定向），发布之后才展开收件人。
 
 组织与流程的演示数据见[组织架构](./organization#演示数据)与[工作流](./workflow#演示流程)。这几个种子都只首写：写过一次（含已删除的）就不再碰。
 
-## 下一步
+## 进阶与大型项目建议
 
-- [组织架构](./organization) · [权限管理](./permission) · [数据模型](./data-model)
+- **定租户 ID 的规则。** 租户 ID 创建后不能改、删除后也不能重用，又出现在令牌、日志与独立库的数据里；用稳定的客户编码，不用会变的公司简称。
+- **独立库按需开。** 每个独立库都要单独备份、监控与升级。升级新版本时先在平台一侧的维护页预览各租户库的升级，失败的租户在修好之前一直是 503，安排在低峰并准备回滚（见[首次初始化与表结构升级](/deployment/initialization)与[备份与恢复](/deployment/backup)）。
+- **保管好加密密钥。** 独立库的连接串用 `ISecretProtector` 加密，密钥换了或丢了，所有独立库租户都连不上（`RUNTIME_UNAVAILABLE_004`）；多实例共用同一份密钥（见[集群部署](/deployment/cluster)）。
+- **多实例配 Redis。** 租户目录走缓存；共用缓存时停用、改连接立即在所有实例生效，各实例独立缓存时最多要等一个缓存周期（缺省 30 秒）。
+- **套餐只放租户侧权限，并随版本复查。** 白名单在创建时按当时的权限目录写入，之后才有的权限码（启用的可选模块、插件）不会自动进已有套餐；启用新模块或装插件后在套餐页复查一遍白名单。
+- **运维进入租户留痕。** 平台运维以运维支持成员的身份进入租户，按角色给最小权限、设到期时间，事后移出；在租户里的操作照常进日志（见[日志审计](./logging)）。
+
+## 扩展与二次开发
+
+- **新实体选平台库还是租户库。** 属于某个租户、只在租户里用的业务数据继承 `TenantScoped*` 基类（带 `tenant_id`，随隔离方式落库）；平台与租户都要用、要跨租户查询的配置类数据做成平台库实体，用 `OwnerTenantId` 分侧（实体写法见[实体](./entity)）。
+- **开通时为新租户准备数据。** 实现 `Contracts` 的 `ITenantInitializer`，在开通管理员时逐个执行，任何一个失败即开通管理员失败；Access 的 `TenantRoleInitializer` 用它建内置角色并把管理员指派进去。所有权转移与移出成员时也会调用它（新所有者拿到管理员身份；移出的成员解除在这个租户的角色），实现要幂等。
+- **后台按租户处理。** 遍历租户时用 `TenantShardScope.BindTenantAsync` 在新作用域里绑定，或用 `ITenantScopeRunner` 以租户身份发起一次完整调用；不要在一个作用域里来回切换租户。
+- **限额与计费。** 自己的资源要计入配额时，在写入前调 `ITenantQuota` 的检查方法，超额返回它给出的冲突，不要自己读套餐算上限。
+- **测试。** 集成测试 `TenantDatabaseTests`（独立库）、`ExternalMembersTests`、`SupportMembersTests` 覆盖隔离与成员规则，`BasicAppTestServer` 下用令牌声明进入不同租户验证租户隔离。
+
+## 常见问题
+
+::: details 带了 `X-Tenant-Id` 头为什么还在平台一侧？
+租户只从令牌的 `tenant` 声明解析，请求头、查询串与外部传入的 Baggage 都不认。平台账号要进租户，先成为该租户的成员，再调 `auth.switch-tenant`。
+:::
+
+::: details 租户到期后续了期，用户还是登录不了？
+续期要两步：先 `tenants.update` 改到期时间，再 `tenants.resume` 恢复。只改到期时间不恢复，状态仍是到期、目录仍是停用。
+:::
+
+::: details 独立库租户提示 503？
+看错误码：`RUNTIME_UNAVAILABLE_007` 是这个库还没升级到当前结构版本，在维护页重试升级；`RUNTIME_UNAVAILABLE_004` 是连接串解不开，检查加密密钥是否与开通时一致；`RUNTIME_UNAVAILABLE_005` 是初始化或读取独立库失败，检查库是否可达。
+:::
+
+::: details 删掉租户后想用同一个租户 ID 重开？
+不行。租户目录里删除的行留作墓碑，这个 ID 不能再开通；换一个 ID。要保留 ID，用停用代替删除。
+:::
+
+## 延伸阅读
+
+- [多租户 SaaS 概念](/concepts/multi-tenancy)
+- [组织架构](./organization) · [权限管理](./permission) · [数据模型](./data-model) · [数据库配置](./database)

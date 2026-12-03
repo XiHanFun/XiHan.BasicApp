@@ -2,13 +2,108 @@
 
 # 统一认证
 
-本页说明账号模型、令牌与会话、登录方式、锁屏与模仿登录，适用于后端开发者与接口对接方。
+统一认证回答「这次调用是谁发起的」：Identity 包管账号、各种登录方式、令牌与会话、双因素、通行密钥、第三方登录、锁屏与模仿登录，框架只校验它签出的令牌。本页面向后端开发者、接口对接方与安全配置人员。
 
-分工：框架只校验令牌（`Security.Jwt`，HS256）与判定策略；签发、刷新、会话、双因素、第三方登录、模仿与锁屏都是 Identity 包的操作与中间件。认证相关的配置都在 `BasicApp:Auth`，见[配置参考](../configuration)。
+JWT、OAuth 2.0、OIDC 这些通用概念见[概念：JWT、OAuth 2.0 与 OIDC](/concepts/authentication)，本页只讲它们在本系统里怎么落地。认证相关的配置在 `BasicApp:Auth`，通行密钥的依赖方在框架节 `XiHan:Security:WebAuthn`，见[配置参考](../configuration)。
+
+## 概念
+
+### 分工
+
+| 谁 | 做什么 |
+| --- | --- |
+| 框架 `Security.Jwt` | 用 `XiHan:Security:Jwt` 的密钥、签发者与受众校验 HS256 访问令牌，把声明变成这次调用的主体 |
+| Identity 包 | 签发与刷新令牌、会话与会话门禁、各种登录方式、双因素、锁屏、二次验证、模仿登录、登录策略、安全通知 |
+| Access 包 | 登录守卫（登录时机的访问策略、登录失败自动封禁）、会话角色激活、`auth.permissions` |
+| Tenancy 包 | 租户目录：登录前核对租户存在、启用且没到期 |
+
+「是谁」之后的「能做什么」归授权，见[权限管理](./permission)。
+
+### 以会话为中心的令牌
+
+本系统没有在「纯 JWT」与「服务端会话」之间二选一，而是把两者叠在一起：
+
+- **访问令牌**是短命的自包含 JWT（缺省 120 分钟），带用户、当前租户、会话 ID 与激活的角色。框架校验签名就能认人，HTTP、gRPC、MCP 三种协议共用同一枚。
+- **会话**是平台库里的一行（`SysUserSession`），令牌里的 `sid` 指向它。会话门禁在每次调用时核对会话仍有效，结果缓存 30 秒，吊销时主动清掉缓存。
+- **刷新令牌**是不透明的随机串，库里只存散列；每用一次就换一张新的，旧的立即作废。
+- **安全戳**记在账号上，改密等敏感变化时换新；会话签发时记下当时的戳，对不上即失效。
+
+这样做的取舍：
+
+| 方案 | 吊销生效 | 每次调用的开销 | 多协议 |
+| --- | --- | --- | --- |
+| 纯 JWT，不查会话 | 只能等令牌过期 | 只验签 | 好 |
+| 服务端会话 + Cookie | 立即 | 每次查会话 | 依赖 Cookie，gRPC、MCP 不便 |
+| 本系统：JWT + 会话门禁 | 立即（门禁缓存一并清掉） | 验签 + 一次共享缓存读取，缓存过期才查库 | 好 |
+
+代价是多了一次缓存读取，以及多实例部署必须共用缓存（见[进阶与大型项目建议](#进阶与大型项目建议)）。不带 `sid` 的令牌（不是本系统签发的）不经门禁，只按授予判定。
+
+<AuthTokenSequenceDiagram />
+
+### 登录方式怎么选
+
+| 方式 | 适合 | 前提与代价 |
+| --- | --- | --- |
+| 密码 | 缺省，总是开着 | 靠节流、图形验证码、失败锁定与密码策略抵御猜测；密码会被钓鱼 |
+| 邮箱 / 短信验证码 | 不想记密码的用户、移动端 | 要配好邮件或短信通道；只认已验证的手机号；验证码会被转发或拦截 |
+| 通行密钥 | 管理员、财务等高价值账号 | 要配依赖方（前端所在的域名）；私钥不离开设备、不怕钓鱼；换域名后已登记的全部失效 |
+| 第三方登录 | 团队已有 GitHub、企业微信、飞书、钉钉等账号体系 | 只认已绑定的账号、不自动建号；依赖第三方可用 |
+| 双因素 | 叠加在以上任一方式之上 | 多一步操作；可以按全体、外部账号、外部类别或角色强制 |
+
+建议：对外的生产环境至少保持图形验证码与失败锁定开着；管理员角色勾上「要求开启双因素」，有条件的再开放通行密钥。
+
+## 快速开始
+
+用初始超级管理员走一遍「登录 → 调用 → 刷新 → 注销」。超级管理员 `superadmin` 是平台账号，密码来自 `BasicApp:Seed:SuperAdminPassword`；开发环境的地址见[开发环境](/dev-environment)。
+
+```http
+### 取图形验证码（CaptchaEnabled 关掉时跳过这一步）
+POST /api/auth:captcha
+
+### 密码登录：平台账号不填 tenant
+POST /api/auth:login
+Content-Type: application/json
+
+{ "userName": "superadmin", "password": "<初始密码>", "captchaId": "<上一步的 captchaId>", "captchaCode": "<图上的 4 位数字>" }
+```
+
+响应里 `token` 有值即登录成功（账号开了双因素时 `token` 为空、`twoFactor` 给出挑战，见[双因素](#双因素)）：
+
+```json
+{
+  "token": {
+    "accessToken": "eyJhbGciOiJIUzI1NiIs…",
+    "accessExpiresAt": "2026-12-03T10:00:00+00:00",
+    "refreshToken": "q3Rk…",
+    "refreshExpiresAt": "2026-12-10T08:00:00+00:00",
+    "sessionId": "0193…",
+    "tenantId": null,
+    "mustChangePassword": false,
+    "user": { "userName": "superadmin", "…": "…" }
+  },
+  "twoFactor": null
+}
+```
+
+带访问令牌调用，访问令牌到期前后用刷新令牌换新的一对，不用时注销：
+
+```http
+GET /api/auth:me
+Authorization: Bearer <accessToken>
+
+### 刷新令牌每用一次就作废，要保存响应里新的那张
+POST /api/auth:refresh
+Content-Type: application/json
+
+{ "refreshToken": "<refreshToken>" }
+
+POST /api/auth:logout
+Authorization: Bearer <accessToken>
+```
 
 ## 账号模型
 
-账号是平台库实体 `SysUser`，不实现 `IMultiTenant`，以 `HomeTenantId` 记注册地租户（平台账号为 `platform`）。同一个登录名可以在不同租户各有一个账号；登录时填的 `tenant` 即注册地租户 ID，平台账号不填。账号还可以是别的租户的成员（`SysTenantMember`，含运维支持成员），登录后经切换租户进入。
+账号是平台库实体 `SysUser`（表 `sys_user`），不实现 `IMultiTenant`：账号跟着人走，以 `HomeTenantId` 记注册地租户（平台账号为 `platform`）。登录名只在注册地内唯一，同一个登录名可以在不同租户各有一个账号；登录时填的 `tenant` 即注册地租户 ID，平台账号不填。账号还可以是别的租户的成员（`SysTenantMember`，含运维支持成员），登录后经切换租户进入，见[多租户 SaaS](./multi-tenancy)。密码散列、失败计数、锁定与双因素拆在一对一的 `SysUserSecurity`（`sys_user_security`）里，用户列表与各包的读取碰不到散列与密钥。
 
 | 状态 | 含义 |
 | --- | --- |
@@ -16,17 +111,19 @@
 | `Locked` | 管理员锁定（`users.lock`），由 `users.unlock` 解除；登录返回 `IDENTITY_DENIED_004` |
 | `Disabled` | 管理员停用或本人停用，所有登录方式返回 `IDENTITY_DENIED_018` |
 
-连续登录失败另有锁定期（`SysUserSecurity.LockoutEndAt`），不改账号状态，到期自动解除，期间登录返回 `IDENTITY_DENIED_004` 并带剩余秒数。
+连续登录失败另有锁定期（`SysUserSecurity.LockoutEndAt`），不改账号状态，到期自动解除，期间登录返回 `IDENTITY_DENIED_004` 并带剩余秒数。停用、锁定与删除都会吊销这个用户的全部会话。
 
 **系统内置账号**（`isSystemAccount`）：初始超级管理员与租户开通时的管理员。不能被停用、删除、锁定或由管理员重置密码，管理员也不能改它的邮箱与手机号；本人不能改用户名或关闭账号。一律返回 `IDENTITY_CONFLICT_014`。
 
 **本人关闭账号**：`profile.deactivate-account`（停用，管理员可以重新启用）与 `profile.delete-account`（注销，账号软删除）。都要当前密码，模仿会话不能做，租户所有者要先转移所有权（`IDENTITY_CONFLICT_011`），成功后吊销本人全部会话。
 
-**密码**：PBKDF2-SHA256 散列；规则见[密码策略](#密码策略)。
+**密码**：PBKDF2-SHA256、60 万次迭代、随机盐；规则见[密码策略](#密码策略)。
 
 ### 外部账号与外部主体
 
 外部主体（`SysExternalParty`）是一个外部组织：客户、合作方、供应商等，类别由业务包登记。主体按侧分属平台或租户，编码本侧唯一。账号经 `SysUser.ExternalPartyId` 挂进来，有值即外部账号：其中一个是主账号（主体的 `MasterUserId`），其余是子账号。外部账号和员工走同一个登录入口，首页与菜单按类别区分。
+
+为什么不另做一套「客户门户」账号：外部账号复用全部登录方式、双因素、会话与审计，差别只在三处收窄——能持有的权限码、能看到的数据、登录能进的一侧。代价是权限码要逐个声明是否对外开放。
 
 **登记类别。** 业务包在 Feature 里登记，首页可选：
 
@@ -49,7 +146,7 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 **首页与数据范围。**
 
 - `auth.permissions` 的 `homePath` 是所属主体类别登记的首页，前端登录后与访问根路径时先去这里。
-- 外部主体是数据范围维度 `identity.external-party`（键是主体主键）。业务包把实体上「所属外部主体」那一列登记到这个维度，外部账号就只看得到自己主体的行；员工默认不受限，可以给角色或用户挑几个主体（见[数据权限](./data-permission#业务维度)）。
+- 外部主体是数据范围维度 `identity.external-party`（键是主体主键）。业务包把实体上「所属外部主体」那一列登记到这个维度，外部账号就只看得到自己主体的行；员工缺省不受限，可以给角色或用户挑几个主体（见[数据权限](./data-permission#业务维度)）。
 - 外部主体也是 Telegram 群绑定的主体类型（同一编码）：给主体绑定的群里，命令处理器拿到的就是这个主体。
 
 | 操作 | 权限码 | 说明 |
@@ -66,10 +163,10 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 | 项 | 说明 |
 | --- | --- |
-| 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）；声明 `sub` 用户 ID、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色、模仿时 `act`；`auth_time` 是会话最近一次认证的时刻（登录或[二次验证](#二次验证)时写入，续签、切换租户与激活角色沿用，模仿会话没有） |
-| 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、旧的立即失效，并顺延会话有效期；模仿会话的到期时间不顺延 |
-| 会话 | `SysUserSession` 一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与客户端报的设备标识 |
-| 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；不带 `sid` 的令牌不经门禁 |
+| 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）。声明：`sub` 用户 ID、`name` 显示名、`preferred_username` 登录名、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色 ID（可多条）、模仿时 `act`（发起人）；外部账号另有 `account_kind` 与 `external_party`；`auth_time` 是会话最近一次认证的时刻（登录或[二次验证](#二次验证)时写入，续签、切换租户与激活角色沿用，模仿会话没有） |
+| 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、上一张立即失效，并顺延会话有效期；模仿会话的到期时间不顺延 |
+| 会话 | `SysUserSession`（`sys_user_session`）一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与客户端报的设备标识 |
+| 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；模仿会话还要求发起人的原会话仍有效 |
 
 吊销会话的场景：注销、改密、管理员重置密码、找回密码、本人开关双因素、管理员重置双因素、锁定或停用用户、删除用户、本人关闭账号、登录策略超限、强制下线、结束模仿、锁屏密码连错 5 次。吊销提交之后经 Realtime 推 `ForceLogout` 并断开这些会话的连接。
 
@@ -79,15 +176,17 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 开放哪些方式由系统参数 `identity.login-methods` 决定（方式名的 JSON 数组，如 `["password","passkey"]`，可写 `password`、`email`、`phone`、`passkey`，只认平台的）：缺省 `["password"]` 即只有密码登录，密码登录总是开着；不是字符串数组或有认不出的方式名即 `IDENTITY_VALIDATION_021`。`passkey` 还要宿主配了 `XiHan:Security:WebAuthn`，没配时列出也不算开放。`auth.login-config`（匿名 `GET`）把开放的方式、可用的第三方提供方、是否要图形验证码、是否开放注册与设新密码的规则返回给登录页。登录页取不到它时在表单上方常驻提示并可重试，取到之前「登录」不可点。
 
-### 密码登录 `auth.login`
+### 密码登录
 
-依次过三关：
+`auth.login` 依次过三关：
 
 1. 登录节流（`LoginThrottle`）：固定窗口只数失败，同一账号同一地址每个窗口 `LoginThrottleAccountLimit`（5）次、同一地址跨账号 `LoginThrottleIpLimit`（30）次，窗口 `LoginThrottleWindowSeconds`（60 秒）；超限 `IDENTITY_UNAVAILABLE_001` 并带 `retryAfter`。
 2. 图形验证码（`CaptchaEnabled`，缺省开）：`auth.captcha` 发一张 4 位数字的 SVG（数字画成随机变形的路径、混着干扰曲线，SVG 里没有可直接读出的文本），共享缓存里只存散列，`CaptchaSeconds`（300 秒）内用一次即作废，错了是 `IDENTITY_VALIDATION_007`。
 3. 账号与密码：租户账号先核对租户存在、启用且没到期；连续失败达到 `MaxFailedAccessAttempts`（5）次锁定 `LockoutMinutes`（15）分钟。用户名错还是密码错不区分，都是 `IDENTITY_DENIED_003`。同一账号的核对排队（分布式锁）：并发的尝试排不上即 `IDENTITY_UNAVAILABLE_001`、不核对密码，失败次数一次不少记，锁定才作数；两步验证的第二步同一把锁。
 
-账号开了双因素即返回挑战（见[双因素](#双因素)）；否则先过登录守卫（Access 实现：访问策略的登录时机、登录失败自动封禁），再开会话、签令牌对。
+账号开了双因素即返回挑战（见[双因素](#双因素)）；否则先过登录守卫（Access 实现：访问策略的登录时机、登录失败自动封禁；外部账号另核对主体状态），再开会话、签令牌对。
+
+<AuthLoginGatesDiagram />
 
 ### 密码策略
 
@@ -119,9 +218,9 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 锁定中除 `profile.change-password` 与 `auth.logout` 外都是 `IDENTITY_DENIED_002`（`auth.refresh` 照常可用，新令牌还锁着）；前端弹改密表单，改完当场解开。验证码登录、第三方登录、通行密钥登录与模仿打开的会话不走这一步。
 
-### 验证码登录 `auth.send-login-code` → `auth.login-by-code`
+### 验证码登录
 
-方式要在 `identity.login-methods` 里开放。按邮箱（不分大小写）或已验证的手机号在登录租户里找账号；账号不存在、不唯一或停用时同样回答「已发送」，签发并计入限频，只是不发，不给探测账号的机会。
+`auth.send-login-code` 发码，`auth.login-by-code` 凭码登录。方式要在 `identity.login-methods` 里开放（`email` 或 `phone`）。按邮箱（不分大小写）或已验证的手机号在登录租户里找账号；账号不存在、不唯一或停用时同样回答「已发送」，签发并计入限频，只是不发，不给探测账号的机会。
 
 | 限制 | 配置键（缺省） |
 | --- | --- |
@@ -135,7 +234,7 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 ### 第三方登录
 
-GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置在 `BasicApp:Auth:OAuth:Providers`，不分租户、不存库，启用且填了 `ClientId` 的才出现在登录页（见[配置参考](../configuration)）。
+GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置在 `BasicApp:Auth:OAuth:Providers`，不分租户、不存库，启用且填了 `ClientId` 的才出现在登录页（见[配置参考](../configuration)）。每一项的 `Name` 是登录页与回调路径用的名字，协议类型按 `Provider` 认（不写即与 `Name` 相同），所以同一家可以配几项，例如两个企业微信应用。
 
 ```text
 浏览器 → GET /api/oauth/{provider}/challenge  → 提供方授权页
@@ -143,13 +242,13 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 前端回调页 → POST /api/auth:external-login（票据 + 注册地）→ 令牌
 ```
 
-- 两个端点是普通端点、不经内核管道；发起时生成随机 `state` 存进共享缓存，同时种一枚 HttpOnly Cookie，回调时两者都对上才认（Google 另用 PKCE）。
-- 只认已绑定的账号，不自动建号：没绑定即 `IDENTITY_DENIED_015`。先用账号密码登录，到个人中心「第三方绑定」由本人领绑定意图（`profile.begin-external-bind`，10 分钟、用一次），回调之后再由本人确认（`profile.link-external`）；`profile.external-logins` 列出、`profile.unlink-external` 解绑。
+- 两个端点是普通端点、不经内核管道；发起时生成 256 位随机 `state` 存进共享缓存，同时种一枚只给回调路径的 HttpOnly Cookie，回调时两者都对上才认（Google 另用 PKCE）。在第三方后台登记的回调地址是 `CallbackBaseUrl`（不配即取请求的来源）加 `/api/oauth/{名称}/callback`。
+- 只认已绑定的账号，不自动建号：没绑定即 `IDENTITY_DENIED_015`。先用账号密码登录，到个人中心「第三方绑定」由本人领绑定意图（`profile.begin-external-bind`，10 分钟、用一次），回调之后再由本人确认（`profile.link-external`）；`profile.external-logins` 列出、`profile.unlink-external` 解绑。绑定时意图与确认两头都认人，别人发来的链接绑不到自己名下，也绑不到受害者名下。
 - 第三方登录同样过租户、账号状态、锁定期、登录守卫与双因素。
 
-### 通行密钥 `auth.begin-passkey-login` → `auth.login-by-passkey`
+### 通行密钥 {#通行密钥-auth-begin-passkey-login-→-auth-login-by-passkey}
 
-用指纹、面容或设备密码代替密码登录。选项生成与响应核对用框架的 `Security.WebAuthn`：宿主在 `XiHan:Security:WebAuthn` 配了依赖方 ID（前端页面所在的域名，本地开发用 `localhost`）与来源（前端页面的地址）才装，再在 `identity.login-methods` 列出 `passkey` 才开放；没配即 `IDENTITY_UNAVAILABLE_007`，没开放即 `IDENTITY_DENIED_016`。通行密钥绑定在依赖方 ID 上，换了域名已登记的全部失效。
+`auth.begin-passkey-login` 取选项，`auth.login-by-passkey` 交回断言，用指纹、面容或设备密码代替密码登录。选项生成与响应核对用框架的 `Security.WebAuthn`：宿主在 `XiHan:Security:WebAuthn` 配了依赖方 ID（前端页面所在的域名，本地开发用 `localhost`）与来源（前端页面的地址）才装，再在 `identity.login-methods` 列出 `passkey` 才开放；没配即 `IDENTITY_UNAVAILABLE_007`，没开放即 `IDENTITY_DENIED_016`。通行密钥绑定在依赖方 ID 上，换了域名已登记的全部失效。
 
 ```text
 登录页 → POST /api/auth:begin-passkey-login           请求选项 + 一次性票据（不列允许的凭据，由认证器列出本站的通行密钥）
@@ -161,7 +260,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 - 框架核对来源、挑战、依赖方、用户在场与用户验证、签名、签名计数与凭据归属（断言必须带用户句柄，且等于这把凭据登记时的所属用户），失败是 `SECURITY_DENIED_005`（签名计数回退是 `SECURITY_DENIED_006`，可能是克隆的认证器），同时计入登录节流与登录守卫的认证失败。
 - 同样过租户、账号状态、锁定期与登录守卫。认证器做了用户验证即顶替双因素；依赖方把 `UserVerification` 放宽到 `Preferred` 时，没做用户验证而账号开了双因素照样要第二步。
 - 个人中心「安全设置」登记：`my-passkeys.begin-create` 先核对当前密码（错即 `IDENTITY_DENIED_003`），给创建选项与票据（列出已登记的凭据，同一认证器不重复登记）；浏览器创建之后 `my-passkeys.create` 连票据交回登记（票据只认发起的本人），成功后给本人发一条安全站内信。每人最多 10 个（`IDENTITY_CONFLICT_017`）。`my-passkeys.list` 列出、`my-passkeys.update` 改名、`my-passkeys.delete` 删除（删除后立即不能登录，设备上的那份要本人在设备上删）。登记、改名与删除模仿会话都不能做。
-- 平台库只存公钥、签名计数、认证器型号与能否同步，不要求证明（`none`），私钥不离开认证器；用户句柄是用户 ID 的 16 个字节，不含个人信息。
+- 平台库只存公钥、签名计数、认证器型号与能否同步（`SysUserPasskey`），不要求证明（`none`），私钥不离开认证器；用户句柄是用户 ID 的 16 个字节，不含个人信息。
 
 ### 双因素
 
@@ -171,18 +270,19 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 { "token": null, "twoFactor": { "ticket": "…", "methods": ["Totp", "Email"], "method": null, "codeSent": false, "expiresAt": "…" } }
 ```
 
+- 可用的方式要真能用：认证器要有密钥，邮箱与短信要绑定且已验证（管理员改了联系方式即复位，须本人重新验证）。
 - `method` 只在恢复码之外唯一可用的方式是认证器时预先选定，否则为 `null`，由用户选；手里还有恢复码时 `methods` 末尾另有 `RecoveryCode`。
 - `auth.send-two-factor-code` 凭票据把码发到账号已验证的邮箱或手机号（认证器不发码），`auth.verify-two-factor` 凭票据与码换令牌；第二步重新核对账号状态、锁定期与租户。
-- 票据有效期 `TwoFactorTicketMinutes`（10 分钟，从签发起算、不顺延），输错 `TwoFactorTicketMaxFailures`（5）次即作废、须重新登录（`IDENTITY_DENIED_008`）；码错同时计入账号的失败计数与登录节流。认证器的码按时间步防重放。
+- 票据有效期 `TwoFactorTicketMinutes`（10 分钟，从签发起算、不顺延），输错 `TwoFactorTicketMaxFailures`（5）次即作废、须重新登录（`IDENTITY_DENIED_008`）；码错同时计入账号的失败计数与登录节流。失败计数与锁定等第二步通过才清零，只知道密码的人不能靠反复登录把计数清掉。认证器的码按时间步防重放。
 - 验证码登录的第二步不能用同一种渠道（`IDENTITY_DENIED_017`）。
 
-个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
+个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟；认证器里显示的发行方是 `TotpIssuer`，缺省 `XiHan BasicApp`）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
 
-恢复码：开着双因素时 `profile.generate-recovery-codes` 一次生成 10 个（`XXXXX-XXXXX`，各用一次），明文只在响应里给一次，库里只存散列，重新生成即作废旧的一组；`profile.get` 给出剩余个数。登录第二步以 `RecoveryCode` 方式提交，不分大小写、不要连字符，用掉即删、随登录提交，登录日志的说明记为 `RecoveryCode`；输错与别的方式一样计数。关闭最后一种方式或管理员 `users.reset-two-factor`（不能重置自己）时恢复码一并作废。
+恢复码：开着双因素时 `profile.generate-recovery-codes` 一次生成 10 个（`XXXXX-XXXXX`，各用一次），明文只在响应里给一次，库里只存散列，重新生成即作废上一组；`profile.get` 给出剩余个数。登录第二步以 `RecoveryCode` 方式提交，不分大小写、不要连字符，用掉即删、随登录提交，登录日志的说明记为 `RecoveryCode`；输错与别的方式一样计数。关闭最后一种方式或管理员 `users.reset-two-factor`（不能重置自己）时恢复码一并作废。
 
 ### 强制双因素
 
-系统参数 `identity.two-factor` 的 `requiredForAll` 要求所有账号开启，`requiredForExternal` 要求所有外部账号开启，`requiredCategories` 要求这些类别的外部主体下的账号开启；只对部分员工要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
+系统参数 `identity.two-factor`（JSON，只认平台的）的 `requiredForAll` 要求所有账号开启，`requiredForExternal` 要求所有外部账号开启，`requiredCategories` 要求这些类别的外部主体下的账号开启；只对部分员工要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
 
 ## 刷新、注销、切换
 
@@ -193,7 +293,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | `auth.switch-tenant` | 换到注册地租户、生效中的成员租户（含运维支持），平台账号还可回到平台：会话续用（同一 `sid`）、刷新令牌轮换、按新租户重算角色；先过目标一侧的登录守卫；模仿态不能切换 |
 | `auth.activate-roles` / `auth.session-roles` | 换 / 查本会话激活的角色（动态职责分离，见[约束规则与审批](./approval)）；`auth.session-roles` 在 Access 包 |
 | `auth.me` | 当前用户、租户（含显示名）、会话、角色与模仿发起人 |
-| `auth.permissions` | Access 包：有效权限码、角色、按权限裁剪的菜单树与页面码 |
+| `auth.permissions` | Access 包：有效权限码、角色、按权限裁剪的菜单树与页面码，外部账号另带 `homePath` |
 
 ## 自助注册与找回密码
 
@@ -203,7 +303,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | `auth.request-password-reset` | 匿名，租户须存在、启用且没到期；按邮箱或已验证的手机号发验证码（验证类模板，标题「重置密码」）；账号不存在、不唯一也回答已发送，签发并计入限频，只是不发 |
 | `auth.reset-password` | 匿名，凭验证码设新密码：密码先按策略校验（不合格不消费验证码），码对、联系方式没变、账号正常才认；设好后清掉登录失败锁定，并吊销这个账号的全部会话 |
 
-`auth.login-config` 带 `registrationEnabled`，登录页据此决定出不出注册入口；注册页要先勾选同意隐私政策与服务条款才提交，两份文书按界面语言放在前端 `packages/views/_core/authentication/legal/<语言>/`，部署方改主体、联系方式或条款时直接改对应语言的 Markdown；找回密码入口总在。要进租户的人先注册平台账号，再由租户加为成员。找回密码发验证码、不发链接，不依赖前端地址配置；平台模板里的 `auth-password-reset`（链接式）目前没有用到。
+`auth.login-config` 带 `registrationEnabled`，登录页据此决定出不出注册入口；注册页要先勾选同意隐私政策与服务条款才提交，两份文书按界面语言放在前端 `packages/views/_core/authentication/legal/<语言>/`，部署方改主体、联系方式或条款时直接改对应语言的 Markdown；找回密码入口总在。要进租户的人先注册平台账号，再由租户加为成员。找回密码发验证码、不发链接，不依赖前端地址配置；消息模板里链接式的 `auth-password-reset` 没有被任何流程使用。
 
 ## 锁屏
 
@@ -219,13 +319,15 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | `auth.send-step-up-code` | 自助，把码发到已验证的邮箱或手机号（验证类模板，标题「邮箱身份验证」/「手机身份验证」），限频同其他验证码 |
 | `auth.step-up` | 自助，凭认证器的码、发出的码（`code`）或登录密码（`password`）再验证一次：会话的认证时刻记为此刻，按 `auth.refresh` 的形态换发令牌对（刷新令牌轮换）；码错 `IDENTITY_DENIED_024`、密码错 `IDENTITY_DENIED_029`（都带剩余次数），两者按会话合并计数，连错 5 次即吊销会话（`IDENTITY_DENIED_025`）、只能重新登录；模仿会话 `IDENTITY_CONFLICT_003`；每次核对记一条登录日志（事件 `StepUp`，说明是验证方式），成败与错误码取调用结果，失败的调用回滚了也照样记 |
 
-代码里声明了 5 分钟（`StepUpMaxAges.Sensitive`）的操作：`users.reset-password`、`users.reset-two-factor`、`impersonation.start`、`my-api-credentials.create`、`my-api-credentials.rotate-secret`、`oauth-apps.create`、`oauth-apps.reset-secret`、`webhook-subscriptions.create`、`webhook-subscriptions.reset-secret`、`my-webhook-subscriptions.create`、`my-webhook-subscriptions.reset-secret`、`tenants.delete`、`tenants.transfer-owner`。
+代码里声明了 5 分钟（`StepUpMaxAges.Sensitive`）的操作：`users.reset-password`、`users.reset-two-factor`、`impersonation.start`、`my-api-credentials.create`、`my-api-credentials.rotate-secret`、`oauth-apps.create`、`oauth-apps.reset-secret`、`webhook-subscriptions.create`、`webhook-subscriptions.reset-secret`、`my-webhook-subscriptions.create`、`my-webhook-subscriptions.reset-secret`、`tenants.delete`、`tenants.transfer-owner`。宿主命令 `operations` 列出的每个操作带 `stepUpMaxAge` 一项。
 
 **运营加严**：平台侧的「二次验证规则」页（`step-up-rules.*`，权限码 `access.step-up-rules.*`）给要求登录的操作（`auth` 下的除外）额外要求二次验证，或把代码声明的有效期缩短（30 到 86400 秒）；规则作用于平台与所有租户的调用，只能比代码更严（不比它短即 `ACCESS_VALIDATION_060`），生效的是两者较短的那个，由 Access 的 `StepUpRuleMiddleware` 在框架授权之后补判。规则缓存 60 秒，写入后在工作单元结束时失效，下一个调用即按新规则。
 
 前端请求层拦下 `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 的质询）即弹统一的验证框，通过后换上新令牌并重放原调用，取消则原调用失败；并发的几个调用只弹一个框、通过后一起重放；验证框的等待不算进原调用的截止时间。`SECURITY_DENIED_008` 不弹框，提示先退出模仿。
 
 ## 模仿登录
+
+模仿登录让管理员以某个用户的身份看到他看到的界面，用来排查「我这里为什么没有这个按钮」一类问题。它另开一条会话、不碰被模仿者的密码与会话，全程留痕；能力很大，所以有权限上限、硬期限与一份「模仿态拒绝」清单。
 
 | 操作 | 说明 |
 | --- | --- |
@@ -260,7 +362,16 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 模仿会话不算设备。被吊销的会话先收到登录提醒（见[安全通知](#安全通知)），再收到 `ForceLogout`。
 
-## 用户详情
+## 在线用户与会话管理
+
+| 操作 | 权限 | 说明 |
+| --- | --- | --- |
+| `sessions.list` | `identity.sessions.read` | 一行一个有效会话：只看当前一侧，租户一侧按数据范围收窄，IP 遮掩，标出是否持有实时连接 |
+| `sessions.summary` | `identity.sessions.read` | 有效会话数、有会话的用户数（同样按数据范围收窄）与持有实时连接的用户数 |
+| `sessions.revoke` | `identity.sessions.revoke` | 批量吊销，可带给被下线用户看的原因；看不到的会话逐项 `IDENTITY_NOTFOUND_002`，调用方自己当前的会话逐项 `IDENTITY_CONFLICT_005` |
+| `profile.sessions` / `profile.revoke-session` / `profile.revoke-other-sessions` | 登录即可 | 个人中心的「登录设备」：只按本人，不分侧、不套数据范围 |
+
+### 用户详情
 
 `users.detail`（`GET /api/users/{id}:detail`，`identity.users.read`，可带 `timeZone` 按时区分天，缺省 UTC）给管理员看一个人的账号与活动，可见范围同 `users.get`：
 
@@ -270,15 +381,6 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | `security` | 邮箱与手机验证状态、双因素、是否锁定（管理员锁定或登录失败锁定期内）、锁定截止时间、连续失败次数；[外部成员](./multi-tenancy#外部成员)为空，账号由其注册地维护 |
 | `today` | 今日登录次数、访问次数、在线时长，只算当前一侧；平台看租户的用户时为空 |
 | `currentSession` | 这一侧最近活动的会话（IP 遮掩，模仿会话不算）；没有有效会话时为空 |
-
-## 在线用户与会话管理
-
-| 操作 | 权限 | 说明 |
-| --- | --- | --- |
-| `sessions.list` | `identity.sessions.read` | 一行一个有效会话：只看当前一侧，租户一侧按数据范围收窄，IP 遮掩，标出是否持有实时连接 |
-| `sessions.summary` | `identity.sessions.read` | 有效会话数、有会话的用户数（同样按数据范围收窄）与持有实时连接的用户数 |
-| `sessions.revoke` | `identity.sessions.revoke` | 批量吊销，可带给被下线用户看的原因；看不到的会话逐项 `IDENTITY_NOTFOUND_002`，调用方自己当前的会话逐项 `IDENTITY_CONFLICT_005` |
-| `profile.sessions` / `profile.revoke-session` / `profile.revoke-other-sessions` | 登录即可 | 个人中心的「登录设备」：只按本人，不分侧、不套数据范围 |
 
 ## 安全通知
 
@@ -296,8 +398,65 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 另有强制改密与密码过期的提醒（见上文）、模仿登录的通知（`notifyTarget`）与添加通行密钥的通知。
 
-只提醒、不踢人：同时登录几端由[登录策略](#登录策略)决定，被它挤掉的会话也先收到登录提醒，再收到 `ForceLogout`。「新设备」按设备标识判断：各种登录请求都可带 `deviceId`（前端报浏览器的设备指纹，只收字母、数字、下划线与连字符，最长 64 个字符），记在会话上；这个账号以前（含已吊销、已过期的会话，模仿会话不算）有同一标识的会话即「其他设备」，没有或没报即「新设备」。指纹可被伪造、也会撞，只决定提醒的措辞，不作安全判定。
+只提醒、不踢人：同时登录几端由[登录策略](#登录策略)决定，被它挤掉的会话也先收到登录提醒，再收到 `ForceLogout`。「新设备」按设备标识判断：各种登录请求都可带 `deviceId`（前端报浏览器的设备指纹，只收字母、数字、下划线与连字符，最长 64 个字符），记在会话上；这个账号此前（含已吊销、已过期的会话，模仿会话不算）有同一标识的会话即「其他设备」，没有或没报即「新设备」。指纹可被伪造、也会撞，只决定提醒的措辞，不作安全判定。
 
-## 下一步
+## 其他调用方怎么认证
 
-- [权限管理](./permission) · [访问策略与权限条件](./access-policy) · [实时推送](./realtime)
+不是每个调用方都是坐在浏览器前的人。下面三种调用方不走本页的登录，各有各的凭据：
+
+| 调用方 | 凭据 | 以谁的身份 | 详见 |
+| --- | --- | --- | --- |
+| 服务端到服务端的开放接口（`open.*` 操作） | 个人中心申请的 AppKey 与密钥，请求逐个签名 | 凭证的归属人 | [开放平台](./open-api) |
+| 接入本系统单点登录的第三方应用 | OAuth 2.0 授权码 + PKCE，本系统是 OIDC 提供方 | 只拿身份：令牌只认 userinfo 与 id_token，后台接口不认 | [开放平台](./open-api) |
+| 进程外插件回调宿主操作 | 宿主为插件建立的调用通道（认证方案 `Plugin`） | 插件主体（主体 ID 是清单 ID），只持有平台批准的 `callback:<权限码>` | [插件](./plugins) |
+
+## 进阶与大型项目建议
+
+- **多实例必须共用缓存。** 会话门禁缓存、图形验证码、两步验证票据、验证码、登录节流与锁屏计数都在共享缓存里，同一账号的核对排队靠分布式锁。只配一台时进程内实现就够；多实例部署要配 Redis（绑定 `cache`），否则各实例各算各的：节流被分摊、一台上吊销的会话在另一台上最多再活一个门禁缓存周期。见[集群部署](/deployment/cluster)。
+- **令牌密钥。** `XiHan:Security:Jwt:Secret` 至少 32 字节，所有实例同一份，不进代码库（用环境变量或配置中心）。换密钥会让已签发的访问令牌全部失效，刷新令牌不受影响：前端下一次刷新即可拿到新签的令牌。
+- **令牌时长的取舍。** 访问令牌越长，单个令牌泄露的窗口越大，但会话门禁照样能立即拦下已吊销的会话；刷新令牌（会话）越长，用户越少重新登录。对外系统可以把 `AccessTokenMinutes` 调到 15 到 30 分钟，内网系统维持缺省即可。
+- **反向代理与真实地址。** 节流、自动封禁、登录地点与访问策略都按客户端地址计，放在反向代理后要配好 `BasicApp:ForwardedHeaders`，否则所有人都是代理的地址，同一地址跨账号的失败上限很快被占满，大家一起被节流。见[反向代理与 HTTPS](/deployment/nginx)。
+- **通行密钥与域名。** 依赖方 ID 定下来就别改（换域名已登记的全部失效）。前端有几个域名时，依赖方 ID 取它们共同的上级域名（WebAuthn 要求依赖方 ID 是来源的域名本身或它的上级），各个来源逐个写进 `XiHan:Security:WebAuthn:Origins`。
+- **高价值账号。** 平台管理员与租户管理员的角色勾「要求开启双因素」，再用登录策略限制同时登录的设备数；超级管理员只在必要时使用，日常运维另建受限的平台账号。
+- **审计。** 每一次登录、第二步、二次验证、切换租户、模仿的开始与结束都进登录日志，失败的调用回滚了也照样记，见[日志审计](./logging)。
+
+## 扩展与二次开发
+
+| 想做的事 | 怎么做 |
+| --- | --- |
+| 接入一类外部组织（经销商、门店） | 业务包 `AddExternalCategory` 登记类别与首页，权限码标 `external: true`，实体的「所属外部主体」列登记到维度 `identity.external-party`（见[数据权限](./data-permission#业务维度)） |
+| 登录时加一道自己的判定 | 实现 `Contracts` 的 `ILoginGuard`（`CheckAsync` 在开会话之前判定，失败即不签发、错误原样返回给调用方；`RecordFailureAsync` 在认证失败时计数），在 Feature 里登记；各种登录方式开会话之前与切换租户之前都会调用全部登录守卫 |
+| 新增一家第三方登录 | 提供方是 Identity 内置的协议实现（`IExternalLoginProvider`），协议类型由 `ExternalProviderTypes` 认，不是配置能扩展的：要在 Identity 包里实现协议并登记类型 |
+| 让某个操作要求二次验证 | 在 `[Operation]` 上写 `StepUpMaxAge = StepUpMaxAges.Sensitive`；只想在部署里加严的，用「二次验证规则」页 |
+| 要第三方系统以本系统账号登录 | 不要自己发 JWT，在「应用管理」里建 OAuth 应用，走 OIDC（见[开放平台](./open-api)） |
+
+改了登录相关的行为，相应的集成测试在 `backend/test/XiHan.BasicApp.Integration.Tests`：`AuthFlowTests`、`LoginByCodeTests`、`PasskeyTests`、`ExternalLoginTests`、`TwoFactorCodesTests`、`TwoFactorEnforcementTests`、`StepUpTests`、`ImpersonationTests`、`ForcePasswordChangeTests`、`PasswordPolicyTests`、`LoginGuardTests` 等。
+
+## 常见问题
+
+::: details 登录一直报 IDENTITY_UNAVAILABLE_001
+是登录节流或同一账号的核对排队：响应带 `retryAfter`，等过这个秒数再试。放在反向代理后又没配 `BasicApp:ForwardedHeaders` 时，所有人共用代理的地址，`LoginThrottleIpLimit` 很快就满。
+:::
+
+::: details 改了权限或角色，前端为什么没变
+令牌里的 `role` 只在签发时（登录、刷新、切换租户、激活角色）写入，新指派的角色等下一次刷新才进令牌；解除与到期立即生效，因为判定取的是令牌里的角色与有效指派的交集。前端重新取 `auth.permissions` 就能看到新的菜单与按钮。
+:::
+
+::: details 多实例部署后被踢下线的用户还能用一会儿
+多实例没配 Redis 时会话门禁的缓存各实例一份，吊销只清掉了发起吊销那一台的缓存。配上共享缓存即可，见[进阶与大型项目建议](#进阶与大型项目建议)。
+:::
+
+::: details 第三方登录回调报地址不匹配
+在第三方后台登记的回调地址要与 `CallbackBaseUrl` + `/api/oauth/{名称}/callback` 完全一致；不配 `CallbackBaseUrl` 时取请求的来源，经反向代理时要转发头正确。
+:::
+
+::: details 通行密钥按钮不出现
+三件事都要满足：宿主配了 `XiHan:Security:WebAuthn`（依赖方 ID 与来源），系统参数 `identity.login-methods` 列出了 `passkey`，浏览器访问的域名与依赖方 ID 一致。
+:::
+
+## 延伸阅读
+
+- [概念：JWT、OAuth 2.0 与 OIDC](/concepts/authentication)
+- [权限管理](./permission) · [访问策略与权限条件](./access-policy) · [多租户 SaaS](./multi-tenancy)
+- [开放平台](./open-api) · [实时推送](./realtime) · [日志审计](./logging)
+- [前端权限与脱敏](../frontend/permission)

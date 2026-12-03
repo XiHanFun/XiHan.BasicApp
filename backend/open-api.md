@@ -2,7 +2,7 @@
 
 # 开放平台
 
-本页说明 OpenPlatform 包（Tier 2）提供的四种对外接入方式，适用于后端开发者与第三方对接方。
+本页讲 OpenPlatform 包（Tier 2）提供的四种对外接入方式：它们各自适合什么场景、安全上怎么设计、怎么配置与扩展，以及多实例下的行为。适合要把能力开放给第三方、接收第三方回调或向外推送事件的后端开发者，以及对接方的工程师。
 
 | 方式 | 适合 | 凭据 |
 | --- | --- | --- |
@@ -11,9 +11,32 @@
 | 入站 Webhook | 第三方回调本系统（支付通知、短信回执、Telegram 等） | 各家自己的签名或密钥，由接收方核对 |
 | 出站 Webhook | 本系统把事件推给订阅方 | 订阅自带的签名密钥，HMAC-SHA256 签名 |
 
-本页的「开放接口」与接口文档的 `/openapi.json`（OpenAPI 规范文档）不是一回事。
+本页的「开放接口」与接口文档的 `/openapi.json`（OpenAPI 规范文档）不是一回事。OAuth 的基本概念见概念篇 [OAuth 2.0 与 OIDC](/concepts/authentication)。
 
-## 签名开放接口
+## 概念
+
+### 怎么选接入方式
+
+| 场景 | 选 | 理由 |
+| --- | --- | --- |
+| 对方的服务器定时拉数据、推单据，没有人在操作 | 签名开放接口 | 每个请求凭签名认证，只能调专门开放的 `open.*` 操作；不需要浏览器跳转 |
+| 对方是一个应用，要让用户「用本系统账号登录」或代用户取信息 | OAuth 2.0 / OIDC | 用户自己同意授权、随时可撤销，对方拿不到用户的密码 |
+| 对方在事件发生时通知我们（支付成功、短信回执） | 入站 Webhook | 对方决定格式与签名，我们按它的规则核对 |
+| 我们在事件发生时通知对方 | 出站 Webhook | 对方不用轮询；推送失败自动重试 |
+
+签名开放接口与 OAuth 的区别在于「调什么、以谁的身份」：开放接口只开放专门写的 `open.*` 操作，凭签名认出是哪个凭证（适合系统集成）；OAuth 是第三方应用经用户同意、代这个用户取信息（适合登录与授权）。两者可以同时用。
+
+### 签名而不是令牌
+
+开放接口不发访问令牌，每个请求都用密钥做 [HMAC](https://www.rfc-editor.org/rfc/rfc2104.html) 签名：密钥本身从不在网络上传输，截获一个请求也伪造不出别的请求。再加上时间戳与随机串，截获的请求在时间窗之外不能用，在时间窗之内也只能用一次（防重放）。代价是对接方要按规范拼签名串，比带一个令牌麻烦；[接口对接指南](../api-guide)给出了完整的拼法。
+
+### Webhook 的「至少一次」
+
+网络会抖动、对方会超时、我们会重试，所以 Webhook 两个方向都是**至少一次**投递：同一个事件可能到达不止一次。两边都按事件 ID 或业务键去重、让处理幂等，比追求「恰好一次」简单可靠得多。入站报文先存后处理、出站投递按事件 ID 去重，都是为这个服务。
+
+## 签名开放接口 {#签名开放接口}
+
+<PlatformOpenApiVerifyDiagram />
 
 ### 凭证
 
@@ -21,11 +44,11 @@
 
 | 操作 | 说明 |
 | --- | --- |
-| `my-api-credentials.list` / `create` / `update` / `delete` | 申请与维护凭证 |
-| `my-api-credentials.rotate-secret` | 轮换密钥 |
+| `my-api-credentials.list` / `create` / `update` / `delete` | 申请与维护凭证；新建要 5 分钟内做过二次验证 |
+| `my-api-credentials.rotate-secret` | 轮换密钥；同样要 5 分钟内做过二次验证 |
 | `my-api-credentials.settings` / `update-settings` | 签名算法（`HmacSHA256` / `HmacSHA512`，缺省 `HmacSHA256`）与 IP 白名单，作用于本人全部凭证 |
 
-凭证停用、或归属人账号不正常时验签一律失败；验签通过即记下凭证的最近使用时间。
+凭证停用、或归属人账号不正常时验签一律失败；验签通过即记下凭证的最近使用时间。`open.*` 操作在匿名白名单里，不经登录与权限码：能不能调只由验签决定，调用不是以归属人的身份执行的；操作里经 Contracts 的 `context.FindApiCredential()` 取到本次用的凭证（凭证 ID、归属人的注册地一侧、额度）。
 
 管理员在「API 凭证」页（`identity.api-credentials`，开放接口目录下）看这一侧用户的凭证（平台看全部，租户侧再按数据范围收窄，不回显密钥），可以停用、启用，并设调用额度：
 
@@ -37,11 +60,13 @@
 
 ### 调用额度
 
-验签通过后，`ApiCredentialRateLimitMiddleware` 在 Authorize 阶段按凭证计数：单独设了额度的用它，不限的放行，其余取系统参数 `openplatform.api-credential-rate-limit`（JSON `{"permits": 次数, "periodSeconds": 秒数}`，缺省 `permits` 为 0 即不限，租户可覆盖，按签名调用落在的那一侧读）。超出返回 429 `KERNEL_UNAVAILABLE_002` 并带 `Retry-After`。计数用框架的分区限流存储，多实例共用。
+验签通过后，`ApiCredentialRateLimitMiddleware` 在 Authorize 阶段开头按凭证计数：单独设了额度的用它，不限的放行，其余取系统参数 `openplatform.api-credential-rate-limit`（JSON `{"permits": 次数, "periodSeconds": 秒数}`，缺省 `permits` 为 0 即不限，租户可覆盖，按签名调用落在的那一侧读）。超出返回 429 `KERNEL_UNAVAILABLE_002` 并带 `Retry-After`。额度放在授权之前：没有权限的调用同样占额度，免得被拿来探测权限。
+
+计数用框架的分区限流存储：配了 Redis 即各实例共用一份计数，没配时每个实例各算各的。
 
 ### 验签中间件
 
-`RequestSigningMiddleware` 在 Authenticate 阶段、只对 `open.*` 操作生效，依次校验：请求头 → 时间窗（`BasicApp:OpenPlatform:TimestampToleranceSeconds`，缺省 300 秒，随机串保留它的两倍）→ 凭证 → IP 白名单 → 算法 → 请求体（超限 `MaxRequestBodyBytes`、解密）→ 内容签名 → 请求签名，最后才占用随机串防重放（伪造的请求不能把正常请求的随机串占掉）。签名用恒定时间比较；失败按类别给 400 / 403 / 409。
+`RequestSigningMiddleware` 在 Authenticate 阶段、只对 `open.*` 操作生效，依次校验：请求头 → 时间窗（`BasicApp:OpenPlatform:TimestampToleranceSeconds`，缺省 300 秒，随机串保留它的两倍）→ 凭证 → IP 白名单 → 算法 → 请求体（超限 `MaxRequestBodyBytes`，缺省 2 MiB；解密）→ 内容签名 → 请求签名，最后才占用随机串防重放（伪造的请求不能把正常请求的随机串占掉）。签名用恒定时间比较；失败按类别给 400 / 403 / 409。
 
 - 签名恒开，没有「允许不签名」的开关；
 - 算法以凭证的设置为准，请求头只能与之一致；
@@ -57,13 +82,15 @@
 | `open.ping` | 验签自检：返回 AppKey、归属人与服务端时间 |
 | `open.echo` | 回显（解密后的）请求，核对请求体、内容签名与加密 |
 
-验签中间件只对 `open.*` 操作生效，需要开放给第三方的能力以 `open.*` 操作的形式新增。
+验签中间件只对 `open.*` 操作生效，需要开放给第三方的能力以 `open.*` 操作的形式新增（见下文[扩展与二次开发](#扩展与二次开发)）。
 
 ### 开放接口日志
 
-每次 `open.*` 调用无论成败都登记一条开放接口日志（凭证、结果、耗时、请求响应摘要），由 Auditing 落库，`open-api-logs.*` 查询（`auditing.open-api-logs.read`），日志落在凭证归属人的注册地一侧。
+每次 `open.*` 调用无论成败都登记一条开放接口日志（凭证、结果、耗时、请求响应摘要），由 Auditing 落库，`open-api-logs.*` 查询（`auditing.open-api-logs.read`），日志落在凭证归属人的注册地一侧，见[日志审计](./logging)。
 
 ## OAuth 2.0 / OIDC 服务端
+
+BasicApp 可以作为身份提供方：第三方应用把用户带到本系统登录、同意授权，拿到授权码再换令牌。只支持授权码加 [PKCE](https://www.rfc-editor.org/rfc/rfc7636.html)，不支持隐式授权与密码授权——这两种会把令牌或用户密码暴露给第三方，已不再推荐使用。
 
 ### 端点
 
@@ -73,7 +100,7 @@
 | --- | --- |
 | `GET /api/oauth2/authorize` | 把查询串原样带去前端同意页（`BasicApp:OpenPlatform:ConsentPageUrl`，缺省 `/#/oauth/authorize`） |
 | `POST /api/oauth2/token` | 表单：`authorization_code` + PKCE、`refresh_token`；其他授权类型一律拒绝 |
-| `POST /api/oauth2/revoke` | RFC 7009 |
+| `POST /api/oauth2/revoke` | [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009.html) |
 | `GET` / `POST /api/oauth2/userinfo` | 用户信息 |
 | `GET /api/oauth2/.well-known/openid-configuration` | OIDC 发现文档 |
 | `GET /api/oauth2/jwks` | 全部在用的签名公钥（`SysOAuthSigningKey`） |
@@ -95,11 +122,11 @@
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `oauth-apps.list` / `get` | `openplatform.oauth-apps.read` | 平台管理全部应用（含用户自助注册的），客户端密钥不回显 |
-| `oauth-apps.create` / `update` / `delete` | `openplatform.oauth-apps.create` / `update` / `delete` | 类型 `Web` / `Mobile` / `Desktop` / `Service`，客户端 `Confidential` / `Public`，回调地址、范围；删除后发给它的令牌即失效 |
-| `oauth-apps.reset-secret` | `openplatform.oauth-apps.update` | 重置客户端密钥 |
+| `oauth-apps.create` / `update` / `delete` | `openplatform.oauth-apps.create` / `update` / `delete` | 类型 `Web` / `Mobile` / `Desktop` / `Service`，客户端 `Confidential` / `Public`，回调地址、范围；删除后发给它的令牌即失效；新建要 5 分钟内做过二次验证 |
+| `oauth-apps.reset-secret` | `openplatform.oauth-apps.update` | 重置客户端密钥，要 5 分钟内做过二次验证 |
 | `my-oauth-apps.list` / `get` / `create` / `update` / `reset-secret` / `delete` | 登录即可 | 个人中心「我的应用」：用户自助注册的应用 |
 
-### 签名密钥
+### 签名密钥 {#签名密钥}
 
 id_token 用 RS256 签名，私钥加密存平台库，第一次签发时自动生成一把。「应用管理」页的「签名密钥」抽屉：
 
@@ -109,17 +136,19 @@ id_token 用 RS256 签名，私钥加密存平台库，第一次签发时自动�
 | `oauth-signing-keys.rotate` | `openplatform.oauth-signing-keys.rotate` | 生成新密钥：即刻在 JWKS 公布，15 分钟后接替签名（各实例十分钟重读一次、JWKS 响应缓存五分钟）；已有一把待接替的即拒绝 |
 | `oauth-signing-keys.retire` | `openplatform.oauth-signing-keys.retire` | 停用不再签名的密钥：JWKS 不再公布，它签过的 id_token 随之验不过；正在签名的不能停用，停用待接替的即取消这次轮换 |
 
-被接替的密钥至少留过 id_token 有效期（`IdTokenLifetimeSeconds`）再停用。
+为什么新密钥要等 15 分钟才接替：依赖方缓存着 JWKS，如果新密钥立刻签名，缓存还没刷新的依赖方会因为找不到公钥而验不过。先公布、等所有实例与依赖方的缓存都过期再切换，轮换对依赖方无感。被接替的密钥至少留过 id_token 有效期（`IdTokenLifetimeSeconds`）再停用。
 
 权限码只在平台一侧。作业 `openplatform.oauth-cleanup` 每天 03:30（UTC）物理删除过期一天的授权码与过期七天的令牌。
 
-## 入站 Webhook
+## 入站 Webhook {#入站-webhook}
 
 第三方回调常常是表单或原始文本，签名在报文里，还要按对方的格式应答（纯文本 `success`、对方规定的 JSON），进不了只收 JSON 的操作。它们一律走框架的入站 Webhook 适配器，不写绕过管道的普通端点：
 
 - 端点 `GET` / `POST /webhooks/{kind}/{**subpath}`，宿主 `MapXiHanWebhooks()` 映射，不经内核管道：不认 `Authorization` 与 Cookie，发送方的身份只由接收方验签确定。`kind` 是接收方类型（小写字母、数字与连字符），子路径交给接收方区分同一类型下的来源（商户号、机器人名称）。
 - 一次回调依次是：宿主按来源地址限流（超出 429，见下）→ 找接收方（没登记 404）→ 按接收方声明的上限有界地读请求体（超过 400，不进存储）→ 原始报文写进入站报文存储（写不下 503，让对方重试）→ 验签（不通过按接收方的格式应答，不进管道）→ 派发，以服务身份经完整管道调用内部操作（事务、审计、trace-id 照常）→ 按对方的格式应答。
 - 反向代理要把 `/webhooks/` 转给后端，见[部署](../deployment)。
+
+「先存后验」的顺序是有意的：报文一到先落库，验签失败、处理失败的都留着，事后可以查明原因、修好之后重放，不用求对方重推；存不下就回 503 让对方重试，不丢回调。
 
 ### 写一个接收方
 
@@ -164,7 +193,7 @@ public sealed class PaymentNotifyReceiver(PaymentKeys keys) : IWebhookReceiver
 - 派发返回 `WebhookDispatch.Invoke(操作 ID, 请求)` 调一个内部操作，给了 `Tenant` 即以那个租户调用、不给是平台调用；返回 `WebhookDispatch.Ignore` 不调用操作（握手、心跳、不关心的事件，或像 Telegram 那样自己交给后台处理）。返回失败即处理失败、不调用操作。
 - 内部调用的主体是认证方案 `Webhook`、ID 为接收方类型的服务主体，照常鉴权：它持有的只是接收方经 Contracts 的 `AddWebhookReceiverPermissions(类型, 作用侧, 权限码…)` 声明的码，没声明的操作一律 403，不能声明 `*`。授予不落在授予存储里，命中后照常经作用侧与套餐收窄，以租户调用的还受那个租户的套餐限制。
 - 作用侧是接收方派发调用的那一侧：`Platform` 的码只在不给 `Tenant` 的调用里算数，`Tenant` 的只在给了 `Tenant` 的调用里算数，`Both` 两侧都算。声明的码不在权限目录里、不属于声明的作用侧，或同一类型声明了两次，启动即失败；只调匿名操作或不调操作的接收方（如 Telegram）不用声明。
-- 处理方式 `Dispatch` 在请求内处理、结果决定应答；`Defer` 放进有上限的后台队列（`XiHan:Protocols:Webhooks:DeferredCapacity`）后立即按成功应答，进程停止时没处理完的在入站报文页重放补上。
+- 处理方式 `Dispatch` 在请求内处理、结果决定应答；`Defer` 放进有上限的后台队列（`XiHan:Protocols:Webhooks:DeferredCapacity`，缺省 1000）后立即按成功应答，进程停止时没处理完的在入站报文页重放补上。
 - 处理方必须幂等：对方会重推，管理员也会重放。来源 IP 白名单另登记 `IWebhookSourceFilter`（`AddWebhookSourceFilter<T>()`）。
 - 按来源限流在宿主，缺省关闭，部署方在 [`BasicApp:InboundWebhooks:RateLimit`](../configuration#basicapp-inboundwebhooks) 里打开：读请求体之前按连接的客户端地址取许可（打开后缺省每个来源每 60 秒 300 次，IPv6 按前 64 位），超出 429 带 `Retry-After`、错误码 `KERNEL_UNAVAILABLE_002`，不读请求体、不进存储，大请求与洪泛请求在这里就挡下。额度在框架的限流存储里，配了 Redis 即多实例共用；地址取转发头还原后的，经反向代理时要配好 [`BasicApp:ForwardedHeaders`](../configuration#basicapp-forwardedheaders)，否则所有回调共用代理的那一份额度。框架的分区限流规则（协议含 `webhooks`）照旧作用在派发出的操作调用上。
 
@@ -181,20 +210,20 @@ Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/w
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `inbound-webhooks.list` / `get` | `openplatform.inbound-webhooks.read` | 按接收时间、类型、方法、状态、业务键、来源地址、操作与 trace-id 筛选；详情带请求头与请求体 |
-| `inbound-webhooks.replay` | `openplatform.inbound-webhooks.replay` | 批量重放（一次最多 100 条）：用存下的原值再走一遍接收方，重新验签、处理次数加 1，逐项给出结果（找不到、类型没有接收方、验签不过与处理失败都是失败项） |
+| `inbound-webhooks.replay` | `openplatform.inbound-webhooks.replay` | 批量重放（一次最多 100 条，`XiHan:Protocols:Webhooks:MaxReplayBatchSize`）：用存下的原值再走一遍接收方，重新验签、处理次数加 1，逐项给出结果（找不到、类型没有接收方、验签不过与处理失败都是失败项） |
 
-页面在「集成中心 → 开放接口 → 入站 Webhook」，只在平台一侧。
+页面在「集成中心 › 开放接口 › 入站 Webhook」，只在平台一侧。
 
-## 出站 Webhook
+## 出站 Webhook {#出站-webhook}
 
-事件发生时，本系统把它 `POST` 到订阅方给的地址。管理员在「集成中心 → 开放接口 → Webhook 订阅」管本侧的订阅，订阅方在个人中心「Webhook 订阅」页签管自己的；两侧各管各的，互相看不到。
+事件发生时，本系统把它 `POST` 到订阅方给的地址。管理员在「集成中心 › 开放接口 › Webhook 订阅」管本侧的订阅，订阅方在个人中心「Webhook 订阅」页签管自己的；两侧各管各的，互相看不到。
 
 ### 订阅
 
 订阅（平台库 `SysWebhookSubscription`，按 `OwnerTenantId` 分侧）记下推送地址、要的事件类型、成功判定与自动停用的阈值：
 
 - 事件类型只能选公开事件（Contracts 的 `PublicEvents`，与插件订阅的是同一批），至少一个。`webhook-subscriptions.event-types` 只列出发出它的包登记过的（可选模块关掉时它的事件不在），名称的消息键在发出它的包的消息目录里（见[领域事件](./entity#领域事件)），列出时按调用方区域给出名称，界面上的下拉显示名称、主题作副文本；订阅列表与个人中心的订阅卡片上事件也显示名称、悬停看主题，详情里名称下面带主题，已不在列表里的主题（事件下线）照旧显示主题。
-- 推送地址须是 `http` / `https` 的绝对地址，不带用户信息与片段。主机是字面 IP 时新建就按出站地址策略核对（回环、内网、云元数据地址 `OPENPLATFORM_VALIDATION_018`）；主机名到发送时才解析，连接回调只连策略允许的地址，不跟重定向。要推到内网，按 `XiHan:Security:Outbound` 放行。
+- 推送地址须是 `http` / `https` 的绝对地址，不带用户信息与片段。主机是字面 IP 时新建就按出站地址策略核对（回环、内网、云元数据地址 `OPENPLATFORM_VALIDATION_018`）；主机名到发送时才解析，连接回调只连策略允许的地址，不跟重定向。要推到内网，按 [`XiHan:Security:Outbound`](../configuration#xihan-security-outbound) 放行。这是对服务端请求伪造（SSRF）的防护：订阅方填的地址不能被用来探测或攻击我们自己的内网。
 - 每个订阅自带签名密钥（256 位随机数，加密存储），只在新建与重置时返回一次；重置后还在重试的投递按新密钥签。
 - 成功判定：响应 2xx 即成功；填了约定文本的，还要响应体包含它（对方回 `200` 加 `fail` 这类写法）。
 - 连续失败按尝试计，成功即清零；达到阈值（缺省 10）自动停用，给所属账号发一条站内通知。重新启用即清零，停用期间轮到的投递取消、不补发，要补就重推。
@@ -203,11 +232,11 @@ Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/w
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `webhook-subscriptions.list` / `get` | `openplatform.webhook-subscriptions.read` | 本侧全部，含订阅方自管的；按状态、事件类型、所属账号筛选 |
-| `webhook-subscriptions.create` | `openplatform.webhook-subscriptions.create` | 返回签名密钥，要近期验证过身份 |
-| `webhook-subscriptions.update` / `set-status` / `reset-secret` | `openplatform.webhook-subscriptions.update` | 修改内容、启停、重置签名密钥 |
+| `webhook-subscriptions.create` | `openplatform.webhook-subscriptions.create` | 返回签名密钥，要 5 分钟内做过二次验证 |
+| `webhook-subscriptions.update` / `set-status` / `reset-secret` | `openplatform.webhook-subscriptions.update` | 修改内容、启停、重置签名密钥（重置要 5 分钟内做过二次验证） |
 | `webhook-subscriptions.delete` | `openplatform.webhook-subscriptions.delete` | 软删除，投递记录保留 |
 | `webhook-subscriptions.event-types` | 已登录 | 可订阅的事件（发出它的包登记过的）：主题、按调用方区域的名称、发出它的包与英文说明 |
-| `my-webhook-subscriptions.*` | 已登录 | 本人在当前一侧的订阅：列表、取、建、改、启停、重置密钥、删除；模仿会话只能看 |
+| `my-webhook-subscriptions.*` | 已登录 | 本人在当前一侧的订阅：列表、取、建、改、启停、重置密钥、删除；建与重置密钥同样要二次验证；模仿会话只能看 |
 
 ### 投递
 
@@ -251,6 +280,51 @@ var queued = await dispatcher.EnqueueAsync(context, WebhookOwner.User(userId), T
 
 用 GitHub、企业微信这类外部身份登录 BasicApp，是 Identity 的能力，见[统一认证](./authentication)。
 
-## 下一步
+## 多实例下的语义
 
-- [接口对接指南](../api-guide) · [统一认证](./authentication) · [日志审计](./logging)
+部署层面见[多实例集群](/deployment/cluster)。这几种接入方式在多实例下：
+
+| 方面 | 行为 |
+| --- | --- |
+| 防重放的随机串 | 存在缓存存储里：配了 Redis 即各实例共用，同一个随机串在哪个实例上都只能用一次；没配时各实例各记各的，时间窗内同一个请求换个实例可能再被接受一次——多实例务必配 Redis |
+| 凭证额度与入站限流 | 配了 Redis 即各实例共用一份计数；没配时各实例各算各的，整体额度是配置值乘以实例数 |
+| OAuth 授权码、令牌、签名密钥 | 都在库里，任一实例都能换令牌、验令牌；签名密钥各实例每十分钟重读一次，轮换的 15 分钟提前量正是为此留的 |
+| 入站 Webhook | 报文先落库，任一实例都能接收与重放；`Defer` 的后台队列在接收它的实例的内存里，那个实例停掉时没处理完的要在入站报文页重放 |
+| 出站投递 | 每次尝试是一条竞争消费的消息，集群里只有一个实例发出；尝试次数与投递记录对不上的重复消息直接忽略 |
+| 出站重试的排期 | 配了 Redis 或 RabbitMQ 时排期在消息代理里，重启不丢；只用进程内代理时排期在内存里，进程重启时还没到点的重试随之丢失，这条投递停在「等待中」 |
+
+## 进阶与大型项目建议
+
+- **每个对接方一个凭证**。凭证按对接方分开申请，泄露时单独停用或轮换，不影响别的对接方；开放接口日志与额度也按凭证区分。
+- **为每个对接方设额度**。缺省额度不限；按对接方的预期流量单独设，超出返回 429 带 `Retry-After`，对方据此退避。
+- **加密只在必要时用**。HTTPS 已经保护了传输；请求与响应加密适用于对方要求端到端加密、或中间有不可信代理的场景，代价是双方都要多一层编解码。
+- **OAuth 的签发者显式配置**。经反向代理、多个域名或多实例时，`Issuer` 不配会随请求来源变化，依赖方校验 `iss` 会失败。
+- **定期轮换签名密钥**。轮换不影响依赖方；停用旧密钥前确认已过 id_token 有效期。
+- **入站接收方先验签后做事**。验签失败不派发；派发出的操作照常鉴权，只给接收方声明它真正需要的权限码。
+- **出站订阅方要能处理重复**。在接收端按 `X-Event-Id` 去重，并在几秒内返回 2xx，耗时的处理放到对方自己的后台；超时会被当作失败重试。
+
+## 扩展与二次开发 {#扩展与二次开发}
+
+- **开放一个能力给第三方**：新写一个 ID 以 `open.` 开头的操作（参照 `Operations/Open/` 下的 `open.ping`、`open.echo`），登记进匿名白名单（`OperationContractTests`）；验签中间件自动作用于它。这类调用没有登录主体，操作里经 `context.FindApiCredential()` 取凭证，按凭证自己判定能做什么、数据落在哪一侧。不要把内部操作直接改名开放：开放的契约一旦被对接方依赖就很难再改，单独的 `open.*` 操作可以与内部演进解耦。
+- **接一个新的回调来源**：按上文「写一个接收方」实现 `IWebhookReceiver`，放在用到它的能力包里，只声明需要的权限码。
+- **让一个事件可被订阅**：发出方在 `Configure` 里把领域事件登记成公开事件（`AddPublicEvent`，见[领域事件](./entity#领域事件)），它即出现在订阅的事件下拉里，插件也能订阅。
+- **业务里主动推送**：经 Contracts 的 `IWebhookDispatcher` 入队，投递随业务事务提交。
+
+## 常见问题
+
+**签名总是不对（403）？**
+先用 `open.ping` 与 `open.echo` 自检；常见原因是规范串里的查询串没排序、请求体被代理或框架改写、时间戳不是秒、两边的算法不一致。规范串的拼法见[接口对接指南](../api-guide)。
+
+**同一个请求重发报 409？**
+随机串在时间窗内只能用一次，这是防重放。每次请求都生成新的随机串。
+
+**第三方的回调收不到？**
+看入站报文页：没有记录说明请求没到后端（检查反向代理是否转发了 `/webhooks/`）；有记录但验签失败，核对密钥与签名方式；处理失败的修好之后可以重放。
+
+**订阅被自动停用了？**
+连续失败达到阈值即停用，所属账号会收到站内通知。修好接收端后重新启用，停用期间的事件要补就在投递记录里重推。
+
+## 延伸阅读
+
+- [接口对接指南](../api-guide) · [统一认证](./authentication) · [日志审计](./logging) · [消息通知](./messaging) · [缓存与异步](./caching)
+- [OAuth 2.0 与 OIDC](/concepts/authentication) · [多实例集群](/deployment/cluster)

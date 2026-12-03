@@ -1,6 +1,6 @@
 # 曦寒基础应用 · 前端手册
 
-共 14 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+共 15 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
 
 ---
 
@@ -8,29 +8,106 @@
 
 # 常用组件
 
-本页列出前端常用的组件及其用途，适用于前端开发者。
+本应用的界面组件来自两层：XiHan.UI 提供全部通用组件（`Xh*` 部件），`packages/components`（别名 `~/components`）在它之上做了一层薄封装与业务组合，统一表单控件的写法、编辑弹窗的外壳和几类反复出现的业务件。本页列的是后一层；XiHan.UI 组件本身的用法见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
 
-组件统一来自 XiHan.UI（`@xihan-ui/vue` 等）。它是解剖式组件库：模板里的 `Xh*` 部件（如 `XhButton`、`XhDialogRoot`）由 Vite 插件 `XiHanUIResolver` 按需解析到具名导出，可以不写 import，摇树不受影响。组件 API、部件与令牌见 [XiHan.UI 文档](https://ui.docs.xihanfun.com)。
+## 概念
 
-`packages/components`（`~/components`）是应用侧的薄封装：在 XiHan.UI 之上统一表单控件的尺寸、状态与文案，并提供列表引擎 SchemaPage。不引入其他组件库，也不复制第三方组件运行时；组件库的缺陷回 XiHan.UI 修。
+### 两层的分工
+
+XiHan.UI 是解剖式组件库：一个组件拆成根、触发器、内容、指示器等部件（`XhDialogRoot`、`XhDialogContent`…），由使用者自己拼。好处是结构完全可控、无障碍语义齐全；代价是常见用法要写不少部件。全站几百处输入框、几十个编辑弹窗如果都各拼一遍，既啰嗦又容易拼得不一致。
+
+所以 `~/components` 做两件事：
+
+- **薄封装**：把「根 + 视觉盒 + 输入 + 清除钮 + 字数」这类固定组合收成一个标签（`XInput`、`XSelect`…），统一尺寸、校验状态与占位文案；把编辑弹窗的头、正文、尾与保存逻辑收成 `XEditModal`。
+- **业务组合**：本应用特有、跨模块复用的件，如权限分配穿梭框、文件引用上传、用户头像、列表页引擎 SchemaPage。
+
+它不重新实现组件：所有视觉、交互与无障碍都由 XiHan.UI 提供，组件库有缺陷回 XiHan.UI 修，不在这里写兼容。也不引入其他组件库或复制第三方组件运行时。
+
+### 怎么选
+
+<FeUiComponentChoiceDiagram />
+
+- 整页的列表用 SchemaPage，见 [Schema 驱动页面](./schema-page)。
+- 新增与编辑用 `XEditModal` + `XhFormRoot`，每个字段都有可见标签。
+- 抽屉、弹窗、面板里的次级表格用 `XDataTable`，不要再套一个 SchemaPage。
+- 其余先找 `~/components`，再用 XiHan.UI 的部件；都没有时，通用能力回 XiHan.UI 补，只此一处的业务组合写在模块自己的 `components/` 里。
+
+## 快速开始：一个编辑弹窗
+
+```vue
+<script setup lang="ts">
+import { reactive, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { XEditModal, XFieldLabel, XNumberInput } from '~/components'
+
+const { t } = useI18n()
+const open = defineModel<boolean>('open', { required: true })
+const formId = useId()
+const form = reactive({ segmentSize: null as number | null })
+const errors = ref<Record<string, string[]>>({})
+const submitting = ref(false)
+
+async function onSubmit() {
+  // 校验通过才会走到这里：保存钮经 form-id 成为表单的提交钮
+}
+</script>
+
+<template>
+  <XEditModal v-model:show="open" :title="t('settings.numbering_rules.title')" :loading="submitting" :form-id="formId">
+    <XhFormRoot :id="formId" class="xh-edit-form-grid" @submit="onSubmit">
+      <XhFieldRoot :invalid="!!errors.segmentSize" required>
+        <XFieldLabel :help="t('settings.numbering_rules.segment_size_tip')">
+          {{ t('settings.numbering_rules.fields.segment_size') }}
+        </XFieldLabel>
+        <XhFieldControl>
+          <XNumberInput v-model:value="form.segmentSize" name="segmentSize" :min="2" :precision="0" />
+        </XhFieldControl>
+        <XhFieldErrorText v-if="errors.segmentSize">
+          {{ errors.segmentSize[0] }}
+        </XhFieldErrorText>
+      </XhFieldRoot>
+    </XhFormRoot>
+  </XEditModal>
+</template>
+```
+
+要点：
+
+- `form-id` 把保存钮与表单关联起来（HTML 的 `form` 属性允许跨节点关联），点保存走整表校验，通过才触发表单的 `@submit`；不给 `form-id` 时保存钮发 `save` 事件，由页面自己校验。
+- 表单网格 `.xh-edit-form-grid` 是两列紧凑网格，跨整行的字段加 `.xh-span-2`（`src/styles/admin-page.css`）。
+- 字段级错误不由弹窗自动处理：页面把 `ApiError.errors`（字段键 → 文案数组）存起来，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在对应字段下，见[契约与请求](./request)。
+- 针对单个字段的说明放进 `XFieldLabel` 的 `help`（字段名后面的问号提示），不放在字段下方；只有针对整张表单的说明才留在表单外面。
+
+表单、字段与校验的通用写法见 XiHan.UI 的[表单](https://ui.docs.xihanfun.com/guide/forms)。
 
 ## 列表与页面
 
 | 组件 | 用途 |
 | --- | --- |
 | `SchemaPage` | Schema 驱动的列表页引擎，见 [Schema 驱动页面](./schema-page) |
-| `XDataTable` | 不走 Schema 的次级表格（抽屉、弹窗、面板里）：缺省 `md` 尺寸 + 列分隔线，传 `pagination` 出与列表页同款的分页底栏；`rowKey` 缺省 `basicId`，契约行用 `id` 时要显式传 |
-| `XPageShell` | 整屏页面外壳：头部吸顶、内容区内部滚动 |
-| `XEditModal` | 新增 / 编辑弹窗：给 `form-id` 后保存钮成为表单的提交钮，校验通过才走表单的 `@submit`；打开时焦点落到第一个控件 |
-| `XFieldLabel` | 字段名，可带 `help`：弹出层里针对单个字段的说明收进字段名后面的问号提示 |
-| `XHelpTip` | 问号提示本体（偏好设置各项、`XFieldLabel` 都用它） |
+| `XDataTable` | 不走 Schema 的次级表格（抽屉、弹窗、面板里）：缺省 `md` 尺寸 + 列分隔线，与列表页同样式；传 `pagination` 出同款分页底栏，`selectable` 出勾选列，`max-height` 缺省 24rem；`rowKey` 缺省 `basicId`，行没有这个字段（契约行多用 `id`）时要显式传 `row-key`；大量只读行放 `shallowRef` |
+| `XPageShell` | 整屏页面外壳：`#header` 插槽吸顶，内容区内部滚动，不用 JS 定高 |
+| `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，小屏自动收窄）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
+| `XFieldLabel` | 字段名，可带 `help`（问号提示），与偏好设置各项同款 |
+| `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |
-
-字段级错误不由弹窗自动处理：页面把 `ApiError.errors` 存起来，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在对应字段下。
+| `dialogWidthStyle(width)` | 给自己拼的对话框设最大宽（写到 `--xh-dialog-max-w`），与 `XEditModal` 同一算法 |
+| `VNodeRender` | 把 `(row) => VNodeChild` 这类渲染函数放进模板的稳定外壳 |
 
 ## 表单控件
 
-`XInput`、`XNumberInput`、`XSelect`、`XCombobox`、`XCascader`、`XTreeSelect`、`XDatePicker`、`XDateRangePicker`、`XTagsInput`、`XSlider`、`XSegmented`、`XColorPicker`：统一尺寸、校验状态与占位文案。日期控件收发浏览器本地时区的时间戳（毫秒）。
+`XInput`、`XNumberInput`、`XSelect`、`XCombobox`、`XCascader`、`XTreeSelect`、`XDatePicker`、`XDateRangePicker`、`XTagsInput`、`XSlider`、`XSegmented`、`XColorPicker`：统一尺寸、校验状态与占位文案，都用 `v-model:value`。
+
+| 控件 | 值的类型 | 说明 |
+| --- | --- | --- |
+| `XInput` | `string` | 单行；`type` 取 `email` / `tel` / `url` / `search` 换软键盘，`password` 出显隐钮与大写锁定提示，`textarea` 换成多行；`clearable`、字数、前后缀插槽、回车提交都收在里面 |
+| `XNumberInput` | `number \| null` | 数字 |
+| `XSelect` / `XCombobox` | 选项的 `value`，`multiple` 时是数组 | 下拉；可搜索的用 `XCombobox`，选项可带 `description` |
+| `XCascader` / `XTreeSelect` | 选中节点的 `value` | 级联与树形选择 |
+| `XDatePicker` / `XDateRangePicker` | 毫秒时间戳 / 两个时间戳 | 收发浏览器本地时区的时间戳，见[国际化与时区](./i18n#时区) |
+| `XColorPicker` | 颜色字符串 | 取色 |
+
+这些封装把落在标签上的属性转交给里面真正可聚焦的控件，所以放在 `XhFieldControl` 里时字段的 `id` 与 `aria-*` 落在正确的位置，标签点得到、读屏念得出。封装必须是 `XhFieldControl` 的直接子节点。
 
 ## 授权与选择
 
@@ -38,8 +115,9 @@
 | --- | --- |
 | `XPermissionTransfer` / `XGrantTransfer` | 权限分配穿梭框（角色、用户直授、套餐）：条目来自权限目录 `permissions.list`，按 `groupPermissions` 分组 |
 | `XTree` | 树（数据范围里的部门、缓存键、生成代码的文件） |
-| `XUserAvatar` | 用户头像：值是文件 ID 时换签名地址，没有头像时显示首字母 |
-| `XFileRefUpload` | 业务表单里的文件引用上传：与文件库页面同一条上传路径（秒传、大文件分片、中断后续传），字段只存文件 ID；图片缺省限 10MB，文件以文件库的上限为准 |
+| `XUserAvatar` | 用户头像：值是文件 ID 时换签名地址，直链原样用，没有头像时显示名字首字母；`size`、`round` |
+| `XFileRefUpload` | 业务表单里的文件引用上传：与文件库页面同一条上传路径（秒传、大文件分片、中断后续传），字段只存文件 ID；`kind` 取 `image`（预览图）或 `file`（文件名），图片缺省限 10MB，文件以文件库的上限为准 |
+| `XImageCropDialog` | 图片裁切对话框：可锁宽高比、限出图宽度，确认时给出裁好的 `File`（头像、Logo 上传用） |
 
 ## 其他组件
 
@@ -48,11 +126,31 @@
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
 | `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑 |
 | `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文） |
-| `XJsonBlock` | JSON 只读查看 |
-| `XChartInView` | 进入视口才挂载的图表壳（工作台） |
-| `XPopconfirm`、`XTooltip`、`XDropdown`、`XIconButton` | 交互小件 |
+| `NotificationContent` | 通知正文渲染（异步加载） |
+| `XJsonBlock` | JSON 只读查看：按层展开、长串截断、限高滚动 |
+| `XChartInView` | 进入视口才挂载的图表壳（工作台），配合偏好里的「视口内动画」 |
+| `XArtboard` | 按固定的设计尺寸排版再整体缩放的画板（`columns` × `rows`，以 4 号间距为单位），给只当画面看的演示用，见[新版欢迎页](./welcome#演示组件) |
+| `XPopconfirm` | 行内二次确认气泡：`title` 直接问这个操作，事件 `confirm` / `cancel` |
+| `XTooltip`、`XDropdown` | 提示与下拉菜单 |
+| `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
 公共组件里没有富文本编辑器与 JSON 编辑器：正文用 Markdown 编辑器，代码与模板用 `XCodeEditor`。
+
+### 命令式服务
+
+不想在模板里摆组件的一次性交互用 `~/composables` 的命令式服务，它们挂在应用根上，样式与组件版一致：
+
+| 服务 | 用途 |
+| --- | --- |
+| `toast` | 顶部轻提示：`success` / `info` / `warning` / `danger`，`loading` 返回可更新、可销毁的句柄 |
+| `notification` | 右下角通知卡片 |
+| `dialog`、`confirmDanger` | 确认框与提示框；`confirmDanger` 是带危险色确认钮的两按钮确认 |
+| `prompt` | 命令式取值弹窗：给字段列表，返回填好的值或 `null` |
+| `loadingBar` | 顶部进度条，按在途计数起落 |
+
+进行中的长任务与需要一直看得见的状态放[灵动岛](./dynamic-island)，不用 toast 反复刷。
+
+### 按文件路径引用的组件
 
 以下组件不从 `~/components` 导出，按文件路径引用（`~/components/common/<文件>.vue`）：
 
@@ -60,20 +158,287 @@
 | --- | --- |
 | `CronExpression` | Cron 构建器（作业的新建与改计划），配合 `jobs.validate-schedule` 预览执行时间 |
 | `LocaleSwitcher`、`TimezoneSwitcher` | 区域与时区切换（顶栏、悬浮工具栏、偏好设置） |
-| `LockScreen`、`DynamicIsland`、`AppWatermark` | 锁屏、灵动岛（往岛上放活动见[灵动岛](./dynamic-island)）、水印，挂在 `App.vue` |
+| `LayoutAlignSwitcher` | 登录页卡片的位置切换（居左、居中、居右） |
+| `LockScreen`、`DynamicIsland`、`AppWatermark`、`AppStepUpDialog` | 锁屏、灵动岛（往岛上放活动见[灵动岛](./dynamic-island)）、水印、二次验证框，挂在 `App.vue` |
 | `SyncStatusBadge`、`PageLoader` | 设置同步状态、页面加载占位 |
-| `XArtboard` | 按固定的设计尺寸排版再整体缩放的画板，给只当画面看的演示用（见[新版欢迎页](./welcome#演示组件)） |
 
 ## 写法约定
 
-- 应用自有组件显式 import（`import { XEditModal } from '~/components'`），只有 XiHan.UI 的 `Xh*` 可由插件自动解析；
+- 应用自有组件显式 import（`import { XEditModal } from '~/components'`），只有 XiHan.UI 的 `Xh*` 可由 Vite 插件 `XiHanUIResolver` 按需解析、省掉 import（摇树不受影响）；
 - 模板里 `xh-` 开头的小写标签是设计器的 Web Components（`vite.config.ts` 的 `isCustomElement`），组件库部件一律写 PascalCase；
-- 弹窗、抽屉、浮层只用 frosted；玻璃拟态只给命令面板、登录与注册页的卡片和右上角工具条、灵动岛、标签总览遮罩、控制中心面板、页面切换的加载遮罩，统一用 `packages/design/ui.css` 的 `.app-glass` / `--app-glass-*`；
-- 颜色、间距、圆角只用令牌，不写裸 px。
+- 列 `render` / 树 `render-label` 用 `h()` 生成的节点不带页面 scope，样式写 `:deep()`；
+- 弹窗、抽屉、浮层只用 frosted；玻璃拟态的使用范围见[布局与主题](./theme#玻璃拟态)；
+- 颜色、间距、圆角只用令牌，不写裸 px，见[布局与主题](./theme#约束)。
 
-## 下一步
+## 进阶与大型项目建议
 
-- [Schema 驱动页面](./schema-page) · [布局与主题](./theme) · [字体图标](./icon)
+- **先封装后复用的门槛**：一个组合在两个以上模块里出现、且形状稳定，再提到 `packages/components`；只在一个模块里用的放模块自己的 `components/`，避免公共包膨胀。
+- **公共组件不发请求**：`packages/` 不反向引用 `@/`，需要后端数据的组件经应用上下文（`useAppContext().apis`）拿接口，像 `XFileRefUpload` 那样；这样组件能在测试里替换接口。
+- **重型依赖异步加载**：编辑器类组件用 `defineAsyncComponent` 导出，不进首屏依赖图。新加类似的组件照此处理。
+- **改公共组件要跑全套门禁**：`pnpm check`、`pnpm test`、`pnpm build`，并在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点。代码生成的前端模板也照这些组件写页面，改了 `XEditModal` 或表单写法要同步改模板。
+
+## 扩展与二次开发
+
+加一个公共组件：
+
+1. 在 `packages/components/common/` 建 `X<名字>.vue`，文件以版权头开头，`defineOptions({ name: 'X<名字>' })`；
+2. 在 `packages/components/common/index.ts` 导出；
+3. 文案写进壳层的 10 个区域文件（`packages/locales/langs/`），样式只取 `--xh-*` 令牌；
+4. 测试放 `packages/components/tests/common/`，命名 `*.spec.ts`。
+
+发现某个 XiHan.UI 组件的行为或样式不对时，不在这里包一层修补，回 XiHan.UI 修；本地联调未发布的修复用 `pnpm-workspace.yaml` 的临时 `overrides` 指向同级 XiHan.UI 源码，不提交。
+
+## 常见问题
+
+**点保存没反应，也没校验提示？**
+看 `XEditModal` 的 `form-id` 是否与 `XhFormRoot` 的 `id` 一致。不一致时保存钮发的是 `save` 事件，而页面监听的是表单的 `@submit`。
+
+**`XDataTable` 勾选或展开错行？**
+行没有 `basicId` 字段，所有行的主键都成了同一个值。显式传 `row-key="id"`。
+
+**标签点了不聚焦输入框？**
+封装控件不是 `XhFieldControl` 的直接子节点，中间隔了一层元素；去掉中间层，或让中间层透传属性。
+
+## 延伸阅读
+
+- [Schema 驱动页面](./schema-page) · [布局与主题](./theme) · [字体图标](./icon) · [契约与请求](./request)
+- XiHan.UI：[组件总览](https://ui.docs.xihanfun.com/components/) · [表单](https://ui.docs.xihanfun.com/guide/forms) · [Vue 适配器](https://ui.docs.xihanfun.com/adapters/vue)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/frontend/designers
+
+# 设计器接入
+
+本页说明 BasicApp 前端怎样接入打印设计器与流程设计器，两款设计器共用的接线，以及前后端的分工；也给出接入表单、报表设计器的思路。适用于要改设计器页面、在业务里调打印，或要再接一款设计器的前端开发者。
+
+设计器本身的用法（元素属性、事件、扩展点、模板格式）见各自的文档站：
+
+| 设计器 | 包 | 在 BasicApp 里 | 文档 |
+| --- | --- | --- | --- |
+| 打印设计器 | `@xihan-print/*` | 已接入：打印模板页、业务页面打印 | [print.docs.xihanfun.com](https://print.docs.xihanfun.com/) |
+| 流程设计器 | `@xihan-flow/*` | 已接入：流程定义页、流程图查看 | [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com/) |
+| 表单设计器 | `@xihan-form/*` | 尚未内置 | [form.docs.xihanfun.com](https://form.docs.xihanfun.com/) |
+| 报表设计器 | `@xihan-report/*` | 尚未内置 | [report.docs.xihanfun.com](https://report.docs.xihanfun.com/) |
+
+## 设计器在这里是什么
+
+四款设计器都是原生 Web Components（标签以 `xh-` 开头），不绑定前端框架。它们只吃 schema 与数据、吐 schema 与事件；模板存在哪、谁能改、数据从哪取、保存前怎么复核，都由宿主决定。在 BasicApp 里，宿主的这几件事分别落在：
+
+| 宿主职责 | 在 BasicApp 里 |
+| --- | --- |
+| 持久化 | 后端能力包的操作（`print-templates.*`、`workflow-definitions.*`） |
+| 权限 | 后端操作的权限码；前端按同一个码隐藏按钮 |
+| 取数 | 打印走数据源目录与业务页面交来的数据；流程走后端的活动类型目录 |
+| 服务端复核 | 打印模板保存时做最小结构校验；流程定义发布时做结构校验 |
+| 界面接线 | `packages/designers` 与 `packages/printing` |
+
+这样分的好处是设计器可以单独发版、单独测试，BasicApp 升级设计器时只动接线层；代价是要写一层接线，把语言、图标、设置这些应用里的东西接到 Web Components 上。下面讲的就是这层接线。
+
+## 接线全貌
+
+<FeDesignerWiringDiagram />
+
+模块页面不直接依赖 npm 上的设计器包，而是经应用内的两个包取：
+
+- `~/printing`（`packages/printing`）：打印的公共能力，任何模块都可以用它打印；
+- `~/designers`（`packages/designers`）：设计器共用的接线，以及流程设计器的接口与 WorkflowJson 换算。
+
+这样设计器包的升级、换名、拆分只影响这两个包，业务模块不跟着改。
+
+## 依赖与引入
+
+| 位置 | 内容 |
+| --- | --- |
+| `frontend/pnpm-workspace.yaml` | catalog 里声明 `@xihan-print/*`、`@xihan-flow/*` 与 `@xihan-ui/*` 的版本范围，是唯一的版本约束 |
+| `packages/printing/package.json` | `@xihan-print/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`web-components` 等，都写 `catalog:` |
+| `packages/designers/package.json` | `@xihan-flow/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`icons`、`web-components` 等 |
+| `vite.config.ts` | `isCustomElement: tag => tag.startsWith('xh-')`，让 Vue 把 `xh-` 标签当原生元素，不去解析成组件 |
+
+设计器代码按需加载，不进首屏：
+
+- 编辑页在组件 `setup` 里调 `ensurePrintDesigner()`（`~/printing/designer`）或 `ensureFlowDesigner()`（`~/designers/flow-designer`）注册元素，可重复调用；设计器的代码与样式随这两个子路径一起引入，包入口不导出它们。
+- 只看流程图的页面用 `ensureFlowViewer()`（`~/designers/flow`），不带上设计器的代码。
+- 打印的排版运行时与本地打印客户端的 SDK 在第一次打印时才加载（`loadPrintRuntime`），整个页面共用一个客户端连接，第一次用到时才连。
+
+## 共用接线
+
+`packages/designers` 放每款设计器都要的接线，打印与流程两款共用，长相与行为一致：
+
+| 能力 | 入口 | 做什么 |
+| --- | --- | --- |
+| 跟随语言 | `registerXhElementsLocale(locale => config)` | Web Components 读的是 `@xihan-ui/web-components` 的全局配置，与 Vue 一侧经 `provideXhConfig` 拿到的配置不通。每款设计器登记自己的语言包，这里把组件库语言包与它们合并后整份写入，切换界面语言时重写一遍；某种语言没有时，元素落到缺省的英文 |
+| 属性编辑器 | `createVuePropertyEditor(appContext, render)` | 用 Vue 渲染函数做设计器属性面板里的编辑器，挂在应用上下文下，照常能用 i18n、Pinia 与应用组件；设计器撤掉编辑器时卸载 |
+| 图标 | `~/designers` 导出的图标 | 宿主挂进菜单栏与工具栏的命令用的图标，与设计器内置命令同一套（`@xihan-ui/icons`），工具栏只显示图标时不突兀 |
+| 菜单栏标题 | `DesignerMenubarTitle` | 菜单栏正中显示「名称 · 编码」，放不下时截断 |
+| 状态栏 | `DesignerStatusText` | 状态栏右端的一项（如所绑数据源、保存状态），排在设计器自己的状态项左边 |
+| 设置同步 | `useDesignerSettings(pageCode, defaults)` | 主题、面板布局、工具栏、新手引导走过与否按用户存进用户设置（分区 `designer`，与这一页的列设置同一条记录），换浏览器、换电脑都在；只存用户改过的项，其余取宿主缺省 |
+| 开发者模式 | `developerModeOf` | 宿主自己的 JSON 类命令按它显隐，与设计器自带的「编辑 JSON」同一口径 |
+
+菜单栏标题与状态栏项作为设计器元素的直接子元素放进去，由设计器转交到对应位置。关闭编辑器用设计器自带的关闭钮（`closable`），保存用设计器内置的保存命令（Ctrl / ⌘ + S）。宿主自己的操作（样例预览、直接打印、编辑引擎定义 JSON 等）写成一个设计器扩展，命令落在菜单栏的「文件」菜单里，常用的同时上工具栏；扩展对象建一次、引用不变，状态变化时调设计器的 `requestUpdate()` 刷新命令的可用与勾选。
+
+`useDesignerSettings` 在用户设置取回之前 `ready` 为 `false`，宿主等它为 `true` 再挂设计器，设计器第一次铺好时就用上用户存过的设置。
+
+## 打印设计器
+
+### 页面
+
+打印模板页 `printing.print-templates`（`/printing/print-templates`，模块 `src/modules/printing`）：
+
+- 列表用 [SchemaPage](./schema-page)：平台维护全局模板，租户在「本租户模板」与「可用全局模板」之间切换；
+- 名称、编码、数据源等元数据在新增、编辑弹窗里改；
+- 版面在全屏编辑器里改：`PrintTemplateEditor` 管编辑会话（草稿、未保存守卫、保存并发锁、样例预览、直打与打印机），`PrintDesignerCanvas` 承载 `<xh-print-designer>`，给它字段树与样例数据，装上宿主扩展；
+- 列表行上可直接用样例数据预览或直打。
+
+### 启动接线
+
+模块的 `setup.ts` 把后端的模板解析与数据源目录接进打印包：
+
+```ts
+// src/modules/printing/setup.ts（节选）
+configurePrinting({
+  resolveTemplate: async (templateCode, scope) => {
+    const resolved = await printTemplates.resolve({ templateCode, scope })
+    return {
+      basicId: resolved.id,
+      rowVersion: resolved.concurrencyStamp,
+      templateCode: resolved.templateCode,
+      templateName: resolved.templateName,
+      templateJson: resolved.templateJson,
+      dataSourceCode: resolved.dataSourceCode ?? null,
+      requestedScope: resolved.requestedScope,
+      resolvedScope: resolved.resolvedScope,
+    }
+  },
+  listDataSources: async () => (await printDataSources.list({})).items as RemotePrintDataSourceDto[],
+})
+```
+
+打印模块关掉时页面不下发，`setup.ts` 只做登记、不发请求。没调过 `configurePrinting` 就打印，会直接报「打印能力尚未初始化」。
+
+### 数据源与模板
+
+- **数据源目录以后端为准**：`ensureRemotePrintDataSourcesLoaded()` 经 `listDataSources` 拉取后端注册表并入本地注册表，设计与打印前确保已加载；并发调用共享同一次拉取，失败时抛出、下次重试。
+- **代码数据源**：`registerPrintDataSource(definition)` 在前端登记数据源，编码重复立即抛错，不让后注册的模块静默覆盖。
+- **字段树**：数据源的字段目录换成设计器 `fields` 认的字段树（点号路径拆成对象层级，明细表是列表），物料面板的「字段」一组与属性面板的绑定字段都从这里来。
+- **模板格式**：`parsePrintTemplateJson` 在交给设计器、预览与客户端之前确认它是当前格式（`schemaVersion` 为 1、至少一张页面模板），不是即抛 `PrintTemplateFormatError`，不静默退回、不临时转换。完整校验由设计器做。
+
+### 在业务页面里打印
+
+任何模块都可以经 `~/printing` 按模板编码打印，数据由页面交进来：
+
+```ts
+import { directPrintByCode, previewPrintByCode } from '~/printing'
+
+// demo.delivery-note 是演示数据里的送货单模板，data 按它所绑数据源的字段组织
+// 浏览器打印：在看不见的 iframe 里排好版，再打开打印对话框；数组即多份数据各自分页后一次打印
+await previewPrintByCode('demo.delivery-note', data, { title: '送货单' })
+
+// 静默直打：进入本会话的先进先出队列，交给本地打印客户端
+await directPrintByCode('demo.delivery-note', data, { title: '送货单' })
+```
+
+模板编码与数据源由后端的打印模块管，作用域缺省是 `Auto`（租户先取本租户启用的模板，没有再取启用且开放的全局模板），规则见[打印服务](../backend/printing)。直打连不上客户端时明确报错，不退回浏览器打印。所选打印机按当前用户、租户与模板编码存在浏览器本地，不上传服务端。打印客户端的安装与授权见[打印客户端](https://print.docs.xihanfun.com/guide/client)。
+
+## 流程设计器
+
+### 页面
+
+流程定义页（`src/modules/workflow/views/definitions`）：
+
+- 列表、元数据弹窗与发起弹窗在页面里；
+- 「设计」满屏打开 `WorkflowDesigner`，它承载 `<xh-flow-designer>`，装上工作流引擎预设与 BasicApp 的扩展；
+- 流程定义与流程实例的只读流程图用 `WorkflowGraphView`，承载 `<xh-flow-viewer>`，实例上按节点状态着色。
+
+### 定义的换算
+
+后端收发的是工作流引擎的 WorkflowJson，流程设计器的工作流引擎预设有自己的定义格式。`~/designers/flow` 的 `fromWorkflowJson` / `toWorkflowJson` 逐项换算：
+
+- 定义名与显示名、节点的超时与重试间隔（TimeSpan 文本与秒数），以及预设与引擎叫法不同的几个节点属性互相对应；
+- 设计器的画面数据（节点坐标、连线形状、扩展数据）存在 WorkflowJson 的 `properties` 里，原样往返；
+- 没列出的字段原样往返，往返两次的结果一致。
+
+换算有单测守着（`packages/designers/tests/flow-workflow-json.spec.ts`）。改动换算时，先看后端引擎的定义格式，再改这里。
+
+### BasicApp 的扩展
+
+| 扩展 | 做什么 |
+| --- | --- |
+| 物料收窄 | 取到后端 `workflow-definitions.activity-types` 后，物料面板只留目录里有的活动类型；查看器不收窄，存量定义里的节点照样画得出来 |
+| 受理人规则 | 属性面板里的受理人编辑器选用户、角色、部门、岗位，查的是应用自己的数据（经 `createVuePropertyEditor`） |
+| 连线条件 | 条件表达式加源节点常见办理结果的一键填入 |
+| 校验规则 | 预设覆盖不到、后端发布时同样会拒绝的情况，在设计器里先标出来 |
+| 宿主命令 | 开发者模式下可直接编辑存进库的引擎定义 JSON |
+
+发布被后端拒绝时，响应的字段级错误按 JSON 路径（如 `nodes[2].properties.Cron`）落到对应的节点与连线上：页面打开草稿的设计器，把问题标在图上。
+
+## 前后端分工
+
+| 事情 | 前端 | 后端 |
+| --- | --- | --- |
+| 画模板、画流程 | 设计器 | 不参与 |
+| 保存 | 设计器的保存命令 → 页面调操作 | 打印模板做最小结构校验后原样保存；流程定义存为草稿，不做结构校验 |
+| 校验 | 设计器内置的完整校验与 BasicApp 的规则 | 流程发布时做结构校验，失败给字段级错误 |
+| 谁能改 | 按权限码隐藏入口 | 操作权限、作用域（全局模板与租户模板） |
+| 数据 | 打印由页面交数据进来；样例只在浏览器内存 | 数据源目录、活动类型目录 |
+| 执行 | 浏览器打印与客户端直打 | 流程引擎执行实例 |
+
+前端的校验只为早点告诉用户哪里不对；保存与发布是否成立，以后端为准。见[打印服务](../backend/printing)与[工作流](../backend/workflow)。
+
+## 表单设计器与报表设计器
+
+BasicApp 尚未内置表单设计器与报表设计器：没有对应的后端能力包、操作与页面，前端也没有声明 `@xihan-form/*`、`@xihan-report/*` 依赖。
+
+以下是**二次开发时的接入思路**，按已接入两款的做法类推，不是现有功能：
+
+1. **后端先行**：建一个能力包存表单或报表定义（操作、权限码、页面登记），保存时做服务端复核；报表另要提供取数操作，按设计器的取数回调交回明细或聚合。见[新增能力包](../backend/package)。
+2. **声明依赖**：在 `frontend/pnpm-workspace.yaml` 的 catalog 里加 `@xihan-form/*` 或 `@xihan-report/*`，在 `packages/designers`（或新建一个应用内共用包）的 `package.json` 里写 `catalog:`。
+3. **接线**：仿照 `~/designers/flow` 写注册函数（`ensureFormDesigner()` 之类），里面调 `registerXhElementsLocale` 登记语言包；设计器只在编辑页按需注册，渲染器、查看器与设计器分开引入。
+4. **页面**：模块里做列表页与满屏编辑器，挂 `<xh-form-designer>` 或 `<xh-report-designer>`，设置用 `useDesignerSettings(pageCode)`，标题与状态栏用 `DesignerMenubarTitle`、`DesignerStatusText`，宿主操作写成设计器扩展。
+5. **运行时**：业务页面用 `<xh-form-renderer>` 填表、`<xh-report-viewer>` 看报表，数据与提交仍走后端操作。
+
+设计器那一侧要怎么集成，见[表单设计器的宿主集成](https://form.docs.xihanfun.com/guide/host)与[报表设计器的宿主集成](https://report.docs.xihanfun.com/guide/host)。
+
+## 进阶与大型项目建议
+
+- **业务模块只经应用内的包用设计器**。打印一律调 `~/printing`，不在业务模块里直接引 `@xihan-print/*`；以后升级设计器时只改接线层。
+- **编辑器按需加载**。设计器代码只在编辑页引入，查看与打印用更轻的运行时，首屏不受影响。
+- **模板与定义随版本管理**。打印模板、流程定义是数据，不是代码：上线前在测试环境导出核对，升级设计器后用演示模板回归一遍（`packages/printing/tests/demo-templates.spec.ts` 读后端的演示种子，核对每张模板都能通过设计器的完整校验）。
+- **服务端复核不能省**。设计器的校验在浏览器里，可以被绕过；会影响执行结果的规则（流程能不能发布、模板能不能用）后端要再判一次。
+- **通用问题回组件库修**。设计器外壳、零件的缺陷属于 XiHan.UI 或对应设计器仓库，不在 BasicApp 里写样式补丁。
+
+## 扩展与二次开发
+
+| 想做的事 | 做法 |
+| --- | --- |
+| 业务单据加打印 | 后端登记数据源，打印模板页新建模板，业务页面调 `previewPrintByCode` / `directPrintByCode` |
+| 前端临时数据源 | `registerPrintDataSource` 登记字段与样例工厂；正式的数据源仍建议登记在后端 |
+| 给设计器加宿主命令 | 在对应的宿主扩展（`print-host-extension.ts`、`workflow-host-extension.ts`）里加命令，图标从 `~/designers` 取 |
+| 属性面板加自定义编辑器 | 用 `createVuePropertyEditor` 写 Vue 渲染函数，注册到设计器扩展 |
+| 新的受理人类型 | 后端注册解析器，前端受理人编辑器加对应的选择方式 |
+| 设计器的默认设置 | 改宿主缺省（如 `FLOW_DESIGNER_DEFAULT_SETTINGS`），用户改过的项不受影响 |
+
+## 常见问题
+
+**设计器显示英文？**
+设计器的语言包没登记，或当前界面语言设计器没有提供。检查注册函数里是否调了 `registerXhElementsLocale`。
+
+**Vue 报「无法解析组件 xh-…」？**
+`vite.config.ts` 里的 `isCustomElement` 被改掉了，或标签不以 `xh-` 开头。
+
+**打印时报「打印能力尚未初始化」？**
+打印模块的 `setup.ts` 没执行，通常是模块被关掉了却仍在别处调打印。
+
+**直打失败，能不能退回浏览器打印？**
+不会自动退回。页面可以捕获错误后让用户改用浏览器打印。
+
+**流程发布失败，但设计器里没有标出问题？**
+定位不到具体节点、连线的问题作为整份定义的问题列出；对应的节点或连线已在草稿里删掉的，不再标出。
+
+## 延伸阅读
+
+- [打印服务](../backend/printing) · [工作流](../backend/workflow) · [Schema 驱动页面](./schema-page) · [框架简介](./introduction)
+- [打印设计器：与宿主集成](https://print.docs.xihanfun.com/guide/host) · [流程设计器：与宿主集成](https://flow.docs.xihanfun.com/guide/host) · [流程设计器：XiHan 工作流引擎预设](https://flow.docs.xihanfun.com/guide/xihan-workflow)
 
 ---
 
@@ -81,11 +446,28 @@
 
 # 开发流程
 
-本页以 Settings 模块的参数页为例，说明前端新增页面的步骤，适用于前端开发者。阅读前建议先了解[框架简介](./introduction)。
+本页以设置模块的参数页（`/settings/configs`）为例，讲前端新增一个页面从后端契约到门禁的完整步骤。阅读前建议先看[框架简介](./introduction)。
 
-## 一、确定后端契约
+## 新增一个页面的全貌
 
-前端不手写接口：操作、请求 / 响应、权限码与页面登记都在后端（见[后端开发流程](../backend/development)）。后端改完先导出契约，再生成契约层：
+<FeBaseNewPageDiagram />
+
+前端不手写接口，也不自己决定页面挂在哪：操作、请求 / 响应、权限码、页面登记（路由与组件路径）都先在后端定下来，前端拿生成的契约写页面。所以「新增页面」总是从后端开始：
+
+| 改什么 | 在哪 | 说明 |
+| --- | --- | --- |
+| 操作与权限码 | 后端 `Operations/`、`<包>Permissions` | 见[后端开发流程](../backend/development) |
+| 页面登记 | 后端 `<包>Pages.cs` | 页面码、路由、标题文案键、图标、排序、读权限、所在目录 |
+| 契约 | `frontend/contracts/*` → `frontend/packages/contracts/*` | 导出再生成，生成物入库 |
+| 页面 | `frontend/src/modules/<包>/views/<路径>/index.vue` | 路径由页面登记决定 |
+| 文案 | `frontend/src/modules/<包>/locales/<区域>.ts` | 每个区域一份，含菜单标题键 |
+| 测试 | `frontend/src/modules/<包>/tests/` | 按被测文件的子路径摆放 |
+
+这些改动放进同一个提交：CI 会重新导出契约比对，前后端任何一边漏改都过不了。
+
+## 确定后端契约
+
+后端改完先导出契约，再生成契约层：
 
 ```bash
 # 仓库根；dotnet run 以工程目录为工作目录，--out 要给绝对路径
@@ -93,27 +475,55 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- contracts export --out "
 cd frontend && pnpm gen:contracts
 ```
 
-`contracts/*` 与 `packages/contracts/*` 都入库，和后端改动、页面改动放在同一个提交。写调用前先看生成的 `operations.ts`（路由表与调用函数）和 `types.ts`。契约不对就回后端改，不在前端补字段或写 `as any`。
+写调用前先看生成的 `packages/contracts/operations.ts`（路由表与调用函数）和 `types.ts`。契约不对就回后端改，不在前端补字段、写双字段或 `as any`。导出与生成的细节见[契约导出与生成](../backend/contracts)，调用方式见[契约与请求](./request)。
 
-## 二、创建页面
+后端的页面登记长这样（`backend/src/XiHan.BasicApp.Settings/SettingsPages.cs`）：
 
-页面路径由后端页面登记决定：路由 `/settings/configs` → 组件路径 `settings/configs/index` → 文件 `src/modules/settings/views/configs/index.vue`。
+```csharp
+public static PageDescriptor Configs { get; } = new(
+    "settings.configs",            // 页面码 <包>.<页面>
+    "/settings/configs",           // 路由，kebab-case
+    "settings.configs.title",      // 标题文案键，前端 locales 里要有
+    "lucide:sliders-horizontal",   // 图标
+    400,                           // 同级排序
+    SettingsPermissions.ConfigsRead,
+    directory: MenuDirectories.SystemSettings);
+```
+
+组件路径由路由推出：去掉前导斜杠再加 `/index`，即 `settings/configs/index`。
+
+## 创建页面文件
+
+组件路径 `settings/configs/index` 对应文件 `src/modules/settings/views/configs/index.vue`：第一段是模块名，其余段是 `views/` 下的路径。新模块要先有 `setup.ts`（至少登记文案）、`locales/` 与 `views/`：
+
+```ts
+// src/modules/settings/setup.ts
+import { registerModuleLocales } from '~/locales'
+
+export default function setup(): void {
+  registerModuleLocales(import.meta.glob<{ default: Record<string, unknown> }>('./locales/*.ts'))
+}
+```
+
+列表页用 [SchemaPage](./schema-page)：页面只写字段与操作，查询、删除、启停与导入交给资源适配器。
 
 ```vue
 <script lang="ts" setup>
-import type { ListFieldSchema, PageSchema } from '~/components'
-import { computed } from 'vue'
+import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SchemaPage } from '~/components'
 import { configsResource } from './use-configs'
 
 defineOptions({ name: 'SettingsConfigsView' })
+
 const { t } = useI18n()
 const resource = configsResource()
+const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 const fields = computed<ListFieldSchema[]>(() => [
   { key: 'keyword', title: t('settings.configs.search'), dataType: 'string', visible: false, searchable: true },
-  { key: 'name', title: t('settings.configs.fields.name'), dataType: 'string', sortable: true, exportable: true, minWidth: 160 },
+  { key: 'name', title: t('settings.configs.fields.name'), dataType: 'string', sortable: true, exportable: true, importable: true, required: true, minWidth: 160 },
   // …
 ])
 
@@ -121,39 +531,118 @@ const schema = computed<PageSchema>(() => ({
   pageCode: 'settings.configs',
   pageName: t('settings.configs.title'),
   rowKey: 'id',
+  exportPermission: 'settings.configs.read',
+  importPermission: 'settings.configs.create',
   fields: fields.value,
   resource: resource as unknown as PageSchema['resource'],
   actions: [
     { key: 'create', title: t('settings.configs.actions.create'), scope: 'page', tone: 'brand', icon: 'lucide:plus', permission: 'settings.configs.create' },
+    { key: 'edit', title: t('common.actions.edit'), scope: 'row', icon: 'lucide:pencil', permission: 'settings.configs.update' },
   ],
 }))
+
+function onAction(payload: SchemaActionPayload) {
+  // 按 payload.key 打开编辑弹窗等
+}
 </script>
 
 <template>
-  <SchemaPage :schema="schema" />
+  <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
+    <!-- 编辑弹窗、详情弹窗放在默认插槽里 -->
+  </SchemaPage>
 </template>
 ```
 
-- 列表页一律用 [SchemaPage](./schema-page)。资源适配器 `use-<页面>.ts` 调生成的操作客户端（`import { configs } from '~/contracts'`），经 `toPageRequest` / `toSchemaPageResult` 对接分页。
-- 新增 / 编辑用 `XEditModal` + `XhFormRoot`：每个字段都有可见标签；单个字段的说明写在 `XFieldLabel` 的 `help` 上（字段名后面的问号提示），不放在字段下方；字段错误用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示 `ApiError.errors`。
-- 按钮的 `permission` 直接填操作的权限码，门禁核对它存在于生成的 `permissions.ts`。
-- 大页面拆成 `index.vue` + `use-*.ts` 组合式函数；样板见 `src/modules/settings/views/configs`。
-- 新模块要有 `setup.ts`（至少登记文案）、`locales/` 与 `views/`，模块名与后端能力包一致。
+`defineOptions({ name })` 可以照常写，但 KeepAlive 不认它：路由会给每个页面包一层「名字 = 路由名」的壳组件（见[菜单与路由](./routing#组件解析)）。
 
-## 三、文案
+## 写资源适配器
 
-在 `src/modules/settings/locales/<区域>.ts` 加键，10 种区域都要有、键集完全对称。菜单标题的键来自后端页面登记（如 `settings.configs.title`）；枚举文案在前端按契约字面量静态写出。见[国际化与时区](./i18n)。
+页面目录里的 `use-<页面>.ts` 调生成的操作客户端，把 SchemaPage 的查询参数换成后端的分页请求：
 
-## 四、样式
+```ts
+// src/modules/settings/views/configs/use-configs.ts（节选）
+import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { PageQueryMapping, ResponseOf } from '~/contracts'
+import { configs as configsApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
+import { throwOnFailed } from '~/request'
+
+export type ConfigRow = ResponseOf<'configs.list'>['items'][number]
+
+/** 只登记后端 Queries/ 白名单里的筛选字段 */
+const CONFIG_QUERY: PageQueryMapping = {
+  filters: { group: 'eq', dataType: 'eq', owner: 'eq', status: 'eq', isEncrypted: 'eq' },
+}
+
+export function configsResource(): SchemaResource<ConfigRow> {
+  return {
+    page: async (params: SchemaQueryParams) => toSchemaPageResult(
+      await configsApi.list(toPageRequest(params, CONFIG_QUERY)),
+      params,
+    ),
+    export: exportCenter('configs.list', CONFIG_QUERY),
+    remove: async id => throwOnFailed(await configsApi.delete({ ids: [String(id)] })),
+  }
+}
+```
+
+- 行类型用 `ResponseOf<'<操作 ID>'>` 从契约推出来，不另写接口类型；
+- 能搜索、能排序的字段只放后端 `Queries/` 白名单里的，否则请求会被后端以 VALIDATION 拒绝；
+- 批量操作返回 `BatchResult`，用 `throwOnFailed` 把逐项失败抛出来，不当成功。
+
+## 编辑弹窗
+
+新增与编辑共用一个 `XEditModal` + `XhFormRoot`：
+
+```vue
+<XEditModal v-model:show="editor.open.value" :title="modalTitle" :loading="editor.submitting.value" :form-id="editFormId">
+  <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
+    <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+      <XhFieldLabel>{{ t('settings.configs.fields.name') }}</XhFieldLabel>
+      <XhFieldControl>
+        <XInput v-model:value="editor.form.name" name="name" clearable />
+      </XhFieldControl>
+      <XhFieldErrorText v-if="editor.fieldError('name')">
+        {{ editor.fieldError('name') }}
+      </XhFieldErrorText>
+    </XhFieldRoot>
+  </XhFormRoot>
+</XEditModal>
+```
+
+- 每个字段都有可见标签；只针对一个字段的说明写在 `XFieldLabel` 的 `help` 上（字段名后面的问号提示），不放在字段下方，只有针对整张表单的说明才留在表单外；
+- 提交失败时，`ApiError.errors`（字段键 → 文案数组）挂回对应字段，没有字段级错误的用 `detail` 作整体提示：
+
+```ts
+try {
+  await configsApi.update({ id, name: form.name.trim() /* … */ })
+}
+catch (error) {
+  if (error instanceof ApiError) {
+    fieldErrors.value = error.errors ?? {}
+    if (!error.hasFieldErrors)
+      submitError.value = error.detail
+  }
+}
+```
+
+- 按钮的 `permission` 直接填操作的权限码，`pnpm permissions:check` 核对它存在于生成的 `permissions.ts`（见[权限与脱敏](./permission)）。
+
+`Xh*` 组件的用法见 [XiHan.UI 组件文档](https://ui.docs.xihanfun.com/components/)；本应用自己封装的组件见[常用组件](./components)。
+
+## 文案
+
+在 `src/modules/<包>/locales/<区域>.ts` 加键，所有区域（`en-US`、`zh-CN`、`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`、`es-ES`、`fr-FR`、`pt-BR`、`ru-RU`）都要有、键集完全对称。菜单标题的键来自后端页面登记（如 `settings.configs.title`）；枚举文案按契约字面量在代码里静态写出（`switch` 到具体的 `t('…')`），门禁才查得到。文案值里不能有裸 `@`。见[国际化与时区](./i18n)。
+
+## 样式
 
 - 只用 XiHan.UI 组件与语义令牌；不新增裸 px（`pnpm px:check` 按文件计数，只许减不许增）；
-- 自写样式的圆角只写形状角色 `--xh-shape-control / surface / overlay / inset / sheet`，不写 `--xh-radius-*` 档位；按下只换面、不缩放；浮层只用 frosted，玻璃拟态只在指定几处用 `.app-glass`（见主题）；
+- 自写样式的圆角只写形状角色 `--xh-shape-control / surface / overlay / inset / sheet`，不写 `--xh-radius-*` 档位；按下只换面、不缩放；浮层只用 frosted，玻璃拟态只在指定几处用 `.app-glass`；
 - 列 `render` 用 `h()` 生成的节点不带页面 scope，样式写 `:deep()`；
-- 前端保持紧凑，不加营销式大标题。
+- 控制台页面保持紧凑，不加营销式大标题。
 
 细则见[布局与主题](./theme)。
 
-## 五、门禁与测试
+## 门禁与测试
 
 ```bash
 pnpm check   # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
@@ -164,23 +653,40 @@ pnpm build
 | 门禁 | 检查 |
 | --- | --- |
 | `type-check` | `vue-tsc --noEmit` |
-| `lint` | oxlint + eslint（`@antfu/eslint-config`）+ stylelint（`.css` 与 `.vue` 的 `<style>`，后者经 postcss-html 解析）；`packages/` 不得引用 `@/` |
+| `lint` | oxlint + eslint（`@antfu/eslint-config`）+ stylelint（`.css` 与 `.vue` 的 `<style>`）；`packages/` 不得引用 `@/` |
 | `px:check` | 裸 px 按文件计数：样式、模板（行内 style、Tailwind 任意值）与脚本都算（`scripts/px-allowlist.json`，`--update` 收紧） |
 | `token:check` | 引用的 `--xh-*` 令牌在已安装的组件库里存在 |
-| `i18n:check` | 10 种区域键集对称；源码静态引用的 `t('…')` 键存在 |
-| `modules:check` | 模块名是后端能力包名；有 `setup.ts`、`locales/`、`views/`；视图路径是 kebab-case 且全局唯一 |
+| `i18n:check` | 各区域键集对称；源码静态引用的 `t('…')` 键存在；附加语言（`src/languages`）没有多出来的键 |
+| `modules:check` | 每个模块有 `setup.ts`、`locales/`、`views/`；模块目录名与视图路径是 kebab-case；视图键全局唯一 |
 | `tests:check` | 测试只在所属包或模块的 `tests/` 目录里，命名 `*.spec.ts` |
 | `headers:check` | `src`、`packages` 下的 `.ts`、`.vue`、`.css` 以版权头开头（测试不加）；`node scripts/check-headers.mjs --write` 补齐 |
 | `contracts:check` | 按 `contracts/*` 重新生成契约层，与入库文件一致 |
-| `permissions:check` | `permission:`、`permissions:`、`can('…')`、`hasPermission('…')` 里的权限码都存在于 `permissions.ts` |
+| `permissions:check` | `permission:`、`permissions:`、`permission="…"`、`can('…')`、`hasPermission('…')` 里的三段权限码都存在于 `permissions.ts` |
 
-- 单测放在所属包或模块的 `tests/` 目录（`packages/<包>/tests/`、`src/modules/<模块>/tests/`），按被测文件的子路径摆放，命名 `*.spec.ts`，导入写 `~/`、`@/` 别名；`scripts/vitest-setup.ts` 把 `navigator.languages` 固定为 `zh-CN` 并预装十种区域的文案，`vi.resetModules()` 之后要自己重装。
+模块与后端能力包是否对得上，不归前端门禁管：后端集成测试 `PageViewsTests` 双向核对，登记的组件都要有视图，视图都要有登记。
+
+### 单元测试
+
+- 测试放在所属包或模块的 `tests/` 目录（`packages/<包>/tests/`、`src/modules/<模块>/tests/`），按被测文件的子路径摆放，命名 `*.spec.ts`，导入写 `~/`、`@/` 别名；
+- 测资源适配器时，用 `configureRequest({ fetch })` 换掉 `fetch`，断言发出去的方法、地址与请求体（样板 `src/modules/settings/tests/views/configs/use-configs.spec.ts`）；
+- `scripts/vitest-setup.ts` 把 `navigator.languages` 固定为 `zh-CN` 并预装所有区域的文案，`vi.resetModules()` 之后要自己重装；
 - 新增 `views/**/index.vue` 后 Vitest 可能看不到它（`node_modules/.vitest-cache` 缓存了 `import.meta.glob` 的结果），先删缓存再跑。
-- 修改共享组件、路由、请求、权限或主题时三项都跑。视觉与交互改动还要在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点、减少动态效果。
+
+修改共享组件、路由、请求、权限或主题时三项都跑。视觉与交互改动还要在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点、减少动态效果。
 
 ### 端到端冒烟
 
-`e2e/` 下是 Playwright 用例，按真实用户的操作走一条主干：超管登录与退出、开通企业版租户并初始化管理员、租户管理员以租户 ID 登录、建角色与成员并直授申请权限、成员提交角色申请、管理员在审批中心同意、成员看到已批准。聊天另有一条：超管建一个平台账号并直授聊天权限，两个人单聊、互发消息实时收到，语音通话接通再挂断（Chromium 带假的媒体设备、授权提示自动同意），聊天审计里查到那条消息与那通电话。
+`e2e/` 下是 Playwright 用例，按真实用户的操作走主干，每个文件一组：
+
+| 文件 | 内容 |
+| --- | --- |
+| `login.spec.ts` | 超管登录进入工作台、退出；密码错误时停在登录页 |
+| `tenant-approval.spec.ts` | 开通企业版租户并初始化管理员、租户管理员登录、建角色与成员、成员提交角色申请、管理员在审批中心同意 |
+| `chat.spec.ts` | 两人单聊实时收发、语音通话（Chromium 假媒体设备）、聊天审计查得到 |
+| `user-import.spec.ts` | 超管批量导入用户 |
+| `passkey.spec.ts` | 添加通行密钥后不填账号登录 |
+| `plugins.spec.ts` | 上传、安装、启用示例插件，租户使用插件页面，升级、回退与卸载 |
+| `welcome.spec.ts` | 新账号首次登录看到欢迎页，看完不再出现 |
 
 ```bash
 pnpm exec playwright install chromium   # 首次
@@ -191,18 +697,50 @@ pnpm e2e
 
 | 服务 | 做法 |
 | --- | --- |
-| 后端 | 在宿主目录 `dotnet run -c Release`，Development 环境；端口 9730（gRPC 9731），库 `xihan_basicapp_e2e`（启动时建库、建表、播种，`E2E_DATABASE` 可换连接串），关掉图形验证码，超管密码取 `e2e/env.ts`；日志出现 `Startup seeding completed.` 才算就绪 |
-| 前端 | `pnpm build` 之后 `vite preview`，端口 9130，代理到 9730 |
+| 后端 | 在宿主目录 `dotnet run -c Release --no-launch-profile`，Development 环境；端口 9730（gRPC 9731），库 `xihan_basicapp_e2e`（`E2E_DATABASE` 可换连接串），不配 Redis 与消息队列，关掉图形验证码，超管密码取 `e2e/env.ts`；日志出现 `Startup seeding completed.` 才算就绪 |
+| 前端 | `pnpm run build` 之后 `vite preview`，端口 9130，代理到 9730；这份构建关掉页面引导，免得遮罩挡住点击 |
 
-本机这两个端口已有服务就直接复用。库在本机保留，每次开通的租户与账号带运行后缀，不会重名。失败时 `test-results/<用例>/` 里有截图、轨迹与页面结构快照（`error-context.md`），`playwright-report/` 是 HTML 报告。CI 的端到端作业带 PostgreSQL 服务容器跑同一套用例，失败时上传这两个目录。
+本机这两个端口已有服务就直接复用（CI 上不复用）。库在本机保留，每次开通的租户与账号带运行后缀，不会重名。失败时 `test-results/<用例>/` 里有截图、轨迹与页面结构快照（`error-context.md`），`playwright-report/` 是 HTML 报告。
 
-## 六、XiHan.UI 本地联调
+写用例时：选择器按可访问名称取（角色 + 名称、占位文案）；`getByRole(..., { name })` 是子串匹配，会撞名时加 `exact: true`；路由是 hash 模式，导航写 `/#/<路径>`；列表的角色是 `grid`。
 
-常规开发与 CI 用 `catalog` 里的发布版。联调未发布的组件库改动时，在 `pnpm-workspace.yaml` 里临时加 `overrides`，把 `@xihan-ui/*` 指到同级源码（`link:../../XiHan.UI/ui/packages/<分组>/<包>`），overrides 不提交。组件库的缺陷回 XiHan.UI 修，BasicApp 不写兼容。
+## XiHan.UI 本地联调
 
-## 下一步
+常规开发与 CI 用 `catalog` 里的发布版。联调未发布的组件库改动时，在 `pnpm-workspace.yaml` 里临时加 `overrides`，把 `@xihan-ui/*` 指到同级源码（`link:../../XiHan.UI/ui/packages/<分组>/<包>`），`overrides` 不提交。`vite.config.ts` 已对 `vue`、`vue-router`、`pinia` 等做了去重，链到源码时不会出现两份运行时。组件库的缺陷回 XiHan.UI 修，BasicApp 不写兼容。
 
-- [菜单与路由](./routing) · [契约与请求](./request) · [Schema 驱动页面](./schema-page)
+## 进阶与大型项目建议
+
+- **先定契约再分工**：跨前后端的功能，先把操作 ID、请求 / 响应、权限码、页面登记和错误码定下来并导出契约，前后端再并行；前端可以先用 `configureRequest({ fetch })` 的假响应写单测。
+- **用代码生成起页面骨架**：代码生成的前端模板（后端 `CodeGeneration/Seeds/Templates/Frontend/*.sbn`）按本页的写法出页面与 schema，适合大批量的增删改查页；生成后照常按门禁收口（见[代码生成](../backend/code-generation)）。
+- **一个页面一组文件**：`index.vue`、`use-<页面>.ts`、需要时再拆子组件到 `components/`；测试跟着子路径放，找起来不费劲。
+- **别把门禁当噪音**：`px-allowlist.json` 只许减不许增，`permissions:check` 报错说明权限码对不上后端，都应该修代码而不是放宽规则。
+- **改了列表页引擎、登录、壳层或路由，跑一遍 `pnpm e2e`**：单测覆盖不到跨页面的主干流程。
+
+## 扩展与二次开发
+
+- **加一个模块**：后端先建能力包并登记页面，前端建 `src/modules/<包>/`（`setup.ts`、十个 `locales/<区域>.ts`、`views/`），模块名与后端包短名一致；
+- **非列表页**：看板、设计器、聊天这类页面在 `views/<路径>/index.vue` 里手写，照样从 `~/contracts` 调接口；要接入页面引导时用 `usePageGuide`（见[页面引导](./guide)）；
+- **改了 SchemaPage、编辑弹窗或契约层的写法**：同时改代码生成的前端模板，否则生成出来的页面与手写的不一致；
+- **只在前端用的页面**（不需要菜单与权限）：加在 `src/router/routes.ts` 的 `RootLayout` 子路由里，`meta.hidden: true`。
+
+## 常见问题
+
+**`contracts:check` 失败？**
+`contracts/*` 与 `packages/contracts/*` 不一致，多半是导出后忘了 `pnpm gen:contracts`，或手改了生成物。重新生成即可。
+
+**`permissions:check` 报权限码不存在？**
+后端改名或删除了权限码，或者前端拼错了。以生成的 `permissions.ts` 为准改前端引用。
+
+**`i18n:check` 说键集不对称？**
+十个区域文件里有一个缺键或多键，报错里列出了缺的与多的。
+
+**页面在本地能打开，`PageViewsTests` 却失败？**
+登记的组件路径与视图文件对不上，或前端多了一个没有登记的视图；按报错补登记或删掉多余的视图。
+
+## 延伸阅读
+
+- [菜单与路由](./routing) · [契约与请求](./request) · [Schema 驱动页面](./schema-page) · [权限与脱敏](./permission)
+- [后端开发流程](../backend/development) · [契约导出与生成](../backend/contracts)
 
 ---
 
@@ -210,23 +748,48 @@ pnpm e2e
 
 # 灵动岛
 
-本页说明灵动岛能呈现什么、各区放什么由谁决定，以及调用方怎样把一件事放上岛，适用于前端开发者。
+灵动岛是屏幕顶部正中常驻的深色胶囊，用来呈现进行中的任务、刚完成的结果和需要一直看得见的状态（网络或实时连接断开、模仿登录）。组件 `DynamicIsland` 挂在 `App.vue`，调用方只经 `~/composables` 的几个函数往岛上放「活动」，不碰组件本身。
 
-灵动岛是屏幕顶部正中常驻的深色胶囊，呈现进行中的任务、刚完成的结果和需要一直看得见的状态（网络或实时连接断开、模仿登录）。组件 `DynamicIsland` 挂在 `App.vue`，调用方只经 `~/composables` 的函数往岛上放活动，不碰组件本身。偏好设置里能关掉灵动岛：关掉后进行中与常驻状态不再出现，成功、失败与信息改由轻提示呈现。
+## 概念
+
+### 解决什么问题
+
+中后台里有一类反馈既不是一句话的结果，也不值得弹窗打断：导出正在生成、文件正在上传、设置正在同步、实时连接断了、当前处于模仿登录。用轻提示（toast）报它们，要么一闪而过看不到进度，要么反复弹出刷屏；用对话框又会挡住操作。
+
+灵动岛把这类反馈收进一个固定位置：进行中的事显示进度与已用时，结束时就地变成结果，多条同时发生时叠在一起，用户想看细节时展开面板。它不抢焦点、不挡操作，也不会因为同一件事反复推进而刷屏（同一个 `id` 只更新同一条）。
+
+### 和其他反馈方式怎么选
+
+| 反馈 | 适用 | 不适用 |
+| --- | --- | --- |
+| 灵动岛 | 有过程的事（进度、已用时）、要一直看得见的状态、带头像或内容块的消息 | 需要用户立即决定的事；表单校验错误 |
+| 轻提示 `toast` | 一次操作的即时结果（「已保存」） | 长任务进度；要保留一段时间的状态 |
+| 通知卡片 `notification` | 站内通知推送、带标题与摘要的消息 | 自己发起的操作结果 |
+| 对话框 `dialog` / `confirmDanger` | 需要确认或必须读完的内容 | 不需要用户回应的反馈 |
+
+岛上已经有的活动：网络断开、实时连接断开超过 12 秒（恢复时提示已恢复）、模仿登录、偏好·收藏·页面设置的同步、列表页导出、文件库上传、个人资料里的头像上传、聊天新消息（不在聊天页时），以及服务端推送的后台任务进度。
+
+### 可以关掉
+
+偏好设置「外观 → 交互 → 灵动岛」可以关掉它：关掉后进行中与常驻状态不再出现，成功、失败与信息改由轻提示呈现。只在岛上显示、又不能丢的状态要自己留退路：模仿登录在岛关掉时退回顶部横幅。
 
 ## 三种呈现
 
-一件事在岛上叫一条活动。分区参照 iOS 的实时活动，同一条活动有三种呈现：
+一件事在岛上叫一条**活动**。同一条活动有三种呈现，各区放什么由调用方给的字段决定：
+
+<FeUiIslandViewsDiagram />
 
 | 呈现 | 何时出现 | 分区 |
 | --- | --- | --- |
-| 胶囊 | 一直在：最新的消息，没有消息时是最近的进行中或常驻状态 | 左侧 `leading`、中间标题、右侧 `trailing`；消息叠了 3 条以上时右端还有岛自己的计数 |
-| 卡片 | 有新内容时自动短暂展开，几秒后收回胶囊；鼠标停在卡片上时不收回 | 首行 `leading`、标题与 `trailing`；其下 `detail`（最多两行）、内容块 `blocks`、进度与操作 `actions` 铺满整宽 |
-| 面板 | 鼠标停在胶囊上展开、移开收起；触屏点按、键盘聚焦胶囊后按 Enter 也能展开，Esc、点外部或 Tab 出岛收起 | 每条与卡片同一套分区，`detail` 完整显示，进行中的显示已用时，非常驻的悬停可移除 |
+| 胶囊 | 一直在：最新的消息，没有消息时是最近的进行中或常驻状态 | 左侧 `leading`、中间标题、右侧 `trailing`；同时有多条进行中时胶囊撑到最宽、标题改为「N 个任务进行中」；压在最前一条后面的消息超过两条时，右端显示后面的条数 `+N` |
+| 卡片 | 有新内容时自动短暂展开（约 2.6 秒）后收回胶囊；鼠标停在卡片上时不收回 | 首行 `leading`、标题与 `trailing`；其下 `detail`（最多两行）、内容块 `blocks`、进度与操作 `actions` 铺满整宽 |
+| 面板 | 鼠标停在胶囊上展开、移开收起；触屏点按、键盘聚焦胶囊后按 Enter 也能展开，Esc、点外部或 Tab 出岛收起 | 每条与卡片同一套分区，`detail` 完整显示，进行中的显示已用时，非常驻的在悬停或聚焦时露出移除钮 |
 
-多条消息同时到达时在胶囊后方叠起来，最新的在最前；同时存活的消息最多 5 条，再来就丢最旧的。面板展开期间消息不倒计时，收起后重新计时。
+多条消息同时到达时在胶囊后方叠起来，最新的在最前；同时存活的消息最多 5 条，再来就丢最旧的。面板展开或鼠标停在岛上期间消息不倒计时，之后重新计时。
 
-## 放上岛
+## 状态流转
+
+<FeUiIslandStateDiagram />
 
 | 函数 | 用途 |
 | --- | --- |
@@ -234,26 +797,48 @@ pnpm e2e
 | `islandStatus(id, label, init?)` | 常驻状态，不自动消失，缺省信息态；经句柄的 `success` / `info` / `dismiss` 收尾 |
 | `applyServerTaskProgress(payload)` | 服务端 `TaskProgress` 推送的后台任务进度，由实时通信接好，页面不用调 |
 
-同一个 `id` 复用同一条：再调一次即更新这一条，不新增。句柄的方法：
+同一个 `id` 复用同一条：再调一次即更新这一条，不新增。`id` 建议带业务前缀与对象标识（如 `export:submit`、`files:upload:<文件名>:<大小>`），既能让同一件事只占一条，又不会让两件不相干的事互相覆盖。
+
+句柄的方法：
 
 | 方法 | 说明 |
 | --- | --- |
 | `update(label)` | 只换标题，保持进行中 |
 | `patch(fields)` | 合并更新任意字段，省略的字段沿用原值 |
-| `setProgress(n)` | 设进度 0-100 |
+| `setProgress(n)` | 设进度 0-100（越界夹到两端），保持进行中 |
 | `success(label?, fields?)` | 成功，停留 1.6 秒后消失 |
 | `error(label?, fields?)` | 失败，停留 3.2 秒后消失 |
 | `info(label?, fields?)` | 信息，停留 2.4 秒后消失；带 `persistent: true` 则常驻 |
 | `dismiss()` | 立即移除 |
 
+终态缺省清掉常驻标记（如「网络已恢复」短暂展示后消失）；`info` 不写 `persistent` 时沿用原来的值。
+
+## 快速开始
+
 ```ts
 import { islandStart } from '~/composables'
 
 const task = islandStart('report:export', t('report.exporting'), { icon: 'lucide:download', progress: 0 })
-task.setProgress(40)
-task.success(t('report.exported', { n: total }), {
-  actions: [{ key: 'open', label: t('report.open'), icon: 'lucide:folder-open', handler: openFolder }],
-})
+try {
+  task.setProgress(40)
+  // …
+  task.success(t('report.exported', { n: total }), {
+    actions: [{ key: 'open', label: t('report.open'), icon: 'lucide:folder-open', handler: openFolder }],
+  })
+}
+catch {
+  task.error(t('report.export_failed'))
+}
+```
+
+只想报一条带内容的消息（不经过进行中）时，开始后立即收尾：
+
+```ts
+islandStart(`chat:msg:${conversationId}:${messageId}`, sender, {
+  leading: { type: 'avatar', name: sender },
+  detail: preview,
+  link: '/chat',
+}).info()
 ```
 
 ## 字段
@@ -273,10 +858,10 @@ task.success(t('report.exported', { n: total }), {
 | `elapsed` | 进行中时面板里是否显示已用时，缺省显示 |
 | `dismissible` | 面板里能否手动移除，缺省非常驻的都能 |
 | `duration` | 终态停留的毫秒数，改写上面的缺省值 |
-| `link` / `onClick` | 点卡片或面板里这一条时跳转的应用内路径，或执行的回调 |
+| `link` / `onClick` | 点卡片或面板里这一条时跳转的应用内路径，或执行的回调（二选一） |
 | `persistent` | 常驻，不自动消失；`islandStatus` 自动带上 |
 
-## 两侧小件
+### 两侧小件
 
 `leading` 与 `trailing` 放得下一个图标、一枚头像、一个小环或一小段字，胶囊、卡片与面板三处用同一份：
 
@@ -291,7 +876,7 @@ task.success(t('report.exported', { n: total }), {
 
 `tone` 取组件库的语气：`neutral`、`brand`、`success`、`warning`、`danger`、`info`。没写 `leading` 时左侧是状态指示器，带状态色，成功、失败与信息在胶囊上还有一枚实心圆底；常驻状态不画圆底。
 
-## 内容块
+### 内容块
 
 `blocks` 自上而下排在卡片与面板里每一条的正文下方：
 
@@ -321,15 +906,48 @@ islandStatus('fleet:car', t('fleet.car.title'), {
 })
 ```
 
+（上例是一个演示用的常驻状态，`fleet` 不是本应用的模块。）
+
+## 服务端任务进度
+
+后端的后台任务（导出、导入等）经实时通信的 `TaskProgress` 推送进度，布局里的 `useSignalRIntegration` 收到后交给 `applyServerTaskProgress`：以 `server:<taskId>` 为 `id`，`state` 不是 `success` / `error` / `info` 时都当进行中；带 `link` 的点一下跳到结果页。服务端怎样推送见[后端实时通信](../backend/realtime#任务进度)。
+
+刷新页面后只恢复服务端进行中的任务（存在 `sessionStorage`，等推送续上），本地活动随页面结束。
+
 ## 约定
 
 - 文案走 `t()`，岛不替调用方翻译；切换语言后要以同一个 `id` 再调一次更新文案。
 - `custom` 组件在深色底上渲染，颜色取 `--xh-*` 语义令牌即随岛的深色墨域；它自己管交互，整条点击不覆盖它。胶囊本身是一枚按钮，胶囊上的 `custom` 只做展示。
 - 调用方的组件放进来时被标成非响应式，`props` 变了要经 `patch` 重新给。
-- 刷新页面后只恢复服务端进行中的任务（等推送续上），本地活动随页面结束。
-- 只在岛上显示、不能丢的状态，关掉灵动岛后要有自己的退路：模仿登录在岛关掉时退回顶部横幅。
+- 岛的毛玻璃只取 `--app-glass-backdrop`，减少透明度与高对比度下退回实心（见[布局与主题](./theme#玻璃拟态)）。
+- 只在岛上显示、不能丢的状态，关掉灵动岛后要有自己的退路。
 
-## 下一步
+## 进阶与大型项目建议
+
+- **一件事一条**：长任务从开始到结束都用同一个句柄推进，不要每一步新建一条；并发的多件事各用各的 `id`。
+- **结果要能找回**：岛上的消息几秒就消失，重要的结果（导出文件、审批结论）同时进收件箱或结果页，岛上只放入口（`link` 或操作按钮）。
+- **别把岛当日志**：高频的小事件（每收到一条推送都报一次）会把真正重要的消息挤掉；合并后再报，或只在用户不在对应页面时报（聊天就是这样做的）。
+- **常驻状态要成对**：`islandStatus` 开了就要在条件解除时收尾，否则会一直挂着；把句柄存在负责这件事的模块里，在卸载或条件变化时 `dismiss()`。
+
+## 扩展与二次开发
+
+- **模块里报进度**：直接 `import { islandStart, islandStatus } from '~/composables'`，不需要登记。
+- **后台任务**：后端经实时通信推 `TaskProgress`，前端不用写代码；载荷字段见 `~/composables` 的 `ServerTaskProgressPayload`（`taskId`、`label`、`detail`、`state`、`progress`、`link`）。
+- **自定义呈现**：小件与内容块都有 `custom`，放自己的组件；组件只取语义令牌、不改岛的外框。
+- **关掉时的兜底**：岛关掉后，终态经 `configureDynamicIsland` 注入的消息出口转成轻提示，这一层由 `DynamicIsland` 组件接好，调用方不用分支判断。
+
+## 常见问题
+
+**`islandStart` 之后消息一直挂着不消失？**
+`islandStart` 只建条目，缺省是进行中；要靠句柄的 `success` / `error` / `info` 置终态才会安排移除。
+
+**同一会话的几条聊天消息只显示了一条？**
+`id` 只按会话取，后来的消息复用了同一条（更新而非新增）。`id` 里带上消息标识。
+
+**关掉灵动岛后导出进度看不到了？**
+关掉后进行中的状态静默，只在完成或失败时给轻提示。需要进度时打开灵动岛，或到导出结果页查看。
+
+## 延伸阅读
 
 - [实时通信](./realtime) · [常用组件](./components) · [布局与主题](./theme)
 
@@ -339,9 +957,29 @@ islandStatus('fleet:car', t('fleet.car.title'), {
 
 # 页面引导
 
-本页说明界面与页面引导何时出现、由哪几章组成、怎样给业务页写自己的一章，适用于前端开发者。
+页面引导用 XiHan.UI 的 [Tour](https://ui.docs.xihanfun.com/components/tour) 组件逐步高亮界面上的区域与按钮：遮罩盖住页面，高亮框落在目标上，旁边的气泡讲它做什么，底部有上一步、下一步与跳过。播放器 `AppGuide` 挂在基础布局里；播什么、什么时候播由 `~/stores` 的 `useGuideStore` 决定，壳层、列表页与业务页只管登记自己的章节。
 
-页面引导用 XiHan.UI 的 Tour 组件逐步高亮界面上的区域与按钮：遮罩盖住页面，高亮框落在目标上，旁边的气泡讲它做什么，底部有上一步、下一步与跳过。播放器 `AppGuide` 挂在基础布局里；播什么、什么时候播由 `~/stores` 的 `useGuideStore` 决定，壳层、列表页与业务页只管登记自己的章节。
+## 概念
+
+### 解决什么问题
+
+中后台的界面密度高：顶栏、标签栏上十几个图标按钮，列表页的搜索设置、条件预设、表格设置、批量与行操作，第一次进来的人很难自己摸清。写成文档没人看，做成视频跟不上界面变化。
+
+页面引导把说明钉在**界面本身**上：每一步指着一个真实的元素讲它做什么。它只在第一次进入时自动播放一次，看过的记在账号上；步骤只认元素上的锚点，界面里此刻没有的按钮（被偏好藏起、没有权限、这个布局里没有）开播前就去掉，不会指着空气讲。
+
+### 和欢迎页的分工
+
+[新版欢迎页](./welcome)讲「这一版有什么新东西」，每条版本线一次；页面引导讲「这一页的东西怎么用」，每个页面一次，内容变了（章节版本加一）再播一次。两者同时满足时欢迎层先出现，引导等它关掉再判断。
+
+### 什么时候不用
+
+- 不要用引导替代清楚的界面：按钮的作用应该能从图标、文字与悬停提示看出来，引导只补充「这里还能这样用」。
+- 不讲流程性的业务规则（审批怎么流转、数据范围怎么算）：那些写进文档或字段的问号提示（`XFieldLabel` 的 `help`）。
+- 每个列表页都会先播通用的一章，业务一章不重复搜索、导出、表格设置这些通用操作。
+
+## 流程
+
+<FeUiGuideFlowDiagram />
 
 ## 三章
 
@@ -349,9 +987,11 @@ islandStatus('fleet:car', t('fleet.car.title'), {
 | --- | --- | --- | --- |
 | 界面导览 | `shell` | 菜单、顶栏、标签栏、内容区、页脚，以及顶栏和标签栏上的各个按钮 | `packages/layouts/basic/components/guide/shell-guide.ts` |
 | 列表页 | `schema` | 搜索区（查询、重置、搜索设置、条件预设、高级搜索）、操作区（刷新、导入、导出、表格设置、全屏）、表格（排序、勾选与批量、悬停速览、行操作、分页） | `packages/components/schema/guide.ts`，SchemaPage 自动登记 |
-| 业务页 | `page:<页面码>` | 本页自己的列与操作 | 页面的 `PageSchema.guide` |
+| 业务页 | `page:<页面码>` | 本页自己的列与操作 | 页面的 `PageSchema.guide`，或非列表页的 `usePageGuide` |
 
-步骤只指向锚点：元素上的 `data-guide` 属性。开播前把此刻不在页面上的步骤去掉（被偏好藏起的按钮、挪进悬浮组的工具、这个布局里没有的菜单、没有权限的导入导出、没有数据时的行操作），一个目标都指不到的章节整章不播。
+步骤只指向锚点：元素上的 `data-guide` 属性。开播前把此刻不在页面上的步骤去掉（被偏好藏起的按钮、挪进悬浮组的工具、这个布局里没有的菜单、没有权限的导入导出、没有数据时的行操作），一个目标都指不到的章节整章不播。同一个锚点名在页面上有几处时（如顶栏与悬浮组各一颗），取看得见的那一个；被 `inert` 收起、隐藏、透明、没有尺寸或移出视口的元素都算看不见。
+
+现在带了业务一章的是用户管理页（`identity.users`），可以照着它写。
 
 ## 何时出现
 
@@ -364,16 +1004,17 @@ islandStatus('fleet:car', t('fleet.car.title'), {
 | 欢迎层开着、登录后的公告没处理完、锁屏期间 | 等它们结束再判断 |
 | 模仿登录 | 不自动播放，也不读记录 |
 | 读不到记录 | 这一次不自动播放，下次进入再判断 |
+| 记录写不上 | 照常关闭，下次进入会再播一次 |
 
-页面在首批数据回来、表格按同步后的设置摆好之后才算就绪，自动播放等它，再等页面进场动画播完才量目标。分屏副侧的页面不登记引导，入口与自动播放只认当前页。
+页面在首批数据回来、表格按同步后的设置摆好之后才算就绪，自动播放等它，再等页面进场动画播完（最多等 1 秒）才量目标：还在淡入的元素是透明的，会被当成看不见而去掉。分屏副侧的页面不登记引导，入口与自动播放只认当前页。
 
 章节的 `version` 是内容版本：步骤有实质变化时加一，看过旧版的人会再看到一次。
 
 ## 重看入口
 
 - 标签栏右侧的「页面引导」：当前页登记了引导才出现，重播本页的列表页一章与业务一章。
-- 命令面板里的「页面引导」与「界面导览」。
-- 帮助中心的项目概览页上的「界面导览」。
+- 命令面板里的「页面引导」（当前页有引导时）与「界面导览」。
+- 「帮助中心 → 项目概览」页上的「界面导览」。
 
 重看不论看过没有都从头播。构建时把环境变量 `VITE_APP_GUIDE` 设为 `false` 即整个关掉：不自动播放、不读记录，入口也都收起。端到端测试的那份构建就是这样关掉的，免得遮罩挡住用例的点击。
 
@@ -446,7 +1087,13 @@ usePageGuide({
 })
 ```
 
-字符串目标是锚点名，在页面根里找 `data-guide` 等于它的元素；也可以写函数 `(root) => Element | null` 自己取。
+| 参数 | 说明 |
+| --- | --- |
+| `root` | 页面根：本页章节的锚点只在它里面找，缓存的标签页、分屏的另一侧都不算 |
+| `ready` | 页面能介绍了没有（首批数据回来、主要内容出来）；自动播放等它为真 |
+| `chapters` | 本页的章节；记录键用 `page:<页面码>` |
+
+字符串目标是锚点名，在页面根里找 `data-guide` 等于它的元素；也可以写函数 `(root) => Element | null` 自己取。`usePageGuide` 在页面挂载与（KeepAlive）激活时登记，停用与卸载时撤掉，要在页面组件的 `setup` 里调用。
 
 ## 写法建议
 
@@ -455,68 +1102,132 @@ usePageGuide({
 - 锚点改名或删掉时这一步会悄悄消失。壳层与列表页的锚点有单测核对，业务页的步骤要在浏览器里看一遍。
 - 文案里不写 `@`（vue-i18n 会当成链接引用）。
 
+## 进阶与大型项目建议
+
+- **章节宁短勿长**：业务一章三到六步为宜；一页的东西多，挑最容易用错或最不显眼的讲。
+- **版本号只为实质变化加**：改个措辞不加；加了新的关键操作、删了旧按钮才加一，否则每个看过的人都要再被打断一次。
+- **锚点是契约**：`data-guide` 的值与 `schemaGuideTarget` 指向的列键、操作键一旦被引导引用，改名就要同步改步骤；业务页可以照壳层与列表页的做法补单测，挂载页面后核对每一步的目标都找得到。
+- **慢页面给准 `ready`**：首屏要等多个接口的页面，`ready` 要等主要内容出来再返回真；返回早了，后到的元素会被当成不在而整步去掉。
+- **团队培训期可以统一重置**：引导记录在用户设置的偏好场景、键 `guide` 下，按章记版本；想让所有人再看一遍某章，把那章的 `version` 加一即可，不用动数据。
+
+## 扩展与二次开发
+
+- **给列表页加一章**：在 `PageSchema.guide` 写步骤，文案键进模块十个区域文件；不需要改 `SchemaPage`。
+- **给自写页面加引导**：元素上加 `data-guide="<模块>.<名字>"`，在页面 `setup` 里 `usePageGuide(...)`。
+- **加暂缓理由**：有自己的全屏层或强制弹窗时，用 `useGuideStore().setHold('<理由>', true)` 暂缓自动播放，结束后 `setHold('<理由>', false)`，组件卸载时记得撤掉；登录后的公告就是这样排在引导前面的。
+- **加重看入口**：`useGuideStore()` 的 `pageAvailable` / `playPage()` 与 `shellAvailable` / `playShell()`，照标签栏与命令面板的做法放到需要的地方。
+- **改界面导览**：步骤在 `packages/layouts/basic/components/guide/shell-guide.ts`，加了顶栏按钮就在这里补一步并给按钮加锚点；有实质变化时把这一章的版本加一。
+
+## 常见问题
+
+**写了 `guide` 却从不自动播放？**
+依次核对：当前账号是否已看过这一章的这个版本；`ready` 是否为真（列表页要等首批数据）；每一步的目标此刻是否看得见（一步都指不到时整章不播）；是否在模仿登录、锁屏，或欢迎层、公告还没处理完；构建时是否关掉了 `VITE_APP_GUIDE`。
+
+**某一步在我的浏览器里消失了？**
+目标此刻看不见：被偏好藏起、挪进了悬浮组、没有权限、窄屏布局里没有，或者锚点被改了名。前几种是预期行为，最后一种要改步骤。
+
+**高亮框落在了别的标签页的元素上？**
+自写页面的目标要在页面根里找：`root` 给本页根元素，函数目标用传入的 `root` 查，不要用 `document`。
+
+## 延伸阅读
+
+- [新版欢迎页](./welcome) · [列表页](./schema-page) · [布局与主题](./theme)
+- [XiHan.UI Tour 引导](https://ui.docs.xihanfun.com/components/tour)：遮罩、高亮与气泡的组件行为与无障碍
+
 ---
 
 来源：https://basicapp.docs.xihanfun.com/frontend/i18n
 
 # 国际化与时区
 
-本页说明前端的区域、文案组织、文案门禁与时区处理，适用于前端开发者。
+前端与后端共用同一组 10 种区域：界面文案在前端，接口返回的错误与说明由后端按请求的区域翻译好；时间一律以 UTC 往返，显示时按用户选的应用时区换算。本页讲文案放在哪里、怎样加一句文案、区域怎样传到后端、时间怎样显示，以及怎样加一种新语言。
+
+## 概念
+
+### 三类文案，三个归属
+
+一个界面上的文字来自三处，各自维护、各自翻译，不互相复制：
+
+| 文案 | 归属 | 例子 |
+| --- | --- | --- |
+| 界面文案 | 前端：壳层与各模块的 `locales/<区域>.ts` | 按钮、列名、提示、菜单标题 |
+| 接口消息 | 后端：各能力包的消息目录 | 错误提示（Problem Details 的 `detail`）、权限的显示名与说明、OpenAPI 里的操作说明 |
+| 组件内建文案 | XiHan.UI 的语言包 | 分页的「每页」、日期面板的星期、只给读屏器的说明 |
+
+这样分的原因：错误由后端判定，只有后端知道该说什么，前端不应该照错误码再写一份翻译；而界面上的布局、按钮和提示属于前端。组件库自带的文案随组件库发布，应用只负责选对语言包（见 XiHan.UI 的[国际化](https://ui.docs.xihanfun.com/guide/i18n)）。
+
+### 区域与时区是两回事
+
+**区域**决定说哪种语言、日期与数字的写法；**时区**决定一个时刻显示成几点。两者独立设置：一位用中文界面的用户完全可能在纽约办公。本应用把时间显示的时区做成单独的偏好（**应用时区**），与区域、与浏览器所在时区都无关。
+
+服务端另有一个**业务时区**（系统参数 `settings.business-time-zone`，缺省 UTC，租户可改）：日报、按日限额这类「一天」由服务端按它切，与看的人在哪个时区无关。应用时区只管显示和按个人统计，业务时区管业务规则，见[系统设置](../backend/settings)。
+
+<FeUiLocaleFlowDiagram />
 
 ## 十种区域
 
-前后端一致的 10 种内置区域，文案齐全：`en-US`、`zh-CN`、`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`、`es-ES`、`fr-FR`、`pt-BR`、`ru-RU`（`~/locales` 的 `LOCALES`）。
+前后端一致的 10 种内置区域，文案齐全：`en-US`、`zh-CN`、`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`、`es-ES`、`fr-FR`、`pt-BR`、`ru-RU`（`~/locales` 的 `LOCALES`；后端是 `XiHan:Localization:Locales`）。
 
-初始区域依次取本机保存的偏好、浏览器语言（`navigator.languages` 中第一个能匹配的，附加语言也参与匹配）、`en-US`；缺键时回退到 `en-US`。
+初始区域依次取：本机保存的偏好 → 浏览器语言（`navigator.languages` 按顺序逐个比对：完全相同 → 中文分繁简，`zh-TW` / `zh-HK` / `zh-MO` / `zh-Hant` 归繁体 → 主语言相同）→ 都不支持时 `en-US`。登录后如果开着偏好同步，账号上存的区域再覆盖本机。缺键时回退到 `en-US`。
 
-## 附加语言
+## 快速开始：给页面加一句文案
 
-内置的 10 种之外的语言由二开放在自己的仓库里，前后端各放一份，可以只翻一部分，缺的键都回落 `en-US`：
+1. 在模块的 `src/modules/<包>/locales/en-US.ts` 加键，再把其余 9 个区域文件补齐（键集必须对称）：
 
-| 端 | 放在哪里 | 怎么接上 |
-| --- | --- | --- |
-| 前端 | `src/languages/<区域>/`：`language.ts` 默认导出 `{ name }`（语言自己的名字，切换器里显示），`shell.ts` 是壳层文案，`<包>.ts` 是这个能力包的文案，形状都与 `en-US` 的同名文件一样 | 启动时自动登记（`src/app/languages.ts`），排在切换器的内置语言后面；切过去时先装上 `en-US` 再合并这种语言的文案 |
-| 后端 | 一个资源工程，文件是 `Localization/<目录名>/<区域>.json`（目录名是各包的 `<包>Messages.CatalogName`，如 `basicapp.files`），嵌入资源写 `<EmbeddedResource Include="Localization/**/*.json" LogicalName="Localization/%(RecursiveDir)%(Filename)%(Extension)" />` | 宿主里 `services.AddLanguagePack(typeof(语言包里的任意类型))`（`XiHan.BasicApp.Runtime.Languages`），并把区域写进配置 `XiHan:Localization:Locales`；语言包只加新区域，改内置区域已有的文案会启动失败 |
+   ```ts
+   // src/modules/settings/locales/zh-CN.ts
+   export default {
+     settings: {
+       configs: {
+         title: '参数配置',
+         actions: { create: '新建参数', override: '覆盖此参数' },
+       },
+     },
+   }
+   ```
 
-区域形如 `hi-IN`，不能与内置区域重名。XiHan.UI 组件库没有这种语言的语言包时，组件自带的文案用英文。
+2. 页面里用 `t()` 取：
+
+   ```vue
+   <script setup lang="ts">
+   import { useI18n } from 'vue-i18n'
+
+   const { t } = useI18n()
+   </script>
+
+   <template>
+     <XhButton>{{ t('settings.configs.actions.create') }}</XhButton>
+   </template>
+   ```
+
+3. 跑 `pnpm i18n:check`，确认 10 个区域对称、引用的键都存在。
+
+组件树外（store、命令式服务、路由守卫）用 `~/locales` 导出的 `$t`。
 
 ## 文案位置
 
 | 文案 | 位置 | 加载 |
 | --- | --- | --- |
 | 壳层 | `packages/locales/langs/<区域>.ts` | 按区域懒加载 |
-| 各模块 | `src/modules/<包>/locales/<区域>.ts` | 模块 `setup.ts` 调 `registerModuleLocales(import.meta.glob('./locales/*.ts'))` 登记，与壳层文案一起按区域懒加载 |
-| XiHan.UI 组件 | 组件库自带的语言包，映射在 `packages/locales/xihan-ui.ts` | 随区域切换 |
-| 菜单标题 | 后端页面登记的文案键（如 `identity.users.title`），译文写在模块文案里；运营在菜单管理里改过或新建的节点直接下发原文 | — |
+| 各模块 | `src/modules/<包>/locales/<区域>.ts` | 模块 `setup.ts` 调 `registerModuleLocales(import.meta.glob('./locales/*.ts'))` 登记，与壳层文案一起按区域懒加载、合并进同一个 vue-i18n 实例 |
+| XiHan.UI 组件 | 组件库自带的语言包，映射在 `packages/locales/xihan-ui.ts` | 随区域切换；没有对应语言包时用英文 |
+| 菜单标题 | 后端页面登记的文案键（如 `identity.users.title`），译文写在模块文案里；运营在菜单管理里改过或新建的节点直接下发原文（不是键就原样显示） | — |
 | 错误提示 | 后端按 `Accept-Language` 翻译好的 `detail`，前端直接展示 | — |
-| 权限显示名与说明 | 权限目录 `permissions.list` 按请求的 `Accept-Language` 返回；生成的 `permissionDefinitions` 只当权限码表用 | — |
-| 枚举文案 | 前端按契约字面量写在模块文案里（`enums.ts` 只有成员与类型） | — |
+| 权限显示名与说明 | 权限目录 `permissions.list` 按请求的 `Accept-Language` 返回；生成的 `permissionDefinitions` 只当权限码表用，里面的英文说明不拿来显示 | — |
+| 枚举文案 | 前端按契约字面量写在模块文案里（生成的 `enums.ts` 只有成员与类型） | — |
+| 插件文案 | 插件模块经 `onMissingText` 在缺键时补载插件自带的前端文案 | 按需 |
 
-文件都是 `export default { … }` 的字面量对象：
-
-```ts
-// src/modules/settings/locales/zh-CN.ts
-export default {
-  settings: {
-    configs: {
-      title: '参数配置',
-      actions: { create: '新建参数', override: '覆盖此参数' },
-    },
-  },
-}
-```
-
-vue-i18n 把 `@` 当链接语法，文案里不要写裸 `@`。
+文件都是 `export default { … }` 的字面量对象，门禁按字面量解析，不要在里面写函数或拼接。vue-i18n 把 `@` 当链接语法，文案里不要写裸 `@`（要显示时写 `{'@'}`）。
 
 ## 门禁
 
-`pnpm i18n:check`：
+`pnpm i18n:check`（`scripts/check-i18n.mjs`，`pnpm check` 的一项）：
 
 - 壳层与每个模块的 10 个区域文件分别以 `en-US` 为准核对，键集完全对称；
 - 源码里静态引用的 `t('…')` / `$t('…')` 键必须存在；
 - 附加语言（`src/languages/<区域>/`）不要求齐全，但要有 `language.ts` 的名字，文件只能是 `shell.ts` 或某个能力包的 `<包>.ts`，键都要在对应的 `en-US` 里。
 
-动态拼出来的键门禁看不到，枚举文案等应写成静态的 `switch` 或映射：
+动态拼出来的键门禁看不到，枚举文案等写成静态的 `switch` 或映射：
 
 ```ts
 function statusLabel(status: ConfigStatus): string {
@@ -524,28 +1235,95 @@ function statusLabel(status: ConfigStatus): string {
 }
 ```
 
+后端另有架构测试核对各能力包消息目录的 10 个区域文件键集一致。
+
 ## 切换区域
 
-偏好里的区域是唯一入口：改了它就懒加载该区域的壳层与模块文案 → 切 vue-i18n 与 XiHan.UI 的区域、写 `<html lang>` → 之后的请求带新的 `Accept-Language`（错误文案随之换语言）。区域随偏好跨端同步。标签栏存的是文案键，切换后标题跟着变。
+偏好里的区域（`appStore.locale`）是唯一入口：改了它就懒加载该区域的壳层与模块文案 → 切 vue-i18n 与 XiHan.UI 的区域、写 `<html lang>` → 之后的请求带新的 `Accept-Language`（错误文案随之换语言）。切换器是 `LocaleSwitcher`，在顶栏、悬浮工具栏与偏好设置里。区域随偏好跨端同步，别的设备推来的区域也走同一个入口生效。
+
+已渲染的界面文案随 vue-i18n 响应式更新；标签栏存的是文案键，切换后标题跟着变。已经拿到手的后端数据是请求当时那种语言的：权限显示名这类会按新区域重取，其余的在下一次请求时换。
+
+## 后端消息与区域协商
+
+每个请求都带 `Accept-Language`（取当前区域）。后端框架按权重把候选区域对照 `XiHan:Localization:Locales` 协商，协商不到用 `XiHan:Localization:DefaultLocale`（缺省 `en-US`），结果进入调用上下文，之后的错误、权限目录与 OpenAPI 文档都用这个区域。
+
+- 每个能力包有自己的消息目录：`backend/src/XiHan.BasicApp.<包>/Localization/<区域>.json`，目录名是 `<包>Messages.CatalogName`（如 `basicapp.settings`），键在 `<包>Messages` 里集中声明。
+- 加一个错误码要同时补 10 个区域的消息键，错误码格式与写法见[后端开发流程](../backend/development)。
+- 宿主装了框架的数据库本地化：消息目录的文案可以被数据库里的译文覆盖，多实例之间按 `XiHan:Localization:Database` 的间隔核对刷新。
+
+前端不翻译后端的错误，直接展示 `detail`；字段级错误在 `errors` 里，交给表单按字段显示（见[契约与请求](./request)）。
 
 ## 时区
 
-后端存储并返回 UTC 时间（带 `Z` 或偏移的 ISO 8601 字符串），不做服务端时区换算，也不读时区请求头。换算在客户端：时间按偏好设置里的**应用时区**显示（IANA 名，缺省 `Asia/Shanghai`，设为空即跟随浏览器），与浏览器所在的时区无关。
+后端存储并返回 UTC 时间（带 `Z` 或偏移的 ISO 8601 字符串），不按请求换算，也不读时区请求头。换算在客户端：时间按偏好设置里的**应用时区**显示（IANA 名，缺省 `Asia/Shanghai`，设为空即跟随浏览器），与浏览器所在的时区无关。
 
 | 函数（`~/utils`） | 说明 |
 | --- | --- |
 | `formatDate(value, format?)` | 按应用时区格式化，页面上显示时间都用它；切换时区后已渲染的时间跟着重算 |
-| `formatDateTime(value, timeZone, format?)` | 按指定时区格式化（dayjs utc + timezone） |
+| `formatDateTime(value, timeZone, format?)` | 按指定时区格式化（dayjs 的 utc 与 timezone 插件） |
 | `getDisplayTimeZone()` | 应用时区的当前值，按时区算「今天」的请求用它 |
-| `utcOffsetMinutes(zone, at?)` | 某个时区在某一时刻相对 UTC 的分钟数（夏令时按那一刻算） |
+| `utcOffsetMinutes(zone, at?)` | 某个时区在某一时刻相对 UTC 的分钟数（东八区为 480，夏令时按那一刻算） |
+| `isTimeZone(zone)` | 运行时是否认得这个 IANA 时区名 |
 
-只有日历日的串（`YYYY-MM-DD`）原样显示，不换算；空值、`NaN` 与解析不出的值显示 `-`。缺省格式 `YYYY-MM-DD HH:mm:ss`。
+只有日历日的串（`YYYY-MM-DD`）原样显示，不换算（换算会把零点挪到前一天）；空值、`NaN` 与解析不出的值显示 `-`；数字 `0` 按 Unix 纪元照常显示。缺省格式 `YYYY-MM-DD HH:mm:ss`。
 
-时区切换器（`TimezoneSwitcher`，顶栏、悬浮工具栏与偏好设置）改的就是应用时区，随偏好跨端同步。按天统计也按应用时区切天：个人中心的活跃度、用户详情的统计请求带时区名（`timeZone`），工作台小组件带该时区的 UTC 偏移分钟。聊天里的「今天 / 昨天」同样按应用时区算。日期选择器收发的是浏览器本地时区的时间戳。
+时区切换器（`TimezoneSwitcher`，顶栏、悬浮工具栏与偏好设置）改的就是应用时区，随偏好跨端同步；本地存的值运行时认不出时回到缺省值。按天统计也按应用时区切天：
 
-## 下一步
+| 场景 | 传给后端的 |
+| --- | --- |
+| 个人中心的活跃度（`my-activity.summary`）、用户详情的统计 | 时区名 `timeZone` |
+| 列表页的导入（导入中心提交任务） | 时区名 `timeZone`，表格里没带时区的时间按它解析 |
+| 工作台小组件 | 该时区的 UTC 偏移分钟 |
+| 聊天的「今天 / 昨天」 | 不传，前端按应用时区的日历日算 |
 
-- [字体图标](./icon) · [布局与主题](./theme) · [后端开发流程](../backend/development)（后端文案与消息键）
+日期选择器（`XDatePicker`、`XDateRangePicker`）收发的是浏览器本地时区的时间戳（毫秒）。
+
+## 附加语言
+
+内置的 10 种之外的语言由二次开发放在自己的仓库里，前后端各放一份，可以只翻一部分，缺的键都回落 `en-US`：
+
+| 端 | 放在哪里 | 怎么接上 |
+| --- | --- | --- |
+| 前端 | `src/languages/<区域>/`：`language.ts` 默认导出 `{ name }`（语言自己的名字，切换器里显示），`shell.ts` 是壳层文案，`<包>.ts` 是这个能力包的文案，形状都与 `en-US` 的同名文件一样 | 启动时自动登记（`src/app/languages.ts` 的 `registerLanguages`），排在切换器的内置语言后面；切过去时先装上 `en-US` 再合并这种语言的文案 |
+| 后端 | 一个资源工程，文件是 `Localization/<目录名>/<区域>.json`（目录名是各包的 `<包>Messages.CatalogName`，如 `basicapp.files`），嵌入资源写 `<EmbeddedResource Include="Localization/**/*.json" LogicalName="Localization/%(RecursiveDir)%(Filename)%(Extension)" />` | 宿主里 `services.AddLanguagePack(typeof(语言包里的任意类型))`（`XiHan.BasicApp.Runtime.Languages`），并把区域写进配置 `XiHan:Localization:Locales`；语言包只加新区域，改内置区域已有的文案会启动失败 |
+
+区域形如 `hi-IN`（两三个小写字母、连字符、两个大写字母），不能与内置区域重名。XiHan.UI 组件库没有这种语言的语言包时，组件自带的文案用英文。
+
+## 进阶与大型项目建议
+
+- **键按「模块.页面.用途」分层**：如 `settings.configs.actions.create`。模块之间不共用键；真正通用的词（确定、取消、刷新）放壳层文案。
+- **先写 `en-US`，再出其余 9 份**：门禁以 `en-US` 为准，先把它定稿再批量翻译，返工最少。翻译可以先用机器初稿，上线前请熟悉该语言的人校一遍。
+- **不要在文案里拼句子**：带变量的用插值（`t('report.exported', { n: total })`），语序交给译者；不要把几段文案拼成一句。
+- **长文案与窄布局**：德语、俄语往往比中文长一倍，按钮与列头按最长的语言检查，必要时用提示代替行内长文。
+- **时间统一用 `formatDate`**：页面里不要直接 `new Date().toLocaleString()`，否则显示会随浏览器时区变，与其他页面不一致。
+- **需要「哪一天」的后端逻辑**：个人维度的统计传 `timeZone`；全租户维度的业务规则用业务时区，在后端经 `IBusinessClock` 取，不要让前端传。
+
+## 扩展与二次开发
+
+- **新模块的文案**：建 `src/modules/<包>/locales/` 下 10 个文件，在 `setup.ts` 调 `registerModuleLocales`；后端消息目录同样 10 个文件。模块骨架见[前端开发流程](./development)。
+- **新语言**：按[附加语言](#附加语言)前后端各放一份，再把区域加进 `XiHan:Localization:Locales`。
+- **改内置文案的措辞**：直接改对应区域文件（前端）或消息目录 JSON（后端）；后端也可以用数据库译文覆盖，不用发版。
+- **换缺省时区**：`packages/stores/app/preferences.ts` 里应用时区的缺省值（两处：读取时的回退与 `bindPersist` 的缺省）；业务时区改系统参数，不改代码。
+
+## 常见问题
+
+**切了语言，错误提示还是原来的语言？**
+错误是后端翻译的，切换后的新请求才带新的 `Accept-Language`；已经弹出的提示不会变。如果新请求也不对，看后端 `XiHan:Localization:Locales` 里有没有这个区域。
+
+**页面上显示的时间比数据库里的差 8 小时？**
+数据库存的是 UTC，页面按应用时区（缺省东八区）显示，差值正常。自己对接接口时不要把带 `Z` 的时间当本地时间解析。
+
+**同事在海外，看到的日报日期和我不一样？**
+日报按业务时区切天，与看的人无关，两人看到的应当一致；如果不一致，检查是不是页面上用 `formatDate` 显示了一个本应按日历日显示的值。
+
+**文案里有 `@`，页面白屏或报错？**
+vue-i18n 把 `@` 当链接引用，写成 `{'@'}`。
+
+## 延伸阅读
+
+- [布局与主题](./theme) · [契约与请求](./request) · [后端开发流程](../backend/development)（后端消息键与错误码）· [系统设置](../backend/settings)（业务时区）
+- XiHan.UI：[国际化](https://ui.docs.xihanfun.com/guide/i18n) · [日期与时间](https://ui.docs.xihanfun.com/guide/date)
+- [IANA 时区数据库（维基百科）](https://zh.wikipedia.org/wiki/Tz_database) · [Accept-Language（MDN）](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers/Accept-Language)
 
 ---
 
@@ -553,23 +1331,49 @@ function statusLabel(status: ConfigStatus): string {
 
 # 字体图标
 
-本页说明前端的图标写法、离线图标集与图标选择器，适用于前端开发者。
+应用里的图标统一写成 [Iconify](https://iconify.design) 的 `集合:名称` 字符串（如 `lucide:users`），由 `Icon` 组件从本地安装的图标集离线渲染。菜单、按钮、通知、看板小组件用的都是这一种写法，后端下发的图标也是这种字符串。
 
-图标统一用 [Iconify](https://iconify.design) 的 `集合:名称` 写法，经 `@iconify/vue/offline` 离线渲染；后端页面登记里的图标也是这种字符串（如 `lucide:users`、`lucide:shield`）。
+## 概念
+
+### 为什么用字符串
+
+菜单与通知的图标来自后端数据（页面登记、菜单管理、通知公告），只能是一个可存可传的值。`集合:名称` 字符串可以直接存进数据库、随菜单下发、在菜单管理里改，前端拿到就能画，不需要为每个图标写导入语句。
+
+### 为什么离线
+
+`Icon` 只认本地安装的图标集（`@iconify-json/*`），不访问 Iconify 的在线 API：
+
+- 内网与离线部署照常显示，不依赖外部服务；
+- 不向第三方发请求，符合严格的内容安全策略；
+- 图标集随前端构建打包，版本固定，不会因为在线图标库更新而变样。
+
+代价是只能用本地收录的七个图标集；要用别的集合，先把它装进来（见[扩展与二次开发](#扩展与二次开发)）。
+
+### 什么时候不用它
+
+- **组件库自己的图标**：关闭钮、展开箭头、勾选标记等由 XiHan.UI 自己画（`@xihan-ui/icons`），跟着组件库的令牌走，不要用 Iconify 图标替换（见 XiHan.UI 的[图标](https://ui.docs.xihanfun.com/guide/icons)）。
+- **组件库菜单项的 `icon` 字段**：XiHan.UI 菜单部件的 `icon` 只收 `@xihan-ui/icons` 的图标记录，Iconify 图标要走插槽。SchemaPage 的操作菜单已经替你接好，直接写字符串即可。
+- **设计器的菜单栏与工具栏**：宿主挂进设计器的命令用 `@xihan-ui/icons`（`packages/designers/host-icons.ts`），与设计器内置命令同一套。
 
 ## 图标集
 
-`packages/iconify` 只用本地安装的图标集（`@iconify-json/*`），不访问 Iconify 在线 API：
-
 | 图标集 | 加载 | 用途 |
 | --- | --- | --- |
-| `lucide` | 启动时预载 | 通用：菜单、按钮、操作 |
+| `lucide` | 启动时预载 | 通用：菜单、按钮、操作；后端页面登记全部用它 |
 | `tabler` | 启动时预载 | 部分页面 |
 | `mdi` | 启动时预载 | 品牌等图标 |
 | `simple-icons` | 启动时预载 | 第三方登录的品牌 logo（登录页、绑定页） |
 | `carbon`、`ep`（Element Plus）、`heroicons` | 首次用到时加载 | 供挑选，挑中的可用作菜单等图标 |
 
-`main.ts` 在挂载前装好预载的四个图标集，首屏图标直接显示。其余三个图标集在首次渲染到它的图标、或图标选择器切到它的页签时才加载，每个只加载一次：`Icon` 发现图标所在的图标集还没装就先装，装好后重新挂载这个图标（Iconify 的离线 Icon 不会因为图标集后到而重渲染）。所以菜单、标签栏、面包屑等常驻位置也能用它们，刷新后照常显示，只是首次出现时晚一拍。
+图标集登记在 `packages/iconify/offline.ts` 的 `ICON_SET_META`（图标选择器的页签也按它排）。
+
+## 解析与加载
+
+<FeUiIconResolveDiagram />
+
+`main.ts` 在挂载前调用 `setupIconifyOffline()` 装好预载的四个图标集，首屏图标直接显示。其余三个图标集在首次渲染到它的图标、或图标选择器切到它的页签时才加载，每个只加载一次：`Icon` 发现图标所在的图标集还没装就先装，装好后重新挂载这个图标（Iconify 的离线 Icon 不会因为图标集后到而重渲染）。所以菜单、标签栏、面包屑等常驻位置也能用它们，刷新后照常显示，只是首次出现时晚一拍。加载失败不会被记住，下次渲染时再试。
+
+前缀不在本地图标集里的字符串什么都不画。
 
 ## 使用
 
@@ -579,26 +1383,71 @@ import { Icon } from '~/components'
 </script>
 
 <template>
-  <Icon icon="lucide:sliders-horizontal" />
+  <Icon icon="lucide:sliders-horizontal" width="16" />
 </template>
 ```
 
-`Icon` 也可以从 `~/iconify` 引入。SchemaPage 的操作、菜单节点、通知、工作台小组件都直接写图标字符串。
+`Icon` 也可以从 `~/iconify` 引入；属性与插槽原样交给 Iconify 的离线 Icon（`width`、`height`、`rotate`、`flip` 等）。不写尺寸时高度缺省 `1em`，跟着周围文字走。
+
+图标通常不需要单独写组件，直接把字符串交给接收它的地方：
+
+| 位置 | 写法 |
+| --- | --- |
+| 菜单 | 后端 `<包>Pages.cs` 的 `PageDescriptor` 第四个参数，如 `new("settings.configs", "/settings/configs", "settings.configs.title", "lucide:sliders-horizontal", …)`；运营可以在菜单管理里改 |
+| SchemaPage 的操作 | `actions` 每一项的 `icon` |
+| 通知公告 | 通知的「图标」字段（图标选择器） |
+| 灵动岛 | 活动的 `icon` 与 `leading` / `trailing` 小件的 `icon`，见[灵动岛](./dynamic-island) |
+| 欢迎页亮点 | `registerWelcomeHighlights` 的 `icon`，见[新版欢迎页](./welcome) |
 
 ## 图标选择器
 
-`IconPicker`（`~/iconify`）：按图标集分页签、按名搜索、按需加载、可清除，`v-model` 绑定 `集合:名称` 字符串；不带集合前缀的值按 `lucide` 处理。菜单管理与通知公告的「图标」字段用它。
+`IconPicker`（`~/components` 或 `~/iconify`）：一个按钮触发的对话框，按图标集分页签、按名称搜索、按需加载、可清除；`v-model` 绑定 `集合:名称` 字符串，不带集合前缀的值按 `lucide` 处理。菜单管理与通知公告的「图标」字段用它。
+
+```vue
+<IconPicker v-model="form.icon" :placeholder="t('access.menus.icon_placeholder')" />
+```
+
+它把外层表单字段（`XhFieldRoot`）的接线落在触发按钮上，字段标签点得到、读屏念得出，放在 `XFieldLabel` 下面即可。
 
 ## 约定
 
 - 新增页面的图标在后端 `<包>Pages.cs` 的页面登记里写，菜单管理里可改；
-- 优先用 `lucide`，保持风格一致；
+- 优先用 `lucide`，保持风格一致；同一处的一组图标不要混用两个集合；
 - 不在组件里内联 SVG 字符串，也不复制第三方图标库的运行时；
-- 只有图标的操作要有可访问名称或提示。
+- 只有图标的操作要有可访问名称（`aria-label`）或提示，图标本身是装饰时不给它可访问名称。
 
-## 下一步
+## 进阶与大型项目建议
 
-- [常用组件](./components) · [布局与主题](./theme)
+- **控制首屏体积**：每个图标集的 JSON 都不小，预载的几个会进首屏依赖。确定只用 `lucide` 的产品可以把其余图标集从预载里拿掉，改为首次用到时加载。
+- **数据里的图标要能被画出来**：菜单、通知这些来自数据库的图标，如果是手写的字符串，前缀或名称写错就会空着。让运营用图标选择器挑，不要手填。
+- **统一风格**：大型项目可以在评审里约定「菜单只用 lucide」，并在后端页面登记的测试里核对前缀，避免风格漂移。
+
+## 扩展与二次开发
+
+加一个 Iconify 图标集：
+
+1. 在 `frontend/pnpm-workspace.yaml` 的 `catalog` 加 `@iconify-json/<集合>`，并在 `packages/iconify/package.json` 的依赖里以 `catalog:` 引用；
+2. 在 `packages/iconify/offline.ts` 的 `ICON_SET_META` 与 `PACKAGE_LOADERS` 各加一项；
+3. 要首屏就有的，加进 `PRELOAD_ICON_PACKAGES`。
+
+图标选择器的页签与 `Icon` 的按需加载都读这两张表，不用另外接线。自有图标（企业 logo、行业符号）同样可以做成一份 [Iconify JSON](https://iconify.design/docs/types/iconify-json.html)，仿照 `PACKAGE_LOADERS` 加一个返回它的加载器，就能用 `自有前缀:名称` 的字符串引用。
+
+## 常见问题
+
+**菜单上的图标是空的？**
+多半是前缀不在本地图标集里，或名称拼错了。在图标选择器里搜一下这个名称；离线模式不会去在线 API 补。
+
+**新加的图标集，菜单上第一次出现时闪了一下？**
+非预载的图标集首次用到时才加载，加载完重新挂载。常驻位置都要用的集合可以加进预载。
+
+**想用组件库的图标替换 Iconify？**
+组件库的图标只给组件内部和接受 `@xihan-ui/icons` 记录的部件用；业务图标仍用 Iconify 字符串，二者不混用。
+
+## 延伸阅读
+
+- [常用组件](./components) · [布局与主题](./theme) · [菜单与路由](./routing)
+- XiHan.UI：[图标](https://ui.docs.xihanfun.com/guide/icons)
+- Iconify：[Vue 组件](https://iconify.design/docs/icon-components/vue/) · [图标集 JSON 格式](https://iconify.design/docs/types/iconify-json.html)
 
 ---
 
@@ -606,35 +1455,93 @@ import { Icon } from '~/components'
 
 # 框架简介
 
-本页说明前端的技术栈、目录结构、模块划分与启动流程，适用于前端开发者。
+BasicApp 的前端是一套契约驱动的 Vue 管理端：壳层与通用能力在 `frontend/packages`，业务页面按能力包放在 `frontend/src/modules`，接口、权限码与推送方法名从后端导出的契约生成，菜单与路由由后端下发。
 
-`frontend` 基于 Vue、Vite、TypeScript、Pinia、Vue Router、vue-i18n、Tailwind CSS 与 XiHan.UI。运行要求 Node.js 24+、pnpm 11+；仓库不提交锁文件，依赖版本统一写在 `pnpm-workspace.yaml` 的 `catalog`。
+本页讲这套前端的分层、为什么这样分、怎么启动，以及从哪里开始改。
 
-前端不手写接口：调用、类型、权限码与推送方法名都由后端导出的契约生成；菜单与路由由后端页面登记下发。
+## 这套前端在解决什么问题
+
+中后台前端最常见的维护成本，往往不在界面本身，而在「前后端各写一份」：
+
+- 接口路径、字段、枚举前后端各写一遍，后端改了前端不知道，上线后才报错；
+- 权限码在后端判定一份、前端按钮再写一份，名字对不上时按钮该隐藏不隐藏；
+- 菜单在数据库里一份、前端路由表里又一份，加一个页面要改两处；
+- 列表页的搜索、表格、分页、导出、导入几十个页面各写一遍，细节各不相同。
+
+BasicApp 的做法是让后端成为唯一真源，前端只消费它：
+
+| 做法 | 前端拿到什么 | 由谁保证一致 |
+| --- | --- | --- |
+| 契约驱动 | `~/contracts` 里生成的调用函数、请求 / 响应类型、权限码表、枚举与推送方法名 | `pnpm contracts:check` 与 CI 的重新导出比对 |
+| 后端下发菜单与路由 | `auth.permissions` 返回按权限裁剪的菜单树，前端装成动态路由 | 后端集成测试 `PageViewsTests` 双向核对页面登记与视图文件 |
+| Schema 驱动列表页 | 一份字段定义派生搜索、列、导出与导入 | `SchemaPage` 一处实现 |
+| 壳层与业务分离 | 布局、守卫、偏好、错误页在 `packages`，业务只写页面 | lint 禁止 `packages` 反向引用 `src` |
+
+前后端分离与中后台的一般概念见[前后端分离开发](/concepts/frontend-backend-separation)与[中后台应用](/concepts/admin-console)；组件库的设计思路见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/introduction)。
+
+## 分层
+
+<FeBaseLayersDiagram />
+
+| 层 | 位置 | 放什么 | 不放什么 |
+| --- | --- | --- | --- |
+| 应用层 | `src`（别名 `@`） | 业务模块的页面、文案与 `setup.ts`；启动装配；少量静态路由 | 跨模块复用的组件与逻辑 |
+| 壳层与通用能力 | `packages`（别名 `~`） | 布局、路由守卫、Pinia store、请求层、公共组件、文案与设计令牌桥 | 任何业务模块的页面，也不引用 `@/` |
+| 契约层 | `packages/contracts` | 生成的契约文件与手写的 `paging.ts` | 手改的生成物 |
+| 组件库 | `@xihan-ui/*` | 组件、令牌、皮肤与 Web Components | BasicApp 自己的业务组合 |
+
+模块之间不互相引用；两个模块都要用的东西放进 `packages`。
+
+### 这样分的取舍
+
+| | 好处 | 代价 |
+| --- | --- | --- |
+| 契约生成 | 后端改字段、删接口、改权限码，前端在类型检查和门禁里立刻报错；调用不用手写路由 | 改接口要先在后端改、再导出与生成，不能只在前端「临时加个字段」 |
+| 后端下发路由 | 菜单、权限与路由只在后端维护一处；运营能在菜单管理里改标题、图标、排序、显隐与目录 | 新页面要先有后端页面登记；前端单独跑起来时没有业务路由 |
+| Schema 驱动列表页 | 几十个列表页行为一致，列设置、排序、条件预设、导出导入一次做好 | 表格之外的交互（看板、拖拽编排、设计器）不适合，要手写页面 |
+| 壳层与业务分离 | 删掉一个可选模块目录不影响壳层；壳层升级不碰业务页面 | 壳层要用的接口经 `AppContextApis` 注入，多一层间接 |
+
+怎么选：
+
+- 管理类、以列表加编辑弹窗为主的页面，用 [SchemaPage](./schema-page)，只写字段定义和资源适配器；
+- 看板、设计器、聊天这类交互页面，在模块的 `views/**/index.vue` 里手写，照样从 `~/contracts` 调接口、用 `permission` 门控按钮；
+- 只给前端自己用、不需要权限门控的页面（个人中心、控制中心）放在 `src/router/routes.ts` 的静态路由里。
+
+## 技术栈与运行环境
+
+`frontend` 基于 Vue、Vite、TypeScript、Pinia、Vue Router、vue-i18n、Tailwind CSS 与 XiHan.UI。运行要求 Node.js 24+、pnpm 11+。
+
+- 仓库不提交锁文件，依赖版本统一写在 `pnpm-workspace.yaml` 的 `catalog`，`package.json` 与 `packages/*/package.json` 一律写 `catalog:`；
+- 模板里的 `Xh*` 组件由 `@xihan-ui/vue/resolver` 按需解析，应用自己的组件一律显式 `import`；
+- 模板里以 `xh-` 开头的标签当自定义元素交给浏览器（设计器是 Web Components，见[设计器接入](./designers)）。
 
 ## 目录
 
 ```text
 frontend/
-├─ contracts/            后端导出的 openapi.json、realtime.json（入库，CI 比对）
-├─ scripts/              gen-contracts 与门禁脚本（px / token / i18n / modules / permissions）
+├─ contracts/            后端导出的 openapi.json、realtime.json（入库）
+├─ scripts/              gen-contracts 与门禁脚本
+├─ e2e/                  Playwright 端到端用例
 ├─ packages/  (~)        壳层与通用能力，不得引用 @/
 │  ├─ contracts/         生成的契约层 + 手写的分页适配 paging.ts
-│  ├─ request/           运行时客户端
+│  ├─ request/           运行时客户端：invoke、uploadForm、downloadEndpoint、ApiError
 │  ├─ files/             上传到文件库（秒传、分片重试、中断续传）
 │  ├─ router/            守卫、菜单 → 路由、核心路由、视图解析
-│  ├─ stores/            会话、权限、偏好、标签栏、壳层扩展等 Pinia store
-│  ├─ layouts/           前端壳（侧栏、顶栏、标签栏、偏好中心……）
+│  ├─ stores/            会话、权限、偏好、标签栏、壳层扩展、应用上下文等 Pinia store
+│  ├─ layouts/           壳层布局（侧栏、顶栏、标签栏、偏好设置、引导、欢迎页……）
 │  ├─ components/        公共组件与 SchemaPage
 │  ├─ composables/  hooks/  utils/  constants/  types/
 │  ├─ design/            应用令牌、组件库令牌桥与全局样式
-│  ├─ locales/           壳层文案 × 10 与组件库语言包映射
-│  ├─ iconify/           离线图标与 IconPicker
-│  ├─ designers/  printing/   设计器接线与打印
-│  └─ views/_core/       认证、控制中心、个人中心、OAuth 同意页、关于页、403 / 404 / 500
-└─ src/  (@)             应用侧
-   ├─ main.ts  App.vue  app/context.ts  router/  styles/
-   └─ modules/<包>/      views/**、locales/<区域>.ts × 10、setup.ts
+│  ├─ locales/           壳层各区域文案与组件库语言包映射
+│  ├─ iconify/           离线图标集与图标选择器
+│  ├─ designers/         设计器（Web Components）共用接线
+│  ├─ printing/          打印：模板解析、数据源、浏览器打印与客户端直打
+│  ├─ plugin-kit/        插件前端的构建工具（pnpm plugin:build）
+│  ├─ plugin-runtime/    插件脚本页面的运行时
+│  └─ views/_core/       认证、控制中心、个人中心、OAuth 同意页、关于页、内嵌页、403 / 404 / 500
+└─ src/  (@)             应用层
+   ├─ main.ts  App.vue  app/context.ts  app/languages.ts  router/routes.ts  styles/
+   └─ modules/<包>/      views/**、locales/<区域>.ts（每个区域一份）、setup.ts
 ```
 
 | 别名 | 指向 |
@@ -642,58 +1549,127 @@ frontend/
 | `@` | `frontend/src` |
 | `~` | `frontend/packages`（如 `~/contracts`、`~/components`、`~/request`、`~/stores`） |
 
-模块之间不互相引用，共用的东西放 `packages/`。`packages/` 反向引用 `@/` 由 lint 拦截。
-
 ## 模块
 
-`src/modules/<包>` 与后端能力包同名，页面只放在这里（`pnpm modules:check` 守护）：
+`src/modules/<包>` 与后端能力包对应，页面只放在这里。每个模块有 `setup.ts`、`locales/` 与 `views/`，目录名与视图路径都是 kebab-case（`pnpm modules:check` 守护）。
 
 | 模块 | 页面 |
 | --- | --- |
 | `workbench` | 工作台 |
-| `identity` | 用户、在线用户 |
-| `organization` | 部门、岗位 |
-| `tenancy` | 租户、套餐、我的订阅 |
-| `access` | 角色、权限目录、委托、字段安全、访问策略、约束规则、菜单；授权申请的审批单据 |
-| `settings` | 参数、字典、业务编号 |
-| `files` | 文件库、存储配置、导出中心 |
-| `notification` | 通知公告、发送记录、模板、邮件 / 短信 / 机器人 / Telegram 配置、我的消息 |
-| `auditing` | 链路追踪；操作、登录、访问、异常、数据变更、权限变更、条件命中、开放接口八个日志页 |
-| `maintenance` | 作业、缓存、服务监控、版本、升级记录 |
-| `openplatform` | OAuth 应用 |
-| `printing` | 打印模板（设计器、样例数据、预览与直打） |
-| `chat` | 在线聊天（全屏页与顶栏浮动面板）、聊天审计 |
-| `workflow` | 流程定义、流程实例、审批中心 |
-| `codegeneration` | 代码生成（数据源、表配置、模板、生成历史） |
-| `ai` | AI 提供商、提示词、知识库、助手 |
+| `identity` | 用户管理、在线用户、API 凭证、外部主体 |
+| `organization` | 部门管理、岗位管理 |
+| `tenancy` | 租户列表、套餐管理、我的订阅 |
+| `access` | 角色管理、菜单管理、权限目录、字段安全、授权申请、访问策略、约束规则、二次验证规则；授权申请的审批单据 |
+| `settings` | 参数配置、字典管理、业务编号、站点设置 |
+| `files` | 文件管理、存储配置、导出中心 |
+| `notification` | 通知公告、邮件短信、消息模板、邮件 / 短信 / 机器人配置、Telegram 机器人与群绑定、我的消息 |
+| `auditing` | 链路追踪；操作、登录、访问、异常、变更、权限、条件命中、出站调用、开放接口日志 |
+| `maintenance` | 任务调度、缓存管理、服务监控、版本管理、升级记录 |
+| `openplatform` | 应用管理（OAuth 应用）、入站 Webhook、Webhook 订阅、Webhook 投递 |
+| `printing` | 打印模板 |
+| `chat` | 在线聊天、聊天审计 |
+| `workflow` | 审批中心、流程定义、流程实例 |
+| `codegeneration` | 代码生成 |
+| `ai` | AI 助手、提示词、知识库、提供商 |
+| `plugins` | 插件管理 |
 
-`workbench`、`workflow`、`printing`、`codegeneration`、`chat`、`ai` 是可选模块：后端 `BasicApp:Modules:<名>:Enabled` 关掉后，页面与权限码都不下发，前端对应入口随之消失。关于页 `about/project/index` 由壳层提供（`packages/views/_core/about`）。
+`workbench`、`printing`、`chat`、`workflow`、`codegeneration`、`ai`、`plugins` 是可选模块：后端 `BasicApp:Modules:<名>:Enabled` 关掉后，页面与权限码都不下发，前端对应入口随之消失，模块的 `setup.ts` 只做登记、不发请求，留着也没有副作用。关于页 `about/project/index` 由壳层提供（`packages/views/_core/about`）。
 
 ## 应用启动
 
-1. `main.ts` 预载离线图标集，创建应用、Pinia 与 i18n；
-2. 依次执行各模块 `setup.ts` 的默认导出：登记本模块文案（`registerModuleLocales`），可选模块另登记壳层扩展（`registerShellExtension`）、看板小组件（`registerWorkbenchWidget`）或公共包接线（如打印的 `configurePrinting`），只登记、不发请求；
-3. `configureRequest` 注入接口前缀、令牌、区域与错误钩子；
-4. 装好当前区域的文案后，`registerApplicationContext` 向壳层注入接口实现（`AppContextApis`：登录配置、个人中心、用户设置、收件箱、导入导出、文件、切换租户、模仿等），壳层不直接依赖业务模块；壳层用不到的接口显式抛错，不回空值；
-5. 挂上路由守卫后挂载；守卫首次进入时调 `auth.permissions`，把菜单树装成动态路由。
+<FeBaseBootDiagram />
+
+`main.ts` 的顺序：
+
+1. 预载离线图标集，创建应用、Pinia（带 `$reset` 插件）与 i18n；
+2. 登记 `src/languages/<区域>/` 下的附加语言（二次开发加语言用，仓库里缺省没有这个目录）；
+3. 执行各模块 `setup.ts` 的默认导出（`import.meta.glob('/src/modules/*/setup.ts')`）：登记本模块文案，可选模块另登记壳层扩展、看板小组件、欢迎页亮点、视图来源或打印接线；
+4. `configureRequest` 注入接口前缀、令牌、区域与错误钩子（见[契约与请求](./request)）；
+5. 装好当前区域的文案后，`registerApplicationContext` 向壳层注入接口实现（`AppContextApis`：登录配置、个人中心、用户设置、收件箱、导入导出、文件、切换租户、模仿等）、路由实例与壳层路由（个人中心、控制中心、收件箱）；壳层用不到的接口显式抛错，不回空值；
+6. 取站点设置与租户品牌（取不到照常进应用，用前端自带的名称与图标），之后登录态或所在租户变了再取；
+7. 挂上路由守卫与路由，等首次导航结束再挂载：已登录时守卫先调 `auth.permissions`，把菜单树装成动态路由，再拉取后端存的偏好（见[菜单与路由](./routing)）。
 
 ## 命令
 
 | 任务 | 命令 |
 | --- | --- |
 | 安装 | `pnpm install --no-frozen-lockfile` |
-| 开发 | `pnpm dev`（`http://localhost:9100`；`/api`、`/blobs`、`/openapi.json`、`/mcp`、`/health` 与 WebSocket `/hubs` 代理到 `VITE_DEV_PROXY_TARGET`，缺省 `http://localhost:9710`） |
+| 开发 | `pnpm dev`（`http://localhost:9100`） |
 | 生成契约 | `pnpm gen:contracts` |
 | 综合检查 | `pnpm check` |
 | 单测 | `pnpm test` |
 | 构建 | `pnpm build` |
 | 端到端冒烟 | `pnpm e2e`（见[开发流程](./development#端到端冒烟)） |
+| 构建插件前端 | `pnpm plugin:build --name <短名> --root <源码目录> --out <产物目录>`（见[插件](../backend/plugins)） |
 
-环境变量见 `frontend/.env.example`；本机改动写 `.env.local`，不提交。
+开发服务器把 `/api`、`/blobs`、`/openapi.json`、`/mcp`、`/health` 与 WebSocket `/hubs` 代理到 `VITE_DEV_PROXY_TARGET`。
 
-## 下一步
+## 环境变量
 
-- [开发流程](./development) · [契约与请求](./request) · [菜单与路由](./routing)
+`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；本机改动写 `.env.local`，不提交。全部变量见 `frontend/.env.example`。
+
+| 变量 | 作用 | 仓库里的值 |
+| --- | --- | --- |
+| `VITE_PORT` | 开发服务器端口 | `9100` |
+| `VITE_DEV_PROXY_TARGET` | 开发态代理目标（后端宿主的 Http 端点） | `http://localhost:9710` |
+| `VITE_API_BASE_URL` | 构建期的接口源；留空即同源 | 空 |
+| `VITE_HOME_PATH` | 首页兜底路径（菜单里没有页面时用） | `/workbench/dashboard` |
+| `VITE_ROUTER_HISTORY` | `hash`（缺省）或 `history`（静态托管要回退到 `index.html`） | `hash` |
+| `VITE_BASE` | 部署子路径 | `/` |
+| `VITE_REALTIME_HUB` | 通知 Hub 路径；留空即不建实时连接 | `/hubs/notification` |
+| `VITE_APP_WELCOME` | 设为 `false` 关闭[欢迎页](./welcome) | 空（开） |
+| `VITE_APP_GUIDE` | 设为 `false` 关闭[页面引导](./guide) | 空（开） |
+
+前后端不同源部署时，`VITE_API_BASE_URL` 填后端地址，并在后端 `BasicApp:Cors:AllowedOrigins` 列出前端的来源。构建产物里带一份 `version.json`（版本、构建时间与构建标记），发版检查据它判断线上跑的是不是这一版。
+
+## 进阶与大型项目建议
+
+- **模块与后端包一一对应**：后端每加一个能力包，前端就加一个同名模块，页面、文案、`setup.ts` 都在里面。团队按包分工时，前后端的边界也就清楚了。
+- **大页面拆成页面加组合式函数**：`index.vue` 只放模板与事件分发，数据与表单状态放 `use-<页面>.ts`（样板 `src/modules/settings/views/configs`）。
+- **状态放在该放的地方**：跨页面的（会话、权限、偏好、标签栏）用 Pinia；筛选、弹窗、选择、分页这类局部状态留在页面或局部组合式函数里，不进全局 store。
+- **契约改动走同一提交**：后端操作、导出的 `contracts/*`、生成的 `packages/contracts/*`、页面与测试一起提交，CI 才能对得上。
+- **把门禁当成约束而不是负担**：`pnpm check` 的各项检查把「别手写权限码」「别写裸 px」「各区域键集对称」这些约定落成了机器检查，人多的时候尤其有用。改共享组件、路由、请求、权限或主题时，`pnpm check`、`pnpm test`、`pnpm build` 都跑。
+
+## 扩展与二次开发
+
+前端留了一组登记点，模块在自己的 `setup.ts` 里调用，壳层只渲染登记过的东西：
+
+| 登记点 | 位置 | 用途 |
+| --- | --- | --- |
+| `registerModuleLocales` | `~/locales` | 登记本模块的各区域文案 |
+| `registerShellExtension` | `~/stores` | 顶栏按钮、布局级浮层与布局集成钩子（如聊天的顶栏面板） |
+| `registerWorkbenchWidget` | `~/stores` | 工作台的列表型小组件，挂在模块的一个页面上，页面不下发即隐藏 |
+| `registerWelcomeHighlights` | `~/stores` | 欢迎页里介绍本模块的一屏 |
+| `registerChatAssistantProvider` | `~/stores` | 聊天里的 AI 助手 |
+| `registerViewSource` | `~/router` | 模块视图表之外的页面来源（插件页面就是这样接进来的） |
+| `configurePrinting` | `~/printing` | 把后端模板解析与数据源目录接进打印包 |
+
+常见的二次开发路线：
+
+- **加一个业务模块**：后端先建能力包（见[新增能力包](../backend/package)），前端在 `src/modules/<包>/` 建 `setup.ts`、`locales/`、`views/`，按[开发流程](./development)加页面；
+- **换壳层要用的接口实现**：改 `src/app/context.ts` 里的 `AppContextApis`，壳层不用动；
+- **加一种界面语言**：在 `src/languages/<区域>/` 放 `language.ts`（默认导出 `{ name }`）与要翻译的文案文件，后端同时登记语言包，见[国际化与时区](./i18n)；
+- **改主题与布局**：见[布局与主题](./theme)；
+- **去掉一个可选模块**：后端关开关即可，前端模块目录可以留着，也可以整个删掉，壳层不受影响。
+
+## 常见问题
+
+**新加的页面菜单里没有？**
+菜单来自后端：先确认后端的 `<包>Pages.cs` 登记了页面、当前账号有它的读权限，并且菜单种子已对齐（见[菜单与路由](./routing)）。
+
+**点菜单打开的是 404？**
+看浏览器控制台的 `[router]` 报错：组件路径找不到对应的 `index.vue`，或菜单节点缺路由名。组件路径与文件的对应关系见[组件解析](./routing#组件解析)。
+
+**后端改了接口，前端类型没变？**
+要先导出契约、再生成契约层，见[契约与请求](./request)。
+
+**Vitest 看不到新建的视图？**
+`node_modules/.vitest-cache` 缓存了 `import.meta.glob` 的结果，删掉缓存再跑。
+
+## 延伸阅读
+
+- [开发流程](./development) · [菜单与路由](./routing) · [契约与请求](./request) · [Schema 驱动页面](./schema-page) · [权限与脱敏](./permission)
+- [后端架构](../backend/introduction) · [契约导出与生成](../backend/contracts)
 
 ---
 
@@ -701,9 +1677,24 @@ frontend/
 
 # 权限与脱敏
 
-本页说明前端如何使用后端下发的权限与字段安全结果，适用于前端开发者。
+本页说明前端如何使用后端下发的权限、行上的能力位与字段安全结果，适用于前端开发者。
 
-安全边界在后端。前端只决定显示哪些内容：没有权限的入口不显示，受保护的字段按后端给出的值显示。隐藏按钮不能代替后端授权。
+安全边界在后端。前端只决定显示哪些内容：没有权限的入口不显示，受保护的字段按后端给出的值显示。隐藏按钮不能代替后端授权，直接调接口照样会被拒绝。权限、角色与数据范围的概念见[访问控制](/concepts/access-control)。
+
+## 前后端各管什么
+
+<FeBasePermissionDiagram />
+
+| 位置 | 判定什么 | 失败时 |
+| --- | --- | --- |
+| 后端操作管道 | 调用方有没有操作声明的权限码 | 拒绝，返回 Problem Details |
+| 后端查询 | 数据范围：只返回本人范围内的行 | 范围外的行查不到、改不了 |
+| 后端字段安全 | 受保护字段打码，限制按它筛选、排序与修改 | `ACCESS_DENIED_006` / `ACCESS_DENIED_007` |
+| 前端菜单与路由 | 菜单树已由后端裁剪；直达无权路由时守卫转到 403 页 | 显示 403 页 |
+| 前端按钮与操作 | 有没有对应权限码 | 按钮不显示 |
+| 前端列与行 | 字段的 `permission`；行上的能力位 | 列隐藏、行操作不显示 |
+
+为什么前端还要再判一遍：用户看不到点了必然失败的按钮，菜单里不出现进不去的页面，界面更干净；但这一层只为可用性，判错了最多是多显示或少显示一个按钮，数据不会因此泄露或被改。反过来，任何「前端隐藏了所以安全」的设计都是错的。
 
 ## 权限数据
 
@@ -714,10 +1705,17 @@ frontend/
 | `permissions` | 有效权限码（`*` 已展开为本侧目录的全部码），按钮与页面门控 |
 | `roles` | 本侧生效的角色，展示用 |
 | `menus` | 按权限裁剪的菜单树，生成侧栏与动态路由 |
-| `pages` | 可访问的页面码 |
-| `isPlatform` | 是否平台侧 |
+| `pages` | 可访问的页面码；前端目前按菜单树出路由，不单独读它 |
+| `isPlatform` | 是否平台侧，平台与租户两侧界面有差异的地方据此切换 |
+| `homePath` | 登录后的首页（外部账号用），见[首页](./routing#首页) |
 
-结果存在 `~/stores` 的 auth store。刷新令牌后权限清空，下一次导航重取，角色指派的变化随之生效；切换租户、切换激活角色、开始或结束模仿后整页重建（`relaunchApp`）。
+结果存在 `~/stores` 的 auth store。权限变了什么时候在界面上生效：
+
+- **刷新令牌后**：权限清空，下一次导航重取，角色指派、授权的变化随之生效；
+- **切换租户、切换激活角色、开始或结束模仿后**：整页重建（`relaunchApp`），壳层状态属于上一个上下文，全部重来；
+- **整页刷新**：守卫重新取一次。
+
+后端没有把「权限变了」实时推给已打开的页面。管理员改了某人的角色，对方在令牌刷新或刷新页面之前看到的仍是旧菜单；这期间点到已无权限的操作，后端会拒绝。
 
 ## 按钮即操作
 
@@ -729,22 +1727,51 @@ auth.can('identity.users.create') // 精确匹配，不认通配
 ```
 
 ```vue
-<XhButton v-if="auth.can('settings.configs.create')">新建</XhButton>
+<XhButton v-if="auth.can('access.menus.update')" @click="editFromDetail">编辑</XhButton>
 ```
 
-SchemaPage 的 `actions[].permission`、`removePermission`、`statusPermission`、`exportPermission`、`importPermission` 直接填权限码。也可以用 `~/hooks` 的 `usePermission()`：`hasPermission(code | codes)`（数组是「或」，单个空串表示不限制）。
+SchemaPage 的 `actions[].permission`、`removePermission`、`statusPermission`、`exportPermission`、`importPermission` 直接填权限码。也可以用 `~/hooks` 的 `usePermission()`：
 
-权限码都来自生成的 `~/contracts`（`permissions.ts`）：`pnpm permissions:check` 扫描 `permission:`、`permissions:`、`can('…')`、`hasPermission('…')` 里的三段点分字面量，不在契约里即失败。后端改名或删除权限码时，前端引用处在 CI 中报错。
+| 方法 | 说明 |
+| --- | --- |
+| `hasPermission(code)` | 单个码；传空串表示不限制 |
+| `hasPermission([a, b])` | 数组是「或」，空串项会被剔除，不会因为漏配一项放开整组 |
+| `hasAnyPermission(codes)` | 与数组形式同一口径 |
+| `hasRole(role)` | 按角色判断，只用于展示，不要拿它做功能门控 |
+
+这几种写法最后都落到 `auth.can`，也就是在 `permissions` 里精确查找。后端已把超级管理员的 `*` 展开成当前上下文的全部码，前端不做通配匹配。
+
+### 权限码从哪来
+
+权限码都来自生成的 `~/contracts`（`permissions.ts`），后端改名或删除权限码后重新生成，前端引用处在门禁里报错。`pnpm permissions:check` 扫描 `src` 与 `packages` 里这几种位置上的三段点分字面量，不在契约里即失败：
+
+- `permission: '…'`、`permissions: '…'` 以及模板里的 `permission="…"`；
+- `can('…')`、`hasPermission('…')`。
+
+`exportPermission`、`importPermission`、`removePermission`、`statusPermission` 这几个属性名不在扫描位置里，写的时候照着契约里的码核对一遍。
 
 ### 组合判断
 
-有的入口要同时看两个权限，例如用户页的「分配角色」：
+有的入口要同时看两个权限，例如用户页的「分配角色」：要有分配权限，还要能读角色列表才选得出角色：
 
 ```ts
 { key: 'assignRoles', permission: 'access.roles.assign', visible: row => isOwnSide(asRow(row)) && auth.can('access.roles.read') }
 ```
 
-另一侧的数据（平台看到的租户数据、租户看到的平台数据）通常只读，用 `visible` 表达。
+`permission` 管「有没有这个权限码」，`visible` 管「这一行能不能做」，两者同时满足按钮才显示。
+
+## 能力位
+
+有些操作能不能做，不只看权限码，还看这一行的状态与归属：
+
+| 场景 | 判断依据 | 来源 |
+| --- | --- | --- |
+| 平台看到的租户参数、租户看到的平台参数只读 | 行的 `isPlatform` 与当前是否平台侧 | 行数据 + `auth.permissions` |
+| 租户能否覆盖某条平台参数 | 行的 `allowTenantOverride` | 行数据 |
+| 审批详情里能否撤回 | `approvals.get` 响应里的 `canWithdraw` | 后端算好 |
+| 缓存条目能否改写 | 缓存条目上的 `editable` | 后端算好 |
+
+这类布尔字段就是「能力位」：后端把「本人对这一行能做什么」随数据一起返回，前端照着显示或隐藏。规则简单、只看行上现成字段的（属于哪一侧），前端可以直接比较；规则涉及流程状态、存储类型这些后端才清楚的条件时，由后端算好能力位返回，前端不要复刻一遍判断。无论哪种，后端在执行操作时都会再校验一次。
 
 ## 权限名称
 
@@ -754,24 +1781,75 @@ SchemaPage 的 `actions[].permission`、`removePermission`、`statusPermission`�
 
 ## 字段安全与脱敏
 
-后端在投影时已按字段安全规则处理，前端收到的就是处理后的值：
+后端在操作成功、写出响应之前按字段安全规则处理，前端收到的就是处理后的值：
 
-| 情况 | 前端表现 |
+| 规则 | 前端看到的 |
 | --- | --- |
-| 隐藏 | 字段为空，列显示占位；非文本字段只能隐藏 |
-| 星号 / 部分脱敏 / 哈希 / 固定文本 | 原样显示后端给的值 |
-| 按受保护字段筛选、排序或关键字搜索 | 后端拒绝（`ACCESS_DENIED_006`），页面提示 `detail` |
-| 修改受保护字段 | 交回原值、脱敏值或空值视为没改，后端保留原值；改了只读字段即拒绝（`ACCESS_DENIED_007`），新建时填写只读字段同样拒绝 |
+| 隐藏 | 字段为空，列显示占位；非文本字段受保护时只能隐藏或明文只读 |
+| 全部星号 | 与原值等长的 `*` |
+| 部分脱敏 | 保留前后几位，中间是 `*` |
+| 哈希 | 一段十六进制，能比较两行是否相同，看不到原值 |
+| 固定文本 | 规则里写的文字 |
+| 明文只读 | 原值，但不能改 |
 
-前端不复制字段安全的判定逻辑，也不尝试「还原」打码值。规则在 `/access/field-security` 管理，见[数据权限与字段安全](../backend/data-permission)。
+页面上要注意的几件事：
+
+| 情况 | 结果 |
+| --- | --- |
+| 按受保护的字段筛选、排序，或关键字会匹配到它 | 后端拒绝（`ACCESS_DENIED_006`），列表提示后端返回的说明 |
+| 编辑时交回原值、打码值或空值 | 视为没改，后端保留原值 |
+| 改了只读字段，或新建时填了只读字段 | 后端拒绝（`ACCESS_DENIED_007`），表单提示后端返回的说明 |
+
+前端事先不知道哪些字段受保护，也不该去猜：不复制字段安全的判定逻辑，不尝试「还原」打码值，编辑表单把读到的值原样带回即可。规则在 `/access/field-security` 管理，见[数据权限与字段安全](../backend/data-permission#字段安全)。
+
+SchemaPage 字段上的 `formatter`（`maskPhone`、`maskEmail`、`maskIdCard`）只是显示格式，原值仍在响应里，不能拿它当脱敏。
 
 ## 数据范围
 
-数据范围同样只在后端生效：列表、详情与批量操作按数据范围收窄，前端收到的是收窄后的结果。
+数据范围同样只在后端生效：列表、详情与批量操作按数据范围收窄，前端收到的是收窄后的结果。前端不需要、也不应该在请求里带部门或人员条件来「配合」数据范围。见[数据范围](../backend/data-permission#数据范围)。
 
-## 下一步
+## 进阶与大型项目建议
 
-- [菜单与路由](./routing) · [后端权限管理](../backend/permission)
+- **权限码只从契约来**。不要在前端建权限码常量表或按钮码表，引用处直接写契约里的码，门禁会核对。
+- **一个按钮对应一个操作**。按钮做的事要调两个操作时，两个权限都要判；更好的做法是让后端提供一个操作完成这件事。
+- **行级规则让后端算**。涉及状态机、归属链、存储能力的判断，在响应里加能力位，前端只读，避免两边各写一份规则后慢慢对不上。
+- **别用角色名做门控**。角色可以被运营改名、拆分，权限码才是稳定契约。
+- **把「无权限」当正常结果处理**。列表、详情加载失败要给出后端的说明，而不是空白页；SchemaPage 已经这样做了。
+- **改了权限码就跑门禁**。后端改权限码后重新导出契约、生成，跑 `pnpm check`，`permissions` 一步会列出所有失效的引用。
+
+## 扩展与二次开发
+
+| 想做的事 | 做法 |
+| --- | --- |
+| 新操作要门控 | 后端在 `<包>Permissions.All` 登记权限码，导出契约并生成，前端按钮的 `permission` 填它 |
+| 列表某列只给部分人看 | 字段写 `permission`；需要真正保密的，在后端配字段安全规则 |
+| 行操作依赖业务状态 | 规则简单的写在 `visible`；复杂的在后端响应里加能力位 |
+| 页面整页受权限控制 | 后端页面登记写读权限，菜单与路由自动跟随；不要在页面里再写一遍跳转 |
+| 插件页面的权限 | 插件在清单里声明自己的权限码，脚本页面用 `usePlugin().can(code)` 隐藏按钮，见[插件](../backend/plugins) |
+
+前端门控只读 `auth.permissions` 的结果，没有需要扩展的「前端权限框架」。新的门控需求，先想清楚后端在哪里拒绝，再决定前端怎么隐藏。
+
+## 常见问题
+
+**给账号加了权限，按钮还是不出来？**
+前端的权限在令牌刷新或页面刷新时才重取。刷新页面再看；仍然没有时，检查后端是否真的授予了这个码（角色详情里能看到已授与继承的权限），以及按钮的 `permission` 是否写对。
+
+**按钮显示了，点了却报无权限？**
+前端判断用的是本地那份权限，后端判断用的是这一刻的授权，中间可能有变化；也可能按钮门控的码和实际调用的操作要的码不一致。以后端为准，把按钮的 `permission` 改成操作声明的那个码。
+
+**超级管理员为什么也要精确匹配？**
+后端在 `auth.permissions` 里已经把 `*` 展开成本侧的全部码，前端照常精确匹配即可，不需要特殊分支。
+
+**列表筛选某个字段时报 `ACCESS_DENIED_006`？**
+这个字段对当前用户受保护。去掉这个搜索条件，或在字段安全里调整规则。
+
+**能不能在前端把打码的手机号还原出来？**
+不能。打码在后端完成，响应里没有原值。
+
+## 延伸阅读
+
+- [访问控制](/concepts/access-control) · [后端权限管理](../backend/permission) · [数据权限与字段安全](../backend/data-permission)
+- [菜单与路由](./routing) · [Schema 驱动页面](./schema-page) · [契约与请求](./request)
 
 ---
 
@@ -779,28 +1857,50 @@ SchemaPage 的 `actions[].permission`、`removePermission`、`statusPermission`�
 
 # 实时通信
 
-本页说明前端的 SignalR 连接、重连与推送处理，适用于前端开发者。
+前端经 `@microsoft/signalr` 连两个 Hub：后端 Realtime 包的通知 Hub（壳层负责），以及聊天模块自己连的聊天 Hub `/hubs/chat`。两条连接相互独立，都由 `~/composables` 的 `useSignalR` 管理。
 
-前端经 `@microsoft/signalr` 连两个 Hub：后端 Realtime 包的通知 Hub（壳层负责），以及聊天模块自己连的聊天 Hub `/hubs/chat`。两条连接相互独立。
+## 概念
+
+### 解决什么问题
+
+有些事要由服务端主动告诉浏览器：会话被吊销要立刻下线、新的站内通知要马上弹出、导出进度要实时走、在另一台设备上改的偏好要同步过来、聊天消息要即时到达。靠定时轮询要么延迟高、要么请求多。SignalR 在浏览器与服务端之间保持一条长连接，服务端有事即推；WebSocket、SignalR 是什么、和轮询怎么取舍，见概念篇 [WebSocket 与 SignalR](/concepts/realtime)。
+
+### 推送只是「提醒」，不是数据源
+
+推送不保证送达：断线、休眠、换网络期间错过的推送不会补发。所以本应用的做法是**推送只负责「有事了」，事实以接口为准**：
+
+- 通知以收件箱为准，打开通知中心或刷新时重新拉取；强制阅读与登录弹窗的公告由布局在挂载时经 `inbox.mandatory`、`inbox.popups` 拉取，不依赖推送；
+- 聊天每次连上（含重连）都重取在线状态，并经 `chat-calls.active` 与服务端对一遍通话；
+- 后台任务的结果在导出中心等结果页，灵动岛上的进度只是方便看。
+
+自己写推送处理时照这个原则：收到推送可以直接更新界面，但页面重新进入或重连后要能从接口拿回完整状态。
+
+### 什么时候不用
+
+- 一次请求就能拿到结果的操作，直接调接口，不要「先请求、再等推送」。
+- 需要可靠投递的业务消息（审批待办、系统通知）先落库，推送只做提醒。
+- 只有当前页面关心、几分钟刷新一次也无妨的数据（统计图表），定时刷新更简单。
 
 ## 连接
 
 | 项 | 说明 |
 | --- | --- |
-| Hub 路径 | 通知 Hub 取 `VITE_REALTIME_HUB`（仓库缺省 `/hubs/notification`），留空即不建实时连接；地址前缀取 `VITE_API_BASE_URL`（去掉末尾的 `/api`） |
+| Hub 路径 | 通知 Hub 取 `VITE_REALTIME_HUB`（仓库缺省 `/hubs/notification`），留空即不建实时连接；地址前缀取 `VITE_API_BASE_URL`，去掉末尾的接口前缀 `VITE_API_PREFIX`（缺省 `/api`） |
 | 开发代理 | Vite 把 `/hubs` 以 WebSocket 代理到后端 |
 | 传输 | WebSockets，退到 Server-Sent Events、长轮询 |
-| 认证 | `accessTokenFactory` 带当前访问令牌；后端只在 `/hubs` 前缀下从查询串 `access_token` 读令牌 |
-| 管理 | `~/composables` 的 `useSignalR(hubPath)`：按 Hub 路径各持一条全局单例连接，订阅与重连互不干扰 |
+| 认证 | `accessTokenFactory` 带当前访问令牌；后端只在 `/hubs` 前缀下从查询串 `access_token` 读令牌（WebSocket 与 SSE 带不了请求头） |
+| 管理 | `useSignalR(hubPath)`：按 Hub 路径各持一条全局单例连接，订阅与重连互不干扰 |
 
 ### 重连与令牌
 
+<FeUiRealtimeLifecycleDiagram />
+
 - 没有令牌时不发起连接；登录后连接，令牌清除即断开并销毁监听；
 - 断线后自动重连：1 秒、2 秒、5 秒、10 秒、之后每 30 秒；令牌已清除（已登出）即放弃；
-- 自动重连之外，断开期间每 15 秒再尝试一次建连；
+- 自动重连之外，建连失败或连接断开期间每 15 秒再尝试一次建连（连接正在自动重连时这一次什么都不做）；
 - negotiate 返回 401（令牌过期）时借道 auth store 的统一刷新重试一次；刷新失败即清会话，重连随之停止；
-- 重新建连后重新绑定已注册的事件监听；
-- 持续断开超过 12 秒才在灵动岛提示断开（自动重连期间的瞬断不提示），恢复后提示已恢复。
+- 新建连接时把已注册的事件监听重新绑上，订阅方不用关心连接换没换过；
+- 通知 Hub 持续断开超过 12 秒才在[灵动岛](./dynamic-island)提示断开（自动重连期间的瞬断不提示），恢复后提示已恢复。
 
 ## 推送方法
 
@@ -809,11 +1909,11 @@ SchemaPage 的 `actions[].permission`、`removePermission`、`statusPermission`�
 | 方法 | 前端处理 |
 | --- | --- |
 | `ForceLogout` | 会话被吊销：载荷带 `targetSessionIds` 时只处理本会话；断开连接、清会话，弹窗提示原因，确认后退出 |
-| `ReceiveNotification` | 右下角通知卡片（纯文本摘要，5 秒）、提示音，并通知顶栏的通知中心刷新；页面看不到（窗口最小化、切到别的标签页）时另发系统通知 |
+| `ReceiveNotification` | 右下角通知卡片（纯文本摘要，5 秒）、提示音，并通知顶栏的通知中心刷新；偏好里开了桌面通知、页面又看不到（窗口最小化、切到别的标签页）时另发系统通知 |
 | `TaskProgress` | 导出等后台任务进度，显示在[灵动岛](./dynamic-island)（`applyServerTaskProgress`） |
 | `UserSettingChanged` | 同一用户在其他设备上改了设置：偏好与收藏按 `settingKey` 实时应用；页面设置（`scene = Page`：列设置、搜索设置、条件预设、看板布局）按页面码分发给已打开的页面，关着对应同步开关的部分不应用；载荷带 `sourceClientId`，本端据此忽略自己的回显 |
 
-推送不保证送达：断线期间错过的通知以收件箱为准（打开通知中心或刷新时重新拉取）。强制阅读与登录弹窗的公告由布局在挂载时经 `inbox.mandatory`、`inbox.popups` 拉取，不依赖推送。
+后端什么时候推、推给谁，见[后端实时推送](../backend/realtime)。
 
 ## 聊天
 
@@ -835,7 +1935,7 @@ SchemaPage 的 `actions[].permission`、`removePermission`、`statusPermission`�
 
 客户端可调的方法名来自生成的 `RealtimeInvocations`。会话列表与消息里的时间按应用时区显示，「今天 / 昨天」也按应用时区的日历日算。附件与群头像经 `chat-messages.presign` 凭会话换签名地址，不走通用文件的签名。
 
-语音与视频通话的媒体走浏览器原生的 WebRTC，不经 Hub；通话状态在 `call/call-store.ts`，与每个人之间的媒体连接在 `call/call-session.ts`（一人一条，各留麦克风、摄像头、屏幕三个轨道位），来电卡片与通话窗是壳层浮层 `integration/AppChatCall.vue`（一人一格是 `ChatCallTile.vue`），群里点名邀请的对话框是 `components/ChatCallInviteDialog.vue`。每次连上（含重连）都调 `chat-calls.active` 与服务端对一遍：还在等自己答复的来电认回来，断线期间结束了的收场，正开着的群会话里的通话重取。规则见[在线聊天](../backend/chat#语音与视频通话)。
+语音与视频通话的媒体走浏览器原生的 WebRTC，不经 Hub；通话状态在 `call/call-store.ts`，与每个人之间的媒体连接在 `call/call-session.ts`（一人一条，各留麦克风、摄像头、屏幕三个轨道位），来电卡片与通话窗是壳层浮层 `integration/AppChatCall.vue`（一人一格是 `integration/ChatCallTile.vue`），群里点名邀请的对话框是 `components/ChatCallInviteDialog.vue`。每次连上（含重连）都调 `chat-calls.active` 与服务端对一遍：还在等自己答复的来电认回来，断线期间结束了的收场，正开着的群会话里的通话重取。规则见[在线聊天](../backend/chat#语音与视频通话)。
 
 ## 订阅推送
 
@@ -850,11 +1950,62 @@ signalR.on(RealtimeMethods.ReceiveNotification, handler)
 signalR.off(RealtimeMethods.ReceiveNotification, handler)
 ```
 
-`useSignalR` 返回 `connection`、`connected`、`start`、`stop`、`destroy`、`on`、`off`、`invoke`；签名以 `packages/composables/useSignalR.ts` 为准。连接由布局与模块的集成钩子负责建立，页面只订阅、并在离开时取消；`invoke` 在未连接时抛错，调用方自行处理。
+`useSignalR` 返回 `connection`、`connected`、`start`、`stop`、`destroy`、`on`、`off`、`invoke`；签名以 `packages/composables/useSignalR.ts` 为准。
 
-## 下一步
+| 成员 | 说明 |
+| --- | --- |
+| `connected` | 是否已连上（响应式）；重连中为假 |
+| `on(method, handler)` | 订阅；连接还没建好也可以先订，建连时会绑上 |
+| `off(method, handler?)` | 取消订阅；不给 `handler` 即取消这个方法的全部订阅 |
+| `invoke(method, ...args)` | 调用 Hub 方法；未连接时抛错，调用方自行处理 |
+| `start` / `stop` / `destroy` | 建连、断开、断开并清掉全部订阅；由布局与模块的集成钩子调用，页面不要调 |
+
+连接由布局与模块的集成钩子负责建立，页面只订阅、并在离开时取消。
+
+## 关掉或裁剪
+
+- **整个关掉通知 Hub**：构建时把 `VITE_REALTIME_HUB` 留空，不建连接、不起重连定时器；强制下线、站内通知卡片、任务进度与设置的多端同步随之失效，通知仍可在收件箱里看到。
+- **关掉聊天连接**：关掉聊天模块（`BasicApp:Modules:Chat:Enabled`），或不给用户会话读权限。
+- **提示音与系统通知**：偏好设置「通用」里的「消息提示音」与「桌面通知」；桌面通知还要浏览器允许本站发通知，换一个浏览器要重新允许。
+
+## 进阶与大型项目建议
+
+- **多实例要背板**：后端多实例部署时推送要经 Redis 背板分发，否则连在另一台实例上的用户收不到，见[后端实时推送 › 跨实例](../backend/realtime#跨实例)。
+- **反向代理要放行 WebSocket**：`/hubs` 前缀要转发 `Upgrade` 与 `Connection` 头、调大空闲超时，否则会退到长轮询或频繁断线，见[WebSocket 与 SignalR › 反向代理](/concepts/realtime#反向代理)。
+- **滚动发布会让所有人断线重连**：前端已有分级重连与令牌刷新；发布时避免在短时间内反复重启实例，重连请求会集中打到剩下的实例上。
+- **处理函数要幂等**：重连、多标签页与服务端重试都可能让同一件事到达两次；按业务主键或序号去重（聊天按 `seq`、任务进度按 `taskId`），不要假设只来一次。
+- **推送量大的场景先合并**：每条推送都会触发界面更新；高频事件（进度、正在输入）在服务端节流或合并后再推，前端只渲染最新值。
+
+## 扩展与二次开发
+
+给自己的模块加一种推送，按契约从后端走到前端：
+
+1. 后端在推送方法清单里登记方法名与载荷，由业务在提交后推送（见[后端实时推送](../backend/realtime)）。
+2. 导出契约并重新生成：后端 `contracts export`，前端 `pnpm gen:contracts`，生成物与后端改动同一提交。
+3. 前端在模块里写一个集成钩子订阅它，经 `registerShellExtension({ integrations: [useXxxIntegration] })` 在模块 `setup.ts` 里登记；集成钩子在布局 `setup` 顶层运行，可以用组件生命周期，卸载时取消订阅。
+4. 页面只需要读模块 store 的状态，不直接订阅；需要「页面打开时才关心」的推送，在页面里 `on`、卸载时 `off`。
+
+需要一条独立的 Hub（像聊天那样有自己的组与调用）时，后端新增 Hub 并登记路径，前端以生成的 `RealtimeHubs.<名>` 调 `useSignalR`，在集成钩子里照通知 Hub 的做法管理建连、重连兜底与令牌变化。
+
+## 常见问题
+
+**开发时连不上、控制台报 negotiate 失败？**
+核对后端是否在跑、`VITE_REALTIME_HUB` 是否为 `/hubs/notification`，以及 Vite 代理的 `/hubs` 是否指向后端；开发环境下连接失败会在控制台打印 Hub 地址与错误。
+
+**部署后一直是长轮询？**
+反向代理没有放行 WebSocket 升级；按上面的建议补 `Upgrade`、`Connection` 头。
+
+**断网恢复后通知没补上？**
+推送不补发；打开通知中心会重新拉取收件箱。
+
+**`invoke` 报「未连接」？**
+连接还没建好或正在重连。调用方要捕获错误并降级（如聊天的「正在输入」直接忽略），不要无限重试。
+
+## 延伸阅读
 
 - [后端实时推送](../backend/realtime) · [在线聊天](../backend/chat) · [消息通知](../backend/messaging)
+- [WebSocket 与 SignalR](/concepts/realtime) · [灵动岛](./dynamic-island)
+- [ASP.NET Core SignalR JavaScript 客户端](https://learn.microsoft.com/zh-cn/aspnet/core/signalr/javascript-client)
 
 ---
 
@@ -862,9 +2013,29 @@ signalR.off(RealtimeMethods.ReceiveNotification, handler)
 
 # 契约与请求
 
-本页说明前端的契约生成物、操作调用、请求头与错误处理，适用于前端开发者与修改后端契约的开发者。
+前端没有手写的接口层：后端导出一份 `openapi.json`，生成器把它变成 `~/contracts` 里的调用函数与类型，运行时客户端 `~/request` 负责拼请求、放请求头、解错误和刷新令牌。
 
-前端没有手写的 API 层：一份 `openapi.json`、一个生成器、一个运行时客户端。
+本页讲页面怎么调接口、请求带了什么、失败怎么处理。契约的导出与生成工具本身见[契约导出与生成](../backend/contracts)。
+
+## 为什么用生成的契约
+
+手写接口层的项目通常有一个 `api/` 目录，每个接口一个函数、一组类型，跟着后端改。问题在于它与后端没有机械联系：后端改了字段名、删了接口、改了权限码，前端只能在运行时发现。
+
+BasicApp 把后端当成唯一真源：
+
+| | 手写接口层 | 生成的契约（BasicApp） |
+| --- | --- | --- |
+| 路由与方法 | 手写 URL 字符串 | 生成的路由表 `routes`，由后端 HTTP 约定决定 |
+| 请求 / 响应类型 | 手写接口类型，容易漂移 | `RequestOf<'<操作 ID>'>` / `ResponseOf<'<操作 ID>'>` 从 OpenAPI 推出 |
+| 权限码 | 前端常量表 | 生成的 `Permission` 字面量联合，门禁核对 |
+| 枚举 | 前端各写一份 | 生成的成员数组与类型 |
+| 漂移 | 运行时才发现 | `pnpm contracts:check` 与 CI 的重新导出比对 |
+
+代价是：改接口必须先改后端、导出、生成，前端不能「先临时加个字段」；契约不对就回后端改，不在前端补字段、写双字段或 `as any`。对一个前后端同仓、同一团队维护的中后台，这个代价换来的是改动在编译期就暴露。前后端分离的一般概念见[前后端分离开发](/concepts/frontend-backend-separation)。
+
+## 调用链
+
+<FeBaseRequestChainDiagram />
 
 ```text
 后端操作登记 ──contracts export──> contracts/openapi.json + realtime.json
@@ -876,35 +2047,57 @@ signalR.off(RealtimeMethods.ReceiveNotification, handler)
                          packages/request：invoke → fetch → ApiError
 ```
 
+## 快速开始
+
+```ts
+import { users } from '~/contracts'
+
+// POST /api/users:list，请求体是 PageRequest
+const page = await users.list({ page: { index: 1, size: 20 }, keyword: 'zhang' })
+
+// GET /api/users/{id}
+const user = await users.get({ id })
+
+// POST /api/users:lock，返回批量结果 { succeeded, failed: [{ id, code, message }] }
+const result = await users.lock({ ids: [id] })
+```
+
+每个函数的签名是 `(request: RequestOf<'<操作 ID>'>, options?: CallOptions) => Promise<ResponseOf<'<操作 ID>'>>`。操作 ID `<资源>.<动词>` 的两段都换成驼峰：资源段作对象名、动词段作方法名（`export-tasks.submit` → `exportTasks.submit`，`ai-providers.set-default` → `aiProviders.setDefault`）。没有请求参数的操作照样传 `{}`。
+
+行类型、请求类型都从契约推，不另写：
+
+```ts
+import type { RequestOf, ResponseOf } from '~/contracts'
+
+type UserRow = ResponseOf<'users.list'>['items'][number]
+type UpdateUser = RequestOf<'users.update'>
+```
+
 ## 生成物
 
-`scripts/gen-contracts.mjs` 读 `contracts/openapi.json` 与 `contracts/realtime.json`：
+`scripts/gen-contracts.mjs` 读 `contracts/openapi.json` 与 `contracts/realtime.json`，写出这些文件：
 
 | 文件 | 内容 |
 | --- | --- |
 | `types.ts` | `openapi-typescript` 生成的 `paths` / `components` / `operations` 类型；DataAnnotations 折进 Schema 的约束（`minLength`、`maximum` …）随之进入类型 |
-| `operations.ts` | 路由表 `routes`（方法、模板、路由字段、查询串字段、成功码）、`RequestOf` / `ResponseOf` 类型与按资源分组的调用函数 |
-| `permissions.ts` | 权限码字面量联合 `Permission`、操作 → 权限 / 策略映射 `operationPermission` / `operationPolicy`、权限定义表 `permissionDefinitions`（码与英文的显示名、说明；界面显示取 `permissions.list`） |
+| `operations.ts` | 路由表 `routes`（方法、模板、路由字段、查询串字段、成功码）、`OperationId`、`RequestOf` / `ResponseOf` 与按资源分组的调用函数 |
+| `permissions.ts` | 权限码字面量联合 `Permission`、操作 → 权限 / 策略映射 `operationPermission` / `operationPolicy`、权限定义表 `permissionDefinitions` |
 | `enums.ts` | 字符串枚举的成员数组与类型（如 `UserStatus = ['Active', 'Disabled', 'Locked']`） |
 | `realtime.ts` | Hub 路径 `RealtimeHubs`、推送方法名 `RealtimeMethods`、客户端可调方法名 `RealtimeInvocations` |
 
 `paging.ts` 是手写的：把 SchemaPage 的查询参数转成后端的 `PageRequest`、把分页结果转回 SchemaPage 读的形状，见 [Schema 驱动页面](./schema-page#资源适配器)。
 
-生成物不要手改。CI 先用后端重新导出 `contracts/*` 比对，再重新生成比对（`pnpm contracts:check`），任一漂移即失败。改契约的顺序：后端操作 → 导出 → 生成 → 改页面与测试 → 同一提交。
+生成物不要手改，与后端改动同一提交入库。改契约的顺序：后端操作 → 导出 → 生成 → 改页面与测试 → 同一提交。
 
-## 调用
+## 路由与参数
 
-```ts
-import { users } from '~/contracts'
+`invoke` 按路由表拼请求：
 
-const page = await users.list({ page: { index: 1, size: 20 }, keyword: 'zhang' })
-const user = await users.get({ id })
-const result = await users.lock({ ids: [id] }) // BatchResult：{ succeeded, failed: [{ id, code, message }] }
-```
+- 路由字段（如 `{id}`）写进路径，缺了即抛 `TypeError`；
+- 登记为查询串的字段，以及 `GET` / `DELETE` 的其余标量字段进查询串，数组按同名参数重复（`?ids=a&ids=b`）；
+- 其余字段作为 JSON 请求体（`GET` / `DELETE` 没有请求体）。
 
-每个函数的签名是 `(request: RequestOf<'<操作 ID>'>, options?: CallOptions) => Promise<ResponseOf<'<操作 ID>'>>`，操作 ID `<资源>.<动词>` 的资源段换成驼峰作对象名（`export-tasks.submit` → `exportTasks.submit`）。没有请求参数的操作照样传 `{}`。
-
-`invoke` 按路由表拼请求：路由字段进路径；登记为查询串的字段，以及 `GET` / `DELETE` 的其余标量字段进查询串（数组按同名参数重复）；其余字段作为 JSON 请求体。路由由后端的 HTTP 约定决定，常见形态：
+路由由后端的 HTTP 约定决定，常见形态：
 
 | 动词 | HTTP |
 | --- | --- |
@@ -914,9 +2107,11 @@ const result = await users.lock({ ids: [id] }) // BatchResult：{ succeeded, fai
 | `create` | `POST /api/<资源>`，成功码 201 |
 | `update` | `PUT /api/<资源>/{id}` |
 | `delete` | `DELETE /api/<资源>?ids=…` |
-| 其他写动词 | `POST /api/<资源>:<动词>` |
+| 其他写动词 | `POST /api/<资源>:<动词>` 或 `POST /api/<资源>/{id}:<动词>` |
 
-以 `operations.ts` 的 `routes` 为准，不手写路由。
+以 `operations.ts` 的 `routes` 为准，不手写路由。后端怎么从操作得出路由见[接口对接指南](../api-guide)。
+
+## 调用选项
 
 `CallOptions`：
 
@@ -924,43 +2119,64 @@ const result = await users.lock({ ids: [id] }) // BatchResult：{ succeeded, fai
 | --- | --- |
 | `signal` | 取消 |
 | `deadline` | 截止时间（`Date`），以 UTC ISO 8601 写进 `xihan-deadline`；给了即以它为准 |
-| `timeoutMs` | 本次调用的超时（毫秒），缺省 60 秒（`DEFAULT_TIMEOUT_MS`）；调模型、生成代码、合并分片、跨存储复制与校验、重试升级这类跑得久的传 `LONG_TIMEOUT_MS`（5 分钟）；`0` 不设截止时间。截止时间过后 5 秒仍没有响应，前端自己中止并提示超时 |
+| `timeoutMs` | 本次调用的超时（毫秒），缺省 60 秒（`DEFAULT_TIMEOUT_MS`）；调模型、生成代码、合并分片、跨存储复制与校验、重试升级这类跑得久的传 `LONG_TIMEOUT_MS`（5 分钟）；`0` 不设截止时间 |
 | `locale` | 覆盖本次调用的区域 |
 | `headers` | 额外请求头 |
 | `anonymous` | 匿名调用（登录、刷新、注册、找回密码）：不带令牌，未认证也不走刷新钩子 |
 
-### 普通端点
+截止时间过后再等 5 秒仍没有响应，前端自己中止，抛出与后端同码的 `KERNEL_TIMEOUT_001`（正文取 `error.request_timeout` 文案）；调用方自己取消的照原样抛 `AbortError`。
 
-上传、下载这类普通端点不进 `operations.ts`，用 `~/request` 的：
+```ts
+import { LONG_TIMEOUT_MS } from '~/request'
 
-| 函数 | 说明 |
-| --- | --- |
-| `uploadForm(path, form, { onProgress?, signal? })` | multipart 上传：带令牌、区域与 `traceparent`，未认证时先刷新再重放一次，可报告进度 |
-| `downloadEndpoint(path)` | 下载：同样带令牌并在未认证时重放一次，返回 `{ blob, fileName }`，再交给 `~/utils` 的 `downloadBlob` |
-| `endpointUrl(path)` | 普通端点或后端签发的相对地址补上接口前缀 |
-
-文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
+// 知识库重建索引要调模型，跑得久
+await knowledgeDocuments.reindex({ id: row.id }, { timeoutMs: LONG_TIMEOUT_MS })
+```
 
 ## 请求头
 
 | 头 | 来源 |
 | --- | --- |
 | `Authorization: Bearer` | `getToken()`，匿名调用不带 |
-| `Accept-Language` | 当前区域（缺省 `en-US`） |
-| `traceparent` | 每个请求新生成（W3C） |
+| `Accept-Language` | 当前界面区域（缺省 `en-US`），后端按它本地化错误正文与文案 |
+| `traceparent` | 每个请求新生成（[W3C Trace Context](https://w3c.github.io/trace-context/)），排障时按它在后端查链路 |
 | `xihan-deadline` | `deadline`，没给时按超时推出；`timeoutMs: 0` 时不带。后端到点取消调用，回 504 `KERNEL_TIMEOUT_001` |
 
 ## 错误
 
-失败统一抛 `ApiError`（由 Problem Details 解包），字段 `code`、`status`、`detail`、`traceId`、`errors?`、`details?`：
+失败统一抛 `ApiError`，由 [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457) 解包而来，字段 `code`、`status`、`detail`、`traceId`、`errors?`、`details?`：
 
 - `detail` 已按 `Accept-Language` 本地化、可直接展示，`message` 与它相同，不带错误码；
 - 分支只看 `code`（`<前缀>_<KIND>_<NNN>`，如 `ACCESS_DENIED_006`），`kind` 取中段（`VALIDATION`、`NOTFOUND`、`DENIED`…）；
-- 响应没有 `code` 时按状态码补：401 → `SECURITY_DENIED_001`，404 → `PROTOCOLS_NOTFOUND_000`，其余 `KERNEL_UNEXPECTED_000`；
-- 字段级 `errors` 是字段键 → 消息数组，`hasFieldErrors` / `fieldError(field)` 取用，页面用 `XhFieldRoot :invalid` + `XhFieldErrorText` 挂回对应字段；
+- 响应没有 `code` 时按状态码补：401 → `SECURITY_DENIED_001`，404 → `PROTOCOLS_NOTFOUND_000`，其余 `KERNEL_UNEXPECTED_000`；正文不是 JSON 时整段当 `detail`；
+- `traceId` 取 Problem Details 里的，没有时用本次 `traceparent` 的 trace-id；
+- 字段级 `errors` 是字段键 → 文案数组，`hasFieldErrors` / `fieldError(field)` 取用，页面用 `XhFieldRoot :invalid` + `XhFieldErrorText` 挂回对应字段；
 - 批量结果的失败项带本地化的 `message`，`throwOnFailed(result)`（`~/request`）把不同的原因拼成一条报错抛出，不把部分失败当成功。
 
-运行时客户端按错误码触发钩子：
+任务调度的「改计划」弹窗（`src/modules/maintenance/views/jobs/components/JobRescheduleDialog.vue`）是一个典型写法：
+
+```ts
+import { ApiError } from '~/request'
+
+try {
+  await rescheduleJob(job.name, request)
+}
+catch (error) {
+  // 计划表达式写错：按错误码落到计划框下
+  if (error instanceof ApiError && error.code === 'MAINTENANCE_VALIDATION_002')
+    fieldErrors.value = { expression: [error.detail] }
+  // 请求体的字段校验：按字段落位
+  else if (error instanceof ApiError && error.hasFieldErrors)
+    fieldErrors.value = error.errors ?? {}
+  // 其余错误：直接提示本地化的正文
+  else
+    toast.danger((error as Error).message)
+}
+```
+
+### 错误钩子
+
+运行时客户端按错误码触发 `main.ts` 注入的钩子，页面不重复实现这些处理：
 
 | `code` | 钩子 | 行为 |
 | --- | --- | --- |
@@ -969,21 +2185,76 @@ const result = await users.lock({ ids: [id] }) // BatchResult：{ succeeded, fai
 | `SECURITY_DENIED_008` | — | 模仿状态下调敏感操作：不弹框，正文换成 `getStepUpDelegatedMessage` 给的说明 |
 | `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页 |
 | `IDENTITY_DENIED_002` | `onLocked` | 按 `details.reason` 拉起锁屏或强制改密表单 |
-| `RUNTIME_UNAVAILABLE_003`、`KERNEL_UNAVAILABLE_001` | `onMaintenance` | 维护提示（10 秒内只提示一次） |
+| `RUNTIME_UNAVAILABLE_003`、`KERNEL_UNAVAILABLE_001` | `onMaintenance` | 别的节点在升级共享库、或内核还没就绪：提示稍后重试（10 秒内只提示一次） |
 
-页面不重复实现这些处理。
+二次验证的质询格式见 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)。
+
+## 普通端点
+
+上传、下载这类普通端点不进 `operations.ts`，用 `~/request` 的：
+
+| 函数 | 说明 |
+| --- | --- |
+| `uploadForm(path, form, { onProgress?, signal? })` | multipart 上传：带令牌、区域与 `traceparent`，未认证时先刷新再重放一次，可报告进度 |
+| `downloadEndpoint(path)` | 下载：同样带令牌并在未认证时重放一次，返回 `{ blob, fileName }`（文件名取 `Content-Disposition`），再交给 `~/utils` 的 `downloadBlob` |
+| `endpointUrl(path)` | 普通端点或后端签发的相对地址补上接口前缀 |
+
+上传到文件库一律用 `~/files` 的 `uploadFile`（秒传、分片重试、中断续传）；文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
 
 ## 配置
 
-`main.ts` 在启动时调用 `configureRequest({ baseUrl, getToken, getLocale, hooks })`。`baseUrl` 取 `VITE_API_BASE_URL`，留空即同源；开发态经 Vite 代理到后端。
+`main.ts` 在启动时调用 `configureRequest`：
+
+```ts
+configureRequest({
+  baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
+  getToken: () => auth.accessToken,
+  getLocale: () => appStore.locale,
+  getTimeoutMessage: () => $t('error.request_timeout'),
+  getStepUpDelegatedMessage: () => $t('error.step_up_delegated'),
+  hooks: { onUnauthenticated, onSessionInvalid, onStepUpRequired, onLocked, onMaintenance },
+})
+```
+
+`baseUrl` 取 `VITE_API_BASE_URL`，留空即同源；开发态经 Vite 代理到后端。`configureRequest` 可以多次调用、按字段合并，测试里也用它换掉 `fetch`。
 
 ## 时间与 ID
 
-主键是 UUID 字符串；后端的 `long` 在报文里是数字（契约类型 `number`）。时间是 UTC 的 ISO 8601 字符串，前端用 `~/utils` 的 `formatDate` 按应用时区显示（见[国际化与时区](./i18n#时区)）。
+主键是 UUID 字符串；后端的 `long` 在报文里是数字（契约类型 `number`）。时间是 UTC 的 ISO 8601 字符串，前端用 `~/utils` 的 `formatDate` 按应用时区显示（见[国际化与时区](./i18n)）。
 
-## 下一步
+## 进阶与大型项目建议
 
-- [Schema 驱动页面](./schema-page) · [接口对接指南](../api-guide) · [权限与脱敏](./permission)
+- **用错误码分支，别用文案**：文案随语言变，`code` 稳定；需要特殊处理的错误码在页面里按 `code` 分支，其余直接展示 `message`。
+- **长任务显式给超时**：知识库导入、代码生成这类调用传 `LONG_TIMEOUT_MS`，否则 60 秒后前端会先放弃；真正可能跑几分钟以上的工作走后端的导入导出任务，前端轮询进度。
+- **并发与取消**：搜索框联想、切换筛选这类会频繁重发的调用，把 `AbortController` 的 `signal` 传进去，旧请求及时取消。
+- **排障带上 trace-id**：`ApiError.traceId` 能在后端日志与链路追踪里找到同一次调用，报错提示或问题反馈里带上它。
+- **测试不打真后端**：`configureRequest({ fetch })` 换成假的 `fetch`，断言方法、地址与请求体，单测就能覆盖资源适配器。
+
+## 扩展与二次开发
+
+- **加接口**：在后端加操作，导出、生成后直接用新的调用函数，前端不需要写任何请求代码；
+- **加错误处理**：全局性的错误（如某类错误都要弹特定提示）在 `main.ts` 的钩子或 `src/app/context.ts` 里处理，不要每个页面各写一遍；
+- **调第三方接口**：不是本应用后端的接口不走 `~/request`，在模块里自己封装，也不要把第三方地址塞进契约；
+- **自定义请求头**：一次性的用 `CallOptions.headers`；全局都要带的，改 `packages/request/client.ts` 并补测试。
+
+## 常见问题
+
+**调用报 `requires path parameter 'id'`？**
+请求里缺路由字段。看 `routes` 里这个操作的 `path` 列出了哪些字段。
+
+**`DELETE` 的数组参数怎么传？**
+照常传数组，`invoke` 会按同名参数重复写进查询串（`?ids=a&ids=b`）。
+
+**页面拿到的报错不是当前界面语言？**
+`Accept-Language` 取的是当前界面语言（偏好设置里的区域），后端按它选文案；先确认这个请求头的值，再看后端是否登记了这种语言，见[国际化与时区](./i18n)。
+
+**401 后为什么没有回登录页？**
+未认证时先用刷新令牌换一次；只有刷新也失败才回登录页。登录、刷新这类匿名调用不走这个流程。
+
+## 延伸阅读
+
+- [Schema 驱动页面](./schema-page) · [权限与脱敏](./permission) · [开发流程](./development)
+- [接口对接指南](../api-guide) · [契约导出与生成](../backend/contracts)
 
 ---
 
@@ -991,40 +2262,71 @@ const result = await users.lock({ ids: [id] }) // BatchResult：{ succeeded, fai
 
 # 菜单与路由
 
-本页说明前端的路由组成、菜单来源、组件解析与路由守卫，适用于前端开发者。
+BasicApp 的业务路由不写在前端：后端各能力包登记页面，`auth.permissions` 按当前账号的权限下发菜单树，前端把菜单树装成动态路由，再按组件路径精确找到 `src/modules` 里的视图文件。
 
-后端菜单驱动动态路由：`packages/router` 提供守卫（`guard.ts`）、菜单 → 路由（`dynamic.ts`）、核心路由（`routes/core.ts`）与视图解析（`views.ts`），菜单与权限的数据来自 `auth.permissions`，组件按页面登记的组件路径精确解析。
+## 为什么由后端下发路由
 
-## 三类路由
+常见的中后台有两种做法：前端写一份完整的静态路由表、再按权限过滤；或者由后端下发菜单，前端据此生成路由。BasicApp 选后者。
+
+| | 前端静态路由 | 后端下发路由（BasicApp） |
+| --- | --- | --- |
+| 菜单与路由 | 前端一份、数据库一份，要手工对齐 | 只在后端页面登记一处，菜单种子按它对齐 |
+| 权限 | 前端也要知道每个页面要什么权限 | 后端裁剪菜单树，没权限的页面连路由都不会有 |
+| 运营调整 | 改标题、排序、目录要改代码发版 | 在菜单管理里改，刷新即生效 |
+| 可选模块 | 关掉模块要同时改前端路由 | 后端关开关，页面与权限码都不下发 |
+| 代价 | — | 新页面必须先有后端登记；没登录或后端不可用时没有业务路由 |
+
+所以业务页面一律走后端下发；只有不需要权限门控、也不进菜单的前端自有页面（个人中心、控制中心、OAuth 同意页）写成静态路由。中后台的一般概念见[中后台应用](/concepts/admin-console)。
+
+## 路由的三种来源
 
 | 类型 | 定义位置 | 例子 |
 | --- | --- | --- |
-| 核心路由 | `packages/router/routes/core.ts` | `/auth/login`、`/auth/code-login`、`/auth/email-login`、`/auth/forget-password`、`/auth/register`、`/auth/oauth-callback`、`/403`、`/404`、`/500`、兜底 |
+| 核心路由 | `packages/router/routes/core.ts` | `/auth/login`、`/auth/code-login`、`/auth/email-login`、`/auth/forget-password`、`/auth/register`、`/auth/oauth-callback`、`/403`、`/404`、`/500`、兜底匹配 |
 | 应用静态路由 | `src/router/routes.ts` | `RootLayout`（`/`，承载业务页）、`/profile`（个人中心，挂在主布局下、不进菜单）、`/control-center`、`/oauth/authorize` |
 | 动态路由 | 菜单树（`auth.permissions`） | `/identity/users`、`/settings/configs` … |
 
-地址缺省走 hash；`VITE_ROUTER_HISTORY=history` 切 HTML5 历史（静态托管要回退到 `index.html`），`VITE_BASE` 设部署子路径。
+动态路由都以 `router.addRoute('RootLayout', …)` 挂在主布局下。地址缺省走 hash；`VITE_ROUTER_HISTORY=history` 切 HTML5 历史（静态托管要把未知路径回退到 `index.html`），`VITE_BASE` 设部署子路径。
 
-## 菜单来源
+## 从页面登记到路由
 
-1. 后端各包在 `<包>Pages.cs` 登记页面：页面码、路由、文案键、图标、排序、所需权限码与所在目录；
-2. 种子把页面对齐成菜单，运营可在菜单管理里改展示、启停、配徽标、加目录（可多级嵌套）、外链与内嵌；
-3. `auth.permissions` 返回按权限裁剪的菜单树（停用的节点连同子树不下发，也就没有路由），以及有效权限码、角色与页面码。
+<FeBaseRouteMappingDiagram />
 
-前端把菜单树投影成路由（`toMenuRoutes`）：
+### 页面登记
+
+后端每个能力包有一个 `<包>Pages.cs`，用 `PageDescriptor` 列出页面：页面码（`<包>.<页面>`）、路由（kebab-case）、标题文案键、图标、同级排序、进入页面所需的权限码、所在目录、是否缺省固定在标签栏、缺省徽标。组件路径不单独写，由路由推出：去掉前导斜杠再加 `/index`。
+
+登记不合文法（页面码不是 `<包>.<页面>`、路由不是 kebab-case、权限码不是三段）在构造时就抛错，宿主启动不起来。
+
+### 菜单与下发
+
+菜单种子按页面登记对齐出页面节点；运营在菜单管理里可以改页面节点的展示（标题、图标、排序、显隐、缓存、固定标签、徽标）、启停节点、加目录（可多级嵌套）、外链与内嵌。节点有四种：
+
+| 种类 | 路由 | 前端怎么处理 |
+| --- | --- | --- |
+| `Page` | 页面登记的路由 | 按组件路径解析视图 |
+| `Directory` | 空 | 生成一条路由记录，路径用 `/<code>` 占位：没有视图，子节点挂在它的 `children` 下，访问它重定向到第一个可导航的子页 |
+| `Link` | 空 | 不生成路由，点击时新标签打开外部地址 |
+| `Embed` | `/embed/<名>` | 挂壳层的 iframe 视图，在应用里打开外部地址 |
+
+`auth.permissions` 返回按权限裁剪的菜单树（停用的节点连同子树不下发，也就没有路由），以及有效权限码、角色、页面码、是否平台侧与外部账号的首页。
+
+### 菜单投影成路由
+
+前端先用 `toMenuRoutes`（`packages/stores/access.ts`）把菜单节点 `MenuNode` 投影成壳层的 `MenuRoute`，再由 `mapMenuToRoutes`（`packages/router/dynamic.ts`）生成路由记录：
 
 | 菜单字段 | 路由 |
 | --- | --- |
-| `route`、`code` | `path`、`name`（目录与外链没有路由，用 `/<code>` 占位，不生成路由记录） |
+| `route`、`code` | `path`、`name`（目录与外链用 `/<code>` 占位，侧栏当展开键；目录生成带 `children` 与 `redirect` 的路由记录，外链不生成） |
 | `component` | 页面节点的视图 |
 | `title` / `titleKey` | `meta.title`：运营改过或新建的节点给原文，其余给文案键 |
 | `hidden`、`keepAlive`、`affix` | `meta.hidden`、`meta.keepAlive`、`meta.affixTab` |
 | `permission` | `meta.permissions` |
-| `badge`、`badgeType`、`badgeDot` | `meta.badge`、`meta.badgeType`、`meta.dot`，由 `MenuBadge` 渲染 |
-| 外链的 `externalUrl` | `meta.link`，点击时新标签打开 |
-| 内嵌的 `externalUrl` | `meta.iframeSrc`，路由（`/embed/<名>`）挂壳层的 iframe 视图，在应用里打开 |
+| `badge`、`badgeType`、`badgeDot` | `meta.badge`、`meta.badgeType`、`meta.dot`，由侧栏的徽标渲染 |
+| 外链的 `externalUrl` | `meta.link` |
+| 内嵌的 `externalUrl` | `meta.iframeSrc` |
 
-目录节点自动重定向到第一个可导航的子页。侧栏会展开到当前页：按地址直达、刷新或从标签页切过来时，通往当前页的各级目录自动展开；手动收起的目录在当前页换掉之前不会被重新打开。
+侧栏会展开到当前页：按地址直达、刷新或从标签页切过来时，通往当前页的各级目录自动展开；手动收起的目录在当前页换掉之前不会被重新打开。
 
 ## 组件解析
 
@@ -1034,44 +2336,93 @@ const result = await users.lock({ ids: [id] }) // BatchResult：{ succeeded, fai
 component: settings/configs/index  →  src/modules/settings/views/configs/index.vue
 ```
 
-- 壳层自带、不归任何模块的页面在 `packages/router/views.ts` 的 `coreViews` 里逐条登记（关于页 `about/project/index` → `packages/views/_core/about/index.vue`）；内嵌节点不走组件路径，统一挂 `packages/views/_core/embed/index.vue`，地址取 `meta.iframeSrc`，对方站点禁止被嵌入时浏览器不显示；
-- 登记了组件路径但找不到文件：控制台报错并回落到 404 页（侧栏仍显示该条目，报错用于定位配置错误）；菜单缺路由名的节点同样报错并跳过；
-- 视图路径要求 kebab-case 且全局唯一，由 `pnpm modules:check` 检查；
-- 每个页面包一层「名字 = 路由名」的壳组件，KeepAlive 按路由名命中缓存，页面组件自己的名字不参与；
+`resolveView`（`packages/router/views.ts`）按下面的顺序找：
+
+1. 壳层自带、不归任何模块的页面登记在 `coreViews` 表里（关于页 `about/project/index` → `packages/views/_core/about/index.vue`）；
+2. 模块视图表：`import.meta.glob('/src/modules/*/views/**/index.vue')`，去掉模块段后精确匹配；
+3. 视图来源：模块在 `setup.ts` 里用 `registerViewSource` 登记的来源，处理模块视图表认不得的路径。
+
+几条规则：
+
+- 登记了组件路径但哪里都找不到：控制台报 `[router]` 错误，该页面回落到 404（侧栏仍显示该条目，报错用于定位配置错误）；菜单节点缺路由名同样报错并跳过；
+- 内嵌节点不走组件路径，统一挂 `packages/views/_core/embed/index.vue`，地址取 `meta.iframeSrc`；对方站点禁止被嵌入时浏览器不显示；
+- 每个页面外面包一层「名字 = 路由名」的壳组件，KeepAlive 按路由名命中缓存，页面组件自己的 `name` 不参与；多个菜单指向同一个页面也各有各的壳，不串缓存；
 - 审批中心按审批业务登记的单据组件路径（如 `access/permission-request-approval/index`）用同一个 `resolveView` 加载；
-- 模块视图表之外的组件路径交给视图来源（`registerViewSource`）：守卫装路由之前把菜单里模块视图表认不得的组件路径交给各来源准备一次（`prepareViewSources`），`resolveView` 先查模块视图表再问各来源。插件模块登记了一个来源：菜单里有 `plugins/<短名>/<页>/index` 时取一次 `plugin-views.list`，声明式页面按页面描述用 `SchemaPage` 与编辑弹窗渲染，脚本页面动态导入插件的模块、在外面放好插件上下文（插件接口大版本不一致或模块加载失败时显示错误态，原因记在控制台），插件的前端文案并进当前区域、换语言时重取；取不到时插件页面回落到 404 并在控制台记下原因，内置页面照常可用（见[插件](../backend/plugins#插件的页面与接口文档)）。插件审批业务的单据组件 `plugins/<短名>/approvals/<名>/index` 不在菜单里：审批详情打开它之前再交给来源准备一次（来源已认得的组件不重取），组件拿到审批详情给的属性；用户菜单里没有插件页面时，插件的文案（如审批中心里业务的显示名）在第一次缺键时补载一次插件描述（`~/locales` 的 `onMissingText`）；
-- 后端集成测试 `PageViewsTests` 双向核对：各包登记的页面与审批单据都能按上面的规则找到视图，`src/modules/*/views/**/index.vue` 也都有登记，多出来的视图没有入口能到。
+- 视图路径要求 kebab-case 且全局唯一（`pnpm modules:check`）；后端集成测试 `PageViewsTests` 双向核对：各包登记的页面与审批单据都能按上面的规则找到视图，`src/modules/*/views/**/index.vue` 也都有登记，多出来的视图没有入口能到。
+
+插件页面就是经视图来源接进来的：守卫装路由之前，把菜单里模块视图表认不得的组件路径交给各来源准备一次（`prepareViewSources`）。插件模块的来源在菜单里出现 `plugins/<短名>/<页>/index` 时取一次 `plugin-views.list`，声明式页面用 `SchemaPage` 与编辑弹窗渲染，脚本页面动态导入插件的模块；取不到时插件页面回落到 404 并在控制台记下原因，内置页面照常可用。详见[插件](../backend/plugins)。
 
 ## 守卫
+
+`setupRouterGuard`（`packages/router/guard.ts`）在每次导航前按顺序判断：
 
 | 情况 | 处理 |
 | --- | --- |
 | 未登录 | 认证页与 `/403`、`/404`、`/500` 放行；其余带回跳地址送到登录页 |
 | 已登录访问第三方回调页 | 放行（个人中心发起的账号绑定要在这里确认） |
 | 已登录访问其他认证页 | 回首页 |
-| 首次进入（含刷新页面、打开深链） | 调 `auth.permissions` 装载动态路由，再从后端拉取偏好；按 path + query + hash 重进（深链的查询串与 OAuth 的 `?code=` 不丢） |
+| 本次页面生命周期首次进入（含刷新、打开深链） | 调 `auth.permissions` 装载动态路由与固定标签，再从后端拉取偏好；按 path + query + hash 重进，深链的查询串与 OAuth 的 `?code=` 不丢 |
 | 装载失败 | 进 `/500`；权限没写进 store，下一次导航会重试 |
 | 会话锁定 | 直接放行挂壳，由锁屏遮罩盖住，解锁后重新走守卫 |
 | 会话已失效 | 回登录页，带上原路径 |
 | 匹配不到路由 | 进 `/404` |
 | `meta.permissions` 不在有效权限里 | 进 `/403` |
-| 独立公共页（`meta.standalone`，如控制中心、OAuth 同意页） | 不挂主布局、不进标签栏；错误页同样不进标签栏 |
+| 独立公共页（`meta.standalone`，如控制中心、OAuth 同意页）与错误页 | 不挂主布局、不进标签栏 |
 
-刷新令牌后权限清空、下一次导航重取，角色指派的变化随之生效；切换租户、切换激活角色、开始或结束模仿后整页重建（`relaunchApp`）。
+刷新令牌后权限清空、下一次导航重取，角色指派的变化随之生效；切换租户、切换激活角色、开始或结束模仿后整页重建（`relaunchApp`），守卫按新会话重取权限、重装菜单路由。
 
 未读的强制阅读公告不在守卫里处理：主布局挂载时拉取，以不可关闭的弹窗逐条拦截，读完才能继续操作。
 
 ## 首页
 
-登录后的落点与 `/` 的跳转目标取菜单树里第一个显示的页面（深度优先）。菜单里没有页面时用 `VITE_HOME_PATH` 兜底（仓库的 `.env` 设为 `/workbench/dashboard`）；关掉后端工作台模块时把它留空。
+登录后的落点与 `/` 的跳转目标按顺序取：
+
+1. 外部账号：`auth.permissions` 返回的 `homePath`（所属主体类别登记的首页）；
+2. 菜单树里深度优先第一个在导航里显示的页面（都隐藏时取第一个页面）；
+3. `VITE_HOME_PATH`（仓库的 `.env` 设为 `/workbench/dashboard`；关掉后端工作台模块时把它留空）。
 
 ## 标签页与缓存
 
-访问过的页面进标签栏。菜单里设为固定标签的页面在菜单装好后就排在标签栏最前（没访问过也在），不能关闭、也不能取消固定，工作台缺省固定；固定与否只看菜单，首页不特殊。手动固定的标签可以取消。标签标题存文案键，切换语言时跟着变。偏好里可关掉访问历史（只留当前页）或限制标签数。菜单的「缓存」与「固定标签」两个展示字段在菜单管理里可调，后端登记给缺省值。
+访问过的页面进标签栏。
 
-## 下一步
+- **固定标签**：菜单里设为固定标签的页面在菜单装好后就排在标签栏最前（没访问过也在），不能关闭、也不能取消固定；页面登记给缺省值（工作台缺省固定），运营可在菜单管理里改。手动固定的标签可以取消。
+- **缓存**：菜单节点开了「缓存」的页面，打开后进 KeepAlive，切走再回来不重新渲染；页面登记的缺省是不缓存，在菜单管理里打开。
+- **标题**：标签存的是文案键，切换语言时跟着变。
+- **数量**：偏好里可以关掉访问历史（只留当前页）或限制标签数，超出时关掉排在最前的一个可关闭标签。
 
-- [权限与脱敏](./permission) · [开发流程](./development) · [后端权限管理](../backend/permission)
+## 进阶与大型项目建议
+
+- **页面多了用目录组织，不用改代码**：页面登记里的 `directory` 给缺省目录，运营可以在菜单管理里再调层级，前端不感知。
+- **缓存按需开**：列表页开缓存能保住筛选与滚动位置，但每个缓存页都常驻内存；数据要求实时的页面不要开。
+- **深链要能直接打开**：守卫在首次装载后按 path + query + hash 重进，页面应从路由查询参数恢复状态（例如 `/workflow/approvals?tab=todo`），分享链接才有用。
+- **路由配置出错时看控制台**：所有「找不到视图」「缺路由名」「动态路由加载失败」都以 `[router]` 开头打印，不会静默吞掉。
+
+## 扩展与二次开发
+
+- **加业务页面**：后端登记页面，前端在对应模块建 `views/<路径>/index.vue`，见[开发流程](./development)；
+- **加不进菜单的前端页面**：在 `src/router/routes.ts` 的 `RootLayout` 子路由里加，`meta.hidden: true`；要全屏、不挂主布局的加在顶层并设 `meta.standalone: true`；
+- **加壳层自带页面**（不归任何模块，但要进菜单）：后端照样登记，前端在 `packages/router/views.ts` 的 `coreViews` 里加一条组件路径到视图的映射；
+- **从别处加载页面**：实现一个 `ViewSource`（`prepare` 预取、`resolve` 给出加载器），在模块 `setup.ts` 里 `registerViewSource`，插件模块就是样板；
+- **嵌入外部系统**：在菜单管理里加内嵌节点即可，不用写代码。
+
+## 常见问题
+
+**菜单里有，点进去 404？**
+组件路径找不到视图文件。对照「组件解析」的规则检查文件位置与 kebab-case；控制台的 `[router]` 报错里有组件路径。
+
+**刷新后一直停在 500？**
+`auth.permissions` 调用失败。看网络面板里这个请求的响应；它恢复后下一次导航会重试。
+
+**给账号加了角色，菜单没变？**
+权限与菜单在整页加载时取一次，令牌刷新后下一次导航重取；想立刻看到就刷新页面。
+
+**部署到子路径后刷新 404？**
+`history` 模式需要 Web 服务器把未知路径回退到 `index.html`；不想配回退就用缺省的 `hash` 模式。`VITE_BASE` 要与子路径一致。
+
+## 延伸阅读
+
+- [权限与脱敏](./permission) · [开发流程](./development) · [框架简介](./introduction)
+- [后端权限管理](../backend/permission) · [插件](../backend/plugins)
 
 ---
 
@@ -1079,31 +2430,131 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 
 # Schema 驱动页面
 
-本页说明列表页引擎 SchemaPage 的页面定义、资源适配器与导入导出，适用于编写列表页的前端开发者。
+本页说明列表页引擎 SchemaPage 的页面定义、资源适配器、导入导出与个人设置，适用于编写列表页的前端开发者。
 
-`SchemaPage`（`~/components`）用一份字段定义（`ListFieldSchema[]`）同时派生搜索、列、导出与导入；列设置、多列排序、密度、条件预设、树表、行速览、批量删除与批量启停都已内置。资源适配器把它的查询参数转成后端的 `PageRequest`。
+`SchemaPage`（`~/components`）用一份字段定义（`ListFieldSchema[]`）同时派生搜索区、表格列、导出列与导入模板；列设置、多列排序、密度、条件预设、树表、行速览、批量删除与批量启停都已内置。页面只写「有哪些字段、能做哪些操作、数据从哪来」，交互细节由引擎统一处理。
 
-用户、角色、菜单、租户、套餐、部门、岗位、参数、字典、业务编号、文件、各日志页等列表页都用它。样板见 `src/modules/settings/views/configs`。
+用户、角色、菜单、租户、套餐、部门、岗位、参数、字典、业务编号、文件、各类日志等列表页都用它。样板见 `src/modules/settings/views/configs`，新增一页的完整步骤见[开发流程](./development)。
+
+## 什么时候用 SchemaPage
+
+后台大部分页面是同一个形状：上面一块搜索区，中间一张表，表头有排序，每行有几个操作，勾选后可以批量处理。把这个形状收进一个引擎，和每页手写相比：
+
+| 方面 | SchemaPage | 每页手写 |
+| --- | --- | --- |
+| 字段来源 | 一份 `fields`，搜索、列、导出、导入同源，改一处全部跟上 | 搜索表单、列定义、导出列各写一份，容易对不上 |
+| 一致性 | 列设置、排序、预设、导出导入、批量操作在所有列表页表现一样 | 每页自己实现，行为和样式会慢慢分叉 |
+| 后端对齐 | 筛选必须在资源适配器里登记运算符，没登记即报错 | 漏传条件时往往静默查出全部数据 |
+| 灵活度 | 布局固定，个性化靠 `render`、插槽与默认插槽里的弹窗 | 完全自由 |
+| 学习成本 | 要熟悉 `PageSchema` 与资源方法 | 只要会组件库 |
+
+适合用它的：以「查询 + 表格 + 行操作」为主的管理页，包括主从页（两张 SchemaPage 并排，见字典页 `settings/views/dicts`）和树表（菜单、部门）。
+
+适合手写的：页面主体不是一张表。例如链路追踪（`auditing/views/traces`）是调用树与时间轴，服务器监控（`maintenance/views/server`）是指标面板，站点设置（`settings/views/site`）是一张大表单，代码生成（`codegeneration/views/code-gen`）是分步向导，聊天（`chat/views/conversations`）是会话界面。这些页面仍用 `~/contracts` 调接口、用组件库的组件，只是不经过列表页引擎。
+
+## 结构
+
+<FeBaseSchemaPageDiagram />
+
+一张列表页由三部分组成：
+
+- **页面定义 `PageSchema`**：字段、操作、权限码和资源，通常写成一个 `computed`，文案随界面语言切换。
+- **SchemaPage 组件**：读页面定义，派生出搜索区、表格、工具栏、批量浮条、导出导入对话框，并保存本人的列设置与条件预设。
+- **资源适配器 `SchemaResource`**：把引擎的查询参数换成 `~/contracts` 的操作调用。它是页面和后端契约之间唯一的接缝，筛选、排序、删除、启停、导入导出都从这里走。
+
+## 快速开始
+
+```vue
+<script setup lang="ts">
+import type { ConfigRow } from './use-configs'
+import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
+import { XhFormRoot } from '@xihan-ui/vue'
+import { computed, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { renderTag, SchemaPage, XEditModal } from '~/components'
+import { toast } from '~/composables'
+import { configsResource, useConfigEditor } from './use-configs'
+
+const { t } = useI18n()
+const editor = useConfigEditor(isPlatformCaller)
+const resource = configsResource()
+const editFormId = useId()
+const schemaPageRef = ref<SchemaPageInstance | null>(null)
+const asRow = (row: object) => row as ConfigRow
+
+const fields = computed<ListFieldSchema[]>(() => [
+  { key: 'name', title: t('settings.configs.fields.name'), dataType: 'string', sortable: true, importable: true, required: true, exportable: true, minWidth: 160, order: 1 },
+  { key: 'status', title: t('settings.configs.fields.status'), dataType: 'enum', searchable: true, options: statusOptions.value,
+    render: row => renderTag(statusLabel(asRow(row).status), asRow(row).status === 'Active' ? 'success' : 'danger'), width: 90, order: 10 },
+])
+
+const schema = computed<PageSchema>(() => ({
+  pageCode: 'settings.configs',
+  pageName: t('settings.configs.title'),
+  exportPermission: 'settings.configs.read',
+  rowKey: 'id',
+  fields: fields.value,
+  resource: resource as unknown as PageSchema['resource'],
+  actions: [
+    { key: 'create', title: t('settings.configs.actions.create'), scope: 'page', tone: 'brand', icon: 'lucide:plus', permission: 'settings.configs.create' },
+    { key: 'edit', title: t('common.actions.edit'), scope: 'row', icon: 'lucide:pencil', visible: row => editor.isOwn(asRow(row)), permission: 'settings.configs.update' },
+  ],
+}))
+
+function onAction(payload: SchemaActionPayload) {
+  const row = payload.row ? asRow(payload.row) : undefined
+  switch (payload.key) {
+    case 'create':
+      editor.startCreate()
+      break
+    case 'edit':
+      if (row)
+        editor.startEdit(row)
+      break
+  }
+}
+
+async function onSubmit() {
+  if (await editor.submit()) {
+    toast.success(t('common.messages.save_success'))
+    void schemaPageRef.value?.reload()
+  }
+}
+</script>
+
+<template>
+  <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
+    <!-- 默认插槽放本页自己的弹窗与抽屉 -->
+    <XEditModal v-model:show="editor.open.value" :title="modalTitle" :loading="editor.submitting.value" :form-id="editFormId">
+      <XhFormRoot :id="editFormId" class="xh-edit-form-grid" @submit="onSubmit">
+        <!-- 每个字段一组 XhFieldRoot，见开发流程的「编辑弹窗」 -->
+      </XhFormRoot>
+    </XEditModal>
+  </SchemaPage>
+</template>
+```
+
+示例摘自样板页 `src/modules/settings/views/configs`，省略了 `statusOptions`、`statusLabel`、`modalTitle`、`isPlatformCaller` 的定义；表单字段的写法见[编辑弹窗](./development#编辑弹窗)。
+
+`PageSchema` 和 `ListFieldSchema` 带行类型参数，但 SchemaPage 的 prop 收的是宽松的行类型，页面一般直接写不带参数的 `PageSchema`，在回调里用 `asRow(row)` 转成本页的行类型。
 
 ## 页面定义
 
-```ts
-const schema = computed<PageSchema>(() => ({
-  pageCode: 'settings.configs', // 列设置、搜索设置、条件预设、导入历史按它存
-  pageName: t('settings.configs.title'),
-  rowKey: 'id', // 缺省 basicId，契约的行主键是 id
-  fields: fields.value,
-  resource: resource as unknown as PageSchema['resource'], // 资源适配器
-  exportPermission: 'settings.configs.read',
-  importPermission: 'settings.configs.create',
-  batchRemovable: true,
-  removePermission: 'settings.configs.delete',
-  statusPermission: 'settings.configs.update',
-  actions: [/* 页面级、行级与批量操作 */],
-}))
-```
-
-`PageSchema` 不带泛型，回调里用 `asRow(row)` 转成本页的行类型。其他项：`pageSize`（缺省 20）、`tree`（`{ childrenKey?, defaultExpandAll? }`，存在即树表）。页面经模板 ref（`SchemaPageInstance`）调用 `reload()` 重新取数，`@action` 接收操作事件。
+| 项 | 说明 |
+| --- | --- |
+| `pageCode` | 页面唯一码，列设置、搜索设置、条件预设与导入历史都按它存；与后端页面登记的页面码一致 |
+| `pageName` | 页面名称（可写文案键），用作本页业务引导一章的标题；本地 CSV 的文件名取 `pageCode` |
+| `rowKey` | 行主键字段，缺省 `basicId`；契约的行主键是 `id` 时要写 `'id'` |
+| `fields` | 字段定义，见下文 |
+| `resource` | 资源适配器，见[资源适配器](#资源适配器) |
+| `actions` | 页面级、行级与批量操作 |
+| `pageSize` | 缺省每页条数，缺省 20 |
+| `tree` | `{ childrenKey?, defaultExpandAll? }`，存在即树表，见[树表](#树表) |
+| `exportPermission` / `importPermission` | 导出、导入按钮的权限码，见[导出与导入](#导出与导入) |
+| `batchRemovable` / `removePermission` | 开启内置批量删除及其权限码，依赖 `resource.remove` |
+| `statusPermission` | 批量启用、停用的权限码，依赖 `resource.updateStatus` |
+| `importFields` / `importReady` / `resourceCode` | 导入专用，见[导出与导入](#导出与导入) |
+| `guide` | 本页的业务引导步骤，排在列表页通用引导之后 |
 
 ### 字段
 
@@ -1116,15 +2567,19 @@ const schema = computed<PageSchema>(() => ({
 | 基础 | `key`、`title`、`dataType`（`string` / `text` / `number` / `boolean` / `enum` / `date` / `datetime` / `money` / `percent` / `tag` / `json` / `image` / `file` / `avatar` / `email` / `phone` / `url`）、`order` |
 | 列 | `visible`、`width` / `minWidth`、`fixed`、`ellipsis`、`render`、`formatter`（`maskPhone` / `maskEmail` / `maskIdCard`）、`treeColumn` |
 | 搜索 | `searchable`（常用搜索）、`advancedSearch`（高级搜索）、`searchRange`（日期区间）、`searchMultiple`（多选）、`searchFilterable`（可输入筛选的单选下拉）、`searchPlaceholder` |
-| 选项 | `options`、`optionsLoader`（异步加载，同一加载器只请求一次）、`dictCode`（系统字典） |
+| 选项 | `options`、`optionsLoader`（异步加载，同一加载器在本页只调一次）、`dictCode`（系统字典） |
 | 排序 | `sortable`（服务端排序，可多列） |
 | 导入导出 | `exportable`、`importable`、`required`（导入必填）、`importHint`（导入模板说明行里的取值提示） |
 | 权限 | `permission`：没有该权限时字段隐藏 |
 
-- 只放进搜索、不当列的字段写 `visible: false`；
-- 可搜索、可排序的只放后端 `Queries/` 白名单里的字段，否则请求会被后端以 VALIDATION 拒绝；
-- `tag` / `enum` 字段按选项出中性标签；要按状态着色的列用 `render` + `renderTag(label, tone)`；
+写字段时注意：
+
+- 只放进搜索、不当列的字段写 `visible: false`。
+- 可搜索、可排序的只放后端 `Queries/` 白名单里的字段，否则请求会被后端以 VALIDATION 拒绝。
+- `optionsLoader` 或 `dictCode` 取到的选项优先，取不到再用静态 `options`；单元格按值显示名称，搜索区渲染成下拉，导入时按选项文本反查值。
+- `tag` / `enum` 字段按选项出中性标签；要按状态着色的列用 `render` + `renderTag(label, tone)`。
 - `render` 用 `h()` 生成的节点不带页面 scope，样式写 `:deep()`。
+- `formatter` 的打码只是显示格式，不是安全措施。受保护的字段由后端按字段安全规则处理，见[权限与脱敏](./permission#字段安全与脱敏)。
 
 ### 操作
 
@@ -1133,10 +2588,39 @@ const schema = computed<PageSchema>(() => ({
   visible: row => editor.isOwn(asRow(row)), permission: 'settings.configs.update' }
 ```
 
-- `scope: 'page' | 'row' | 'batch'`：工具栏、行操作菜单、勾选后的批量浮条；
-- `tone`（组件库语气，如 `brand`、`danger`、`warning`）、`confirm` 与 `confirmText`（行级可传函数，写明操作对象）、`disabled`；
-- `permission` 直接填操作的权限码，没有权限的按钮不显示；
-- `visible` 处理业务上的可见性（例如租户看到平台参数只能「覆盖此参数」，不能编辑）。
+- `scope: 'page' | 'row' | 'batch'`：分别出现在工具栏、行操作菜单、勾选后的批量浮条。
+- `tone`（组件库语气，如 `brand`、`danger`、`warning`）、`confirm` 与 `confirmText`（行级可传函数，写明操作对象）、`disabled`。
+- `permission` 直接填操作的权限码，没有权限的按钮不显示。
+- `visible` 处理业务上的可见性，例如租户看到平台参数只能「覆盖此参数」，不能编辑。
+
+点击后组件发出 `action` 事件，载荷是 `{ key, scope, row?, rows? }`：行操作带 `row`，批量操作带 `rows`。引擎不替页面执行操作，打开弹窗、调接口、刷新都由页面在事件里处理。
+
+### 属性插槽与实例方法
+
+| 类型 | 名称 | 用途 |
+| --- | --- | --- |
+| 属性 | `schema` | 页面定义 |
+| 属性 | `rowProps(row, index)` | 给每行附加属性（class、style、事件），主从页用它做整行点选与当前行高亮 |
+| 事件 | `action` | 页面级、行级与批量操作 |
+| 插槽 | 默认（参数 `reload`） | 本页的弹窗、抽屉 |
+| 插槽 | `toolbar`（参数 `reload`） | 工具栏里刷新按钮之前的自定义项 |
+| 插槽 | `toolbar-leading` | 工具栏最前面的标签，如主从页里当前选中的主对象名 |
+| 插槽 | `import-options` | 导入对话框里页面自己要补的输入 |
+
+经模板 ref 可以调用：
+
+| 方法或状态 | 说明 |
+| --- | --- |
+| `reload()` | 按当前条件重新取数 |
+| `formatRow(row)` | 按字段定义把一行格式化成文本，与导出用的同一套规则 |
+| `remove(id)` | 调 `resource.remove` 删除一条，提示成功后刷新（不弹确认，确认由页面自己做） |
+| `clearSelection()` | 清空勾选 |
+| `filters` | 当前筛选值 |
+| `rows` | 当前页的数据，主从页据此同步「当前行」 |
+| `presets`、`activePresetCode` | 已存的条件预设与正在用的那条 |
+| `savePreset(name)`、`applyPreset(code)`、`removePreset(code)`、`setDefaultPreset(code)` | 条件预设的保存、套用、删除与设为默认（`setDefaultPreset(null)` 取消默认） |
+
+`SchemaPageInstance` 类型只声明了 `reload` 与 `formatRow`。要用其余成员时，在页面里按需扩展这个类型。
 
 ## 资源适配器
 
@@ -1170,7 +2654,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | `importCenter` | 服务端导入：批量导入操作 ID、交给它的其余字段与字段的取值形状（与 `create` 二选一） |
 | `export` | 接入导出中心：用 `~/contracts` 的 `exportCenter(列表操作 ID, 筛选登记或请求构造, { wholeList?, columnPaths? })` 生成 |
 
-`toPageRequest(params, mapping)`：
+`toPageRequest(params, mapping)` 把引擎的查询参数换成后端的 `PageRequest`：
 
 | 映射项 | 作用 |
 | --- | --- |
@@ -1183,6 +2667,19 @@ export function configsResource(): SchemaResource<ConfigRow> {
 只接登记过的字段：出现没登记的搜索字段、区间或多选条件即抛错，不静默丢掉条件。区间与多选要后端同样接受。`toSchemaPageResult(result, params)` 把 `{ items, total, page }` 转成 SchemaPage 读的分页结果。
 
 套餐、菜单这类后端不分页的列表，资源在前端切片或本地筛选整棵树；出现后端不支持的条件同样报错。
+
+批量删除与批量启停对勾选的每一行各调一次 `remove` / `updateStatus`，全部结束后汇总提示成功与失败条数并刷新。后端提供了批量操作（如 `configs.delete` 收 `ids` 数组）也按单条调，换来的是每行失败可以单独统计。
+
+## 树表
+
+`tree` 存在即进入树表模式：
+
+- 取数走 `resource.tree`，一次返回嵌套数组，不分页，不显示分页器；
+- 子行按 `childrenKey`（缺省 `children`）展开，`defaultExpandAll` 缺省为 `true`；
+- 字段里用 `treeColumn: true` 标出承载展开箭头的那一列；
+- 本地 CSV 导出整棵树。
+
+菜单、部门页是树表。代码生成器也带树表模板（`TreePage.sbn` / `TreeSchema.sbn`），生成的页面与手写的同构。
 
 ## 导出与导入
 
@@ -1203,28 +2700,86 @@ export function configsResource(): SchemaResource<ConfigRow> {
 - `create`：只收 CSV，前端解析、校验必填与取值，并发 4 逐行新建；失败行可下载错误明细，导入完由前端记一条导入历史（`import-histories.create`，记下 `pageCode` 与页面声明的 `resourceCode`）。
 - `importCenter`：收 CSV 与 Excel（XLSX），文件上传后交给服务端导入（`import-tasks.submit`，见[导入任务](../backend/file#导入任务)），对话框按秒查进度，结束后列出前 200 条行错误，失败行连同原因在结果文件里下载；导入历史由后端记。导入字段按 `dataType` 换成列的取值形状（数字、布尔、日期、日期时间、JSON，其余是文本），一格多个编码的在 `valueTypes` 里写 `List`；`parameters` 是与行一起交过去的其余字段，日期按当前的显示时区换算。
 
+两种导入怎么选：
+
+| 方面 | `create`（前端逐行） | `importCenter`（服务端） |
+| --- | --- | --- |
+| 文件格式 | CSV | CSV、Excel |
+| 数据量 | 适合量不大的文件，导入期间页面要开着 | 适合大文件，任务在服务端执行 |
+| 事务与校验 | 每行一次新建请求，复用新建操作的全部校验 | 后端导入器统一校验与写入 |
+| 接入成本 | 只要有新建操作 | 后端要提供批量导入操作 |
+
 导入前要页面自己补的输入（如用户导入共用的初始密码）放进 `#import-options` 插槽，`importReady` 返回是否已填好，没填好时「开始导入」不可点。对话框里显示本人在这一页最近几次导入。
 
 ## 个人设置
 
-列设置、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。
+列设置、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
 
 排序有三处来源：列设置里每列的升 / 降箭头是这页的默认排序（多列时按列的先后定优先级），点列头排序只在本次浏览有效，条件预设存的是保存那一刻正在用的排序。首次加载时设了默认预设的按预设，否则按默认排序；开着同步时等后端那份回来再定，换了设备也按账号上的默认排序。搜索区「重置」清空筛选后回到默认排序。
 
-条件预设的入口是搜索区的书签按钮，跨设备同步由偏好设置里单独的「条件预设」开关控制（与表格设置分开）：
+条件预设的入口是搜索区的书签按钮：
 
 - 点开后在「预设条件」下列出已存的预设：点名称即套用（筛选、排序与每页条数），悬停能看到它存的筛选与排序；点眼睛预览，下面那块换成它存的条件（名称行收起、保存置灰），再点一次或关掉浮层即还原；星标设为默认（再点一次取消），也可以删除。浮层底部有一段同款说明。
 - 「当前条件」第一行填预设名称，下面每个条件一个标签、一行一个，列出现在的筛选（字段名与选项名、日期区间、多选的值）、排序与每页条数，保存的就是这些；右上角保存（在名称框里回车也行），与已有预设同名时覆盖它。
 - 设了默认预设的页面在首次加载时就按它查询，不会先按空条件查一遍。开着同步时会等后端那份回来，它和列设置是同一条记录，不多等一趟。
-- 页面也可以经模板 ref 调用 `saveView`、`applyView`、`removeView` 与 `setDefaultView`（传 `null` 取消默认）。
+- 页面也可以经模板 ref 调用 `savePreset`、`applyPreset`、`removePreset` 与 `setDefaultPreset`，见[属性插槽与实例方法](#属性插槽与实例方法)。
+
+`pageCode` 是这些设置的键。改了一页的 `pageCode`，用户在这页存的列设置和预设就对不上了，所以它应当和后端页面码一样稳定。
 
 ## 已知限制
 
 - 树表的批量操作只认勾选的顶层行。
+- 本地 CSV 导出至多 5000 行，要导更多请接导出中心。
+- 页面布局固定为搜索区、工具栏、表格、分页四块，不能在表格上方插入整块自定义区域；需要的话放进默认插槽里的抽屉或另写页面。
 
-## 下一步
+## 进阶与大型项目建议
 
-- [契约与请求](./request) · [常用组件](./components) · [权限与脱敏](./permission)
+- **资源适配器单独成文件**。放在页面目录的 `use-<资源>.ts`，页面只引用它。筛选登记写一次，同时传给 `toPageRequest` 和 `exportCenter`，列表和导出的条件就不会分叉。
+- **字段定义用 `computed`**。标题和选项随界面语言变化，写成常量会在切换语言后停在旧文案。
+- **`pageCode` 与后端页面码一致并保持稳定**。它同时是个人设置、导入历史的键，改名会让用户的设置失效。
+- **一页一个列表操作**。主从页、带页签的页面里每张表各有自己的 `pageCode` 和资源，不要让两张表共用一个资源实例。
+- **批量写入较重时改走服务端**。批量删除、批量启停是逐条请求；数据量大或需要整体事务时，后端提供批量操作，页面用 `batch` 级的自定义操作调用它。
+- **加了导出就跑导出列测试**。`page-columns.spec.ts` 会挂载声明了导出的页面并核对每一列，算出来的列记得给 `columnPaths`。
+- **能用代码生成就先生成**。代码生成器的前端模板（`Page.sbn`、`Schema.sbn` 与树表的两份）产出的就是 SchemaPage 页面和资源适配器，生成后再按业务补字段与操作。
+
+## 扩展与二次开发
+
+| 想做的事 | 做法 |
+| --- | --- |
+| 某列显示成徽标、链接、头像组 | 字段写 `render`，样式写 `:deep()` |
+| 工具栏加自定义按钮 | 加 `scope: 'page'` 的操作；要放下拉或开关时用 `toolbar` 插槽 |
+| 主从页联动 | 两张 SchemaPage，主表用 `rowProps` 做整行点选，监听主表 ref 的 `rows` 同步当前行，切换后调从表的 `reload()` |
+| 详情、编辑弹窗 | 放进默认插槽，保存后调 `reload()` |
+| 新的字段显示类型或打码格式 | 改 `packages/components/schema` 的渲染器与类型，所有列表页一起受益；不要在单页里复制一份 |
+| 本页的操作引导 | 在 `guide` 里写步骤，目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作 |
+| 搜索字段要特殊映射 | 在资源里自己构造请求，或用 `bounds` 把两个输入框落到同一后端字段 |
+
+通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完跑 `pnpm check`、`pnpm test`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
+
+## 常见问题
+
+**搜索时报「搜索字段 xxx 没有登记后端筛选运算符」？**
+字段标了 `searchable`，但资源的 `toPageRequest` 映射里没有它。在 `filters`（区间、多选分别在 `ranges`、`multiples`）里登记，并确认后端 `Queries/` 允许按它筛选。
+
+**能排序的列一点就报 VALIDATION？**
+后端排序白名单里没有这个字段。要么去掉 `sortable`，要么在后端查询里放开它。
+
+**导出按钮不出现？**
+页面没写 `exportPermission`，或当前用户没有这个权限码；另外导出列为空（没有 `exportable` 字段且没有可见列）时也不出。
+
+**导出中心导出的某一列是空的？**
+这一列是在浏览器里算出来的，响应里没有同名键。给它写 `columnPaths`，或给 `null` 不导这一列。
+
+**换了设备，列设置没跟过来？**
+检查偏好设置「通用」里「表格设置」的同步开关；关着时只存在本机。
+
+**行操作写了 `permission` 仍然显示？**
+确认填的是后端权限码且当前账号确实没有它。权限码拼写错误会被 `pnpm permissions:check` 拦下。
+
+## 延伸阅读
+
+- [开发流程](./development) · [契约与请求](./request) · [常用组件](./components) · [权限与脱敏](./permission)
+- [文件与导入导出](../backend/file) · [管理后台](/concepts/admin-console)
 
 ---
 
@@ -1232,72 +2787,229 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 # 布局与主题
 
-本页说明前端的设计令牌、样式约束、布局与偏好同步，适用于前端开发者。
+前端的外观由三部分拼成：XiHan.UI 的语义令牌决定组件怎么画，应用令牌与令牌桥决定这套令牌取什么值，偏好设置让每个用户在此之上调明暗、主色、圆角、密度与布局，并跨设备同步。本页讲这三部分怎样配合、壳层由哪些区域组成，以及二次开发时改主题该改哪里。
 
-XiHan.UI 是组件与样式契约的真源：组件只认 `--xh-*` 语义令牌，应用把自己的配色、圆角与布局语义映射上去。
+## 概念
+
+### 解决什么问题
+
+中后台应用的外观有两类需求：产品方要统一品牌（主色、圆角、字号、暗色），用户要按习惯调整（布局形态、密度、标签栏样式、要不要水印）。如果每个页面、每个组件各自写颜色与尺寸，换一次主色就要改遍全站，暗色与高对比度也无从保证。
+
+这里的做法是**只认语义令牌**：组件库与应用样式只读 `--xh-*` 语义令牌（如 `--xh-bg-surface`、`--xh-fg-muted`、`--xh-shape-control`），从不写死颜色与圆角；令牌的取值由应用统一改写，偏好设置再在运行时改写其中一部分。于是换主色、切暗色、调圆角都只动根元素上的几个变量，组件、浮层与页面一起换。语义令牌本身的设计见 XiHan.UI 的[主题](https://ui.docs.xihanfun.com/guide/theme)与[样式](https://ui.docs.xihanfun.com/guide/styling)。
+
+### 取舍
+
+| 做法 | 优点 | 代价 |
+| --- | --- | --- |
+| 只用语义令牌（本应用的做法） | 换主题只改令牌；暗色、高对比度、密度由组件库整轴切换 | 写样式时要先找对令牌；缺的令牌要回组件库补，不能就地写死 |
+| 页面里写死颜色与尺寸 | 写得快 | 暗色、高对比度、换主色都会漏；门禁（`px:check`、stylelint）会拦下 |
+
+选择建议：业务页面几乎不需要自己写颜色，用组件与 Tailwind 的主题工具类即可；要做品牌定制时改令牌层（见[扩展与二次开发](#扩展与二次开发)），不要逐页覆盖组件样式。
 
 ## 令牌分层
 
+<FeUiThemePipelineDiagram />
+
 | 层 | 位置 | 作用 |
 | --- | --- | --- |
-| 应用令牌 | `packages/design/variables.css` | HSL 分量形式的应用令牌（`--primary`、`--background`、`--radius`…），明暗两套 |
-| 令牌桥 | `packages/design/xihan-ui.css` | 在 `xihan.overrides` 层把 XiHan.UI 的 `--xh-*` 改写到应用令牌上；`:root`、`.dark` 与浮层壳的 `[data-theme]` 各写一份，组件库与浮层随之换色 |
-| Tailwind | `src/styles/index.css` | 样式总入口：定死层序，`@theme inline` 把页面用到的主题色与排版工具类映射到 `hsl(var(--x))` 与 `--xh-*`，在使用处解析，嵌套的 `.dark` 容器随之切换 |
-| 应用样式 | `packages/design/*.css`、`src/styles/admin-page.css` | 宿主基线、动效令牌桥、页面过渡、原生滚动条与共享结构件，只读 `--xh-*` 语义令牌 |
+| 应用令牌 | `packages/design/variables.css` | HSL 分量形式的应用令牌（`--primary`、`--background`、`--card`、`--border`…），明暗两套；主色一族与圆角在运行时由 `useTheme` 改写，这里是首帧缺省 |
+| 令牌桥 | `packages/design/xihan-ui.css` | 在 `xihan.overrides` 层把 XiHan.UI 的 `--xh-*` 改写到应用令牌上；`:root`、`.dark` 与浮层壳的 `[data-theme]` 各写一份，组件库与经 Portal 挂出的浮层随之换色 |
+| 样式入口 | `src/styles/index.css` | 定死层序（组件库各层 → Tailwind → `xihan.overrides`），引入组件库皮肤与 Tailwind，`@theme inline` 把页面用到的主题色与排版工具类映射到应用令牌与 `--xh-*`，在使用处解析，嵌套的 `.dark` 容器随之切换 |
+| 应用样式 | `packages/design/*.css`、`src/styles/admin-page.css` | 宿主基线、动效、页面过渡、原生滚动条（`scrollbar.css`）、玻璃拟态与共享结构件（`ui.css`），只读 `--xh-*` 语义令牌 |
 
-偏好由 `useTheme` 与 `useHtmlStyle` 写到 `<html>`：明暗写 `.dark` / `.light` 类与 `data-theme`，密度写 `data-density`，图表配色写 `data-xh-chart-palette`，高对比度写 `data-contrast`（`more` / `default`），主题色写 `--primary` 与派生的品牌色阶，圆角写 `--radius` / `--radius-card`，另有根字号、灰度滤镜与色弱模式的红绿色觉校正滤镜（隐藏的 SVG `feColorMatrix`，明暗不变，只把红绿差异挪到蓝黄方向）。
+组件的 `<style scoped>` 不进层，压得住全部层，是页面级微调的出口；但微调也只取令牌。
 
-## 约束
+### 偏好怎样写到页面上
 
-| 项 | 规则 |
-| --- | --- |
-| 圆角 | 偏好设置的 `--radius` 接到组件库的圆角种子 `--xh-radius-seed`：控件、承载面与浮层同一档（卡片取 `--radius-card`），内嵌件（菜单与下拉的行、方框、已选标签）取一半，对话框与抽屉朝页面的两角、通知卡片取 1.25 倍；自写样式只写形状角色 `--xh-shape-control / surface / overlay / inset / sheet`，不写 `--xh-radius-*` 档位；`pill` 只用于明确的胶囊语义，正方盒取 `circle` |
-| 按压 | 按钮按下只换面、不缩放（随组件库缺省，不改写 `--xh-motion-scale-press`）；减弱动效下去掉非必要的位移 |
-| 聚焦环 | 与组件库同一道：`outline: var(--xh-ring-width) solid var(--xh-ring-focus); outline-offset: var(--xh-ring-offset)`，2px 画在元素自己的盒内，外沿与边框外沿重合，裁切容器不必为它留位。面是实心或任意颜色时内侧衬一道底色间隔线：`box-shadow: inset 0 0 0 calc(var(--xh-ring-width) + var(--xh-ring-gap-width)) var(--xh-ring-gap)`（有边框时扣掉边框宽） |
-| 浮层 | 锚定浮层走 frosted（实体底 + 描边 + 柔和投影，不叠背景模糊）；玻璃拟态只用在命令面板、登录与注册页的卡片和右上角工具条、灵动岛、标签总览遮罩、控制中心面板、页面切换的加载遮罩，统一取 `packages/design/ui.css` 的 `.app-glass` / `--app-glass-*` |
-| 取值 | 颜色、间距、圆角、阴影、层级、动效只用语义令牌，不写裸色值 |
-| CSS 写法 | `.css` 文件和 `.vue` 的 `<style>` 块用与 XiHan.UI 皮肤同一套 stylelint 规则（`stylelint.config.mjs`，随 `pnpm lint`）：逻辑属性；颜色只取 `--xh-*` 或由它调出的 `color-mix()`，不读应用配色变量，组件局部变量的取值也一样；圆角、内距、间隙只取 `--xh-shape-*` / `--xh-space-*`；过渡逐个列属性、不写 `all`；字号取 `--xh-font-size-*` / `--xh-text-*-size`、图标尺寸取 `--xh-glyph-size-*`，不写 px、rem；原生滚动条只在 `scrollbar.css` 里给 |
-| 裸 px | `pnpm px:check`：`.css`、`.vue` 全文（样式、模板里的行内 style 与 Tailwind 任意值如 `text-[13px]`、脚本里的样式对象）与 `.ts`（不含测试）里的裸 px 按文件计数（`scripts/px-allowlist.json`），只许减不许增，新文件不进白名单；`0px`、`1px` / `2px`（描边与发丝线）、`9999px` 不计 |
-| 令牌 | 引用的 `--xh-*` 必须存在于已安装的组件库里（`pnpm token:check`） |
-| 修补 | 不用页面 CSS 修补组件库的通用缺陷，回 XiHan.UI 修；令牌桥只映射品牌与布局语义，不改组件结构 |
-| 风格 | 紧凑、任务导向，不在控制台页面用营销式大标题、装饰性 Hero、夸张渐变或装饰留白 |
+偏好的值存在 Pinia 的 app store（`~/stores` 的 `useAppStore`，内部分 theme、layout、preferences 三片），由两个组合函数写到 `<html>`：
+
+| 写到 `<html>` 的 | 由谁写 | 来自哪项偏好 |
+| --- | --- | --- |
+| `.dark` / `.light` 类与 `data-theme` | `useHtmlStyle` | 明暗（亮、暗、跟随系统） |
+| `data-density` | `useHtmlStyle` | 界面密度（`comfortable` / `compact`） |
+| `data-contrast`（`more` / `default`） | `useHtmlStyle` | 高对比度 |
+| `data-xh-chart-palette` | `useHtmlStyle` | 图表配色（`categorical` 是缺省，选它时不写这个属性） |
+| 根字号（`style.fontSize`，按浏览器缺省 16px 换算成百分比） | `useHtmlStyle` | 字号 |
+| `style.filter`（灰度，或色弱的红绿色觉校正滤镜） | `useHtmlStyle` | 灰度、色弱（两者都开时灰度优先） |
+| `.frosted-glass` 类与 `--frosted-intensity` | `useHtmlStyle` | 磨砂纹理与强度 |
+| `--primary`、`--primary-*`、`--xh-color-brand-50` … `950` | `useTheme` | 主题色（品牌色阶由组件库的 `deriveBrandScale` 按固定明度曲线派生） |
+| `<style id="xh-material-palette">` | `useTheme` | 动态取色（Material You）：从主色派生页面底、卡片、侧栏、顶栏、文字与描边的同色相色调，亮暗两套；关掉即撤掉，回到 `variables.css` 的静态配色 |
+| `--radius`、`--radius-card` | `useTheme` | 圆角 |
+
+`useTheme` 按 store 实例全局只装一份，调用方再多也不会重复写；`useHtmlStyle` 在 `App.vue` 调用一次。`index.html` 里另有一段首屏脚本，在应用挂载前就按本地存储写好根字号与圆角，首帧即是最终值。
 
 ## 布局
 
-`packages/layouts/basic` 提供前端壳：侧栏、顶栏、标签栏、面包屑、内容区、页脚。偏好中心可切换布局形态（`side`、`side-mixed`、`top`、`mix`、`header-mix`、`header-sidebar`、`full`）、侧栏宽度、标签样式、内容宽度、页脚等。
+`packages/layouts/basic`（`~/layouts`）是登录后的壳层：侧栏、顶栏、标签栏、面包屑、内容区、页脚，以及挂在布局根部的各种浮层（偏好设置抽屉、命令面板、悬浮工具栏、标签总览、回到顶部、公告拦截、页面引导、欢迎层）。灵动岛、锁屏与水印挂在 `App.vue`，登录页上也在。
 
-模块经 `registerShellExtension`（`~/stores`）向壳层注入顶栏按钮、布局级浮层与布局集成钩子（如聊天的顶栏按钮、浮动面板与实时连接），经 `registerWorkbenchWidget` 向工作台登记列表型小组件；布局不依赖具体模块，删掉模块目录即随之消失。
+<FeUiLayoutRegionsDiagram />
 
-壳层的常驻能力：
+### 布局模式
+
+偏好设置「布局」页签的第一项。存的值是 `appStore.layoutMode`，缺省 `side`：
+
+| 值 | 名称 | 形态与适用 |
+| --- | --- | --- |
+| `side` | 垂直 | 左侧固定侧栏 + 右侧内容区，适合层级较深的多级菜单 |
+| `side-mixed` | 双列 | 左侧一级图标栏 + 二级文字菜单，节省横向空间 |
+| `top` | 水平 | 顶部水平导航，适合菜单项较少的扁平结构 |
+| `mix` | 混合垂直 | 顶部一级菜单 + 左侧二级菜单，适合模块多的大型应用 |
+| `header-mix` | 混合双列 | 顶部一级 + 双列侧边二级 |
+| `header-sidebar` | 侧边 | 顶部品牌栏 + 左侧完整菜单 |
+| `full` | 内容全屏 | 隐藏所有导航，内容占满全屏，适合专注操作 |
+
+视口窄于 768px（全站统一的小屏断点，`~/composables` 的 `useIsMobile`）时一律按 `side` 渲染，侧栏收进抽屉，但不改写用户的偏好；分屏在小屏下也不可用。布局组件读的是 `useEffectiveLayoutMode()` 给出的生效值，不直接读 `appStore.layoutMode`。
+
+### 壳层的常驻能力
 
 | 能力 | 说明 |
 | --- | --- |
-| 全局搜索 | 命令面板，`Ctrl / ⌘ + K`，支持拼音首字母直达页面 |
-| 标签总览 | `Alt + B` |
-| 收藏 | 页面收藏，跨端同步 |
-| 分屏 | 两个页面左右并排，窄屏不可用 |
-| 通知中心 | 顶栏，读收件箱，收到 `ReceiveNotification` 时刷新 |
+| 全局搜索 | 命令面板，`Ctrl / ⌘ + K`，按菜单名搜索，支持拼音与首字母 |
+| 标签总览 | `Alt + B`，已打开标签的网格视图，同样支持拼音搜索 |
+| 收藏 | 页面收藏，按「收藏夹设置」开关跨端同步 |
+| 分屏 | 标签右键「分屏打开」，两个页面左右并排；小屏不可用 |
+| 通知中心 | 顶栏，读收件箱；收到 `ReceiveNotification` 推送时刷新 |
 | 公告拦截 | 强制阅读的公告以不可关闭的弹窗逐条拦截，登录弹窗公告随后逐条弹出 |
-| 灵动岛 | 实时连接状态、后台任务进度（`TaskProgress`）、导出与设置同步等过程提示 |
-| 锁屏 | `Alt + L`，调 `auth.lock` / `auth.unlock`，服务端强制 |
-| 切换租户、切换角色、模仿 | 顶栏入口（切换租户在控制中心 `/control-center`）；换会话后整页重建 |
-| 水印 | 偏好中心开关 |
-| 新版本提示 | 正式部署的站点定时比对 `version.json`，有新版本时提示刷新 |
+| 灵动岛 | 实时连接状态、后台任务进度、导出与设置同步等过程提示，见[灵动岛](./dynamic-island) |
+| 锁屏 | `Alt + L`，调 `auth.lock` / `auth.unlock`，服务端强制：锁定期间除解锁与注销外的请求都被拒 |
+| 切换租户、切换角色、模仿 | 顶栏用户菜单（切换租户在控制中心 `/control-center`）；换会话后整页重建 |
+| 水印 | 偏好设置「外观 → 特效」里开关，可自定义文字 |
+| 新版本提示 | 正式部署的站点按间隔（缺省 30 秒，可调 10–300 秒）比对 `version.json` 的构建标记，有新版本时提示刷新；开发服务器与本机地址不检查 |
 
-快捷键还有 `Alt + Q` 退出登录，偏好中心里可逐项关闭。
+`Alt + Q` 退出登录。四个快捷键都可以在偏好设置「快捷键」页签里整体关闭或逐项关闭；关掉锁屏按钮时 `Alt + L` 也随之失效。
 
-## 偏好与同步
+## 偏好设置
 
-亮 / 暗 / 跟随系统、主题色、圆角、密度、字号、色弱 / 灰度 / 高对比度、布局、区域与时区等偏好存在本地，并经用户设置（`user-settings`）跨端同步：开着同步时以后端那份为准，登录或刷新时拉取。偏好与收藏在其他设备上改了经 `UserSettingChanged` 实时应用；搜索设置、表格设置与看板布局在打开页面时取后端那份。偏好、收藏、搜索、表格、条件预设与看板各有同步开关（设备本地，不上行），缺省都开。
+偏好设置抽屉从顶栏或悬浮工具栏打开，分四个页签：
 
-## 无障碍与适配
+| 页签 | 内容 |
+| --- | --- |
+| 外观 | 明暗、主题色（缺省 `#5887f7` 与七个预设，也可自定义）、动态取色、圆角、密度、深色侧栏 / 深色顶栏、字号、动画（页面切换动画与加载动画、进度条、主题切换的扩散动画）、图表配色与视口内动画、交互（灵动岛、提示音、桌面通知、表格行悬停速览）、特效（磨砂纹理、水印）、色弱 / 灰度 / 高对比度 |
+| 布局 | 布局模式、内容宽度（流式或定宽，定宽缺省 1280）、侧栏（显示、收起、悬停展开、宽度 180–320）、顶栏（显示、固定 / 静态 / 自动隐藏、菜单对齐）、导航（圆角或朴素、拆分、手风琴）、面包屑、标签栏（持久化、访问历史、最大数量、拖拽、中键关闭、样式 `chrome` / `plain` / `card` / `brisk`）、工具按钮的位置（自动、顶栏、悬浮、隐藏）、页脚 |
+| 快捷键 | 总开关与四个快捷键各自的开关 |
+| 通用 | 区域、时区、动态标题、六个同步开关、定时检查更新与间隔 |
 
-- 只有图标的操作要有可访问名称或提示，键盘焦点可见；
-- 视觉或交互改动在真实浏览器里检查：亮 / 暗色、窄视口（手机宽度）、键盘导航与焦点、减少动态效果；按影响范围再看 RTL、粗指针、强制色与打印。jsdom 不能代替真实布局与计算样式。
+抽屉打开期间是**草稿**：改动只在内存里实时预览，不写本地存储、不上行后端；点「保存」才落地，关掉抽屉而没保存就还原到打开时（或最近一次保存时）的值。草稿期间收到别的设备推来的偏好会忽略，免得编辑中的界面跳变。抽屉底部另有三个按钮：复制当前偏好（JSON）、重置为缺省值（同样是草稿，要保存）、清空本地缓存并退出登录。
 
-## 下一步
+### 偏好与同步
 
-- [常用组件](./components) · [字体图标](./icon) · [国际化与时区](./i18n)
+偏好存在本地（`localStorage`，键前缀 `xihan_`），并经用户设置跨端同步：
+
+- 开着「偏好设置」同步时，登录或刷新后先拉后端那份（用户设置的偏好场景、键 `global`）覆盖本地；后端还没有记录就用本机当前偏好播种。从切换租户或模仿登录进入的会话不播种，免得把上一个身份的偏好写给新身份。
+- 之后任一偏好变化都把**整份**偏好快照防抖 800 毫秒后上行（`user-settings.update`），后端经 `UserSettingChanged` 推给同一账号的其他在线设备，那边实时应用；推送带发起端的 `sourceClientId`，本端据此忽略自己的回显。明暗真的翻转时，对端也播同一个扩散动画，从发起端点击的相对位置展开。
+- 收藏、搜索设置、表格设置、条件预设与看板布局各有自己的同步开关：收藏随推送实时应用，搜索设置、表格设置、条件预设与看板布局在打开页面时取后端那份，已打开的页面也会按推送更新。
+- 六个同步开关本身是**设备本地**的：不上行，也不被别的设备覆盖，缺省都开。关掉后这一项只存在本机。
+
+同步是尽力而为：上行失败只在灵动岛上提示一下，本地值照常生效。
+
+## 圆角、密度与字号
+
+### 圆角种子
+
+组件库的圆角整族由一颗种子 `--xh-radius-seed` 按比例派生，令牌桥把它接到偏好的 `--radius` 上。偏好里的圆角有五档（0、0.25、0.5、0.75、1，缺省 0.25），`useTheme` 换算成像素：`--radius = 4 + 12 × 档位`（4–16px），卡片另取 `--radius-card = 6 + 10 × 档位`。各形状角色按种子取值：
+
+| 形状角色（`--xh-shape-*`） | 取值 | 用于 |
+| --- | --- | --- |
+| `control` | 种子 | 控件 |
+| `surface` / `overlay` | 卡片圆角 `--radius-card` | 卡片与承载面；弹出层跟着承载面走 |
+| `inset` | 种子的一半 | 菜单与下拉的行、勾选方框、已选标签等内嵌件 |
+| `sheet` | 种子的 1.25 倍 | 对话框与抽屉朝页面的两角、通知卡片 |
+| `pill` / `circle` | — | pill 只给标签、状态等明确的胶囊语义；正方盒取 circle |
+
+自写样式只写形状角色 `--xh-shape-*`，不写 `--xh-radius-*` 档位，这样用户调圆角时内嵌件始终比外层小一档。形状体系见 XiHan.UI 的[形状](https://ui.docs.xihanfun.com/design/shape)。
+
+### 密度
+
+`data-density` 是组件库的密度轴：`comfortable`（缺省，控件 sm / md / lg 为 28 / 32 / 36px）与 `compact`（24 / 28 / 32px），控件高度、内距与列表行距整套换档，浮层也跟着同一档。数据量大、需要一屏看更多行的场景用紧凑档。
+
+### 字号
+
+偏好里的字号（缺省 14）就是 md 控件文字的像素值。根字号写成相对浏览器缺省字号的百分比，所以用户在浏览器或系统里调大默认字号时，应用按同一比例放大。组件库的字号阶按 16px 根设计，令牌桥把九档字号按 16/14 补回，偏好里填的数值才与控件文字一致。
+
+## 明暗与无障碍偏好
+
+- **明暗**：亮、暗、跟随系统三种，缺省亮色。切换时播一段从点击处扩散的过渡（偏好里可关）。`.dark` 类与 `data-theme` 同时写，组件库与应用样式认同一个明暗；深色侧栏、深色顶栏是在那一块容器上加 `.dark`，令牌在容器里就近重新解析，所以页面是亮色时侧栏也能单独是深色（整体已是暗色时这两个开关不可用）。暗色设计见 XiHan.UI 的[暗色](https://ui.docs.xihanfun.com/design/dark)。
+- **高对比度**：`data-contrast="more"`，描边、输入框边框、分隔线与图表网格换成实色，半透明面板退回实底并去掉阴影与模糊，浮层同一档。
+- **色弱**：在根元素上挂一个隐藏的 SVG `feColorMatrix` 滤镜，把红绿差异挪到蓝黄方向，明暗不变。
+- **灰度**：整页去色，适合特殊纪念日等场景。
+- **减少动态效果**：跟随系统的 `prefers-reduced-motion`，组件库的动效令牌随之压短，侧栏收放、顶栏隐现这类布局联动随之近乎瞬切；欢迎页另有自己的降级（见[新版欢迎页](./welcome#画面与无障碍)）。
+
+键盘、焦点与读屏的通用要求见 XiHan.UI 的[无障碍](https://ui.docs.xihanfun.com/guide/a11y)。
+
+## 玻璃拟态
+
+锚定浮层（下拉、菜单、弹出面板）一律走 frosted：实体底 + 描边 + 柔和投影，不叠背景模糊。玻璃拟态只用在少数几处：命令面板、登录与注册页的卡片和右上角工具条、灵动岛、标签总览遮罩、控制中心面板、页面切换的加载遮罩。它们统一取 `packages/design/ui.css`：
+
+| 写法 | 用于 |
+| --- | --- |
+| 面板加 `.app-glass` | 半透明底（组件库的液态材质）、玻璃描边、顶部高光、投影、背景模糊 |
+| 只取 `--app-glass-backdrop` | 自带底色的：灵动岛（恒为深色）、标签总览遮罩 |
+| 取 `--app-glass-bg` 与 `--app-glass-backdrop` | 整块罩层：页面切换的加载遮罩 |
+
+减少透明度（系统的 `prefers-reduced-transparency`，或 `data-transparency="reduce"`）与高对比度下，底色退回实心、模糊撤掉。组件里不另写半透明底与模糊。
+
+## 写样式的约束 {#约束}
+
+| 项 | 规则 |
+| --- | --- |
+| 取值 | 颜色、间距、圆角、阴影、层级、动效只用语义令牌，不写裸色值 |
+| CSS 写法 | `.css` 文件和 `.vue` 的 `<style>` 块用与 XiHan.UI 皮肤同一套 stylelint 规则（`stylelint.config.mjs`，随 `pnpm lint`）：逻辑属性；颜色只取 `--xh-*` 或由它调出的 `color-mix()`，不读应用配色变量，组件局部变量的取值也一样；圆角、内距、间隙只取 `--xh-shape-*` / `--xh-space-*`；过渡逐个列属性、不写 `all`；字号取 `--xh-font-size-*` / `--xh-text-*-size`、图标尺寸取 `--xh-glyph-size-*`，不写 px、rem；原生滚动条只在 `scrollbar.css` 里给 |
+| 裸 px | `pnpm px:check`：`.css`、`.vue` 全文（样式、模板里的行内 style 与 Tailwind 任意值如 `text-[13px]`、脚本里的样式对象）与 `.ts`（不含测试）里的裸 px 按文件计数（`scripts/px-allowlist.json`），只许减不许增，新文件不进白名单；`0px`、`1px` / `2px`（描边与发丝线）、`9999px` 不计 |
+| 令牌存在 | 引用的 `--xh-*` 必须存在于已安装的组件库里（`pnpm token:check`） |
+| 按压 | 按钮按下只换面、不缩放（随组件库缺省，不改写 `--xh-motion-scale-press`）；减弱动效下去掉非必要的位移 |
+| 聚焦环 | 与组件库同一道：`outline: var(--xh-ring-width) solid var(--xh-ring-focus); outline-offset: var(--xh-ring-offset)`，2px 画在元素自己的盒内，外沿与边框外沿重合，裁切容器不必为它留位。面是实心或任意颜色时内侧衬一道底色间隔线：`box-shadow: inset 0 0 0 calc(var(--xh-ring-width) + var(--xh-ring-gap-width)) var(--xh-ring-gap)`（有边框时扣掉边框宽） |
+| 修补 | 不用页面 CSS 修补组件库的通用缺陷，回 XiHan.UI 修；令牌桥只映射品牌与布局语义，不改组件结构 |
+| 风格 | 紧凑、任务导向，不在控制台页面用营销式大标题、装饰性 Hero、夸张渐变或装饰留白 |
+
+视觉或交互改动要在真实浏览器里看：亮 / 暗色、窄视口（手机宽度）、键盘导航与焦点、减少动态效果；按影响范围再看 RTL、粗指针、强制色与打印。jsdom 不能代替真实布局与计算样式。
+
+## 进阶与大型项目建议
+
+- **品牌定制集中在令牌层**：多个产品线共用一套代码时，差异尽量收敛到主题色、`variables.css` 的静态配色与 Logo（站点设置），不要在页面里按产品线分叉样式。
+- **偏好的缺省值就是产品的出厂设置**：给某类用户（如操作员大屏）定制缺省布局或密度时，改 `packages/stores/app/*` 里的缺省值，并同步 `index.html` 首屏脚本里的字号与圆角缺省；已经存过偏好的用户不受影响，要统一时让用户在抽屉里点「重置」。
+- **控制同步的写入量**：偏好是整份快照上行，单项偏好不要存大对象（列表、历史记录）；这类数据放到页面设置或自己的用户设置键里。
+- **先确认是组件库问题还是应用问题**：某个组件在暗色或高对比度下不对，多半是令牌桥漏了某个映射或组件库缺陷，回令牌桥或 XiHan.UI 修，不在页面上补丁。
+
+## 扩展与二次开发
+
+改主题是二次开发最常见的入口之一（整体路线见[定制与二次开发](../guide/customization)）。按改动范围选位置：
+
+| 想改 | 改哪里 |
+| --- | --- |
+| 缺省主色与预设色 | `packages/constants/app.ts` 的 `DEFAULT_THEME_COLOR` 与 `THEME_COLOR_PRESETS`（预设名的文案键在壳层的 10 个区域文件里） |
+| 缺省明暗、圆角、字号、密度、图表配色 | `packages/constants/app.ts` 的 `DEFAULT_THEME`、`DEFAULT_UI_RADIUS`、`DEFAULT_FONT_SIZE`、`DEFAULT_UI_DENSITY`、`DEFAULT_CHART_PALETTE`；圆角与字号还要同步 `index.html` 的首屏脚本 |
+| 缺省布局与其他偏好 | `packages/constants/app.ts` 的 `DEFAULT_LAYOUT_MODE`；其余在 `packages/stores/app/{theme,layout,preferences}.ts` 各项 `bindPersist` 的第三个参数（重置用它）与读取处的 `??` 缺省 |
+| 静态配色（关掉动态取色时的页面底、卡片、文字、描边） | `packages/design/variables.css` 的 `:root` 与 `.dark` |
+| 组件库某个令牌跟随应用的哪个颜色 | `packages/design/xihan-ui.css` 令牌桥，`:root`、`.dark`、`[data-theme]` 三处一起改 |
+| Logo、系统名、版权信息 | 设置模块的站点设置页面，不改代码；没设 Logo 时用前端自带的 `/favicon.png` |
+
+加一项新偏好：
+
+1. 在 `packages/constants/storage.ts` 加存储键（`xihan_` 前缀）。
+2. 在对应的 slice 里加 `ref`，用 `bindPersist(键, ref, 缺省值)` 登记：它会落本地、参与整份快照同步与重置。
+3. 在 `packages/layouts/basic/components/preference/` 对应页签加一行（`.pref-row`，说明用问号提示 `PrefTip`），文案写进壳层的 10 个区域文件。
+4. 需要作用到样式上的，在 `useHtmlStyle` 写成 `<html>` 上的属性或变量，样式里按属性选择器取值。
+
+关掉某项壳层能力：工具按钮的位置设为「隐藏」即可从顶栏与悬浮工具栏同时撤掉；要从产品里彻底拿掉，改对应 slice 的缺省值并在偏好页签里去掉那一行。
+
+## 常见问题
+
+**改了主色，组件变了，页面上自己写的某块颜色没变？**
+那块样式读的是写死的颜色或应用配色变量。改成 `--xh-*` 语义令牌（或 Tailwind 的 `bg-card`、`text-muted-foreground` 一类主题工具类）。
+
+**换了一台电脑，偏好没过来？**
+看「通用 → 同步 → 偏好设置」在两台设备上是否都开着：同步开关是设备本地的，关着的那台既不上行也不应用推送。
+
+**打开偏好抽屉改了一圈，关掉后又变回去了？**
+抽屉是草稿模式，要点「保存」才落地。
+
+**手机上布局模式选了「水平」却还是侧栏？**
+视口窄于 768px 时一律按垂直布局渲染，偏好本身没变，回到宽屏即恢复。
+
+## 延伸阅读
+
+- [常用组件](./components) · [字体图标](./icon) · [国际化与时区](./i18n) · [灵动岛](./dynamic-island)
+- XiHan.UI：[主题](https://ui.docs.xihanfun.com/guide/theme) · [样式](https://ui.docs.xihanfun.com/guide/styling) · [颜色](https://ui.docs.xihanfun.com/design/colors) · [无障碍](https://ui.docs.xihanfun.com/guide/a11y)
 
 ---
 
@@ -1305,26 +3017,65 @@ XiHan.UI 是组件与样式契约的真源：组件只认 `--xh-*` 语义令牌�
 
 # 新版欢迎页
 
-本页说明新版欢迎页何时出现、怎样给它登记一屏亮点、怎样关掉，适用于前端开发者。
+新版欢迎页是登录后首次进入一条新的版本线时出现一次的全屏欢迎层：各国问候由沙粒依次聚成又吹散，接着是欢迎主画面（标志与主版本号由沙粒循环聚散）、亮点导览和收尾，操作都在页面底部。组件 `AppWelcome` 挂在基础布局里、第一次要出现时才加载；出不出现、有哪几屏由 `~/stores` 的 `useWelcomeStore` 决定，壳层与各能力包只管登记自己的亮点。
 
-新版欢迎页是登录后首次进入一条新的版本线时出现一次的全屏欢迎层：各国问候由沙粒依次聚成又吹散，接着是欢迎主画面（标志与版本号由沙粒循环聚散）、亮点导览和收尾，操作都在页面底部。组件 `AppWelcome` 挂在基础布局里；出不出现、有哪几屏由 `~/stores` 的 `useWelcomeStore` 决定，壳层与各能力包只管登记自己的亮点。
+## 概念
+
+### 解决什么问题
+
+一个版本带来的变化写在更新日志里，但大多数使用者不会去读；他们登录进来，只会发现界面变了、多了几个入口，却不知道这些东西在哪、能做什么。欢迎页把「这一版对使用者有什么不同」放进产品本身：只出现一次、每一屏只讲一件事、右侧是能看懂的演示，末尾的按钮直接带人过去试。
+
+它跟着**账号**记「看过哪条版本线」，换设备、换浏览器不会再弹；也按**当前用户**裁剪内容，没开的模块、没有权限的页面对应的那一屏不会出现，不会介绍一个用户根本用不了的功能。
+
+### 和界面引导、公告怎么分
+
+| 机制 | 讲什么 | 何时出现 |
+| --- | --- | --- |
+| 新版欢迎页 | 这一条版本线给使用者带来了什么 | 每条版本线一次，看过记在账号上 |
+| [页面引导](./guide) | 某个页面上的控件在哪、怎么用 | 第一次打开对应页面时，或从入口重看 |
+| 消息中心的强制阅读与登录后弹窗 | 运营方要通知的事（维护、制度变更） | 由发布方决定，与版本无关 |
+
+三者有先后：欢迎层开着、或还没判断完要不要开时，强制阅读的通知与登录后弹窗先等着，界面引导也排在它们后面，避免一层盖一层。
+
+### 什么时候不用
+
+- 修复与小改动、使用者感知不到的变化不登记亮点：欢迎页只为能被看见、能去试的东西出现。
+- 需要每个人都确认读过的内容（制度、条款）走消息中心的强制阅读，不放进欢迎页：欢迎页可以一键跳过。
+- 某个页面的操作教学放进[页面引导](./guide)：欢迎页讲「有什么」，引导讲「怎么用」。
+
+## 结构
+
+<FeUiWelcomeStructureDiagram />
+
+四幕依次是：
+
+| 幕 | 内容 | 操作 |
+| --- | --- | --- |
+| 问候 | 几种语言的问候依次由沙粒聚散，最后一句是当前界面语言；每句用它自己的语言写，不随界面语言翻译 | 点任意处、`Enter` 或 `→` 直接到欢迎主画面；`Esc` 关闭 |
+| 欢迎主画面 | 应用标志与主版本号由沙粒循环聚散 | 「看看新变化」进入导览；「直接进入」关闭 |
+| 亮点导览 | 一屏一个亮点：左侧类目、标题、说明与要点，右侧演示 | 「上一步」「下一步」、圆点直达某一屏、末尾的「去看看」按钮 |
+| 收尾 | 标志再次聚成 | 「开始使用」关闭；「再看一遍」回到第一屏亮点（有亮点时才有）；`←` 回到最后一屏 |
+
+一屏亮点都没有的用户看到的是欢迎主画面接收尾。
 
 ## 何时出现
 
-版本线是应用版本的「主版本.次版本」。欢迎页取登记过亮点、又不高于当前版本的最新一条版本线，账号还没看过它才出现。
+版本线是应用版本的「主版本.次版本」（版本取自 `frontend/package.json`，构建时注入，预发布后缀不算）。欢迎页取登记过亮点、又不高于当前版本的最新一条版本线，账号还没看过它才出现。
 
 | 情形 | 行为 |
 | --- | --- |
 | 账号没有记录，或记下的版本线更早 | 进入壳层后出现 |
-| 跳过、按 Esc、看完后点「开始使用」 | 关闭并把这条版本线记到账号上（用户设置，偏好场景、键 `welcome`），换设备登录不再出现 |
+| 跳过、按 Esc、看完后点「开始使用」、在主画面点「直接进入」 | 关闭并把这条版本线记到账号上（用户设置，偏好场景、键 `welcome`），换设备登录不再出现 |
+| 记录写不上 | 照常关闭，下次进入会再出现一次 |
 | 模仿登录 | 不出现，也不读记录 |
 | 锁屏期间（如首次登录强制改密） | 解锁后再判断 |
 | 读不到记录 | 这一次不出现，下次进入再判断 |
 | 没有登记过不高于当前版本的亮点 | 不出现，也不发请求 |
+| 同一个页面里换了账号登录 | 重新判断 |
 
-出现期间背后的壳层不接操作，强制阅读的通知与登录后弹窗等它关掉再出现。看过之后可以在「关于」页点「新版亮点」重看，重看不读也不改账号上的记录。
+出现期间背后的壳层不接操作；关闭后焦点回到打开前的位置。看过之后可以在「帮助中心 → 项目概览」页（`/about/project`）点「新版亮点」重看，重看不读也不改账号上的记录。
 
-构建时把环境变量 `VITE_APP_WELCOME` 设为 `false` 即整个关掉：不出现、不读记录，「关于」页的入口也收起。
+构建时把环境变量 `VITE_APP_WELCOME` 设为 `false` 即整个关掉：不出现、不读记录，项目概览页的入口也收起。
 
 ## 登记一屏亮点
 
@@ -1353,19 +3104,30 @@ registerWelcomeHighlights({
 | --- | --- |
 | `release` | 归属的版本线；到了这个版本才会出现 |
 | `key`、`order` | 同一条版本线里的标识与排序，小的在前；各包的排序号与壳层的穿插 |
-| `icon`、`tone` | 类目图标与语气（`brand` / `info` / `success` / `warning` / `danger`），背景光斑与类目标签跟着语气取色 |
+| `icon`、`tone` | 类目图标与语气（`brand` / `info` / `success` / `warning` / `danger`，缺省 `brand`），背景光斑与类目标签跟着语气取色 |
 | `categoryKey`、`titleKey`、`descriptionKey`、`pointKeys` | 类目、标题、说明与两三条要点的文案键，十种区域都要有 |
 | `demo` | 右侧的演示组件，按需加载 |
 | `page` | 所属页面的编码：后端没有给当前用户下发这个页面（可选模块关掉、套餐不含或没有权限）时这一屏不出现 |
 | `permission` | 权限码：没有这个权限时不出现 |
 | `when` | 另外的出现条件，可以是异步的；不成立或判断出错时这一屏不出现，其余照常 |
-| `action` | 这一屏末尾的按钮：`to` 是应用内路由，`run` 是别的动作（如打开命令面板），二选一；点了先退场再执行 |
+| `action` | 这一屏末尾的按钮：`to` 是应用内路由，`run` 是别的动作（如打开命令面板），二选一；点了先退场再执行；不给即没有按钮 |
 
-只介绍使用者感知得到的变化；一屏只讲一件事。一屏亮点都没有的用户看到的是欢迎主画面接收尾。
+现在登记的几屏与它们的出现条件：
+
+| `key` | 登记方 | 讲什么 | 出现条件 |
+| --- | --- | --- | --- |
+| `shell` | 壳层 | 布局、主题与偏好同步 | 总是；按钮打开偏好设置 |
+| `command` | 壳层 | 命令面板、标签页与分屏 | 偏好里没有隐藏搜索入口；按钮打开命令面板 |
+| `island` | 壳层 | 灵动岛 | 偏好里开着灵动岛 |
+| `chat` | 聊天模块 | 聊天、通话与分享 | 下发了会话页 |
+| `passkey` | 壳层 | 通行密钥与两步验证 | 浏览器支持，且登录方式里开放了通行密钥 |
+| `workbench` | 工作台模块 | 小组件、排布与收藏 | 下发了工作台页 |
+
+只介绍使用者感知得到的变化；一屏只讲一件事。
 
 ## 演示组件
 
-演示放在 `XArtboard`（`~/components`）里：按固定的设计尺寸排版，再随舞台整体缩放，窄屏上不会重排走样。演示只是画面，不接指针与键盘，文字用模块自己的文案键。
+演示放在 `XArtboard`（`~/components`）里：按固定的设计尺寸排版（`columns`、`rows` 以 4 号间距为单位），再随舞台整体缩放，窄屏上不会重排走样。画板整块对读屏隐藏、不进 Tab 序列，演示只是画面，不接指针与键盘；要说的话写在左侧的文案里，演示里的文字用模块自己的文案键。
 
 要循环播放的演示用 `~/composables` 的 `useSequence`：
 
@@ -1382,11 +3144,43 @@ const loop = useSequence(async (wait) => {
 onMounted(() => loop.start())
 ```
 
-一遍跑完自动从头再来；`wait(Number.POSITIVE_INFINITY)` 让序列停在最后一步；组件卸载时自动停下。颜色、间距、圆角与动效只用 XiHan.UI 的语义令牌，数字滚动、快捷键等直接用组件库的组件。
+一遍跑完自动从头再来；`wait(Number.POSITIVE_INFINITY)` 让序列停在最后一步；`start()` 会作废正在跑的那一遍从头开始；组件卸载时自动停下。颜色、间距、圆角与动效只用 XiHan.UI 的语义令牌，数字滚动、快捷键等直接用组件库的组件。
 
 ## 画面与无障碍
 
-- 沙粒是 `@xihan-ui/backgrounds` 的 `sand` 效果；文字的配色与背景光斑取自应用的标志（站点设置的 Logo，没设即 `/favicon.png`），换了标志跟着换。
+- 沙粒是 `@xihan-ui/backgrounds` 的 `sand` 效果；文字的配色与背景光斑取自应用的标志（站点设置的 Logo，没设即 `/favicon.png`），换了标志跟着换；导览里背景的第一种颜色换成这一屏的语气色。
 - 标志读不了像素（跨源且没有 CORS 头）时主画面放一张静止的标志，文字改取语义令牌的颜色；浏览器不支持 WebGL2 时同样放静止的标志，不演问候。
 - 减少动态效果时不演问候，直接到欢迎主画面，标志聚成即止，关闭没有退场动画。
 - 键盘：`Enter` 与 `→` 前进，`←` 后退，`Esc` 关闭；每一幕的焦点落在主操作上，关闭后焦点回到打开它的入口。
+
+## 进阶与大型项目建议
+
+- **按版本线规划亮点**：在一条版本线开发收尾时统一挑选亮点、定排序号，而不是每个功能合入时顺手加一屏；四到六屏比较合适，多了没人看完。
+- **排序号留空隙**：壳层与各包的排序号是穿插的（现在是 10 到 60 的整十），新登记的取空着的号，别和别人撞。
+- **条件要便宜、要能失败**：`when` 在每次出现前对每一屏都判一次；要请求接口的，确保失败时抛错或返回 `false`（这一屏不出现），不要卡住整个欢迎页。
+- **旧版本线的亮点可以删**：欢迎页只介绍最新一条不高于当前版本的版本线，更早的登记不会再被用到。
+- **私有部署关掉它**：面向固定一批内部用户、或由实施方统一培训的部署，可以构建时 `VITE_APP_WELCOME=false` 整个关掉。
+
+## 扩展与二次开发
+
+- **加一屏**：在模块的 `setup.ts` 里 `registerWelcomeHighlights(...)`，文案键补进模块十个区域的 `locales/<区域>.ts`，演示组件放在模块的 `components/` 下，用 `XArtboard` 包起来。
+- **替换壳层的某一屏**：用同一条版本线、同一个 `key` 再登记一次即覆盖；登记要在模块 `setup` 钩子里（应用挂载之前）做。
+- **只给部分人看**：优先用 `page`（跟随后端页面下发），其次 `permission`，都表达不了的再写 `when`。
+- **重看入口**：`useWelcomeStore().show()` 打开当前版本线的重看；`available` 为真时才有可看的内容，可以照项目概览页的做法放到别处。
+- **测试**：版本线比较、出现判断、裁剪与关闭的行为在 `packages/stores/tests/welcome.spec.ts`，改判断逻辑时同步补用例。
+
+## 常见问题
+
+**本地开发时怎样再看一次？**
+在「帮助中心 → 项目概览」页点「新版亮点」重看。要测「首次出现」，换一个还没看过这条版本线的账号登录；重看不会改账号上的记录，测不出首次出现的判断。
+
+**登记了亮点却不出现？**
+依次核对：`release` 是否不高于当前应用版本的主版本.次版本；`page` 是否被后端下发给当前用户；`permission`、`when` 是否成立；当前账号是否已经看过这条或更新的版本线；是否在模仿登录。
+
+**换了标志后沙粒是一张静止图片？**
+标志所在的源没有给跨源读取的响应头，浏览器读不了它的像素。把标志放在同源，或给它的服务加上 CORS 头。
+
+## 延伸阅读
+
+- [页面引导](./guide) · [灵动岛](./dynamic-island) · [布局与主题](./theme) · [常用组件](./components)
+- [XiHan.UI 背景层](https://ui.docs.xihanfun.com/guide/backgrounds)：`sand` 等背景效果的用法
