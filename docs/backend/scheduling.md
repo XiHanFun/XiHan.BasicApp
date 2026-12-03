@@ -1,84 +1,177 @@
 # 定时任务
 
-本页说明作业的登记方式、内建作业、计划写法与管理操作，适用于后端开发者与运维人员。
+本页讲作业怎么登记、在多实例里怎么只跑一次、内建了哪些作业，以及运行时怎么暂停、改计划、立即执行。适合写后台清理逻辑的后端开发者，以及要调整计划、排查作业失败的运维人员。
 
-作业的定义、触发器、运行记录、节点与租约全部由框架 `Scheduling.Database` 管理（`job_entity`、`trigger_entity`、`job_run_entity`、`scheduler_node_entity`、`scheduler_lease_entity` 五张框架表），多实例按领导租约选主、各节点抢占触发器执行，参数在 `XiHan:Scheduling`。Maintenance 包只提供管理面。
+作业的定义、触发器、运行记录、节点与领导租约全部由框架 `Scheduling.Database` 管理，参数在配置节 `XiHan:Scheduling`；BasicApp 的 Maintenance 包只提供管理面（「平台管理 › 系统服务 › 任务调度」，`/maintenance/jobs`）。
 
-## 两种作业
+## 概念
 
-| 来源 | 登记方式 | 能否删除 |
-| --- | --- | --- |
-| 代码登记 | 包的 `Configure` 里 `context.Services.AddJob<TJob>(name, schedule)` | 不能；可暂停、改计划、恢复代码定义 |
-| 运行时登记 | `jobs.create` 经框架 `IJobScheduler.ScheduleAsync` 按已登记的作业类型新建 | 能（`jobs.delete`） |
+### 作业、触发器与运行
 
-运行时新建只能选已登记的作业类型（`jobs.types`，否则 `MAINTENANCE_CONFLICT_001`），参数须是 JSON 对象（`MAINTENANCE_VALIDATION_005`）；作业名有文法（如 `reports.daily`，首段即分组，不合规 `MAINTENANCE_VALIDATION_004`），重名给 `MAINTENANCE_CONFLICT_003`。
+| 名词 | 是什么 |
+| --- | --- |
+| 作业（Job） | 一个实现 `IJob` 的类加一个作业名（如 `files.uploads.expire`）。作业名首段即分组 |
+| 作业类型 | 作业类在框架里的登记键（类型全名）。运行时新建的作业只能引用已登记的类型 |
+| 触发器（Trigger） | 决定什么时候跑：计划触发器（cron、固定间隔、一次性）、立即执行时排进的一次性触发器、故障恢复的触发器 |
+| 运行（Run） | 一次执行的记录：怎么触发的、第几次尝试、在哪个节点、耗时、结果与错误码 |
 
-## 内建作业
+每次运行在新的作用域、新的调用上下文里经完整的内核管道执行；作业返回失败结果或抛出异常都算失败。取消与执行时限都在 `InvocationContext.CancellationToken` 上，`RunAsync` 不另传取消令牌。
 
-| 作业 | 计划（UTC） | 作用 |
-| --- | --- | --- |
-| `auditing.retention` | `0 3 * * *`（`BasicApp:Auditing:RetentionCron`） | 按参数 `auditing.retention-days`（为空即 180 天）逐批删除平台与各租户的过期日志，再清操作审计表 |
-| `openplatform.oauth-cleanup` | `30 3 * * *` | 授权码过期一天、令牌过期七天后物理删除 |
-| `openplatform.inbound-webhooks.cleanup` | `45 3 * * *` | 按参数 `openplatform.inbound-webhooks.retention-days`（缺省 30 天）逐表逐批删除更早的入站 Webhook 报文 |
-| `openplatform.webhook-deliveries.cleanup` | `15 4 * * *` | 按参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）逐表逐批删除更早入队、已经结束的出站 Webhook 投递记录（两侧的都删，还在等待的不动） |
-| `notification.messages.cleanup` | `30 3 * * *` | 按参数 `notification.retention-days`（缺省 180 天）逐批物理删除已结束（已发送、失败、已取消）的邮件、短信与机器人消息发送记录（含软删除的）与 Telegram 出站审计，再在平台与各租户删系统投递的站内通知连同收件箱条目；排队中与发送中的不动，管理员发的通知公告不删 |
-| `files.uploads.expire` | `15 * * * *` | 过期的分片上传会话：中止存储上的分片并清理记录 |
-| `files.temporary.purge` | `45 * * * *` | 过了到期时间的临时文件（代码生成的产物包、导出中心的结果）：平台与各租户逐批（每批 100 条、一侧一次至多 20 批）删记录，存储里不再被引用的对象一起删 |
-| `tenancy.tenants.expire` | `*/5 * * * *` | 过了到期时间、仍生效的租户标为到期并停用目录（到期时间一过登录即被拒，不等作业） |
-| `chat.messages.cleanup` | `0 4 * * *` | Chat 模块开着才有：按平台参数 `chat.policy` 的保留天数（缺省 365 天）删平台与各租户的过期消息与表情回应、结束早于保留期的通话与参与者，以及不再有留存消息使用、也不是会话头像的附件文件；不删会话与成员 |
-| `chat.calls.sweep` | `*/5 * * * *` | Chat 模块开着才有：按平台与各租户收尾没人管的通话——响铃过点的记未接听，发起人已离线的响铃取消，通话中已经离线的人记离开、过点还挂着的邀请记没接到，剩下的人不够时以中断结束；正常由两端的计时器与离线处理先一步做掉，停用的租户跳过 |
-| `workflow.receipts.cleanup` | `30 4 * * *` | Workflow 模块开着才有：删平台与各租户 90 天前的工作流事件回执（回执只防同一事件被处理两次，重投都在这之内） |
+### 多实例里怎么只跑一次
 
-作业的显示名与说明取包的文案 `jobs.<作业名>.title` / `.description`（作业名里的 `-` 换 `_`）。
+<PlatformJobLeaderDiagram />
 
-## 计划写法
+`Scheduling.Database` 把作业、触发器、运行历史、节点与领导租约存在应用的关系库里（`job_entity`、`trigger_entity`、`job_run_entity`、`scheduler_node_entity`、`scheduler_lease_entity` 五张框架表），所有实例共用：
 
-- Cron：5 到 7 段（Quartz 写法的超集），如 `0 3 * * *`、`0 0/15 * * * ?`；可另给时区（如 `Asia/Shanghai`），不给按 UTC；
-- 文本写法：`cron …`、固定间隔 `every …`（如 `every 00:05:00`）、一次性 `once …`。
+- **抢占触发器**：每个节点按 `PollIntervalSeconds`（缺省 1 秒）轮询，把到期的触发器标上自己的节点 ID 再执行；同一条触发器只有一个节点抢得到，所以按计划的触发在整个集群里只跑一次。
+- **领导租约**：节点们争一份领导租约（资源 `scheduling.jobs`，存活 `LeaseTimeToLiveSeconds` 缺省 30 秒，持有者每个周期续约）。领导者不独占执行，它多做的是维护：心跳超过 `NodeTimeoutSeconds`（缺省 90 秒）的节点判为失联，把它们运行中的作业按定义恢复；按 `HistoryRetentionDays`（缺省 7 天）清运行历史。领导者挂了，租约过期后别的节点接手。
+- **并发阻塞**：作业缺省不允许重叠（`AllowConcurrent` 为假），整个集群同一时刻最多一次运行；按计划的下一次触发被阻塞到上一次结束，手动触发返回 `SCHEDULING_CONFLICT_001`。
+- **misfire**：停机、暂停或节点失联让触发器的到期时刻落后当前时刻超过 `MisfireThresholdSeconds`（缺省 60 秒）时，缺省策略是立即补跑一次，再从现在推算下一次；不会把停机期间错过的每一次都补齐。
 
-`jobs.validate-schedule` 只校验并列出接下来的运行时间、不改作业，前端的 Cron 构建器与预览用它；写错即 `MAINTENANCE_VALIDATION_002`。
+这套做法的好处是不需要额外的调度服务，加实例即加执行能力；代价是所有节点都在轮询同一个库，作业很多、周期很短时库的压力随实例数上升。概念层面的集群取舍见[集群与水平扩展](/concepts/cluster)，多实例的部署配置（节点 ID、节点角色）见[多实例集群](/deployment/cluster)。
 
-## 管理操作（平台侧）
+### 代码登记与运行时登记
 
-| 操作 | 权限码 | 说明 |
-| --- | --- | --- |
-| `jobs.list` / `get` / `types` / `validate-schedule` | `maintenance.jobs.read` | 列表含代码与运行时作业，可按类型筛选 |
-| `jobs.create` / `jobs.delete` | `maintenance.jobs.create` / `delete` | 运行时作业；删除连同触发器与等待中的运行，删除代码登记的逐项给 `MAINTENANCE_CONFLICT_004` |
-| `jobs.pause` / `resume` | `maintenance.jobs.update` | 批量；暂停后不再按计划触发，立即执行仍可 |
-| `jobs.trigger` | `maintenance.jobs.trigger` | 排进一个一次性的手动触发器，由任一节点执行，不等结果 |
-| `jobs.reschedule` | `maintenance.jobs.reschedule` | 换计划，重试与时限按请求整体替换；作业只能有一个计划触发器（多个即 `MAINTENANCE_CONFLICT_002`），暂停状态保留。代码登记的作业改过即标为 `Overridden`，重启后代码定义没变就保留这次修改 |
-| `jobs.restore` | `maintenance.jobs.reschedule` | 丢弃运行时改过的计划，按代码定义重新登记，暂停状态保留；没有代码定义的逐项 `SCHEDULING_NOTFOUND_005` |
-| `job-runs.list` | `maintenance.job-runs.read` | 运行历史，框架给出总数与筛选；保留期 `XiHan:Scheduling:HistoryRetentionDays` |
+| 来源 | 登记方式 | 能否删除 | 适合 |
+| --- | --- | --- | --- |
+| 代码登记 | 包的 `Configure` 里 `context.Services.AddJob<TJob>(new JobName(名称), 计划)` | 不能；可暂停、改计划、恢复代码定义 | 系统必须有的维护工作：保留清理、过期处理 |
+| 运行时登记 | `jobs.create` 按已登记的作业类型新建 | 能（`jobs.delete`） | 同一类工作要按不同参数、不同计划跑多份，由运营在界面上配 |
 
-## 重试与时限
+代码登记的作业每次启动按代码定义写进库里；在界面上改过计划的标为 `Overridden`，重启后代码定义没变就保留这次修改，要改回去用 `jobs.restore`。
 
-`jobs.create` 与 `jobs.reschedule` 都可设：`timeoutSeconds` 是单次执行的时限，超过即取消并记失败（`SCHEDULING_TIMEOUT_001`）；`maxRetries`、`retryDelaySeconds`、`retryBackoff`（每次相同或指数退避）与 `retryMaxDelaySeconds` 是失败后的重试。代码登记的作业写在框架 `JobDefinition` 的 `Timeout` 与 `Retry` 上。不设即不限时、不重试。`jobs.list` 带这两项，`job-runs.list` 的 `retryOf` 指向重试所属的首次运行。
+## 快速开始
 
-## 租户级作业
-
-作业只在平台一侧管理。需要逐租户处理的作业在作业内部逐侧遍历（Runtime 的 `TenantSides`，停用、到期的租户照样算）并绑定分片；有一处失败时作业记为失败（`RUNTIME_UNAVAILABLE_006`），其余各处照常处理完。
-
-## 编写作业
+写一个作业：实现 `IJob`，返回 `Result`。
 
 ```csharp
-public sealed class MyCleanupJob(/* 依赖 */) : IJob
+public sealed partial class MyCleanupJob(TenantSides sides, IServiceScopeFactory scopes, ILogger<MyCleanupJob> logger) : IJob
 {
     public const string Name = "mypackage.cleanup";
     public static JobSchedule Schedule { get; } = JobSchedule.FromCron("0 4 * * *");
 
-    public async ValueTask<Result> RunAsync(JobRun run, InvocationContext context, CancellationToken cancellationToken)
+    public async ValueTask<Result> RunAsync(JobRun run, InvocationContext context)
     {
+        var cancellationToken = context.CancellationToken;   // 取消与执行时限都在这里
         // … 失败返回 Error，运行历史里记为失败
         return Result.Success();
     }
 }
-
-// <包>Feature.Configure
-context.Services.AddJob<MyCleanupJob>(MyCleanupJob.Name, MyCleanupJob.Schedule);
 ```
 
-作业没有调用主体，写库时操作人字段为空；要逐租户处理的，在作业里自建作用域并经 `TenantShardScope.BindTenantAsync` 绑定租户（参照 `FileUploadExpiryJob`）。再给作业名补 10 种区域的 `jobs.<作业名>.title` / `.description`。
+在 `<包>Feature.Configure` 里登记：
 
-## 下一步
+```csharp
+context.Services.AddJob<MyCleanupJob>(new JobName(MyCleanupJob.Name), MyCleanupJob.Schedule);
+```
+
+再给作业名补 10 种区域的显示名与说明：`jobs.<作业名>.title` / `.description`（作业名里的 `-` 换 `_`，如 `jobs.openplatform.oauth_cleanup.title`）。重启后作业出现在任务调度页。
+
+## 计划写法
+
+| 写法 | 例子 | 说明 |
+| --- | --- | --- |
+| Cron 5 段 | `0 3 * * *` | 分 时 日 月 周，秒视为 0 |
+| Cron 6 段 | `0 0/15 * * * ?` | 秒 分 时 日 月 周 |
+| Cron 7 段 | `0 0 3 1 1 ? 2030` | 再加年（1970 到 2099） |
+| 文本写法 | `cron 0 3 * * *`、`every 00:05:00`、`once …`、`manual` | 固定间隔、一次性与只手动触发 |
+
+Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`，周段的 `nL`、`n#k`，月与周可写英文缩写。**周按 Unix 约定**：0 与 7 都是周日、1 是周一（与 Quartz 的 1 = 周日不同）。日与周同时限定时任一匹配即可。
+
+计划缺省按 UTC 计算；新建与改计划时可另给时区（如 `Asia/Shanghai`），按那个时区的墙上时间匹配，夏令时跳过的时刻不触发、重复的时刻只取第一次。内建作业的计划都按 UTC 写。
+
+`jobs.validate-schedule` 只校验并列出接下来的运行时间、不改作业，前端的 Cron 构建器与预览用它；写错即 `MAINTENANCE_VALIDATION_002`。
+
+## 内建作业 {#内建作业}
+
+| 作业 | 计划（UTC） | 作用 |
+| --- | --- | --- |
+| `auditing.retention` | `0 3 * * *`（`BasicApp:Auditing:RetentionCron`） | 按平台参数 `auditing.retention-days`（为空即 `BasicApp:Auditing:DefaultRetentionDays`，缺省 180 天）逐批删除平台与各租户的过期日志，再清操作审计表；见[日志审计](./logging) |
+| `openplatform.oauth-cleanup` | `30 3 * * *` | 物理删除过期一天的授权码与过期七天的令牌 |
+| `openplatform.inbound-webhooks.cleanup` | `45 3 * * *` | 按参数 `openplatform.inbound-webhooks.retention-days`（缺省 30 天）删除更早的入站 Webhook 报文 |
+| `openplatform.webhook-deliveries.cleanup` | `15 4 * * *` | 按参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）删除更早入队、已经结束的出站 Webhook 投递记录（还在等待的不动） |
+| `notification.messages.cleanup` | `30 3 * * *` | 按参数 `notification.retention-days`（缺省 180 天）删除已结束（已发送、失败、已取消）的邮件、短信与机器人消息记录和 Telegram 出站审计，再在平台与各租户删系统投递的站内通知连同收件箱条目；排队中与发送中的不动，管理员发的通知公告不删 |
+| `files.uploads.expire` | `15 * * * *` | 把过了时限的分片上传记为过期，放弃存储上的分片 |
+| `files.temporary.purge` | `45 * * * *` | 删除过了到期时间的临时文件（代码生成的产物包、导出与导入的结果）：平台与各租户逐批（每批 100 条、一侧一次至多 20 批）删记录，存储里不再被引用的对象一起删 |
+| `tenancy.tenants.expire` | `*/5 * * * *` | 把过了到期时间、仍生效的租户标为到期并停用目录记录（到期时间一过登录即被拒，不等作业） |
+| `chat.messages.cleanup` | `0 4 * * *` | Chat 模块开着才有：按平台参数 `chat.policy` 的保留天数（缺省 365 天）删过期消息、表情回应、通话记录与不再使用的附件；不删会话与成员 |
+| `chat.calls.sweep` | `*/5 * * * *` | Chat 模块开着才有：收尾没人管的通话（响铃过点记未接听、发起人离线的取消、人不够时以中断结束） |
+| `workflow.receipts.cleanup` | `30 4 * * *` | Workflow 模块开着才有：删 90 天前的工作流事件回执 |
+
+保留类作业的天数参数不合法时作业直接失败，不按错误的保留期删数据。
+
+## 管理操作（平台侧）
+
+作业只在平台一侧管理，下面的操作都只在平台侧可用：
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `jobs.list` / `get` / `types` / `validate-schedule` | `maintenance.jobs.read` | 列表含代码与运行时作业，可按类型筛选 |
+| `jobs.create` | `maintenance.jobs.create` | 新建运行时作业：类型须已登记（否则 `MAINTENANCE_CONFLICT_001`），参数须是 JSON 对象（`MAINTENANCE_VALIDATION_005`），作业名不合规 `MAINTENANCE_VALIDATION_004`，重名 `MAINTENANCE_CONFLICT_003` |
+| `jobs.delete` | `maintenance.jobs.delete` | 只删运行时作业，连同触发器与等待中的运行；代码登记的逐项给 `MAINTENANCE_CONFLICT_004` |
+| `jobs.pause` / `resume` | `maintenance.jobs.update` | 批量；暂停后不再按计划触发，正在运行的不受影响，立即执行仍可；代码登记的作业重启后仍是暂停的 |
+| `jobs.trigger` | `maintenance.jobs.trigger` | 排进一个一次性的手动触发器，由任一节点执行，不等结果，返回触发器名 |
+| `jobs.reschedule` | `maintenance.jobs.reschedule` | 换计划，重试与时限按请求整体替换；作业只能有一个计划触发器（多个即 `MAINTENANCE_CONFLICT_002`），暂停状态保留 |
+| `jobs.restore` | `maintenance.jobs.reschedule` | 丢弃运行时改过的计划，按代码定义重新登记，暂停状态保留；没有代码定义的逐项 `SCHEDULING_NOTFOUND_005` |
+| `job-runs.list` | `maintenance.job-runs.read` | 运行历史，按计划时间倒序；可按作业、状态、触发方式、计划时间、是否失败、触发器名与节点筛选 |
+
+### 重试与时限
+
+`jobs.create` 与 `jobs.reschedule` 都可设：
+
+| 字段 | 含义 |
+| --- | --- |
+| `timeoutSeconds` | 单次执行的时限，超过即取消并记失败（`SCHEDULING_TIMEOUT_001`）；不填不限，上限 30 天 |
+| `maxRetries` | 失败后最多重试几次；不填不重试 |
+| `retryDelaySeconds` | 第一次重试前等几秒（缺省 60） |
+| `retryBackoff` | `Fixed` 每次相同，或 `Exponential` 指数退避 |
+| `retryMaxDelaySeconds` | 指数退避的等待上限 |
+| `allowConcurrent` | 是否允许上一次没跑完时再跑（只在 `jobs.create`） |
+
+代码登记的作业写在框架 `JobDefinition` 的 `Timeout` 与 `Retry` 上。运行历史里重试的那次 `attempt` 大于 1，`retryOf` 指向它重试的首次运行。
+
+## 租户级作业
+
+作业没有调用主体，也没有租户上下文。要逐租户处理的，在作业里按 Runtime 的 `TenantSides` 逐侧遍历：
+
+- 遍历范围是平台、共库的租户与已就绪的独立库；配了连接还没初始化的独立库不算。停用、到期的租户照样算（清理不看租户是否启用）。
+- 每一侧开独立作用域，独立库先经 `TenantShardScope.BindTenantAsync` 绑定分片，再开带 `TenantId` 的工作单元；一批一个工作单元，成功即提交。
+- 一侧失败只记日志、计入失败，其余照常处理完；最后用 `TenantSides.Outcome(Name, failures)` 汇总，有失败时整次记为失败（`RUNTIME_UNAVAILABLE_006`），作业页看得出来。
+
+完整写法参照 `Files/Jobs/FileUploadExpiryJob.cs`。作业写库时操作人字段为空。
+
+## 进阶与大型项目建议
+
+- **作业要能被重复执行**。节点失联恢复、手动立即执行、重试都可能让同一段逻辑多跑一次；按「当前状态」判断该不该处理，而不是假设上一次没跑过。
+- **大批量分批提交**。一批一个工作单元、每批有上限、一次运行处理的批数也有上限，积压留给下一次。长事务会锁表、拖慢业务。
+- **设执行时限**。可能卡住的作业（调外部接口、扫大表）设 `timeoutSeconds`，并在循环里检查 `context.CancellationToken`。
+- **错开整点**。多个清理作业都在 03:00 跑会叠在一起；内建作业已经错开（03:00、03:30、03:45、04:00、04:15、04:30）。
+- **短周期作业谨慎**。每分钟一次的作业乘以租户数可能比业务流量还大；能用事件驱动的别用轮询。
+- **节点 ID 要唯一**。多实例时每个节点的 `XiHan:Scheduling:NodeId` 要不同（缺省由机器名、进程 ID 与随机数组成，通常无需配置）；容器里固定写成同一个值会让节点互相覆盖心跳。
+- **运行历史的保留**。`HistoryRetentionDays` 缺省 7 天；要长期留存执行情况的，在作业里另写业务日志。
+
+## 扩展与二次开发
+
+- **新增代码登记的作业**：照上文「快速开始」，作业名用 `<包名>.<资源>.<动作>` 的写法，首段与包名一致；补 10 种区域的显示名与说明。
+- **只提供作业类型、不自带计划**：`context.Services.AddJobType<TJob>()` 只登记类型，由运营在界面上用 `jobs.create` 按需建作业、配参数与计划；作业从 `run.Data` 读参数。
+- **在作业里调操作**：作业本身就在内核管道里运行，但没有调用主体；需要权限的业务逻辑直接调领域服务，不要伪造主体去调操作。
+- **排除日历**：节假日不跑之类的需求，用框架的 `AddJobCalendar` 登记日历，再在 `JobDefinition` 的触发器上引用。
+
+## 常见问题
+
+**改了 `BasicApp:Auditing:RetentionCron`，任务调度页上还是旧计划？**
+如果之前在界面上改过这个作业的计划（标为 `Overridden`），重启后以界面上的修改为准；用 `jobs.restore` 恢复代码定义即可采用新配置。
+
+**立即执行了，怎么没有结果？**
+`jobs.trigger` 只排进触发器、不等结果。到运行历史里按作业筛选看；如果上一次还在跑且作业不允许重叠，这次会被拒。
+
+**多实例部署后作业跑了两遍？**
+共用同一个库时不会。检查各实例是否连到了不同的库，或者作业登记时打开了「每个实例各跑一次」。
+
+**作业失败了，错误码 `RUNTIME_UNAVAILABLE_006` 是什么？**
+逐侧遍历时有租户处理失败，失败的处数在消息里，完整异常在应用日志里按作业名查。
+
+## 延伸阅读
 
 - [缓存与异步](./caching) · [日志审计](./logging) · [健康与可观测性](./health-observability)
+- [配置参考：XiHan:Scheduling](../configuration#xihan-scheduling)
+- [多实例集群](/deployment/cluster) · [集群与水平扩展](/concepts/cluster)

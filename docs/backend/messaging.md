@@ -1,57 +1,134 @@
 # 消息通知
 
-本页说明站内通知与收件箱、消息模板、邮件与短信、群机器人与 Telegram 机器人，适用于后端开发者与运营配置人员。
+本页讲 Notification 包怎么把一条消息送到人：站内通知与收件箱、消息模板，以及邮件、短信、群机器人、Telegram 机器人几条通道。适合要给用户发消息的后端开发者，以及配置发信通道、维护模板的运营人员。
 
-Notification 包（Tier 2）负责以上全部。推送到浏览器经 Realtime 包的 `IRealtimePush`，见[实时推送](./realtime)。
+Notification 包（Tier 2）负责以上全部；推送到浏览器经 Realtime 包的 `IRealtimePush`，见[实时推送](./realtime)。别的包只经 Contracts 的接口使用它，没装或没配通道时各包照常工作。
 
-## 站内通知
+## 概念
 
-### 通知
+### 通道一览
+
+| 通道 | 送到哪里 | 记录 | 适合 |
+| --- | --- | --- | --- |
+| 站内通知 | 用户的收件箱、顶栏通知中心、横幅与弹窗 | `SysNotification` + 每人一条 `SysUserNotification` | 公告、待办、账号安全提醒 |
+| 邮件 | SMTP | `SysEmail` | 验证码、重置密码、正式通知 |
+| 短信 | 阿里云、腾讯云 | `SysSms` | 验证码、紧急通知 |
+| 群机器人 | 钉钉、飞书、企业微信群 | `SysBotMessage` | 运维告警、团队广播 |
+| Telegram | Telegram 群与私聊，带交互命令 | `SysBotMessage` + 出站审计 | 海外团队、需要在聊天里操作的场景 |
+
+一条通知公告可以同时选多个通道：站内之外，按渠道给接收人另发邮件、短信，或往群里发一条。
+
+### 应用表即发件箱
+
+邮件、短信与机器人消息不是在请求里直接发出的。业务调用只往发送记录表里写一条「排队中」的记录，和业务数据在**同一个事务**里提交；后台的发送循环再把它领出来发。这就是应用层的发件箱。
+
+<PlatformMessageDispatchDiagram />
+
+这样做的理由：
+
+- **不丢**：业务成功了消息一定在表里；SMTP 慢或服务商抖动不会拖垮请求，也不会让请求失败。
+- **不多发**：业务回滚了记录也不在，不会出现「操作失败但验证码已经发出」。
+- **可见可控**：发送记录可以查询、重发、取消，运营能直接看到哪条没发出去、为什么。
+- **多实例安全**：领取用条件更新把「排队中」改成「发送中」，改到即领到，多个实例只有一个能领到同一条。
+
+代价是**至少一次**：服务商已经收下、但「已发送」还没写回时进程挂了，重启后这条会在 `StuckAfter`（缺省 10 分钟）之后改回排队中再发一次。验证码这类重复无害的消息可以接受；对重复敏感的业务（扣费通知）要在内容或接收端带去重标识。
+
+### 模板与品牌
+
+所有通道的正文都经模板渲染：按模板编码取当前一侧（租户）启用的模板，没有再取平台的。模板变量 `brand` 调用方没传时，取发送这一侧站点设置里的系统名（经 Contracts 的 `ISiteBrand`），所以租户发出的消息自动带它自己的品牌。
+
+## 快速开始
+
+别的包要发邮件或短信，注入 Contracts 的 `IMessageSender`，按模板入队（下例的 `order-shipped` 是业务包自己在种子里写的模板）：
+
+```csharp
+// 在操作里调用：发送记录写进当前工作单元，随业务一起提交
+if (!await sender.CanSendAsync(context, MessageKind.Email, "order-shipped"))
+{
+    // 这一侧与平台都没有启用的缺省配置或模板：按业务决定跳过还是报错
+}
+
+var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
+    MessageKind.Email,
+    To: user.Email,
+    TemplateCode: "order-shipped",
+    Parameters: [new("orderNo", order.Number)],
+    ReceiverId: user.Id));
+if (queued.IsFailure)
+{
+    return queued.Error!;   // 模板不存在、渲染失败或没有可用的配置，不写记录
+}
+```
+
+`OutgoingMessage` 还可带 `BusinessType` 与 `BusinessId`，发送记录页按它们筛选；业务类型 `identity.verification`（`MessageBusinessTypes.Verification`）的记录按验证码处理，正文不回显。
+
+要给一组用户投站内信，注入 Contracts 的 `IInboxDelivery` 调 `DeliverAsync(context, InboxMessage)`：类别 `Todo`（审批待办、抄送、流程故障，按收件人的站内偏好过滤）或 `Security`（账号安全提醒，不看偏好），投在调用所在的一侧，提交之后实时推送，返回实际送达的人数。
+
+## 站内通知 {#站内通知}
+
+### 通知公告
 
 `SysNotification`（租户库实体）：标题、正文（`Text` / `Markdown` / `Html`）、类型（`System`、`Security`、`Business`、`Todo`、`Emergency`）、优先级（`Low`、`Normal`、`High`、`Urgent`）、图标、链接、业务类型与 ID、投递渠道、目标、展示方式与生效 / 到期时间。HTML 正文渲染前净化：去掉脚本、事件处理器、`javascript:` 链接、`<style>` 与表单控件，行内样式保留。
 
 | 维度 | 取值 |
 | --- | --- |
-| 目标 | `All`、`Role`、`Department`（含下级）、`User`；接收人经 `Contracts` 的 `IRecipientSource` 解析，再按接收人的通知偏好过滤 |
+| 目标 | `All`、`Role`、`Department`（含下级）、`User`；接收人经 Contracts 的 `IRecipientSource` 解析，再按接收人的通知偏好过滤 |
 | 展示 | 普通、横幅（`IsBanner`）、弹窗（`IsPopup`） |
-| 阅读 | 需确认（`NeedConfirm`）、强制阅读（`IsMandatory`，路由守卫据此拦截） |
-| 渠道 | 站内之外可同时发邮件、短信、机器人 |
+| 阅读 | 需确认（`NeedConfirm`）、强制阅读（`IsMandatory`，前端路由守卫据此拦截） |
+| 渠道 | `InApp`、`Email`、`Sms`、`Bot`，可多选 |
 
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `notifications.list` / `get` / `read-stats` / `recipients` | `notification.notifications.read` | 阅读统计、接收人与阅读确认状态 |
-| `notifications.create` / `update` / `delete` | `notification.notifications.create` / `update` / `delete` | 缺省存草稿；`publishImmediately` 另要发布权限 |
-| `notifications.publish` | `notification.notifications.publish` | 解析接收人、写收件箱，提交后按人推 `ReceiveNotification`，并按渠道入队；进度经 `TaskProgress` 推给发布人（见[任务进度](./realtime#任务进度)） |
-| `notifications.remind` | `notification.notifications.publish` | 再推给未读或未确认的接收人 |
+| `notifications.create` / `update` / `delete` | `notification.notifications.create` / `update` / `delete` | 缺省存草稿；`publishImmediately` 另要发布权限（`NOTIFICATION_DENIED_001`） |
+| `notifications.publish` | `notification.notifications.publish` | 解析接收人、写收件箱，提交后按人推 `ReceiveNotification`，并按渠道入队；重复发布 `NOTIFICATION_CONFLICT_001`，找不到接收人 `NOTIFICATION_VALIDATION_004` |
+| `notifications.remind` | `notification.notifications.publish` | 再推给未读或未确认的接收人；草稿 `NOTIFICATION_CONFLICT_002` |
 
-### 收件箱（我的消息）
+发布的进度经 `TaskProgress` 推给发布人：开始与失败由工作单元之外的 `PublishProgressMiddleware` 立即发出（回滚、异常都会收尾），成功随提交发出，见[实时推送](./realtime#任务进度)。
 
-`SysUserNotification` 是按人的投递记录。全部是自助操作（只要求登录）：
+### 收件箱
+
+`SysUserNotification` 是按人的投递记录，「消息中心 › 我的消息」页与顶栏通知中心都读它。全部是自助操作（只要求登录）：
 
 | 操作 | 说明 |
 | --- | --- |
-| `inbox.list` | 我的消息页与顶栏通知中心 |
+| `inbox.list` | 我的消息 |
 | `inbox.banners` / `inbox.popups` / `inbox.mandatory` | 未读横幅、还没弹过的弹窗、待强制阅读 |
 | `inbox.mark-read` / `mark-all-read` / `confirm` / `mark-popup-shown` | 已读、全部已读、确认、弹窗已展示 |
 | `inbox.delete` | 删除自己的投递 |
 
-别的包直接给某些人投递站内信（工作流的待办、Identity 的安全提醒）经 `Contracts` 的 `IInboxDelivery`。这类通知记为系统投递，只在本人的收件箱里：通知公告的列表不列出，按 ID 的查看、统计、提醒与删除都当作不存在。创建早于平台参数 `notification.retention-days`（缺省 180 天）的，由作业 `notification.messages.cleanup` 在平台与各租户连同收件箱条目物理删除；管理员发的通知公告不清理，到期只是不再显示。
+别的包经 Contracts 的 `IInboxDelivery` 直接投递的站内信（工作流的待办、Identity 的安全提醒）记为系统投递，只在本人的收件箱里：通知公告的列表不列出，按 ID 的查看、统计、提醒与删除都当作不存在。
 
-## 消息模板
+### 通知偏好
 
-`SysMessageTemplate`（平台库实体，`IOwnedByTenant`）：编码、渠道、主题、正文、是否 HTML、变量说明。模板引擎是 Scriban，变量写作 `{{name}}`。
+个人中心的 `profile.notification-preference` / `profile.update-notification-preference`（Identity）：按渠道与类别开关接收，两者都开着才收；没设置过的用户缺省全收。偏好存在平台库，跟着账号走、不分租户；Notification 发布与扇出时经 Contracts 的 `INotificationPreferences` 过滤接收人。
+
+## 消息模板 {#消息模板}
+
+`SysMessageTemplate`（平台库实体，按 `OwnerTenantId` 分侧）：编码、渠道、主题、正文、是否 HTML、变量说明。模板引擎是 Scriban，变量写作 <code v-pre>{{name}}</code>。
 
 | 渠道 | 主题 | HTML |
 | --- | --- | --- |
-| `Email` | 有 | 有 |
+| `Email` | 有 | 可选 |
 | `InApp` 站内通知 | 有（作通知标题） | — |
 | `Sms` | — | — |
 | `Bot` | — | — |
 
-- 租户优先、平台回退：发送时先找当前一侧启用的同编码模板，再找平台的；都没有即该渠道不可用。
-- 租户的模板列表同时列出平台模板（`isPlatform`），平台模板对租户只读（改删给 `NOTIFICATION_DENIED_002`），新建同编码即覆盖。
-- 平台种子 `notification.templates` 写 9 个，只首写：登录验证码邮件与短信、验证码（绑定 / 换绑 / 两步验证）邮件与短信、重置密码邮件、注册欢迎邮件、系统通知的邮件与短信，以及机器人消息 `notification-bot`（变量 `title / content / link / brand`）。`brand` 调用方没传即取发送这一侧站点设置的系统名（租户取它的品牌，没设沿用平台的，见[系统设置](./settings#站点设置与租户品牌)）。
-- 模板不加载别的文件，循环与递归有上限，语法树限深（`TemplateLimits`，保存与渲染前都判），一次渲染最多 5 秒；HTML 模板里的参数值先做 HTML 编码。
+- **租户优先、平台回退**：发送时先找当前一侧启用的同编码模板，再找平台的；都没有即这个渠道不可用。
+- 租户的模板列表同时列出平台模板（`isPlatform`），平台模板对租户只读（改删给 `NOTIFICATION_DENIED_002`），租户新建同编码即覆盖。
+- 模板按侧 × 渠道 × 编码缓存 10 分钟，增删改即失效（见[缓存与异步](./caching#缓存时长与失效)）。
+- **安全限制**：模板不能加载别的文件，循环与递归有上限，语法树限深（保存与渲染前都判），一次渲染最多 5 秒；HTML 模板里的参数值先做 HTML 编码，参数里的尖括号不会变成标签。
+
+平台种子 `notification.templates` 写 9 个模板，只首写、之后归运营：
+
+| 编码 | 渠道 | 用途 |
+| --- | --- | --- |
+| `auth-email-login-code` / `auth-sms-login-code` | 邮件 / 短信 | 登录验证码 |
+| `auth-email-verification-code` / `auth-sms-verification-code` | 邮件 / 短信 | 绑定、换绑、两步验证的验证码 |
+| `auth-password-reset` | 邮件 | 重置密码 |
+| `auth-welcome` | 邮件 | 注册欢迎 |
+| `notification-email` / `notification-sms` | 邮件 / 短信 | 通知公告选了邮件、短信渠道时 |
+| `notification-bot` | 机器人 | 通知公告选了机器人渠道时（变量 `title / content / link / brand`） |
 
 操作 `message-templates.list / get / create / update / delete`，权限 `notification.message-templates.*`。
 
@@ -59,58 +136,102 @@ Notification 包（Tier 2）负责以上全部。推送到浏览器经 Realtime 
 
 | 配置 | 实体 | 操作 / 权限 | 说明 |
 | --- | --- | --- | --- |
-| 邮件 | `SysEmailConfig` | `email-configs.*` / `notification.email-configs.*` | SMTP（MailKit），多通道、`set-default` 设缺省通道；连接过[出站地址策略](../configuration#xihan-security-outbound)，内网中继要放行 |
-| 短信 | `SysSmsConfig` | `sms-configs.*` / `notification.sms-configs.*` | 阿里云（Dysmsapi）、腾讯云，直接签名调用、不引 SDK；模板编码到服务商模板的映射在配置里登记 |
+| 邮件 | `SysEmailConfig` | `email-configs.*` / `notification.email-configs.*` | SMTP（MailKit），可配多个通道，`set-default` 设缺省；连接过[出站地址策略](../configuration#xihan-security-outbound)，内网中继要放行 |
+| 短信 | `SysSmsConfig` | `sms-configs.*` / `notification.sms-configs.*` | 阿里云、腾讯云，直接签名调用、不引 SDK；模板编码到服务商模板的映射在配置里登记 |
 
-- 租户没有可用通道时回落平台的配置（平台代发）；机器人不回落。
-- 密钥经 `ISecretProtector` 加密存放，不回显。
-- 发送记录 `SysEmail` / `SysSms` 本身即发件箱：`emails.list / get / resend / cancel / delete`、`sms.*` 同（权限 `notification.emails.read / resend / delete`，`cancel` 用 `resend`；短信同理）。验证码（业务类型 `identity.verification`）的记录不返回正文与参数，发送结束即清空，也不能重发：读记录的权限不能拿它接管账号。
-- 发送记录按平台参数 `notification.retention-days`（缺省 180 天）保留：作业 `notification.messages.cleanup` 每天删掉更早的、已结束（已发送、失败、已取消）的邮件、短信与机器人消息记录，连同 Telegram 出站审计；排队中与发送中的再老也不动。
-- 改通道的地址（SMTP 的主机、端口，关掉加密或不再验证书）时，留空的口令不再保留，要重新填（`NOTIFICATION_VALIDATION_016`）。AI 提供商的地址（`AI_VALIDATION_107`）、代码生成数据源的地址（`CODEGENERATION_VALIDATION_014`）同样。
-- 发送循环按 `BasicApp:Notification` 的 `DispatchInterval`、`RetryDelay`、`MaxAttempts`、`StuckAfter` 工作；启动时把上个进程发到一半的记录改回排队中。
-
-身份相关的发码（验证码登录、换绑、双因素）经 `Contracts` 的 `IMessageSender` 按模板入队。
+- **平台代发**：租户没有可用通道时用平台的配置发出；机器人不回落（租户的通知不进平台的群）。
+- 密钥经 `ISecretProtector` 加密存放，不回显。改通道的地址（SMTP 的主机、端口，关掉加密或不再验证书）时，留空的口令不再保留，要重新填（`NOTIFICATION_VALIDATION_016`），防止把旧口令发给新主机。
+- 发送记录「消息中心 › 邮件短信」：`emails.list / get / resend / cancel / delete`，`sms.*` 同（权限 `notification.emails.read / resend / delete`，`cancel` 用 `resend` 的权限；短信同理）。重发把已结束的记录改回排队中、尝试次数清零；取消只对排队中的有效；发送中的不能删。
+- 验证码（业务类型 `identity.verification`）的记录不返回正文与参数，发送结束即清空，也不能重发：读发送记录的权限不能拿它接管账号。
 
 ## 群机器人
 
-`SysBotConfig`：钉钉、飞书、企业微信群机器人的 Webhook（含签名密钥），两侧都能配，多个、每个服务商可设缺省。通知选了机器人渠道时按模板 `notification-bot` 渲染，给本侧每个服务商的缺省机器人各写一条；平台一侧另给每个启用的 Telegram 机器人的广播群各写一条。发送记录 `SysBotMessage` 与邮件短信走同一个发件箱与发送循环。
+`SysBotConfig`：钉钉、飞书、企业微信群机器人的 Webhook（含签名密钥），两侧都能配，可以配多个、每个服务商设一个缺省。通知选了机器人渠道时按模板 `notification-bot` 渲染，给本侧每个服务商的缺省机器人各写一条；平台一侧另给每个启用的 Telegram 机器人的广播群各写一条。
 
-Webhook 地址带凭据：经 `ISecretProtector` 加密存放，响应只给主机（`https://oapi.dingtalk.com/***`），修改时交回这个值即保留原地址；差异日志打码，请求日志不记。解不开（数据保护密钥变了，或是没加密的数据）时不当明文用：响应只给 `***`，发送失败并在发送记录里写明原因，交回遮过的值报 503 `NOTIFICATION_UNAVAILABLE_004`，重新填完整地址即恢复。
+Webhook 地址本身带凭据：经 `ISecretProtector` 加密存放，响应只给主机（如 `https://oapi.dingtalk.com/***`），修改时交回这个值即保留原地址；差异日志打码，请求日志不记。解不开（数据保护密钥变了，或是没加密的数据）时不当明文用：响应只给 `***`，发送失败并在记录里写明原因，交回遮过的值报 503 `NOTIFICATION_UNAVAILABLE_004`，重新填完整地址即恢复。
 
 操作 `bot-configs.list / get / create / update / set-default / delete`，权限 `notification.bot-configs.*`。
 
-## Telegram 机器人
+## Telegram 机器人 {#telegram-机器人}
 
-`SysTelegramBot`：平台托管（权限码只在平台一侧），多个机器人实例，令牌加密存储、不回显，带管理员、群组白名单、命令白名单与广播群。
+`SysTelegramBot`：平台托管（权限码只在平台一侧），可以有多个机器人，令牌加密存储、不回显，带管理员、群组白名单、命令白名单与广播群。
 
-- 平台的系统参数 `notification.telegram`（JSON）管总开关（缺省关）、Webhook 对外根地址、刷新周期与网络（代理、Bot API 根地址、超时），运行中改了下一个刷新周期生效；自建 Bot API Server 的主机要在 `XiHan:Security:Outbound:AllowedHosts` 放行。
-- 配了 Webhook 根地址即注册 `{根地址}/webhooks/telegram/{botName}`：Telegram 是入站 Webhook 的一种接收方（见[开放平台](./open-api#入站-webhook)），按请求头核对 secret token（加密参数 `notification.telegram.webhook-secret-token`），不对即 401；验过的立即 200 并交给后台处理，报文进入站报文页，JSON 坏、机器人没在运行的记成处理失败、可以重放，业务键是「机器人名称:update_id」。没配根地址即长轮询（`BasicApp:Notification:Telegram:PollingTimeoutSeconds`）。
-- 长轮询按框架调度的领导租约选主（资源 `notification.telegram.polling`，存活时长 `BasicApp:Notification:Telegram:PollingLeaseTimeToLive`，缺省 30 秒）：多实例里只有持有租约的那个启动机器人、调 `getUpdates`，每三分之一个存活时长续约；没选上的实例不调 Bot API、按同样的间隔争取，持有者挂了最迟一个存活时长后另一个接手，原来的续不上即停下轮询。**生产建议用 Webhook 模式**：各实例都收回调、不选主，交接期间不丢也不重复处理 Update；长轮询适合开发与内网环境。
-- 交互按路由与守卫处理消息与回调，内置 `/start`、`/help`、`/myid`、`/bind`，可由处理器扩展；处理器登记有误（命令重复、正则写错）启动即失败。
+### 接收方式：Webhook 与长轮询
+
+平台参数 `notification.telegram`（JSON）管总开关（缺省关）、Webhook 对外根地址、刷新周期与网络（代理、Bot API 根地址、超时），运行中改了下一个刷新周期生效；自建 Bot API Server 的主机要在 `XiHan:Security:Outbound:AllowedHosts` 放行。
+
+| | Webhook | 长轮询 |
+| --- | --- | --- |
+| 怎么开 | 配了 Webhook 根地址 | 没配根地址 |
+| 怎么收 | Telegram 回调 `{根地址}/webhooks/telegram/{botName}`，按请求头核对 secret token（加密参数 `notification.telegram.webhook-secret-token`），不对即 401 | 调 `getUpdates`，超时 `BasicApp:Notification:Telegram:PollingTimeoutSeconds`（缺省 50 秒） |
+| 多实例 | 各实例都能收回调，不选主 | 按框架调度的领导租约选主（资源 `notification.telegram.polling`），只有持有者轮询 |
+| 交接 | 不丢也不重复 | 持有者挂了，最迟一个存活时长后另一个接手 |
+| 要求 | 有公网可达的 HTTPS 地址 | 能出站访问 Bot API |
+| 适合 | 生产 | 开发与内网 |
+
+Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平台](./open-api#入站-webhook)）：验过的立即 200 并交给后台处理，报文进入站报文页；JSON 坏、机器人没在运行的记成处理失败、可以重放，业务键是「机器人名称:update_id」。
+
+长轮询的租约存活时长是 `BasicApp:Notification:Telegram:PollingLeaseTimeToLive`（缺省 30 秒），持有者每三分之一个存活时长续约；没选上的实例不调 Bot API、按同样的间隔争取，原持有者续不上即停下轮询。两种模式下同一个 Update 都按「机器人 + update_id」在共享缓存里去重（`DedupLifetime`，缺省 30 分钟）。
+
+### 交互与出站
+
+- 消息与回调按路由与守卫处理，内置命令 `/start`、`/help`、`/myid`、`/bind`；处理器登记有误（命令重复、正则写错）启动即失败。
 - 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；回复文案在 `BasicApp:Notification:Telegram:Texts`。
 
 操作 `telegram-bots.list / get / create / update / delete`，权限 `notification.telegram-bots.*`。
 
-### 群绑定
+### 群绑定 {#群绑定}
 
-`SysTelegramChatBinding`（平台库，按 `OwnerTenantId` 分侧）：把一个群绑到某一侧的一个业务主体（主体类型 + 键），两侧各管自己的。
+`SysTelegramChatBinding`（平台库，按 `OwnerTenantId` 分侧）把一个群绑到某一侧的一个业务主体（主体类型 + 键），两侧各管自己的。
 
-- 主体类型由业务包登记：实现 Contracts 的 `ITelegramBindingOwner`（类型、名称的消息键、按关键字或键查本侧的主体），在 Feature 里 `services.AddTelegramBindingOwner<TOwner>()`；类型是小写的「包.资源」，写错或重复 Notification 启动即失败。
-- 流程：管理员在「集成中心 → 推送服务 → Telegram 群绑定」页选机器人与主体，生成一次性绑定码（有效 1–10080 分钟，缺省 60；明文只显示这一次，库里只存 SHA-256）→ 把机器人拉进群，在群里发 `/bind 绑定码`（页上给出的命令带 `@机器人用户名`：群开着隐私模式时，机器人只稳定收到点名给它的命令）→ 绑定转为待确认，记下群名与发起人，码随即作废 → 管理员在页上确认后生效；随时可以解绑，没用掉的码也可以作废。
-- `/bind` 只在群与超级群里认，是常驻命令（不受群组白名单限制）；码不对、用过或过期，群里已有待确认或已生效的绑定，都回一句提示（文案在 `BasicApp:Notification:Telegram:Texts`）。机器人的命令白名单里去掉 `bind` 即关掉这个机器人的群绑定。同一个机器人里一个群只能绑一个主体。
-- 生效的群视同在群组白名单里。处理器从 `TelegramContext.Binding` 拿到所属侧、主体类型、主体键与显示名，处理器仍跑在平台调用里，按所属侧读写业务数据由处理器自己负责。
-- 机器人模板按「绑定的所属侧 → 平台」找最近一级：`TelegramContext.RenderAsync(编码, 参数)` 取机器人渠道的模板，群绑定所属侧有启用的同编码模板即用它，没有取平台的；没绑定的群与私聊只看平台的。
+- **主体类型由业务包登记**：实现 Contracts 的 `ITelegramBindingOwner`（类型、名称的消息键、按关键字或键查本侧的主体），在 Feature 里 `services.AddTelegramBindingOwner<TOwner>()`；类型是小写的「包.资源」，写错或重复 Notification 启动即失败。
+- **流程**：管理员在「集成中心 › 推送服务 › Telegram 群绑定」页选机器人与主体，生成一次性绑定码（有效 1–10080 分钟，缺省 60；明文只显示这一次，库里只存 SHA-256）→ 把机器人拉进群，在群里发 `/bind 绑定码`（页上给出的命令带 `@机器人用户名`：群开着隐私模式时机器人只稳定收到点名给它的命令）→ 绑定转为待确认，记下群名与发起人，码随即作废 → 管理员在页上确认后生效；随时可以解绑，没用掉的码也可以作废。
+- `/bind` 只在群与超级群里认，是常驻命令（不受群组白名单限制）；码不对、用过或过期，群里已有待确认或已生效的绑定，都回一句提示。机器人的命令白名单里去掉 `bind` 即关掉这个机器人的群绑定。同一个机器人里一个群只能绑一个主体。
+- 生效的群视同在群组白名单里。处理器从 `TelegramContext.Binding` 拿到所属侧、主体类型、主体键与显示名；处理器仍跑在平台调用里，按所属侧读写业务数据由处理器自己负责。
+- 机器人模板按「绑定的所属侧 → 平台」找：`TelegramContext.RenderAsync(编码, 参数)` 取机器人渠道的模板，所属侧有启用的同编码模板即用它，没有取平台的；没绑定的群与私聊只看平台的。
 
-操作 `telegram-chat-bindings.list / create / confirm / delete`，生成绑定码时的选项 `telegram-chat-bindings.options`（主体类型与机器人）与主体候选 `telegram-chat-bindings.owners`；权限 `notification.telegram-chat-bindings.read / create / confirm / delete`（两侧都有）。
+操作 `telegram-chat-bindings.list / create / confirm / delete`，生成绑定码时的选项 `telegram-chat-bindings.options` 与主体候选 `telegram-chat-bindings.owners`；权限 `notification.telegram-chat-bindings.read / create / confirm / delete`（两侧都有）。
 
-## 通知偏好
+## 保留清理
 
-个人中心的 `profile.notification-preference` / `profile.update-notification-preference`（Identity）：按渠道与类别开关接收，两者都开着才收；没有设置过的用户缺省全收。偏好存在平台库，跟着账号走、不分租户；Notification 发布与扇出时经 `Contracts` 的 `INotificationPreferences` 过滤接收人。
+发送记录与系统投递的站内通知按平台参数 `notification.retention-days`（1–3650，缺省 180）保留，由作业 `notification.messages.cleanup` 每天 03:30（UTC）清理：已结束（已发送、失败、已取消）的邮件、短信与机器人消息记录连同 Telegram 出站审计删掉，排队中与发送中的再老也不动；系统投递的站内通知连同收件箱条目在平台与各租户删掉。管理员发的通知公告不清理，过了到期时间只是不再显示。见[定时任务](./scheduling#内建作业)。
 
-## 页面
+## 多实例下的语义
 
-`src/modules/notification`：我的消息（收件箱）、通知公告、消息模板、邮件短信（发送记录）、邮件配置、短信配置、机器人配置、Telegram 机器人、Telegram 群绑定。通知正文的格式为 Markdown 时用 Markdown 编辑器（`XMdEditor`），其余格式用文本框。
+部署配置见[多实例集群](/deployment/cluster)，这里只讲功能本身：
 
-## 下一步
+- **发送循环**：每个实例都有一个，领取靠条件更新，同一条记录只会被一个实例发出。新记录只唤醒写入它的那个实例，其他实例按 `DispatchInterval`（缺省 5 秒）轮询。
+- **站内推送**：`ReceiveNotification` 经 Realtime 发出，没配 Redis 时只送到本实例上的连接；收件箱照常写入，别的实例上的用户刷新即可看到。
+- **Telegram**：生产用 Webhook 模式，各实例对等；长轮询模式靠租约保证只有一个实例在调 `getUpdates`。
 
-- [实时推送](./realtime) · [缓存与异步](./caching) · [前端实时通信](../frontend/realtime)
+## 进阶与大型项目建议
+
+- **发信通道单独限流**：服务商对发送频率有限制，量大时把批量通知拆成多次发布，或错开时间；发送循环每类每轮至多取 20 条。
+- **验证码与通知分通道**：给验证码单独配一个邮件、短信通道并设为缺省，营销与通知用另一个，避免互相占额度。
+- **监控失败率**：发送记录按状态筛选「失败」即可看到原因；把它纳入日常巡检，比等用户反馈「收不到验证码」早。
+- **租户的通道**：租户自己配了通道就用自己的，账单与额度归租户；没配就由平台代发，平台要预留额度。
+- **模板改动先在租户侧覆盖试一遍**：租户新建同编码模板即覆盖平台的，验证无误再改平台模板。
+
+## 扩展与二次开发
+
+- **发消息**：经 Contracts 的 `IMessageSender`（邮件、短信）与 `IInboxDelivery`（站内信），不要直接引用 Notification 的实体。
+- **新增模板**：给自己的业务加模板时，在种子里按编码写平台模板（只首写），代码里按编码发；文案与变量说明写在模板的说明里。
+- **Telegram 群绑定的主体**：实现 `ITelegramBindingOwner` 并 `AddTelegramBindingOwner<T>()`，绑定页即出现这一类主体（Identity 的外部参与方就是这样接入的）。
+- **Telegram 命令与消息处理器**：处理器接口（`ITelegramCommandHandler`、`ITelegramCallbackHandler`、`ITelegramMessageHandler` 等）在 Notification 包里，依赖 Notification 的包在 Feature 里以作用域服务登记（`TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, MyCommand>())`）。命令与别名重复、正则写错启动即失败。
+- **接收方订阅领域事件再发通知**：处理器按消息 ID 幂等；只能「至少一次」的通知要在同一事务里先写回执表，再投递站内信。
+
+## 常见问题
+
+**收不到验证码？**
+先到「消息中心 › 邮件短信」按接收人查记录：没有记录说明没有可用的模板或通道配置；状态「失败」看原因（SMTP 认证、服务商拒绝、出站地址被拦）；一直「排队中」说明发送循环没在跑，查应用日志。
+
+**租户能不能用平台的短信通道？**
+能。租户没有可用通道时自动由平台代发；租户配了自己的就优先用自己的。
+
+**Telegram 机器人没反应？**
+看平台参数 `notification.telegram` 的总开关是否打开；Webhook 模式下看「集成中心 › 开放接口 › 入站 Webhook」里有没有 Telegram 的报文、验签是否通过；长轮询模式下多实例只有持有租约的那个在轮询。
+
+## 延伸阅读
+
+- [实时推送](./realtime) · [缓存与异步](./caching) · [开放平台](./open-api) · [系统设置](./settings)
+- [前端实时通信](../frontend/realtime)
