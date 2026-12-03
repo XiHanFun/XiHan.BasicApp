@@ -4,6 +4,42 @@
 
 Plugins 是 Tier 3 的可选模块（`BasicApp:Modules:Plugins:Enabled`，缺省开）：平台一侧上传 `.xhplugin` 包，核对通过、批准授予后登记安装。插件由框架的插件宿主隔离运行（缺省只允许进程外），宿主不编译、不执行插件源码；核对只读包，插件代码一行不跑。安装只登记包与授予，装好的插件缺省停用；启用后各节点按库加载，没有任何启用的插件时不起插件进程。
 
+## 概念
+
+### 为什么是进程外
+
+插件是第三方写的代码，宿主不能假设它可靠。把插件放进宿主进程（加载程序集）最省事，但插件崩溃、内存泄漏、死循环或依赖冲突都会拖垮整个后台，插件也能直接读到宿主内存里的一切。BasicApp 缺省只允许**进程外**隔离：每个插件是一个独立进程，经回环地址上的 gRPC 与宿主握手和通信。
+
+- **好处**：插件挂了只影响它自己（记下错误、健康项降级，其余照常）；插件可以用任何语言写，只要实现插件协议，示例 `CrmPlugin` 只依赖 protobuf 与 gRPC，不引用任何 XiHan 包；插件进程能单独升级、回退，宿主不重启。
+- **代价**：每次调用多一次进程间往返；插件拿不到宿主的数据库事务，它的数据由它自己存；能接进宿主的地方只有开放的扩展点与回调。
+
+框架的插件宿主与隔离级别见框架文档的[插件概览](https://framework.docs.xihanfun.com/plugins/overview)与[进程外插件](https://framework.docs.xihanfun.com/plugins/out-of-process)。
+
+### 信任链：签名管「是谁、改没改过」，授予管「能做什么」
+
+装一个插件之前，平台要回答两个问题：
+
+1. **包是不是声称的那个发布者出的、有没有被改过？** 发布者用自己的私钥对包的**内容清单**（每个文件的 SHA-256）签名；平台事先把发布者的公钥登记为可信。核对时用公钥验签：签名对得上，说明内容一个字节都没改、并且出自持有私钥的人。旁挂清单也在内容清单里，所以签名同时绑定了 `publisher`，冒用别人的发布者名验不过。
+2. **这个插件被允许做什么？** 插件在清单里**申请**授予（回调宿主的哪些操作、订阅哪些事件、能否跑前端脚本、要不要看租户的全部数据），平台管理员逐项**批准**；没批准的，插件握手里声明了也会被拒、卸掉。
+
+两道关是分开的：受信任的发布者也只能做被批准的事；没签名的包在开发环境可以放行，但带前端脚本的包无论如何都要受信任的签名，因为脚本在浏览器里以当前用户的身份运行。信任不是装好就一劳永逸：每次加载前都按当时的配置再判一次，撤掉一把公钥，用它签的版本下次加载即失败。
+
+<ModulePluginTrustDiagram />
+
+### 安装、授予、启用分开
+
+上传与核对只读包，不跑插件代码；安装只把包与批准的授予登记进库，插件仍是停用的；启用之后，每个节点的对齐服务才按库里的状态加载它。这样平台可以先看清检查报告（贡献了哪些操作、权限码、页面，申请了哪些授予）再决定，装好之后也能在合适的时间再启用。
+
+### 插件还是能力包
+
+| | 插件 | 能力包 |
+| --- | --- | --- |
+| 交付 | 一个签过名的包，平台在后台上传 | 编进宿主，随版本发布 |
+| 接进宿主 | 只能经开放的扩展点、回调与公开事件 | 任意，经 Contracts 与各包协作 |
+| 数据与事务 | 插件自己存，不与宿主同一事务 | 宿主的库与工作单元 |
+| 故障影响 | 只影响这个插件 | 影响整个进程 |
+| 适合 | 第三方或独立发布的功能、客户定制、可插拔的集成 | 核心业务、要深度集成或要新扩展点的功能 |
+
 ## 插件包
 
 `.xhplugin` 是 zip：
@@ -127,7 +163,7 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 
 ### 工作台小组件
 
-
+插件可以给工作台贡献小组件：后端随 `workbench.widgets` 给出它的展示信息，前端按取数形态通用渲染（见[工作台](./workbench#插件贡献小组件)）。
 
 ```json
 {
@@ -150,7 +186,7 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 | `titleKey` / `descriptionKey` | 标题与添加面板里的说明，取插件握手的消息目录（不是前端文案）；加载后核对 en-US 里有，缺了即 `PLUGINS_VALIDATION_108` |
 | `icon` / `span` | 图标（iconify 名，缺省按形态）与缺省宽度（12 栅格，1 到 12，缺省 4） |
 
-不合规则即 `PLUGINS_VALIDATION_111`，错误参数是出错项的序号 `index` 与成员 `path`。看小组件要的权限码取取数操作要的权限码，工作台按它判可见与取数；取数是一次嵌套调用：新的作用域、调用方的凭据与区域，经完整管道调插件的操作，授权、租户、套餐门控与审计照常，应答读不出即 `PLUGINS_UNAVAILABLE_103`。
+不合规则即 `PLUGINS_VALIDATION_111`，错误参数是出错项的序号 `index` 与成员 `path`。看小组件要的权限码取取数操作要的权限码，工作台按它判可见与取数；取数是一次嵌套调用：新的作用域、调用方的凭据与区域，经完整管道调插件的操作，授权、租户、套餐门控与审计照常，应答读不出即 `PLUGINS_UNAVAILABLE_103`。取数的键不是本节点加载着的插件小组件即 404 `PLUGINS_NOTFOUND_104`（插件停用了，或这个节点还没对齐）；调用没有带凭据（小组件按看的人取数）即 `PLUGINS_UNAVAILABLE_104`。
 
 ### 打印数据源
 
@@ -400,8 +436,74 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 { "BasicApp": { "Modules": { "Plugins": { "Enabled": false } } } }
 ```
 
-关掉后宿主不装 Plugins 与进程外插件宿主，权限目录与操作都不在；三张表也不建（开发库的 `InitTables` 与正式库的表结构升级器都只按装配了的包的实体建表补列），关掉之前建好的表与数据留着，不删也不再补列。隔离级别、包上限、解包目录、对齐时限与签名的放行和可信发布者见[配置参考](../configuration#basicapp-plugins)。
+写成 `true` / `false` 以外的值，宿主启动即失败。
 
-## 下一步
+| 层 | 开着 | 关掉 |
+| --- | --- | --- |
+| 后端装配 | 宿主装 Plugins 与进程外插件宿主，为每个公开事件预先订阅，启动时对齐一次已启用的插件 | 都不装，插件管理与插件回调的操作、脚本页面端点都 404；已装插件的权限码、页面、小组件、打印数据源与审批业务都不出现 |
+| 页面与权限码下发 | `plugins.*` 权限码进目录，插件管理页 `/plugins/installed` 与已加载插件的页面下发 | 不进目录；插件的页面节点不下发，运营对它们的展示调整留着 |
+| 前端 | 插件管理页随菜单出现；菜单里有插件页面时经 `plugin-views.list` 取页面描述与文案 | 菜单里没有插件页面，不取插件描述 |
 
-- [架构总览](./introduction) · [文件与存储](./file) · [配置参考](../configuration#basicapp-plugins)
+三张表也不建（开发库的 `InitTables` 与正式库的表结构升级器都只按装配了的包的实体建表补列），关掉之前建好的表与数据留着，不删也不再补列；再打开时按库里的启用状态重新加载。隔离级别、包上限、解包目录、对齐时限与签名的放行和可信发布者见[配置参考](../configuration#basicapp-plugins)。
+
+## 进阶与大型项目建议
+
+- **生产环境不放行无签名的包**：`AllowUnsigned` 在 Development 缺省为 `true`，其余环境缺省 `false`；生产不要打开它。自己写的插件也走签名，私钥放在构建机或密钥管理服务里，不进仓库。
+- **按发布者分钥、定期换钥**：每个发布者一把或几把公钥，换钥时新旧并存一段时间，等所有在用版本都用新钥重签、升级之后，再从 `TrustedPublishers` 删掉旧钥。删钥会让旧钥签的版本下次加载失败，删之前先看插件详情里各版本的签名结论。
+- **授予按最小够用批准**：`data-scope:all` 让插件主体看到租户的全部数据，只批给确实需要的插件；`ui:script` 等于让插件代码以每个打开页面的用户身份运行，只批给信得过的发布者。
+- **多节点要消息代理**：变更广播走消息代理，只有内存代理时只到本节点，其他节点要等 `ReconcileIntervalSeconds` 的定时对齐。多节点部署配上 RabbitMQ 等，并把对齐间隔留在一分钟左右作兜底。
+- **插件的数据自己管**：插件不与宿主同一事务，宿主的备份不包括插件自己的存储。插件要落库时，经批准的 `binding:` 取宿主配置的绑定，或者自带存储，并把它纳入备份。
+- **先在预发环境装一遍**：安装向导的检查报告列出新增与去掉的操作、权限码与页面；升级前在预发环境照着走一遍，确认授予与套餐的调整，再在生产升级。升级失败会自动重载旧版本，也可以随时回退到任一上传过的版本。
+- **套餐与授权**：租户侧的插件权限码不在任何套餐里，装好之后要在套餐页放行、再授给角色，租户才看得到插件的页面与小组件。
+
+## 扩展与二次开发
+
+### 写一个插件
+
+以 `backend/samples/CrmPlugin` 为起点：
+
+1. **实现插件进程**：实现插件协议（`Protocol/plugin.proto`，协议 `xihan.plugin.v1`）的握手与调用，声明操作、权限码与消息目录。不必用 .NET，能讲 gRPC 即可。
+2. **写两份清单**：`xihan.manifest.json`（种类 `plugin`、隔离级别、入口、贡献的操作与权限码、申请的框架能力）与 `basicapp.plugin.json`（短名、发布方、运行时、权限码的作用侧、页面、回调、事件、扩展点）。
+3. **前端文案与页面**：10 个区域的 `locales/<区域>.json`；声明式页面写 `pages/*.json`，画不出的写成脚本页面，用 `plugin:build` 构建到 `web/`。
+4. **打包**：插件进程按运行时标识发布到 `runtimes/<运行时标识>/`，与清单、文案、页面一起打成 zip，扩展名 `.xhplugin`。
+5. **签名**：`plugins keygen` 生成私钥（只做一次），`plugins sign` 给包签名，把打出的 `publicKey` 交给平台写进 `TrustedPublishers`。命令的参数与输出见[命令行 › plugins keygen](./cli#plugins-keygen) 与 [plugins sign](./cli#plugins-sign)。
+6. **安装**：插件管理页的安装向导上传、看检查报告、批准授予、安装，再启用；租户要用，在套餐页放行插件的权限码、授给角色。
+
+```bash
+# 示例插件的打包步骤（PowerShell 同样可用）
+pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/frontend --out ../artifacts/crm/web
+dotnet publish backend/samples/CrmPlugin -c Release -r win-x64 --self-contained false -o artifacts/crm/runtimes/win-x64
+# 把两份清单、locales/、pages/、prints/、workflows/ 一并放进 artifacts/crm/，打成 crm.xhplugin 后签名
+dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign crm.xhplugin --key contoso.key.pem
+```
+
+### 能接进宿主的地方
+
+| 想做的事 | 用什么 |
+| --- | --- |
+| 自己的列表页 | 声明式页面（`pages/*.json`） |
+| 复杂界面 | 脚本页面（`web/*.js`，要受信任的签名与 `ui:script`） |
+| 工作台上的小组件 | 扩展点 `workbench.widget` |
+| 单据打印 | 扩展点 `printing.data-source` |
+| 单据走审批 | 扩展点 `workflow.business` 加回调 `plugin-approvals.start` / `withdraw` |
+| 响应宿主里发生的事 | 订阅公开事件（`events`） |
+| 调宿主的操作 | 回调（`callbacks`，逐个批准 `callback:<权限码>`） |
+
+需要的接入点不在上表里时，那是宿主要新开的扩展点：在 Plugins 包里加扩展点的解析、核对与接线，并在核对规则里登记它，属于改产品内核。
+
+## 常见问题
+
+**安装时报 `PLUGINS_DENIED_102`（没有签名）？** 生产环境不放行无签名的包。给包签名并把公钥登记进 `TrustedPublishers`；只在开发环境试装时才考虑 `AllowUnsigned`。
+
+**签过名还是 `PLUGINS_DENIED_103`？** 签名的公钥不在这个发布者名下：`TrustedPublishers` 里的 `Name` 要与旁挂清单的 `publisher` 完全一致，`PublicKey` 要是 `keygen` 打出的那一串。
+
+**启用了，插件页面却打开 404？** 看插件详情的运行状态与 `lastErrorCode`：常见是文案缺 en-US（`PLUGINS_VALIDATION_108`）、插件进程起不来，或请求落到了还没对齐的节点上。
+
+**租户看不到插件的菜单？** 租户侧的插件权限码要先在套餐页放行，再授给角色。
+
+## 延伸阅读
+
+- [架构总览](./introduction) · [文件与存储](./file) · [工作台](./workbench) · [打印模板](./printing) · [工作流](./workflow) · [命令行](./cli)
+- [配置参考](../configuration#basicapp-plugins) · [前端路由](../frontend/routing)
+- 框架文档：[插件概览](https://framework.docs.xihanfun.com/plugins/overview) · [进程外插件](https://framework.docs.xihanfun.com/plugins/out-of-process)
+- [数字签名（ECDSA）](https://learn.microsoft.com/zh-cn/dotnet/standard/security/cryptographic-signatures)
