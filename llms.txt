@@ -6,7 +6,7 @@
 
 ## 机读资产
 
-- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 96 页正文
+- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 97 页正文
 - [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 33 页后端手册
 - [llms-frontend.txt](https://basicapp.docs.xihanfun.com/llms-frontend.txt): 15 页前端手册
 - [llms-deployment.txt](https://basicapp.docs.xihanfun.com/llms-deployment.txt): 15 页部署
@@ -27,6 +27,7 @@
 - [系统概述](https://basicapp.docs.xihanfun.com/overview): 本页从部署形态、整体架构、能力包分层、一次请求的路径与技术栈几个角度建立全局认识，适合开始读代码之前的开发者与做架构评审的人。
 - [功能预览](https://basicapp.docs.xihanfun.com/preview): 本页给出界面截图，以及在本机把主要页面走一遍的路线，适合想先直观看看界面的读者。
 - [目录结构与代码地图](https://basicapp.docs.xihanfun.com/project-structure): 本页按仓库实际目录逐个说明每个目录放什么，并列出常见改动对应的代码位置，适合开始修改代码之前查阅。
+- [为什么是曦寒](https://basicapp.docs.xihanfun.com/why-xihan): 开源中后台不少。
 - [设计取舍](https://basicapp.docs.xihanfun.com/why): 本页逐条说明本项目的架构选择：要解决什么问题、怎么做、付出什么代价、什么情况下不适合。
 
 ## 学习路线

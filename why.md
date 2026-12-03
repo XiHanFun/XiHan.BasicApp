@@ -128,4 +128,4 @@
 ## 延伸阅读
 
 - [系统概述](./overview) · [后端架构总览](./backend/introduction) · [请求生命周期](./backend/request-lifecycle)
-- [快速开始](./getting-started) · [应用简介](./introduction)
+- [为什么是曦寒](./why-xihan) · [快速开始](./getting-started) · [应用简介](./introduction)
