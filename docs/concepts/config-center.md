@@ -10,7 +10,7 @@
 
 | 层 | 放什么 | 谁来改 | 例子 |
 | --- | --- | --- | --- |
-| 配置文件（随代码入库） | 全部配置项与缺省值、按环境的差异 | 开发者，随版本发布 | `appsettings.json`、`appsettings.Production.json` |
+| 配置文件（随代码入库） | 常用配置项与缺省值、按环境的差异 | 开发者，随版本发布 | `appsettings.json`、`appsettings.Production.json` |
 | 环境变量 | 部署相关的值：地址、端口、开关 | 运维，随部署变 | `XiHan__Bindings__db__value` |
 | Secret 与服务绑定 | 密码、密钥、连接信息 | 平台或密钥管理系统注入，不落进代码库 | Kubernetes 的 [Secret](https://kubernetes.io/zh-cn/docs/concepts/configuration/secret/)、[Service Binding](https://servicebinding.io) 目录 |
 | 配置中心 | 多个服务、多套环境共用或需要集中维护的配置 | 运维或业务方在控制台上改，有版本与审计 | 远程配置服务 |
@@ -75,9 +75,9 @@ Kubernetes 的 [Service](https://kubernetes.io/zh-cn/docs/concepts/services-netw
 
 后端宿主是标准的 ASP.NET Core 应用（见 [ASP.NET Core 中的配置](https://learn.microsoft.com/zh-cn/aspnet/core/fundamentals/configuration/)）。宿主按下面的顺序读取配置，同一个键以后读到的为准：
 
-1. `appsettings.json`：全部配置项、注释与缺省值，所有环境共用。
+1. `appsettings.json`：常用配置项、注释与缺省值，所有环境共用；全部的键见[配置参考](../configuration)。
 2. `appsettings.{环境}.json`：本机开发是 `appsettings.Development.json`；正式环境可以放一个不入库的 `appsettings.Production.json`。
-3. 配置目录：环境变量 `XIHAN_CONFIG_PATH` 指向的目录（如 ConfigMap 的挂载点）里的 JSON 文件，由框架加入；没设即没有这一层。
+3. 配置目录：环境变量 `XIHAN_CONFIG_PATH` 指向的目录（如 ConfigMap 的挂载点）里的 JSON 文件，由框架在 `AddXiHan` 时加入；没设即没有这一层。宿主有几项读得比它早（Nacos 连接、模块开关、Redis 与消息代理、转发头与跨域等），写在这一层不起作用，见[配置目录读不到的项](../configuration#配置目录读不到的项)。
 4. 用户机密：只在 Development 读取，本机的密钥可以放这里。
 5. 环境变量：容器与服务器部署的主要方式，节之间用双下划线，如 `XiHan__Security__Jwt__Secret`。
 6. 命令行参数：`--键=值`。

@@ -50,7 +50,7 @@ dotnet publish backend/src/XiHan.BasicApp.Host -c Release -r linux-x64 --self-co
 发布目录里有：
 
 - 程序集与 `XiHan.BasicApp.Host.dll`（自包含另有可执行文件 `XiHan.BasicApp.Host`）；
-- `appsettings.json`（全部配置项的缺省值）与 `appsettings.Development.json`（只在 Development 环境读）；
+- `appsettings.json`（常用配置项的缺省值）与 `appsettings.Development.json`（只在 Development 环境读）；
 - `Schema/<版本>/<库类型>/*.sql`：表结构升级脚本，由升级器按台账执行；
 - `IpDatabases/*.xdb`：IP 归属地离线库；
 - `Localization/`：宿主的文案；

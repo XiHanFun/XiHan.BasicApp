@@ -16,14 +16,14 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-layer">
           <div class="xd-layer-label">文件<small>发布目录</small></div>
           <div class="xd-row">
-            <div class="xd-node"><strong>appsettings.json</strong><small>写出全部配置项与缺省值</small></div>
-            <div class="xd-node"><strong>appsettings.{环境}.json</strong><small>开发机读 Development 那份</small></div>
+            <div class="xd-node"><strong>appsettings.<wbr>json</strong><small>写出常用配置项与缺省值</small></div>
+            <div class="xd-node"><strong>appsettings.<wbr>{环境}.<wbr>json</strong><small>开发机读 Development 那份</small></div>
           </div>
         </div>
         <div class="xd-layer">
           <div class="xd-layer-label">挂载目录<small>可选</small></div>
           <div class="xd-row">
-            <div class="xd-node"><strong>XIHAN_CONFIG_PATH 下的 *.json</strong><small>框架在 AddXiHan 时插到 appsettings 之后；文件改了会重载</small></div>
+            <div class="xd-node"><strong>XIHAN_CONFIG_PATH 下的 *.json</strong><small>框架在 AddXiHan 时插到 appsettings 之后；文件改了会重载</small><small>Nacos 连接、模块开关、Redis 与消息代理、转发头与跨域读得比它早，不能放这里</small></div>
           </div>
         </div>
         <div class="xd-layer">

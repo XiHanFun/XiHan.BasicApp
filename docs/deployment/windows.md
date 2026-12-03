@@ -99,7 +99,7 @@ Remove-Item D:\xihan-basicapp\site\app_offline.htm
 }
 ```
 
-- 环境变量 `XIHAN_CONFIG_PATH` 指向 `D:\xihan-basicapp\config` 时，宿主在 `appsettings.{环境}.json` 之后读这个目录里的 JSON（顺序见[配置从哪里来](./prerequisites#配置从哪里来)）。下一节把它设在应用池上；手工执行命令时在 PowerShell 里设同一个值。
+- 环境变量 `XIHAN_CONFIG_PATH` 指向 `D:\xihan-basicapp\config` 时，宿主在 `appsettings.{环境}.json` 之后读这个目录里的 JSON（顺序见[配置从哪里来](./prerequisites#配置从哪里来)）。跨域、模块开关、Redis 与消息代理等几项宿主读得比它早，不能写在这里，见[配置目录读不到的项](../configuration#配置目录读不到的项)。下一节把它设在应用池上；手工执行命令时在 PowerShell 里设同一个值。
 - `ASPNETCORE_ENVIRONMENT` 不用设，不设即 Production。
 - 数据保护密钥目录要显式指定：缺省位置随应用池账号与「加载用户配置文件」设置而变，不便备份与迁移；指定后密钥环在 `data\keys` 里，随数据目录一起备份（见[部署前准备](./prerequisites#数据保护密钥)）。
 - JSON 里的反斜杠要写成 `\\`。
@@ -149,7 +149,7 @@ HTTPS：在 IIS 管理器里给站点加 `https` 绑定、选证书，再把 `ht
 后端没有托管静态文件，前端在 IIS 里另建一个静态站点。最省事的是前后端用两个主机名，跨源访问：
 
 1. 构建时写后端地址：在 `frontend/.env.production.local`（不入库）里写 `VITE_API_BASE_URL=https://api.example.com`，再 `pnpm install --no-frozen-lockfile`、`pnpm build`，把 `dist\` 拷到 `D:\xihan-basicapp\www`。
-2. 后端放行前端的来源：在配置目录的 JSON 里加 `"BasicApp": { "Cors": { "AllowedOrigins": [ "https://admin.example.com" ] } }`（见[配置参考](../configuration#basicapp-cors)）。
+2. 后端放行前端的来源：给应用池再加一个环境变量 `BasicApp__Cors__AllowedOrigins__0`，值是 `https://admin.example.com`，写法同上文设 `XIHAN_CONFIG_PATH` 的那条 `appcmd`（见[配置参考](../configuration#basicapp-cors)）。跨域设置不能写进配置目录：宿主读它早于加入配置目录，只写在那里会让启动失败（见[配置目录读不到的项](../configuration#配置目录读不到的项)）。
 3. 新建站点 `admin.example.com`，物理路径 `D:\xihan-basicapp\www`，应用池同样选无托管代码。路由用缺省的 `hash` 模式时不需要 URL 重写。
 
 要前后端同源（一个主机名），就得让前端站点把 `/api/`、`/blobs/`、`/hubs/`、`/webhooks/`、`/health/` 反代到后端站点，这要另装 IIS 的 URL Rewrite 与 Application Request Routing 两个扩展，路径规则同[反向代理与 HTTPS](./nginx#路径怎么分)。

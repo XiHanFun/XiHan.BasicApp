@@ -38,7 +38,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 
       <rect class="n-gray" x="56" y="250" width="414" height="36" rx="6" />
       <text class="t2 bold" x="68" y="272">appsettings.json</text>
-      <text class="t3" x="250" y="272">全部配置项、注释与缺省值</text>
+      <text class="t3" x="250" y="272">常用配置项、注释与缺省值</text>
 
       <!-- 右侧 -->
       <rect class="n-soft dash" x="490" y="40" width="260" height="66" rx="6" />

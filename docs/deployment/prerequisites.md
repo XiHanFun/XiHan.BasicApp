@@ -35,7 +35,7 @@
 | 后端运行时 | ASP.NET Core 10 运行时 | 框架依赖发布需要；自包含发布（`-r linux-x64 --self-contained`）不需要，见 [Linux 原生部署](./linux#发布) |
 | 构建后端 | .NET 10 SDK | 只在构建机上要；用 Docker 构建时由 `mcr.microsoft.com/dotnet/sdk:10.0` 提供 |
 | 构建前端 | Node 24+、pnpm 11+ | 只在构建机上要；前端没有锁文件，安装用 `pnpm install --no-frozen-lockfile` |
-| 关系库 | PostgreSQL 14+（缺省） | 也支持 MySQL、SQL Server、Oracle，见下文 |
+| 关系库 | PostgreSQL 14+（缺省） | 也支持 MySQL 与 SQL Server；Oracle 还不能用于部署，见下文 |
 | Web 服务器 | 能托管单页应用并做反向代理的服务器 | 本章以 Nginx 为例，Caddy、IIS 等同理 |
 
 构建后端时按 `backend/props/framework.props` 的版本从 NuGet 还原 XiHan.Framework，构建环境要能访问 nuget.org 或配好的 NuGet 镜像源；发布目录与运行环境不需要框架源码。
@@ -82,9 +82,9 @@
 | `postgresql`（也认 `postgres`、`pgsql`、`npgsql`） | PostgreSQL | 缺省，编排与开发环境都用它 |
 | `mysql` | MySQL | CI 上跑全量集成测试 |
 | `sqlserver`（也认 `mssql`） | SQL Server | CI 上跑全量集成测试 |
-| `oracle` | Oracle | 有实现，库要由 DBA 事先建好用户；不在 CI 的测试矩阵里 |
+| `oracle` | Oracle | 还不能用于部署：能建表，但空字符串的存取还没有改完（Oracle 把空字符串当 NULL）；不在 CI 的测试矩阵里，见[数据库](../backend/database) |
 
-表结构由升级器按实体建出，ORM 做不了的改动由升级脚本 `Schema/<版本>/<库类型>/` 补，四种库各一个目录（见[首次初始化与表结构升级](./initialization)）。独立库租户的库类型可以与平台库不同。
+表结构由升级器按实体建出，ORM 做不了的改动由升级脚本 `Schema/<版本>/<库类型>/` 补。库类型目录按需建：一个版本只为需要脚本的库类型建目录，没有目录的库类型照样推进到这个版本（见[首次初始化与表结构升级](./initialization)）。独立库租户的库类型可以与平台库不同。
 
 ::: tip 连接要出内网时
 宿主连用户在后台填的地址（S3 兼容存储、SMTP、AI 提供商、Webhook 等）缺省只放行公网。自建的 MinIO、内网 SMTP、本机模型端点要在 `XiHan:Security:Outbound` 里放行，见[安全加固](./security)。
@@ -96,9 +96,9 @@
 
 宿主按下面的顺序叠加配置，后面的覆盖前面的：
 
-1. 发布目录里的 `appsettings.json`：写出了全部配置项与缺省值，每项说明见[配置参考](../configuration)；
+1. 发布目录里的 `appsettings.json`：写出了常用配置项与缺省值，全部的键与说明见[配置参考](../configuration)；
 2. `appsettings.{环境}.json`：`ASPNETCORE_ENVIRONMENT=Production` 时读 `appsettings.Production.json`，这个文件仓库里没有，部署时自己放进发布目录、不入库；
-3. 配置目录：环境变量 `XIHAN_CONFIG_PATH` 指向一个目录时（Kubernetes 里通常是 ConfigMap 的挂载点），读其中顶层的 `*.json`，目录里的 `appsettings.json` 最先，其余按文件名排序依次叠加，以点开头的条目不读；
+3. 配置目录：环境变量 `XIHAN_CONFIG_PATH` 指向一个目录时（Kubernetes 里通常是 ConfigMap 的挂载点），读其中顶层的 `*.json`，目录里的 `appsettings.json` 最先，其余按文件名排序依次叠加，以点开头的条目不读。这一层在 `AddXiHan` 时才加入，Nacos 连接、模块开关、Redis 与消息代理的连接、转发头与跨域读得比它早，写在这里不起作用，见[配置目录读不到的项](../configuration#配置目录读不到的项)；
 4. 用户机密：只在 Development 环境读；
 5. 环境变量：键名的 `:` 换成双下划线，如 `XiHan__Security__Jwt__Secret`，数组下标写成 `__0`、`__1`；
 6. 命令行参数；

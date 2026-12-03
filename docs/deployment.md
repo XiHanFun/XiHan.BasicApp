@@ -61,7 +61,7 @@
 
 ## 延伸阅读
 
-- [配置参考](./configuration)：`appsettings.json` 全部配置项。
+- [配置参考](./configuration)：全部配置项的键、缺省值与含义。
 - [表结构升级](./backend/upgrade)：升级器的机制、升级脚本的写法与版本管理页。
 - [命令行](./backend/cli)：`schema`、`seed` 等命令的完整参数。
 - 概念：[反向代理](./concepts/reverse-proxy)、[HTTPS 证书](./concepts/https)、[容器与编排](./concepts/containers)、[集群](./concepts/cluster)、[配置中心](./concepts/config-center)。

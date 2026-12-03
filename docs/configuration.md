@@ -10,9 +10,9 @@
 
 | 顺序 | 来源 | 说明 |
 | --- | --- | --- |
-| 1 | `appsettings.json` | 全部配置项与缺省值，所有环境共用 |
+| 1 | `appsettings.json` | 常用配置项与缺省值，所有环境共用 |
 | 2 | `appsettings.{环境}.json` | 本机开发是 `appsettings.Development.json`；正式环境可以放一个不入库的 `appsettings.Production.json` |
-| 3 | 配置目录 | 环境变量 `XIHAN_CONFIG_PATH` 指向的目录（Kubernetes 里是 ConfigMap 的挂载点）顶层的 `*.json`：`appsettings.json` 先读，其余按文件名排序；没设这个变量即没有这一层 |
+| 3 | 配置目录 | 环境变量 `XIHAN_CONFIG_PATH` 指向的目录（Kubernetes 里是 ConfigMap 的挂载点）顶层的 `*.json`：`appsettings.json` 先读，其余按文件名排序；没设这个变量即没有这一层。宿主在 `AddXiHan` 时才加入这一层，有几项读得比它早，不能放在这里，见[配置目录读不到的项](#配置目录读不到的项) |
 | 4 | 用户机密 | 只在 Development 读取；宿主工程登记了 `UserSecretsId`，本机的密钥可以放这里，不写进文件 |
 | 5 | 环境变量 | 容器与服务器部署的主要方式，写法见下一节 |
 | 6 | 命令行参数 | `--键=值`，如 `dotnet XiHan.BasicApp.Host.dll --BasicApp:Seed:RunOnStartup=true` |
@@ -23,6 +23,22 @@
 环境由 `ASPNETCORE_ENVIRONMENT` 决定：本机开发是 `Development`（`launchSettings.json` 已设，`dotnet run` 时监听 `http://localhost:9710`），不设时是 `Production`，后端镜像里也显式设成 `Production`。
 
 服务绑定 `XiHan:Bindings:*` 另有一个来源：环境变量 `SERVICE_BINDING_ROOT` 指向的目录（Kubernetes Service Binding）。配置里有同名绑定时，以配置为准，目录里的那份整个不读，见 [`XiHan:Bindings:db`](#xihan-bindings-db)。
+
+### 配置目录读不到的项
+
+宿主在 `BasicAppHost.Create` 里先读下面几项，再调 `AddXiHan`，配置目录到 `AddXiHan` 时才加入。所以这几项写在配置目录（ConfigMap）里不起作用，要放在 `appsettings*.json`、环境变量或命令行里：
+
+| 项 | 写在配置目录里的结果 |
+| --- | --- |
+| `XiHan:Configuration:Nacos` 与绑定 `nacos` | 不接入 Nacos |
+| `BasicApp:Modules:*:Enabled` | 只生效一半：能力包按其他来源的值装配，宿主自己的几个普通端点（如聊天附件上传）却按目录里的值映射。例如在目录里关掉聊天，聊天的操作照常可调，附件上传端点却没了 |
+| `XiHan:Bindings:cache`、`XiHan:Bindings:queue`，以及 Redis、RabbitMQ 的连接配置 | 宿主不装 Redis 与消息代理，退回进程内实现 |
+| `BasicApp:Database`（从库、SQL 日志与慢查询阈值） | 不生效；连接本身来自绑定 `db`，在 `AddXiHan` 之后读，写在目录里照常生效 |
+| `BasicApp:ForwardedHeaders` | 不生效，仍按其他来源的值还原转发头 |
+| `BasicApp:Cors` | 来源只写在目录里时启动失败：跨域服务按其他来源判定为不启用、没有注册，跨域中间件却按合成后的配置启用；其他来源已开启跨域时，目录里的来源不生效 |
+| `BasicApp:InboundWebhooks:RateLimit` | 不生效 |
+
+其余配置由框架与各能力包在 `AddXiHan` 及之后读取，放在配置目录里照常生效。
 
 没配 Nacos 时宿主只读前六层本地来源。宿主目录下的 `xihan.app.json` 是框架打包工具读的应用清单，宿主运行时不读它。部署 Nacos 与开启接入见 [配置中心 Nacos](./deployment/nacos)。
 
@@ -65,12 +81,12 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 
 | 文件 | 入库 | 用途 |
 | --- | --- | --- |
-| `appsettings.json` | 是 | 全部配置项与缺省值，所有环境共用 |
+| `appsettings.json` | 是 | 常用配置项与缺省值，所有环境共用 |
 | `appsettings.Development.json` | 是 | 本机开发：开发库连接、开发用密钥，启动时建库、建表并执行种子 |
 | `appsettings.Production.json` | 否（`.gitignore`） | 正式环境的真实值：数据库、密钥、对外地址等；也可以全部改用环境变量 |
 | `ConfigurationSchema.json` | 是 | `XiHan` 与 `BasicApp` 两节的 JSON Schema，见 [JSON Schema](#json-schema) |
 
-`appsettings.json` 写出了全部配置项：写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
+`appsettings.json` 写出了常用的配置项；少数框架键没写进文件（如 [`XiHan:Hosting:Roles`](#xihan-hosting)），不配即取缺省值，全部的键以本页为准。写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
 
 ## 配置节点总览
 
@@ -113,7 +129,7 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `Kestrel:Endpoints:Http:Url` | `http://localhost:9710` | 操作接口、OpenAPI、MCP、SignalR Hub 与文件端点。后端镜像用环境变量把它改成 `http://+:9710`（监听全部地址）；HTTPS 由反向代理终止 |
-| `Kestrel:Endpoints:Grpc:Url` | `http://127.0.0.1:9711` | gRPC（`Protocols: Http2`），只供内部服务调用，只监听内网地址。镜像里没有改它，容器外连不到；要用时以 `Kestrel__Endpoints__Grpc__Url` 改成内网地址 |
+| `Kestrel:Endpoints:Grpc:Url` | `http://127.0.0.1:9711` | gRPC（`Protocols: Http2`），只供内部服务调用，缺省只监听本机回环地址 `127.0.0.1`，别的机器连不到。镜像里没有改它，容器外也连不到；要给别的机器用时以 `Kestrel__Endpoints__Grpc__Url` 改成内网地址 |
 
 ### `Logging` 与 `AllowedHosts`
 
@@ -196,7 +212,7 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 
 ## `XiHan:Configuration:Nacos`
 
-Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载失败即启动失败，加载与轮询的失败写到标准错误。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
+Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载连不上、取不到或文档不合法即启动失败，加载与轮询的失败写到标准错误。例外是 Nacos 接受连接却一直不回应：10 秒后宿主不报错、只用本地配置启动，见[故障时的行为](./deployment/nacos#故障时的行为)。这一节要写在 `appsettings*.json`、环境变量或命令行里，写在配置目录里不接入（见[配置目录读不到的项](#配置目录读不到的项)）。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -207,7 +223,7 @@ Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的�
 | `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址启动即失败；只在链路另有保护时打开 |
 | `Format` | `Json` | `Json` 或 `Properties` |
 | `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口 |
-| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时 |
+| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时，到了即换下一个地址。首次加载另有 10 秒的总时限；要让无响应的地址在启动时报错或换到下一个，地址数乘以它要小于 10 秒 |
 
 用绑定提供时写法与 `db` 相同：`XiHan__Bindings__nacos__type=configuration:remote`、`XiHan__Bindings__nacos__value=<地址>`，账号放在属性 `username`、`password` 里；分组、命名空间与其余选项仍写在本节。
 
@@ -772,7 +788,7 @@ BasicApp 自己的访问、异常、登录与变更日志，按月分表。写�
 
 ## `BasicApp:Notification`
 
-邮件、短信、机器人发件箱与 Telegram 交互；通道与机器人在后台页面配置。这一节写错不报错：不合法的值按缺省值处理，低于下限的按下限。
+邮件、短信、机器人发件箱与 Telegram 交互；通道与机器人在后台页面配置。这一节写错不报错：不合法或低于下限的值都按缺省值处理。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -901,7 +917,7 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `HealthIntervalSeconds` | `10` | 插件不推送健康状态时的轮询间隔 |
 | `HealthFailures` | `3` | 连续多少次健康探测失败视为进程失效 |
 | `RestartWindowSeconds` / `RestartLimit` | `600` / `5` | 统计自动重启次数的时间窗与窗内最多重启次数，超过后保持失败 |
-| `WorkDirectory` | 不写（系统临时目录下的 `xihan-plugins`） | 插件工作目录的根，每个插件一个子目录 |
+| `WorkDirectory` | 不写（系统临时目录下的 `xihan-plugins-<当前用户名>`，只有本用户能读写） | 插件工作目录的根，每个插件一个子目录 |
 
 ## 前端 `.env`
 
@@ -913,7 +929,7 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、接口地址与路由模式 |
 | `.env.production` | 是 | `pnpm build`：接口地址（缺省同源）、路由模式与部署子路径 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
-| `.env.example` | 是 | 全部变量与说明 |
+| `.env.example` | 是 | 常用变量与说明；全部变量见下表 |
 
 这些变量在构建时写进产物，改了要重新构建；只放公开的值，不放密钥。前后端不同源部署时，在 `.env.production` 写后端地址（`VITE_API_BASE_URL`），并在后端 [`BasicApp:Cors`](#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源。
 

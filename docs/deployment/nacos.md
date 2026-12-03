@@ -9,7 +9,7 @@ BasicApp 的配置几乎都在启动时读一次：`BasicApp:*` 由宿主与各�
 | 场景 | 建议 |
 | --- | --- |
 | 单机或一套 Docker Compose | `appsettings.json` 加环境变量（`.env`）就够了，不需要 Nacos，见[部署前准备](./prerequisites) |
-| Kubernetes | 不敏感的配置做成 ConfigMap，挂载后用环境变量 `XIHAN_CONFIG_PATH` 指向它（框架的[配置目录](https://framework.docs.xihanfun.com/configuration/config-directory)）；连接与密钥用 Secret 按 Service Binding 挂载。同样不需要 Nacos |
+| Kubernetes | 不敏感的配置做成 ConfigMap，挂载后用环境变量 `XIHAN_CONFIG_PATH` 指向它（框架的[配置目录](https://framework.docs.xihanfun.com/configuration/config-directory)）；连接与密钥用 Secret 按 Service Binding 挂载。同样不需要 Nacos。注意宿主在 `AddXiHan` 时才加入配置目录，Nacos 连接、模块开关、Redis 与消息代理的连接、转发头与跨域读得比它早，不能放进 ConfigMap，见[配置目录读不到的项](../configuration#配置目录读不到的项) |
 | 已经在用 Nacos，多套环境、多个实例要在一处管理配置 | 按本页开启 |
 | 想在运行中改业务开关 | 用系统参数，不用配置中心 |
 
@@ -134,7 +134,7 @@ docker compose -f docker-compose.yml -f docker-compose.nacos.yml up -d --build
 
 ### 生产集群
 
-单机 Nacos 是单点：它停了，新实例起不来（已经在跑的实例不受影响，见[故障时的行为](#故障时的行为)）。生产环境按 Nacos 官方的[集群部署说明](https://nacos.io/docs/v2.5/guide/admin/cluster-mode-quick-start/)部署三个以上节点并改用外部 MySQL，各节点的 `NACOS_AUTH_TOKEN` 与身份键值保持一致。BasicApp 这边把各节点或前面的负载均衡地址写进 `ServerAddresses`（逗号分隔），客户端按顺序尝试，连不上或超时才换下一个。
+单机 Nacos 是单点：它停了，新实例起不来（已经在跑的实例不受影响，见[故障时的行为](#故障时的行为)）。生产环境按 Nacos 官方的[集群部署说明](https://nacos.io/docs/v2.5/guide/admin/cluster-mode-quick-start/)部署三个以上节点并改用外部 MySQL，各节点的 `NACOS_AUTH_TOKEN` 与身份键值保持一致。BasicApp 这边把各节点或前面的负载均衡地址写进 `ServerAddresses`（逗号分隔），客户端按顺序尝试，连不上或单次请求超时（`RequestTimeoutSeconds`）才换下一个。首次加载另有 10 秒的总时限，「地址数 × `RequestTimeoutSeconds`」要小于它，否则一个不回应的节点会让启动拖到时限、不报错地只用本地配置，见[故障时的行为](#故障时的行为)。
 
 ## 规划命名空间、分组与 Data ID
 
@@ -262,7 +262,7 @@ XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
 | Data ID | `xihan-basicapp.json` / `xihan-basicapp.properties` | 随 `Format` |
 | 挂载位置 | 配置根 | 文档与 `appsettings.json` 同结构，不加前缀 |
 | 轮询周期 | 30 秒 | 每次轮询带着已知版本发长轮询 |
-| 首次加载超时 | 10 秒 | 超时即启动失败 |
+| 首次加载超时 | 10 秒 | 首次加载的总时限。在这之前取不到即启动失败；Nacos 接受连接却一直不回应、拖到这个时限时，宿主不报错，只用本地配置启动，见[故障时的行为](#故障时的行为) |
 | 首次加载失败 | 启动失败 | 不提供「Nacos 不可用也照样启动」的开关 |
 | 失败报告 | 标准错误 | 加载与轮询失败的唯一报告渠道，见[故障时的行为](#故障时的行为) |
 
@@ -274,8 +274,9 @@ XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
 
 宿主的配置来源从低到高是：`DOTNET_` / `ASPNETCORE_` 前缀的主机环境变量 → `appsettings.json` → `appsettings.{环境}.json` → `XIHAN_CONFIG_PATH` 目录里的 JSON 文件（框架在 `AddXiHan` 时插在 appsettings 之后，没设这个变量就没有）→ 用户机密（只在 Development）→ 环境变量 → 命令行参数 → Nacos（配了才有）。同一个键，后面的覆盖前面的。
 
-由此有三点要注意：
+由此有四点要注意：
 
+- Nacos 在 `AddXiHan` 之前加入，而 `XIHAN_CONFIG_PATH` 目录到 `AddXiHan` 时才加入。`XiHan:Configuration:Nacos` 写在配置目录（ConfigMap）里不会接入，要用 `appsettings*.json`、环境变量或绑定 `nacos` 提供，见[配置目录读不到的项](../configuration#配置目录读不到的项)。
 - Nacos 排在环境变量之后，同一个键两处都写时 Nacos 赢。部署时用环境变量临时改的值会被 Nacos 盖住，所以一个键只在一处维护。
 - 资源绑定（`db`、`cache`、`queue`）不是配置源。框架先读 `SERVICE_BINDING_ROOT` 目录，再从合成后的配置里读 `XiHan:Bindings:<名>`，同名时配置整个盖掉目录里的那一份。在 Nacos 里写 `XiHan:Bindings` 会盖掉 Kubernetes 挂进来的 Secret，不要这样做。绑定 `nacos` 本身在加入 Nacos 之前就读完了，写进 Nacos 也不起作用。
 - 用户机密只在 Development 读，部署环境不受它影响。
@@ -309,14 +310,15 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 
 | 情形 | 结果 |
 | --- | --- |
-| 启动时连不上 Nacos（地址错、服务没起、超过 10 秒） | 标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] …`，随后 `FrameworkException` 让进程退出；`schema upgrade`、`seed` 等命令同样失败。实测如此，集成测试也覆盖了 |
+| 启动时连不上 Nacos（地址写错、服务没起、端口没开） | 标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] …`，随后 `FrameworkException` 让进程退出；`schema upgrade`、`seed` 等命令同样失败。实测如此，集成测试也覆盖了 |
+| 启动时 Nacos 接受连接却一直不回应（进程卡住、中间设备吞掉了响应） | 缺省设置下**不报错**：首次加载的 10 秒总时限与单次请求的 10 秒超时一起到期，框架把这次当成「没有变化」，宿主只用本地配置启动，标准错误里也没有提示；配了多个地址也不会换下一个。改法是把 `RequestTimeoutSeconds` 调小，让「地址数 × `RequestTimeoutSeconds`」小于 10 秒：单个地址设成 3 时，3 秒后报 `CONFIGURATION_UNAVAILABLE_001` 并启动失败；第一个地址不回应、第二个正常时，3 秒后换到第二个并正常读到文档。启动阶段实测如此；之后的轮询每个周期在标准错误报一条 `CONFIGURATION_UNAVAILABLE_001`，Nacos 恢复回应时装入文档（按代码），启动时读的项仍要重启才生效 |
 | 启动时该命名空间与分组下没有这个 Data ID | `CONFIGURATION_NOTFOUND_001`，启动失败。实测如此 |
 | 文档不是合法的 JSON，或有重复的键 | `CONFIGURATION_VALIDATION_001`：启动时遇到即启动失败；运行中发布了坏文档，保留上一份，每个周期报告一次 |
 | 运行中 Nacos 停了 | 继续用最后一份成功取到的配置，标准错误每个周期一条 `CONFIGURATION_UNAVAILABLE_001`；Nacos 恢复后自动接上。实测如此 |
 | 应用账号缺公共命名空间的读权限 | 启动正常，之后每个周期一条 `Nacos listen failed with status 403`，改动不生效。实测如此 |
 | 配了账号，地址却是非本机的 `http` | 启动时抛出 `ArgumentException: Nacos credentials would be sent in clear text to …`。实测如此 |
 
-宿主不提供「Nacos 不可用也照样启动」的开关：那样应用会带着本地配置运行，与 Nacos 上的期望值不一致，而且应用日志里没有任何提示。问题在启动时暴露，比带着错误的配置跑起来更容易处理。
+宿主不提供「Nacos 不可用也照样启动」的开关：那样应用会带着本地配置运行，与 Nacos 上的期望值不一致，而且应用日志里没有任何提示。问题在启动时暴露，比带着错误的配置跑起来更容易处理。上表里「接受连接却不回应」是例外，这是框架 Nacos 客户端目前的行为；生产环境按上表调小 `RequestTimeoutSeconds`，让这种情形也在启动时报错。
 
 ## 进阶与大型项目
 

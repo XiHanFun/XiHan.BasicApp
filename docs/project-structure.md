@@ -97,7 +97,7 @@ XiHan.BasicApp.Host/
 ├─ IpDatabases/                  # IP 归属地离线库
 ├─ Localization/<区域>.json      # 宿主自身的文案 × 10 区域
 ├─ Properties/launchSettings.json   # Development 启动配置
-├─ appsettings.json  appsettings.Development.json   # 全部配置项与注释；开发专用值
+├─ appsettings.json  appsettings.Development.json   # 常用配置项与注释；开发专用值
 ├─ ConfigurationSchema.json      # 配置的 JSON Schema（编辑器补全与校验，架构测试核对同步）
 └─ xihan.app.json                # 框架打包规范的应用清单：镜像、端口、绑定、探针
 ```
