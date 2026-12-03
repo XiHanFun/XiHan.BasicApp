@@ -35,7 +35,7 @@
 - **新增** 页面引导：遮罩逐步高亮界面上的区域与按钮，分「界面导览」（菜单、顶栏、标签栏与各个工具钮）、「列表页」（搜索区、操作区与表格）与「业务页」（本页自己的列与操作，用户管理带了一章）三章；进入壳层与第一次进入某个列表页时自动播放没看过的章节，看过的记在账号上，换设备不再出现，模仿登录时不自动播放。标签栏右侧的「页面引导」、命令面板与帮助中心的项目概览页可以重看；构建时 `VITE_APP_GUIDE=false` 整个关掉。二开的页面在 `PageSchema.guide` 里写自己的一章（见[页面引导](./frontend/guide)）
 - **新增** 消息代理可以用 Redis Streams：绑定 `queue` 的类型写 `cache:distributed`（或配 `XiHan:Messaging:Redis:Configuration`）即接上，不再只能用 RabbitMQ；两个都配了启动即失败
 - **新增** 反向代理的转发头可以改读 CDN 带来的客户端地址头：`BasicApp:ForwardedHeaders:ClientIpHeader` 写头名（如 `CF-Connecting-IP`）即改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；访问策略、登录防护与审计拿到的都是这一个地址
-- **新增** 后端镜像随版本发布：每个版本标签都构建后端镜像推到 `ghcr.io/xihanfun/xihan-basicapp`，tag 是版本号（正式版另有 `latest`，只有 `linux/amd64`），docker compose 部署可以直接拉取，不用本地构建（见[部署](./deployment#容器-docker-compose)）
+- **新增** 后端镜像随版本发布：每个版本标签都构建后端镜像推到 `ghcr.io/xihanfun/xihan-basicapp`，tag 是版本号（正式版另有 `latest`，只有 `linux/amd64`），docker compose 部署可以直接拉取，不用本地构建（见[部署](./deployment/docker-compose)）
 
 ### 调整
 
@@ -331,10 +331,10 @@
 
 - **新增** 配了 Redis（绑定 `cache`）即装分布式缓存，配了 RabbitMQ（绑定 `queue`）即装消息代理，不配仍是单机零外部依赖；配了连不上启动即失败
 - **新增** 出站地址策略：向用户填的地址发请求时，缺省只能连公网地址（`XiHan:Security:Outbound`）。工作流 `Http` 活动、群机器人 Webhook、SMTP 服务器、AI 提供商、第三方登录、S3 兼容存储与代码生成的外部数据源都受约束。**自建 MinIO、内网 Webhook、内网 SMTP 中继、内网业务库、流程调内网服务、本机模型端点要在这一节放行**；Telegram 的 `Network.BaseUrl` 改成自建地址时，主机要在 `AllowedHosts` 放行
-- **新增** 平台库可以配从库（`BasicApp:Database:Replicas`），从库健康探测缺省开；授予、租户目录与决定授权的读取都读主库（见[部署](./deployment#读写分离)）
+- **新增** 平台库可以配从库（`BasicApp:Database:Replicas`），从库健康探测缺省开；授予、租户目录与决定授权的读取都读主库（见[部署](./deployment/cluster)）
 - **新增** SQL 日志、错误日志与慢 SQL 可配；SignalR 的保活、超时与消息大小可配；转发头（缺省只信本机回环）与跨域（不配即不启用）可配
 - **新增** 数据库宕了，`persistence.sqlsugar.database` 与运行时数据源的健康项如实报失败（`KERNEL_UNAVAILABLE_005`）；代码生成的数据源连接测试有上限，缺省 15 秒（`XiHan:Persistence:DataSources:HealthProbeIntervalSeconds`）
-- **新增** `docker-compose.yml` 一键起 PostgreSQL、后端与前端，`init` 服务先执行表结构升级与种子（见[部署](./deployment#容器-docker-compose)）
+- **新增** `docker-compose.yml` 一键起 PostgreSQL、后端与前端，`init` 服务先执行表结构升级与种子（见[部署](./deployment/docker-compose)）
 
 ## 旧版日志
 

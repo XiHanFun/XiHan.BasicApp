@@ -45,7 +45,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- schema upgrade
 ```
 
-新库按「`schema upgrade`（或带 `AutoUpgrade` 启动一次）→ `seed [--only <名,...>] [--list]`」初始化，见[部署](../deployment#首次初始化)。脚本由执行器按台账执行，不要手工对库跑。
+新库按「`schema upgrade`（或带 `AutoUpgrade` 启动一次）→ `seed [--only <名,...>] [--list]`」初始化，见[部署](../deployment/initialization)。脚本由执行器按台账执行，不要手工对库跑。
 
 ### 租户独立库
 

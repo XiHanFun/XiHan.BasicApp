@@ -45,7 +45,7 @@ XiHan.Framework 的应用写法是能力包（`IFeature` + 清单）、操作契
 | 登记代码多 | 没有约定扫描，仓储、服务、权限、页面、中间件与作业都要在 Feature 里写明；换来的是装配可读、可测 |
 | 跨库事务 | 平台库与独立库租户的写入是顺序提交，不是两阶段提交；租户开通这类跨库写路径由操作做补偿 |
 | 数据库 | PostgreSQL 是缺省与 CI 口径；读写分离只在 PostgreSQL 上实测过 |
-| 单体部署 | 一个宿主装全部能力包；多实例靠 Redis 与 RabbitMQ 共享缓存、消息与实时推送，见[部署](./deployment#多实例部署) |
+| 单体部署 | 一个宿主装全部能力包；多实例靠 Redis 与 RabbitMQ 共享缓存、消息与实时推送，见[部署](./deployment/cluster) |
 | Native AOT | 不是目标。SqlSugar、MailKit、Scriban 等依赖不支持 AOT；操作登记仍按框架要求使用源生成的 `JsonSerializerContext` |
 
 ## 相关

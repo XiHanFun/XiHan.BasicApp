@@ -1,0 +1,243 @@
+/*
+ * 配图的共用样式：颜色只取 VitePress 变量，亮、暗两种主题自动切换。
+ * SVG 图用 .n / .t / .l 一类短类名上色；HTML 图用 .xd-node / .xd-row 一类布局类。
+ */
+
+.xd {
+  margin: 20px 0 24px;
+}
+
+.xd-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+}
+
+.xd-scroll:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+.xd-canvas {
+  padding: 16px;
+}
+
+.xd-caption {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
+  text-align: center;
+}
+
+/* ---------- SVG ---------- */
+
+.xd svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--vp-font-family-base);
+  overflow: visible;
+}
+
+/* 节点：缺省底、柔和底、品牌、提示、警告、危险、灰 */
+.xd .n { fill: var(--vp-c-bg); stroke: var(--vp-c-divider); stroke-width: 1.2; }
+.xd .n-soft { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); stroke-width: 1.2; }
+.xd .n-brand { fill: var(--vp-c-brand-soft); stroke: var(--vp-c-brand-1); stroke-width: 1.2; }
+.xd .n-green { fill: var(--vp-c-green-soft); stroke: var(--vp-c-green-1); stroke-width: 1.2; }
+.xd .n-warn { fill: var(--vp-c-warning-soft); stroke: var(--vp-c-warning-1); stroke-width: 1.2; }
+.xd .n-danger { fill: var(--vp-c-danger-soft); stroke: var(--vp-c-danger-1); stroke-width: 1.2; }
+.xd .n-purple { fill: var(--vp-c-purple-soft); stroke: var(--vp-c-purple-1); stroke-width: 1.2; }
+.xd .n-gray { fill: var(--vp-c-default-soft); stroke: var(--vp-c-divider); stroke-width: 1.2; }
+
+/* 分区：虚线框 */
+.xd .zone { fill: none; stroke: var(--vp-c-text-3); stroke-width: 1; stroke-dasharray: 5 4; }
+.xd .zone-fill { fill: var(--vp-c-default-soft); stroke: var(--vp-c-divider); stroke-width: 1; }
+
+/* 文字：主色、次色、弱色、品牌、绿、警告、危险 */
+.xd .t { fill: var(--vp-c-text-1); font-size: 13px; }
+.xd .t2 { fill: var(--vp-c-text-2); font-size: 12px; }
+.xd .t3 { fill: var(--vp-c-text-3); font-size: 11px; }
+.xd .tb { fill: var(--vp-c-brand-1); }
+.xd .tg { fill: var(--vp-c-green-1); }
+.xd .tw { fill: var(--vp-c-warning-1); }
+.xd .td { fill: var(--vp-c-danger-1); }
+.xd .bold { font-weight: 600; }
+.xd .mono { font-family: var(--vp-font-family-mono); font-size: 12px; }
+.xd .c { text-anchor: middle; }
+.xd .e { text-anchor: end; }
+.xd .m { dominant-baseline: central; }
+
+/* 连线：缺省、品牌、绿、警告、危险、虚线、粗线 */
+.xd .l { fill: none; stroke: var(--vp-c-text-3); stroke-width: 1.4; }
+.xd .l-brand { fill: none; stroke: var(--vp-c-brand-1); stroke-width: 1.6; }
+.xd .l-green { fill: none; stroke: var(--vp-c-green-1); stroke-width: 1.6; }
+.xd .l-warn { fill: none; stroke: var(--vp-c-warning-1); stroke-width: 1.6; }
+.xd .l-danger { fill: none; stroke: var(--vp-c-danger-1); stroke-width: 1.6; }
+.xd .dash { stroke-dasharray: 5 4; }
+.xd .thick { stroke-width: 2.4; }
+
+/* 箭头：<marker> 里的 path 用这些类上色 */
+.xd .ah { fill: var(--vp-c-text-3); }
+.xd .ah-brand { fill: var(--vp-c-brand-1); }
+.xd .ah-green { fill: var(--vp-c-green-1); }
+.xd .ah-warn { fill: var(--vp-c-warning-1); }
+.xd .ah-danger { fill: var(--vp-c-danger-1); }
+
+/* ---------- HTML ---------- */
+
+.xd-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.xd-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.xd-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.xd-node {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.xd-node > strong,
+.xd-node .xd-title {
+  display: block;
+  font-weight: 600;
+}
+
+.xd-node small,
+.xd-node .xd-sub {
+  display: block;
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+}
+
+.xd-node code {
+  font-size: 12px;
+}
+
+.xd-node.is-brand { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft); }
+.xd-node.is-green { border-color: var(--vp-c-green-1); background: var(--vp-c-green-soft); }
+.xd-node.is-warn { border-color: var(--vp-c-warning-1); background: var(--vp-c-warning-soft); }
+.xd-node.is-danger { border-color: var(--vp-c-danger-1); background: var(--vp-c-danger-soft); }
+.xd-node.is-purple { border-color: var(--vp-c-purple-1); background: var(--vp-c-purple-soft); }
+.xd-node.is-muted { border-style: dashed; background: transparent; color: var(--vp-c-text-2); }
+
+/* 分层条：左侧层名，右侧该层的内容 */
+.xd-layer {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.xd-layer + .xd-layer {
+  margin-top: 10px;
+}
+
+.xd-layer-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--vp-c-default-soft);
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.xd-layer-label small {
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* 分组框 */
+.xd-group {
+  padding: 10px 12px 12px;
+  border: 1px dashed var(--vp-c-text-3);
+  border-radius: 8px;
+}
+
+.xd-group-title {
+  margin-bottom: 8px;
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 横向箭头与纵向箭头 */
+.xd-arrow {
+  position: relative;
+  flex: 0 0 28px;
+  align-self: center;
+  height: 2px;
+  background: var(--vp-c-text-3);
+}
+
+.xd-arrow::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: -4px;
+  border-left: 7px solid var(--vp-c-text-3);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+
+.xd-arrow.is-down {
+  flex: 0 0 auto;
+  width: 2px;
+  height: 22px;
+  margin: 2px auto;
+}
+
+.xd-arrow.is-down::after {
+  right: -4px;
+  top: auto;
+  bottom: -1px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 7px solid var(--vp-c-text-3);
+  border-bottom: 0;
+}
+
+.xd-arrow.is-brand,
+.xd-arrow.is-brand.is-down { background: var(--vp-c-brand-1); }
+.xd-arrow.is-brand::after { border-left-color: var(--vp-c-brand-1); }
+.xd-arrow.is-brand.is-down::after { border-left-color: transparent; border-top-color: var(--vp-c-brand-1); }
+
+/* 小标签 */
+.xd-tag {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 0 6px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 4px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.xd-tag.is-brand { border-color: var(--vp-c-brand-1); color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft); }

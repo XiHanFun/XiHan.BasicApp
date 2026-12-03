@@ -83,7 +83,7 @@ AI 是 Tier 3 的可选模块（`BasicApp:Modules:AI:Enabled`，缺省开），�
 
 ## 知识库
 
-知识文档 `SysKnowledgeDocument` 是租户库实体，平台与各租户各自维护、互不可见。向量也按侧分集合：平台 `knowledge.platform`，租户 `knowledge.<租户 ID>`；检索只在调用方一侧的集合里做，不靠元数据过滤。向量不在数据库里，库和向量库要一起备份与还原，见[部署](../deployment#备份与还原)。
+知识文档 `SysKnowledgeDocument` 是租户库实体，平台与各租户各自维护、互不可见。向量也按侧分集合：平台 `knowledge.platform`，租户 `knowledge.<租户 ID>`；检索只在调用方一侧的集合里做，不靠元数据过滤。向量不在数据库里，库和向量库要一起备份与还原，见[部署](../deployment/backup)。
 
 | 字段 | 规则 |
 | --- | --- |

@@ -37,11 +37,11 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 
 ### 前端提示跨域错误
 
-开发时前端经 Vite 代理访问后端，与后端同源，不应出现跨域。出现了说明 `VITE_API_BASE_URL` 被设成了别的源，留空即可。部署推荐同源；前端放在别的源时，在 `BasicApp:Cors:AllowedOrigins` 列出它，见[部署](./deployment#前端-构建与部署)。
+开发时前端经 Vite 代理访问后端，与后端同源，不应出现跨域。出现了说明 `VITE_API_BASE_URL` 被设成了别的源，留空即可。部署推荐同源；前端放在别的源时，在 `BasicApp:Cors:AllowedOrigins` 列出它，见[部署](./deployment/nginx)。
 
 ### 是否需要 Redis？
 
-不需要。不配连接时缓存与消息走框架的进程内实现，开发与单实例部署零外部依赖。多实例部署时配上 Redis（与 RabbitMQ），宿主自动装上对应 Provider，缓存与消息跨实例共享，实时推送也跨实例，见[部署](./deployment#多实例部署)。
+不需要。不配连接时缓存与消息走框架的进程内实现，开发与单实例部署零外部依赖。多实例部署时配上 Redis（与 RabbitMQ），宿主自动装上对应 Provider，缓存与消息跨实例共享，实时推送也跨实例，见[部署](./deployment/cluster)。
 
 ## 认证与令牌
 

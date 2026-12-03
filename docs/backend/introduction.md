@@ -53,6 +53,8 @@ public sealed class SettingsFeature : IFeature
 
 ## 分层
 
+<ArchTierDiagram />
+
 ```text
 Tier 0 基座       Contracts → Runtime
 Tier 1 身份租户    Identity → Tenancy → Organization → Access
@@ -114,7 +116,7 @@ builder.AddXiHan(xihan =>
 });
 ```
 
-`UseFullProfile()` 带来 HTTP / gRPC / MCP / CloudEvents 协议适配器、文件系统对象存储、进程内的缓存、消息、调度、审计与工作流、AI 工具桥与 OpenTelemetry；再 `UseFeature` 一个显式 Provider 即顶替对应的缺省实现。Redis 与 RabbitMQ 由 `HostProviders` 按配置决定：配了连接才装，没配即进程内实现、单机零外部依赖（见[配置参考](../configuration#分布式缓存与消息)）；配了 Redis 时实时推送也跨实例（见[部署](../deployment#多实例部署)）。可选模块由 `HostModules` 读 `BasicApp:Modules:<名>:Enabled`：没写即开，写了必须是 `true` / `false`。
+`UseFullProfile()` 带来 HTTP / gRPC / MCP / CloudEvents 协议适配器、文件系统对象存储、进程内的缓存、消息、调度、审计与工作流、AI 工具桥与 OpenTelemetry；再 `UseFeature` 一个显式 Provider 即顶替对应的缺省实现。Redis 与 RabbitMQ 由 `HostProviders` 按配置决定：配了连接才装，没配即进程内实现、单机零外部依赖（见[配置参考](../configuration#分布式缓存与消息)）；配了 Redis 时实时推送也跨实例（见[部署](../deployment/cluster)）。可选模块由 `HostModules` 读 `BasicApp:Modules:<名>:Enabled`：没写即开，写了必须是 `true` / `false`。
 
 随后 `BasicAppHost.Map` 按固定顺序接入 ASP.NET Core 中间件（见[请求生命周期](./request-lifecycle)）并映射端点：
 

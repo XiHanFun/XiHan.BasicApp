@@ -11,130 +11,254 @@ const description: string = "基于曦寒开发框架的能力包式中后台应
 const keywords: string =
   "曦寒,曦寒懿,基础应用,中后台,多租户,权限,能力包,操作契约,官方文档,开源,XiHanFun,XiHan.BasicApp";
 
-// 生成手册条目：自动带序号前缀
-function manual(
-  dir: "backend" | "frontend",
-  entries: [text: string, name: string][],
-): DefaultTheme.SidebarItem[] {
-  return entries.map(([text, name], index) => ({
-    text: `${index + 1}. ${text}`,
-    link: `/${dir}/${name}`,
+// 侧栏条目：[显示名, 链接]；分组与条目的序号由数组顺序自动生成，文本里不手写数字
+type Entry = [text: string, link: string];
+interface Group {
+  text: string;
+  items: Entry[];
+  collapsed?: boolean;
+}
+
+// 分组编为「1.」「2.」，组内条目编为「1.1」「1.2」
+function numbered(groups: Group[]): DefaultTheme.SidebarItem[] {
+  return groups.map((group, groupIndex) => ({
+    text: `${groupIndex + 1}. ${group.text}`,
+    collapsed: group.collapsed ?? false,
+    items: group.items.map(([text, link], itemIndex) => ({
+      text: `${groupIndex + 1}.${itemIndex + 1} ${text}`,
+      link,
+    })),
   }));
 }
 
-const startSidebar: DefaultTheme.SidebarItem[] = [
+const guideSidebar = numbered([
   {
     text: "开始",
-    collapsed: false,
     items: [
-      { text: "应用简介", link: "/introduction" },
-      { text: "设计取舍", link: "/why" },
-      { text: "系统概述", link: "/overview" },
-      { text: "开发环境", link: "/dev-environment" },
-      { text: "快速开始", link: "/getting-started" },
-      { text: "目录结构", link: "/project-structure" },
-      { text: "常见问题", link: "/faq" },
+      ["应用简介", "/introduction"],
+      ["设计取舍", "/why"],
+      ["系统概述", "/overview"],
+      ["开发环境", "/dev-environment"],
+      ["快速开始", "/getting-started"],
+      ["目录结构", "/project-structure"],
+      ["常见问题", "/faq"],
+    ],
+  },
+  {
+    text: "学习路线",
+    items: [
+      ["新手路线", "/guide/beginner"],
+      ["动手加一个业务功能", "/guide/first-feature"],
+      ["大型项目路线", "/guide/large-project"],
+      ["二次开发路线", "/guide/customization"],
     ],
   },
   {
     text: "AI 辅助开发",
-    collapsed: false,
     items: [
-      { text: "For Agents", link: "/ai/agents" },
-      { text: "MCP Server", link: "/ai/mcp" },
-      { text: "LLMs.txt", link: "/ai/llms" },
+      ["For Agents", "/ai/agents"],
+      ["MCP Server", "/ai/mcp"],
+      ["LLMs.txt", "/ai/llms"],
     ],
   },
   {
     text: "参考",
-    collapsed: false,
     items: [
-      { text: "接口对接指南", link: "/api-guide" },
-      { text: "配置参考", link: "/configuration" },
-      { text: "功能清单", link: "/features" },
-      { text: "功能预览", link: "/preview" },
-      { text: "部署", link: "/deployment" },
-      { text: "更新日志", link: "/changelog" },
+      ["接口对接指南", "/api-guide"],
+      ["配置参考", "/configuration"],
+      ["功能清单", "/features"],
+      ["功能预览", "/preview"],
+      ["更新日志", "/changelog"],
     ],
   },
-];
+]);
 
-const backendSidebar: DefaultTheme.SidebarItem[] = [
+const conceptsSidebar = numbered([
   {
-    text: "后端手册",
-    collapsed: false,
-    items: manual("backend", [
-      ["架构总览", "introduction"],
-      ["开发流程", "development"],
-      ["请求生命周期", "request-lifecycle"],
-      ["实体基类", "entity"],
-      ["数据库配置", "database"],
-      ["数据模型", "data-model"],
-      ["统一认证", "authentication"],
-      ["权限管理", "permission"],
-      ["数据权限与字段安全", "data-permission"],
-      ["访问策略与权限条件", "access-policy"],
-      ["组织架构", "organization"],
-      ["多租户 SaaS", "multi-tenancy"],
-      ["缓存与异步", "caching"],
-      ["定时任务", "scheduling"],
-      ["工作流", "workflow"],
-      ["约束规则与审批", "approval"],
-      ["消息通知", "messaging"],
-      ["实时推送", "realtime"],
-      ["在线聊天", "chat"],
-      ["打印模板", "printing"],
-      ["文件与存储", "file"],
-      ["日志审计", "logging"],
-      ["健康与可观测性", "health-observability"],
-      ["系统设置", "settings"],
-      ["表结构升级", "upgrade"],
-      ["开放平台", "open-api"],
-      ["代码生成", "code-generation"],
-      ["AI 能力", "ai"],
-      ["插件", "plugins"],
-      ["工作台", "workbench"],
-    ]),
+    text: "概念总览",
+    items: [["本站概念地图", "/concepts/"]],
   },
-];
-
-const frontendSidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: "前端手册",
-    collapsed: false,
-    items: manual("frontend", [
-      ["框架简介", "introduction"],
-      ["开发流程", "development"],
-      ["菜单与路由", "routing"],
-      ["契约与请求", "request"],
-      ["Schema 驱动页面", "schema-page"],
-      ["权限与脱敏", "permission"],
-      ["布局与主题", "theme"],
-      ["国际化与时区", "i18n"],
-      ["字体图标", "icon"],
-      ["实时通信", "realtime"],
-      ["灵动岛", "dynamic-island"],
-      ["新版欢迎页", "welcome"],
-      ["页面引导", "guide"],
-      ["常用组件", "components"],
-    ]),
+    text: "应用形态",
+    items: [
+      ["前后端分离开发", "/concepts/frontend-backend-separation"],
+      ["中后台应用", "/concepts/admin-console"],
+      ["多租户 SaaS", "/concepts/multi-tenancy"],
+    ],
   },
-];
+  {
+    text: "身份与访问控制",
+    items: [
+      ["RBAC、ABAC 与数据权限", "/concepts/access-control"],
+      ["JWT、OAuth 2.0 与 OIDC", "/concepts/authentication"],
+    ],
+  },
+  {
+    text: "实时通信",
+    items: [["WebSocket 与 SignalR", "/concepts/realtime"]],
+  },
+  {
+    text: "部署运维",
+    items: [
+      ["反向代理与负载均衡", "/concepts/reverse-proxy"],
+      ["HTTPS 与证书", "/concepts/https"],
+      ["容器与编排", "/concepts/containers"],
+      ["集群与水平扩展", "/concepts/cluster"],
+      ["配置中心与服务发现", "/concepts/config-center"],
+    ],
+  },
+]);
 
-// 每个顶部导航板块各自一份侧栏，由路径前缀决定用哪一份；
-// 首页是 layout: home，不落任何一份
+const deploymentSidebar = numbered([
+  {
+    text: "部署",
+    items: [
+      ["部署总览", "/deployment"],
+      ["部署前准备", "/deployment/prerequisites"],
+    ],
+  },
+  {
+    text: "单台服务器",
+    items: [
+      ["Docker Compose 一体部署", "/deployment/docker-compose"],
+      ["Linux 原生部署", "/deployment/linux"],
+      ["Windows 部署", "/deployment/windows"],
+      ["反向代理与 HTTPS", "/deployment/nginx"],
+      ["首次初始化与表结构升级", "/deployment/initialization"],
+    ],
+  },
+  {
+    text: "集群与扩展",
+    items: [
+      ["多实例集群", "/deployment/cluster"],
+      ["配置中心 Nacos", "/deployment/nacos"],
+      ["语音视频通话中继", "/deployment/turn"],
+    ],
+  },
+  {
+    text: "运维",
+    items: [
+      ["健康检查与监控", "/deployment/monitoring"],
+      ["日志", "/deployment/logging"],
+      ["备份与恢复", "/deployment/backup"],
+      ["版本升级", "/deployment/upgrade"],
+      ["安全加固", "/deployment/security"],
+      ["故障排查", "/deployment/troubleshooting"],
+    ],
+  },
+]);
+
+const backendSidebar = numbered([
+  {
+    text: "架构与开发",
+    items: [
+      ["架构总览", "/backend/introduction"],
+      ["请求生命周期", "/backend/request-lifecycle"],
+      ["开发流程", "/backend/development"],
+      ["新增能力包", "/backend/package"],
+      ["实体基类", "/backend/entity"],
+      ["数据库配置", "/backend/database"],
+      ["数据模型", "/backend/data-model"],
+    ],
+  },
+  {
+    text: "身份、权限与租户",
+    items: [
+      ["统一认证", "/backend/authentication"],
+      ["权限管理", "/backend/permission"],
+      ["数据权限与字段安全", "/backend/data-permission"],
+      ["访问策略与权限条件", "/backend/access-policy"],
+      ["组织架构", "/backend/organization"],
+      ["多租户 SaaS", "/backend/multi-tenancy"],
+    ],
+  },
+  {
+    text: "平台能力",
+    items: [
+      ["缓存与异步", "/backend/caching"],
+      ["定时任务", "/backend/scheduling"],
+      ["消息通知", "/backend/messaging"],
+      ["实时推送", "/backend/realtime"],
+      ["文件与存储", "/backend/file"],
+      ["日志审计", "/backend/logging"],
+      ["健康与可观测性", "/backend/health-observability"],
+      ["系统设置", "/backend/settings"],
+      ["开放平台", "/backend/open-api"],
+    ],
+  },
+  {
+    text: "可选模块",
+    items: [
+      ["工作台", "/backend/workbench"],
+      ["工作流", "/backend/workflow"],
+      ["约束规则与审批", "/backend/approval"],
+      ["在线聊天", "/backend/chat"],
+      ["打印模板", "/backend/printing"],
+      ["AI 能力", "/backend/ai"],
+      ["插件", "/backend/plugins"],
+    ],
+  },
+  {
+    text: "工具",
+    items: [
+      ["命令行", "/backend/cli"],
+      ["表结构升级", "/backend/upgrade"],
+      ["代码生成", "/backend/code-generation"],
+      ["契约导出与生成", "/backend/contracts"],
+    ],
+  },
+]);
+
+const frontendSidebar = numbered([
+  {
+    text: "基础",
+    items: [
+      ["框架简介", "/frontend/introduction"],
+      ["开发流程", "/frontend/development"],
+      ["菜单与路由", "/frontend/routing"],
+      ["契约与请求", "/frontend/request"],
+      ["Schema 驱动页面", "/frontend/schema-page"],
+      ["权限与脱敏", "/frontend/permission"],
+    ],
+  },
+  {
+    text: "界面与体验",
+    items: [
+      ["布局与主题", "/frontend/theme"],
+      ["国际化与时区", "/frontend/i18n"],
+      ["字体图标", "/frontend/icon"],
+      ["常用组件", "/frontend/components"],
+      ["灵动岛", "/frontend/dynamic-island"],
+      ["新版欢迎页", "/frontend/welcome"],
+      ["页面引导", "/frontend/guide"],
+    ],
+  },
+  {
+    text: "集成",
+    items: [
+      ["实时通信", "/frontend/realtime"],
+      ["设计器接入", "/frontend/designers"],
+    ],
+  },
+]);
+
+// 每个顶部导航板块各自一份侧栏，由路径前缀决定用哪一份；层级相同的前缀按登记顺序匹配，
+// 所以 /deployment 要排在 / 之前。首页是 layout: home，不落任何一份
 const sidebar: DefaultTheme.Sidebar = {
   "/backend/": backendSidebar,
   "/frontend/": frontendSidebar,
-  "/ai/": startSidebar,
-  "/": startSidebar,
+  "/concepts/": conceptsSidebar,
+  "/guide/": guideSidebar,
+  "/ai/": guideSidebar,
+  "/deployment": deploymentSidebar,
+  "/": guideSidebar,
 };
 
 const nav: DefaultTheme.NavItem[] = [
   {
     text: "指南",
     activeMatch:
-      "^/(introduction|why|overview|dev-environment|getting-started|project-structure|faq|api-guide|configuration|features|preview|deployment|ai/.*)$",
+      "^/(introduction|why|overview|dev-environment|getting-started|project-structure|faq|api-guide|configuration|features|preview|changelog|guide/.*|ai/.*)$",
     items: [
       {
         text: "快速开始",
@@ -142,6 +266,14 @@ const nav: DefaultTheme.NavItem[] = [
           { text: "介绍", link: "/introduction" },
           { text: "快速上手", link: "/getting-started" },
           { text: "常见问题", link: "/faq" },
+        ],
+      },
+      {
+        text: "学习路线",
+        items: [
+          { text: "新手路线", link: "/guide/beginner" },
+          { text: "大型项目路线", link: "/guide/large-project" },
+          { text: "二次开发路线", link: "/guide/customization" },
         ],
       },
       {
@@ -153,8 +285,10 @@ const nav: DefaultTheme.NavItem[] = [
       },
     ],
   },
+  { text: "概念", link: "/concepts/", activeMatch: "/concepts/" },
   { text: "后端", link: "/backend/introduction", activeMatch: "/backend/" },
   { text: "前端", link: "/frontend/introduction", activeMatch: "/frontend/" },
+  { text: "部署", link: "/deployment", activeMatch: "^/deployment" },
   {
     text: "生态",
     items: [
@@ -207,13 +341,17 @@ export default defineXiHanConfig({
     site: "https://basicapp.docs.xihanfun.com",
     sections: [
       { dir: ".", label: "开始" },
+      { dir: "guide", label: "学习路线" },
+      { dir: "concepts", label: "概念" },
       { dir: "ai", label: "AI 辅助开发" },
       { dir: "backend", label: "后端手册" },
       { dir: "frontend", label: "前端手册" },
+      { dir: "deployment", label: "部署" },
     ],
     bundles: [
       { name: "backend", label: "后端手册", dirs: ["backend"] },
       { name: "frontend", label: "前端手册", dirs: ["frontend"] },
+      { name: "deployment", label: "部署", dirs: ["deployment"] },
     ],
   },
   themeConfig: {
