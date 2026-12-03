@@ -23,7 +23,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-col">
           <div class="xd-node"><strong>租户目录</strong><small><code>tenant_record</code>：启用、到期、分片连接</small></div>
           <div class="xd-node"><strong>租户业务</strong><small>租户、套餐与白名单、成员</small></div>
-          <div class="xd-node"><strong>账号与授权</strong><small>用户、角色、授予：用 <code>OwnerTenantId</code> 分侧</small></div>
+          <div class="xd-node"><strong>账号与授权</strong><small>角色与角色分配用 <code>OwnerTenantId</code> 分侧，账号用 <code>HomeTenantId</code> 记注册地</small></div>
         </div>
       </div>
       <div class="xd-group">

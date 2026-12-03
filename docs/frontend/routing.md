@@ -43,7 +43,7 @@ BasicApp 的业务路由不写在前端：后端各能力包登记页面，`auth
 | 种类 | 路由 | 前端怎么处理 |
 | --- | --- | --- |
 | `Page` | 页面登记的路由 | 按组件路径解析视图 |
-| `Directory` | 空 | 不生成路由记录；有子页时重定向到第一个可导航的子页 |
+| `Directory` | 空 | 生成一条路由记录，路径用 `/<code>` 占位：没有视图，子节点挂在它的 `children` 下，访问它重定向到第一个可导航的子页 |
 | `Link` | 空 | 不生成路由，点击时新标签打开外部地址 |
 | `Embed` | `/embed/<名>` | 挂壳层的 iframe 视图，在应用里打开外部地址 |
 
@@ -55,7 +55,7 @@ BasicApp 的业务路由不写在前端：后端各能力包登记页面，`auth
 
 | 菜单字段 | 路由 |
 | --- | --- |
-| `route`、`code` | `path`、`name`（目录与外链用 `/<code>` 占位，侧栏当展开键，不生成路由记录） |
+| `route`、`code` | `path`、`name`（目录与外链用 `/<code>` 占位，侧栏当展开键；目录生成带 `children` 与 `redirect` 的路由记录，外链不生成） |
 | `component` | 页面节点的视图 |
 | `title` / `titleKey` | `meta.title`：运营改过或新建的节点给原文，其余给文案键 |
 | `hidden`、`keepAlive`、`affix` | `meta.hidden`、`meta.keepAlive`、`meta.affixTab` |

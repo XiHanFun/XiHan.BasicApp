@@ -943,7 +943,7 @@ public sealed class InventoryFeature : IFeature
 
 ## 登记进宿主
 
-新包要在宿主里改四处。先加进解决方案与宿主的工程引用：
+新包要在解决方案与宿主里改四处。先加进解决方案与宿主的工程引用：
 
 ```diff [backend/XiHan.BasicApp.slnx]
    <Folder Name="/3.Optional/">
@@ -1470,7 +1470,7 @@ curl -X POST http://localhost:9710/api/warehouses:list \
 
 ## 用代码生成器做同样的事
 
-本页手写的文件，代码生成器能按一张表生成出来：在「在线开发」页导入表、配好列与要生成的操作，生成目标选「新建包」，就得到同样结构的后端包（工程、Feature、Capabilities、Permissions、Pages、Errors、Messages、JsonContext、10 种区域文案、操作与 `Queries/`）和前端模块（`setup.ts`、文案与 SchemaPage 页面，字段与资源另拆成 schema 文件）。生成的包同样是 Tier 3、业务数据落租户库；附带的 `_registration/<资源>.md` 写明要加进解决方案与宿主的几行，就是上面「登记进宿主」那一节。
+本页手写的文件，代码生成器能按一张表生成出来：在「平台管理 › 在线开发 › 代码生成」页导入表、配好列与要生成的操作，生成目标选「新建包」，就得到同样结构的后端包（工程、Feature、Capabilities、Permissions、Pages、Errors、Messages、JsonContext、10 种区域文案、操作与 `Queries/`）和前端模块（`setup.ts`、文案与 SchemaPage 页面，字段与资源另拆成 schema 文件）。生成的包同样是 Tier 3、业务数据落租户库；附带的 `_registration/<资源>.md` 写明要加进解决方案与宿主的几行，就是上面「登记进宿主」那一节。
 
 手写一遍的意义在于看懂生成物：知道每个文件管什么、改需求时该动哪里。生成的范围、模板与「加入已有包」见[代码生成](../backend/code-generation)。
 

@@ -330,11 +330,11 @@ $ unzip -p ./crm-1.0.0.zip basicapp.signature.json
 
 ### `help`
 
-列出全部已登记的命令与说明，最后一行说明 `<资源> <动词>` 简写。在任一命令后加 `--help` 也打印这份帮助（`schema upgrade` 与 `schema plan` 除外，见上文）。
+列出全部已登记的命令与说明，最后一行说明 `<资源> <动词>` 简写。在任一命令后加 `--help` 也打印这份帮助，例外有三处：`schema upgrade` 与 `schema plan` 见上文；`plugins` 不认 `--help`，`plugins --help` 与 `plugins sign --help` 只打印它自己的用法（退出码 `2`），`plugins keygen --help` 则把 `--help` 当成私钥文件名、真的生成一个密钥文件，不要这样用；`contracts export --help` 没带 `--out` 时以未处理异常退出，消息就是用法，带了 `--out` 则照常导出。
 
 ```console
 $ dotnet XiHan.BasicApp.Host.dll help
-Usage: XiHan.BasicApp.Host <command> [arguments] [--option <value> ...]
+Usage: dotnet <command> [arguments] [--option <value> ...]
 
 Commands:
   graph         Print the capability graph.
@@ -348,7 +348,7 @@ Commands:
   <resource> <verb> [...]: shorthand for 'invoke <resource>.<verb>'.
 ```
 
-退出码 `0`。帮助按默认区域输出。
+退出码 `0`。帮助按默认区域输出。`Usage:` 后面是当前进程名：经 `dotnet XiHan.BasicApp.Host.dll` 运行时是 `dotnet`，直接运行发布目录里的 `XiHan.BasicApp.Host` 可执行文件时是 `XiHan.BasicApp.Host`。
 
 ### `graph`
 
@@ -543,7 +543,7 @@ public static IServiceCollection AddBasicAppCommands(this IServiceCollection ser
 日志都在 stderr。如果把 `2>&1` 合进了同一个流，或者用的终端把两个流显示在一起，看起来就像混在一起；脚本里只读 stdout 即可。
 
 **在运行中的集群上执行 `schema upgrade` 会怎样？**
-命令进程就是一个临时节点：它抢平台库的升级锁，已在运行的节点 10 秒内读到台账、进入维护模式（除健康检查外一律 503），升级完释放锁后恢复。见[表结构升级](./upgrade#多节点与维护模式)。
+命令进程就是一个临时节点：它抢平台库的升级锁，已在运行的节点 10 秒内读到台账、进入维护模式（除健康检查与 `/.well-known/` 外一律 503），升级完释放锁后恢复。见[表结构升级](./upgrade#多节点与维护模式)。
 
 **`dotnet run` 时命令没生效，应用照常启动了？**
 检查 `--` 有没有写：`dotnet run --project … -- seed`。没有 `--` 时 `seed` 是传给 `dotnet run` 的参数。再检查命令名前面有没有别的以 `-` 开头的参数。

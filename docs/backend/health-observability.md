@@ -66,7 +66,7 @@
 
 ## 维护模式
 
-一个节点升级共享库时，别的节点上的 `MaintenanceModeMiddleware`（宿主排在最前）对除健康检查与 `/.well-known/` 之外的请求返回 503（`RUNTIME_UNAVAILABLE_003`，带 `Retry-After: 30`），普通端点与 Hub 也一样挡住。
+一个节点升级共享库时，别的节点上的 `MaintenanceModeMiddleware`（宿主里排在转发头、安全响应头与跨域之后）对除健康检查与 `/.well-known/` 之外的请求返回 503（`RUNTIME_UNAVAILABLE_003`，带 `Retry-After: 30`），普通端点与 Hub 也一样挡住。
 
 判定依据是平台库的版本台账：每个节点每 10 秒读一次，有节点持着没过期的升级锁（过期时间 `BasicApp:Schema:LockExpiryMinutes`，缺省 30 分钟）即进入维护模式。台账还没建或读不到时不进入；读出错只记日志，保持上一次的结论。健康端点不受拦截，升级期间负载均衡仍能探测。
 

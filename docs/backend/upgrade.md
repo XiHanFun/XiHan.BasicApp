@@ -119,7 +119,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 | 等锁 | 每 5 秒再抢，日志每次一行 `Another node is upgrading the database schema; waiting.`；等满 `LockWaitMinutes` 即 `RUNTIME_UNAVAILABLE_002`，启动随之中断 |
 | 过期接手 | 持锁节点崩溃后，锁满 `LockExpiryMinutes` 即失效，下一个节点直接接手；不想等时，用版本管理页的「释放升级锁」 |
 | 维护模式 | 在跑的节点每 10 秒读一次台账，看到有节点持着没过期的锁，就进入维护模式，读到锁已释放即退出 |
-| 维护模式的响应 | 宿主最前面的中间件挡住一切请求，包括普通端点与 Hub，只放行 `/health` 开头与 `/.well-known/` 开头的路径。返回 503、`application/problem+json`、错误码 `RUNTIME_UNAVAILABLE_003`，带 `Retry-After: 30`（轮询间隔的 3 倍）。这条 503 不经调用管道，正文不随区域翻译 |
+| 维护模式的响应 | 宿主里排在转发头、安全响应头与跨域之后的中间件挡住其余一切请求，包括普通端点与 Hub，只放行 `/health` 开头与 `/.well-known/` 开头的路径。返回 503、`application/problem+json`、错误码 `RUNTIME_UNAVAILABLE_003`，带 `Retry-After: 30`（轮询间隔的 3 倍）。这条 503 不经调用管道，正文不随区域翻译 |
 | 前端 | 请求层遇到 `RUNTIME_UNAVAILABLE_003` 即调用 `onMaintenance` 钩子，管理端弹出「稍后重试」的提示，短时间内不重复弹 |
 
 用一个已在运行的节点实测：在台账上把锁记在另一个节点名下，9 秒后业务请求变成这样，健康检查照常 200：
@@ -132,7 +132,7 @@ Retry-After: 30
 {"type":"about:blank","title":"Service Unavailable","status":503,"code":"RUNTIME_UNAVAILABLE_003","detail":"The database is being upgraded; please retry shortly."}
 ```
 
-锁释放后 5 秒内恢复 200。锁开始时间改成 31 分钟前（已过期）时，节点不进维护模式，`schema upgrade` 直接接手，不等。
+锁释放后，节点在下一次读台账时退出维护模式，最迟一个轮询间隔（10 秒）恢复 200，这次实测 5 秒。锁开始时间改成 31 分钟前（已过期）时，节点不进维护模式，`schema upgrade` 直接接手，不等。
 
 锁还在时，另起一个 `schema upgrade`，把等待时间设成 1 分钟：
 

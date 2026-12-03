@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="「仓库」功能动到的文件：新包里的文件全是新建的，宿主只改四处登记；契约由后端导出、前端生成，最后补一个前端模块" :min-width="720">
+  <DiagramFrame caption="「仓库」功能动到的文件：新包里的文件全是新建的，解决方案与宿主共改四处登记；契约由后端导出、前端生成，最后补一个前端模块" :min-width="720">
     <div class="xd-layer">
       <div class="xd-layer-label">后端新包<small>src/<wbr>XiHan.<wbr>BasicApp.<wbr>Inventory</small></div>
       <div class="xd-grid gd-ff-grid">
@@ -19,9 +19,9 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     </div>
     <div class="xd-arrow is-down" />
     <div class="xd-layer">
-      <div class="xd-layer-label">宿主登记<small>改已有文件</small></div>
+      <div class="xd-layer-label">登记<small>改已有文件</small></div>
       <div class="xd-row">
-        <div class="xd-node"><strong>解决方案</strong><small>XiHan.<wbr>BasicApp.<wbr>slnx、XiHanFun.<wbr>Local.<wbr>slnx</small></div>
+        <div class="xd-node"><strong>解决方案</strong><small>XiHan.<wbr>BasicApp.<wbr>slnx（联调源码时另加 XiHanFun.<wbr>Local.<wbr>slnx）</small></div>
         <div class="xd-node"><strong>工程引用</strong><small>Host/<wbr>XiHan.<wbr>BasicApp.<wbr>Host.<wbr>csproj</small></div>
         <div class="xd-node is-brand"><strong>UseFeature</strong><small>Host/<wbr>BasicAppHost.cs</small></div>
         <div class="xd-node"><strong>接口文档分组</strong><small>Host/<wbr>BasicAppOpenApi.cs</small></div>

@@ -51,7 +51,7 @@
   每个操作显式写 Expose（XHG004 编译期强制），超出 HTTP 的必须只读并登记在 OperationExposureTests；不写 Controller 或 Minimal API 业务接口。
 - 失败是值（Error.Validation / NotFound / Conflict / Denied / Unavailable），错误码 <包大写>_<KIND>_<NNN>，不吞异常、不返回伪成功。
 - 权限码 <包>.<资源>.<动作>，资源段等于操作 ID 的资源段，在 <包>Permissions.All 登记。
-- 平台库实体不实现 IMultiTenant（用 OwnerTenantId 分侧），租户库实体用 TenantScoped* 基类；分页、投影、联表在 Queries/ 以 TenantScopedQuery.ForAsync<T> 起手。
+- 平台库实体不实现 IMultiTenant（需要分侧的用 OwnerTenantId），租户库实体用 TenantScoped* 基类；分页、投影、联表在 Queries/ 以 TenantScopedQuery.ForAsync<T> 起手。
 - 文案不进代码：<包>Messages 的键 + Localization/<区域>.json × 10，键集一致。
 - 请求 / 响应是 record：有缺省值的属性用 set 不用 init；时间用 DateTimeOffset（UTC）。
 

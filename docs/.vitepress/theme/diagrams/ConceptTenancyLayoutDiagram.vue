@@ -16,7 +16,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <div class="xd-group">
         <div class="xd-group-title">平台库（绑定 db，启动必需）</div>
         <div class="xd-col">
-          <div class="xd-node is-green"><strong>平台库实体</strong><small>用户、会话、租户、套餐、角色、菜单、参数、字典……</small><small>不带租户过滤，用 <code>OwnerTenantId</code> 区分平台与各租户</small></div>
+          <div class="xd-node is-green"><strong>平台库实体</strong><small>用户、会话、租户、套餐、角色、菜单、参数、字典……</small><small>不带租户过滤；两侧各有一份的（角色、参数、字典等）用 <code>OwnerTenantId</code> 分侧，账号用 <code>HomeTenantId</code> 记注册地</small></div>
           <div class="xd-node"><strong>Field 租户的业务数据</strong><small>部门、岗位、文件、消息、聊天、流程……</small><small>与其他 Field 租户同表，按 <code>tenant_id</code> 隔离</small></div>
         </div>
       </div>
