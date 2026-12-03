@@ -1,19 +1,66 @@
 # 配置参考
 
-本页说明宿主与前端的全部配置项、缺省值与含义，适用于开发、部署与运维时查阅。键与缺省值以 `backend/src/XiHan.BasicApp.Host/appsettings.json` 为准。
+本页列出宿主与前端的全部配置项：键、缺省值与含义，供开发、部署与运维时查阅。键与缺省值以 `backend/src/XiHan.BasicApp.Host/appsettings.json`、各能力包的 Options 与 XiHan.Framework 的配置索引为准。
 
-## 文件与优先级
+## 配置怎么生效 {#文件与优先级}
 
-宿主是标准 ASP.NET Core 应用，配置按顺序叠加，后者覆盖前者：`appsettings.json` → `appsettings.{环境}.json` → 用户机密（只在 Development）→ 环境变量 → 命令行参数。环境由 `ASPNETCORE_ENVIRONMENT` 决定：本机开发是 `Development`（`launchSettings.json` 已设），部署时缺省是 `Production`。
+### 来源与优先级
 
-环境变量用双下划线分节，如 `XiHan__Security__Jwt__Secret`；数组写下标，如 `BasicApp__Cors__AllowedOrigins__0`。
+宿主是标准的 ASP.NET Core 应用，由 `WebApplication.CreateBuilder` 装配配置。下表按读取顺序排列，同一个键以后读到的为准：
 
-配置分两组：
+| 顺序 | 来源 | 说明 |
+| --- | --- | --- |
+| 1 | `appsettings.json` | 全部配置项与缺省值，所有环境共用 |
+| 2 | `appsettings.{环境}.json` | 本机开发是 `appsettings.Development.json`；正式环境可以放一个不入库的 `appsettings.Production.json` |
+| 3 | 配置目录 | 环境变量 `XIHAN_CONFIG_PATH` 指向的目录（Kubernetes 里是 ConfigMap 的挂载点）顶层的 `*.json`：`appsettings.json` 先读，其余按文件名排序；没设这个变量即没有这一层 |
+| 4 | 用户机密 | 只在 Development 读取；宿主工程登记了 `UserSecretsId`，本机的密钥可以放这里，不写进文件 |
+| 5 | 环境变量 | 容器与服务器部署的主要方式，写法见下一节 |
+| 6 | 命令行参数 | `--键=值`，如 `dotnet XiHan.BasicApp.Host.dll --BasicApp:Seed:RunOnStartup=true` |
 
-- 框架节 `XiHan:*`：由 XiHan.Framework 的各个 Feature 读取。写了就校验，类型、范围或枚举值不合法时启动即失败。列表与字典（如 `Exclude`、`Routes`、`AllowedHosts`）没有内容时整项不写：空的 `[]` / `{}` 会被读成空字符串而启动失败，JSON Schema 会把它们标为错误。
-- 应用节 `BasicApp:*`：由各能力包的 Options 直接绑定。除特别注明的几节外，写错同样启动即失败，不会退回缺省值。
+叠加规则与各来源的细节见 ASP.NET Core 文档的[配置](https://learn.microsoft.com/zh-cn/aspnet/core/fundamentals/configuration/)与[机密管理](https://learn.microsoft.com/zh-cn/aspnet/core/security/app-secrets)；配置目录这一层由框架加进来，见框架文档的[配置目录](https://framework.docs.xihanfun.com/configuration/config-directory)。
 
-`appsettings.json` 写出了全部配置项：写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 [JSON Schema](#json-schema)（编辑器里悬停可见）。
+环境由 `ASPNETCORE_ENVIRONMENT` 决定：本机开发是 `Development`（`launchSettings.json` 已设，`dotnet run` 时监听 `http://localhost:9710`），不设时是 `Production`，后端镜像里也显式设成 `Production`。
+
+服务绑定 `XiHan:Bindings:*` 另有一个来源：环境变量 `SERVICE_BINDING_ROOT` 指向的目录（Kubernetes Service Binding）。配置里有同名绑定时，以配置为准，目录里的那份整个不读，见 [`XiHan:Bindings:db`](#xihan-bindings-db)。
+
+宿主缺省只读上面这些来源。宿主目录下的 `xihan.app.json` 是框架打包工具读的应用清单，宿主运行时不读它。接入远程配置中心见 [配置中心 Nacos](./deployment/nacos)。
+
+### 环境变量的写法
+
+- 节之间用双下划线：`XiHan:Security:Jwt:Secret` 写成 `XiHan__Security__Jwt__Secret`。
+- 列表的每一项写下标：`BasicApp__Cors__AllowedOrigins__0`、`BasicApp__Cors__AllowedOrigins__1`。
+- 字典的键照写：`XiHan__Kernel__Resilience__Operations__auth.login__PermitLimit`。
+- 键名不区分大小写；绑定名与绑定的属性名约定一律小写，如 `XiHan__Bindings__db__value`。
+
+```bash
+export XiHan__Bindings__db__value='Host=<主机>;Port=5432;Database=<库名>;Username=<用户>;Password=<密码>'
+export XiHan__Security__Jwt__Secret='<至少 32 字节的随机串>'
+export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
+```
+
+仓库根目录的 `docker-compose.yml` 与 `.env.example` 就是按这种写法把数据库、密钥与种子密码交给后端容器的，见 [Docker Compose 部署](./deployment/docker-compose)。
+
+### 列表与字典
+
+框架节 `XiHan:*` 的列表与字典（如 `XiHan:Auditing:Exclude`、`XiHan:Protocols:Http:Routes`、`XiHan:Security:Outbound:AllowedHosts`）没有内容时**整项不写**。JSON 里空的 `[]` 或 `{}` 会被 ASP.NET Core 读成一个空字符串，框架按「写了但不合法」处理，启动即失败；[JSON Schema](#json-schema) 也把它们标为错误。
+
+应用节 `BasicApp:*` 的列表按子项读取，写成 `[]` 等于没写，`appsettings.json` 里的 `KnownProxies: []` 等就是这么写的。
+
+### 开发值与密钥
+
+- 只给本机开发用的值（开发库连接、开发用密钥、启动时建库建表与执行种子）写在 `appsettings.Development.json`，`appsettings.json` 里保持部署用的缺省值。
+- `appsettings.json` 里的 JWT 密钥、签名地址密钥留空，也不写数据库连接；它们缺失时启动即失败，不会带着空密钥跑起来。
+
+::: danger 不提交密钥
+`appsettings.Development.json` 里的连接串与密钥只用于本机开发，部署时一律换掉。正式环境的真实值写进不入库的 `appsettings.Production.json`（已在 `.gitignore`），或由环境变量、密钥存储提供；本机想另用一套密钥时放进用户机密（`dotnet user-secrets set "XiHan:Security:Jwt:Secret" "<密钥>" --project backend/src/XiHan.BasicApp.Host`）。本页示例一律用占位符。
+:::
+
+### 什么时候读、写错会怎样
+
+- 框架节 `XiHan:*` 由 XiHan.Framework 的各个特性在装配时读一次。写了就校验，类型、范围或枚举值不合法时启动即失败，不退回缺省值。框架这一侧的配置模型见框架文档的[配置模型与选项](https://framework.docs.xihanfun.com/configuration/options)。
+- 应用节 `BasicApp:*` 由宿主与各能力包的 Options 读取。多数节写错同样启动即失败；少数节宽松处理（不合法的值按缺省值或夹到范围内），在对应小节里写明。
+- 两组都只在启动时读：改了配置要重启进程。`Logging` 的日志级别例外，它由 ASP.NET Core 监听配置文件，改了文件即时生效。
+- 运行中要调的参数不放配置文件，而是后台「参数配置」里的系统参数，改了即时生效：密码策略 `identity.password`、登录方式 `identity.login-methods`、聊天策略 `chat.policy`、Telegram 机器人 `notification.telegram`、日志保留天数 `auditing.retention-days` 等，见[系统设置](./backend/settings)。
 
 | 文件 | 入库 | 用途 |
 | --- | --- | --- |
@@ -22,62 +69,19 @@
 | `appsettings.Production.json` | 否（`.gitignore`） | 正式环境的真实值：数据库、密钥、对外地址等；也可以全部改用环境变量 |
 | `ConfigurationSchema.json` | 是 | `XiHan` 与 `BasicApp` 两节的 JSON Schema，见 [JSON Schema](#json-schema) |
 
-::: danger 不提交密钥
-`appsettings.json` 里的 JWT 密钥、签名地址密钥都留空，也不写数据库连接；`appsettings.Development.json` 里的值只用于本机开发。部署时写进不入库的 `appsettings.Production.json`，或由环境变量、密钥存储提供，下文示例一律用占位符。
-:::
+`appsettings.json` 写出了全部配置项：写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
 
 ## 配置节点总览
 
-```text
-appsettings.json
-├─ Kestrel                  监听地址：HTTP 9710、gRPC 9711
-├─ Logging                  日志级别
-├─ AllowedHosts             允许的 Host 请求头
-├─ XiHan                    框架配置
-│  ├─ Kernel                特性的启停时限与失败策略；Resilience 限流、并发与熔断
-│  ├─ Bindings              服务绑定：平台库 db、Redis cache、RabbitMQ queue
-│  ├─ Persistence           SqlSugar（建表、超时、从库探测）与运行时数据源
-│  ├─ Caching               进程内缓存、幂等去重；Redis 与两级缓存
-│  ├─ Messaging             消息投递与事务发件箱；RabbitMQ
-│  ├─ ObjectStorage         存储健康探测与签名下载地址
-│  ├─ Security              JWT、授予缓存、IP 归属地、通行密钥、出站地址策略
-│  ├─ MultiTenancy          租户解析与租户目录缓存
-│  ├─ Localization          启用的区域与数据库译文
-│  ├─ Auditing              框架的操作审计
-│  ├─ Scheduling            后台作业调度
-│  ├─ Workflow              工作流引擎
-│  ├─ AI                    知识库、护栏、工具名与提示词模板
-│  ├─ Observability         主机运行信息采样与 OpenTelemetry 导出
-│  └─ Protocols             HTTP、gRPC、MCP 与 CloudEvents 协议适配
-└─ BasicApp                 应用配置
-   ├─ Database              平台库的从库与 SQL 诊断日志
-   ├─ Schema                表结构升级
-   ├─ Seed                  种子与演示数据
-   ├─ Modules               可选模块开关
-   ├─ ApiDocs               接口文档
-   ├─ ForwardedHeaders      反向代理转发头
-   ├─ Cors                  跨域
-   ├─ CloudEvents           CloudEvents 入站端点
-   ├─ InboundWebhooks       入站 Webhook 的来源限流
-   ├─ DataProtection        数据保护的密钥目录
-   ├─ Auth                  令牌、锁定、密码、验证码、双因素与自助注册；OAuth 第三方登录
-   ├─ Access                权限条件与访问策略
-   ├─ Auditing              应用日志与保留期
-   ├─ Files                 上传、分片与签名下载
-   ├─ Notification          通知发件箱与 Telegram
-   ├─ Realtime              SignalR Hub 参数
-   ├─ Chat                  语音与视频通话的穿透服务器
-   ├─ OpenPlatform          开放接口签名与 OAuth2 / OIDC 授权服务
-   ├─ CodeGeneration        代码生成
-   ├─ AI                    知识库的向量库（Qdrant）
-   └─ Plugins               隔离级别、插件包上限、解包目录与对齐时限
-```
+宿主的配置分三块：ASP.NET Core 自带的键、框架节 `XiHan:*` 与应用节 `BasicApp:*`。
 
-各节点的键、缺省值与说明见下文对应小节。
+<RefConfigOverviewDiagram />
+
+各节的键、缺省值与说明见下文对应小节，顺序与上图一致：先 ASP.NET Core，再框架节，最后应用节与前端。
 
 ## JSON Schema
 
-`backend/src/XiHan.BasicApp.Host/ConfigurationSchema.json` 描述 `XiHan` 与 `BasicApp` 两节的每个键：类型、枚举值、取值范围、缺省值与说明（框架的键取自 XiHan.Framework 的配置索引）；框架节的列表与字典要求非空，写成空的 `[]` / `{}` 即报错。`Kestrel`、`Logging` 等 ASP.NET Core 自带的键由编辑器内置的 appsettings Schema 描述。
+`backend/src/XiHan.BasicApp.Host/ConfigurationSchema.json` 描述 `XiHan` 与 `BasicApp` 两节的键：类型、枚举值、取值范围、缺省值与说明（框架的键取自 XiHan.Framework 的配置索引）。框架节的列表与字典要求非空，写成空的 `[]` / `{}` 即报错。Schema 不拒绝它没登记的键：这类键照样生效，只是编辑器里没有补全与说明。`Kestrel`、`Logging` 等 ASP.NET Core 自带的键由编辑器内置的 appsettings Schema 描述。
 
 - **Visual Studio**：宿主工程把它登记为 `JsonSchemaSegment`，打开任一 `appsettings*.json` 即有补全、悬停说明与类型校验，不用另外配置。
 - **VS Code**：在 `.vscode/settings.json` 里映射（可以和 ASP.NET Core 的 Schema 一起用）：
@@ -99,7 +103,7 @@ appsettings.json
 
 - **Rider**：在「JSON Schema Mappings」里把同样的文件指向 `ConfigurationSchema.json`。
 
-加配置项时同步补 Schema：架构测试 `ConfigurationSchemaTests` 核对 `appsettings.json` 与 `appsettings.Development.json` 里 `XiHan`、`BasicApp` 下写出的每个键都在 Schema 里，漏了即失败。
+加配置项时同步补 Schema：架构测试 `ConfigurationSchemaTests` 核对 `appsettings.json` 与 `appsettings.Development.json` 里 `XiHan`、`BasicApp` 下写出的每个键都在 Schema 里，漏了即失败。注释掉的键不在核对范围内。
 
 ## ASP.NET Core
 
@@ -107,8 +111,8 @@ appsettings.json
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `Kestrel:Endpoints:Http:Url` | `http://localhost:9710` | 操作接口、OpenAPI、MCP、SignalR Hub 与文件端点。容器或对外部署改成 `http://0.0.0.0:9710`，HTTPS 由反向代理终止 |
-| `Kestrel:Endpoints:Grpc:Url` | `http://127.0.0.1:9711` | gRPC（`Protocols: Http2`），只供内部服务调用，只监听内网地址 |
+| `Kestrel:Endpoints:Http:Url` | `http://localhost:9710` | 操作接口、OpenAPI、MCP、SignalR Hub 与文件端点。后端镜像用环境变量把它改成 `http://+:9710`（监听全部地址）；HTTPS 由反向代理终止 |
+| `Kestrel:Endpoints:Grpc:Url` | `http://127.0.0.1:9711` | gRPC（`Protocols: Http2`），只供内部服务调用，只监听内网地址。镜像里没有改它，容器外连不到；要用时以 `Kestrel__Endpoints__Grpc__Url` 改成内网地址 |
 
 ### `Logging` 与 `AllowedHosts`
 
@@ -129,6 +133,7 @@ appsettings.json
 | `StopTimeoutSeconds` | `30` | 单个特性的停止超时 |
 | `FailurePolicy` | `TerminateStartup` | 特性启动失败时终止启动；`IsolateFeature` 隔离该特性继续启动 |
 | `UseBuiltInMiddleware` | `true` | 内核内置的观测、截止时间、韧性与输入校验中间件；不要关 |
+| `Banner:Enabled` | `true` | 启动时打印 Banner（框架与应用版本、环境、运行时）；命令模式缺省不打印，打开时写到标准错误 |
 
 ### `XiHan:Kernel:Resilience`
 
@@ -156,13 +161,21 @@ appsettings.json
 }
 ```
 
-操作 ID 用 `dotnet run --project backend/src/XiHan.BasicApp.Host -- operations` 列出。
+这里的计数在每个进程里各算各的；要按来源地址、租户或主体分区、多实例共用额度的限流用 [`XiHan:Caching:RateLimiting`](#xihan-caching-ratelimiting)。操作 ID 用 `dotnet run --project backend/src/XiHan.BasicApp.Host -- operations` 列出。
+
+## `XiHan:Hosting`
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Roles` | 不写（全部角色） | 本节点承担的角色，列表。框架认识 `http` 与 `worker` |
+
+只有框架自己的部分按角色启停：没有 `http` 的节点不映射操作端点、OpenAPI、gRPC、MCP、CloudEvents、入站 Webhook 与签名下载端点；没有 `worker` 的节点不消费消息、不跑调度引擎与工作流的到期书签轮询。BasicApp 自己映射的端点（文件上传、SignalR Hub、OAuth 授权服务与第三方登录等）与各包的后台循环不看角色，每个节点都运行。多实例怎么分工见[多实例集群](./deployment/cluster)。
 
 ## `XiHan:Bindings:db`
 
 平台库连接，启动硬要求：缺失即 `RUNTIME_VALIDATION_001` 中断启动，不退回内存实现；`provider` 不写即 `postgresql`。
 
-框架先读 `SERVICE_BINDING_ROOT` 目录（Kubernetes Service Binding），再读配置节；配置节里的同名绑定会整个盖掉目录里挂进来的（值为空也一样），所以 `appsettings.json` 不写任何绑定。本机开发写在 `appsettings.Development.json`，部署用环境变量 `XiHan__Bindings__db__value` 或 Service Binding（`db` 目录下放 `type`、`uri`，可选 `provider`）。绑定名与属性名一律小写。
+框架先读 `SERVICE_BINDING_ROOT` 目录（Kubernetes Service Binding），再读配置节；配置节里的同名绑定会整个盖掉目录里挂进来的（值为空也一样），所以 `appsettings.json` 不写任何绑定。本机开发写在 `appsettings.Development.json`，部署用环境变量 `XiHan__Bindings__db__value` 或 Service Binding（`db` 目录下放 `type`、`uri`，可选 `provider`）。绑定名与属性名一律小写。绑定的解析规则见框架文档的[资源绑定](https://framework.docs.xihanfun.com/configuration/bindings)。
 
 ```json
 {
@@ -186,7 +199,7 @@ appsettings.json
 
 | 连接（任选一处） | 装上的 Provider | 健康项 |
 | --- | --- | --- |
-| 绑定 `XiHan:Bindings:cache`（类型 `cache:distributed`）或 `XiHan:Caching:Redis:Configuration` | `Caching.Redis`：`ISharedCache`、字节存储、分布式锁与幂等去重；`Caching.Hybrid`：`ICache` 成为本机 L1 + Redis L2，写入经 Redis 频道失效各实例的 L1 | `caching.redis.connection` |
+| 绑定 `XiHan:Bindings:cache`（类型 `cache:distributed`）或 `XiHan:Caching:Redis:Configuration` | `Caching.Redis`：`ISharedCache`、字节存储、分布式锁、幂等去重与限流额度；`Caching.Hybrid`：`ICache` 成为本机 L1 + Redis L2，写入经 Redis 频道失效各实例的 L1 | `caching.redis.connection` |
 | 绑定 `XiHan:Bindings:queue`（类型 `queue`）或 `XiHan:Messaging:RabbitMQ:Configuration` | `Messaging.RabbitMQ`：发件箱派发、CloudEvents 发布模式与广播订阅经它，各实例按主题竞争消费 | `messaging.rabbitmq.connection` |
 | 绑定 `XiHan:Bindings:queue`（类型 `cache:distributed`）或 `XiHan:Messaging:Redis:Configuration` | `Messaging.Redis`：同上，换成 Redis Streams，每个主题一条流、订阅方按消费组竞争消费，未确认的条目到期由别的实例接手，投递次数用完进死信流；与 RabbitMQ 只能二选一，两个都配了启动即失败 | `messaging.redis.connection` |
 
@@ -209,6 +222,7 @@ appsettings.json
 | --- | --- | --- |
 | `InMemory:MaxEntries` | `10000` | 进程内缓存每张表（字节存储、对象缓存各一张）的条目上限；没配 Redis 时生效 |
 | `InMemory:DefaultTimeToLiveSeconds` | `300` | 进程内缓存未指定过期时的存活时间 |
+| `InMemory:RateLimitPartitions` | `100000` | 进程内限流存储的分区数上限，满了淘汰最久没取过许可的分区；与缓存条目分开计 |
 | `Idempotency:TimeToLiveSeconds` | `86400` | 幂等去重：已完成结果的保留时间 |
 | `Idempotency:InProgressTimeToLiveSeconds` | `60` | 处理中标记的保留时间，即处理器崩溃时的最长封锁 |
 | `Redis:Configuration` | 不写 | StackExchange.Redis 连接串；绑定 `cache` 优先 |
@@ -220,14 +234,50 @@ appsettings.json
 
 `Redis:*` 与 `Hybrid:*` 只在配了 Redis 时生效。
 
+### `XiHan:Caching:RateLimiting`
+
+按规则限流：令牌桶，额度放在缓存的限流存储里，配了 Redis 即多实例共用一份。缺省没有规则，不进管道。每条规则写在 `Rules:<规则名>` 下（规则名小写字母开头，由小写字母、数字与单个连字符组成）：
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `PartitionBy` | 不写（规则下全部调用共用一个分区） | 分区维度，列表：`operation`（操作 ID）、`address`（来源地址，IPv6 按前 64 位）、`tenant`、`principal`（已认证主体） |
+| `Operations` | 不写（全部操作） | 只作用于这些操作 ID，列表 |
+| `Protocols` | 不写（`http`、`grpc`、`mcp`） | 只作用于从这些协议进来的调用，列表 |
+| `PermitLimit` | 必填 | 每个周期补充的许可数 |
+| `PeriodSeconds` | 必填 | 补充许可的周期（秒，最长 86400） |
+| `Burst` | 等于 `PermitLimit` | 最多攒下的许可数，即一次突发的上限（1 到 `PermitLimit`） |
+
+```json
+{
+  "XiHan": {
+    "Caching": {
+      "RateLimiting": {
+        "Rules": {
+          "login-by-address": {
+            "PartitionBy": ["address"],
+            "Operations": ["auth.login"],
+            "PermitLimit": 30,
+            "PeriodSeconds": 60
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+超出即拒绝，错误码 `KERNEL_UNAVAILABLE_002`，HTTP 上是 429 并带 `Retry-After`。只用操作与地址分区的规则在认证之前判定，用到租户或主体的在认证之后判定。来源地址取 [`BasicApp:ForwardedHeaders`](#basicapp-forwardedheaders) 还原后的，经反向代理时要先配好受信代理。规则写错（未知的键、非法的维度或数值）启动即失败。
+
 ### `XiHan:Messaging`
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `MaxAttempts` | `3` | 消息代理把一条消息投递给处理器的最多次数（含首次），超过进入死信 |
 | `DeadLetterSuffix` | `.dlq` | 死信主题后缀 |
-| `InstanceId` | 每次启动随机 | 本实例在消息代理上的标识：1–64 个字母、数字或 `._-`，字母或数字开头。配了就必须每个实例各不相同（多副本可设成 Pod 名）；不配即可 |
-| `InMemory:MaxQueuedMessages` | `10000` | 进程内消息每个主题（含死信）的条目上限；没配 RabbitMQ 时生效 |
+| `InstanceId` | 每次启动随机 | 本实例在消息代理上的标识：1–64 个字母、数字或 `._-`，字母或数字开头。配了就必须每个同时在线的实例各不相同（多副本可设成 Pod 名），RabbitMQ 上重复时后启动的实例启动失败；不配即可 |
+| `DataSchemas:<序号>:Type` / `DataSchema` | 不写 | 给某个 CloudEvents 类型的消息带上 `dataschema`，两项成对出现 |
+| `InMemory:MaxQueuedMessages` | `10000` | 进程内消息每个主题（含死信）的条目上限；没配消息代理时生效 |
+| `InMemory:MaxScheduledMessages` | `10000` | 进程内延迟投递的排期上限（全部主题共用），排满时整批 `MESSAGING_UNAVAILABLE_006` |
 | `Outbox:PollIntervalSeconds` | `1` | 发件箱轮询间隔 |
 | `Outbox:BatchSize` | `100` | 每轮最多投递的条数（1–1000），也是每轮最多清理的已投递行数 |
 | `Outbox:MaxAttempts` | `10` | 发件箱投递到消息代理的最多次数（含首次），用尽进死信；与上面的 `MaxAttempts` 是两层 |
@@ -235,13 +285,35 @@ appsettings.json
 | `Outbox:DispatchedRetentionSeconds` | `86400` | 投递成功的行保留多久，0 为成功即删除；死信行不自动删 |
 | `Outbox:IncludeShards` | `false`（框架缺省 `true`） | 是否也逐个轮询租户独立库里的发件箱；SqlSugar 把发件箱行留在平台库，BasicApp 关掉以省去每个独立库一轮的多余查询 |
 | `Outbox:ShardRefreshIntervalSeconds` | `60` | 独立库清单多久从租户目录重读一次，`IncludeShards` 打开时才用到 |
+| `Outbox:HealthProbeIntervalSeconds` | `15` | 健康项 `messaging.outbox.backlog` 的重探间隔与单次探测超时 |
+| `Outbox:HealthMaxPending` / `Outbox:HealthMaxPendingAgeSeconds` | `1000` / `300` | 未投递的行数、最老一条未投递的行等待的秒数超过它时健康项降级 |
+| `Outbox:HealthMaxDeadLettered` | `0` | 死信行数超过它时健康项降级；0 即有死信就降级，直到重投或删除 |
 | `RabbitMQ:Configuration` | 不写 | AMQP URI（`amqp://` 或 `amqps://`）；绑定 `queue` 优先 |
 | `RabbitMQ:Exchange` | `xihan` | 发布用的持久 direct 交换机；不能为空、不能以 `amq.` 开头，已有同名但不是持久 direct 的交换机即启动失败 |
 | `RabbitMQ:QueuePrefix` | `xihan.` | 订阅方声明持久队列 `<前缀><主题>`；没人订阅的主题发布即丢弃，不堆积 |
 | `RabbitMQ:PrefetchCount` | `16` | 每个消费者的预取数（1–65535） |
 | `RabbitMQ:HealthProbeIntervalSeconds` | `15` | 健康项的重探间隔与单次探测超时 |
+| `RabbitMQ:DelayTiersSeconds` | 不写（1、5、10、30 秒，1、5、10、30 分钟，1、2、6、12 小时，1 天） | 延迟投递的档位，整秒列表（1 到 32 个，各不相同）；每个档位一个 TTL 队列 |
+| `Redis:Configuration` | 不写 | 用 Redis Streams 做消息代理时的连接串（Redis 6.2 及以上）；绑定 `queue`（类型 `cache:distributed`）优先 |
+| `Redis:KeyPrefix` | `xihan:messaging:` | 流键前缀：主题的流是前缀加主题，死信流再加 `DeadLetterSuffix` |
+| `Redis:ConsumerGroup` | `xihan` | 竞争订阅的消费组名；广播订阅的组是它加 `@` 与实例标识 |
+| `Redis:BatchSize` / `Redis:PollIntervalSeconds` | `10` / `0.2` | 每次从流里最多取的条目数；没取到新条目时再取之前的等待（消息最多晚这么久被取到） |
+| `Redis:ClaimIdleTimeSeconds` | `60` | 待确认条目空闲多久后由别的消费者接手，必须大于一批条目的最长处理时间 |
+| `Redis:MaxLength` | `100000` | 每条流的近似长度上限；消费者落后超过它时最旧的条目在投递前被裁掉 |
+| `Redis:MaxScheduledMessages` | `100000` | 每个主题延迟集合的条目上限，超出时整批 `MESSAGING_UNAVAILABLE_006` |
+| `Redis:HealthProbeIntervalSeconds` | `15` | 健康项的重探间隔与单次探测超时 |
 
-目前的消息处理器：Realtime 的断开连接（广播订阅，RabbitMQ 上按 `InstanceId` 给每个实例建自己的队列）、Chat 订阅 Organization 的部门归属变更（领域事件，见[实体基类](./backend/entity#领域事件)），以及 Workflow 订阅引擎的任务创建、转办与实例故障（发待办与故障通知）。邮件、短信与机器人消息的发送记录是应用表，不经消息代理。
+`RabbitMQ:*` 与 `Redis:*` 只在配了对应的消息代理时生效。
+
+目前订阅消息的处理器：
+
+- Realtime：断开连接，广播订阅，每个实例各收一份（RabbitMQ 上按 `InstanceId` 给每个实例建自己的队列）。
+- Chat：Organization 的部门归属变更（部门群同步）与 Realtime 的上线、离线（在线状态推送），见[实体基类](./backend/entity)里的领域事件。
+- Workflow：引擎的任务创建、转办、实例故障（发待办与故障通知），以及实例完成（审批业务的结论转成公开事件）。
+- OpenPlatform：出站 Webhook 的投递，以及每个公开事件（为订阅了它的 Webhook 入队）。
+- Plugins：插件变更，广播订阅，各节点各自对齐；每个公开事件也为进程外插件订阅一份。
+
+邮件、短信与机器人消息的发送记录是应用表，不经消息代理。
 
 ## `XiHan:Persistence:SqlSugar`
 
@@ -269,16 +341,17 @@ appsettings.json
 
 ## `XiHan:ObjectStorage`
 
-BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页面维护，本地根目录见 [`BasicApp:Files`](#basicapp-files)。框架的 `XiHan:ObjectStorage:S3` 节不读取，不用写。
+BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页面维护，本地根目录见 [`BasicApp:Files`](#basicapp-files)。框架的 `XiHan:ObjectStorage:S3` 节在 BasicApp 里不起作用，不用写。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `StoreHealthProbeIntervalSeconds` | `15` | 各存储实例健康项 `objectstorage.store.<名>` 的探测间隔 |
+| `StoreMaxCount` | `64` | 存储实例数的上限（1–1024）：本地存储共用一个实例，每条 S3 兼容存储配置各占一个，`Stores:<名>` 也计入；满了再建新实例即 `OBJECTSTORAGE_UNAVAILABLE_005` |
 | `SignedUrls:Secret` | 空 | 本地存储签名下载地址（宿主 `/blobs` 端点）的 HMAC-SHA256 密钥，UTF-8 至少 32 字节，多实例必须一致；缺失或太短启动即失败。S3 兼容存储由存储自己签名，不用它 |
 | `SignedUrls:BaseUrl` | `/blobs` | 地址前缀：以 `/` 开头的路径，或不带查询串的绝对 http(s) 地址 |
-| `FileSystem:RootPath` | 程序目录下的 `blobs` | 框架缺省的文件系统存储；业务不用它，只是启动时会建出这个目录 |
+| `FileSystem:RootPath` | 程序目录下的 `blobs` | 框架缺省的文件系统存储；业务不用它，只是启动时会建出这个目录。相对路径按进程的当前目录解析；后端镜像设成 `/app/data/blobs` |
 | `FileSystem:MaxTotalBytes` / `MaxBlobBytes` / `MultipartExpiryHours` / `MaxMultipartUploads` | 1 GiB / 256 MiB / `168` / `1000` | 同上，总字节（暂存的分片也计入）、单个对象字节、未完成分片的保留时长（过期即拒绝）与未完成分片上传数的上限 |
-| `Stores:<名>` | 不写 | 命名存储实例（`filesystem` 或 `s3`）；业务不按名取用，不要用 `local` 与 `storage-*` 这两类名字 |
+| `Stores:<名>` | 不写 | 命名存储实例（`Provider` 为 `filesystem` 或 `s3`，加该 Provider 的设置）；业务不按名取用，不要用 `local` 与 `storage-*` 这两类名字 |
 
 ## `XiHan:Security`
 
@@ -297,20 +370,20 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 出站地址策略：向用户填的地址发请求时能连哪些 IP。缺省只能连公网地址，回环、私网、链路本地和云元数据地址都拒绝。检查放在建立连接时，按解析出的实际 IP 判，重定向也一样，DNS 重绑定绕不过去。
 
-受这道策略约束的：工作流 `Http` 活动、群机器人 Webhook、SMTP 服务器、AI 提供商地址、第三方登录、S3 兼容存储、代码生成的外部数据源、CloudEvents 出站 Webhook、Telegram（配了代理时不受约束，代理地址只有平台管理员能配）。
+受这道策略约束的：工作流 `Http` 活动、群机器人 Webhook、SMTP 服务器、AI 提供商地址、第三方登录、S3 兼容存储、代码生成的外部数据源、开放平台与 CloudEvents 的出站 Webhook、Telegram（配了代理时不受约束，代理地址只有平台管理员能配）。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `AllowLoopback` | `false`（Development 为 `true`） | 放行回环地址（`127.0.0.0/8`、`::1`）；生产环境不要打开 |
-| `AllowPrivateNetwork` | `false` | 放行私网地址（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`），不含链路本地与云元数据地址 |
-| `AllowedNetworks` | 不写 | 放行的网段（CIDR，主机位为 0），优先于全部拒绝规则 |
-| `AllowedHosts` | 不写 | 放行的主机名（整名相等、不区分大小写、不带协议和端口） |
+| `AllowPrivateNetwork` | `false` | 放行私网地址（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`），不含链路本地、运营商级 NAT 与云元数据地址 |
+| `AllowedNetworks` | 不写 | 放行的网段（CIDR，主机位为 0），列表，优先于全部拒绝规则 |
+| `AllowedHosts` | 不写 | 放行的主机名（整名相等、不区分大小写、不带协议和端口），列表；只看请求里写的名字，不看它解析到哪里 |
 
 自建 MinIO、内网 Webhook、内网 SMTP 中继、内网业务库、流程调内网服务、本机模型端点都要在这里放行，否则连接被拒。
 
 ## `XiHan:Security:WebAuthn`
 
-通行密钥（见[统一认证](./backend/authentication#通行密钥-auth-begin-passkey-login-→-auth-login-by-passkey)）。`RelyingPartyId` 不是空白才装框架的 WebAuthn，之后还要在系统参数 `identity.login-methods` 列出 `passkey`。通行密钥绑定在依赖方 ID 上，换了域名已登记的全部失效。
+通行密钥（见[统一认证](./backend/authentication)）。`RelyingPartyId` 不是空白才装框架的 WebAuthn，之后还要在系统参数 `identity.login-methods` 列出 `passkey`。通行密钥绑定在依赖方 ID 上，换了域名已登记的全部失效。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -355,9 +428,9 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `Selection` | `None` | 没有显式动作时记哪些操作（`Protected`、`All`、`None`）；BasicApp 由 Auditing 包按「是否标了审计」显式声明，保持 `None` |
+| `Selection` | `None`（框架缺省 `Protected`） | 没有显式动作时记哪些操作：`Protected`（声明了权限的）、`All`、`None`；BasicApp 由 Auditing 包按「是否标了审计」显式声明，保持 `None` |
 | `IncludeSuccesses` | `true` | 成功的调用也记；`false` 只记失败 |
-| `Exclude` | 不写 | 按操作排除：操作 ID，或以 `*` 结尾的前缀 |
+| `Exclude` | 不写 | 按操作排除：操作 ID，或以 `*` 结尾的前缀；必须写成列表，写成单个值启动即失败 |
 | `Database:QueueCapacity` | `10000` | 等待落库的事件数上限，满了丢弃新事件并计数 |
 | `Database:BatchSize` / `Database:FlushIntervalSeconds` | `100` / `1` | 每批落库的事件数与刷写间隔 |
 | `Database:LogEvents` | `true` | 每条事件同时写进日志（Information 级） |
@@ -417,7 +490,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `Knowledge:Collection` | `knowledge` | 缺省集合名，合 `^[a-z0-9][a-z0-9._-]{0,63}$` |
 | `Guardrails:Enabled` | `false` | 是否登记内置关键词护栏 |
 | `Guardrails:UseBuiltInInjectionHeuristics` | `true` | 启用内置的中英文提示注入模式 |
-| `Guardrails:BlockedKeywords` / `Guardrails:InjectionPatterns` | 不写 | 禁止的关键词（不区分大小写的子串）与提示注入正则 |
+| `Guardrails:BlockedKeywords` / `Guardrails:InjectionPatterns` | 不写 | 禁止的关键词（不区分大小写的子串）与提示注入正则，列表 |
 | `Tools:<操作 ID>` | 不写 | 操作暴露成 AI 工具时的名字覆盖（字母、数字、`_`、`-`，1–64 个字符） |
 | `Prompts:<名>` | 不写 | 配置里的提示词模板（给 `Knowledge:PromptName` 用），值是模板文本或 `{ "Template": …, "Description": … }`；后台「提示词」页面的模板不在这里 |
 | `VectorData:HealthProbeIntervalSeconds` | `15` | 健康项 `ai.vectordata.store` 的重探间隔；配了 [`BasicApp:AI:Qdrant`](#basicapp-ai-qdrant) 才有 |
@@ -432,7 +505,8 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `OpenTelemetry:Console` | `false` | 同时写到控制台导出器（排查用） |
 | `OpenTelemetry:SamplingRatio` | `1` | 根 Span 的采样比例（0–1），有上游决定的沿用上游 |
 | `OpenTelemetry:Sources` / `Meters` | 不写 | 额外订阅的 Activity 源与 Meter，逗号分隔的字符串 |
-| `OpenTelemetry:Otlp:Endpoint` | 不写 | OTLP 端点；配了端点（或标准环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT`）即启用导出 |
+| `OpenTelemetry:Otlp:Enabled` | 不写（自动） | 是否用 OTLP 导出；不写时配了端点（键或标准环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT`）即启用 |
+| `OpenTelemetry:Otlp:Endpoint` | 不写 | OTLP 端点（绝对地址） |
 | `OpenTelemetry:Otlp:Protocol` | `Grpc` | `Grpc` 或 `HttpProtobuf`，须与 `Endpoint` 同时配置 |
 
 ## `XiHan:Protocols`
@@ -446,23 +520,25 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `Http:MaxRequestBodyBytes` | `4194304`（4 MiB） | 操作请求体的上限，超过为 `PROTOCOLS_VALIDATION_011`；只管操作端点，文件上传等普通端点照 Kestrel 的限制。开放接口同样受它限制，`BasicApp:OpenPlatform:MaxRequestBodyBytes` 调到 4 MiB 以上时这里要一起调 |
 | `Grpc:Package` | `xihan.basicapp` | protobuf 包名，也是服务路径前缀（`/xihan.basicapp.Users/Get`） |
 | `Grpc:Methods:<操作 ID>` | 不写 | 覆盖 gRPC 方法名（`Service/Method`） |
-| `Mcp:ServerName` | `XiHan.BasicApp` | MCP `initialize` 答复里的服务端名 |
-| `Mcp:ServerVersion` / `Mcp:Instructions` | 不写 | 服务端版本（缺省框架版本）与给客户端模型的使用说明 |
+| `Mcp:ServerName` | `XiHan.BasicApp` | MCP `initialize` 答复里的服务端名；框架缺省取应用名 |
+| `Mcp:ServerVersion` | 不写（应用的版本） | `initialize` 答复里的服务端版本，不写时取宿主程序集的版本 |
+| `Mcp:Instructions` | 不写 | 给客户端模型的使用说明 |
 | `Mcp:Tools:<操作 ID>` | 不写 | 覆盖 MCP 工具名 |
-| `Mcp:AllowedOrigins:<序号>` | 不写 | HTTP 入口允许的浏览器源（`scheme://host[:port]`）；请求带的 `Origin` 不在其中即 403 `PROTOCOLS_DENIED_001`，不带 `Origin` 的客户端不受影响，浏览器里的 MCP 客户端要把它的源配进来 |
+| `Mcp:AllowedOrigins` | 不写 | HTTP 入口允许的浏览器源（`scheme://host[:port]`），列表；请求带的 `Origin` 不在其中即 403 `PROTOCOLS_DENIED_001`，不带 `Origin` 的客户端不受影响，浏览器里的 MCP 客户端要把它的源配进来 |
 | `Mcp:MaxRequestBodyBytes` | `4194304`（4 MiB） | HTTP 入口的请求体上限，超过即 413；另外只收 `application/json`，否则 415 |
+| `Mcp:MaxStdioLineBytes` | `4194304`（4 MiB） | 命令模式 `mcp`（stdio 传输）一行的上限，超过的一行丢弃并答复解析错误 |
 | `CloudEvents:Inbound` | `Dispatch` | `Dispatch` 在请求内派发给主题的处理器、处理器的结果即响应；`Publish` 发布到消息代理后立即 202 |
-| `CloudEvents:Outbound` | `Binary` | 出站 Webhook 的内容模式：`Binary` 或 `Structured` |
-| `CloudEvents:PropagateTraceContext` | `false` | 出站 Webhook 是否在 HTTP 头里写追踪上下文 |
+| `CloudEvents:Outbound` | `Binary` | 框架出站 Webhook 的内容模式：`Binary` 或 `Structured` |
+| `CloudEvents:PropagateTraceContext` | `false` | 框架出站 Webhook 是否在 HTTP 头里写追踪上下文 |
 | `CloudEvents:Topics:<事件类型>` | 不写 | 入站事件类型到主题的映射；`AcceptUnmappedTypes` 为 `false` 时没映射的类型一律 400 `PROTOCOLS_VALIDATION_009` |
 | `CloudEvents:AcceptUnmappedTypes` | `false` | 入站是否接受没映射的事件类型（以类型本身为主题）；缺省只收映射过的，发送方不能投进任意有订阅的主题 |
 | `CloudEvents:MaxRequestBodyBytes` / `CloudEvents:MaxBatchSize` | `1048576`（1 MiB）/ `100` | 入站请求体的字节上限（`PROTOCOLS_VALIDATION_013`）与 batch 的事件数上限（`PROTOCOLS_VALIDATION_014`） |
-| `CloudEvents:Webhooks:<主题>` | 不写 | 主题对应的出站 Webhook 地址 |
+| `CloudEvents:Webhooks:<主题>` | 不写 | 主题对应的框架出站 Webhook 地址；开放平台的 Webhook 订阅在后台维护，不在这里 |
 | `Webhooks:DeferredCapacity` | `1000` | 先存后应答方式的接收方用的后台队列容量（条）；满了按失败应答（`PROTOCOLS_UNAVAILABLE_004`），对方稍后重试 |
 | `Webhooks:MaxReplayBatchSize` | `100` | 一次重放的报文数上限（`PROTOCOLS_VALIDATION_018`）；重放操作本身一次最多 100 条 |
 | `Webhooks:StoreCapacity` | `1000` | 框架缺省内存存储的容量；本应用把报文存进平台库，这一项不起作用 |
 
-入站端点是否映射由 [`BasicApp:CloudEvents`](#basicapp-cloudevents) 决定。
+入站端点是否映射由 [`BasicApp:CloudEvents`](#basicapp-cloudevents) 决定。MCP 端点与工具见 [MCP Server](./ai/mcp)。
 
 ## `BasicApp:Database`
 
@@ -476,7 +552,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `LogSlowSql` | `true` | 记录慢 SQL |
 | `SlowSqlThresholdMilliseconds` | `1000` | 慢 SQL 的阈值，正整数；只影响记录，不影响语句执行 |
 
-配了从库之后，只读工作单元的读走从库，会写的工作单元走主库。从库只给平台库，独立库租户读写都走它自己的主库。要注意的见[部署](./deployment/cluster)。
+配了从库之后，只读工作单元的读走从库，会写的工作单元走主库。从库只给平台库，独立库租户读写都走它自己的主库。要注意的见[多实例集群](./deployment/cluster)。
 
 ## `BasicApp:Schema`
 
@@ -485,7 +561,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `AutoUpgrade` | `true` | 启动时自动升级，平台库失败即中断启动（租户独立库失败时照常启动，这个租户暂不可用）；关掉时由运维先执行 `XiHan.BasicApp.Host schema upgrade` 再启动 |
-| `CreateDatabase` | `false` | 升级前平台库不存在时先建库（经各库的维护库，连接账号要有建库权限；Oracle 的库是 DBA 事先建好的用户，不建）；缺省关，库名写错时不悄悄建一个空库，开发环境打开 |
+| `CreateDatabase` | `false`（Development 为 `true`） | 升级前平台库不存在时先建库（经各库的维护库，连接账号要有建库权限；Oracle 的库是 DBA 事先建好的用户，不建）；缺省关，库名写错时不悄悄建一个空库 |
 | `Directory` | 程序目录下的 `Schema` | 升级脚本目录；相对路径按程序目录（不是当前目录）解析，没有脚本时可以不存在 |
 | `LockExpiryMinutes` | `30` | 升级锁的失效时间（1–1440）：持锁节点中途退出时，过了这么久别的节点才能接手 |
 | `LockWaitMinutes` | `10` | 等别的节点升级完的最长时间（1–1440）；等不到即升级失败、中断启动 |
@@ -498,7 +574,9 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | --- | --- | --- |
 | `RunOnStartup` | `false`（Development 为 `true`） | 应用启动后执行一遍全部种子（种子可重复执行），失败即中断启动，跑完记一条 `Startup seeding completed.` 日志；关着时由 `seed` 命令或部署流程执行 |
 | `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，平台与 `demo` 的草稿通知，演示流程与打印模板 |
-| `SuperAdminPassword` | 空（Development 为 `SuperAdmin@123`） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
+| `SuperAdminPassword` | 空（Development 有开发用的值） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
+
+`RunOnStartup` 与 `EnableDemoData` 写了必须是 `true` / `false`。
 
 ## `BasicApp:Modules`
 
@@ -507,33 +585,35 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 名 | 模块 | 关掉之后 |
 | --- | --- | --- |
 | `Workbench` | 工作台 | 登录后落到第一个有权限的页面，前端把 `VITE_HOME_PATH` 留空 |
-| `Printing` | 打印模板 | 其他包登记的打印数据源没有消费方，见[打印模板](./backend/printing#开关) |
-| `Chat` | 在线聊天与聊天审计 | 聊天 Hub 与附件上传端点不映射，Organization 的部门归属事件没有订阅方，见[在线聊天](./backend/chat#开关) |
-| `Workflow` | 流程定义、流程实例与审批中心 | 引擎与它的表照旧（宿主恒装数据库工作流）；其他包登记的审批业务没有消费方，见[工作流](./backend/workflow#模块开关) |
-| `CodeGeneration` | 代码生成（只在平台一侧） | 已登记的外部数据源连接不再建立，产物包下载端点不映射，见[代码生成](./backend/code-generation#模块开关) |
-| `AI` | AI 提供商、提示词、知识库与助手 | 框架的工具目录与 MCP 工具照常，聊天照常、助手入口隐藏，见[AI 能力](./backend/ai#模块开关) |
-| `Plugins` | 插件（只在平台一侧） | 进程外插件宿主不装，见[插件](./backend/plugins#开关) |
+| `Printing` | 打印模板 | 其他包登记的打印数据源没有消费方，见[打印模板](./backend/printing) |
+| `Chat` | 在线聊天与聊天审计 | 聊天 Hub 与附件上传端点不映射，Organization 的部门归属事件没有订阅方，见[在线聊天](./backend/chat) |
+| `Workflow` | 流程定义、流程实例与审批中心 | 引擎与它的表照旧（宿主恒装数据库工作流）；其他包登记的审批业务没有消费方，见[工作流](./backend/workflow) |
+| `CodeGeneration` | 代码生成（只在平台一侧） | 已登记的外部数据源连接不再建立，产物包下载端点不映射，见[代码生成](./backend/code-generation) |
+| `AI` | AI 提供商、提示词、知识库与助手 | 框架的工具目录与 MCP 工具照常，聊天照常、助手入口隐藏，见[AI 能力](./backend/ai) |
+| `Plugins` | 插件（只在平台一侧） | 进程外插件宿主不装，见[插件](./backend/plugins) |
 
 ## `BasicApp:ApiDocs`
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `Enabled` | 不写时 Development 为 `true`、其余为 `false` | 是否映射 `/openapi.json`、`/openapi/<组>.json` 与 `/scalar`（不鉴权）；生产环境确需开放时显式写 `true` |
+| `Enabled` | 不写时 Development 为 `true`、其余为 `false` | 是否映射 `/openapi.json`、`/openapi/<组>.json` 与 `/scalar`（不鉴权）；生产环境确需开放时显式写 `true`。写了必须是 `true` / `false` |
 
 ## `BasicApp:ForwardedHeaders`
 
-反向代理的转发头：宿主在管道最前面还原 `X-Forwarded-For` / `-Proto` / `-Host`，访问日志、会话与登录地点、登录节流与自动封禁、访问策略的地址与地区条件拿到的是客户端地址。只信本机回环与下面列出的代理。
+反向代理的转发头：宿主在管道最前面还原 `X-Forwarded-For` / `-Proto` / `-Host`，访问日志、会话与登录地点、登录节流与自动封禁、访问策略的地址与地区条件、按地址的限流拿到的是客户端地址。只信本机回环与下面列出的代理。写错启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `KnownProxies` | `[]` | 受信代理的单个地址，如 `10.0.0.5` |
 | `KnownNetworks` | `[]` | 受信代理的网段（CIDR，主机位必须为 0，如 `10.0.0.0/8`） |
 | `ForwardLimit` | `1` | 从右往左认几层转发（正整数） |
-| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时写这个头名（如 `CF-Connecting-IP`）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-` |
+| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时写这个头名（如 `CF-Connecting-IP`）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-`，最长 64 个字符 |
+
+仓库的 `docker-compose.yml` 用 `BasicApp__ForwardedHeaders__KnownNetworks__0` 把编排网络登记为受信网段。
 
 ## `BasicApp:Cors`
 
-前端与后端不同源部署时打开。`AllowedOrigins` 与 `AllowAnyOrigin` 都没写即不启用跨域，只能同源访问。
+前端与后端不同源部署时打开。`AllowedOrigins` 与 `AllowAnyOrigin` 都没写即不启用跨域，只能同源访问。写错启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -543,21 +623,21 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `AllowAnyHeader` / `AllowedHeaders` | `true` / `[]` | 为 `false` 时必须写 `AllowedHeaders` |
 | `AllowCredentials` | `true` | 是否允许携带凭据（Cookie、`Authorization` 头） |
 | `ExposedHeaders` | `[]` | 暴露给前端脚本读取的响应头，如 `Content-Disposition` |
-| `PreflightMaxAgeSeconds` | `0` | 预检结果的缓存秒数，0 为不设置 |
+| `PreflightMaxAgeSeconds` | `0` | 预检结果的缓存秒数，0 为不设置，不能为负 |
 
 ## `BasicApp:CloudEvents`
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `Enabled` | `false` | 是否映射 CloudEvents 入站端点 `POST /events`，供内部服务投递事件 |
+| `Enabled` | `false` | 是否映射 CloudEvents 入站端点 `POST /events`，供内部服务投递事件；写了必须是 `true` / `false` |
 
 端点只收持有权限码 `runtime.cloud-events.deliver`（「投递 CloudEvents 事件」，只在平台一侧）的调用方，认证用同一套 JWT。这个码只授给平台的服务账号或服务角色：在角色管理里给平台侧的服务角色授予它，再把服务账号指派进去；普通用户投递即 403 `SECURITY_DENIED_004`，持 `*` 的租户管理员也调不了。端点与 gRPC 一样只开放给内网，不要经反向代理暴露到公网。
 
-入站只收在 `XiHan:Protocols:CloudEvents:Topics` 映射过的事件类型，没映射的是 400 `PROTOCOLS_VALIDATION_009`。登记了处理器的主题都是应用内部事件（断开连接、部门归属变更、工作流的任务与故障），映射到其余主题的事件在派发模式下是 404 `PROTOCOLS_NOTFOUND_003`。主题映射、入站方式与出站 Webhook 见 [`XiHan:Protocols`](#xihan-protocols) 的 `CloudEvents:*`。
+入站只收在 `XiHan:Protocols:CloudEvents:Topics` 映射过的事件类型，没映射的是 400 `PROTOCOLS_VALIDATION_009`。登记了处理器的主题见 [`XiHan:Messaging`](#xihan-messaging) 末尾的处理器清单，映射到其余主题的事件在派发模式下是 404 `PROTOCOLS_NOTFOUND_003`。主题映射、入站方式与出站 Webhook 见 [`XiHan:Protocols`](#xihan-protocols) 的 `CloudEvents:*`。
 
 ## `BasicApp:InboundWebhooks`
 
-入站 Webhook 端点 `/webhooks/{kind}` 的来源限流在子节 `RateLimit`，缺省关闭，不配置即不限流，由部署方按回调来源的实际流量打开。打开后宿主在读请求体之前按客户端地址取许可，超出即 429 带 `Retry-After`（错误码 `KERNEL_UNAVAILABLE_002`），不读请求体、不写报文。IPv6 按前 64 位算一个来源；额度在框架的限流存储里，配了 Redis 即多实例共用一份。地址取 [`BasicApp:ForwardedHeaders`](#basicapp-forwardedheaders) 还原后的，经反向代理时要配好受信代理。写错即启动失败（见[开放平台](./backend/open-api#入站-webhook)）。
+入站 Webhook 端点 `/webhooks/{kind}` 的来源限流在子节 `RateLimit`，缺省关闭，不配置即不限流，由部署方按回调来源的实际流量打开。打开后宿主在读请求体之前按客户端地址取许可，超出即 429 带 `Retry-After`（错误码 `KERNEL_UNAVAILABLE_002`），不读请求体、不写报文。IPv6 按前 64 位算一个来源；额度在框架的限流存储里，配了 Redis 即多实例共用一份。地址取 [`BasicApp:ForwardedHeaders`](#basicapp-forwardedheaders) 还原后的，经反向代理时要配好受信代理。写错即启动失败（见[开放平台](./backend/open-api)）。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -570,13 +650,13 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `KeysDirectory` | 不写（ASP.NET Core 的缺省位置） | 数据保护密钥环目录 |
+| `KeysDirectory` | 不写（ASP.NET Core 的缺省位置） | 数据保护密钥环目录；后端镜像设成 `/app/data/keys` |
 
-`ISecretProtector`（加密参数、存储密钥、租户连接串、认证器密钥、通道密钥与机器人 Webhook 地址）用 ASP.NET Core Data Protection 加密。单机开发用缺省位置即可；多实例部署必须指向各实例都能读写的同一个目录，否则各实例互相解不开密文。
+`ISecretProtector`（加密参数、存储密钥、租户连接串、认证器密钥、通道密钥与机器人 Webhook 地址）用 ASP.NET Core Data Protection 加密。单机开发用缺省位置即可；多实例部署必须指向各实例都能读写的同一个目录，否则各实例互相解不开密文。密钥环丢了，已有的密文都解不开，备份时要连目录一起备份。缺省位置与密钥环的说明见 [ASP.NET Core 文档](https://learn.microsoft.com/zh-cn/aspnet/core/security/data-protection/configuration/overview)。
 
 ## `BasicApp:Auth`
 
-身份认证：令牌、登录失败锁定、图形验证码、登录节流、双因素、验证码与自助注册。数字须为正数。密码策略（长度、复杂度、历史与有效期）在系统参数 `identity.password`，见[统一认证](./backend/authentication#密码策略)。
+身份认证：令牌、登录失败锁定、图形验证码、登录节流、双因素、验证码与自助注册。数字须为正数，写错启动即失败。密码策略（长度、复杂度、历史与有效期）在系统参数 `identity.password`，见[统一认证](./backend/authentication)。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -589,8 +669,8 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `LoginThrottleAccountLimit` / `LoginThrottleIpLimit` | `5` / `30` | 每个窗口同一账号在同一地址、同一地址跨账号累计的失败上限 |
 | `TwoFactorTicketMinutes` | `10` | 两步验证票据有效期，从签发起算、不顺延 |
 | `TwoFactorTicketMaxFailures` | `5` | 一张票据允许输错的次数，用完即作废、须重新登录 |
-| `TotpIssuer` | `XiHan BasicApp` | 认证器 App 里显示的签发方 |
-| `SelfRegistrationEnabled` | `false` | 开放自助注册（`auth.register`，注册的是平台账号） |
+| `TotpIssuer` | `XiHan BasicApp` | 认证器 App 里显示的签发方；不能为空白，不能含 `:` |
+| `SelfRegistrationEnabled` | `false`（Development 为 `true`） | 开放自助注册（`auth.register`，注册的是平台账号） |
 | `VerificationCodeMinutes` | `10` | 邮件 / 短信验证码有效期 |
 | `VerificationCodeIntervalSeconds` | `60` | 同一用途、同一目标两次发码的最短间隔 |
 | `VerificationCodeDailyPerTarget` / `VerificationCodeDailyPerAddress` | `10` / `50` | 一个邮箱或手机号、一个客户端地址每天（UTC）最多收发几次，不分用途 |
@@ -600,13 +680,13 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ### `BasicApp:Auth:OAuth`（第三方登录）
 
-第三方登录不分租户、不存库；启用且填了 `ClientId` 的提供方才出现在登录页。第三方账号要先在个人中心绑定本地账号才能登录，不自动建号。
+第三方登录不分租户、不存库；启用且填了 `ClientId` 的提供方才出现在登录页。第三方账号要先在个人中心绑定本地账号才能登录，不自动建号。这一节宽松处理：停用的、没填 `ClientId` 的、类型认不出的与重名的提供方直接跳过，不报错。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `Enabled` | `true` | 总开关；没有可用的提供方时等于关 |
 | `FrontendCallbackUrl` | `/#/auth/oauth-callback` | 回调后带着一次性票据跳去的前端页面 |
-| `CallbackBaseUrl` | 不写（取请求的来源） | 回调地址的来源（协议 + 主机 + 端口）；经反向代理时要么写它，要么保证转发头配置正确 |
+| `CallbackBaseUrl` | 不写（取请求的来源；Development 为 `http://localhost:9100`） | 回调地址的来源（协议 + 主机 + 端口）；经反向代理时要么写它，要么保证转发头配置正确 |
 | `Providers` | `[]` | 提供方列表，按顺序显示，同名只取第一个 |
 
 在第三方后台登记的回调地址是 `<CallbackBaseUrl>/api/oauth/<Name>/callback`。
@@ -645,11 +725,11 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | --- | --- | --- |
 | `PermissionConditionMode` | `Enforce` | 权限条件的生效模式：`Enforce`（判定）、`LogOnly`（只记日志不拦截）、`Disabled`（不判定） |
 | `AccessPolicyEnabled` | `true` | 访问策略总开关；策略把自己锁在外面时由运维在这里关掉 |
-| `ConditionTimeZone` | `Asia/Shanghai` | 条件里时刻、小时、星期与日期所按的时区（IANA 或 Windows 写法） |
+| `ConditionTimeZone` | `Asia/Shanghai` | 条件里时刻、小时、星期与日期所按的时区（IANA 或 Windows 写法）；认不出的时区启动即失败 |
 
 ## `BasicApp:Auditing`
 
-BasicApp 自己的访问、异常、登录与变更日志，按月分表。
+BasicApp 自己的访问、异常、登录与变更日志，按月分表。写错启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -666,15 +746,15 @@ BasicApp 自己的访问、异常、登录与变更日志，按月分表。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `LocalRootPath` | `App_Data/files` | 本地存储根目录，相对路径按内容根目录；各本地存储配置的桶是它下面的子目录 |
+| `LocalRootPath` | `App_Data/files` | 本地存储根目录，相对路径按内容根目录；各本地存储配置的桶是它下面的子目录。后端镜像设成 `/app/data/files` |
 | `MaxUploadBytes` | `104857600`（100 MiB） | 单个文件的大小上限 |
-| `UploadPartBytes` | `8388608`（8 MiB） | 分片上传每片的大小，不小于存储要求的最小分片 5 MiB |
+| `UploadPartBytes` | `8388608`（8 MiB） | 分片上传每片的大小；小于 5 MiB 时按 5 MiB，文件大到超过 10000 片时自动放大 |
 | `UploadLifetime` | `1.00:00:00` | 分片上传从发起到完成的时限 |
 | `LinkLifetime` / `MaxLinkLifetime` | `00:30:00` / `7.00:00:00` | 签名下载地址的缺省与最长有效期 |
 
 ## `BasicApp:Notification`
 
-邮件、短信、机器人发件箱与 Telegram 交互；通道与机器人在后台页面配置。这一节写错不报错：不合法的值按缺省值处理。
+邮件、短信、机器人发件箱与 Telegram 交互；通道与机器人在后台页面配置。这一节写错不报错：不合法的值按缺省值处理，低于下限的按下限。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -712,7 +792,7 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 
 ## `BasicApp:Realtime:Presence`
 
-用户上线与离线的发布参数（见[实时推送](./backend/realtime#在线状态)）。配置写错启动即失败。
+用户上线与离线的发布参数（见[实时推送](./backend/realtime)）。配置写错启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -722,20 +802,20 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 
 ## `BasicApp:Chat:Calls`
 
-语音与视频通话的穿透服务器（见[在线聊天](./backend/chat#语音与视频通话)）。媒体在两端的浏览器之间直连，直连不通时经 TURN 中继；都不配也能用，只是只有同一网段或能直连的两端打得通。配置写错启动即失败。
+语音与视频通话的穿透服务器（见[在线聊天](./backend/chat)）。媒体在两端的浏览器之间直连，直连不通时经 TURN 中继；都不配也能用，只是只有同一网段或能直连的两端打得通。配置写错启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `StunUrls` | 空 | STUN 地址，`stun:` 或 `stuns:` 开头，如 `stun:turn.example.com:3478` |
-| `TurnUrls` | 空 | TURN 地址，`turn:` 或 `turns:` 开头，如 `turn:turn.example.com:3478?transport=udp`；配了它就必须配 `TurnSecret` |
+| `StunUrls` | 不写 | STUN 地址列表，每项 `stun:` 或 `stuns:` 开头，如 `stun:turn.example.com:3478` |
+| `TurnUrls` | 不写 | TURN 地址列表，每项 `turn:` 或 `turns:` 开头，如 `turn:turn.example.com:3478?transport=udp`；配了它就必须配 `TurnSecret` |
 | `TurnSecret` | 空 | TURN 的共享密钥，与 TURN 服务器上配的同一个值（coturn 的 `static-auth-secret`）；只留在服务端，按它给每个用户现签限时凭据 |
 | `TurnCredentialLifetime` | `01:00:00` | TURN 凭据的有效期；凭据只在建立连接时核对，过期不影响已经接通的通话 |
 
-时长的写法同 `BasicApp:Realtime:SignalR`。响铃秒数与通话的人数上限不在这里，在系统参数 `chat.policy`（`callRingSeconds`、`callMaxVoiceParticipants`、`callMaxVideoParticipants`）。TURN 服务器的部署见[部署](./deployment/turn)。
+时长的写法同 `BasicApp:Realtime:SignalR`。响铃秒数与通话的人数上限不在这里，在系统参数 `chat.policy`（`callRingSeconds`、`callMaxVoiceParticipants`、`callMaxVideoParticipants`）。TURN 服务器的部署见[部署 TURN](./deployment/turn)。
 
 ## `BasicApp:OpenPlatform`
 
-签名开放接口与 OAuth 2.0 / OIDC 授权服务。这一节写错不报错：数字超出范围时夹到范围内。
+签名开放接口与 OAuth 2.0 / OIDC 授权服务。这一节的数字超出范围时夹到范围内，不报错；写成不是数字的值时，开放平台第一次用到这些选项时报错，而不是在启动时。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -745,7 +825,7 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `ConsentPageUrl` | `/#/oauth/authorize` | 授权同意页（前端路由），授权端点把查询串原样带过去 |
 | `IdTokenLifetimeSeconds` | `600` | `id_token` 有效期（60–3600） |
 
-出站 Webhook 的投递在子节 `Webhooks`，写错即启动失败（见[开放平台](./backend/open-api#出站-webhook)）：
+出站 Webhook 的投递在子节 `Webhooks`，写错即启动失败（见[开放平台](./backend/open-api)）：
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -753,6 +833,8 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `Webhooks:TimeoutSeconds` | `10` | 一次推送请求的超时（1–120） |
 
 ## `BasicApp:CodeGeneration`
+
+在第一次用到代码生成时读取；开关写了必须是 `true` / `false`。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -764,7 +846,7 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 
 ## `BasicApp:AI:Qdrant`
 
-知识库的向量库。写了 `Host` 宿主才登记 Qdrant 连接器并装框架的知识库 Provider，健康检查随之多一项 `ai.vectordata.store`；没写即知识库不可用，见[AI 能力](./backend/ai#知识库)。地址、密钥写错启动不报错，连不上时健康项是 Degraded，摄入的文档以失败保存。
+知识库的向量库。写了 `Host` 宿主才登记 Qdrant 连接器并装框架的知识库 Provider，健康检查随之多一项 `ai.vectordata.store`；没写即知识库不可用，见[AI 能力](./backend/ai)。地址、密钥写错启动不报错，连不上时健康项是 Degraded，摄入的文档以失败保存；`Port` 与 `Https` 写成不合法的值启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -781,38 +863,55 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
-| `Isolations` | `["out-of-process"]` | 允许安装的隔离级别：`out-of-process`、`wasm`；不在里面的包核对即拒（`PLUGINS_VALIDATION_103`） |
+| `Isolations` | `["out-of-process"]` | 允许安装的隔离级别：`out-of-process`、`wasm`；不在里面的包核对即拒（`PLUGINS_VALIDATION_103`）。宿主只装了进程外插件宿主，`wasm` 的包即使放行也加载不了（`PLUGINS_UNAVAILABLE_101`） |
 | `MaxPackageSizeMegabytes` | `100` | 插件包上限（MB，正整数）；上传还受 [`BasicApp:Files`](#basicapp-files) 的 `MaxUploadBytes` 限制 |
 | `CacheDirectory` | `App_Data/plugins` | 本机解包目录，相对路径相对内容根目录；每个版本解到 `<清单 ID>/<版本 ID>/`，插件进程从这里启动 |
-| `ReconcileTimeoutSeconds` | `60` | 一次对齐的时限（秒，正整数）；启动时对齐完成之前节点不就绪，超时没轮到的插件留到下一次 |
+| `ReconcileTimeoutSeconds` | `60` | 一次对齐的时限（秒，正整数）。启动时对齐完成或超时之前节点不就绪；超时没对齐成的插件记为加载失败，节点照常就绪，定时对齐不重试它们，等管理员重新启用或下一次变更 |
 | `ReconcileIntervalSeconds` | `60` | 定时对齐的间隔（秒，正整数）；各节点每过这么久读一次库，要加载的样子变了才对齐，补上漏掉的广播 |
 | `AllowUnsigned` | Development 为 `true`，其余 `false` | 是否放行没有签名或签名不受信任的包；写了必须是 `true` / `false`。签名与内容对不上的包照样拒绝；关掉后已装的这类版本不再加载 |
-| `TrustedPublishers` | `[]` | 受信任的发布者：每项 `Name`（与旁挂清单的 `publisher` 一致）与 `PublicKey`（P-256 公钥 SubjectPublicKeyInfo DER 的 Base64，`plugins keygen` 打出）；缺名字或公钥读不出即启动失败，见[签名与可信发布者](./backend/plugins#签名与可信发布者) |
+| `TrustedPublishers` | `[]` | 受信任的发布者：每项 `Name`（与旁挂清单的 `publisher` 一致）与 `PublicKey`（P-256 公钥 SubjectPublicKeyInfo DER 的 Base64，`plugins keygen` 打出）；缺名字或公钥读不出即启动失败 |
+
+### `XiHan:Plugins:OutOfProcess`
+
+进程外插件宿主是框架的，进程的时限与自动重启在框架节里配，缺省即可。插件从哪里装、授予什么权限由 `BasicApp:Plugins` 与后台管理决定，框架节里的 `Directories`、`Grants` 在 BasicApp 里不用写。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `HandshakeTimeoutSeconds` | `10` | 插件进程启动后完成握手的时限 |
+| `StartTimeoutSeconds` | `30` | 插件配置与启动各自的时限 |
+| `StopGraceSeconds` | 不写（取 `XiHan:Kernel:StopTimeoutSeconds`） | 停止插件进程的宽限 |
+| `HealthIntervalSeconds` | `10` | 插件不推送健康状态时的轮询间隔 |
+| `HealthFailures` | `3` | 连续多少次健康探测失败视为进程失效 |
+| `RestartWindowSeconds` / `RestartLimit` | `600` / `5` | 统计自动重启次数的时间窗与窗内最多重启次数，超过后保持失败 |
+| `WorkDirectory` | 不写（系统临时目录下的 `xihan-plugins`） | 插件工作目录的根，每个插件一个子目录 |
 
 ## 前端 `.env`
 
-Vite 按模式叠加读取，后者覆盖前者：
+Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.vite.dev/guide/env-and-mode)）：
 
 | 文件 | 入库 | 用途 |
 | --- | --- | --- |
 | `.env` | 是 | 各环境共用：首页与通知 Hub |
-| `.env.development` | 是 | `pnpm dev`：开发服务器端口与代理目标 |
+| `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、接口地址与路由模式 |
 | `.env.production` | 是 | `pnpm build`：接口地址（缺省同源）、路由模式与部署子路径 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
 | `.env.example` | 是 | 全部变量与说明 |
 
-前后端不同源部署时，在 `.env.production` 写后端地址（`VITE_API_BASE_URL`），并在后端 [`BasicApp:Cors`](#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源。
+这些变量在构建时写进产物，改了要重新构建；只放公开的值，不放密钥。前后端不同源部署时，在 `.env.production` 写后端地址（`VITE_API_BASE_URL`），并在后端 [`BasicApp:Cors`](#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源。
 
 | 变量 | 缺省 | 说明 |
 | --- | --- | --- |
 | `VITE_PORT` | `9100` | 开发服务器端口 |
-| `VITE_DEV_PROXY_TARGET` | `http://localhost:9710` | 开发代理目标，即后端的 `Kestrel:Endpoints:Http` |
-| `VITE_API_BASE_URL` | 空（同源） | 构建期 API 源 |
+| `VITE_DEV_PROXY_TARGET` | `http://localhost:9710` | 开发代理目标，即后端的 `Kestrel:Endpoints:Http`；代理 `/api`、`/openapi.json`、`/mcp`、`/health`、`/blobs` 与 `/hubs`（WebSocket） |
+| `VITE_API_BASE_URL` | 空（同源） | 构建期 API 源，如 `https://api.example.com`；文件直链与实时 Hub 也按它拼后端地址 |
+| `VITE_API_PREFIX` | `/api` | 只用于从 `VITE_API_BASE_URL` 去掉接口前缀、得到实时 Hub 的后端地址；与后端 `XiHan:Protocols:Http:RoutePrefix` 一致即可 |
 | `VITE_HOME_PATH` | `/workbench/dashboard` | 首页（守卫兜底、标签栏缺省激活项）；关掉工作台模块时留空，登录后落到第一个有权限的页面 |
 | `VITE_ROUTER_HISTORY` | `hash` | `history` 需要静态托管把未知路径回退到 `index.html` |
-| `VITE_BASE` | `/` | 部署子路径 |
+| `VITE_BASE` | `/` | 前端路由与登录、重新登录跳转用的基路径；构建产物的静态资源仍按站点根 `/` 引用，所以前端目前要部署在站点根路径 |
 | `VITE_REALTIME_HUB` | `/hubs/notification` | 通知 Hub 路径；留空即不建实时连接（强制下线、站内通知、跨端设置同步都不再实时） |
+| `VITE_APP_WELCOME` | 空（开启） | 登录后首次进入新版本时出现一次的欢迎与亮点导览；写 `false` 关闭 |
+| `VITE_APP_GUIDE` | 空（开启） | 首次进入时介绍壳层、列表页与业务页的分步引导；写 `false` 关闭 |
 
 ## 下一步
 
-- [部署](./deployment) · [数据库配置](./backend/database) · [统一认证](./backend/authentication)
+- [部署](./deployment) · [数据库配置](./backend/database) · [统一认证](./backend/authentication) · [系统设置](./backend/settings)
