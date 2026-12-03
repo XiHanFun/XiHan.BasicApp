@@ -35,7 +35,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-layer">
           <div class="xd-layer-label">进程<small>部署常用</small></div>
           <div class="xd-row">
-            <div class="xd-node is-brand"><strong>环境变量</strong><small>键里的 : 写成 __，如 XiHan__Bindings__db__value</small></div>
+            <div class="xd-node is-brand"><strong>环境变量</strong><small>键里的 : 写成 __，如 XiHan__<wbr>Bindings__<wbr>db__<wbr>value</small></div>
             <div class="xd-node is-brand"><strong>命令行参数</strong><small>--键=值</small></div>
           </div>
         </div>
@@ -67,10 +67,6 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
   grid-template-columns: minmax(0, 1fr) 220px;
   gap: 16px;
   align-items: start;
-}
-
-.dcs .xd-node strong {
-  overflow-wrap: anywhere;
 }
 
 .dcs-hint {

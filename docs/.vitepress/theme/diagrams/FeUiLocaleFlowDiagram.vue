@@ -18,7 +18,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     <div class="xd-layer">
       <div class="xd-layer-label">语言 · 后端<small>框架的本地化</small></div>
       <div class="xd-row">
-        <div class="xd-node"><strong>区域协商</strong><small>按权重对照 <code>XiHan:Localization:Locales</code>，协商不到用 <code>DefaultLocale</code></small></div>
+        <div class="xd-node"><strong>区域协商</strong><small>按权重对照 <code>XiHan:<wbr>Localization:<wbr>Locales</code>，协商不到用 <code>DefaultLocale</code></small></div>
         <div class="xd-arrow" />
         <div class="xd-node"><strong>消息目录</strong><small>各包 <code>Localization/&lt;区域&gt;.json</code>、附加语言包、数据库译文</small></div>
         <div class="xd-arrow" />

@@ -26,7 +26,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     <div class="xd-layer">
       <div class="xd-layer-label">契约层<small>~/contracts</small></div>
       <div class="xd-row">
-        <div class="xd-node is-muted"><strong>后端导出</strong><small>contracts export → contracts/openapi.json、realtime.json</small></div>
+        <div class="xd-node is-muted"><strong>后端导出</strong><small>contracts export → contracts/<wbr>openapi.json、realtime.json</small></div>
         <div class="xd-arrow is-brand" />
         <div class="xd-node is-green"><strong>生成物（入库）</strong><small>types、operations、permissions、enums、realtime</small></div>
         <div class="xd-node"><strong>手写适配</strong><small>paging.ts：SchemaPage 查询 ↔ PageRequest</small></div>

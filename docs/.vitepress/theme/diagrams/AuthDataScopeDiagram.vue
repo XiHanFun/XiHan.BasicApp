@@ -46,10 +46,16 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <div class="xd-group-title">套到查询上</div>
       <div class="xd-row">
         <div class="xd-node"><strong>列表</strong><small><code>ApplyDataScope</code>：归属人或部门在范围内</small></div>
-        <div class="xd-node"><strong>按创建人</strong><small><code>ApplyDataScopeByCreator</code></small></div>
+        <div class="xd-node ads-creator"><strong>按创建人</strong><small><code>ApplyDataScopeByCreator</code></small></div>
         <div class="xd-node"><strong>按 ID 取单条</strong><small><code>Allows(userId)</code>，不在范围按找不到</small></div>
         <div class="xd-node is-brand"><strong>登记的实体</strong><small>仓储与直查按维度自动过滤</small></div>
       </div>
     </div>
   </DiagramFrame>
 </template>
+
+<style scoped>
+.ads-creator {
+  flex-grow: 1.15;
+}
+</style>

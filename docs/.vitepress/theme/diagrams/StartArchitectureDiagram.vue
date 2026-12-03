@@ -21,7 +21,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       </div>
     </div>
     <div class="xd-layer">
-      <div class="xd-layer-label">宿主<small>XiHan.BasicApp.Host</small></div>
+      <div class="xd-layer-label">宿主<small>XiHan.<wbr>BasicApp.<wbr>Host</small></div>
       <div class="xd-row">
         <div class="xd-node"><strong>前置中间件</strong><small>转发头、安全响应头、跨域、维护模式</small></div>
         <div class="xd-node"><strong>协议端点</strong><small><code>/api</code>、gRPC、<code>/mcp</code>、<code>/hubs</code></small></div>
@@ -49,12 +49,12 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <div class="xd-row">
         <div class="xd-node is-brand"><strong>身份租户</strong><small>Identity、Tenancy、Organization、Access</small></div>
         <div class="xd-node is-brand"><strong>平台能力</strong><small>Settings、Notification、Files、Auditing、Maintenance、OpenPlatform、Realtime</small></div>
-        <div class="xd-node is-muted"><strong>可选模块</strong><small>Workbench、Workflow、Printing、CodeGeneration、Chat、AI、Plugins</small></div>
-        <div class="xd-node is-green"><strong>基座</strong><small>Contracts、Runtime</small></div>
+        <div class="xd-node is-muted smap-wide"><strong>可选模块</strong><small>Workbench、Workflow、Printing、CodeGeneration、Chat、AI、Plugins</small></div>
+        <div class="xd-node is-green smap-narrow"><strong>基座</strong><small>Contracts、Runtime</small></div>
       </div>
     </div>
     <div class="xd-layer">
-      <div class="xd-layer-label">XiHan.Framework<small>NuGet 包</small></div>
+      <div class="xd-layer-label">XiHan.<wbr>Framework<small>NuGet 包</small></div>
       <div class="xd-row">
         <div class="xd-node"><strong>内核</strong><small>操作、管道、Result / Error、消息目录</small></div>
         <div class="xd-node"><strong>协议</strong><small>HTTP、gRPC、MCP、OpenAPI 生成</small></div>
@@ -78,5 +78,13 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.smap-wide {
+  flex-grow: 1.2;
+}
+
+.smap-narrow {
+  flex-grow: 0.8;
 }
 </style>

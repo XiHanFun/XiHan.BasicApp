@@ -19,7 +19,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-col">
           <div class="xd-node is-brand"><strong>ISharedCache</strong><small>直连 Redis，所有实例看到同一份</small></div>
           <div class="xd-row">
-            <div class="xd-node is-green"><strong>ICache L1</strong><small>本机有界 LRU，存活不超过 LocalTimeToLive</small></div>
+            <div class="xd-node is-green pcl-l1"><strong>ICache L1</strong><small>本机有界 LRU，存活不超过 LocalTimeToLive</small></div>
             <div class="xd-arrow" />
             <div class="xd-node is-brand"><strong>ICache L2</strong><small>Redis，写入经频道通知各实例清 L1</small></div>
           </div>
@@ -34,5 +34,9 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 <style scoped>
 .pcl-grid {
   grid-template-columns: 1fr 1fr;
+}
+
+.pcl-l1 {
+  flex-grow: 1.2;
 }
 </style>

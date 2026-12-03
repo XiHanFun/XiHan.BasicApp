@@ -30,19 +30,22 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     <div class="xd-arrow is-down" />
 
     <div class="xd-layer">
-      <div class="xd-layer-label">每个 tools/call<small>独立作用域</small></div>
-      <div class="xd-row">
-        <div class="xd-node"><strong>韧性</strong><small>限流、并发与熔断</small></div>
-        <div class="xd-arrow" />
-        <div class="xd-node"><strong>认证</strong><small>令牌的主体</small></div>
-        <div class="xd-arrow" />
-        <div class="xd-node"><strong>租户</strong><small>令牌里的租户</small></div>
-        <div class="xd-arrow" />
-        <div class="xd-node"><strong>授权</strong><small>权限码与访问策略</small></div>
-        <div class="xd-arrow" />
-        <div class="xd-node"><strong>校验与事务</strong><small>请求 Schema、工作单元</small></div>
-        <div class="xd-arrow" />
-        <div class="xd-node is-green"><strong>操作</strong><small>结果成为 <code>content</code>，失败带 <code>isError</code></small></div>
+      <div class="xd-layer-label">每个 tools/call<small>独立作用域，先上排后下排</small></div>
+      <div class="xd-col">
+        <div class="xd-row">
+          <div class="xd-node"><strong>韧性</strong><small>限流、并发与熔断</small></div>
+          <div class="xd-arrow" />
+          <div class="xd-node"><strong>认证</strong><small>令牌的主体</small></div>
+          <div class="xd-arrow" />
+          <div class="xd-node"><strong>租户</strong><small>令牌里的租户</small></div>
+        </div>
+        <div class="xd-row">
+          <div class="xd-node"><strong>授权</strong><small>权限码与访问策略</small></div>
+          <div class="xd-arrow" />
+          <div class="xd-node"><strong>校验与事务</strong><small>请求 Schema、工作单元</small></div>
+          <div class="xd-arrow" />
+          <div class="xd-node is-green"><strong>操作</strong><small>结果成为 <code>content</code>，失败带 <code>isError</code></small></div>
+        </div>
       </div>
     </div>
   </DiagramFrame>

@@ -53,3 +53,14 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     </div>
   </DiagramFrame>
 </template>
+
+<style scoped>
+/* 模块名按内容定宽，一行放不下就折到下一行，不在词中间断开 */
+.xd-row {
+  flex-wrap: wrap;
+}
+
+.xd-row > .xd-node {
+  flex: 1 1 auto;
+}
+</style>

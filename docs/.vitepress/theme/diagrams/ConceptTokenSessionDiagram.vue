@@ -16,7 +16,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     <div class="xd-group">
       <div class="xd-group-title">之后每次调用</div>
       <div class="xd-row">
-        <div class="xd-node"><strong>请求头</strong><small><code>Authorization: Bearer …</code></small></div>
+        <div class="xd-node cts-header"><strong>请求头</strong><small><code>Authorization: Bearer …</code></small></div>
         <div class="xd-arrow" />
         <div class="xd-node"><strong>验证 JWT</strong><small>签名、签发者、受众、过期</small></div>
         <div class="xd-arrow" />
@@ -32,3 +32,9 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     </div>
   </DiagramFrame>
 </template>
+
+<style scoped>
+.cts-header {
+  flex-grow: 1.15;
+}
+</style>

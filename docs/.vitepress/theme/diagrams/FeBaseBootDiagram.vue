@@ -45,7 +45,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 }
 
 .fe-boot-mount {
-  flex: 0 0 96px;
+  flex: 0 0 120px;
   align-self: center;
 }
 </style>

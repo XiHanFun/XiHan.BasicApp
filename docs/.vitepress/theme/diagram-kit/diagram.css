@@ -108,6 +108,7 @@
 .xd-node {
   flex: 1 1 0;
   min-width: 0;
+  overflow-wrap: anywhere;
   padding: 10px 12px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 6px;
@@ -164,6 +165,7 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .xd-layer-label small {
@@ -181,6 +183,7 @@
 
 .xd-group-title {
   margin-bottom: 8px;
+  overflow-wrap: anywhere;
   color: var(--vp-c-text-2);
   font-size: 12px;
   font-weight: 600;
