@@ -28,7 +28,8 @@ function toSeconds(ms: number) {
 </script>
 
 <template>
-  <!-- 倒计时多半嵌在按钮里：字色与字号都跟着宿主走，不带 Timer 自己的展示档 -->
+  <!-- 倒计时多半嵌在按钮里：字色与字号都跟着宿主走，不带 Timer 自己的展示档；
+       字号写 1em，写 inherit 时变量继承的是父级的同名变量（没有），会退回标题档 -->
   <XhTimerRoot
     v-if="seconds > 0"
     v-slot="{ value }"
@@ -38,7 +39,7 @@ function toSeconds(ms: number) {
       '--xh-timer-fg': 'currentColor',
       '--xh-timer-display-fg': 'currentColor',
       '--xh-timer-completed-fg': 'currentColor',
-      '--xh-timer-digit-font-size': 'inherit',
+      '--xh-timer-digit-font-size': '1em',
     }"
     @complete="emit('finish')"
   >

@@ -333,10 +333,11 @@ function onShowChange(value: boolean) {
   display: flex;
 }
 
+/* 字号写 1em 跟按钮走；写 inherit 继承的是父级的同名变量（没有），会退回标题档 */
 .step-up-timer {
   --xh-timer-fg: currentcolor;
   --xh-timer-display-fg: currentcolor;
   --xh-timer-completed-fg: currentcolor;
-  --xh-timer-digit-font-size: inherit;
+  --xh-timer-digit-font-size: 1em;
 }
 </style>
