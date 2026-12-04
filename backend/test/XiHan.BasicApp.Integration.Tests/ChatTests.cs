@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
 using XiHan.BasicApp.Chat;
 using XiHan.BasicApp.Chat.Domain.Entities;
 using XiHan.BasicApp.Chat.Jobs;
@@ -361,6 +362,41 @@ public sealed class ChatTests : IDisposable
         // 自己的附件照常
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Get, $"/api/chat-messages:presign?conversationId={carols}&fileId={mine}", null, dave)).Status);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Get, $"/api/chat-messages:presign?conversationId={private1}&fileId={secret}", null, bob)).Status);
+    }
+
+    [Fact]
+    public async Task Attachment_KeepsItsUploader_WhileAnotherScopeIsInsideASplitTableWrite()
+    {
+        var (server, users) = await StartAsync();
+        await using var running = server;
+        var (alice, bob) = (users["alice"], users["bob"]);
+        var single = (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:open-single", new { peerUserId = bob }, alice)).Body.GetProperty("conversationId").GetString()!;
+
+        // SqlSugar 的分表写入（审计日志按月分表、后台每秒刷写）在执行中途把连接配置上的写库回调置空，建完内层插入再还原；
+        // 在另一个作用域照做并停在这段时间里上传：上传人仍要落库，否则发送时判为不是自己上传的文件（CHAT_DENIED_009）
+        await using var splitWriter = server.Services.CreateAsyncScope();
+        var client = splitWriter.ServiceProvider.GetRequiredService<ISqlSugarClient>();
+        var stamp = client.CurrentConnectionConfig.AopEvents?.DataExecuting;
+        Assert.NotNull(stamp);
+        string fileId;
+        client.Aop.DataExecuting = null;
+        try
+        {
+            var upload = BasicAppTestServer.Request(HttpMethod.Post, "/api/chat-messages/attachments", token: Token(alice));
+            var content = new ByteArrayContent("%PDF-1.4"u8.ToArray());
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            upload.Content = new MultipartFormDataContent { { content, "file", "spec.pdf" } };
+            var (uploaded, file) = await server.SendAsync(upload);
+            Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+            fileId = file.GetProperty("attachment").GetProperty("fileId").GetString()!;
+        }
+        finally
+        {
+            client.Aop.DataExecuting = stamp;
+        }
+
+        var (status, sent) = await CallAsync(server, HttpMethod.Post, "/api/chat-messages:send", new { conversationId = single, messageType = "File", attachments = new[] { new { fileId, fileName = "spec.pdf" } } }, alice);
+        Assert.True(status == HttpStatusCode.OK, sent.ToString());
     }
 
     [Fact]
