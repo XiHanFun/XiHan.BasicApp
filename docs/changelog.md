@@ -2,9 +2,12 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
-## 未发布
+## v6.0.0-rc.2 (2026-12-04)
 
-::: warning 升级须知
+::: warning 候选版须知
+- 这是第二个候选版，正式版前以修复缺陷为主；从 rc.1 之前的版本直升的，也要看 v6.0.0-rc.1 的候选版须知。
+- 后端依赖 XiHan.Framework 5.0.0，前端依赖 XiHan.UI 6.1.0。
+- 结构版本仍是 `6.0.1`，没有新的升级脚本。
 - **用 `docker-compose.yml` 部署的要跟着改**：编排里的 PostgreSQL 换成 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（18 起的官方镜像把数据放在其下按大版本分的目录）。原先用 `postgres:17-alpine`、卷挂在 `/var/lib/postgresql/data` 的环境不能直接换镜像，新镜像会拒绝启动：先用原来的编排 `docker compose exec db pg_dumpall -U <用户> > backup.sql` 导出，`docker compose down` 后删掉 `db-data` 卷，换成新的编排只起 `db`，再 `docker compose exec -T db psql -U <用户> -d postgres < backup.sql` 导入（已存在的角色与库报错可以忽略），最后 `docker compose up -d --build`。
 :::
 
@@ -15,6 +18,11 @@
 ### 调整
 
 - **调整** `docker-compose.yml` 的 PostgreSQL 升到 `postgres:19-alpine`，数据卷改挂在 `/var/lib/postgresql`（见[Docker Compose 一体部署](./deployment/docker-compose)）
+
+### 优化
+
+- **优化** 顶栏横向菜单（顶部导航与混合布局）的目录改为逐层侧向弹出：子级贴着上一级那一行的行尾弹出一块浮面，悬停即开、离开即收，行尾放不下时翻到另一侧，菜单再深面板也不会越铺越长；指针从入口划向面板时穿过中间的空隙不再当场收起；键盘 Tab 从展开的入口进面板、走完再到下一个入口；面板里的页面也能中键或 Ctrl+点击在新标签页打开
+- **优化** 角色、用户、套餐与委托的权限穿梭框点段标题即勾选或取消本侧这一段里可见的条目；键盘上用 `Ctrl+Shift+A`（macOS 为 `Cmd+Shift+A`）切换焦点条目所在的段
 
 ## v6.0.0-rc.1 (2026-12-01)
 
