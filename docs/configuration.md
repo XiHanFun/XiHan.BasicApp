@@ -929,7 +929,7 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | --- | --- | --- |
 | `.env` | 是 | 各环境共用：首页与通知 Hub |
 | `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、接口地址与路由模式 |
-| `.env.production` | 是 | `pnpm build`：接口地址（缺省同源）、路由模式与部署子路径 |
+| `.env.production` | 否 | `pnpm build`：各部署自己的接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
 | `.env.example` | 是 | 常用变量与说明；全部变量见下表 |
 

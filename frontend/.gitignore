@@ -6,9 +6,10 @@ coverage/
 test-results/
 playwright-report/
 
-# 本地环境
+# 本地环境；.env.production 是各部署自己的正式构建变量，照 .env.example 自建
 .env.local
 .env.*.local
+.env.production
 
 # 编辑器
 .idea/

@@ -158,7 +158,7 @@ frontend/
 ├─ vitest.config.ts  playwright.config.ts   # 单测；端到端冒烟（自起后端与前端）
 ├─ eslint.config.mjs  stylelint.config.mjs  tsconfig.json
 ├─ index.html  public/           # 入口页面与图标
-├─ .env  .env.development  .env.production  .env.example   # Vite 环境变量
+├─ .env  .env.development  .env.example   # Vite 环境变量；正式构建的 .env.production 各部署自建、不入库
 ├─ Dockerfile  nginx.conf        # 前端镜像：Nginx 托管产物并同源反代后端
 ├─ contracts/                    # 后端导出的 openapi.json、realtime.json、events.json（入库，CI 比对）
 ├─ scripts/                      # gen-contracts 与 px、令牌、文案、模块、测试、版权头、权限码门禁
