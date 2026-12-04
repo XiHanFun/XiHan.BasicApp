@@ -51,7 +51,10 @@ public sealed class PublicEventsTests : IDisposable
         var (tenant, tenantBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants", JsonSerializer.Serialize(new { tenantId = "events-tenant", name = "Events Tenant", editionId = enterprise }), platform));
         Assert.True(tenant.StatusCode == HttpStatusCode.Created, tenantBody.GetRawText());
 
-        await EventuallyAsync(() => received.Any(static d => d.Topic == Topics.TenancyTenantCreated && Data(d).GetProperty("tenantId").GetString() == "events-tenant") && received.Any(static d => d.Topic == Topics.IdentityUserStatusChanged));
+        // 各主题各自一条队列，主题之间不保证先后：三条都等到再断言
+        await EventuallyAsync(() => received.Any(d => d.Topic == Topics.IdentityUserCreated && Data(d).GetProperty("userId").GetString() == userId)
+            && received.Any(d => d.Topic == Topics.IdentityUserStatusChanged && Data(d).GetProperty("userId").GetString() == userId)
+            && received.Any(static d => d.Topic == Topics.TenancyTenantCreated && Data(d).GetProperty("tenantId").GetString() == "events-tenant"));
         var userCreated = received.Single(d => d.Topic == Topics.IdentityUserCreated && Data(d).GetProperty("userId").GetString() == userId);
         var home = Data(userCreated).GetProperty("homeTenantId").GetString();
         Assert.Equal(("events.alice", "Alice", Topics.IdentityUserCreated, userId), (Data(userCreated).GetProperty("userName").GetString(), Data(userCreated).GetProperty("displayName").GetString(), userCreated.Envelope.Type, userCreated.Envelope.Subject));
