@@ -9,6 +9,7 @@ import {
   XhTransferEmpty,
   XhTransferGroup,
   XhTransferGroupLabel,
+  XhTransferGroupSelectAllTrigger,
   XhTransferItem,
   XhTransferItemCheckbox,
   XhTransferItemDescription,
@@ -45,7 +46,7 @@ const props = withDefaults(defineProps<{
   items: T[]
   /** 已授予的主键；两侧的归属由它决定 */
   value: T['basicId'][]
-  /** 分段（顺序由全集决定、两侧共用）；不分段时传一个无名段 */
+  /** 分段（顺序由全集决定、两侧共用）；有名的段出段标题，点它整段勾选；不分段时传一个无名段 */
   groups: GrantTransferGroup<T>[]
   /** 条目主文本 */
   getLabel: (item: T) => string
@@ -92,6 +93,17 @@ const itemByKey = computed(() => {
   return map
 })
 
+/** 条目所在的段：段全选按条目的 group 认组员 */
+const groupKeyByKey = computed(() => {
+  const map = new Map<string, string>()
+  for (const group of props.groups) {
+    for (const item of group.items) {
+      map.set(String(item.basicId), group.key)
+    }
+  }
+  return map
+})
+
 /** label 同时是搜索取字来源：主文本与第 2 行都拼进去，按名或按码都搜得到 */
 const collection = computed(() =>
   props.items.map(item => ({
@@ -100,6 +112,7 @@ const collection = computed(() =>
       props.getLabel(item),
       props.getDescription?.(item),
     ].filter(Boolean).join(' '),
+    group: groupKeyByKey.value.get(String(item.basicId)),
   })),
 )
 
@@ -113,21 +126,9 @@ const selectedKeys = computed({
   })),
 })
 
-const keysByGroup = computed(() => {
-  const map = new Map<string, Set<string>>()
-  for (const group of props.groups) {
-    map.set(group.key, new Set(group.items.map(item => String(item.basicId))))
-  }
-  return map
-})
-
-/** 面板插槽只给出本侧当前可见的条目，分段信息回全集里查 */
-function inGroup(visible: readonly { value: string }[], groupKey: string): string[] {
-  const keys = keysByGroup.value.get(groupKey)
-  if (!keys) {
-    return []
-  }
-  return visible.map(item => item.value).filter(key => keys.has(key))
+/** 面板插槽给出本侧当前可见的条目，条目自己带着所在的段 */
+function inGroup(visible: readonly { value: string, group?: string }[], groupKey: string): string[] {
+  return visible.filter(item => item.group === groupKey).map(item => item.value)
 }
 
 const sides: { side: GrantTransferSide, panel: typeof XhTransferSourcePanel }[] = [
@@ -156,10 +157,11 @@ const sides: { side: GrantTransferSide, panel: typeof XhTransferSourcePanel }[] 
         <XhTransferList>
           <template v-for="group in groups" :key="group.key">
             <XhTransferGroup v-if="inGroup(visible, group.key).length > 0" :value="group.key">
-              <div v-if="group.name" class="x-grant-transfer__group-head">
+              <!-- 段标题行就是段全选格：方框与段名、资源码合成一个命中区，只勾本侧这一段 -->
+              <XhTransferGroupSelectAllTrigger v-if="group.name">
                 <XhTransferGroupLabel>{{ group.name }}</XhTransferGroupLabel>
                 <span v-if="group.description" class="x-grant-transfer__group-code">{{ group.description }}</span>
-              </div>
+              </XhTransferGroupSelectAllTrigger>
               <XhTransferItem v-for="key in inGroup(visible, group.key)" :key="key" :value="key">
                 <XhTransferItemCheckbox />
                 <XhTransferItemText>{{ getLabel(itemByKey.get(key)!) }}</XhTransferItemText>
@@ -196,22 +198,13 @@ const sides: { side: GrantTransferSide, panel: typeof XhTransferSourcePanel }[] 
   min-block-size: 0;
 }
 
-/* 段标题一行：段名后跟次要的资源码；行内边距与条目同一档，段名自己的内边距归零交给这一行 */
-.x-grant-transfer__group-head {
-  --xh-transfer-group-label-px: 0;
-
-  display: flex;
-  gap: var(--xh-control-gap-md);
-  align-items: baseline;
-  min-inline-size: 0;
-  padding-inline: var(--xh-control-px-md);
-}
-
+/* 段名后跟次要的资源码：段全选格给段名的是中等字重，资源码退回常规字重 */
 .x-grant-transfer__group-code {
   overflow: hidden;
   min-inline-size: 0;
   color: var(--xh-fg-subtle);
   font-size: var(--xh-text-caption-size);
+  font-weight: var(--xh-font-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

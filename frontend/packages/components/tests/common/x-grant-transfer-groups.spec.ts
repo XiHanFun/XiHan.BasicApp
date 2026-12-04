@@ -2,7 +2,8 @@
  * 授权穿梭框的段标题
  *
  * 有名的段出段标题：段名是给人读的显示名（权限穿梭框里是资源的显示名），资源码作为次要信息跟在后面；
- * 段名同时是这一段（role=group）的读屏名，资源码不混进去。无名段（不分段）不出段标题
+ * 段名同时是这一段（role=group）的读屏名，资源码不混进去。段标题行是段全选格，点它只勾本侧这一段；
+ * 无名段（不分段）不出段标题
  */
 import type { GrantTransferGroup, GrantTransferItem } from '~/components/common/grant-transfer'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -40,7 +41,7 @@ function mountTransfer(groups: GrantTransferGroup<GrantTransferItem>[], value: s
 }
 
 function heads(wrapper: ReturnType<typeof mountTransfer>, side: 'source' | 'target') {
-  return wrapper.findAll(`[data-part="${side}-panel"] .x-grant-transfer__group-head`).map(head => [
+  return wrapper.findAll(`[data-part="${side}-panel"] [data-part="group-select-all-trigger"]`).map(head => [
     head.find('[data-part="group-label"]').text(),
     head.find('.x-grant-transfer__group-code').exists()
       ? head.find('.x-grant-transfer__group-code').text()
@@ -89,6 +90,43 @@ describe('xGrantTransfer 段标题', () => {
 
     expect(heads(wrapper, 'source').map(([name]) => name)).toEqual(['授权申请'])
     expect(heads(wrapper, 'target').map(([name]) => name)).toEqual(['角色'])
+  })
+
+  it('点段标题只勾本侧这一段，再搬过去', async () => {
+    const wrapper = mountTransfer([
+      {
+        key: 'access.permission-requests',
+        name: '授权申请',
+        description: 'access.permission-requests',
+        items: requests,
+      },
+      {
+        key: 'access.roles',
+        name: '角色',
+        description: 'access.roles',
+        items: roles,
+      },
+    ])
+    await flushPromises()
+
+    const groupHeads = wrapper.findAll('[data-part="source-panel"] [data-part="group-select-all-trigger"]')
+    expect(groupHeads).toHaveLength(2)
+    const requestsHead = groupHeads[0]!
+    const rolesHead = groupHeads[1]!
+    expect(requestsHead.attributes('data-state')).toBe('unchecked')
+    await requestsHead.trigger('click')
+
+    const checked = wrapper.findAll('[data-part="source-panel"] [role="option"]')
+      .filter(option => option.attributes('aria-selected') === 'true')
+      .map(option => option.text())
+    expect(checked).toEqual(['条目a1', '条目a2'])
+    expect(requestsHead.attributes('data-state')).toBe('checked')
+    expect(rolesHead.attributes('data-state')).toBe('unchecked')
+
+    await wrapper.find('[data-part="to-target-trigger"]').trigger('click')
+    expect(wrapper.emitted('update:value')?.at(-1)).toEqual([
+      ['a1', 'a2'],
+    ])
   })
 
   it('无名段不出段标题', async () => {
