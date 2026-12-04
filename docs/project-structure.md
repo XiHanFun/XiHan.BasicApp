@@ -46,6 +46,7 @@ backend/
 ├─ props/framework.props         # 框架引用方式：包版本与源码的锁定提交
 ├─ .editorconfig                 # 代码风格，构建期执行
 ├─ Dockerfile  .dockerignore     # 后端镜像（框架从 NuGet 还原）
+├─ deploy/                       # 原生部署的进程托管配置（Supervisor）
 ├─ src/                          # 能力包与宿主，见下表
 ├─ samples/CrmPlugin/            # 进程外插件示例（短名 crm），集成测试把它装成插件包走全程
 └─ test/

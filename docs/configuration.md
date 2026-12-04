@@ -83,10 +83,11 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 | --- | --- | --- |
 | `appsettings.json` | 是 | 常用配置项与缺省值，所有环境共用 |
 | `appsettings.Development.json` | 是 | 本机开发：开发库连接、开发用密钥，启动时建库、建表并执行种子 |
+| `appsettings.ProductionExample.json` | 是 | 正式环境的配置模板：复制成 `appsettings.Production.json`，把 `----正式环境密钥----`、`----正式环境前端域名----` 等占位值换成真实值；宿主不读它 |
 | `appsettings.Production.json` | 否（`.gitignore`） | 正式环境的真实值：数据库、密钥、对外地址等；也可以全部改用环境变量 |
 | `ConfigurationSchema.json` | 是 | `XiHan` 与 `BasicApp` 两节的 JSON Schema，见 [JSON Schema](#json-schema) |
 
-`appsettings.json` 写出了常用的配置项；少数框架键没写进文件（如 [`XiHan:Hosting:Roles`](#xihan-hosting)），不配即取缺省值，全部的键以本页为准。写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
+`appsettings.json` 写出了全部配置项；只有不该写进文件的没写（如 Nacos 的账号密码只用环境变量提供），全部的键以本页为准。写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
 
 ## 配置节点总览
 

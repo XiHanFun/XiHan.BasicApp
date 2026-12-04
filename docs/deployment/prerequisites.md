@@ -97,7 +97,7 @@
 宿主按下面的顺序叠加配置，后面的覆盖前面的：
 
 1. 发布目录里的 `appsettings.json`：写出了常用配置项与缺省值，全部的键与说明见[配置参考](../configuration)；
-2. `appsettings.{环境}.json`：`ASPNETCORE_ENVIRONMENT=Production` 时读 `appsettings.Production.json`，这个文件仓库里没有，部署时自己放进发布目录、不入库；
+2. `appsettings.{环境}.json`：`ASPNETCORE_ENVIRONMENT=Production` 时读 `appsettings.Production.json`，这个文件不入库，部署时由宿主目录里的模板 `appsettings.ProductionExample.json` 复制一份、换上真实值，放进发布目录；
 3. 配置目录：环境变量 `XIHAN_CONFIG_PATH` 指向一个目录时（Kubernetes 里通常是 ConfigMap 的挂载点），读其中顶层的 `*.json`，目录里的 `appsettings.json` 最先，其余按文件名排序依次叠加，以点开头的条目不读。这一层在 `AddXiHan` 时才加入，Nacos 连接、模块开关、Redis 与消息代理的连接、转发头与跨域读得比它早，写在这里不起作用，见[配置目录读不到的项](../configuration#配置目录读不到的项)；
 4. 用户机密：只在 Development 环境读；
 5. 环境变量：键名的 `:` 换成双下划线，如 `XiHan__Security__Jwt__Secret`，数组下标写成 `__0`、`__1`；

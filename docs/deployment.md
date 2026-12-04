@@ -24,7 +24,7 @@
 | 形态 | 适合 | 好处 | 代价 |
 | --- | --- | --- | --- |
 | [Docker Compose 一体部署](./deployment/docker-compose) | 单台服务器、能用 Docker | 一条命令起数据库、后端与前端；表结构升级与种子由 `init` 服务自动执行；升级就是换镜像 | 单机，宿主挂了服务即中断；发布的镜像只有 `linux/amd64` |
-| [Linux 原生部署](./deployment/linux) | 不用容器的 Linux 服务器，或已有数据库与中间件 | 进程由 systemd 托管，日志进 journald，资源开销最少 | 运行时、Nginx、数据库要自己装；初始化命令要自己按顺序执行 |
+| [Linux 原生部署](./deployment/linux) | 不用容器的 Linux 服务器，或已有数据库与中间件 | 进程由 systemd（或 Supervisor）托管，日志进 journald，资源开销最少 | 运行时、Nginx、数据库要自己装；初始化命令要自己按顺序执行 |
 | [Windows 部署](./deployment/windows) | 只能用 Windows Server | 用 IIS 进程内托管，沿用 Windows 的运维习惯 | 宿主没有接 Windows 服务生命周期，不能注册成 Windows 服务；IIS 应用池要配成常驻 |
 | [多实例集群](./deployment/cluster) | 要高可用、滚动升级、横向扩展 | 任一实例挂掉不影响服务 | 要加 Redis 与消息代理、共享数据保护密钥与文件存储、前面放负载均衡 |
 
