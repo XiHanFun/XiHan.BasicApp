@@ -238,9 +238,91 @@
                   "exclusiveMinimum": 0,
                   "default": 300,
                   "description": "未指定过期时的存活时间（秒）"
+                },
+                "RateLimitPartitions": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 100000,
+                  "description": "进程内限流存储的分区数上限，满了淘汰最久没取过许可的分区；与缓存条目分开计"
                 }
               },
               "description": "进程内缓存（没配 Redis 时生效）"
+            },
+            "RateLimiting": {
+              "type": "object",
+              "properties": {
+                "Rules": {
+                  "type": "object",
+                  "propertyNames": {
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "PartitionBy": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "operation",
+                            "address",
+                            "tenant",
+                            "principal"
+                          ]
+                        },
+                        "description": "分区维度：operation（操作 ID）、address（来源地址，IPv6 按前 64 位）、tenant、principal（已认证主体）；不写即规则下全部调用共用一个分区",
+                        "minItems": 1
+                      },
+                      "Operations": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "description": "操作 ID"
+                        },
+                        "description": "只作用于这些操作 ID；不写即全部操作",
+                        "minItems": 1
+                      },
+                      "Protocols": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "http",
+                            "grpc",
+                            "mcp"
+                          ]
+                        },
+                        "description": "只作用于从这些协议进来的调用；不写即 http、grpc、mcp",
+                        "minItems": 1
+                      },
+                      "PermitLimit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "每个周期补充的许可数，必填"
+                      },
+                      "PeriodSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 86400,
+                        "description": "补充许可的周期（秒，最长 86400），必填"
+                      },
+                      "Burst": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "最多攒下的许可数，即一次突发的上限（1 到 PermitLimit）；不写即等于 PermitLimit"
+                      }
+                    },
+                    "required": [
+                      "PermitLimit",
+                      "PeriodSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "限流规则，键为规则名（小写字母开头，由小写字母、数字与单个连字符组成）",
+                  "minProperties": 1
+                }
+              },
+              "description": "按规则限流：令牌桶，额度放在缓存的限流存储里，配了 Redis 即多实例共用一份；缺省没有规则，不进管道；超出即 429 KERNEL_UNAVAILABLE_002；规则写错启动即失败"
             },
             "Redis": {
               "type": "object",
@@ -334,9 +416,36 @@
           },
           "description": "远程配置源"
         },
+        "Hosting": {
+          "type": "object",
+          "properties": {
+            "Roles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "description": "角色名，框架认识 http 与 worker"
+              },
+              "description": "本节点承担的角色，不写即全部角色；没有 http 的节点不映射操作端点、OpenAPI、gRPC、MCP、CloudEvents、入站 Webhook 与签名下载端点，没有 worker 的节点不消费消息、不跑调度引擎与工作流的到期书签轮询",
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "description": "节点角色：多实例时按角色分工；BasicApp 自己映射的端点与各包的后台循环不看角色"
+        },
         "Kernel": {
           "type": "object",
           "properties": {
+            "Banner": {
+              "type": "object",
+              "properties": {
+                "Enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "启动时打印 Banner（框架与应用版本、环境、运行时）；命令模式缺省不打印，打开时写到标准错误"
+                }
+              },
+              "description": "启动 Banner"
+            },
             "StartTimeoutSeconds": {
               "type": "number",
               "exclusiveMinimum": 0,
@@ -514,6 +623,28 @@
               "type": "string",
               "description": "本实例在消息代理上的标识：1–64 个字母、数字或 ._-，字母或数字开头；不写时每次启动随机生成（推荐）；写了就必须每个同时在线的实例各不相同（多副本可设成 Pod 名）"
             },
+            "DataSchemas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "Type": {
+                    "type": "string",
+                    "description": "CloudEvents 的 type"
+                  },
+                  "DataSchema": {
+                    "type": "string",
+                    "description": "给这个类型的消息带上的 dataschema（绝对 URI）"
+                  }
+                },
+                "required": [
+                  "Type",
+                  "DataSchema"
+                ]
+              },
+              "description": "给某个 CloudEvents 类型的消息带上 dataschema，每项 Type 与 DataSchema 成对出现；同一个 type 登记了不同的值即装配失败",
+              "minItems": 1
+            },
             "InMemory": {
               "type": "object",
               "properties": {
@@ -522,6 +653,12 @@
                   "minimum": 1,
                   "default": 10000,
                   "description": "每个主题（含其死信列表）的条目上限"
+                },
+                "MaxScheduledMessages": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 10000,
+                  "description": "延迟投递的排期上限（全部主题共用），排满时整批 MESSAGING_UNAVAILABLE_006"
                 }
               },
               "description": "进程内消息（没配 RabbitMQ 时生效）"
@@ -576,6 +713,30 @@
                   "exclusiveMinimum": 0,
                   "default": 60,
                   "description": "分片库清单多久从租户目录重读一次（秒），IncludeShards 打开时才用到"
+                },
+                "HealthProbeIntervalSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 15,
+                  "description": "健康项 messaging.outbox.backlog 的重探间隔与单次探测超时（秒）"
+                },
+                "HealthMaxPending": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 1000,
+                  "description": "未投递的行数超过它时健康项降级"
+                },
+                "HealthMaxPendingAgeSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 300,
+                  "description": "最老一条未投递的行等待的秒数超过它时健康项降级"
+                },
+                "HealthMaxDeadLettered": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 0,
+                  "description": "死信行数超过它时健康项降级；0 即有死信就降级，直到重投或删除"
                 }
               },
               "description": "事务发件箱：要发布的消息（如领域事件）先随业务事务落表，再由后台投递到消息代理"
@@ -609,6 +770,17 @@
                   "exclusiveMinimum": 0,
                   "default": 15,
                   "description": "健康项 messaging.rabbitmq.connection 的重探间隔与单次探测超时（秒）"
+                },
+                "DelayTiersSeconds": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "description": "延迟投递的档位，整秒列表（1 到 32 个，各不相同），每个档位一个 TTL 队列；不写即 1、5、10、30 秒，1、5、10、30 分钟，1、2、6、12 小时，1 天",
+                  "minItems": 1,
+                  "maxItems": 32,
+                  "uniqueItems": true
                 }
               },
               "description": "RabbitMQ（配了连接才生效）"
@@ -654,6 +826,12 @@
                   "minimum": 1,
                   "default": 100000,
                   "description": "每条流的近似长度上限：发布与死信都按它裁剪"
+                },
+                "MaxScheduledMessages": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 100000,
+                  "description": "每个主题延迟集合的条目上限，超出时整批 MESSAGING_UNAVAILABLE_006"
                 },
                 "HealthProbeIntervalSeconds": {
                   "type": "number",
@@ -760,6 +938,13 @@
               "type": "integer",
               "description": "各存储实例健康项 objectstorage.store.<名> 的探测间隔与单次探测超时（秒）",
               "default": 15
+            },
+            "StoreMaxCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024,
+              "default": 64,
+              "description": "存储实例数的上限（1–1024）：本地存储共用一个实例，每条 S3 兼容存储配置各占一个，Stores:<名> 也计入；满了再建新实例即 OBJECTSTORAGE_UNAVAILABLE_005"
             },
             "Stores": {
               "type": "object",
@@ -991,6 +1176,63 @@
           },
           "description": "持久化（SqlSugar）"
         },
+        "Plugins": {
+          "type": "object",
+          "properties": {
+            "OutOfProcess": {
+              "type": "object",
+              "properties": {
+                "HandshakeTimeoutSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 10,
+                  "description": "插件进程启动后完成握手的时限（秒）"
+                },
+                "StartTimeoutSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 30,
+                  "description": "插件配置与启动各自的时限（秒）"
+                },
+                "StopGraceSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "停止插件进程的宽限（秒）；不写即取 XiHan:Kernel:StopTimeoutSeconds"
+                },
+                "HealthIntervalSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 10,
+                  "description": "插件不推送健康状态时的轮询间隔（秒）"
+                },
+                "HealthFailures": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 3,
+                  "description": "连续多少次健康探测失败视为进程失效"
+                },
+                "RestartWindowSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 600,
+                  "description": "统计自动重启次数的时间窗（秒）"
+                },
+                "RestartLimit": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 5,
+                  "description": "时间窗内最多自动重启的次数，超过后保持失败"
+                },
+                "WorkDirectory": {
+                  "type": "string",
+                  "description": "插件工作目录的根，每个插件一个子目录；不写即系统临时目录下的 xihan-plugins-<当前用户名>，只有本用户能读写"
+                }
+              },
+              "description": "进程外插件宿主（插件模块开着时装配）：进程的时限与自动重启；插件从哪里装、授予什么由 BasicApp:Plugins 与后台管理决定，框架的 Directories、Grants 不用写"
+            }
+          },
+          "description": "插件宿主"
+        },
         "Protocols": {
           "type": "object",
           "properties": {
@@ -1163,6 +1405,12 @@
                   "minimum": 1,
                   "default": 4194304,
                   "description": "HTTP 入口的请求体上限（字节），超过即 413，缺省 4 MiB"
+                },
+                "MaxStdioLineBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 4194304,
+                  "description": "命令模式 mcp（stdio 传输）一行的上限（字节），超过的一行丢弃并答复解析错误，缺省 4 MiB"
                 }
               }
             }
