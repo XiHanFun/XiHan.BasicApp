@@ -17,21 +17,30 @@ BasicApp 的配置几乎都在启动时读一次：`BasicApp:*` 由宿主与各�
 
 <DeployNacosTopologyDiagram />
 
-开启之后，每个实例启动时按「命名空间 → 分组 → Data ID」从 Nacos 取一份文档，叠在本地配置之上；取不到就启动失败。运行中，实例一直挂着一个长轮询请求，Nacos 上的内容一变就应答，实例随即取回整份文档、替换这一层配置并触发重载。数据库连接串、各类密钥与 Nacos 自己的账号仍由环境变量或 Service Binding 提供，不放进 Nacos。
+开启之后，每个实例启动时按「命名空间 → 分组 → Data ID」从 Nacos 取一份文档，叠在本地配置之上；取不到就启动失败。运行中，实例一直留意文档有没有变化：Nacos 2.x 上挂着一个长轮询请求，内容一变就应答；3.x 没有 HTTP 的监听接口，实例每 30 秒取一次比较。有变化就取回整份文档、替换这一层配置并触发重载。数据库连接串、各类密钥与 Nacos 自己的账号仍由环境变量或 Service Binding 提供，不放进 Nacos。
 
 ## 部署 Nacos 服务
 
 ### 选版本
 
-框架的 Nacos 客户端不依赖 Nacos SDK，直接调 Nacos 的 HTTP 配置接口 v1：取配置 `/v1/cs/configs`、监听 `/v1/cs/configs/listener`、登录 `/v1/auth/login`。所以服务端要用 **Nacos 2.x**，本页以 `nacos/nacos-server:v2.5.5` 实测通过。较新的 Nacos 3.x 不再提供这组 v1 接口（实测 `v3.3.1` 对它们答 404），连不上。
+框架的 Nacos 客户端不依赖 Nacos SDK，直接调 Nacos 的 HTTP 接口，2.x 与 3.x 都能连：
 
-客户端只用 8848 端口，HTTP 接口与控制台都在上下文路径 `/nacos` 下。9848 等 gRPC 端口是给 Nacos 官方 SDK 与集群节点之间用的，BasicApp 用不到。
+| 服务端 | 客户端调用的接口 | 改了配置多久到 |
+| --- | --- | --- |
+| 2.x | v1 配置接口：取配置 `/v1/cs/configs`、监听 `/v1/cs/configs/listener`、登录 `/v1/auth/login` | 长轮询，几秒内 |
+| 3.x | v3 客户端接口：取配置 `/v3/client/cs/config`、登录 `/v3/auth/user/login` | 3.x 只经 gRPC 推送变化，没有 HTTP 的监听接口，每 30 秒取一次比较，最晚约 30 秒 |
+
+客户端第一次连某个地址时自动探测它是哪一种（[连接选项](#连接选项)的 `ApiVersion` 缺省为 `Auto`），不用配置。本页以 `nacos/nacos-server:v2.5.5` 与 `v3.3.1` 实测通过，下文命令有差别的地方分两个版本给出。
+
+客户端只用 8848 端口，HTTP 接口在上下文路径 `/nacos` 下。控制台在 2.x 也是 8848 端口的 `/nacos`，3.x 另开 8080 端口、在根路径。9848 等 gRPC 端口是给 Nacos 官方 SDK 与集群节点之间用的，BasicApp 用不到。
 
 ### 单机部署
 
 单机模式用 Nacos 内置的嵌入式数据库存配置与账号，数据在容器的 `/home/nacos/data`，必须挂卷：
 
-```bash
+::: code-group
+
+```bash [2.x]
 docker run -d --name nacos --restart unless-stopped \
   -p 127.0.0.1:8848:8848 \
   -e MODE=standalone \
@@ -44,6 +53,22 @@ docker run -d --name nacos --restart unless-stopped \
   nacos/nacos-server:v2.5.5
 ```
 
+```bash [3.x]
+# 比 2.x 多映射控制台的 8080 端口
+docker run -d --name nacos --restart unless-stopped \
+  -p 127.0.0.1:8848:8848 -p 127.0.0.1:8080:8080 \
+  -e MODE=standalone \
+  -e NACOS_AUTH_ENABLE=true \
+  -e NACOS_AUTH_TOKEN='<Base64 编码的随机密钥>' \
+  -e NACOS_AUTH_IDENTITY_KEY='<自定义的键>' \
+  -e NACOS_AUTH_IDENTITY_VALUE='<自定义的值>' \
+  -e JVM_XMS=512m -e JVM_XMX=512m -e JVM_XMN=256m \
+  -v nacos-data:/home/nacos/data \
+  nacos/nacos-server:v3.3.1
+```
+
+:::
+
 | 环境变量 | 作用 |
 | --- | --- |
 | `MODE=standalone` | 单机模式。镜像缺省是 `cluster`，不写会按集群启动 |
@@ -52,16 +77,26 @@ docker run -d --name nacos --restart unless-stopped \
 | `NACOS_AUTH_IDENTITY_KEY` / `NACOS_AUTH_IDENTITY_VALUE` | 节点之间识别身份的键值，不能为空 |
 | `JVM_XMS` / `JVM_XMX` / `JVM_XMN` | JVM 堆。镜像缺省 1g / 1g / 512m，机器小时调低 |
 
-端口只绑本机（`127.0.0.1:8848`）：BasicApp 在同一台机器上原生运行时用 `http://127.0.0.1:8848` 访问（回环地址，带账号走 `http` 也允许）；在同一个 Docker 网络里则用服务名访问，见下文的 Compose 写法；控制台经 SSH 隧道或内网打开，不对公网开放。
+端口只绑本机（`127.0.0.1:8848`，3.x 的控制台 `127.0.0.1:8080`）：BasicApp 在同一台机器上原生运行时用 `http://127.0.0.1:8848` 访问（回环地址，带账号走 `http` 也允许）；在同一个 Docker 网络里则用服务名访问，见下文的 Compose 写法；控制台经 SSH 隧道或内网打开，不对公网开放。
 
 起来之后先等就绪，再给管理员 `nacos` 设密码。全新的数据卷里管理员没有预设密码，这一步只能做一次：
 
-```bash
+::: code-group
+
+```bash [2.x]
 curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness
 curl -X POST http://127.0.0.1:8848/nacos/v1/auth/users/admin --data-urlencode 'password=<管理员密码>'
 ```
 
-之后用 `nacos` 和这个密码登录控制台 `http://127.0.0.1:8848/nacos`。鉴权的完整说明见 Nacos 官方的[权限校验](https://nacos.io/docs/v2.5/guide/user/auth/)。
+```bash [3.x]
+# 没就绪时也答 HTTP 200，应答里的 code 为 0 才是就绪
+curl -sS http://127.0.0.1:8848/nacos/v3/admin/core/state/readiness
+curl -X POST http://127.0.0.1:8848/nacos/v3/auth/user/admin --data-urlencode 'password=<管理员密码>'
+```
+
+:::
+
+之后用 `nacos` 和这个密码登录控制台：2.x 是 `http://127.0.0.1:8848/nacos`，3.x 是 `http://127.0.0.1:8080`。鉴权的完整说明见 Nacos 官方的[权限校验](https://nacos.io/docs/v2.5/guide/user/auth/)。
 
 ::: tip 数据卷要备份
 卷 `nacos-data` 里是全部配置、历史版本与账号。删掉卷就全没了；把它和数据库一起纳入[备份](./backup)。
@@ -122,6 +157,13 @@ volumes:
   nacos-data:
 ```
 
+用 3.x 时把镜像换成 `nacos/nacos-server:v3.3.1`，健康检查改看应答里的 `code`（3.x 没就绪时也答 HTTP 200），要用控制台再映射 `127.0.0.1:8080:8080`：
+
+```yaml
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8848/nacos/v3/admin/core/state/readiness | grep -q '\"code\":0'"]
+```
+
 `.env` 里补上 `NACOS_AUTH_TOKEN`、`NACOS_AUTH_IDENTITY_KEY`、`NACOS_AUTH_IDENTITY_VALUE` 与应用账号的 `NACOS_APP_PASSWORD`。第一次启动时先只起 Nacos，设好管理员密码、建好命名空间与账号、发布配置（见下一节），再起全部服务：
 
 ```bash
@@ -134,7 +176,7 @@ docker compose -f docker-compose.yml -f docker-compose.nacos.yml up -d --build
 
 ### 生产集群
 
-单机 Nacos 是单点：它停了，新实例起不来（已经在跑的实例不受影响，见[故障时的行为](#故障时的行为)）。生产环境按 Nacos 官方的[集群部署说明](https://nacos.io/docs/v2.5/guide/admin/cluster-mode-quick-start/)部署三个以上节点并改用外部 MySQL，各节点的 `NACOS_AUTH_TOKEN` 与身份键值保持一致。BasicApp 这边把各节点或前面的负载均衡地址写进 `ServerAddresses`（逗号分隔），客户端按顺序尝试，连不上或单次请求超时（`RequestTimeoutSeconds`）才换下一个。首次加载另有 10 秒的总时限，「地址数 × `RequestTimeoutSeconds`」要小于它，否则一个不回应的节点会让启动拖到时限、不报错地只用本地配置，见[故障时的行为](#故障时的行为)。
+单机 Nacos 是单点：它停了，新实例起不来（已经在跑的实例不受影响，见[故障时的行为](#故障时的行为)）。生产环境按 Nacos 官方的[集群部署说明](https://nacos.io/docs/v2.5/guide/admin/cluster-mode-quick-start/)部署三个以上节点并改用外部 MySQL，各节点的 `NACOS_AUTH_TOKEN` 与身份键值保持一致。BasicApp 这边把各节点或前面的负载均衡地址写进 `ServerAddresses`（逗号分隔），客户端按顺序尝试，连不上或单次请求超时（`RequestTimeoutSeconds`）才换下一个。首次加载另有 10 秒的总时限，各地址的尝试共用它：缺省设置下第一个节点不回应，等满 10 秒的单次超时就到了总时限，轮不到第二个，启动失败。要让后面的节点兜底，把 `RequestTimeoutSeconds` 调小，让前面各节点的超时之和小于 10 秒；自动探测接口版本时，每个节点第一次连还多一次探测请求，见[故障时的行为](#故障时的行为)。
 
 ## 规划命名空间、分组与 Data ID
 
@@ -169,11 +211,13 @@ Nacos 用三级定位一份配置，与 BasicApp 的对应关系如下：
 管理员账号只给运维发布配置用；应用另建一个只读账号。应用账号要两条读权限：
 
 - 目标命名空间：资源 `basicapp-prod:*:*`，读取配置要用；
-- 公共命名空间：资源 `:*:*`。客户端的监听请求不带命名空间参数，Nacos 按公共命名空间鉴权。少了这条，启动时照常读到配置，但监听每次都被 403 拒绝，之后在 Nacos 上的改动不会生效（本页实测）。所以公共命名空间里不要放配置。
+- 公共命名空间：资源 `:*:*`，只有 2.x 要。2.x 的监听请求不带命名空间参数，Nacos 按公共命名空间鉴权。少了这条，启动时照常读到配置，但监听每次都被 403 拒绝，之后在 Nacos 上的改动不会生效（本页实测）。所以公共命名空间里不要放配置。3.x 每次都带着命名空间取配置，应用账号只有目标命名空间的读权限即可（本页实测）。
 
 下面用 Open API 建命名空间、应用账号与权限，并发布配置（也可以在控制台里点）：
 
-```bash
+::: code-group
+
+```bash [2.x]
 N=http://127.0.0.1:8848/nacos
 TOKEN=$(curl -s -X POST $N/v1/auth/login -d username=nacos --data-urlencode 'password=<管理员密码>' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
 H="Authorization: Bearer $TOKEN"
@@ -189,7 +233,24 @@ curl -X POST -H "$H" $N/v1/cs/configs -d dataId=xihan-basicapp.json -d group=XIH
   -d tenant=basicapp-prod -d type=json --data-urlencode content@xihan-basicapp.json
 ```
 
-各接口的参数见 Nacos 官方的 [Open API 指南](https://nacos.io/docs/v2.5/guide/user/open-api/)。
+```bash [3.x]
+N=http://127.0.0.1:8848/nacos
+TOKEN=$(curl -s -X POST $N/v3/auth/user/login -d username=nacos --data-urlencode 'password=<管理员密码>' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+H="Authorization: Bearer $TOKEN"
+
+curl -X POST -H "$H" $N/v3/admin/core/namespace -d namespaceId=basicapp-prod -d namespaceName=basicapp-prod -d namespaceDesc=BasicApp
+curl -X POST -H "$H" $N/v3/auth/user -d username=basicapp --data-urlencode 'password=<应用账号密码>'
+curl -X POST -H "$H" $N/v3/auth/role -d role=basicapp-reader -d username=basicapp
+curl -X POST -H "$H" $N/v3/auth/permission -d role=basicapp-reader --data-urlencode 'resource=basicapp-prod:*:*' -d action=r
+
+# 发布：内容取自本地文件 xihan-basicapp.json
+curl -X POST -H "$H" $N/v3/admin/cs/config -d dataId=xihan-basicapp.json -d groupName=XIHAN_BASICAPP \
+  -d namespaceId=basicapp-prod -d type=json --data-urlencode content@xihan-basicapp.json
+```
+
+:::
+
+2.x 各接口的参数见 Nacos 官方的 [Open API 指南](https://nacos.io/docs/v2.5/guide/user/open-api/)；3.x 把参数名 `group`、`tenant` 换成了 `groupName`、`namespaceId`。
 
 ## 在 BasicApp 里开启
 
@@ -252,17 +313,18 @@ XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
 | `UserName` / `Password` | 无 | 两个都给出时先登录取令牌，到期前一分钟续期；令牌放在 `Authorization` 请求头里。绑定 `nacos` 的 `username` / `password` 属性各自优先 |
 | `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址会让启动失败（口令与令牌是明文）；链路另有保护时才设为 `true` |
 | `Format` | `Json` | `Json` 或 `Properties`，Data ID 随之取 `xihan-basicapp.json` 或 `xihan-basicapp.properties` |
-| `LongPollTimeoutSeconds` | `30` | 长轮询的等待窗口 |
+| `ApiVersion` | `Auto` | 调用的接口版本。`Auto` 第一次连某个地址时探测：2.x 走 `V1`，3.x 走 `V3`，结果按地址记住，服务端换了大版本要重启应用。地址经网关只放行部分路径、探测不出时，写死 `V1`（2.x）或 `V3`（3.x） |
+| `LongPollTimeoutSeconds` | `30` | 长轮询的等待窗口，只对 2.x 起作用 |
 | `RequestTimeoutSeconds` | `10` | 取配置与登录的单次超时 |
 
-`Format`、两个超时与 `AllowInsecureHttp` 写了值就必须合法，写错启动即失败。下面几项由宿主固定，不经配置调整：
+`Format`、`ApiVersion`、两个超时与 `AllowInsecureHttp` 写了值就必须合法，写错启动即失败。下面几项由宿主固定，不经配置调整：
 
 | 项 | 取值 | 说明 |
 | --- | --- | --- |
 | Data ID | `xihan-basicapp.json` / `xihan-basicapp.properties` | 随 `Format` |
 | 挂载位置 | 配置根 | 文档与 `appsettings.json` 同结构，不加前缀 |
-| 轮询周期 | 30 秒 | 每次轮询带着已知版本发长轮询 |
-| 首次加载超时 | 10 秒 | 首次加载的总时限。在这之前取不到即启动失败；Nacos 接受连接却一直不回应、拖到这个时限时，宿主不报错，只用本地配置启动，见[故障时的行为](#故障时的行为) |
+| 轮询周期 | 30 秒 | 2.x 每次轮询带着已知版本发长轮询；3.x 每次取一次文档，与已知版本比较 |
+| 首次加载超时 | 10 秒 | 首次加载的总时限，各地址的尝试共用。到时没取到即启动失败，Nacos 接受连接却一直不回应也一样，见[故障时的行为](#故障时的行为) |
 | 首次加载失败 | 启动失败 | 不提供「Nacos 不可用也照样启动」的开关 |
 | 失败报告 | 标准错误 | 加载与轮询失败的唯一报告渠道，见[故障时的行为](#故障时的行为) |
 
@@ -285,11 +347,11 @@ XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
 
 ## 哪些配置改了立即生效
 
-Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整份文档、替换这一层配置并触发 `IConfiguration` 的重载；两次轮询之间改的，下一个周期（最多约 30 秒）取到。值替换了，但应用里的某项设置会不会跟着变，取决于读它的代码是不是每次都重新读：
+Nacos 2.x 上的文档一变，正挂着的长轮询立即应答，实例取回整份文档、替换这一层配置并触发 `IConfiguration` 的重载；两次轮询之间改的，下一个周期（最多约 30 秒）取到。3.x 没有长轮询，实例每 30 秒取一次比较，改动最晚约 30 秒取到。值替换了，但应用里的某项设置会不会跟着变，取决于读它的代码是不是每次都重新读：
 
 | 配置 | 改了之后 | 原因 |
 | --- | --- | --- |
-| `Logging:LogLevel:*` | 运行中生效。实测把 `Microsoft.AspNetCore` 从 `Warning` 改成 `Information`，不重启，十几秒后请求日志出现 | ASP.NET Core 的日志筛选随配置重载 |
+| `Logging:LogLevel:*` | 运行中生效。在 2.x 上实测把 `Microsoft.AspNetCore` 从 `Warning` 改成 `Information`，不重启，十几秒后请求日志出现 | ASP.NET Core 的日志筛选随配置重载 |
 | `BasicApp:*` | 重启后生效。实测把 `BasicApp:Modules:Chat:Enabled` 从 `false` 改成 `true`，不重启时接口文档里没有聊天模块的操作，重启后才出现 | 宿主在启动时按它装配模块、映射端点，各能力包在装配时把选项读进单例 |
 | `XiHan:*` | 重启后生效 | 框架在 `AddXiHan` 时读取选项，登记为单例 |
 | `XiHan:Bindings:*`、`XiHan:Configuration:Nacos`、`Kestrel` | 不放进 Nacos | 连接、密钥、Nacos 自己的连接设置与监听地址属于部署，见上一节 |
@@ -301,7 +363,7 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 - **密钥不进 Nacos**。Nacos 里的内容对有读权限的账号、控制台与历史版本都是明文。下面这些用环境变量、Service Binding 或 Kubernetes Secret 提供：`XiHan:Bindings:*`（连接串与口令）、`XiHan:Security:Jwt:Secret`、`XiHan:ObjectStorage:SignedUrls:Secret`、`BasicApp:Seed:SuperAdminPassword`、`BasicApp:Auth:OAuth:Providers` 各项的 `ClientSecret`、`BasicApp:Chat:Calls:TurnSecret`、`BasicApp:AI:Qdrant:ApiKey`。密钥的生成与保管见[部署前准备](./prerequisites)。
 - **Nacos 账号本身也是密钥**：`XiHan__Configuration__Nacos__Password` 用环境变量给，不写进 `appsettings*.json` 与镜像。框架打印选项时把 `UserName` 与 `Password` 遮蔽成 `***`。
 - **一定开鉴权**，8848 端口只开给应用所在的网络；跨机器访问用 `https`，`AllowInsecureHttp` 只在 Compose 内部网络、服务网格双向 TLS 这类另有保护的链路上打开。
-- **最小权限**：应用账号只读；发布用的账号按人分配，不与应用共用；公共命名空间保持为空（应用账号对它有读权限）。
+- **最小权限**：应用账号只读；发布用的账号按人分配，不与应用共用；公共命名空间保持为空（2.x 上应用账号对它有读权限）。
 - 其余加固项见[安全加固](./security)。
 
 ## 故障时的行为
@@ -311,14 +373,15 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 | 情形 | 结果 |
 | --- | --- |
 | 启动时连不上 Nacos（地址写错、服务没起、端口没开） | 标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] …`，随后 `FrameworkException` 让进程退出；`schema upgrade`、`seed` 等命令同样失败。实测如此，集成测试也覆盖了 |
-| 启动时 Nacos 接受连接却一直不回应（进程卡住、中间设备吞掉了响应） | 缺省设置下**不报错**：首次加载的 10 秒总时限与单次请求的 10 秒超时一起到期，框架把这次当成「没有变化」，宿主只用本地配置启动，标准错误里也没有提示；配了多个地址也不会换下一个。改法是把 `RequestTimeoutSeconds` 调小，让「地址数 × `RequestTimeoutSeconds`」小于 10 秒：单个地址设成 3 时，3 秒后报 `CONFIGURATION_UNAVAILABLE_001` 并启动失败；第一个地址不回应、第二个正常时，3 秒后换到第二个并正常读到文档。启动阶段实测如此；之后的轮询每个周期在标准错误报一条 `CONFIGURATION_UNAVAILABLE_001`，Nacos 恢复回应时装入文档（按代码），启动时读的项仍要重启才生效 |
+| 启动时 Nacos 接受连接却一直不回应（进程卡住、中间设备吞掉了响应） | 首次加载的 10 秒总时限到期，标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] … reason=load timeout`，启动失败。配了多个地址时，前面的地址要等满 `RequestTimeoutSeconds` 才换下一个：缺省的 10 秒轮不到第二个；设成 3 时，3 秒后换到第二个。实测如此 |
+| 地址经网关只放行部分路径，或把未知路径都答成首页 | 探测不出接口版本，`CONFIGURATION_UNAVAILABLE_001`，原因是 `Could not tell the Nacos API version at …`，启动失败。把 `ApiVersion` 写死成 `V1`（2.x）或 `V3`（3.x）。实测如此 |
 | 启动时该命名空间与分组下没有这个 Data ID | `CONFIGURATION_NOTFOUND_001`，启动失败。实测如此 |
 | 文档不是合法的 JSON，或有重复的键 | `CONFIGURATION_VALIDATION_001`：启动时遇到即启动失败；运行中发布了坏文档，保留上一份，每个周期报告一次 |
 | 运行中 Nacos 停了 | 继续用最后一份成功取到的配置，标准错误每个周期一条 `CONFIGURATION_UNAVAILABLE_001`；Nacos 恢复后自动接上。实测如此 |
-| 应用账号缺公共命名空间的读权限 | 启动正常，之后每个周期一条 `Nacos listen failed with status 403`，改动不生效。实测如此 |
+| 2.x 上应用账号缺公共命名空间的读权限 | 启动正常，之后每个周期一条 `Nacos listen failed with status 403`，改动不生效。实测如此 |
 | 配了账号，地址却是非本机的 `http` | 启动时抛出 `ArgumentException: Nacos credentials would be sent in clear text to …`。实测如此 |
 
-宿主不提供「Nacos 不可用也照样启动」的开关：那样应用会带着本地配置运行，与 Nacos 上的期望值不一致，而且应用日志里没有任何提示。问题在启动时暴露，比带着错误的配置跑起来更容易处理。上表里「接受连接却不回应」是例外，这是框架 Nacos 客户端目前的行为；生产环境按上表调小 `RequestTimeoutSeconds`，让这种情形也在启动时报错。
+宿主不提供「Nacos 不可用也照样启动」的开关：那样应用会带着本地配置运行，与 Nacos 上的期望值不一致，而且应用日志里没有任何提示。问题在启动时暴露，比带着错误的配置跑起来更容易处理。
 
 ## 进阶与大型项目
 
@@ -334,15 +397,19 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 :::
 
 ::: details 改了 Nacos 里的值，应用没有变化？
-依次排查：这个键是不是要重启才生效（见[哪些配置改了立即生效](#哪些配置改了立即生效)）；标准错误里有没有 `listen failed with status 403`（应用账号缺公共命名空间的读权限）；`Tenant` 填的是不是命名空间 ID 而不是名称；`Group` 与发布时的分组是否一致；发布的 Data ID 与 `Format` 是否对应；同一个键是不是在环境变量里也写了（Nacos 排在环境变量之后，此时以 Nacos 为准，反过来就不是这个原因）。
+依次排查：这个键是不是要重启才生效（见[哪些配置改了立即生效](#哪些配置改了立即生效)）；3.x 上是不是还没到 30 秒的轮询周期；标准错误里有没有 `listen failed with status 403`（2.x 上应用账号缺公共命名空间的读权限）；`Tenant` 填的是不是命名空间 ID 而不是名称；`Group` 与发布时的分组是否一致；发布的 Data ID 与 `Format` 是否对应；同一个键是不是在环境变量里也写了（Nacos 排在环境变量之后，此时以 Nacos 为准，反过来就不是这个原因）。
 :::
 
 ::: details 启动报 Nacos credentials would be sent in clear text
 配了账号，而 `ServerAddresses` 是非本机的 `http` 地址。改用 `https`；或在链路另有保护时把 `XiHan:Configuration:Nacos:AllowInsecureHttp` 设为 `true`。本机回环地址（`127.0.0.1`、`localhost`）不受这条限制。
 :::
 
-::: details 能用 Nacos 3.x 吗？
-不能。框架的 Nacos 客户端只走 v1 接口，较新的 Nacos 3.x 不再提供这组接口（实测 `v3.3.1` 取配置答 404）。请用 Nacos 2.x。
+::: details 用 Nacos 2.x 还是 3.x？
+都能连，客户端自动探测，不用配置。差别在改动多久到：2.x 有长轮询，几秒内；3.x 没有 HTTP 的监听接口，最晚约 30 秒。部署命令的差别见[部署 Nacos 服务](#部署-nacos-服务)，已经在用的照用即可。从 2.x 升到 3.x 后滚动重启应用实例，让它们重新探测接口版本。
+:::
+
+::: details 启动报 Could not tell the Nacos API version
+地址上的探测请求既没答 404（2.x），也没答 3.x 的应答格式，常见于网关只放行了部分路径，或地址指到了 3.x 的控制台端口 8080。先确认地址是 8848 端口、上下文路径写对了，再把 `XiHan:Configuration:Nacos:ApiVersion` 写死成 `V1`（2.x）或 `V3`（3.x）。
 :::
 
 ::: details 应用日志里为什么看不到 Nacos 的报错？

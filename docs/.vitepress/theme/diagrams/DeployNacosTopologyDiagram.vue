@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="接入 Nacos 后：每个实例启动时按命名空间、分组与 Data ID 取一份文档，运行中挂着长轮询等变化；连接串、密钥与 Nacos 账号仍由环境变量或 Service Binding 提供" :min-width="620">
+  <DiagramFrame caption="接入 Nacos 后：每个实例启动时按命名空间、分组与 Data ID 取一份文档，运行中轮询变化（2.x 长轮询，3.x 每 30 秒取一次比较）；连接串、密钥与 Nacos 账号仍由环境变量或 Service Binding 提供" :min-width="620">
     <svg viewBox="0 0 760 380" role="img" aria-label="Nacos 接入拓扑">
       <defs>
         <marker id="dnt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -22,7 +22,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 
       <!-- Nacos -->
       <rect class="zone" x="168" y="16" width="258" height="284" rx="10" />
-      <text class="t2" x="182" y="36">Nacos 2.x · 8848 端口 · 上下文 /nacos</text>
+      <text class="t2" x="182" y="36">Nacos 2.x、3.x · 8848 端口 · /nacos</text>
 
       <rect class="n-brand" x="184" y="48" width="226" height="188" rx="8" />
       <text class="t bold" x="198" y="70">命名空间 basicapp-prod</text>
@@ -44,11 +44,11 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 
       <rect class="n" x="540" y="60" width="188" height="56" rx="8" />
       <text class="t bold c" x="634" y="84">实例 1</text>
-      <text class="t3 c" x="634" y="104">启动读一次，运行中长轮询</text>
+      <text class="t3 c" x="634" y="104">启动读一次，运行中轮询变化</text>
 
       <rect class="n" x="540" y="128" width="188" height="56" rx="8" />
       <text class="t bold c" x="634" y="152">实例 2</text>
-      <text class="t3 c" x="634" y="172">启动读一次，运行中长轮询</text>
+      <text class="t3 c" x="634" y="172">启动读一次，运行中轮询变化</text>
 
       <rect class="n dash" x="540" y="196" width="188" height="56" rx="8" />
       <text class="t bold c" x="634" y="220">实例 N</text>
@@ -62,8 +62,8 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 
       <!-- 接口说明 -->
       <rect class="n-soft" x="16" y="316" width="410" height="52" rx="8" />
-      <text class="t3" x="28" y="337">读取：GET /nacos/v1/cs/configs（启动时，失败即启动失败）</text>
-      <text class="t3" x="28" y="356">监听：POST /nacos/v1/cs/configs/listener（有变化即返回）</text>
+      <text class="t3" x="28" y="337">2.x：读取 GET /v1/cs/configs，长轮询 /v1/cs/configs/listener</text>
+      <text class="t3" x="28" y="356">3.x：读取 GET /v3/client/cs/config，每 30 秒取一次比较</text>
 
       <!-- 密钥与连接 -->
       <rect class="n-warn" x="520" y="316" width="224" height="52" rx="8" />

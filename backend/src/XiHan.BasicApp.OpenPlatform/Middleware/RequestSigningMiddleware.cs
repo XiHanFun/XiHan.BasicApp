@@ -5,11 +5,13 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.OpenPlatform.Infrastructure;
 using XiHan.Framework.Caching.Abstractions.Stores;
+using XiHan.Framework.Hosting.AspNetCore.Endpoints;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Pipeline;
 using XiHan.Framework.Primitives;
@@ -65,40 +67,30 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
             return;
         }
 
-        var httpContext = state!.HttpContext!;
-        var original = httpContext.Response.Body;
-        using var captured = new MemoryStream();
-        httpContext.Response.Body = captured;
-        try
-        {
-            await nextStep(context).ConfigureAwait(false);
-        }
-        finally
-        {
-            httpContext.Response.Body = original;
-        }
+        await nextStep(context).ConfigureAwait(false);
 
-        var plain = captured.ToArray();
-        log.ResponseBody = Summary(plain);
+        // 操作端点的成功响应由宿主在管道结束之后才写出（框架 ADR-0375），这里截不到响应流：日志与信封都按上下文里的响应对象编码
         var succeeded = !context.FindOutcome().TryGetValue(out var outcome) || outcome.IsSuccess;
-        if (encryptResponse && succeeded && plain.Length > 0 && !httpContext.Response.HasStarted)
+        if (!succeeded || !context.FindOperationResponse().TryGetValue(out var response))
         {
-            var envelope = Envelope(state.Secret, plain);
-            if (envelope is not null)
-            {
-                httpContext.Response.Headers[OpenApiSignature.SecureResponseHeader] = "1";
-                httpContext.Response.ContentLength = envelope.Length;
-                log.ResponseSize = envelope.Length;
-                await original.WriteAsync(envelope, context.CancellationToken).ConfigureAwait(false);
-                return;
-            }
+            return;
         }
 
+        var plain = operation.EncodeResponse(response).ToArray();
+        log.ResponseBody = Summary(plain);
         log.ResponseSize = plain.Length;
-        if (plain.Length > 0)
+        var httpContext = state!.HttpContext!;
+        if (!encryptResponse || httpContext.Response.HasStarted || Envelope(state.Secret, plain) is not { } envelope)
         {
-            await original.WriteAsync(plain, context.CancellationToken).ConfigureAwait(false);
+            return;
         }
+
+        // 照端点的写出约定（状态码、内容类型）先写出信封，宿主见响应已开始就不再写明文
+        httpContext.Response.Headers[OpenApiSignature.SecureResponseHeader] = "1";
+        httpContext.Response.ContentLength = envelope.Length;
+        log.ResponseSize = envelope.Length;
+        var writer = httpContext.GetEndpoint()!.Metadata.GetRequiredMetadata<OperationResponseWriter>();
+        await writer(httpContext, operation, envelope, context.CancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -398,11 +398,17 @@
                   "default": "Json",
                   "description": "文档格式；Data ID 随之取 xihan-basicapp.json 或 xihan-basicapp.properties"
                 },
+                "ApiVersion": {
+                  "type": "string",
+                  "enum": [ "Auto", "V1", "V3" ],
+                  "default": "Auto",
+                  "description": "调用的 Nacos 接口版本：Auto 第一次连某个地址时探测（2.x 走 V1、3.x 走 V3）；地址经网关只放行部分路径、探测不出时写死"
+                },
                 "LongPollTimeoutSeconds": {
                   "type": "number",
                   "exclusiveMinimum": 0,
                   "default": 30,
-                  "description": "监听变化的长轮询窗口（秒）"
+                  "description": "监听变化的长轮询窗口（秒），只对 Nacos 2.x 起作用"
                 },
                 "RequestTimeoutSeconds": {
                   "type": "number",
@@ -411,7 +417,7 @@
                   "description": "取文档与登录的单次超时（秒）"
                 }
               },
-              "description": "Nacos 配置中心（配了地址才接入）：启动时取一份与 appsettings.json 同结构的文档叠在全部本地来源之上，取不到即启动失败；运行中监听变化并重载配置"
+              "description": "Nacos 配置中心（配了地址才接入）：启动时取一份与 appsettings.json 同结构的文档叠在全部本地来源之上，取不到即启动失败；运行中监听变化并重载配置；服务端 2.x、3.x 都能连"
             }
           },
           "description": "远程配置源"

@@ -212,7 +212,7 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 
 ## `XiHan:Configuration:Nacos`
 
-Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载连不上、取不到或文档不合法即启动失败，加载与轮询的失败写到标准错误。例外是 Nacos 接受连接却一直不回应：10 秒后宿主不报错、只用本地配置启动，见[故障时的行为](./deployment/nacos#故障时的行为)。这一节要写在 `appsettings*.json`、环境变量或命令行里，写在配置目录里不接入（见[配置目录读不到的项](#配置目录读不到的项)）。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
+Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载连不上、取不到、10 秒内没有取到或文档不合法即启动失败，加载与轮询的失败写到标准错误，见[故障时的行为](./deployment/nacos#故障时的行为)。服务端 2.x、3.x 都能连。这一节要写在 `appsettings*.json`、环境变量或命令行里，写在配置目录里不接入（见[配置目录读不到的项](#配置目录读不到的项)）。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -222,8 +222,9 @@ Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的�
 | `UserName` / `Password` | 不写 | 两个都给出时先登录取令牌；绑定 `nacos` 的 `username` / `password` 属性优先。部署时用环境变量提供 |
 | `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址启动即失败；只在链路另有保护时打开 |
 | `Format` | `Json` | `Json` 或 `Properties` |
-| `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口 |
-| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时，到了即换下一个地址。首次加载另有 10 秒的总时限；要让无响应的地址在启动时报错或换到下一个，地址数乘以它要小于 10 秒 |
+| `ApiVersion` | `Auto` | 调用的接口版本：`Auto` 第一次连某个地址时探测，2.x 走 `V1`、3.x 走 `V3`；地址经网关只放行部分路径、探测不出时写死 `V1` 或 `V3` |
+| `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口，只对 2.x 起作用 |
+| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时，到了即换下一个地址。首次加载另有 10 秒的总时限，各地址共用；要让后面的地址替不回应的地址兜底，前面各地址的超时之和要小于 10 秒 |
 
 用绑定提供时写法与 `db` 相同：`XiHan__Bindings__nacos__type=configuration:remote`、`XiHan__Bindings__nacos__value=<地址>`，账号放在属性 `username`、`password` 里；分组、命名空间与其余选项仍写在本节。
 
