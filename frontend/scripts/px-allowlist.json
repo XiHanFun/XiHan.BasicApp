@@ -25,7 +25,6 @@
   "packages/layouts/basic/components/header/HeaderNav.vue": 1,
   "packages/layouts/basic/components/header/HeaderSearchTrigger.vue": 1,
   "packages/layouts/basic/components/header/HeaderTopMenu.vue": 3,
-  "packages/layouts/basic/components/header/HeaderTopMenuPanel.vue": 1,
   "packages/layouts/basic/components/header/NotificationPopover.vue": 11,
   "packages/layouts/basic/components/preference/PreferenceAppearanceTab.vue": 14,
   "packages/layouts/basic/components/preference/PreferenceLayoutTab.vue": 1,

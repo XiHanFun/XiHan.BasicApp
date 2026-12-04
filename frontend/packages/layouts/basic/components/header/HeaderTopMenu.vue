@@ -28,9 +28,9 @@ import HeaderTopMenuPanel from './HeaderTopMenuPanel.vue'
 /**
  * 顶栏横向菜单
  *
- * 顶级入口由导航菜单负责（键盘横向遍历、浮层落位、指示条），但整套结构是手摆的而不是喂
- * collection 让它自动铺：collection 里的 label 只能是纯串，而顶栏标签要带角标与外链图标
- * 入口之下的整棵子树走面板自绘——组件库的 menu / menubar 都只支持两级，路由菜单可以更深
+ * 顶级入口与面板都由导航菜单负责（键盘横向遍历、浮层落位、指示条、子级展开），但整套结构是手摆的
+ * 而不是喂 collection 让它自动铺：collection 里的 label 只能是纯串，而顶栏标签要带角标与外链图标
+ * 入口之下的目录是一层层子级，贴着开关侧向弹出（branch-popout），路由菜单再深面板也不会越铺越长
  *
  * 入口一行排不下时横向滚动（与标签栏同款：箭头 + 滚轮），而不是折行把顶栏撑高
  * 面板因此不能再留在各自那一项里——列表成了滚动容器会把它裁掉——改放进组件库的共享外壳
@@ -61,11 +61,12 @@ const router = useRouter()
 const externalLinkOf = useMenuExternalLinks()
 
 /**
- * 无子级入口的真实地址：外链取外链本身，站内取路由解析的地址
+ * 无子级条目的真实地址：外链取外链本身，站内取路由解析的地址
  * 中键、Ctrl+点击与「在新标签页打开」靠它落到对的页面
  */
-function entryHref(key: string): string {
-  return externalLinkOf(key) ?? router.resolve(key).href
+function linkOf(key: string): { href: string, external: boolean } {
+  const external = externalLinkOf(key)
+  return { href: external ?? router.resolve(key).href, external: external != null }
 }
 
 /**
@@ -84,7 +85,7 @@ const entries = computed<NavigationMenuNode[]>(() =>
     ...(option.children?.length
       ? {}
       : {
-          href: entryHref(option.key),
+          href: linkOf(option.key).href,
         }),
     ...(option.key === props.activeKey
       ? { current: true }
@@ -108,9 +109,9 @@ const listJustify = computed(() => (props.align === 'center'
 const panelOptions = computed(() => props.options.filter(option => option.children?.length))
 
 /**
- * 左键点无子级入口时拦下整页跳转，交给上层走路由
- * 拦在滚动区：在链接上 preventDefault 会让组件库跳过自己的 click（收起已展开面板），冒泡到这里时它已做完
- * 带修饰键或非主键的点击交给浏览器，按真实地址开新标签
+ * 左键点无子级的入口或面板条目时拦下整页跳转，交给上层走路由
+ * 拦在根上：在链接上 preventDefault 会让组件库跳过自己的 click（收起已展开面板），冒泡到这里时它已做完
+ * 带修饰键或非主键的点击交给浏览器，按真实地址开新标签；禁用的条目没有地址，点了什么都不做
  */
 function onEntryClick(event: MouseEvent): void {
   const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('a[data-top-menu-key]')
@@ -118,7 +119,9 @@ function onEntryClick(event: MouseEvent): void {
     return
   }
   event.preventDefault()
-  emit('select', link.dataset.topMenuKey!)
+  if (link.getAttribute('aria-disabled') !== 'true') {
+    emit('select', link.dataset.topMenuKey!)
+  }
 }
 
 // ── 横向滚动（与标签栏同款：箭头 + 滚轮，滚动条本身藏起来） ──────────
@@ -309,7 +312,9 @@ watch(() => props.activeKey, () => {
   <XhNavigationMenuRoot
     class="header-top-menu"
     :collection="entries"
+    branch-popout
     @value-change="onValueChange"
+    @click="onEntryClick"
   >
     <XhButton
       v-show="showScrollBtn"
@@ -325,7 +330,7 @@ watch(() => props.activeKey, () => {
     </XhButton>
 
     <!-- 入口列表：一行排不下就横向滚动，滚动条藏起来交给箭头与滚轮 -->
-    <div ref="scrollViewportRef" class="header-top-menu__viewport" @click="onEntryClick">
+    <div ref="scrollViewportRef" class="header-top-menu__viewport">
       <XhNavigationMenuList class="header-top-menu__list" :style="{ justifyContent: listJustify }">
         <XhNavigationMenuItem
           v-for="option in options"
@@ -340,11 +345,11 @@ watch(() => props.activeKey, () => {
               <Icon icon="lucide:chevron-down" class="header-top-menu__arrow" />
             </span>
           </XhNavigationMenuTrigger>
-          <!-- 无子级：入口即去处。as-child 借一枚带真实地址的 <a>，普通左键由滚动区的 click 交给上层走路由 -->
+          <!-- 无子级：入口即去处。as-child 借一枚带真实地址的 <a>，普通左键由根上的 click 交给上层走路由 -->
           <XhNavigationMenuLink v-else as-child :current="option.key === activeKey">
             <a
-              :href="entryHref(option.key)"
-              :rel="externalLinkOf(option.key) ? 'noopener noreferrer' : undefined"
+              :href="linkOf(option.key).href"
+              :rel="linkOf(option.key).external ? 'noopener noreferrer' : undefined"
               :data-top-menu-key="option.key"
             >
               <span class="header-top-menu__entry">
@@ -381,11 +386,7 @@ watch(() => props.activeKey, () => {
         :value="option.key"
         class="header-top-menu__panel"
       >
-        <HeaderTopMenuPanel
-          :nodes="option.children!"
-          :active-key="activeKey"
-          @select="(key: string) => emit('select', key)"
-        />
+        <HeaderTopMenuPanel :nodes="option.children!" :active-key="activeKey" :link-of="linkOf" />
       </XhNavigationMenuContent>
     </XhNavigationMenuViewport>
   </XhNavigationMenuRoot>
@@ -395,7 +396,7 @@ watch(() => props.activeKey, () => {
 /* 顶级入口的观感：大档控件高（40px）、左右 10px、圆角 6px、正文字号
    几何与各态配色走组件库的公开槽：展开中的入口套品牌淡底、指向当前页的链接染品牌字，
    悬停 / 按下 / 焦点环由 Collection Item 家族按状态给，这里不再直接盖 background / color
-   无子级的入口（link）与触发器同一副几何，取值直接引触发器那几支 */
+   面板里的链接与子级开关照组件库缺省，不跟顶级入口一样高 */
 .header-top-menu {
   --xh-navigation-menu-font-size: var(--xh-text-body-size);
   --xh-navigation-menu-trigger-h: var(--xh-control-h-lg);
@@ -404,11 +405,6 @@ watch(() => props.activeKey, () => {
   --xh-navigation-menu-trigger-bg-open: color-mix(in srgb, var(--xh-fg-brand) 15%, transparent);
   /* 有子级的入口也用正文色，与没子级的链接、侧栏菜单同一档 */
   --xh-navigation-menu-trigger-fg: var(--xh-fg-default);
-  --xh-navigation-menu-link-font-size: var(--xh-navigation-menu-font-size);
-  --xh-navigation-menu-link-px: var(--xh-navigation-menu-trigger-px);
-  --xh-navigation-menu-link-py: 0;
-  --xh-navigation-menu-link-radius: var(--xh-navigation-menu-trigger-radius);
-  --xh-navigation-menu-link-fg-current: var(--xh-fg-brand);
 
   /* 根是箭头 + 滚动区一行排开；它同时是共享面板外壳的定位参照系（皮肤已给 relative） */
   display: flex;
@@ -418,8 +414,16 @@ watch(() => props.activeKey, () => {
   min-width: 0;
 }
 
+/* 无子级的入口（link）与触发器同一副几何，取值直接引触发器那几支 */
+.header-top-menu__list {
+  --xh-navigation-menu-link-font-size: var(--xh-navigation-menu-font-size);
+  --xh-navigation-menu-link-px: var(--xh-navigation-menu-trigger-px);
+  --xh-navigation-menu-link-py: 0;
+  --xh-navigation-menu-link-radius: var(--xh-navigation-menu-trigger-radius);
+}
+
 /* 链接只有内衬槽没有高度槽，高度直接给 */
-.header-top-menu :deep([data-scope='navigation-menu'][data-part='link']) {
+.header-top-menu__list :deep([data-scope='navigation-menu'][data-part='link']) {
   block-size: var(--xh-navigation-menu-trigger-h);
 }
 

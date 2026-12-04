@@ -5,35 +5,55 @@
 
 <script setup lang="ts">
 import type { AppMenuOption } from '~/types'
+import {
+  XhNavigationMenuBranchContent,
+  XhNavigationMenuBranchIndicator,
+  XhNavigationMenuBranchTrigger,
+  XhNavigationMenuLink,
+} from '@xihan-ui/vue'
 import { VNodeRender } from '~/components'
 
 /**
- * 顶栏菜单浮层里的一层条目
+ * 顶栏菜单面板里的一层条目，按 name 自引用逐层往下
  *
- * 组件库的 menu / menubar 都只有两级，而路由菜单可以更深；导航菜单的 panel 插槽是自由内容，
- * 于是把整棵子树自己铺在面板里——本组件按 name 自引用逐层往下
- * 条目一律渲染成按钮而非链接：导航走路由，不能让浏览器整页跳走
+ * 目录是导航菜单的一枝子级：开关展开紧跟其后的子级，每一层同时只展开一枝，层数不限
+ * 展开方式由根上的 branch-popout 决定，这里不分竖向横向
+ * 条目是带真实地址的链接，普通左键由上层拦下走路由，中键与修饰键照常开新标签
  */
 defineOptions({ name: 'HeaderTopMenuPanel' })
 
-defineProps<{
+withDefaults(defineProps<{
   nodes: AppMenuOption[]
   /** 当前选中项（整条路径的末端 key） */
   activeKey?: string
-}>()
-
-const emit = defineEmits<{ select: [key: string] }>()
+  /** 条目的真实地址：外链取外链本身，站内取路由解析的地址 */
+  linkOf: (key: string) => { href: string, external: boolean }
+}>(), { activeKey: undefined })
 </script>
 
 <template>
-  <ul class="top-menu-panel">
-    <li v-for="node in nodes" :key="node.key">
-      <button
-        type="button"
-        class="top-menu-panel__item"
-        :class="{ 'top-menu-panel__item--active': node.key === activeKey }"
-        :disabled="node.disabled"
-        @click="emit('select', node.key)"
+  <template v-for="node in nodes" :key="node.key">
+    <template v-if="node.children?.length">
+      <XhNavigationMenuBranchTrigger :value="node.key" :disabled="node.disabled || undefined">
+        <span v-if="node.icon" class="top-menu-panel__icon" aria-hidden="true">
+          <VNodeRender :content="node.icon()" />
+        </span>
+        <span class="top-menu-panel__label">
+          <VNodeRender v-if="typeof node.label === 'function'" :content="node.label()" />
+          <template v-else>{{ node.label }}</template>
+        </span>
+        <XhNavigationMenuBranchIndicator :value="node.key" />
+      </XhNavigationMenuBranchTrigger>
+      <XhNavigationMenuBranchContent :value="node.key">
+        <HeaderTopMenuPanel :nodes="node.children" :active-key="activeKey" :link-of="linkOf" />
+      </XhNavigationMenuBranchContent>
+    </template>
+    <XhNavigationMenuLink v-else as-child :current="node.key === activeKey">
+      <a
+        :href="node.disabled ? undefined : linkOf(node.key).href"
+        :rel="linkOf(node.key).external ? 'noopener noreferrer' : undefined"
+        :aria-disabled="node.disabled || undefined"
+        :data-top-menu-key="node.key"
       >
         <span v-if="node.icon" class="top-menu-panel__icon" aria-hidden="true">
           <VNodeRender :content="node.icon()" />
@@ -42,65 +62,21 @@ const emit = defineEmits<{ select: [key: string] }>()
           <VNodeRender v-if="typeof node.label === 'function'" :content="node.label()" />
           <template v-else>{{ node.label }}</template>
         </span>
-      </button>
-      <!-- 更深的层级往里缩进一档继续铺 -->
-      <HeaderTopMenuPanel
-        v-if="node.children?.length"
-        class="top-menu-panel--nested"
-        :nodes="node.children"
-        :active-key="activeKey"
-        @select="(key: string) => emit('select', key)"
-      />
-    </li>
-  </ul>
+      </a>
+    </XhNavigationMenuLink>
+  </template>
 </template>
 
 <style scoped>
-.top-menu-panel {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.top-menu-panel--nested {
-  padding-inline-start: var(--xh-space-3);
-}
-
-.top-menu-panel__item {
-  display: flex;
+/* 链接与子级开关的行、悬停 / 当前页 / 按下面、子级缩进与弹出浮面都归组件库，这里只排图标与文字 */
+[data-part='link'],
+[data-part='branch-trigger'] {
   gap: var(--xh-space-2);
-  align-items: center;
-  inline-size: 100%;
-  min-block-size: 32px;
-  padding-inline: var(--xh-space-2_5);
-  border: 0;
-  border-radius: var(--xh-shape-control);
-  background: transparent;
-  color: color-mix(in srgb, var(--xh-fg-default) 85%, transparent);
-  font: inherit;
-  font-size: var(--xh-font-size-sm);
-  text-align: start;
-  cursor: pointer;
   white-space: nowrap;
-  transition:
-    background-color var(--xh-motion-duration-micro) var(--xh-motion-ease-enter),
-    color var(--xh-motion-duration-micro) var(--xh-motion-ease-enter);
 }
 
-.top-menu-panel__item:hover:not(:disabled) {
-  background: var(--xh-bg-subtle-hover);
-  color: var(--xh-fg-default);
-}
-
-.top-menu-panel__item--active {
-  background: color-mix(in srgb, var(--xh-fg-brand) 15%, transparent);
-  color: var(--xh-fg-brand);
-}
-
-.top-menu-panel__item:disabled {
-  opacity: 0.5;
+[data-part='link'][aria-disabled='true'] {
+  color: var(--xh-fg-disabled);
   cursor: not-allowed;
 }
 
@@ -111,6 +87,7 @@ const emit = defineEmits<{ select: [key: string] }>()
 }
 
 .top-menu-panel__label {
+  flex: 1;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
