@@ -280,7 +280,7 @@ public sealed class CodeGenerationPreviewTests : IDisposable
         Assert.Contains("    {\n      key: 'productCode',\n      title: t('shop.products.fields.product_code'),\n      dataType: 'string',\n", schema.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains("  return baseFields(t)", files[View + "products.schema.ts"], StringComparison.Ordinal);
         var page = files[View + "index.vue"];
-        Assert.Contains("    errors.productCode = [\n      t('shop.products.required_input', {\n        label: t('shop.products.fields.product_code'),\n      }),\n    ]\n  }\n", page.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("    problems.productCode = t('shop.products.required_input', {\n      label: t('shop.products.fields.product_code'),\n    })\n  }\n", page.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains("<XTreeSelect v-model:value=\"form.categoryId\"", page, StringComparison.Ordinal);
         Assert.Contains("await productsApi.create(toCreateRequest(form))", page, StringComparison.Ordinal);
         Assert.Contains("registerModuleLocales", files["frontend/src/modules/shop/setup.ts"], StringComparison.Ordinal);
