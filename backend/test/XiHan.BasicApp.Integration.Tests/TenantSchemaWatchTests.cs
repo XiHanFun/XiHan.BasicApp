@@ -108,7 +108,7 @@ public sealed class TenantSchemaWatchTests : IDisposable
         Assert.Empty(server.Services.GetRequiredService<SchemaHealth>().Failures);
         AssertDirectoryReadInTime(logs);
 
-        // 建好库再标为就绪（与租户管理的初始化同一顺序）：先标就绪的话，后台按租户轮询会在建表期间读这个库，SQLite 上建表等不到写锁
+        // 建好库再标为就绪（与租户管理的初始化同一顺序）
         await server.SeedAsync([Dedicated("acme", _acme, ready: false), Dedicated("globex", _globex, ready: false)], []);
         var schemas = server.Services.GetRequiredService<TenantSchemas>();
         foreach (var tenant in new[] { "acme", "globex" })
@@ -152,7 +152,12 @@ public sealed class TenantSchemaWatchTests : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private IEnumerable<KeyValuePair<string, string?>> Settings() => [new(SchemaOptions.ConfigurationSection + ":Directory", _directory)];
+    // 关掉工作流：到期书签轮询按租户目录逐个扫库、不看库是否就绪，扫到还在建表的 SQLite 独立库时查询失败，那次调用占着库锁超过 30 秒，建表等不到写锁
+    private IEnumerable<KeyValuePair<string, string?>> Settings() =>
+    [
+        new(SchemaOptions.ConfigurationSection + ":Directory", _directory),
+        new("BasicApp:Modules:Workflow:Enabled", "false"),
+    ];
 
     private void Script(string relative, string sql)
     {
