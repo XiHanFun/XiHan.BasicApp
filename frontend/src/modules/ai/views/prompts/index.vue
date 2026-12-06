@@ -15,10 +15,10 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { aiPrompts } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { promptsResource, usePromptEditor } from './use-prompts'
+import { promptProblems, promptsResource, usePromptEditor } from './use-prompts'
 
 defineOptions({ name: 'AiPromptsPage' })
 
@@ -28,6 +28,11 @@ const resource = promptsResource()
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => promptProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 function reload() {
@@ -167,6 +172,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.startCreate()
       break
     case 'edit':
@@ -186,6 +192,7 @@ function onAction(payload: SchemaActionPayload) {
 
 async function handleEdit(row: PromptRow) {
   try {
+    fieldErrors.clear()
     await editor.startEdit(row.id)
   }
   catch (error) {
@@ -229,12 +236,15 @@ const modalTitle = computed(() => editor.isEdit.value
   : t('ai.prompts.modal_add_title'))
 
 async function onSubmit() {
-  if (await editor.submit()) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
   }
-  else if (editor.submitError.value) {
-    toast.danger(editor.submitError.value)
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 </script>
@@ -248,77 +258,56 @@ async function onSubmit() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" required>
           <XhFieldLabel>{{ t('ai.prompts.form_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable :disabled="editor.isEdit.value" :placeholder="t('ai.prompts.form_code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('ai.prompts.form_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('category')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.prompts.form_category') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.category" name="category" clearable :placeholder="t('ai.prompts.form_category_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('category')">
-            {{ editor.fieldError('category') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('version')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.prompts.form_version') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.version" name="version" clearable :placeholder="t('ai.prompts.form_version_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('version')">
-            {{ editor.fieldError('version') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.common.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="!editor.isEdit.value" :invalid="!!editor.fieldError('status')">
+        <XhFieldRoot v-if="!editor.isEdit.value">
           <XhFieldLabel>{{ t('ai.common.status') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('status')">
-            {{ editor.fieldError('status') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('content')" required class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('content')" required class="xh-span-2">
           <XhFieldLabel>{{ t('ai.prompts.form_content') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.content" name="content" class="prompt-content" :rows="12" type="textarea" :placeholder="t('ai.prompts.form_content_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('content')">
-            {{ editor.fieldError('content') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('content') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('remark')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('ai.common.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.remark" name="remark" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('remark')">
-            {{ editor.fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
       </XhFormRoot>
     </XEditModal>

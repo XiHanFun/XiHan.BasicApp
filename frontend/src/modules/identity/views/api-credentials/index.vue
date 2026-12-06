@@ -6,12 +6,12 @@
 <script setup lang="ts">
 import type { ApiCredentialRateLimitMode, ApiCredentialRow } from './use-api-credentials'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
-import { XhFieldControl, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { XhFieldControl, XhFieldErrorText, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { computed, h, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
-import { apiCredentialsResource, firstFailure, MAX_PERIOD_SECONDS, MAX_PERMITS, modeLabel, quotaText, RATE_LIMIT_MODES, setRateLimit, setStatus } from './use-api-credentials'
+import { toast, useFieldErrors } from '~/composables'
+import { apiCredentialsResource, firstFailure, MAX_PERIOD_SECONDS, MAX_PERMITS, modeLabel, quotaText, RATE_LIMIT_MODES, rateLimitProblems, setRateLimit, setStatus } from './use-api-credentials'
 
 defineOptions({ name: 'IdentityApiCredentialsView' })
 
@@ -234,7 +234,7 @@ async function changeStatus(targets: ApiCredentialRow[], enable: boolean) {
     reload()
   }
   catch (e) {
-    toast.danger((e as Error).message)
+    toast.danger((e as Error).message || t('common.messages.status_failed'))
   }
 }
 
@@ -247,6 +247,11 @@ const rateLimit = reactive<{ ids: string[], mode: ApiCredentialRateLimitMode, pe
   mode: 'Default',
   permits: null,
   periodSeconds: 60,
+})
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const rateLimitErrors = useFieldErrors({
+  validate: () => rateLimitProblems(t, rateLimit),
+  root: rateLimitFormId,
 })
 
 const modeOptions = computed(() => RATE_LIMIT_MODES.map(mode => ({
@@ -269,14 +274,13 @@ function openRateLimit(targets: ApiCredentialRow[]) {
   rateLimit.periodSeconds = targets.length === 1
     ? first.rateLimitPeriodSeconds ?? 60
     : 60
+  rateLimitErrors.clear()
   rateLimitOpen.value = true
 }
 
 async function onSubmitRateLimit() {
-  if (rateLimit.mode === 'Custom' && (rateLimit.permits == null || rateLimit.periodSeconds == null)) {
-    toast.warning(t('identity.api_credentials.msg_quota_incomplete'))
+  if (!rateLimitErrors.check())
     return
-  }
 
   saving.value = true
   try {
@@ -292,7 +296,7 @@ async function onSubmitRateLimit() {
     reload()
   }
   catch (e) {
-    toast.danger((e as Error).message)
+    toast.danger((e as Error).message || t('common.messages.save_failed'))
   }
   finally {
     saving.value = false
@@ -318,21 +322,23 @@ async function onSubmitRateLimit() {
           </XhFieldControl>
         </XhFieldRoot>
         <template v-if="rateLimit.mode === 'Custom'">
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="rateLimitErrors.invalid('permits')" required>
             <XFieldLabel :help="t('identity.api_credentials.help_permits')">
               {{ t('identity.api_credentials.field_permits') }}
             </XFieldLabel>
             <XhFieldControl>
               <XNumberInput v-model:value="rateLimit.permits" name="permits" :min="1" :max="MAX_PERMITS" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ rateLimitErrors.error('permits') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="rateLimitErrors.invalid('periodSeconds')" required>
             <XFieldLabel :help="t('identity.api_credentials.help_period')">
               {{ t('identity.api_credentials.field_period') }}
             </XFieldLabel>
             <XhFieldControl>
               <XNumberInput v-model:value="rateLimit.periodSeconds" name="periodSeconds" :min="1" :max="MAX_PERIOD_SECONDS" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ rateLimitErrors.error('periodSeconds') }}</XhFieldErrorText>
           </XhFieldRoot>
         </template>
       </XhFormRoot>

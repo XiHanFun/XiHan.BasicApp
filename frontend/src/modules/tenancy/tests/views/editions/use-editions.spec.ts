@@ -1,6 +1,6 @@
-import type { CatalogItem } from '@/modules/tenancy/views/editions/use-editions'
+import type { CatalogItem, EditionForm } from '@/modules/tenancy/views/editions/use-editions'
 import { describe, expect, it } from 'vitest'
-import { editionsResource, setDefaultEdition, toWhitelistItems, useEditionEditor, useEditionPermissions } from '@/modules/tenancy/views/editions/use-editions'
+import { editionFormProblems, editionsResource, setDefaultEdition, toWhitelistItems, useEditionEditor, useEditionPermissions } from '@/modules/tenancy/views/editions/use-editions'
 import { configureRequest } from '~/request'
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
@@ -43,8 +43,12 @@ function edition(id: string, code: string, extra: Record<string, unknown> = {}) 
   }
 }
 
-/** 假翻译：键原样返回 */
-const t = (key: string) => key
+/** 假翻译：键原样返回，带参数时把参数接在后面 */
+function t(key: string, values?: Record<string, unknown>) {
+  return values
+    ? `${key}${JSON.stringify(values)}`
+    : key
+}
 
 /** 请求里的配额、价格与周期全为空（不限、不标价） */
 const noQuota = {
@@ -246,7 +250,7 @@ describe('useEditionEditor', () => {
       edition: edition('e-5', 'team'),
       permissions: [],
     }))
-    const editor = useEditionEditor(t)
+    const editor = useEditionEditor()
     editor.startCreate()
     expect(editor.form).toMatchObject({ ...noQuota, status: 'Active' })
     Object.assign(editor.form, {
@@ -255,7 +259,7 @@ describe('useEditionEditor', () => {
       order: 30,
       status: 'Disabled',
     })
-    expect((await editor.submit())?.id).toBe('e-5')
+    expect((await editor.submit()).id).toBe('e-5')
     expect(editor.open.value).toBe(false)
     expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/editions' })
     expect(calls[0]!.body).toEqual({
@@ -297,7 +301,7 @@ describe('useEditionEditor', () => {
     })
     editor.form.isDefault = true
     editor.form.storageLimitMb = null
-    expect((await editor.submit())?.isDefault).toBe(true)
+    expect((await editor.submit()).isDefault).toBe(true)
     expect(calls[0]).toMatchObject({ method: 'PUT', url: '/api/editions/e-5' })
     expect(calls[0]!.body).toEqual({
       name: 'team',
@@ -313,12 +317,12 @@ describe('useEditionEditor', () => {
     })
   })
 
-  it('免费与价格互斥：打开免费即清空价格；标了价的免费套餐不发请求、错误挂在价格上，价格为 0 照常提交', async () => {
+  it('免费与价格互斥：打开免费即清空价格、关掉也不恢复，价格为 0 照常提交', async () => {
     const calls = record(() => json(201, {
       edition: edition('e-6', 'free', { isFree: true }),
       permissions: [],
     }))
-    const editor = useEditionEditor(t)
+    const editor = useEditionEditor()
     editor.startCreate()
     Object.assign(editor.form, {
       code: 'free',
@@ -332,38 +336,65 @@ describe('useEditionEditor', () => {
     expect(editor.form).toMatchObject({ isFree: false, price: null })
 
     editor.form.isFree = true
-    editor.form.price = 10
-    expect(await editor.submit()).toBeNull()
-    expect(calls).toHaveLength(0)
-    expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('price')).toBe('tenancy.editions.validation.free_priced')
-
     editor.form.price = 0
-    expect((await editor.submit())?.isFree).toBe(true)
-    expect(editor.fieldError('price')).toBeUndefined()
+    expect((await editor.submit()).isFree).toBe(true)
     expect(calls[0]!.body).toMatchObject({ isFree: true, price: 0, billingPeriodMonths: 12 })
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示；随机编码合后端编码格式', async () => {
+  it('后端拒绝（校验或冲突）时抛出、弹窗保持打开；随机编码合后端编码格式', async () => {
     record(() => problem(400, 'KERNEL_VALIDATION_003', 'invalid', {
       code: ['pattern'],
     }))
-    const editor = useEditionEditor(t)
+    const editor = useEditionEditor()
     editor.startCreate()
     Object.assign(editor.form, { code: 'Bad Code', name: 'Bad' })
-    expect(await editor.submit()).toBeNull()
+    await expect(editor.submit()).rejects.toThrow()
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('code')).toBe('pattern')
-    expect(editor.submitError.value).toBeNull()
+    expect(editor.submitting.value).toBe(false)
 
     record(() => problem(409, 'TENANCY_CONFLICT_006', 'code taken'))
-    expect(await editor.submit()).toBeNull()
-    expect(editor.submitError.value).toBe('code taken')
+    await expect(editor.submit()).rejects.toThrow('code taken')
+    expect(editor.open.value).toBe(true)
 
     for (let i = 0; i < 20; i++) {
       editor.generateCode()
       expect(editor.form.code).toMatch(/^[a-z][a-z0-9]{7}$/)
     }
+  })
+})
+
+describe('editionFormProblems', () => {
+  const form: EditionForm = {
+    code: 'team',
+    name: 'Team',
+    description: '',
+    isDefault: false,
+    status: 'Active',
+    order: 0,
+    ...noQuota,
+  }
+  const problemsOf = (patch: Partial<EditionForm>, isEdit = false) =>
+    Object.fromEntries(Object.entries(editionFormProblems(t, {
+      ...form,
+      ...patch,
+    }, isEdit)).filter(([, message]) => message))
+
+  it('新建要填编码与名称，提交时一次报出；编辑时编码不能改、不再校验', () => {
+    expect(problemsOf({})).toEqual({})
+    expect(problemsOf({ code: ' ', name: '' })).toEqual({
+      code: 'common.messages.field_required{"field":"tenancy.editions.fields.code"}',
+      name: 'common.messages.field_required{"field":"tenancy.editions.fields.name"}',
+    })
+    expect(problemsOf({ code: '', name: ' ' }, true)).toEqual({
+      name: 'common.messages.field_required{"field":"tenancy.editions.fields.name"}',
+    })
+  })
+
+  it('免费套餐标了大于 0 的价格挂在价格上；价格为 0 或不标价不算', () => {
+    expect(problemsOf({ isFree: true, price: 10 })).toEqual({ price: 'tenancy.editions.validation.free_priced' })
+    expect(problemsOf({ isFree: true, price: 0 })).toEqual({})
+    expect(problemsOf({ isFree: true, price: null })).toEqual({})
+    expect(problemsOf({ isFree: false, price: 10 })).toEqual({})
   })
 })
 

@@ -151,6 +151,7 @@ export default {
         expired: '已到期',
         effective_placeholder: '留空即加入即生效',
         expires_placeholder: '留空即长期有效',
+        window_invalid: '到期时间须晚于生效时间',
         operation: '操作',
         remove: '移除',
         remove_confirm: '移除后「{name}」将不能再进入该租户。',

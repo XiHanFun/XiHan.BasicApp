@@ -10,10 +10,9 @@ import { XhEmptyStateDescription, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldCo
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
-import { toast } from '~/composables'
-import { ApiError } from '~/request'
+import { toast, useFieldErrors } from '~/composables'
 import { findPluginPage, invokePlugin, pluginPermission } from '../runtime'
-import { columnDataType, formRequest, initialForm, pageRows, parseSchemaView, rowKeyOf } from '../schema-view'
+import { columnDataType, formRequest, initialForm, pageRows, parseSchemaView, rowKeyOf, schemaFormProblems } from '../schema-view'
 
 defineOptions({ name: 'PluginSchemaView' })
 
@@ -130,23 +129,21 @@ const schema = computed<PageSchema | null>(() => {
 const editorOpen = ref(false)
 const editing = ref<PluginRow | null>(null)
 const form = reactive<Record<string, PluginFormValue>>({})
-const fieldErrors = ref<Record<string, string[]>>({})
-const submitError = ref<string | null>(null)
 const submitting = ref(false)
 const editFormId = useId()
+/** 前端自己查出的问题显示在字段下方；插件与后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => schemaFormProblems(t, formFields.value, form),
+  root: editFormId,
+})
 
 function openEditor(row?: PluginRow) {
   editing.value = row ?? null
   for (const key of Object.keys(form))
     delete form[key]
   Object.assign(form, initialForm(formFields.value, row))
-  fieldErrors.value = {}
-  submitError.value = null
+  fieldErrors.clear()
   editorOpen.value = true
-}
-
-function fieldError(key: string): string | undefined {
-  return fieldErrors.value[key]?.[0]
 }
 
 function textOf(key: string): string {
@@ -166,11 +163,9 @@ function numberOf(key: string): number | null {
 async function submit() {
   const current = found.value
   const description = view.value
-  if (!current || !description)
+  if (!current || !description || !fieldErrors.check())
     return
   submitting.value = true
-  fieldErrors.value = {}
-  submitError.value = null
   try {
     const row = editing.value
     if (row && description.update)
@@ -182,14 +177,7 @@ async function submit() {
     reload()
   }
   catch (error) {
-    if (error instanceof ApiError) {
-      fieldErrors.value = error.errors ?? {}
-      if (!error.hasFieldErrors)
-        submitError.value = error.detail
-    }
-    else {
-      submitError.value = String(error)
-    }
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     submitting.value = false
@@ -247,7 +235,7 @@ const modalTitle = computed(() => editing.value
           v-for="field in formFields"
           :key="field.key"
           :class="{ 'xh-span-2': field.type === 'textarea' }"
-          :invalid="!!fieldError(field.key)"
+          :invalid="fieldErrors.invalid(field.key)"
           :required="field.required"
         >
           <XFieldLabel :help="field.helpKey ? t(field.helpKey) : null">
@@ -277,13 +265,8 @@ const modalTitle = computed(() => editing.value
               @update:value="(value: string) => (form[field.key] = value)"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError(field.key)">
-            {{ fieldError(field.key) }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error(field.key) }}</XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

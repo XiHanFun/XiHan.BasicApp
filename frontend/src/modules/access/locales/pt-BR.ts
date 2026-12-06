@@ -675,7 +675,6 @@ export default {
       label_impersonating: 'Personificando',
       hint_impersonating: 'Decidir como sessão de personificação',
       action_run: 'Testar',
-      msg_trial_required: 'Selecione um usuário e uma permissão',
       msg_trial_failed: 'Falha no teste',
       result_title: 'Resultado do teste',
       trial_context: '{user} · IP {ip} · {time} ({zone})',
@@ -782,7 +781,6 @@ export default {
         help_period: 'Período de contagem, no máximo um dia (86400 segundos).',
         help_partition: 'Por IP: cada endereço de origem é contado à parte. Por usuário: cada usuário conectado é contado à parte; requisições anônimas não são contadas. Por credencial: cada credencial de API é contada à parte; chamadas sem assinatura não são contadas.',
         summary: '{permits} chamadas / {seconds} s, {partition}',
-        incomplete: 'Informe chamadas e período',
         partitions: {
           address: 'por IP',
           principal: 'por usuário',

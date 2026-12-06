@@ -46,6 +46,7 @@ export default {
       confirm_delete: '确定删除「{name}」？删除后不可恢复。',
       delete_success: '删除成功',
       validate_failed: '请检查表单填写',
+      field_required: '{field}不能为空',
       save_success: '保存成功',
       save_failed: '保存失败',
       delete_failed: '删除失败',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: '验证码已发送至邮箱',
         msg_code_sent_phone: '验证码已发送至手机',
         err_code_send_failed: '发送失败',
-        warn_code_incomplete: '请输入完整的 6 位验证码',
         msg_verify_success: '验证成功',
         err_verify_failed: '验证失败',
         warn_new_email_required: '请输入新邮箱',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Authenticator App (TOTP)',
         value_locked: '已锁定',
         value_normal: '正常',
-        warn_code_incomplete: '请输入完整的 6 位验证码',
         warn_password_required: '请输入密码',
       },
       stats: {

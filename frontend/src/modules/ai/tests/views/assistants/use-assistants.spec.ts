@@ -1,6 +1,21 @@
+import type { AssistantForm } from '@/modules/ai/views/assistants/use-assistants'
 import { describe, expect, it } from 'vitest'
-import { assistantsResource, useAssistantEditor } from '@/modules/ai/views/assistants/use-assistants'
+import { assistantProblems, assistantsResource, emptyAssistantForm, useAssistantEditor } from '@/modules/ai/views/assistants/use-assistants'
 import { configureRequest } from '~/request'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(patch: Partial<AssistantForm>, isEdit: boolean) {
+  return Object.fromEntries(Object.entries(assistantProblems(t, {
+    ...emptyAssistantForm(),
+    ...patch,
+  }, isEdit)).filter(([, message]) => message))
+}
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -118,7 +133,7 @@ describe('useAssistantEditor', () => {
     editor.form.code = ' doc-helper '
     editor.form.name = ' Docs '
     editor.form.providerCode = '  '
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/ai-assistants' })
     expect(calls[0]!.body).toMatchObject({
       code: 'doc-helper',
@@ -142,7 +157,7 @@ describe('useAssistantEditor', () => {
       tools: ['users_list'],
     })
     editor.form.name = 'Renamed'
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     const put = calls.find(c => c.method === 'PUT')!
     expect(put.url).toBe('/api/ai-assistants/a-1')
     expect(put.body).toMatchObject({
@@ -177,7 +192,7 @@ describe('useAssistantEditor', () => {
     ])
   })
 
-  it('字段错误挂回字段，别的错误进提交错误', async () => {
+  it('后端的失败原样抛出由页面提示，弹窗留着', async () => {
     record(() => json(400, {
       code: 'KERNEL_VALIDATION_003',
       status: 400,
@@ -188,12 +203,24 @@ describe('useAssistantEditor', () => {
     }, 'application/problem+json'))
     const editor = useAssistantEditor()
     editor.startCreate()
-    expect(await editor.submit()).toBe(false)
-    expect(editor.fieldError('name')).toBe('blank')
+    await expect(editor.submit()).rejects.toThrow('bad')
     expect(editor.open.value).toBe(true)
+    expect(editor.submitting.value).toBe(false)
 
     record(() => json(409, { code: 'AI_CONFLICT_105', status: 409, detail: 'taken' }, 'application/problem+json'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('taken')
+    await expect(editor.submit()).rejects.toThrow('taken')
+    expect(editor.open.value).toBe(true)
+  })
+})
+
+describe('assistantProblems', () => {
+  it('新建时编码与名称必填、编码不能含空白；编辑时编码不校验', () => {
+    expect(problemsOf({ code: 'doc-helper', name: 'Docs' }, false)).toEqual({})
+    expect(problemsOf({ code: ' ', name: '' }, false)).toEqual({
+      code: 'common.messages.field_required{"field":"ai.assistants.form_code"}',
+      name: 'common.messages.field_required{"field":"ai.assistants.form_name"}',
+    })
+    expect(problemsOf({ code: 'doc helper', name: 'Docs' }, false)).toEqual({ code: 'ai.assistants.validate_code' })
+    expect(problemsOf({ code: 'doc helper', name: 'Docs' }, true)).toEqual({})
   })
 })

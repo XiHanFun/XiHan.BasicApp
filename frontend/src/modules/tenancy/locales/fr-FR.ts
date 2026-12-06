@@ -151,6 +151,7 @@ export default {
         expired: 'Expiré',
         effective_placeholder: 'Vide pour une entrée en vigueur immédiate',
         expires_placeholder: 'Vide pour aucune expiration',
+        window_invalid: 'L’échéance doit être postérieure à la date d’effet',
         operation: 'Actions',
         remove: 'Retirer',
         remove_confirm: '« {name} » ne pourra plus entrer dans ce locataire.',

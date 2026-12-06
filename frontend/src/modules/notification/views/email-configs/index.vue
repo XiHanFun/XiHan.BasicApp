@@ -7,14 +7,14 @@
 import type { EmailConfigForm, EmailConfigRow } from './email-config'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
+import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { emailConfigs as emailConfigsApi } from '~/contracts'
 import { enabledLabel, enabledOptions, errorText } from '../../labels'
-import { emailConfigProblemMessage, emailConfigResource, emptyEmailConfigForm, findEmailConfigProblem, toCreateBody, toEmailConfigForm, toUpdateBody } from './email-config'
+import { emailConfigProblems, emailConfigResource, emptyEmailConfigForm, toCreateBody, toEmailConfigForm, toUpdateBody } from './email-config'
 
 defineOptions({ name: 'NotificationEmailConfigsView' })
 
@@ -221,7 +221,6 @@ function onAction(payload: SchemaActionPayload) {
 // ── 新建 / 编辑 ─────────────────────────────────────────────────
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 /** 编辑的配置是否已存了密码：已存的留空即保留，占位提示随之改 */
 const editingHasPassword = ref(false)
 const form = reactive<EmailConfigForm>(emptyEmailConfigForm())
@@ -231,11 +230,16 @@ const modalTitle = computed(() => (form.id
 const passwordPlaceholder = computed(() => (form.id && editingHasPassword.value
   ? t('notification.email_configs.form.password_configured')
   : t('notification.email_configs.form.password_placeholder')))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => emailConfigProblems(t, form),
+  root: editFormId,
+})
 
 function openCreate() {
   Object.assign(form, emptyEmailConfigForm())
   editingHasPassword.value = false
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
 }
 
@@ -244,7 +248,7 @@ async function openEdit(row: EmailConfigRow) {
     const current = await emailConfigsApi.get({ id: row.id })
     Object.assign(form, toEmailConfigForm(current))
     editingHasPassword.value = current.hasPassword
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -253,13 +257,9 @@ async function openEdit(row: EmailConfigRow) {
 }
 
 async function onSubmit() {
-  const problem = findEmailConfigProblem(form)
-  if (problem) {
-    toast.warning(emailConfigProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id)
       await emailConfigsApi.update(toUpdateBody({ ...form, id: form.id }))
@@ -270,7 +270,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('notification.email_configs.message.save_failed')
+    toast.danger(errorText(error) || t('notification.email_configs.message.save_failed'))
   }
   finally {
     submitting.value = false
@@ -316,35 +316,40 @@ async function removeRow(row: EmailConfigRow) {
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitting" :form-id="editFormId">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="email-config-form" @submit="onSubmit">
-        <XhFieldRoot :required="!form.id">
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" :required="!form.id">
           <XhFieldLabel>{{ t('notification.email_configs.form.config_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.code" name="code" clearable :max-length="64" :disabled="Boolean(form.id)" :placeholder="t('notification.email_configs.form.config_code_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('notification.email_configs.form.config_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="128" :placeholder="t('notification.email_configs.form.config_name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('smtpHost')" required>
           <XhFieldLabel>{{ t('notification.email_configs.form.smtp_host') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.smtpHost" name="smtpHost" clearable :max-length="256" :placeholder="t('notification.email_configs.form.smtp_host_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('smtpHost') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('smtpPort')" required>
           <XhFieldLabel>{{ t('notification.email_configs.form.smtp_port') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="form.smtpPort" name="smtpPort" :min="1" :max="65535" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('smtpPort') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('fromEmail')" required>
           <XhFieldLabel>{{ t('notification.email_configs.form.from_email') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.fromEmail" name="fromEmail" clearable :max-length="256" autocomplete="off" :placeholder="t('notification.email_configs.form.from_email_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('fromEmail') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.email_configs.form.from_name') }}</XhFieldLabel>
@@ -396,9 +401,6 @@ async function removeRow(row: EmailConfigRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" :placeholder="t('notification.email_configs.form.remark_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

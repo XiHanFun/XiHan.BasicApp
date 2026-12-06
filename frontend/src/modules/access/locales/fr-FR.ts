@@ -675,7 +675,6 @@ export default {
       label_impersonating: 'Usurpation',
       hint_impersonating: 'Décider comme une session d’usurpation',
       action_run: 'Essayer',
-      msg_trial_required: 'Choisissez un utilisateur et une permission',
       msg_trial_failed: 'Échec de l’essai',
       result_title: 'Résultat de l’essai',
       trial_context: '{user} · IP {ip} · {time} ({zone})',
@@ -782,7 +781,6 @@ export default {
         help_period: 'Période de comptage, un jour au plus (86400 secondes).',
         help_partition: 'Par IP : chaque adresse source est comptée à part. Par utilisateur : chaque utilisateur connecté est compté à part, les requêtes anonymes ne sont pas comptées. Par identifiant : chaque identifiant d’API est compté à part, les appels non signés ne sont pas comptés.',
         summary: '{permits} appels / {seconds} s, {partition}',
-        incomplete: 'Saisissez les appels et la période',
         partitions: {
           address: 'par IP',
           principal: 'par utilisateur',

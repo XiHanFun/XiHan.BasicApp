@@ -1,6 +1,13 @@
+import type { IngestForm } from '@/modules/ai/views/knowledge-documents/use-knowledge-documents'
 import { describe, expect, it } from 'vitest'
-import { citationTitle, knowledgeDocumentsResource, splitByHit, useKnowledgeDetail, useKnowledgeIngest, useKnowledgePlayground } from '@/modules/ai/views/knowledge-documents/use-knowledge-documents'
+import { citationTitle, emptyIngestForm, ingestProblems, knowledgeDocumentsResource, queryProblems, splitByHit, useKnowledgeDetail, useKnowledgeIngest, useKnowledgePlayground } from '@/modules/ai/views/knowledge-documents/use-knowledge-documents'
 import { configureRequest } from '~/request'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -136,7 +143,7 @@ describe('useKnowledgeIngest', () => {
     })
   })
 
-  it('字段错误挂回字段，弹窗留着', async () => {
+  it('后端的失败原样抛出由页面提示，弹窗留着', async () => {
     record(() => json(400, {
       type: 'x',
       title: 'x',
@@ -149,10 +156,21 @@ describe('useKnowledgeIngest', () => {
     }, 'application/problem+json'))
     const ingest = useKnowledgeIngest()
     ingest.startCreate()
-    expect(await ingest.submit()).toBeNull()
+    await expect(ingest.submit()).rejects.toThrow('bad')
     expect(ingest.open.value).toBe(true)
-    expect(ingest.fieldError('title')).toBe('required')
-    expect(ingest.submitError.value).toBeNull()
+    expect(ingest.submitting.value).toBe(false)
+  })
+
+  it('提交前查出全部问题：标题与内容必填，只有空白也算没填', () => {
+    const problemsOf = (patch: Partial<IngestForm>) => Object.fromEntries(Object.entries(ingestProblems(t, {
+      ...emptyIngestForm(),
+      ...patch,
+    })).filter(([, message]) => message))
+    expect(problemsOf({ title: 'Handbook', text: '  line one\n' })).toEqual({})
+    expect(problemsOf({ title: ' ', text: '\n' })).toEqual({
+      title: 'common.messages.field_required{"field":"ai.knowledge_documents.form_title"}',
+      text: 'common.messages.field_required{"field":"ai.knowledge_documents.form_text"}',
+    })
   })
 
   it('索引失败的文档照样返回，由页面按状态提示', async () => {
@@ -173,6 +191,11 @@ describe('useKnowledgeIngest', () => {
 })
 
 describe('useKnowledgePlayground', () => {
+  it('没填问题报在问题框下', () => {
+    expect(queryProblems(t, '  ')).toEqual({ question: 'ai.knowledge_documents.validate_query' })
+    expect(queryProblems(t, ' refund? ').question).toBe(false)
+  })
+
   it('没填问题不发请求', async () => {
     const calls = record(() => json(200, { answer: null, citations: [] }))
     const playground = useKnowledgePlayground()

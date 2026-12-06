@@ -8,14 +8,13 @@ import type { ConditionAttribute } from '../roles/permission-condition'
 import type { AccessPolicyAction, AccessPolicyConditionInput, AccessPolicyRateLimitPartition, AccessPolicyRow, AccessPolicyTemplate, ConditionGroupModel } from './access-policy'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { policies as policiesApi } from '~/contracts'
 import { usePermission } from '~/hooks'
-import { ApiError } from '~/request'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import { describeCondition } from '../roles/condition-labels'
@@ -24,16 +23,17 @@ import {
   ACCESS_POLICY_PHASES,
   ACCESS_POLICY_RATE_LIMIT_PARTITIONS,
   ACCESS_POLICY_STATUSES,
+  accessPolicyProblems,
   accessPolicyResource,
   actionLabel,
   actionTone,
   codeFromTemplate,
-  findIncomplete,
-  incompleteMessage,
+  conditionsProblem,
   MAX_RATE_LIMIT_PERIOD_SECONDS,
   MAX_RATE_LIMIT_PERMITS,
   partitionLabel,
   phaseLabel,
+  rateLimitProblems,
   rateLimitText,
   statusLabel,
   templateText,
@@ -448,7 +448,6 @@ function emptyForm(): PolicyFormModel {
 
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 const form = reactive<PolicyFormModel>(emptyForm())
 const groups = ref<ConditionGroupModel[]>([])
 const modalTitle = computed(() => (form.id
@@ -456,6 +455,26 @@ const modalTitle = computed(() => (form.id
   : t('access.policies.create_title')))
 const draftConditions = computed(() => toConditions(groups.value, catalog.value))
 const placeholderNetwork = computed(() => usesPlaceholderNetwork(draftConditions.value))
+/** 条件编辑在表单外、同在对话框正文里：从正文里找第一个出错的控件 */
+const editRoot = () => document.getElementById(editFormId)?.parentElement
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => accessPolicyProblems(t, form, groups.value, catalog.value),
+  root: editRoot,
+})
+/** 试运行草稿只要条件填完 */
+const draftErrors = useFieldErrors({
+  validate: () => ({
+    conditions: conditionsProblem(t, groups.value, catalog.value),
+  }),
+  root: editRoot,
+})
+const conditionsError = computed(() => fieldErrors.error('conditions') ?? draftErrors.error('conditions'))
+
+function clearFieldErrors() {
+  fieldErrors.clear()
+  draftErrors.clear()
+}
 
 async function openCreate(template: AccessPolicyTemplate | null) {
   if (!await ensureCatalog())
@@ -473,7 +492,7 @@ async function openCreate(template: AccessPolicyTemplate | null) {
       }
     : {})
   groups.value = toGroups(template?.conditions ?? [], catalog.value)
-  submitError.value = null
+  clearFieldErrors()
   modalVisible.value = true
 }
 
@@ -498,7 +517,7 @@ async function openEdit(row: AccessPolicyRow) {
       remark: current.remark ?? '',
     })
     groups.value = toGroups(current.conditions, catalog.value)
-    submitError.value = null
+    clearFieldErrors()
     modalVisible.value = true
   }
   catch (error) {
@@ -506,35 +525,8 @@ async function openEdit(row: AccessPolicyRow) {
   }
 }
 
-/** 提交前校验：缺什么先提示，不发请求 */
-function validate(): boolean {
-  const code = form.code.trim()
-  if (!code) {
-    toast.warning(t('access.policies.warn_code_required'))
-    return false
-  }
-  if (/\s/.test(code)) {
-    toast.warning(t('access.policies.warn_code_whitespace'))
-    return false
-  }
-  if (!form.name.trim()) {
-    toast.warning(t('access.policies.warn_name_required'))
-    return false
-  }
-  if (form.effectiveAt != null && form.expiresAt != null && form.effectiveAt >= form.expiresAt) {
-    toast.warning(t('access.policies.warn_time_order'))
-    return false
-  }
-  const incomplete = findIncomplete(groups.value, catalog.value)
-  if (incomplete) {
-    toast.warning(incompleteMessage(t, incomplete))
-    return false
-  }
-  return true
-}
-
 async function onSubmit() {
-  if (!validate())
+  if (!fieldErrors.check())
     return
   const shared = {
     code: form.code.trim(),
@@ -552,7 +544,6 @@ async function onSubmit() {
     conditions: draftConditions.value,
   }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id)
       await policiesApi.update({ id: form.id, ...shared })
@@ -563,9 +554,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = error instanceof ApiError
-      ? error.detail
-      : String(error)
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     submitting.value = false
@@ -588,11 +577,8 @@ function openTrial(target: typeof trialTarget.value) {
 
 /** 草稿按拒绝来试：结果说的是启用拦截后会不会拦下 */
 function trialDraft() {
-  const incomplete = findIncomplete(groups.value, catalog.value)
-  if (incomplete) {
-    toast.warning(incompleteMessage(t, incomplete))
+  if (!draftErrors.check())
     return
-  }
   openTrial({
     title: form.name.trim() || t('access.policies.draft'),
     policyId: null,
@@ -628,6 +614,10 @@ const partitionOptions = computed<SelectOption[]>(() => ACCESS_POLICY_RATE_LIMIT
   label: partitionLabel(t, partition),
   value: partition,
 })))
+const rateLimitErrors = useFieldErrors({
+  validate: () => rateLimitProblems(t, rateLimitForm),
+  root: rateLimitFormId,
+})
 
 function openRateLimit(row: AccessPolicyRow) {
   rateLimitForm.id = row.id
@@ -635,15 +625,14 @@ function openRateLimit(row: AccessPolicyRow) {
   rateLimitForm.permits = row.rateLimit?.permits ?? 100
   rateLimitForm.periodSeconds = row.rateLimit?.periodSeconds ?? 60
   rateLimitForm.partitionBy = row.rateLimit?.partitionBy ?? 'Address'
+  rateLimitErrors.clear()
   rateLimitVisible.value = true
 }
 
 async function onSubmitRateLimit() {
-  if (rateLimitForm.permits == null || rateLimitForm.periodSeconds == null) {
-    toast.warning(t('access.policies.rate_limit.incomplete'))
+  // 两项为空已由校验报在字段下方，后两个判断只为收窄类型
+  if (!rateLimitErrors.check() || rateLimitForm.permits == null || rateLimitForm.periodSeconds == null)
     return
-  }
-
   rateLimitSaving.value = true
   try {
     await policiesApi.setAction({
@@ -816,17 +805,19 @@ async function removeRow(row: AccessPolicyRow) {
         </XhAlertContent>
       </XhAlertRoot>
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="access-policy-form" @submit="onSubmit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" required>
           <XhFieldLabel>{{ t('access.policies.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.code" name="code" clearable :disabled="Boolean(form.id)" :max-length="100" :placeholder="t('access.policies.ph_code')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('access.policies.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="200" :placeholder="t('access.policies.ph_name')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('access.policies.fields.priority') }}</XhFieldLabel>
@@ -846,11 +837,12 @@ async function removeRow(row: AccessPolicyRow) {
             <XDatePicker v-model:value="form.effectiveAt" clearable show-time />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot>
+        <XhFieldRoot :invalid="fieldErrors.invalid('expiresAt')">
           <XhFieldLabel>{{ t('access.policies.fields.expires_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="form.expiresAt" clearable show-time />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('expiresAt') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('access.policies.fields.description') }}</XhFieldLabel>
@@ -864,11 +856,8 @@ async function removeRow(row: AccessPolicyRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" :placeholder="t('access.policies.ph_remark')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
-      <AccessPolicyConditionEditor v-model:groups="groups" :catalog="catalog" :platform="isPlatform" />
+      <AccessPolicyConditionEditor v-model:groups="groups" :catalog="catalog" :platform="isPlatform" :error="conditionsError" />
       <div v-if="hasPermission('access.policies.trial')" class="policy-form__trial">
         <XhButton variant="outline" size="sm" @click="trialDraft">
           <XhButtonLabel>{{ t('access.policies.trial_draft') }}</XhButtonLabel>
@@ -883,21 +872,23 @@ async function removeRow(row: AccessPolicyRow) {
       :form-id="rateLimitFormId"
     >
       <XhFormRoot :id="rateLimitFormId" class="xh-edit-form-grid" data-testid="policy-rate-limit-form" @submit.prevent="onSubmitRateLimit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="rateLimitErrors.invalid('permits')" required>
           <XFieldLabel :help="t('access.policies.rate_limit.help_permits')">
             {{ t('access.policies.rate_limit.permits') }}
           </XFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="rateLimitForm.permits" name="permits" :min="1" :max="MAX_RATE_LIMIT_PERMITS" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ rateLimitErrors.error('permits') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="rateLimitErrors.invalid('periodSeconds')" required>
           <XFieldLabel :help="t('access.policies.rate_limit.help_period')">
             {{ t('access.policies.rate_limit.period') }}
           </XFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="rateLimitForm.periodSeconds" name="periodSeconds" :min="1" :max="MAX_RATE_LIMIT_PERIOD_SECONDS" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ rateLimitErrors.error('periodSeconds') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot required>
           <XFieldLabel :help="t('access.policies.rate_limit.help_partition')">

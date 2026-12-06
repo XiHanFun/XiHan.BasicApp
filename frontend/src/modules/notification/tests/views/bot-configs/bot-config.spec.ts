@@ -1,7 +1,7 @@
 import type { BotConfigForm, BotConfigRow } from '@/modules/notification/views/bot-configs/bot-config'
 import { describe, expect, it } from 'vitest'
 import { botProviderLabel } from '@/modules/notification/labels'
-import { BOT_CONFIG_QUERY, botConfigProblemMessage, botConfigResource, emptyBotConfigForm, findBotConfigProblem, isOfficialWebhook, supportsSigning, toBotConfigForm, toCreateBody, toUpdateBody } from '@/modules/notification/views/bot-configs/bot-config'
+import { BOT_CONFIG_QUERY, botConfigProblems, botConfigResource, emptyBotConfigForm, isOfficialWebhook, supportsSigning, toBotConfigForm, toCreateBody, toUpdateBody } from '@/modules/notification/views/bot-configs/bot-config'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
@@ -35,6 +35,11 @@ function stub(...responses: object[]): { method: string, url: string, body: unkn
 }
 
 const DINGTALK = 'https://oapi.dingtalk.com/robot/send?access_token=abc'
+
+/** 只留报了问题的字段 */
+function problemsOf(value: BotConfigForm) {
+  return Object.fromEntries(Object.entries(botConfigProblems(t, value)).filter(([, message]) => message))
+}
 
 function form(patch: Partial<BotConfigForm> = {}): BotConfigForm {
   return {
@@ -111,15 +116,14 @@ describe('机器人配置的 Webhook 地址', () => {
 })
 
 describe('机器人配置的表单', () => {
-  it('提交前找出第一处问题：编码文法、名称、Webhook 必填且须是官方地址；编辑不查编码', () => {
-    expect(findBotConfigProblem(form())).toBeNull()
-    expect(findBotConfigProblem(form({ code: 'Bot Alert' }))).toBe('code')
-    expect(findBotConfigProblem(form({ id: 'b1', code: 'Bot Alert' }))).toBeNull()
-    expect(findBotConfigProblem(form({ name: ' ' }))).toBe('name')
-    expect(findBotConfigProblem(form({ webhookUrl: ' ' }))).toBe('webhook_url')
-    expect(findBotConfigProblem(form({ provider: 'Lark' }))).toBe('webhook_url_invalid')
-    expect(botConfigProblemMessage(t, 'webhook_url_invalid')).toBe('notification.bot_configs.message.webhook_url_invalid')
-    expect(botConfigProblemMessage(t, 'code')).toBe('notification.bot_configs.message.input_config_code')
+  it('提交前查出全部问题：编码文法、名称、Webhook 必填且须是官方地址；编辑不查编码', () => {
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ code: 'Bot Alert' }))).toEqual({ code: 'notification.bot_configs.message.input_config_code' })
+    expect(problemsOf(form({ id: 'b1', code: 'Bot Alert' }))).toEqual({})
+    expect(problemsOf(form({ name: ' ' }))).toEqual({ name: 'notification.bot_configs.message.input_config_name' })
+    expect(problemsOf(form({ webhookUrl: ' ' }))).toEqual({ webhookUrl: 'notification.bot_configs.message.input_webhook_url' })
+    expect(problemsOf(form({ provider: 'Lark' }))).toEqual({ webhookUrl: 'notification.bot_configs.message.webhook_url_invalid' })
+    expect(Object.keys(problemsOf(form({ code: '', name: '', webhookUrl: '' })))).toEqual(['code', 'name', 'webhookUrl'])
   })
 
   it('签名密钥与关键词只有钉钉、飞书带；企业微信一律写 null，空白写 null', () => {

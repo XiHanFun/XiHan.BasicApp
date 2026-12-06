@@ -675,7 +675,6 @@ export default {
       label_impersonating: '代理ログイン',
       hint_impersonating: '代理ログインのセッションとして判定',
       action_run: '試算',
-      msg_trial_required: 'ユーザーと権限コードを選択してください',
       msg_trial_failed: '試算に失敗しました',
       result_title: '試算結果',
       trial_context: '{user} · IP {ip} · {time}（{zone}）',
@@ -782,7 +781,6 @@ export default {
         help_period: 'カウント期間。最長 1 日（86400 秒）。',
         help_partition: 'IP ごと：送信元アドレスごとに数えます。ユーザーごと：ログインユーザーごとに数え、匿名リクエストは数えません。認証情報ごと：API 認証情報ごとに数え、署名なしの呼び出しは数えません。',
         summary: '{permits} 回 / {seconds} 秒、{partition}',
-        incomplete: '回数と期間を入力してください',
         partitions: {
           address: 'IP ごと',
           principal: 'ユーザーごと',

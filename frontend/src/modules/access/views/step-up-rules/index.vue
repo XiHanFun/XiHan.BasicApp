@@ -14,10 +14,10 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, SchemaPage, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { stepUpRules } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { MAX_MAX_AGE, MIN_MAX_AGE, stepUpRulesResource, useStepUpRuleEditor } from './use-step-up-rules'
+import { MAX_MAX_AGE, MIN_MAX_AGE, stepUpRuleProblems, stepUpRulesResource, useStepUpRuleEditor } from './use-step-up-rules'
 
 defineOptions({ name: 'AccessStepUpRulesPage' })
 
@@ -28,6 +28,11 @@ const resource = stepUpRulesResource()
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => stepUpRuleProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -148,11 +153,14 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
-      editor.startCreate()
+      fieldErrors.clear()
+      editor.startCreate().catch((error: unknown) => toast.danger((error as Error).message || t('common.messages.load_failed')))
       break
     case 'edit':
-      if (row)
+      if (row) {
+        fieldErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'delete':
       if (row)
@@ -217,12 +225,15 @@ const modalTitle = computed(() => editor.isEdit.value
   : t('access.step_up_rules.modal_add_title'))
 
 async function onSubmit() {
-  if (await editor.submit()) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
   }
-  else if (editor.submitError.value) {
-    toast.danger(editor.submitError.value)
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 </script>
@@ -236,7 +247,7 @@ async function onSubmit() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('operationId')" required class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('operationId')" required class="xh-span-2">
           <XFieldLabel :help="t('access.step_up_rules.operation_help')">
             {{ t('access.step_up_rules.fields.operation') }}
           </XFieldLabel>
@@ -251,29 +262,22 @@ async function onSubmit() {
               @update:value="onOperationChange"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('operationId')">
-            {{ editor.fieldError('operationId') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('operationId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('maxAge')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('maxAge')" required>
           <XFieldLabel :help="maxAgeHelp">
             {{ t('access.step_up_rules.fields.max_age_seconds') }}
           </XFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.maxAge" name="maxAge" :min="MIN_MAX_AGE" :max="MAX_MAX_AGE" :step="30" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('maxAge')">
-            {{ editor.fieldError('maxAge') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('maxAge') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('remark')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('access.step_up_rules.fields.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.remark" name="remark" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('remark')">
-            {{ editor.fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
       </XhFormRoot>
     </XEditModal>

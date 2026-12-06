@@ -6,6 +6,7 @@
 import type { Tone } from '@xihan-ui/core'
 import type { VNode } from 'vue'
 import type { SchemaQueryParams, SchemaResource, SchemaSelectOption } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { h, ref } from 'vue'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
@@ -227,28 +228,22 @@ export function isWebhookUrl(value: string): boolean {
   }
 }
 
-/** 表单的第一处问题（提交前校验）；都好为空 */
-export type WebhookSubscriptionProblem = 'event_types' | 'failure_threshold' | 'name' | 'url'
+/** 提交前要校验的字段 */
+export type WebhookSubscriptionField = 'eventTypes' | 'failureThreshold' | 'name' | 'url'
 
-export function findWebhookSubscriptionProblem(form: WebhookSubscriptionForm): WebhookSubscriptionProblem | null {
-  if (!form.name.trim())
-    return 'name'
-  if (!isWebhookUrl(form.url))
-    return 'url'
-  if (form.eventTypes.length === 0)
-    return 'event_types'
+/**
+ * 表单的全部问题（提交前校验），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function webhookSubscriptionProblems(t: Translate, form: WebhookSubscriptionForm): FieldProblems<WebhookSubscriptionField> {
   const threshold = form.failureThreshold
-  if (threshold === null || !Number.isInteger(threshold) || threshold < FAILURE_THRESHOLD_RANGE.min || threshold > FAILURE_THRESHOLD_RANGE.max)
-    return 'failure_threshold'
-  return null
-}
-
-export function webhookSubscriptionProblemMessage(t: Translate, problem: WebhookSubscriptionProblem): string {
-  switch (problem) {
-    case 'name': return t('openplatform.webhook_subscriptions.msg_input_name')
-    case 'url': return t('openplatform.webhook_subscriptions.msg_url_invalid')
-    case 'event_types': return t('openplatform.webhook_subscriptions.msg_select_event_types')
-    case 'failure_threshold': return t('openplatform.webhook_subscriptions.msg_threshold_invalid', FAILURE_THRESHOLD_RANGE)
+  return {
+    name: !form.name.trim() && t('openplatform.webhook_subscriptions.msg_input_name'),
+    failureThreshold: (threshold === null || !Number.isInteger(threshold) || threshold < FAILURE_THRESHOLD_RANGE.min || threshold > FAILURE_THRESHOLD_RANGE.max)
+      && t('openplatform.webhook_subscriptions.msg_threshold_invalid', FAILURE_THRESHOLD_RANGE),
+    url: !isWebhookUrl(form.url) && t('openplatform.webhook_subscriptions.msg_url_invalid'),
+    eventTypes: form.eventTypes.length === 0 && t('openplatform.webhook_subscriptions.msg_select_event_types'),
   }
 }
 
@@ -256,10 +251,10 @@ function blankToNull(value: string): null | string {
   return value.trim() || null
 }
 
-/** 阈值须已经 findWebhookSubscriptionProblem 校验，未填即抛错而不补缺省值 */
+/** 阈值须已经 webhookSubscriptionProblems 校验，未填即抛错而不补缺省值 */
 function threshold(value: null | number): number {
   if (value === null)
-    throw new Error('失败阈值未填写：提交前须先经 findWebhookSubscriptionProblem 校验')
+    throw new Error('失败阈值未填写：提交前须先经 webhookSubscriptionProblems 校验')
   return value
 }
 

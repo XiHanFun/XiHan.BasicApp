@@ -7,20 +7,18 @@
 import type { StorageConfigForm, StorageConfigRow, StorageType } from './storage-config'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
+import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { storageConfigs as storageConfigsApi } from '~/contracts'
-import { ApiError } from '~/request'
 import {
-  configProblemMessage,
   emptyStorageConfigForm,
-  findConfigProblem,
   isRemote,
   STORAGE_CONFIG_STATUSES,
   STORAGE_TYPES,
+  storageConfigProblems,
   storageConfigResource,
   storageConfigStatusLabel,
   storageTypeLabel,
@@ -251,7 +249,6 @@ function onAction(payload: SchemaActionPayload) {
 // ── 新建 / 编辑 ─────────────────────────────────────────────────
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 /** 编辑的配置是否已存了访问密钥：已存的留空即保留，占位提示随之改 */
 const editingHasSecret = ref(false)
 const form = reactive<StorageConfigForm>(emptyStorageConfigForm())
@@ -262,11 +259,16 @@ const remote = computed(() => isRemote(form.type))
 const secretPlaceholder = computed(() => (form.id && editingHasSecret.value
   ? t('files.storage_configs.form.secret_configured')
   : t('files.storage_configs.form.secret_placeholder')))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => storageConfigProblems(t, form, editingHasSecret.value),
+  root: editFormId,
+})
 
 function openCreate() {
   Object.assign(form, emptyStorageConfigForm())
   editingHasSecret.value = false
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
 }
 
@@ -275,7 +277,7 @@ async function openEdit(row: StorageConfigRow) {
     const current = await storageConfigsApi.get({ id: row.id })
     Object.assign(form, toStorageConfigForm(current))
     editingHasSecret.value = current.hasSecretAccessKey
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -295,13 +297,9 @@ function changeEnabled(enabled: boolean) {
 }
 
 async function onSubmit() {
-  const problem = findConfigProblem(form, editingHasSecret.value)
-  if (problem) {
-    toast.warning(configProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id)
       await storageConfigsApi.update(toUpdateBody({ ...form, id: form.id }))
@@ -312,9 +310,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = error instanceof ApiError
-      ? error.detail
-      : String(error)
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     submitting.value = false
@@ -360,17 +356,19 @@ async function removeRow(row: StorageConfigRow) {
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitting" :form-id="editFormId">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="storage-config-form" @submit="onSubmit">
-        <XhFieldRoot :required="!form.id">
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" :required="!form.id">
           <XhFieldLabel>{{ t('files.storage_configs.form.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.code" name="code" clearable :max-length="100" :disabled="Boolean(form.id)" :placeholder="t('files.storage_configs.form.code_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('files.storage_configs.form.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="200" :placeholder="t('files.storage_configs.form.name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot required>
           <XhFieldLabel>{{ t('files.storage_configs.form.type') }}</XhFieldLabel>
@@ -386,11 +384,12 @@ async function removeRow(row: StorageConfigRow) {
         </XhFieldRoot>
 
         <template v-if="remote">
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('endpoint')" required>
             <XhFieldLabel>{{ t('files.storage_configs.form.endpoint') }}</XhFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="form.endpoint" name="endpoint" clearable :max-length="500" :placeholder="t('files.storage_configs.form.endpoint_placeholder')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('endpoint') }}</XhFieldErrorText>
           </XhFieldRoot>
           <XhFieldRoot>
             <XhFieldLabel>{{ t('files.storage_configs.form.region') }}</XhFieldLabel>
@@ -398,25 +397,28 @@ async function removeRow(row: StorageConfigRow) {
               <XInput v-model:value="form.region" name="region" clearable :max-length="100" :placeholder="t('files.storage_configs.form.region_placeholder')" />
             </XhFieldControl>
           </XhFieldRoot>
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('bucket')" required>
             <XFieldLabel :help="t('files.storage_configs.form.bucket_hint')">
               {{ t('files.storage_configs.form.bucket') }}
             </XFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="form.bucket" name="bucket" clearable :max-length="63" :placeholder="t('files.storage_configs.form.bucket_placeholder')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('bucket') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('accessKeyId')" required>
             <XhFieldLabel>{{ t('files.storage_configs.form.access_key_id') }}</XhFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="form.accessKeyId" name="accessKeyId" clearable :max-length="200" placeholder="AccessKeyId" autocomplete="off" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('accessKeyId') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot class="xh-span-2" :required="!(form.id && editingHasSecret)">
+          <XhFieldRoot :invalid="fieldErrors.invalid('secretAccessKey')" class="xh-span-2" :required="!(form.id && editingHasSecret)">
             <XhFieldLabel>{{ t('files.storage_configs.form.secret_access_key') }}</XhFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="form.secretAccessKey" name="secretAccessKey" type="password" :max-length="500" autocomplete="new-password" :placeholder="secretPlaceholder" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('secretAccessKey') }}</XhFieldErrorText>
           </XhFieldRoot>
           <XhFieldRoot class="xh-span-2">
             <XFieldLabel :help="t('files.storage_configs.form.conditional_writes_hint')">
@@ -427,13 +429,14 @@ async function removeRow(row: StorageConfigRow) {
             </XhFieldControl>
           </XhFieldRoot>
         </template>
-        <XhFieldRoot v-else class="xh-span-2" required>
+        <XhFieldRoot v-else :invalid="fieldErrors.invalid('bucket')" class="xh-span-2" required>
           <XFieldLabel :help="t('files.storage_configs.form.bucket_hint')">
             {{ t('files.storage_configs.form.local_bucket') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.bucket" name="bucket" clearable :max-length="63" :placeholder="t('files.storage_configs.form.local_bucket_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('bucket') }}</XhFieldErrorText>
         </XhFieldRoot>
 
         <template v-if="!form.id">
@@ -457,9 +460,6 @@ async function removeRow(row: StorageConfigRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" :placeholder="t('files.storage_configs.form.remark_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

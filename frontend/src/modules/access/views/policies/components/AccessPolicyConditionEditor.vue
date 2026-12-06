@@ -6,13 +6,13 @@
 <script setup lang="ts">
 import type { ConditionAttribute, ConditionOperator } from '../../roles/permission-condition'
 import type { ConditionGroupModel, ConditionRowModel } from '../access-policy'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldErrorText, XhFieldRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XInput, XSelect } from '~/components'
 import { attributeLabel, operatorLabel, valueHint } from '../../roles/condition-labels'
 import { CONDITION_OPERATORS, requiresValue } from '../../roles/permission-condition'
-import { emptyRow, newKey, phaseLabel, phaseOf } from '../access-policy'
+import { conditionRowGap, emptyRow, newKey, phaseLabel, phaseOf } from '../access-policy'
 
 /**
  * 访问策略的条件编辑：组内全部满足这组才满足，任一组满足策略就命中；时机按用到的属性推出
@@ -25,7 +25,9 @@ const props = withDefaults(defineProps<{
   platform: boolean
   /** 是否显示时机（约束规则的条件不分时机） */
   showPhase?: boolean
-}>(), { showPhase: true })
+  /** 提交前校验报出的问题：显示在编辑器底部，没填完的各条同时标红 */
+  error?: string
+}>(), { showPhase: true, error: undefined })
 
 const groups = defineModel<ConditionGroupModel[]>('groups', { required: true })
 
@@ -44,6 +46,13 @@ function operatorOptionsFor(row: ConditionRowModel) {
     value: operator,
     label: operatorLabel(t, operator),
   }))
+}
+
+/** 报出问题后标出这条没填完的地方，跟着输入重算 */
+function gapOf(row: ConditionRowModel) {
+  return props.error
+    ? conditionRowGap(row, props.catalog)
+    : null
 }
 
 function hintFor(row: ConditionRowModel) {
@@ -124,6 +133,7 @@ function removeRow(group: ConditionGroupModel, index: number) {
                 <XSelect
                   :value="row.attribute || null"
                   :options="attributeOptions"
+                  :invalid="gapOf(row) === 'attribute'"
                   :placeholder="t('access.policies.editor.attribute_placeholder')"
                   :aria-label="t('access.policies.editor.attribute')"
                   @update:value="value => onAttributeChange(row, value)"
@@ -131,6 +141,7 @@ function removeRow(group: ConditionGroupModel, index: number) {
                 <XInput
                   v-if="attributeOf(row)?.isFamily"
                   v-model:value="row.familySuffix"
+                  :invalid="gapOf(row) === 'family_suffix'"
                   :placeholder="t('access.policies.editor.family_suffix')"
                   :aria-label="t('access.policies.editor.family_suffix')"
                 />
@@ -149,6 +160,7 @@ function removeRow(group: ConditionGroupModel, index: number) {
               <XInput
                 v-model:value="row.value"
                 :disabled="!requiresValue(row.operator)"
+                :invalid="gapOf(row) === 'value'"
                 :placeholder="hintFor(row)"
                 :aria-label="t('access.policies.editor.value')"
               />
@@ -175,6 +187,9 @@ function removeRow(group: ConditionGroupModel, index: number) {
       </XhButtonIndicator>
       <XhButtonLabel>{{ t('access.policies.editor.add_group') }}</XhButtonLabel>
     </XhButton>
+    <XhFieldRoot v-if="error" invalid>
+      <XhFieldErrorText>{{ error }}</XhFieldErrorText>
+    </XhFieldRoot>
   </div>
 </template>
 

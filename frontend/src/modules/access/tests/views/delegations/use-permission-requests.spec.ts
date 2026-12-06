@@ -5,6 +5,7 @@ import {
   canResubmit,
   canTrace,
   canWithdraw,
+  permissionRequestProblems,
   permissionRequestsResource,
   requestName,
   requestTarget,
@@ -199,10 +200,29 @@ describe('申请表单与请求', () => {
       permissionCode: 'identity.users.read',
     }))).toMatchObject({ targetKind: 'permission', roleId: '', permissionCode: 'identity.users.read' })
   })
+
+  it('提交前查出全部问题：选中那种申请对象与申请原因要填', () => {
+    const t = (key: string) => key
+    const blank = {
+      ...toForm(request()),
+      roleId: '',
+      reason: '  ',
+    }
+    expect(permissionRequestProblems(t, blank)).toEqual({
+      roleId: 'access.permission_requests.msg_role_required',
+      permissionCode: false,
+      reason: 'access.permission_requests.msg_reason_required',
+    })
+    expect(permissionRequestProblems(t, { ...blank, targetKind: 'permission' })).toMatchObject({
+      roleId: false,
+      permissionCode: 'access.permission_requests.msg_permission_required',
+    })
+    expect(Object.values(permissionRequestProblems(t, toForm(request()))).filter(Boolean)).toEqual([])
+  })
 })
 
 describe('usePermissionRequestEditor', () => {
-  it('打开即取申请候选（不调角色列表与权限目录）；发起走 create，审批未启用的 503 留在弹窗里', async () => {
+  it('打开即取申请候选（不调角色列表与权限目录）；发起走 create，审批未启用的 503 原样抛出、弹窗不关', async () => {
     const calls = record((call) => {
       if (call.url === '/api/permission-requests:candidates') {
         return json(200, {
@@ -234,13 +254,13 @@ describe('usePermissionRequestEditor', () => {
     expect(calls.some(c => c.url === '/api/roles:list' || c.url === '/api/permissions')).toBe(false)
 
     Object.assign(editor.form, { roleId: 'r-1', reason: '月底结账' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('approval not enabled')
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/permission-requests' })
-    expect(editor.submitError.value).toBe('approval not enabled')
+    expect(editor.submitting.value).toBe(false)
     expect(editor.open.value).toBe(true)
   })
 
-  it('带申请打开即修改重提：回填并走 update，字段错误挂回字段', async () => {
+  it('带申请打开即修改重提：回填并走 update，后端校验失败原样抛出', async () => {
     const calls = record((call) => {
       if (call.url === '/api/permission-requests:candidates')
         return json(200, { roles: [], permissions: [] })
@@ -258,7 +278,7 @@ describe('usePermissionRequestEditor', () => {
     await editor.start(request())
     expect(editor.editingId.value).toBe('pr-1')
     expect(editor.form).toMatchObject({ targetKind: 'role', roleId: 'r-1', reason: '月底结账' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(calls.at(-1)).toMatchObject({ method: 'PUT', url: '/api/permission-requests/pr-1' })
     // ID 走路径（客户端把路径参数从请求体里拿掉），请求体是新内容
     expect(calls.at(-1)!.body).toMatchObject({
@@ -267,8 +287,7 @@ describe('usePermissionRequestEditor', () => {
       reason: '月底结账',
       expectedExpiresAt: '2026-12-01T00:00:00.000Z',
     })
-    expect(editor.fieldError('expectedExpiresAt')).toBe('too early')
-    expect(editor.submitError.value).toBeNull()
+    expect(editor.open.value).toBe(true)
   })
 })
 

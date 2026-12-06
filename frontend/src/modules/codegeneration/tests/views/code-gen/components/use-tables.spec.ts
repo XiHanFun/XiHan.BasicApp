@@ -1,5 +1,6 @@
+import type { TableEditForm } from '@/modules/codegeneration/views/code-gen/components/use-tables'
 import { describe, expect, it } from 'vitest'
-import { actionsConflict, enumKey, parseEnabledActions, serializeEnabledActions, tablesResource } from '@/modules/codegeneration/views/code-gen/components/use-tables'
+import { actionsConflict, enumKey, parseEnabledActions, serializeEnabledActions, tableEditProblems, tablesResource } from '@/modules/codegeneration/views/code-gen/components/use-tables'
 import { configureRequest } from '~/request'
 
 describe('包含操作', () => {
@@ -26,6 +27,67 @@ describe('包含操作', () => {
   it('只勾导入不勾新建是冲突', () => {
     expect(actionsConflict(['import'])).toBe(true)
     expect(actionsConflict(['import', 'create'])).toBe(false)
+  })
+})
+
+describe('表配置的表单', () => {
+  function form(patch: Partial<TableEditForm> = {}): TableEditForm {
+    return {
+      tableName: 'sys_order',
+      tableComment: '',
+      className: 'SysOrder',
+      namespace: '',
+      moduleName: '',
+      businessName: '',
+      functionName: '',
+      author: '',
+      templateType: 'Single',
+      deliveryType: 'Zip',
+      scope: 'All',
+      target: 'NewPackage',
+      enabledActions: ['create', 'import'],
+      databaseType: 'PostgreSql',
+      primaryKeyColumn: null,
+      treeParentColumn: null,
+      treeNameColumn: null,
+      masterTableId: null,
+      masterForeignKey: null,
+      status: 'Active',
+      ...patch,
+    }
+  }
+
+  /** 只留报了问题的字段 */
+  function problemsOf(patch: Partial<TableEditForm>) {
+    return Object.fromEntries(Object.entries(tableEditProblems(key => key, form(patch))).filter(([, message]) => message))
+  }
+
+  it('提交前查出全部问题：表名与类名必填，只勾导入不勾新建报在包含操作上', () => {
+    expect(problemsOf({})).toEqual({})
+    expect(problemsOf({
+      tableName: ' ',
+      className: '',
+      enabledActions: ['import'],
+    })).toEqual({
+      tableName: 'codegeneration.code_gen.table_edit.validate_table_name',
+      className: 'codegeneration.code_gen.table_edit.validate_class_name',
+      enabledActions: 'codegeneration.code_gen.table_edit.validate_import_requires_create',
+    })
+  })
+
+  it('树表要父列与显示列，主从要主表与外键列；别的模式不看这些列', () => {
+    expect(problemsOf({ templateType: 'Tree' })).toEqual({
+      treeParentColumn: 'codegeneration.code_gen.table_edit.validate_tree_parent_column',
+      treeNameColumn: 'codegeneration.code_gen.table_edit.validate_tree_name_column',
+    })
+    expect(problemsOf({ templateType: 'Tree', treeParentColumn: 'parent_id', treeNameColumn: 'name' })).toEqual({})
+    expect(problemsOf({ templateType: 'MasterDetail', masterTableId: 't-1' })).toEqual({
+      masterForeignKey: 'codegeneration.code_gen.table_edit.validate_master_foreign_key',
+    })
+    expect(problemsOf({ templateType: 'MasterDetail' })).toEqual({
+      masterTableId: 'codegeneration.code_gen.table_edit.validate_master_table',
+      masterForeignKey: 'codegeneration.code_gen.table_edit.validate_master_foreign_key',
+    })
   })
 })
 

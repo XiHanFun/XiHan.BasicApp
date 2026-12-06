@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} вызовов / {seconds} с',
       msg_saved: 'Квота сохранена',
       msg_status_changed: 'Статус обновлён',
-      msg_quota_incomplete: 'Для своей квоты нужны и вызовы, и период',
     },
     external_parties: {
       title: 'Внешние стороны',
@@ -298,7 +297,6 @@ export default {
       action_detach: 'Отвязать',
       action_attach: 'Привязать',
       msg_status_changed: 'Статус обновлён',
-      msg_incomplete: 'Код, название и категория обязательны',
       msg_accounts_attached: 'Учётные записи привязаны',
       msg_master_set: 'Главная учётная запись изменена',
       msg_account_detached: 'Учётная запись отвязана',

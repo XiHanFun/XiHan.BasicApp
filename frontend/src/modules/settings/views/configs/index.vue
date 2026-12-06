@@ -11,10 +11,10 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
-import { CONFIG_DATA_TYPES, configsResource, useConfigEditor } from './use-configs'
+import { CONFIG_DATA_TYPES, configProblems, configsResource, useConfigEditor } from './use-configs'
 
 defineOptions({ name: 'SettingsConfigsView' })
 
@@ -26,6 +26,11 @@ const resource = configsResource()
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => configProblems(t, editor.form, editor.mode.value),
+  root: editFormId,
+})
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 function reload() {
@@ -318,6 +323,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.startCreate()
       break
     case 'view':
@@ -325,12 +331,16 @@ function onAction(payload: SchemaActionPayload) {
         openDetail(row)
       break
     case 'edit':
-      if (row)
+      if (row) {
+        fieldErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'override':
-      if (row)
+      if (row) {
+        fieldErrors.clear()
         editor.startOverride(row)
+      }
       break
     case 'toggle':
       if (row)
@@ -352,9 +362,15 @@ const modalTitle = computed(() => {
 })
 
 async function onSubmit() {
-  if (await editor.submit()) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -505,43 +521,33 @@ function formatBoolean(value: boolean): string {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="config-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('settings.configs.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('key')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="fieldErrors.invalid('key')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('settings.configs.fields.key') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.key" name="key" clearable autocomplete="off" :disabled="editor.mode.value !== 'create'" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('key')">
-            {{ editor.fieldError('key') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('key') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('group')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.configs.fields.group') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.group" name="group" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('group')">
-            {{ editor.fieldError('group') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('dataType')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.configs.fields.data_type') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.dataType" name="dataType" :options="dataTypeOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('dataType')">
-            {{ editor.fieldError('dataType') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('value')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('settings.configs.fields.value') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput
@@ -554,18 +560,12 @@ function formatBoolean(value: boolean): string {
               :placeholder="editor.isEdit.value && editor.form.isEncrypted ? t('settings.configs.encrypted_hint') : undefined"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('value')">
-            {{ editor.fieldError('value') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('defaultValue')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('settings.configs.fields.default_value') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.defaultValue" name="defaultValue" type="textarea" :rows="3" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('defaultValue')">
-            {{ editor.fieldError('defaultValue') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.configs.fields.encrypted') }}</XhFieldLabel>
@@ -579,14 +579,11 @@ function formatBoolean(value: boolean): string {
             <XhSwitch v-model:checked="editor.form.allowTenantOverride" name="allowTenantOverride" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.configs.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="editor.isEdit.value">
           <XhFieldLabel>{{ t('settings.configs.fields.status') }}</XhFieldLabel>
@@ -594,18 +591,12 @@ function formatBoolean(value: boolean): string {
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('settings.configs.fields.description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="2" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

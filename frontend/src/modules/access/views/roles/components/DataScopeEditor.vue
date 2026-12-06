@@ -5,7 +5,7 @@
 
 <script setup lang="ts" generic="TDraft extends DataScopeDraft | MemberDataScopeDraft">
 import type { DataScopeDraft, DataScopeValue, DepartmentNode, MemberDataScopeDraft } from '../data-scope'
-import { XhButton, XhRadioGroupItem, XhRadioGroupItemDescription, XhRadioGroupItemText, XhRadioGroupLabel, XhRadioGroupRoot, XhSwitch } from '@xihan-ui/vue'
+import { XhButton, XhFieldErrorText, XhFieldRoot, XhRadioGroupItem, XhRadioGroupItemDescription, XhRadioGroupItemText, XhRadioGroupLabel, XhRadioGroupRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XTree } from '~/components'
@@ -23,10 +23,13 @@ const props = withDefaults(defineProps<{
   /** 提供「跟随角色」档位（成员覆盖用） */
   allowInherit?: boolean
   readonly?: boolean
+  /** 提交前校验报出的问题（如自定义没选部门），显示在自定义区块下方 */
+  error?: string
 }>(), {
   departmentTree: () => [],
   allowInherit: false,
   readonly: false,
+  error: undefined,
 })
 
 const draft = defineModel<TDraft>({ required: true })
@@ -216,6 +219,9 @@ function remove(departmentId: string) {
         </ul>
       </div>
     </section>
+    <XhFieldRoot v-if="isCustom && error" invalid>
+      <XhFieldErrorText>{{ error }}</XhFieldErrorText>
+    </XhFieldRoot>
   </div>
 </template>
 

@@ -20,8 +20,10 @@ export default {
       seconds: 'sec',
       name_placeholder: 'e.g. reports.daily',
       name_hint: 'Lowercase letters, digits, dots, hyphens and underscores; the first segment is the group',
+      name_invalid: 'Use only lowercase letters, digits, dots, hyphens and underscores, starting with a letter or digit, up to 128 characters',
       data: 'Parameters',
       data_hint: 'A JSON object the job reads by key at run time; leave empty for none',
+      data_invalid: 'Job parameters must be a JSON object',
       description_placeholder: 'What this job does',
       title: 'Job Scheduling',
       // 筛选与列

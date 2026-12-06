@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: 'Informe o nome do aplicativo',
       msg_client_id_invalid: 'O Client ID só pode conter letras, dígitos e . _ -, com 3–100 caracteres',
       msg_input_redirect_uris: 'Informe as URIs de redirecionamento (uma por linha, até {max})',
-      msg_lifetime_invalid: 'Validade fora do intervalo: token de acesso 60–86400 s, token de atualização 3600–31536000 s, código de autorização 30–600 s',
+      msg_lifetime_range: 'A validade deve ser um número inteiro de {min} a {max} segundos',
       msg_save_success: 'Salvo com sucesso',
       msg_save_failed: 'Falha ao salvar',
       msg_secret_regenerated: 'Segredo gerado novamente',

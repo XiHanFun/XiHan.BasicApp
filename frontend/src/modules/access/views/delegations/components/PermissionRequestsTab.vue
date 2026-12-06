@@ -12,7 +12,7 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { actionConfirmText, renderTag, SchemaPage, XCombobox, XDatePicker, XEditModal, XInput, XSegmented } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { PermissionRequestStatus as REQUEST_STATUSES } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import {
@@ -21,6 +21,7 @@ import {
   canTrace,
   canWithdraw,
   expectedValidity,
+  permissionRequestProblems,
   permissionRequestsResource,
   REQUEST_STATUS_TONE,
   requestName,
@@ -49,6 +50,17 @@ const closer = usePermissionRequestCloser()
 const editFormId = useId()
 const closeFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => permissionRequestProblems(t, editor.form),
+  root: editFormId,
+})
+
+/** 打开发起或修改重提的弹窗（带申请即修改重提） */
+function startEditor(row?: PermissionRequestRow) {
+  fieldErrors.clear()
+  editor.start(row).catch((error: unknown) => toast.danger((error as Error).message || t('access.permission_requests.msg_load_candidates_failed')))
+}
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -229,7 +241,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
-      editor.start().catch((error: unknown) => toast.danger((error as Error).message || t('access.permission_requests.msg_load_candidates_failed')))
+      startEditor()
       break
     case 'trace':
       if (row?.workflowInstanceId) {
@@ -241,7 +253,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'resubmit':
       if (row)
-        editor.start(row).catch((error: unknown) => toast.danger((error as Error).message || t('access.permission_requests.msg_load_candidates_failed')))
+        startEditor(row)
       break
     case 'withdraw':
       if (row)
@@ -265,43 +277,34 @@ async function withdraw(row: PermissionRequestRow) {
   }
 }
 
-/** 提交前校验：缺什么先提示，不发请求 */
-function validate(): boolean {
-  const form = editor.form
-  if (form.targetKind === 'role' && !form.roleId) {
-    toast.warning(t('access.permission_requests.msg_role_required'))
-    return false
-  }
-  if (form.targetKind === 'permission' && !form.permissionCode) {
-    toast.warning(t('access.permission_requests.msg_permission_required'))
-    return false
-  }
-  if (!form.reason.trim()) {
-    toast.warning(t('access.permission_requests.msg_reason_required'))
-    return false
-  }
-  return true
-}
-
 async function onSubmit() {
-  if (!validate())
+  if (!fieldErrors.check())
     return
   const resubmitting = editor.editingId.value !== null
-  if (await editor.submit()) {
+  try {
+    await editor.submit()
     toast.success(resubmitting
       ? t('access.permission_requests.msg_resubmitted')
       : t('access.permission_requests.msg_submitted'))
     reload()
   }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+  }
 }
 
 async function onClose() {
   const status = closer.status.value
-  if (await closer.submit()) {
+  try {
+    if (!await closer.submit())
+      return
     toast.success(status === 'Rejected'
       ? t('access.permission_requests.msg_rejected')
       : t('access.permission_requests.msg_withdrawn'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.operation_failed'))
   }
 }
 </script>
@@ -322,7 +325,7 @@ async function onClose() {
             <XSegmented :value="editor.form.targetKind" :options="targetKindOptions" @update:value="value => editor.form.targetKind = value as RequestTargetKind" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot v-if="editor.form.targetKind === 'role'" :invalid="!!editor.fieldError('roleId')" required>
+        <XhFieldRoot v-if="editor.form.targetKind === 'role'" :invalid="fieldErrors.invalid('roleId')" required>
           <XhFieldLabel>{{ t('access.permission_requests.fields.role') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -334,11 +337,9 @@ async function onClose() {
               @update:value="value => editor.form.roleId = typeof value === 'string' ? value : ''"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('roleId')">
-            {{ editor.fieldError('roleId') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('roleId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-else :invalid="!!editor.fieldError('permissionCode')" required>
+        <XhFieldRoot v-else :invalid="fieldErrors.invalid('permissionCode')" required>
           <XhFieldLabel>{{ t('access.permission_requests.fields.permission') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -350,49 +351,33 @@ async function onClose() {
               @update:value="value => editor.form.permissionCode = typeof value === 'string' ? value : ''"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('permissionCode')">
-            {{ editor.fieldError('permissionCode') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('permissionCode') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('expectedEffectiveAt')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.permission_requests.fields.expected_effective_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="editor.form.expectedEffectiveAt" clearable show-time />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('expectedEffectiveAt')">
-            {{ editor.fieldError('expectedEffectiveAt') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('expectedExpiresAt')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.permission_requests.fields.expected_expires_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="editor.form.expectedExpiresAt" clearable show-time />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('expectedExpiresAt')">
-            {{ editor.fieldError('expectedExpiresAt') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('reason')" required>
+        <XhFieldRoot class="xh-span-2" :invalid="fieldErrors.invalid('reason')" required>
           <XhFieldLabel>{{ t('access.permission_requests.fields.reason') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.reason" name="reason" type="textarea" :rows="2" clearable :placeholder="t('access.permission_requests.ph_reason')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('reason')">
-            {{ editor.fieldError('reason') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('reason') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('remark')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('access.permission_requests.fields.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.remark" name="remark" type="textarea" :rows="2" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('remark')">
-            {{ editor.fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -423,9 +408,6 @@ async function onClose() {
             <XInput v-model:value="closer.remark.value" name="remark" type="textarea" :rows="2" clearable :placeholder="t('access.permission_requests.ph_close_remark')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="closer.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ closer.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

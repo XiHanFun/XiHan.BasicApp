@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canRevoke, delegablePermissions, delegationName, delegationsResource, delegationTarget, toCreateRequest, useDelegationEditor } from '@/modules/access/views/delegations/use-delegations'
+import { canRevoke, delegablePermissions, delegationName, delegationProblems, delegationsResource, delegationTarget, toCreateRequest, useDelegationEditor } from '@/modules/access/views/delegations/use-delegations'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
 
@@ -136,10 +136,43 @@ describe('委托的显示与请求', () => {
     })
     expect(toCreateRequest({ ...form, targetKind: 'role', effectiveAt: at })).toMatchObject({ roleId: 'r-1', permission: null, effectiveAt: '2026-11-01T00:00:00.000Z' })
   })
+
+  it('提交前查出全部问题：委托人、接收人、选中那种委托对象与到期时间要填', () => {
+    const t = (key: string) => key
+    const blank = {
+      delegatorId: '',
+      delegateeId: '',
+      targetKind: 'role' as const,
+      roleId: '',
+      permission: '',
+      effectiveAt: null,
+      expiresAt: null,
+      reason: '',
+    }
+    expect(delegationProblems(t, blank)).toEqual({
+      delegatorId: 'access.delegations.msg_delegator_required',
+      delegateeId: 'access.delegations.msg_delegatee_required',
+      roleId: 'access.delegations.msg_role_required',
+      permission: false,
+      expiresAt: 'access.delegations.msg_expiration_required',
+    })
+    expect(delegationProblems(t, { ...blank, targetKind: 'permission' })).toMatchObject({
+      roleId: false,
+      permission: 'access.delegations.msg_permission_required',
+    })
+    const filled = {
+      ...blank,
+      delegatorId: 'u-1',
+      delegateeId: 'u-2',
+      roleId: 'r-1',
+      expiresAt: Date.UTC(2026, 10, 1),
+    }
+    expect(Object.values(delegationProblems(t, filled)).filter(Boolean)).toEqual([])
+  })
 })
 
 describe('useDelegationEditor', () => {
-  it('打开即取用户、启用的非内置角色与权限目录；提交失败把错误留在弹窗里', async () => {
+  it('打开即取用户、启用的非内置角色与权限目录；提交失败原样抛出、弹窗不关', async () => {
     const calls = record((call) => {
       if (call.url === '/api/users:list') {
         return json(200, {
@@ -233,9 +266,9 @@ describe('useDelegationEditor', () => {
       roleId: 'r-1',
       expiresAt: Date.UTC(2026, 10, 1),
     })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('not holding')
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/delegations' })
-    expect(editor.submitError.value).toBe('not holding')
+    expect(editor.submitting.value).toBe(false)
     expect(editor.open.value).toBe(true)
   })
 

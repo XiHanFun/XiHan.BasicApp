@@ -5,6 +5,7 @@
 
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf, TemplateChannel } from '~/contracts'
 import { exportCenter, messageTemplates as templatesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -94,24 +95,19 @@ export function toOverrideForm(row: TemplateRow): TemplateForm {
   }
 }
 
-/** 表单的第一处问题（提交前校验，编码另按后端文法核对）；都好为空 */
-export type TemplateProblem = 'code' | 'content' | 'name'
+/** 提交前要校验的字段 */
+export type TemplateField = 'code' | 'content' | 'name'
 
-export function findTemplateProblem(form: TemplateForm): TemplateProblem | null {
-  if (!form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()))
-    return 'code'
-  if (!form.name.trim())
-    return 'name'
-  if (!form.content.trim())
-    return 'content'
-  return null
-}
-
-export function templateProblemMessage(t: Translate, problem: TemplateProblem): string {
-  switch (problem) {
-    case 'code': return t('notification.templates.msg_code_invalid')
-    case 'name': return t('notification.templates.msg_name_required')
-    case 'content': return t('notification.templates.msg_content_required')
+/**
+ * 表单的全部问题（提交前校验，编码另按后端文法核对），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function templateProblems(t: Translate, form: TemplateForm): FieldProblems<TemplateField> {
+  return {
+    code: !form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()) && t('notification.templates.msg_code_invalid'),
+    name: !form.name.trim() && t('notification.templates.msg_name_required'),
+    content: !form.content.trim() && t('notification.templates.msg_content_required'),
   }
 }
 

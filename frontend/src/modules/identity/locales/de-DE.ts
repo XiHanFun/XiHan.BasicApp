@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} Aufrufe / {seconds} s',
       msg_saved: 'Kontingent gespeichert',
       msg_status_changed: 'Status aktualisiert',
-      msg_quota_incomplete: 'Ein eigenes Kontingent braucht Aufrufe und Zeitraum',
     },
     external_parties: {
       title: 'Externe Parteien',
@@ -298,7 +297,6 @@ export default {
       action_detach: 'Lösen',
       action_attach: 'Zuordnen',
       msg_status_changed: 'Status aktualisiert',
-      msg_incomplete: 'Code, Name und Kategorie sind Pflicht',
       msg_accounts_attached: 'Konten zugeordnet',
       msg_master_set: 'Hauptkonto geändert',
       msg_account_detached: 'Konto gelöst',

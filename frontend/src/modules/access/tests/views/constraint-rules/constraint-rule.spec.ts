@@ -1,6 +1,17 @@
-import type { ConstraintRuleItem } from '@/modules/access/views/constraint-rules/constraint-rule'
+import type { ConstraintItemModel, ConstraintRuleDraft, ConstraintRuleItem } from '@/modules/access/views/constraint-rules/constraint-rule'
+import type { ConditionGroupModel } from '@/modules/access/views/policies/access-policy'
 import { describe, expect, it } from 'vitest'
-import { actionsOf, actionTone, emptyItem, findItemProblem, itemProblemMessage, minItemsOf, partitionApprovals, targetTypesOf, toItemInputs, toItemModels, usesMaxAllowed } from '@/modules/access/views/constraint-rules/constraint-rule'
+import { actionsOf, actionTone, constraintRuleProblems, emptyItem, invalidItemKeys, itemsProblem, minItemsOf, partitionApprovals, targetTypesOf, toItemInputs, toItemModels, usesMaxAllowed } from '@/modules/access/views/constraint-rules/constraint-rule'
+import { emptyRow } from '@/modules/access/views/policies/access-policy'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}:${JSON.stringify(values ?? {})}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(form: ConstraintRuleDraft, items: ConstraintItemModel[], groups: ConditionGroupModel[] = []) {
+  return Object.fromEntries(Object.entries(constraintRuleProblems(t, form, items, groups, [])).filter(([, message]) => message))
+}
 
 describe('约束规则的编辑', () => {
   it('约束类型决定可选的目标类型、最少规则项与是否用数量上限（与后端一致）', () => {
@@ -67,24 +78,71 @@ describe('约束规则的编辑', () => {
     ])
   })
 
-  it('提交前找出第一处规则项问题：太少、没选目标、目标重复', () => {
-    const t = (key: string, values?: Record<string, unknown>) => `${key}:${JSON.stringify(values ?? {})}`
+  it('提交前查出规则项问题：太少、没选目标、目标重复，问题行按列表键标出', () => {
     const first = {
       ...emptyItem(),
       targetId: 'r1',
     }
-    expect(findItemProblem('Ssd', [first])).toEqual({ problem: 'too_few', index: 2 })
-    expect(findItemProblem('Cardinality', [first])).toBeNull()
+    expect(itemsProblem(t, 'Ssd', [first])).toBe('access.constraint_rules.warn_items_too_few:{"min":2}')
+    expect(itemsProblem(t, 'Cardinality', [first])).toBe(false)
     const blank = emptyItem()
-    expect(findItemProblem('Ssd', [first, blank])).toEqual({ problem: 'no_target', index: 2 })
+    expect(itemsProblem(t, 'Ssd', [first, blank])).toBe('access.constraint_rules.warn_item_no_target:{"index":2}')
     const repeat = {
       ...emptyItem(1),
       targetId: 'r1',
     }
-    const found = findItemProblem('Dsd', [first, repeat])
-    expect(found).toEqual({ problem: 'duplicate', index: 2 })
-    expect(itemProblemMessage(t, found!)).toBe('access.constraint_rules.warn_item_duplicate:{"index":2}')
-    expect(itemProblemMessage(t, { problem: 'too_few', index: 2 })).toBe('access.constraint_rules.warn_items_too_few:{"min":2}')
+    expect(itemsProblem(t, 'Dsd', [first, repeat])).toBe('access.constraint_rules.warn_item_duplicate:{"index":2}')
+    expect([
+      ...invalidItemKeys([first, blank, repeat]),
+    ]).toEqual([blank.key, repeat.key])
+    expect(invalidItemKeys([
+      first,
+      {
+        ...emptyItem(),
+        targetId: 'r2',
+      },
+    ]).size).toBe(0)
+  })
+
+  it('提交前查出全部问题：编码为空或含空白、名称为空、生效不早于失效、规则项与条件', () => {
+    const items = [
+      {
+        ...emptyItem(),
+        targetId: 'r1',
+      },
+      {
+        ...emptyItem(1),
+        targetId: 'r2',
+      },
+    ]
+    const draft: ConstraintRuleDraft = {
+      code: 'sod',
+      name: '出纳与会计',
+      type: 'Ssd',
+      effectiveAt: null,
+      expiresAt: null,
+    }
+    expect(problemsOf(draft, items)).toEqual({})
+    expect(problemsOf({ ...draft, code: 'so d' }, items)).toEqual({ code: 'access.constraint_rules.warn_code:{}' })
+    expect(problemsOf({ ...draft, effectiveAt: 5, expiresAt: 1 }, items)).toEqual({ expiresAt: 'access.constraint_rules.warn_time_order:{}' })
+    expect(problemsOf({ ...draft, code: '', name: ' ' }, items.slice(0, 1))).toEqual({
+      code: 'access.constraint_rules.warn_code:{}',
+      name: 'access.constraint_rules.warn_name:{}',
+      items: 'access.constraint_rules.warn_items_too_few:{"min":2}',
+    })
+    // 条件只有条件类要填：没选属性的条件报在条件上
+    const groups = [
+      {
+        key: 1,
+        rows: [
+          emptyRow(),
+        ],
+      },
+    ]
+    expect(problemsOf(draft, items, groups)).toEqual({})
+    expect(problemsOf({ ...draft, type: 'Condition' }, items.slice(0, 1), groups)).toEqual({
+      conditions: 'access.policies.editor.warn_attribute_required:{"index":1}',
+    })
   })
 
   it('拒绝与需审批同为拦截色，警告为警示色，只记录为中性', () => {

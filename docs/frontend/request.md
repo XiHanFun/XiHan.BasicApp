@@ -137,27 +137,18 @@ await knowledgeDocuments.reindex({ id: row.id }, { timeoutMs: LONG_TIMEOUT_MS })
 - 分支只看 `code`（`<前缀>_<KIND>_<NNN>`，如 `ACCESS_DENIED_006`），`kind` 取中段（`VALIDATION`、`NOTFOUND`、`DENIED`…）；
 - 响应没有 `code` 时按状态码补：401 → `SECURITY_DENIED_001`，404 → `PROTOCOLS_NOTFOUND_000`，其余 `KERNEL_UNEXPECTED_000`；正文不是 JSON 时整段当 `detail`；
 - `traceId` 取 Problem Details 里的，没有时用本次 `traceparent` 的 trace-id；
-- 字段级 `errors` 是字段键 → 文案数组，`hasFieldErrors` / `fieldError(field)` 取用，页面用 `XhFieldRoot :invalid` + `XhFieldErrorText` 挂回对应字段；
+- 字段级 `errors` 是字段键 → 文案数组，`hasFieldErrors` / `fieldError(field)` 取用，供排障与日志；
 - 批量结果的失败项带本地化的 `message`，`throwOnFailed(result)`（`~/request`）把不同的原因拼成一条报错抛出，不把部分失败当成功。
 
-任务调度的「改计划」弹窗（`src/modules/maintenance/views/jobs/components/JobRescheduleDialog.vue`）是一个典型写法：
+表单里的错误按来源分开：前端自己能查出的问题（必填、格式、前后顺序）在提交前由 `useFieldErrors` 拦下，显示在字段下方；请求发出去之后后端返回的失败（含 VALIDATION、CONFLICT）一律用 toast 提示 `detail`，不挂回字段：
 
 ```ts
-import { ApiError } from '~/request'
-
 try {
   await rescheduleJob(job.name, request)
 }
 catch (error) {
-  // 计划表达式写错：按错误码落到计划框下
-  if (error instanceof ApiError && error.code === 'MAINTENANCE_VALIDATION_002')
-    fieldErrors.value = { expression: [error.detail] }
-  // 请求体的字段校验：按字段落位
-  else if (error instanceof ApiError && error.hasFieldErrors)
-    fieldErrors.value = error.errors ?? {}
-  // 其余错误：直接提示本地化的正文
-  else
-    toast.danger((error as Error).message)
+  // 本地化的正文直接展示
+  toast.danger((error as Error).message || t('common.messages.save_failed'))
 }
 ```
 

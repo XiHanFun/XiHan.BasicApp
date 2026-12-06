@@ -9,17 +9,16 @@ import type { ConditionAttribute } from '../roles/permission-condition'
 import type { ConstraintItemModel, ConstraintRuleRow, ConstraintTargetType, ConstraintType, ConstraintViolationAction } from './constraint-rule'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { constraintRules as constraintRulesApi, permissions as permissionsApi, policies as policiesApi, roles as rolesApi, users as usersApi } from '~/contracts'
-import { ApiError } from '~/request'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
-import { findIncomplete, incompleteMessage, toConditions, toGroups } from '../policies/access-policy'
+import { toConditions, toGroups } from '../policies/access-policy'
 import AccessPolicyConditionEditor from '../policies/components/AccessPolicyConditionEditor.vue'
 import { describeCondition } from '../roles/condition-labels'
 import {
@@ -30,10 +29,10 @@ import {
   CONSTRAINT_STATUSES,
   CONSTRAINT_TARGET_TYPES,
   CONSTRAINT_TYPES,
+  constraintRuleProblems,
   constraintRuleResource,
   emptyItem,
-  findItemProblem,
-  itemProblemMessage,
+  invalidItemKeys,
   statusLabel,
   targetTypeLabel,
   targetTypesOf,
@@ -360,7 +359,6 @@ function emptyForm(): RuleFormModel {
 
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 const form = reactive<RuleFormModel>(emptyForm())
 const items = ref<ConstraintItemModel[]>([])
 const groups = ref<ConditionGroupModel[]>([])
@@ -369,6 +367,16 @@ const modalTitle = computed(() => (form.id
   : t('access.constraint_rules.create_title')))
 const formTargetTypeOptions = computed(() => targetTypeOptions.value.filter(option => targetTypesOf(form.type).includes(option.value as ConstraintTargetType)))
 const formActionOptions = computed(() => actionOptions.value.filter(option => actionsOf(form.type).includes(option.value as ConstraintViolationAction)))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => constraintRuleProblems(t, form, items.value, groups.value, catalog.value),
+  // 规则项与条件编辑在表单外、同在对话框正文里：从正文里找第一个出错的控件
+  root: () => document.getElementById(editFormId)?.parentElement,
+})
+/** 报出规则项的问题后，没选目标或目标重复的行标红 */
+const invalidItems = computed(() => fieldErrors.invalid('items')
+  ? invalidItemKeys(items.value)
+  : new Set<number>())
 
 async function ensureCatalog(): Promise<boolean> {
   if (catalog.value.length > 0)
@@ -393,7 +401,7 @@ function openCreate() {
   ]
   groups.value = []
   seededOptions.value = []
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
   void searchTargets()
 }
@@ -426,7 +434,7 @@ async function openEdit(row: ConstraintRuleRow) {
     groups.value = toGroups(current.conditions, catalog.value)
     seededOptions.value = current.items.map(item => ({ value: item.targetId, label: item.targetName ?? item.targetId, description: item.targetCode ?? undefined }))
     targetOptions.value = [...seededOptions.value]
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
     void searchTargets()
   }
@@ -469,38 +477,8 @@ function removeItem(index: number) {
   items.value = items.value.filter((_, position) => position !== index)
 }
 
-/** 提交前校验：缺什么先提示，不发请求 */
-function validate(): boolean {
-  const code = form.code.trim()
-  if (!code || /\s/.test(code)) {
-    toast.warning(t('access.constraint_rules.warn_code'))
-    return false
-  }
-  if (!form.name.trim()) {
-    toast.warning(t('access.constraint_rules.warn_name'))
-    return false
-  }
-  if (form.effectiveAt != null && form.expiresAt != null && form.effectiveAt >= form.expiresAt) {
-    toast.warning(t('access.constraint_rules.warn_time_order'))
-    return false
-  }
-  const problem = findItemProblem(form.type, items.value)
-  if (problem) {
-    toast.warning(itemProblemMessage(t, problem))
-    return false
-  }
-  if (form.type === 'Condition') {
-    const incomplete = findIncomplete(groups.value, catalog.value)
-    if (incomplete) {
-      toast.warning(incompleteMessage(t, incomplete))
-      return false
-    }
-  }
-  return true
-}
-
 async function onSubmit() {
-  if (!validate())
+  if (!fieldErrors.check())
     return
   const body = {
     code: form.code.trim(),
@@ -527,7 +505,6 @@ async function onSubmit() {
     remark: form.remark.trim() || null,
   }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id)
       await constraintRulesApi.update({ id: form.id, ...body })
@@ -538,9 +515,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = error instanceof ApiError
-      ? error.detail
-      : String(error)
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     submitting.value = false
@@ -713,17 +688,19 @@ async function removeRow(row: ConstraintRuleRow) {
     <!-- 新建 / 编辑 -->
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitting" :form-id="editFormId" :width="1080">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="constraint-rule-form" @submit="onSubmit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" required>
           <XhFieldLabel>{{ t('access.constraint_rules.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.code" name="code" clearable :max-length="100" :placeholder="t('access.constraint_rules.ph_code')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('access.constraint_rules.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="200" :placeholder="t('access.constraint_rules.ph_name')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot required>
           <XFieldLabel :help="typeHint(t, form.type)">
@@ -773,11 +750,12 @@ async function removeRow(row: ConstraintRuleRow) {
             <XDatePicker v-model:value="form.effectiveAt" clearable show-time />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot>
+        <XhFieldRoot :invalid="fieldErrors.invalid('expiresAt')">
           <XhFieldLabel>{{ t('access.constraint_rules.fields.expires_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="form.expiresAt" clearable show-time />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('expiresAt') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('access.constraint_rules.fields.description') }}</XhFieldLabel>
@@ -791,9 +769,6 @@ async function removeRow(row: ConstraintRuleRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
 
       <section class="rule-items" data-testid="constraint-rule-items" :aria-label="t('access.constraint_rules.items_title', { count: items.length })">
@@ -815,6 +790,7 @@ async function removeRow(row: ConstraintRuleRow) {
                 :options="targetOptions"
                 :value="item.targetId || null"
                 :loading="targetLoading"
+                :invalid="invalidItems.has(item.key)"
                 :placeholder="t('access.constraint_rules.ph_target')"
                 @search="searchTargets"
                 @update:value="value => (item.targetId = typeof value === 'string' ? value : '')"
@@ -834,9 +810,19 @@ async function removeRow(row: ConstraintRuleRow) {
           </XhButtonIndicator>
           <XhButtonLabel>{{ t('access.constraint_rules.add_item') }}</XhButtonLabel>
         </XhButton>
+        <XhFieldRoot v-if="fieldErrors.invalid('items')" invalid>
+          <XhFieldErrorText>{{ fieldErrors.error('items') }}</XhFieldErrorText>
+        </XhFieldRoot>
       </section>
 
-      <AccessPolicyConditionEditor v-if="form.type === 'Condition'" v-model:groups="groups" :catalog="catalog" :platform="false" :show-phase="false" />
+      <AccessPolicyConditionEditor
+        v-if="form.type === 'Condition'"
+        v-model:groups="groups"
+        :catalog="catalog"
+        :platform="false"
+        :show-phase="false"
+        :error="fieldErrors.error('conditions')"
+      />
     </XEditModal>
   </SchemaPage>
 </template>

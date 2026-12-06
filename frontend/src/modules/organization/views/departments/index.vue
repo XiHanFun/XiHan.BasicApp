@@ -11,10 +11,10 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XDataTable, XDatePicker, XEditModal, XInput, XNumberInput, XSelect, XTreeSelect } from '~/components'
-import { confirmDanger, toast } from '~/composables'
+import { confirmDanger, toast, useFieldErrors } from '~/composables'
 import { usePermission } from '~/hooks'
 import { formatDate } from '~/utils'
-import { departmentsResource, findDepartmentRow, removeMembership, setPrimaryMembership, useDepartmentDetail, useDepartmentEditor, useMembershipEditor } from './use-departments'
+import { departmentFormProblems, departmentsResource, findDepartmentRow, removeMembership, setPrimaryMembership, useDepartmentDetail, useDepartmentEditor, useMembershipEditor } from './use-departments'
 
 defineOptions({ name: 'OrganizationDepartmentsView' })
 
@@ -42,6 +42,11 @@ const memberEditor = useMembershipEditor()
 const editFormId = useId()
 const memberFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const departmentErrors = useFieldErrors({
+  validate: () => departmentFormProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -265,11 +270,14 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      departmentErrors.clear()
       editor.startCreate()
       break
     case 'addChild':
-      if (row)
+      if (row) {
+        departmentErrors.clear()
         editor.startCreate(row.id)
+      }
       break
     case 'view':
       if (row)
@@ -277,7 +285,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'edit':
       if (row)
-        editor.startEdit(row, canPickLeader.value)
+        openEdit(row)
       break
     case 'toggle':
       if (row)
@@ -294,10 +302,23 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('organization.departments.edit_title')
   : t('organization.departments.create_title'))
 
+/** 打开编辑；现任负责人取不到时只提示，弹窗照常 */
+function openEdit(row: DepartmentRow) {
+  departmentErrors.clear()
+  editor.startEdit(row, canPickLeader.value).catch((error: unknown) => toast.danger((error as Error).message || t('organization.departments.msg_load_users_failed')))
+}
+
 async function onSubmit() {
-  if (await editor.submit()) {
-    toast.success(t('common.messages.save_success'))
-    reload()
+  if (!departmentErrors.check())
+    return
+  try {
+    if (await editor.submit()) {
+      toast.success(t('common.messages.save_success'))
+      reload()
+    }
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -337,7 +358,7 @@ function editFromDetail() {
   if (!row)
     return
   detail.open.value = false
-  editor.startEdit(row, canPickLeader.value)
+  openEdit(row)
 }
 
 function formatNullable(value: unknown): string {
@@ -482,14 +503,19 @@ const memberColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
     : []),
 ])
 
+/** 候选取不到时只提示，弹窗照常 */
+function onOptionsFailed(error: unknown) {
+  toast.danger((error as Error).message || t('common.messages.load_failed'))
+}
+
 function openAddMember() {
   const row = detail.row.value
   if (row)
-    void memberEditor.startCreate(row.id, optionScope())
+    memberEditor.startCreate(row.id, optionScope()).catch(onOptionsFailed)
 }
 
 function openEditMember(member: MembershipRow) {
-  void memberEditor.startEdit(member, optionScope())
+  memberEditor.startEdit(member, optionScope()).catch(onOptionsFailed)
 }
 
 const memberModalTitle = computed(() => {
@@ -511,10 +537,16 @@ async function afterMemberChange() {
 }
 
 async function onMemberSubmit() {
-  if (await memberEditor.submit()) {
-    toast.success(t('common.messages.save_success'))
-    await afterMemberChange()
+  try {
+    if (!await memberEditor.submit())
+      return
   }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    return
+  }
+  toast.success(t('common.messages.save_success'))
+  await afterMemberChange()
 }
 
 async function setPrimary(member: MembershipRow) {
@@ -730,43 +762,33 @@ function confirmRemoveMember(member: MembershipRow) {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="department-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="departmentErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('organization.departments.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ departmentErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="departmentErrors.invalid('code')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('organization.departments.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :disabled="editor.isEdit.value" :placeholder="t('organization.departments.code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ departmentErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('departmentType')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.fields.type') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.departmentType" name="departmentType" :options="departmentTypeOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('departmentType')">
-            {{ editor.fieldError('departmentType') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('parentId')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.fields.parent') }}</XhFieldLabel>
           <XhFieldControl>
             <XTreeSelect v-model:value="editor.form.parentId" name="parentId" :options="editor.parentOptions.value" clearable :placeholder="t('organization.departments.parent_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('parentId')">
-            {{ editor.fieldError('parentId') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="canPickLeader" :invalid="!!editor.fieldError('leaderUserId')">
+        <XhFieldRoot v-if="canPickLeader">
           <XhFieldLabel>{{ t('organization.departments.fields.leader') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -780,18 +802,12 @@ function confirmRemoveMember(member: MembershipRow) {
               @search="onSearchLeaders"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('leaderUserId')">
-            {{ editor.fieldError('leaderUserId') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="editor.isEdit.value">
           <XhFieldLabel>{{ t('organization.departments.fields.status') }}</XhFieldLabel>
@@ -799,45 +815,30 @@ function confirmRemoveMember(member: MembershipRow) {
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('phone')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.fields.phone') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.phone" name="phone" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('phone')">
-            {{ editor.fieldError('phone') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('email')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.fields.email') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.email" name="email" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('email')">
-            {{ editor.fieldError('email') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('address')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('organization.departments.fields.address') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.address" name="address" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('address')">
-            {{ editor.fieldError('address') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('organization.departments.fields.description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="3" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -849,7 +850,7 @@ function confirmRemoveMember(member: MembershipRow) {
       :form-id="memberFormId"
     >
       <XhFormRoot :id="memberFormId" class="xh-edit-form-grid" data-testid="membership-form" @submit="onMemberSubmit">
-        <XhFieldRoot v-if="!memberEditor.isEdit.value" class="xh-span-2" :invalid="!!memberEditor.fieldError('userId')" required>
+        <XhFieldRoot v-if="!memberEditor.isEdit.value" class="xh-span-2" required>
           <XhFieldLabel>{{ t('organization.departments.members.user') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -861,11 +862,8 @@ function confirmRemoveMember(member: MembershipRow) {
               :placeholder="t('organization.departments.user_placeholder')"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('userId')">
-            {{ memberEditor.fieldError('userId') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="canPickPosition" :invalid="!!memberEditor.fieldError('positionId')">
+        <XhFieldRoot v-if="canPickPosition">
           <XhFieldLabel>{{ t('organization.departments.members.position') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect
@@ -877,45 +875,30 @@ function confirmRemoveMember(member: MembershipRow) {
               :placeholder="t('organization.departments.position_placeholder')"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('positionId')">
-            {{ memberEditor.fieldError('positionId') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!memberEditor.fieldError('employeeNumber')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.members.employee_number') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="memberEditor.form.employeeNumber" name="employeeNumber" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('employeeNumber')">
-            {{ memberEditor.fieldError('employeeNumber') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!memberEditor.fieldError('jobGrade')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.members.job_grade') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="memberEditor.form.jobGrade" name="jobGrade" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('jobGrade')">
-            {{ memberEditor.fieldError('jobGrade') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!memberEditor.fieldError('hiredAt')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.members.hired_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="memberEditor.form.hiredAt" name="hiredAt" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('hiredAt')">
-            {{ memberEditor.fieldError('hiredAt') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!memberEditor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.departments.members.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="memberEditor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('order')">
-            {{ memberEditor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="!memberEditor.isEdit.value">
           <XhFieldLabel>{{ t('organization.departments.members.primary') }}</XhFieldLabel>
@@ -923,18 +906,12 @@ function confirmRemoveMember(member: MembershipRow) {
             <XhSwitch v-model:checked="memberEditor.form.isPrimary" name="isPrimary" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!memberEditor.fieldError('remark')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('organization.departments.members.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="memberEditor.form.remark" name="remark" type="textarea" :rows="2" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('remark')">
-            {{ memberEditor.fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="memberEditor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ memberEditor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

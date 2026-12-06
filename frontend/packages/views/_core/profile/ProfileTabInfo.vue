@@ -6,11 +6,11 @@
 <script lang="ts" setup>
 import type { ImageCropSource } from '~/components'
 import type { UserProfile } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFlex, XhPinInputInput, XhPinInputRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhPinInputInput, XhPinInputRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { loadImageCropSource, releaseImageCropSource, XDatePicker, XImageCropDialog, XInput, XSelect, XUserAvatar } from '~/components'
-import { dialog, prompt, toast } from '~/composables'
+import { loadImageCropSource, releaseImageCropSource, XDatePicker, XEditModal, XImageCropDialog, XInput, XSelect, XUserAvatar } from '~/components'
+import { dialog, toast, useFieldErrors } from '~/composables'
 import { islandStart } from '~/composables/useDynamicIsland'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
@@ -34,7 +34,25 @@ function messageOf(error: unknown): string | undefined {
 
 // ==================== 用户名修改 ====================
 
+/** 用户名的格式，与后端同一口径：小写字母开头，3–64 位小写字母、数字与 . _ - */
+const USER_NAME_PATTERN = /^[a-z][a-z0-9._-]{2,63}$/
+
+const usernameFormId = useId()
+const usernameOpen = ref(false)
 const usernameChangeLoading = ref(false)
+const usernameForm = ref({ userName: '', password: '' })
+const usernameErrors = useFieldErrors({
+  validate: () => {
+    const userName = usernameForm.value.userName.trim()
+    return {
+      userName: !userName
+        ? t('component.profile.info.msg_username_required')
+        : !USER_NAME_PATTERN.test(userName) && t('page.auth.username_rule'),
+      password: !usernameForm.value.password && t('component.profile.info.msg_password_required'),
+    }
+  },
+  root: usernameFormId,
+})
 
 const usernameHint = computed(() => {
   if (!props.profile)
@@ -50,51 +68,34 @@ const usernameHint = computed(() => {
   return ''
 })
 
+/** 弹窗里问两个值：新用户名（先填现在的）与当前密码 */
 function handleChangeUserName() {
-  // 弹窗里问两个值：新用户名与当前密码。校验不过返回 false，弹窗留在原地让用户改
-  void prompt({
-    title: t('component.profile.info.change_username_title'),
-    description: t('component.profile.info.change_username_hint'),
-    okText: t('component.profile.info.confirm_change'),
-    cancelText: t('common.actions.cancel'),
-    fields: [
-      {
-        key: 'userName',
-        value: props.profile?.userName ?? '',
-        placeholder: t('component.profile.info.new_username_placeholder'),
-      },
-      {
-        key: 'password',
-        type: 'password',
-        placeholder: t('component.profile.info.current_password_placeholder'),
-      },
-    ],
-    onOk: async (values) => {
-      const userName = values.userName?.trim() ?? ''
-      if (!userName) {
-        toast.warning(t('component.profile.info.msg_username_required'))
-        return false
-      }
-      if (!values.password) {
-        toast.warning(t('component.profile.info.msg_password_required'))
-        return false
-      }
-      usernameChangeLoading.value = true
-      try {
-        // 改好后壳层把会话里的用户换成回来的那份（顶栏与侧栏的 @用户名 随之刷新）
-        await apis.changeUserNameApi({ userName, password: values.password })
-        toast.success(t('component.profile.info.msg_username_updated'))
-        emit('saved')
-      }
-      catch (e: unknown) {
-        toast.danger(messageOf(e) || t('component.profile.info.err_username_update_failed'))
-        return false
-      }
-      finally {
-        usernameChangeLoading.value = false
-      }
-    },
-  })
+  usernameForm.value = { userName: props.profile?.userName ?? '', password: '' }
+  usernameErrors.clear()
+  usernameOpen.value = true
+}
+
+/** 没填或格式不对的挂在字段下方；被拒提示后端文案，弹窗留着让用户改 */
+async function submitUserName() {
+  if (!usernameErrors.check())
+    return
+  usernameChangeLoading.value = true
+  try {
+    // 改好后壳层把会话里的用户换成回来的那份（顶栏与侧栏的 @用户名 随之刷新）
+    await apis.changeUserNameApi({
+      userName: usernameForm.value.userName.trim(),
+      password: usernameForm.value.password,
+    })
+    toast.success(t('component.profile.info.msg_username_updated'))
+    usernameOpen.value = false
+    emit('saved')
+  }
+  catch (e: unknown) {
+    toast.danger(messageOf(e) || t('component.profile.info.err_username_update_failed'))
+  }
+  finally {
+    usernameChangeLoading.value = false
+  }
 }
 
 // ==================== 表单 ====================
@@ -108,6 +109,16 @@ const profileForm = ref({
   birthday: null as null | number,
   country: '',
   remark: '',
+})
+/** 页签根元素：资料校验不过时聚焦里面第一个出错的控件 */
+const tabRoot = ref<HTMLElement | null>(null)
+const profileErrors = useFieldErrors({
+  validate: () => ({
+    nickName: !profileForm.value.nickName.trim() && t('common.messages.field_required', {
+      field: t('component.profile.info.field_display_name'),
+    }),
+  }),
+  root: tabRoot,
 })
 
 const genderOptions = computed(() => [
@@ -231,6 +242,7 @@ function handleAvatarRemove() {
 }
 
 function syncProfileForm() {
+  profileErrors.clear()
   if (!props.profile)
     return
   const p = props.profile
@@ -249,6 +261,8 @@ function syncProfileForm() {
 watch(() => props.profile, syncProfileForm, { immediate: true })
 
 async function saveProfile() {
+  if (!profileErrors.check())
+    return
   profileSaving.value = true
   try {
     // 整体覆盖（profile.update 不收头像）；显示名进顶栏由壳层刷新会话里的用户
@@ -293,6 +307,24 @@ const changeCode = ref<string[]>([])
 const changeCodeStr = computed(() => changeCode.value.join(''))
 /** 重发倒计时这一轮的时长，大于 0 即正在倒计时 */
 const changeResendSeconds = ref(0)
+/** 邮箱的格式，与登录页同一口径 */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/
+const changeFormId = useId()
+const changeErrors = useFieldErrors({
+  validate: () => {
+    const value = changeNewValue.value.trim()
+    const email = changeTarget.value === 'email'
+    return {
+      newValue: !value
+        ? (email
+            ? t('component.profile.info.warn_new_email_required')
+            : t('component.profile.info.warn_new_phone_required'))
+        : email && !EMAIL_PATTERN.test(value) && t('page.auth.email_invalid'),
+      password: !changePassword.value && t('component.profile.info.warn_password_required'),
+    }
+  },
+  root: changeFormId,
+})
 
 // ==================== 验证当前邮箱/手机 ====================
 
@@ -321,10 +353,9 @@ async function sendVerifyCode(type: ContactTarget) {
 }
 
 async function confirmVerify() {
-  if (verifyCodeStr.value.length < OTP_CODE_LENGTH) {
-    toast.warning(t('component.profile.info.warn_code_incomplete'))
+  // 没输满时「确认」钮是禁用的
+  if (verifyCodeStr.value.length < OTP_CODE_LENGTH)
     return
-  }
   verifyLoading.value = true
   try {
     if (verifyTarget.value === 'email')
@@ -358,19 +389,12 @@ function openChangeDialog(type: ContactTarget) {
   changeCodeSent.value = false
   changeCode.value = []
   changeResendSeconds.value = 0
+  changeErrors.clear()
 }
 
 async function sendChangeCode() {
-  if (!changeNewValue.value.trim()) {
-    toast.warning(changeTarget.value === 'email'
-      ? t('component.profile.info.warn_new_email_required')
-      : t('component.profile.info.warn_new_phone_required'))
+  if (!changeErrors.check())
     return
-  }
-  if (!changePassword.value) {
-    toast.warning(t('component.profile.info.warn_password_required'))
-    return
-  }
   changeLoading.value = true
   try {
     const res = changeTarget.value === 'email'
@@ -396,10 +420,9 @@ async function sendChangeCode() {
 }
 
 async function confirmChange() {
-  if (changeCodeStr.value.length < OTP_CODE_LENGTH) {
-    toast.warning(t('component.profile.info.warn_code_incomplete'))
+  // 没输满时「确认」钮是禁用的
+  if (changeCodeStr.value.length < OTP_CODE_LENGTH)
     return
-  }
   changeLoading.value = true
   try {
     if (changeTarget.value === 'email')
@@ -431,7 +454,7 @@ function cancelChange() {
 </script>
 
 <template>
-  <div class="pf-tab-body">
+  <div ref="tabRoot" class="pf-tab-body">
     <!-- 账户资料：头像 + 账户标识 + 联系方式 合并为一卡 -->
     <section class="pf-section">
       <div class="pf-section__head">
@@ -544,7 +567,12 @@ function cancelChange() {
                   </div>
                 </div>
                 <div class="pf-setting-row__control">
-                  <XInput v-model:value="profileForm.nickName" :placeholder="t('component.profile.info.nickname_placeholder')" :max-length="64" class="pf-field" :aria-label="t('component.profile.info.field_display_name')" />
+                  <XhFieldRoot class="pf-field" required :invalid="profileErrors.invalid('nickName')">
+                    <XhFieldControl>
+                      <XInput v-model:value="profileForm.nickName" :placeholder="t('component.profile.info.nickname_placeholder')" :max-length="64" :aria-label="t('component.profile.info.field_display_name')" />
+                    </XhFieldControl>
+                    <XhFieldErrorText>{{ profileErrors.error('nickName') }}</XhFieldErrorText>
+                  </XhFieldRoot>
                 </div>
               </div>
             </div>
@@ -761,19 +789,35 @@ function cancelChange() {
         </XhDialogHeader>
         <XhDialogCloseTrigger />
         <XhDialogBody>
-          <div class="pf-change-body">
+          <div :id="changeFormId" class="pf-change-body">
             <template v-if="!changeCodeSent">
-              <XInput
-                v-model:value="changeNewValue"
-                :placeholder="changeTarget === 'email' ? t('component.profile.info.new_email_placeholder') : t('component.profile.info.new_phone_placeholder')"
-                :aria-label="changeTarget === 'email' ? t('component.profile.info.new_email_placeholder') : t('component.profile.info.new_phone_placeholder')"
-              />
-              <XInput
-                v-model:value="changePassword"
-                type="password"
-                :placeholder="t('component.profile.info.current_password_placeholder')"
-                :aria-label="t('component.profile.info.current_password_placeholder')"
-              />
+              <XhFieldRoot required :invalid="changeErrors.invalid('newValue')">
+                <!-- 两个字段靠占位文案表意，标签只留给读屏 -->
+                <XhFieldLabel class="sr-only">
+                  {{ changeTarget === 'email' ? t('component.profile.info.new_email_placeholder') : t('component.profile.info.new_phone_placeholder') }}
+                </XhFieldLabel>
+                <XhFieldControl>
+                  <XInput
+                    v-model:value="changeNewValue"
+                    :placeholder="changeTarget === 'email' ? t('component.profile.info.new_email_placeholder') : t('component.profile.info.new_phone_placeholder')"
+                  />
+                </XhFieldControl>
+                <XhFieldErrorText>{{ changeErrors.error('newValue') }}</XhFieldErrorText>
+              </XhFieldRoot>
+              <XhFieldRoot required :invalid="changeErrors.invalid('password')">
+                <XhFieldLabel class="sr-only">
+                  {{ t('component.profile.info.current_password_placeholder') }}
+                </XhFieldLabel>
+                <XhFieldControl>
+                  <XInput
+                    v-model:value="changePassword"
+                    type="password"
+                    autocomplete="current-password"
+                    :placeholder="t('component.profile.info.current_password_placeholder')"
+                  />
+                </XhFieldControl>
+                <XhFieldErrorText>{{ changeErrors.error('password') }}</XhFieldErrorText>
+              </XhFieldRoot>
               <XhButton variant="solid" tone="brand" full-width :loading="changeLoading" @click="sendChangeCode">
                 <XhButtonIndicator />
                 <XhButtonLabel>{{ t('component.profile.info.send_code') }}</XhButtonLabel>
@@ -814,6 +858,35 @@ function cancelChange() {
         </XhDialogBody>
       </XhDialogContent>
     </XhDialogRoot>
+
+    <!-- 改用户名：新用户名（先填现在的）与当前密码 -->
+    <XEditModal
+      v-model:show="usernameOpen"
+      :title="t('component.profile.info.change_username_title')"
+      :save-text="t('component.profile.info.confirm_change')"
+      :loading="usernameChangeLoading"
+      :form-id="usernameFormId"
+    >
+      <XhFormRoot :id="usernameFormId" class="xh-edit-form-grid" novalidate @submit="submitUserName">
+        <p class="xh-span-2 text-caption text-fg-muted">
+          {{ t('component.profile.info.change_username_hint') }}
+        </p>
+        <XhFieldRoot class="xh-span-2" required :invalid="usernameErrors.invalid('userName')">
+          <XhFieldLabel>{{ t('component.profile.info.field_username') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="usernameForm.userName" name="userName" autocomplete="off" :max-length="64" :placeholder="t('component.profile.info.new_username_placeholder')" />
+          </XhFieldControl>
+          <XhFieldErrorText>{{ usernameErrors.error('userName') }}</XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot class="xh-span-2" required :invalid="usernameErrors.invalid('password')">
+          <XhFieldLabel>{{ t('component.profile.passkeys.password_label') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="usernameForm.password" name="currentPassword" type="password" autocomplete="current-password" :placeholder="t('component.profile.info.current_password_placeholder')" />
+          </XhFieldControl>
+          <XhFieldErrorText>{{ usernameErrors.error('password') }}</XhFieldErrorText>
+        </XhFieldRoot>
+      </XhFormRoot>
+    </XEditModal>
   </div>
 </template>
 

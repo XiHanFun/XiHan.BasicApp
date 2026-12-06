@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} appels / {seconds} s',
       msg_saved: 'Quota enregistré',
       msg_status_changed: 'Statut mis à jour',
-      msg_quota_incomplete: 'Un quota personnalisé demande les appels et la période',
     },
     external_parties: {
       title: 'Tiers externes',
@@ -298,7 +297,6 @@ export default {
       action_detach: 'Détacher',
       action_attach: 'Rattacher',
       msg_status_changed: 'Statut mis à jour',
-      msg_incomplete: 'Code, nom et catégorie sont obligatoires',
       msg_accounts_attached: 'Comptes rattachés',
       msg_master_set: 'Compte principal modifié',
       msg_account_detached: 'Compte détaché',

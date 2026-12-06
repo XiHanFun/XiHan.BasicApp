@@ -1,7 +1,7 @@
-import type { DepartmentRow } from '@/modules/organization/views/departments/use-departments'
+import type { DepartmentForm, DepartmentRow } from '@/modules/organization/views/departments/use-departments'
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import { departmentsResource, findDepartmentRow, removeMembership, setPrimaryMembership, toParentOptions, useDepartmentDetail, useDepartmentEditor, useMembershipEditor } from '@/modules/organization/views/departments/use-departments'
+import { departmentFormProblems, departmentsResource, findDepartmentRow, removeMembership, setPrimaryMembership, toParentOptions, useDepartmentDetail, useDepartmentEditor, useMembershipEditor } from '@/modules/organization/views/departments/use-departments'
 import { configureRequest } from '~/request'
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
@@ -108,6 +108,12 @@ function record(respond: (call: Call) => Response): Call[] {
     }) as unknown as typeof fetch,
   })
   return calls
+}
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
 }
 
 const notFound = (call: Call) => json(404, { code: 'PROTOCOLS_NOTFOUND_000', status: 404, detail: call.url }, 'application/problem+json')
@@ -425,7 +431,7 @@ describe('useDepartmentEditor', () => {
     expect(calls.map(c => `${c.method} ${c.url}`)).toEqual(['PUT /api/departments/d-2'])
   })
 
-  it('字段级错误挂回字段，其余错误（如移动成环）给整条提示，弹窗保持打开', async () => {
+  it('保存被拒（字段校验失败、移动成环）时带着后端文案抛出，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'KERNEL_VALIDATION_003',
       status: 400,
@@ -438,10 +444,9 @@ describe('useDepartmentEditor', () => {
     const editor = useDepartmentEditor(tree)
     editor.startCreate()
     Object.assign(editor.form, { code: 'bad code!', name: 'x' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('code')).toBe('pattern')
-    expect(editor.submitError.value).toBeNull()
+    expect(editor.submitting.value).toBe(false)
 
     record(call => call.url.endsWith(':move')
       ? json(400, {
@@ -453,8 +458,52 @@ describe('useDepartmentEditor', () => {
       : json(200, rd))
     editor.startEdit(row(rd))
     editor.form.parentId = 'd-4'
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('cycle')
+    await expect(editor.submit()).rejects.toThrow('cycle')
+    expect(editor.open.value).toBe(true)
+  })
+
+  it('现任负责人取不到时打开照常，返回的过程带着原因拒绝', async () => {
+    record(() => json(403, {
+      code: 'SECURITY_DENIED_002',
+      status: 403,
+      detail: 'no users',
+      traceId: 'x',
+    }, 'application/problem+json'))
+    const editor = useDepartmentEditor(tree)
+    await expect(editor.startEdit(row(rd), true)).rejects.toThrow('no users')
+    expect(editor.open.value).toBe(true)
+    expect(editor.form.leaderUserId).toBe('u-9')
+    expect(editor.leaderOptions.value).toEqual([])
+  })
+})
+
+describe('departmentFormProblems', () => {
+  const form = (patch: Partial<DepartmentForm> = {}): DepartmentForm => ({
+    code: 'ops',
+    name: 'Ops',
+    departmentType: 'Department',
+    parentId: null,
+    leaderUserId: null,
+    order: 0,
+    phone: '',
+    email: '',
+    address: '',
+    description: '',
+    status: 'Active',
+    ...patch,
+  })
+  const problemsOf = (value: DepartmentForm, isEdit = false) =>
+    Object.fromEntries(Object.entries(departmentFormProblems(t, value, isEdit)).filter(([, message]) => message))
+
+  it('新建要填名称与编码，提交时一次报出；编辑时编码不能改、不再校验', () => {
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ code: ' ', name: '' }))).toEqual({
+      name: 'common.messages.field_required{"field":"organization.departments.fields.name"}',
+      code: 'common.messages.field_required{"field":"organization.departments.fields.code"}',
+    })
+    expect(problemsOf(form({ code: '', name: ' ' }), true)).toEqual({
+      name: 'common.messages.field_required{"field":"organization.departments.fields.name"}',
+    })
   })
 })
 
@@ -609,7 +658,7 @@ describe('useMembershipEditor', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('编辑任职：不取用户、原岗位已停用也补进候选，主部门原样带回；字段级错误挂回字段', async () => {
+  it('编辑任职：不取用户、原岗位已停用也补进候选，主部门原样带回；保存被拒时带着后端文案抛出', async () => {
     const member = membership('m-1', 'bob', {
       positionId: 'p-old',
       positionName: 'Retired',
@@ -671,9 +720,22 @@ describe('useMembershipEditor', () => {
       },
     }, 'application/problem+json'))
     await editor.startEdit(member as never, { users: false, positions: false })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('employeeNumber')).toBe('too long')
+    expect(editor.submitting.value).toBe(false)
+  })
+
+  it('候选取不到时弹窗照开，打开返回的过程带着原因拒绝、加载态收起', async () => {
+    record(() => json(403, {
+      code: 'SECURITY_DENIED_002',
+      status: 403,
+      detail: 'no users',
+      traceId: 'x',
+    }, 'application/problem+json'))
+    const editor = useMembershipEditor()
+    await expect(editor.startCreate('d-2', { users: true, positions: false })).rejects.toThrow('no users')
+    expect(editor.open.value).toBe(true)
+    expect(editor.optionsLoading.value).toBe(false)
   })
 })
 

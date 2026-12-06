@@ -5,17 +5,17 @@
 
 <script setup lang="ts">
 import type { ConditionTrialResult, ConditionTrialSet, ConditionVerdict } from '../../roles/condition-trial'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XCombobox, XDatePicker, XFieldLabel, XInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { sideUserFilters } from '~/constants'
 import { permissionConditions as conditionsApi, permissions as permissionsApi, users as usersApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import { attributeLabel, operatorLabel } from '../../roles/condition-labels'
-import { outcomeLabel, outcomeTone, pathLabel, trialBlocks, verdictLabel, verdictTone } from '../../roles/condition-trial'
+import { conditionTrialProblems, outcomeLabel, outcomeTone, pathLabel, trialBlocks, verdictLabel, verdictTone } from '../../roles/condition-trial'
 
 /**
  * 条件试算：选人和权限码，填模拟的请求情形，看走了哪条授予路径、每组每个子句取到什么值、结果如何
@@ -56,6 +56,11 @@ const result = ref<ConditionTrialResult | null>(null)
 const blocks = computed(() => result.value
   ? trialBlocks(result.value)
   : [])
+/** 没选的用户与权限码显示在字段下方；试算失败用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => conditionTrialProblems(t, form.value),
+  root: formId,
+})
 let userSeq = 0
 
 function emptyForm(): TrialFormModel {
@@ -105,10 +110,9 @@ async function loadPermissions() {
 }
 
 async function run() {
-  if (!form.value.userId || !form.value.permission) {
-    toast.warning(t('access.conditions.msg_trial_required'))
+  // 没选的已由校验报在字段下方，后两个判断只为收窄类型
+  if (!fieldErrors.check() || !form.value.userId || !form.value.permission)
     return
-  }
   running.value = true
   try {
     result.value = await conditionsApi.trial({
@@ -153,6 +157,7 @@ function verdictText(verdict: ConditionVerdict): string {
 
 watch(open, (value) => {
   if (value) {
+    fieldErrors.clear()
     void loadPermissions()
     if (userOptions.value.length === 0)
       void searchUsers()
@@ -172,7 +177,7 @@ watch(open, (value) => {
           {{ t('access.conditions.trial_tip') }}
         </p>
         <XhFormRoot :id="formId" class="xh-edit-form-grid" data-testid="condition-trial-form" @submit="run">
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('userId')" required>
             <XhFieldLabel>{{ t('access.conditions.label_user') }}</XhFieldLabel>
             <XhFieldControl>
               <XCombobox
@@ -186,8 +191,9 @@ watch(open, (value) => {
                 @update:value="value => (form.userId = typeof value === 'string' ? value : null)"
               />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('userId') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('permission')" required>
             <XhFieldLabel>{{ t('access.conditions.label_permission') }}</XhFieldLabel>
             <XhFieldControl>
               <XCombobox
@@ -198,6 +204,7 @@ watch(open, (value) => {
                 @update:value="value => (form.permission = typeof value === 'string' ? value : null)"
               />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('permission') }}</XhFieldErrorText>
           </XhFieldRoot>
           <XhFieldRoot>
             <XhFieldLabel>{{ t('access.conditions.label_ip') }}</XhFieldLabel>

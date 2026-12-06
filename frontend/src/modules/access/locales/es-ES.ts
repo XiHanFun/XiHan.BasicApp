@@ -675,7 +675,6 @@ export default {
       label_impersonating: 'Suplantando',
       hint_impersonating: 'Decidir como sesión de suplantación',
       action_run: 'Probar',
-      msg_trial_required: 'Elija un usuario y un permiso',
       msg_trial_failed: 'La prueba falló',
       result_title: 'Resultado de la prueba',
       trial_context: '{user} · IP {ip} · {time} ({zone})',
@@ -782,7 +781,6 @@ export default {
         help_period: 'Periodo de conteo, como máximo un día (86400 segundos).',
         help_partition: 'Por IP: cada dirección de origen se cuenta aparte. Por usuario: cada usuario con sesión se cuenta aparte; las solicitudes anónimas no se cuentan. Por credencial: cada credencial de API se cuenta aparte; las llamadas sin firma no se cuentan.',
         summary: '{permits} llamadas / {seconds} s, {partition}',
-        incomplete: 'Indica llamadas y periodo',
         partitions: {
           address: 'por IP',
           principal: 'por usuario',

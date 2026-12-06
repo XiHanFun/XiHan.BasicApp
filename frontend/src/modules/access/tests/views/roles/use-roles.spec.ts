@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { findCoveredDepartments, isDataScopeDirty, syncPickedDepartments } from '@/modules/access/views/roles/data-scope'
-import { mergeMemberCandidates, roleActions, rolePermissionEntries, rolesResource, toPermissionItems, useRoleDataScopeEditor, useRoleDetail, useRoleEditor, useRoleMemberEditor, useRolePermissionEditor } from '@/modules/access/views/roles/use-roles'
+import { mergeMemberCandidates, roleActions, rolePermissionEntries, roleProblems, rolesResource, toPermissionItems, useRoleDataScopeEditor, useRoleDetail, useRoleEditor, useRoleMemberEditor, useRolePermissionEditor } from '@/modules/access/views/roles/use-roles'
 import { configureRequest } from '~/request'
 import { useAppStore, useAuthStore } from '~/stores'
 
@@ -215,7 +215,7 @@ describe('useRoleEditor', () => {
       description: '  ',
       order: 3,
     })
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(editor.open.value).toBe(false)
     expect(calls[0]).toMatchObject({
       method: 'POST',
@@ -238,7 +238,7 @@ describe('useRoleEditor', () => {
       status: 'Active',
     })
     editor.form.status = 'Disabled'
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[1]).toMatchObject({
       method: 'PUT',
       url: '/api/roles/r-9',
@@ -251,7 +251,21 @@ describe('useRoleEditor', () => {
     })
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示，弹窗保持打开', async () => {
+  it('提交前查出必填项：名称要填，新建还要角色码', () => {
+    const t = (key: string, values?: Record<string, unknown>) => `${key}${values
+      ? JSON.stringify(values)
+      : ''}`
+    const editor = useRoleEditor()
+    editor.startCreate()
+    expect(roleProblems(t, editor.form, false)).toEqual({
+      name: 'common.messages.field_required{"field":"access.roles.fields.name"}',
+      code: 'common.messages.field_required{"field":"access.roles.fields.code"}',
+    })
+    Object.assign(editor.form, { name: 'Support' })
+    expect(roleProblems(t, editor.form, true)).toEqual({ name: false, code: false })
+  })
+
+  it('后端的校验失败与冲突原样抛出，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'KERNEL_VALIDATION_003',
       status: 400,
@@ -264,10 +278,9 @@ describe('useRoleEditor', () => {
     const editor = useRoleEditor()
     editor.startCreate()
     Object.assign(editor.form, { code: 'Bad Code', name: 'x' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('code')).toBe('pattern')
-    expect(editor.submitError.value).toBeNull()
+    expect(editor.submitting.value).toBe(false)
 
     record(() => json(409, {
       code: 'ACCESS_CONFLICT_001',
@@ -275,8 +288,8 @@ describe('useRoleEditor', () => {
       detail: 'code taken',
       traceId: 'x',
     }, 'application/problem+json'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('code taken')
+    await expect(editor.submit()).rejects.toThrow('code taken')
+    expect(editor.open.value).toBe(true)
   })
 })
 

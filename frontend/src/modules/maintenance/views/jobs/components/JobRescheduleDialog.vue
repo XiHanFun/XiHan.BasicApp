@@ -9,17 +9,16 @@ import { XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescript
 import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XCombobox, XEditModal, XFieldLabel } from '~/components'
-import { toast, useTimezoneOptions } from '~/composables'
-import { ApiError } from '~/request'
+import { toast, useFieldErrors, useTimezoneOptions } from '~/composables'
 import { formatDate } from '~/utils'
-import { blankRetry, errorText, kindLabel, previewSchedule, rescheduleJob, retryFormOf, retryIncomplete, SCHEDULE_PREVIEW_COUNT, scheduleFormOf } from '../job'
+import { blankRetry, errorText, kindLabel, previewSchedule, rescheduleJob, rescheduleProblems, retryFormOf, SCHEDULE_PREVIEW_COUNT, scheduleFormOf } from '../job'
 import JobRetryFields from './JobRetryFields.vue'
 import JobScheduleEditor from './JobScheduleEditor.vue'
 
 /**
  * 修改计划：换作业唯一触发器的计划（分 Cron 与间隔，Cron 用构建器），连同重试与执行时限（按表单整体替换），其余登记与暂停状态不变
  * 计划与时区改动后停顿片刻即经 jobs.validate-schedule 校验并预览接下来的执行时间；
- * 保存走 jobs.reschedule，代码登记的作业改过即标为「已改计划」
+ * 计划必填与重试间隔在提交前校验，落在字段下方；保存走 jobs.reschedule，代码登记的作业改过即标为「已改计划」，后端拒绝的弹提示
  */
 defineOptions({ name: 'JobRescheduleDialog' })
 
@@ -43,7 +42,13 @@ const timeZones = useTimezoneOptions()
 const form = reactive<ScheduleForm>({ expression: '', timeZone: '' })
 const retry = ref<RetryForm>(blankRetry())
 const saving = ref(false)
-const fieldErrors = ref<Record<string, string[]>>({})
+const fieldErrors = useFieldErrors({
+  validate: () => rescheduleProblems(t, {
+    ...form,
+    ...retry.value,
+  }),
+  root: formId,
+})
 
 const preview = ref<SchedulePreview | null>(null)
 const previewError = ref<string | null>(null)
@@ -61,8 +66,6 @@ function keyOf(value: ScheduleForm): string {
 const title = computed(() => t('maintenance.jobs.reschedule_title', { name: props.job?.title ?? '' }))
 const currentTrigger = computed(() => props.job?.triggers[0] ?? null)
 const timeZoneOptions = computed(() => timeZones.withCurrent(form.timeZone).map(zone => ({ label: zone.label, value: zone.value })))
-const expressionError = computed(() => fieldErrors.value.expression?.[0])
-const timeZoneError = computed(() => fieldErrors.value.timeZone?.[0])
 
 function clearPreviewTimer() {
   if (previewTimer) {
@@ -121,7 +124,7 @@ watch(
     }
     Object.assign(form, scheduleFormOf(props.job))
     retry.value = retryFormOf(props.job)
-    fieldErrors.value = {}
+    fieldErrors.clear()
     preview.value = null
     previewError.value = null
     void timeZones.ensureLoaded()
@@ -134,7 +137,6 @@ watch(() => [form.expression, form.timeZone], () => {
   if (!props.show) {
     return
   }
-  fieldErrors.value = {}
   if (keyOf(form) !== previewKey) {
     schedulePreviewSoon()
   }
@@ -154,22 +156,10 @@ function close() {
 
 async function submit() {
   const job = props.job
-  if (!job || saving.value) {
-    return
-  }
-  if (!form.expression.trim()) {
-    fieldErrors.value = {
-      expression: [
-        t('maintenance.jobs.expression_required'),
-      ],
-    }
-    return
-  }
-  if (retryIncomplete(retry.value)) {
+  if (!job || saving.value || !fieldErrors.check()) {
     return
   }
   saving.value = true
-  fieldErrors.value = {}
   try {
     const request: RescheduleForm = {
       ...form,
@@ -181,18 +171,8 @@ async function submit() {
     close()
   }
   catch (error) {
-    // 计划写错落在计划框下；请求体的字段校验按字段落位；冲突（多个触发器、类型没登记）等其余错误弹提示
-    if (error instanceof ApiError && error.code === 'MAINTENANCE_VALIDATION_002') {
-      fieldErrors.value = {
-        expression: [error.detail],
-      }
-    }
-    else if (error instanceof ApiError && error.hasFieldErrors) {
-      fieldErrors.value = error.errors ?? {}
-    }
-    else {
-      toast.danger(errorText(error) || t('maintenance.jobs.reschedule_failed'))
-    }
+    // 计划写错、多个触发器、类型没登记等后端拒绝的都弹提示；计划写错时下方预览也会报出
+    toast.danger(errorText(error) || t('maintenance.jobs.reschedule_failed'))
   }
   finally {
     saving.value = false
@@ -205,7 +185,6 @@ async function submit() {
     :show="show"
     :title="title"
     :loading="saving"
-    :save-disabled="!form.expression.trim() || retryIncomplete(retry)"
     :form-id="formId"
     @update:show="(value: boolean) => emit('update:show', value)"
   >
@@ -231,19 +210,17 @@ async function submit() {
     </XhDescriptionsRoot>
 
     <XhFormRoot :id="formId" class="xh-edit-form-grid" data-testid="job-reschedule-form" @submit="submit">
-      <XhFieldRoot class="xh-span-2" :invalid="!!expressionError" required>
+      <XhFieldRoot class="xh-span-2" :invalid="fieldErrors.invalid('expression')" required>
         <XFieldLabel :help="t('maintenance.jobs.expression_hint')">
           {{ t('maintenance.jobs.schedule') }}
         </XFieldLabel>
         <XhFieldControl :as-child="false">
-          <JobScheduleEditor v-model:expression="form.expression" :invalid="!!expressionError" />
+          <JobScheduleEditor v-model:expression="form.expression" :invalid="fieldErrors.invalid('expression')" />
         </XhFieldControl>
-        <XhFieldErrorText v-if="expressionError">
-          {{ expressionError }}
-        </XhFieldErrorText>
+        <XhFieldErrorText>{{ fieldErrors.error('expression') }}</XhFieldErrorText>
       </XhFieldRoot>
 
-      <XhFieldRoot class="xh-span-2" :invalid="!!timeZoneError">
+      <XhFieldRoot class="xh-span-2">
         <XFieldLabel :help="t('maintenance.jobs.time_zone_hint')">
           {{ t('maintenance.jobs.time_zone') }}
         </XFieldLabel>
@@ -259,12 +236,9 @@ async function submit() {
             @update:value="onTimeZone"
           />
         </XhFieldControl>
-        <XhFieldErrorText v-if="timeZoneError">
-          {{ timeZoneError }}
-        </XhFieldErrorText>
       </XhFieldRoot>
 
-      <JobRetryFields v-model="retry" :errors="fieldErrors" />
+      <JobRetryFields v-model="retry" :delay-error="fieldErrors.error('retryDelaySeconds')" />
     </XhFormRoot>
 
     <!-- 预览：后端按计划与时区算出的接下来几次执行（显示为本地时间） -->

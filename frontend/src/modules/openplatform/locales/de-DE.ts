@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: 'Bitte App-Namen eingeben',
       msg_client_id_invalid: 'Die Client-ID darf nur Buchstaben, Ziffern und . _ - enthalten und muss 3–100 Zeichen lang sein',
       msg_input_redirect_uris: 'Bitte Weiterleitungs-URIs eingeben (eine pro Zeile, höchstens {max})',
-      msg_lifetime_invalid: 'Gültigkeitsdauer außerhalb des Bereichs: Access Token 60–86400 Sek., Refresh Token 3600–31536000 Sek., Autorisierungscode 30–600 Sek.',
+      msg_lifetime_range: 'Die Gültigkeitsdauer muss eine ganze Zahl von {min} bis {max} Sekunden sein',
       msg_save_success: 'Erfolgreich gespeichert',
       msg_save_failed: 'Speichern fehlgeschlagen',
       msg_secret_regenerated: 'Secret neu generiert',

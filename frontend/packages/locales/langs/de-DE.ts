@@ -46,6 +46,7 @@ export default {
       confirm_delete: '„{name}“ löschen? Das lässt sich nicht rückgängig machen.',
       delete_success: 'Erfolgreich gelöscht',
       validate_failed: 'Bitte überprüfen Sie das Formular',
+      field_required: '{field} darf nicht leer sein',
       save_success: 'Erfolgreich gespeichert',
       save_failed: 'Speichern fehlgeschlagen',
       delete_failed: 'Löschen fehlgeschlagen',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: 'Bestätigungscode an Ihre E-Mail-Adresse gesendet',
         msg_code_sent_phone: 'Bestätigungscode an Ihr Telefon gesendet',
         err_code_send_failed: 'Senden fehlgeschlagen',
-        warn_code_incomplete: 'Bitte den vollständigen 6-stelligen Code eingeben',
         msg_verify_success: 'Verifizierung erfolgreich',
         err_verify_failed: 'Verifizierung fehlgeschlagen',
         warn_new_email_required: 'Bitte eine neue E-Mail-Adresse eingeben',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Authenticator-App (TOTP)',
         value_locked: 'Gesperrt',
         value_normal: 'Normal',
-        warn_code_incomplete: 'Bitte den vollständigen 6-stelligen Code eingeben',
         warn_password_required: 'Bitte Passwort eingeben',
       },
       stats: {

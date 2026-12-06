@@ -5,6 +5,7 @@
 
 import type { Tone } from '@xihan-ui/core'
 import type { SchemaQueryParams, SchemaResource, SchemaSelectOption } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { JobRetryBackoff, JobRunState, JobScheduleKind, JobSource, JobTrigger, PageQueryMapping, PageRequest, RequestOf, ResponseOf, TriggerState } from '~/contracts'
 import { exportCenter, jobRuns as jobRunsApi, jobs as jobsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
@@ -493,9 +494,20 @@ export function retryFormOf(job: Pick<JobResponse, 'retry' | 'timeoutSeconds'>):
   }
 }
 
-/** 设了重试次数却没填间隔：保存按钮据此禁用 */
-export function retryIncomplete(form: RetryForm): boolean {
-  return form.maxRetries !== null && form.retryDelaySeconds === null
+/** 重试与时限里要提交前校验的字段（次数、时限与等待上限由数字框限在范围内） */
+export type RetryField = 'retryDelaySeconds'
+
+/**
+ * 重试设置的问题：设了重试次数就要填间隔
+ * @param t 翻译
+ * @param form 重试与时限
+ */
+export function retryProblems(t: Translate, form: RetryForm): FieldProblems<RetryField> {
+  return {
+    retryDelaySeconds: form.maxRetries !== null && form.retryDelaySeconds === null && t('common.messages.field_required', {
+      field: t('maintenance.jobs.retry_delay_label'),
+    }),
+  }
 }
 
 /** 请求里的重试与时限：不重试只发时限；等待上限只对指数退避有意义 */
@@ -559,6 +571,63 @@ export interface JobCreateForm extends ScheduleForm, RetryForm {
   data: string
   allowConcurrent: boolean
   description: string
+}
+
+/** 新建作业提交前要校验的字段 */
+export type JobCreateField = 'data' | 'expression' | 'jobType' | 'name' | RetryField
+
+/** 作业名的文法（与框架的 JobName 一致）：小写字母或数字开头，只含小写字母、数字、点、连字符与下划线，最长 128 */
+const JOB_NAME = /^[a-z0-9][a-z0-9._-]{0,127}$/
+
+/** 参数留空，或是 JSON 对象（不是数组、null 或其他值） */
+function isJobData(text: string): boolean {
+  if (!text.trim())
+    return true
+  try {
+    const value: unknown = JSON.parse(text)
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+  }
+  catch {
+    return false
+  }
+}
+
+/**
+ * 新建作业表单的全部问题（提交前校验），字段名 → 文案
+ * 作业名重复、类型没登记与计划写错由后端判定
+ * @param t 翻译
+ * @param form 表单
+ */
+export function jobCreateProblems(t: Translate, form: JobCreateForm): FieldProblems<JobCreateField> {
+  const name = form.name.trim()
+  return {
+    name: name
+      ? !JOB_NAME.test(name) && t('maintenance.jobs.name_invalid')
+      : t('common.messages.field_required', {
+          field: t('maintenance.jobs.task_code'),
+        }),
+    jobType: !form.jobType && t('common.messages.field_required', {
+      field: t('maintenance.jobs.job_type'),
+    }),
+    expression: !form.expression.trim() && t('maintenance.jobs.expression_required'),
+    data: !isJobData(form.data) && t('maintenance.jobs.data_invalid'),
+    ...retryProblems(t, form),
+  }
+}
+
+/** 修改计划提交前要校验的字段 */
+export type RescheduleField = 'expression' | RetryField
+
+/**
+ * 修改计划表单的全部问题（提交前校验），字段名 → 文案；计划写错由后端判定
+ * @param t 翻译
+ * @param form 表单
+ */
+export function rescheduleProblems(t: Translate, form: RescheduleForm): FieldProblems<RescheduleField> {
+  return {
+    expression: !form.expression.trim() && t('maintenance.jobs.expression_required'),
+    ...retryProblems(t, form),
+  }
 }
 
 /** jobs.create 的请求：空的参数与说明不填 */

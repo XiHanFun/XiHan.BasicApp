@@ -20,8 +20,10 @@ export default {
       seconds: '秒',
       name_placeholder: '例如 reports.daily',
       name_hint: '小寫字母、數字、點、連字號與底線，第一段即任務分組',
+      name_invalid: '只能用小寫字母、數字、點、連字號與底線，以小寫字母或數字開頭，最多 128 個字元',
       data: '任務參數',
       data_hint: 'JSON 物件，作業執行時依鍵取用；不填即沒有參數',
+      data_invalid: '任務參數須是 JSON 物件',
       description_placeholder: '這個作業做什麼',
       title: '排程任務',
       // 筛选与列

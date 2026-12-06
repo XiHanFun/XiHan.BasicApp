@@ -6,12 +6,11 @@ import {
   clientTypeLabel,
   emptyOAuthAppForm,
   enabledOptions,
-  findOAuthAppProblem,
   formatSeconds,
   normalizeGrantTypes,
   normalizeScopes,
   OAUTH_APP_QUERY,
-  oauthAppProblemMessage,
+  oauthAppProblems,
   oauthAppResource,
   ownerLabel,
   splitRedirectUris,
@@ -63,6 +62,11 @@ function form(patch: Partial<OAuthAppForm> = {}): OAuthAppForm {
     redirectUris: 'https://portal.example/cb',
     ...patch,
   }
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(value: OAuthAppForm) {
+  return Object.fromEntries(Object.entries(oauthAppProblems(t, value)).filter(([, message]) => message))
 }
 
 const ROW: OAuthAppRow = {
@@ -154,20 +158,30 @@ describe('应用管理：表单', () => {
     expect(normalizeScopes(['email', 'offline_access'])).toEqual(['openid', 'email'])
   })
 
-  it('提交前找出第一处问题：名称必填；新建的 Client ID 填了就要合规；回调地址 1 到 10 个；有效期在范围内', () => {
-    expect(findOAuthAppProblem(form())).toBeNull()
-    expect(findOAuthAppProblem(form({ appName: ' ' }))).toBe('app_name')
-    expect(findOAuthAppProblem(form({ clientId: 'x' }))).toBe('client_id')
-    expect(findOAuthAppProblem(form({ id: 'a1', clientId: 'legacy id' }))).toBeNull()
-    expect(findOAuthAppProblem(form({ redirectUris: ' \n ' }))).toBe('redirect_uris')
-    expect(findOAuthAppProblem(form({
+  it('提交前查出全部问题：名称必填；新建的 Client ID 填了就要合规；回调地址 1 到 10 个；有效期各在范围内', () => {
+    const redirectUris = 'openplatform.oauth_apps.msg_input_redirect_uris:{"max":10}'
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ appName: ' ' }))).toEqual({ appName: 'openplatform.oauth_apps.msg_input_app_name' })
+    expect(problemsOf(form({ clientId: 'x' }))).toEqual({ clientId: 'openplatform.oauth_apps.msg_client_id_invalid' })
+    expect(problemsOf(form({ id: 'a1', clientId: 'legacy id' }))).toEqual({})
+    expect(problemsOf(form({ redirectUris: ' \n ' }))).toEqual({ redirectUris })
+    expect(problemsOf(form({
       redirectUris: Array.from({ length: 11 }, (_, i) => `https://a/${i}`).join('\n'),
-    }))).toBe('redirect_uris')
-    expect(findOAuthAppProblem(form({ accessTokenLifetime: 59 }))).toBe('lifetimes')
-    expect(findOAuthAppProblem(form({ refreshTokenLifetime: null }))).toBe('lifetimes')
-    expect(findOAuthAppProblem(form({ authorizationCodeLifetime: 601 }))).toBe('lifetimes')
-    expect(oauthAppProblemMessage(t, 'redirect_uris')).toBe('openplatform.oauth_apps.msg_input_redirect_uris:{"max":10}')
-    expect(oauthAppProblemMessage(t, 'client_id')).toBe('openplatform.oauth_apps.msg_client_id_invalid')
+    }))).toEqual({ redirectUris })
+    expect(problemsOf(form({ accessTokenLifetime: 59 }))).toEqual({ accessTokenLifetime: 'openplatform.oauth_apps.msg_lifetime_range:{"min":60,"max":86400}' })
+    expect(problemsOf(form({ refreshTokenLifetime: null }))).toEqual({ refreshTokenLifetime: 'openplatform.oauth_apps.msg_lifetime_range:{"min":3600,"max":31536000}' })
+    expect(problemsOf(form({ authorizationCodeLifetime: 601 }))).toEqual({ authorizationCodeLifetime: 'openplatform.oauth_apps.msg_lifetime_range:{"min":30,"max":600}' })
+    expect(Object.keys(problemsOf(form({
+      appName: '',
+      redirectUris: '',
+      accessTokenLifetime: null,
+      authorizationCodeLifetime: 0,
+    })))).toEqual([
+      'appName',
+      'redirectUris',
+      'accessTokenLifetime',
+      'authorizationCodeLifetime',
+    ])
   })
 
   it('新建：Client ID 留空写 null、带客户端类型，空白写 null；编辑回填按行拼回调地址，修改整体替换且不带 Client ID 与客户端类型', () => {

@@ -1,6 +1,6 @@
 import type { MenuRow } from '@/modules/access/views/menus/use-menus'
 import { describe, expect, it } from 'vitest'
-import { filterMenuTree, menusResource, resetMenu, useMenuEditor, useMenuTree } from '@/modules/access/views/menus/use-menus'
+import { filterMenuTree, menuProblems, menusResource, resetMenu, useMenuEditor, useMenuTree } from '@/modules/access/views/menus/use-menus'
 import { configureRequest } from '~/request'
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
@@ -341,7 +341,7 @@ describe('useMenuEditor', () => {
       externalUrl: 'https://ignored',
       parentId: 'm-sys',
     })
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(editor.open.value).toBe(false)
     expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/menus' })
     expect(calls[0]!.body).toEqual({
@@ -375,7 +375,7 @@ describe('useMenuEditor', () => {
       badgeType: 'success',
       badgeDot: true,
     })
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[1]!.body).toEqual({
       kind: 'Link',
       code: 'docs2',
@@ -400,7 +400,7 @@ describe('useMenuEditor', () => {
       externalUrl: ' https://docs.xihanfun.com ',
       isAffix: true,
     })
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[2]!.body).toMatchObject({
       kind: 'Embed',
       code: 'wiki',
@@ -440,7 +440,7 @@ describe('useMenuEditor', () => {
       badge: ' 3 ',
       badgeType: 'danger',
     })
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[0]).toMatchObject({ method: 'PUT', url: '/api/menus/m-roles' })
     expect(calls[0]!.body).toEqual({
       title: 'Roles & grants',
@@ -460,7 +460,7 @@ describe('useMenuEditor', () => {
     editor.startEdit(tree.find('m-audit')!)
     expect(editor.parentLocked.value).toBe(true)
     editor.form.isVisible = true
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[1]!.body).toMatchObject({ parentId: 'm-roles', isVisible: true, permission: null })
   })
 
@@ -470,7 +470,7 @@ describe('useMenuEditor', () => {
     editor.startEdit(tree.find('m-docs')!)
     editor.form.parentId = null
     editor.form.permission = 'identity.users.read'
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[0]!.body).toEqual({
       title: 'Docs',
       icon: null,
@@ -491,7 +491,7 @@ describe('useMenuEditor', () => {
     expect(editor.form.parentId).toBeNull()
     editor.form.title = 'Platform'
     editor.form.parentId = 'm-ops'
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[1]).toMatchObject({
       url: '/api/menus/m-sys',
       body: {
@@ -511,7 +511,7 @@ describe('useMenuEditor', () => {
     expect(editor.hasTitleKey.value).toBe(true)
     expect(editor.isPage.value).toBe(false)
     expect(editor.form.title).toBe('')
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[0]!.body).toMatchObject({ title: null })
 
     editor.startEdit(node('m-sys', 'custom.system', 'Directory', { title: 'System' }))
@@ -520,7 +520,23 @@ describe('useMenuEditor', () => {
     expect(editor.hasTitleKey.value).toBe(false)
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示，弹窗保持打开', async () => {
+  it('提交前查出必填项：新建要编码，没有文案键的要标题，外链与内嵌要地址', () => {
+    const t = (key: string, values?: Record<string, unknown>) => `${key}${values
+      ? JSON.stringify(values)
+      : ''}`
+    const { editor } = editorWithTree()
+    editor.startCreate('Link')
+    expect(menuProblems(t, editor.form, { isEdit: false, hasTitleKey: false })).toEqual({
+      code: 'common.messages.field_required{"field":"access.menus.fields.code"}',
+      title: 'common.messages.field_required{"field":"access.menus.fields.title"}',
+      externalUrl: 'common.messages.field_required{"field":"access.menus.fields.url"}',
+    })
+    // 编辑时编码不可改、带文案键的标题可留空；目录不填地址
+    Object.assign(editor.form, { kind: 'Directory', code: '', title: '  ' })
+    expect(Object.values(menuProblems(t, editor.form, { isEdit: true, hasTitleKey: true })).filter(Boolean)).toEqual([])
+  })
+
+  it('后端的校验失败与冲突原样抛出，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'ACCESS_VALIDATION_007',
       status: 400,
@@ -533,10 +549,9 @@ describe('useMenuEditor', () => {
     const { editor } = editorWithTree()
     editor.startCreate('Link')
     Object.assign(editor.form, { code: 'docs', title: 'Docs', externalUrl: 'ftp://x' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('bad url')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('externalUrl')).toBe('must be http(s)')
-    expect(editor.submitError.value).toBeNull()
+    expect(editor.submitting.value).toBe(false)
 
     record(() => json(409, {
       code: 'ACCESS_CONFLICT_003',
@@ -544,7 +559,7 @@ describe('useMenuEditor', () => {
       detail: 'code taken',
       traceId: 'x',
     }, 'application/problem+json'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('code taken')
+    await expect(editor.submit()).rejects.toThrow('code taken')
+    expect(editor.open.value).toBe(true)
   })
 })

@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} 次 / {seconds} 秒',
       msg_saved: '額度已儲存',
       msg_status_changed: '狀態已更新',
-      msg_quota_incomplete: '單獨設額度時要填次數與週期',
     },
     external_parties: {
       title: '外部主體',
@@ -298,7 +297,6 @@ export default {
       action_detach: '移出',
       action_attach: '掛入',
       msg_status_changed: '狀態已更新',
-      msg_incomplete: '編碼、名稱與類別都要填',
       msg_accounts_attached: '帳號已掛入',
       msg_master_set: '主帳號已更換',
       msg_account_detached: '帳號已移出',

@@ -5,6 +5,7 @@
 
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf, SmsProvider } from '~/contracts'
 import { smsConfigs as smsConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -97,40 +98,24 @@ export function isValidTemplateMap(value: string): boolean {
   }
 }
 
-/** 表单的第一处问题（提交前校验；地域可空，缺省阿里云 cn-hangzhou、腾讯云 ap-guangzhou）；都好为空 */
-export type SmsConfigProblem = 'access_key_id' | 'access_key_secret' | 'code' | 'name' | 'sdk_app_id' | 'sign_name' | 'template_map'
+/** 提交前要校验的字段 */
+export type SmsConfigField = 'accessKeyId' | 'accessKeySecret' | 'code' | 'name' | 'sdkAppId' | 'signName' | 'templateMap'
 
 /**
+ * 表单的全部问题（提交前校验；地域可空，缺省阿里云 cn-hangzhou、腾讯云 ap-guangzhou），字段名 → 文案
+ * @param t 翻译
  * @param form 表单
  * @param hasSecret 编辑的配置是否已存了访问密钥（已存的留空即保留）
  */
-export function findSmsConfigProblem(form: SmsConfigForm, hasSecret: boolean): SmsConfigProblem | null {
-  if (!form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()))
-    return 'code'
-  if (!form.name.trim())
-    return 'name'
-  if (!form.accessKeyId.trim())
-    return 'access_key_id'
-  if (!form.accessKeySecret.trim() && !(form.id && hasSecret))
-    return 'access_key_secret'
-  if (!form.signName.trim())
-    return 'sign_name'
-  if (needsSdkAppId(form.provider) && !form.sdkAppId.trim())
-    return 'sdk_app_id'
-  if (!isValidTemplateMap(form.templateMap))
-    return 'template_map'
-  return null
-}
-
-export function smsConfigProblemMessage(t: Translate, problem: SmsConfigProblem): string {
-  switch (problem) {
-    case 'code': return t('notification.sms_configs.message.input_config_code')
-    case 'name': return t('notification.sms_configs.message.input_config_name')
-    case 'access_key_id': return t('notification.sms_configs.message.input_access_key_id')
-    case 'access_key_secret': return t('notification.sms_configs.message.input_access_key_secret')
-    case 'sign_name': return t('notification.sms_configs.message.input_sign_name')
-    case 'sdk_app_id': return t('notification.sms_configs.message.input_sdk_app_id')
-    case 'template_map': return t('notification.sms_configs.message.template_map_invalid')
+export function smsConfigProblems(t: Translate, form: SmsConfigForm, hasSecret: boolean): FieldProblems<SmsConfigField> {
+  return {
+    code: !form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()) && t('notification.sms_configs.message.input_config_code'),
+    name: !form.name.trim() && t('notification.sms_configs.message.input_config_name'),
+    signName: !form.signName.trim() && t('notification.sms_configs.message.input_sign_name'),
+    accessKeyId: !form.accessKeyId.trim() && t('notification.sms_configs.message.input_access_key_id'),
+    accessKeySecret: !form.accessKeySecret.trim() && !(form.id && hasSecret) && t('notification.sms_configs.message.input_access_key_secret'),
+    sdkAppId: needsSdkAppId(form.provider) && !form.sdkAppId.trim() && t('notification.sms_configs.message.input_sdk_app_id'),
+    templateMap: !isValidTemplateMap(form.templateMap) && t('notification.sms_configs.message.template_map_invalid'),
   }
 }
 

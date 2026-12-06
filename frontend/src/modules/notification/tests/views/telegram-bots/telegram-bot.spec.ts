@@ -1,6 +1,6 @@
 import type { TelegramBotForm, TelegramBotRow } from '@/modules/notification/views/telegram-bots/telegram-bot'
 import { describe, expect, it } from 'vitest'
-import { emptyTelegramBotForm, findTelegramBotProblem, isCommandList, isIdList, TELEGRAM_BOT_QUERY, telegramBotProblemMessage, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from '@/modules/notification/views/telegram-bots/telegram-bot'
+import { emptyTelegramBotForm, isCommandList, isIdList, TELEGRAM_BOT_QUERY, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from '@/modules/notification/views/telegram-bots/telegram-bot'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
 
@@ -41,6 +41,11 @@ function form(patch: Partial<TelegramBotForm> = {}): TelegramBotForm {
     token: TOKEN,
     ...patch,
   }
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(value: TelegramBotForm) {
+  return Object.fromEntries(Object.entries(telegramBotProblems(t, value)).filter(([, message]) => message))
 }
 
 const ROW: TelegramBotRow = {
@@ -107,19 +112,18 @@ describe('平台托管的 Telegram 机器人：清单字段', () => {
 })
 
 describe('平台托管的 Telegram 机器人：表单', () => {
-  it('提交前找出第一处问题：名称必填；新建要令牌，填了就要合规；编辑留空即保留', () => {
-    expect(findTelegramBotProblem(form())).toBeNull()
-    expect(findTelegramBotProblem(form({ name: ' ' }))).toBe('name')
-    expect(findTelegramBotProblem(form({ token: ' ' }))).toBe('token')
-    expect(findTelegramBotProblem(form({ token: '123:short' }))).toBe('token_invalid')
-    expect(findTelegramBotProblem(form({ id: 'g1', token: '' }))).toBeNull()
-    expect(findTelegramBotProblem(form({ id: 'g1', token: 'abc' }))).toBe('token_invalid')
-    expect(findTelegramBotProblem(form({ adminUsers: 'alice' }))).toBe('admin_users')
-    expect(findTelegramBotProblem(form({ allowedGroupChatIds: '-100x' }))).toBe('group_chat_ids')
-    expect(findTelegramBotProblem(form({ allowedCommands: '/start,/a-b' }))).toBe('commands')
-    expect(findTelegramBotProblem(form({ broadcastChatIds: '@channel' }))).toBe('broadcast_chat_ids')
-    expect(telegramBotProblemMessage(t, 'broadcast_chat_ids')).toBe('notification.telegram_bots.message.broadcast_chat_ids_invalid')
-    expect(telegramBotProblemMessage(t, 'token_invalid')).toBe('notification.telegram_bots.message.token_invalid')
+  it('提交前查出全部问题：名称必填；新建要令牌，填了就要合规；编辑留空即保留', () => {
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ name: ' ' }))).toEqual({ name: 'notification.telegram_bots.message.input_bot_name' })
+    expect(problemsOf(form({ token: ' ' }))).toEqual({ token: 'notification.telegram_bots.message.input_token' })
+    expect(problemsOf(form({ token: '123:short' }))).toEqual({ token: 'notification.telegram_bots.message.token_invalid' })
+    expect(problemsOf(form({ id: 'g1', token: '' }))).toEqual({})
+    expect(problemsOf(form({ id: 'g1', token: 'abc' }))).toEqual({ token: 'notification.telegram_bots.message.token_invalid' })
+    expect(problemsOf(form({ adminUsers: 'alice' }))).toEqual({ adminUsers: 'notification.telegram_bots.message.admin_users_invalid' })
+    expect(problemsOf(form({ allowedGroupChatIds: '-100x' }))).toEqual({ allowedGroupChatIds: 'notification.telegram_bots.message.group_chat_ids_invalid' })
+    expect(problemsOf(form({ allowedCommands: '/start,/a-b' }))).toEqual({ allowedCommands: 'notification.telegram_bots.message.commands_invalid' })
+    expect(problemsOf(form({ broadcastChatIds: '@channel' }))).toEqual({ broadcastChatIds: 'notification.telegram_bots.message.broadcast_chat_ids_invalid' })
+    expect(Object.keys(problemsOf(form({ name: '', token: '', broadcastChatIds: '@channel' })))).toEqual(['name', 'token', 'broadcastChatIds'])
   })
 
   it('新建带上令牌、空白写 null；编辑回填不带令牌，修改时令牌留空写 null 即保留', () => {

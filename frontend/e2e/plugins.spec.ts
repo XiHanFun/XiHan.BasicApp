@@ -117,10 +117,13 @@ test('租户管理员从「插件应用」菜单进客户页面，增删改查�
   const ada = page.getByRole('row').filter({ hasText: 'ada@crm.e2e.test' })
   await expect(ada).toContainText('Ada')
 
-  // 名称为空：插件的失败按它带来的文案翻成中文
+  // 名称没填：前端按声明的必填报在字段下；只填空白：插件拒绝，失败按它带来的文案翻成中文
   await page.getByRole('button', { name: '新建', exact: true }).click()
   await create.getByRole('button', { name: '保存' }).click()
-  await expect(create.getByRole('alert')).toContainText('客户名称不能为空。')
+  await expect(create.getByText('名称不能为空', { exact: true })).toBeVisible()
+  await create.getByRole('textbox', { name: '名称' }).fill('   ')
+  await create.getByRole('button', { name: '保存' }).click()
+  await expectToast(page, '客户名称不能为空。')
   await create.getByRole('button', { name: '取消' }).click()
 
   // 修改

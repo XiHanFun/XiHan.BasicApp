@@ -1,5 +1,6 @@
+import type { UserForm } from '@/modules/identity/views/users/use-users'
 import { describe, expect, it, vi } from 'vitest'
-import { forceSignOut, generateTempPassword, setUserDisabled, setUserLocked, usePasswordReset, usersResource, useUserEditor } from '@/modules/identity/views/users/use-users'
+import { forceSignOut, generateTempPassword, passwordResetProblems, setUserDisabled, setUserLocked, usePasswordReset, userFormProblems, usersResource, useUserEditor } from '@/modules/identity/views/users/use-users'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
 
@@ -35,6 +36,30 @@ function user(id: string, userName: string, extra: Record<string, unknown> = {})
     twoFactorEnabled: false,
     ...extra,
   }
+}
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(form: Partial<UserForm>, isEdit = false) {
+  const full: UserForm = {
+    userName: 'carol',
+    displayName: 'Carol',
+    email: '',
+    phoneNumber: '',
+    password: '',
+    realName: '',
+    gender: 'Unknown',
+    birthday: null,
+    country: '',
+    remark: '',
+    ...form,
+  }
+  return Object.fromEntries(Object.entries(userFormProblems(t, full, isEdit)).filter(([, message]) => message))
 }
 
 /** 这些用例不导入 */
@@ -446,39 +471,44 @@ describe('useUserEditor', () => {
     expect(calls.map(c => c.url)).toEqual(['/api/users/u-1'])
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示，弹窗保持打开；重新打开清掉上次的错误', async () => {
-    record(() => json(400, {
-      code: 'KERNEL_VALIDATION_003',
-      status: 400,
-      detail: 'invalid',
-      traceId: 'x',
-      errors: {
-        userName: ['too short'],
-        email: ['bad email'],
-      },
-    }, 'application/problem+json'))
-    const editor = useUserEditor()
-    editor.startCreate()
-    Object.assign(editor.form, { userName: 'a', displayName: 'A', email: 'nope' })
-    expect(await editor.submit()).toBe(false)
-    expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('userName')).toBe('too short')
-    expect(editor.fieldError('email')).toBe('bad email')
-    expect(editor.submitError.value).toBeNull()
-
+  it('保存被拒时带着后端文案抛出，弹窗保持打开、表单照旧；重新打开即清空表单', async () => {
     record(() => json(409, {
       code: 'IDENTITY_CONFLICT_001',
       status: 409,
       detail: 'user name taken',
       traceId: 'x',
     }, 'application/problem+json'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.fieldError('userName')).toBeUndefined()
-    expect(editor.submitError.value).toBe('user name taken')
+    const editor = useUserEditor()
+    editor.startCreate()
+    Object.assign(editor.form, { userName: 'carol', displayName: 'Carol' })
+    await expect(editor.submit()).rejects.toThrow('user name taken')
+    expect(editor.open.value).toBe(true)
+    expect(editor.submitting.value).toBe(false)
+    expect(editor.form.userName).toBe('carol')
 
     editor.startCreate()
-    expect(editor.submitError.value).toBeNull()
     expect(editor.form.userName).toBe('')
+  })
+})
+
+describe('userFormProblems', () => {
+  it('新建要填用户名与显示名，用户名按后端格式查；提交时一次报出全部问题', () => {
+    expect(problemsOf({})).toEqual({})
+    expect(problemsOf({ userName: '  ', displayName: '' })).toEqual({
+      userName: 'common.messages.field_required{"field":"identity.users.fields.user_name"}',
+      displayName: 'common.messages.field_required{"field":"identity.users.fields.display_name"}',
+    })
+    expect(problemsOf({ userName: 'Carol' })).toEqual({ userName: 'page.auth.username_rule' })
+    expect(problemsOf({ userName: 'ab' })).toEqual({ userName: 'page.auth.username_rule' })
+    expect(problemsOf({ userName: '1carol' })).toEqual({ userName: 'page.auth.username_rule' })
+    expect(problemsOf({ userName: ' carol.w_1-x ' })).toEqual({})
+  })
+
+  it('编辑时用户名不能改、不再校验，显示名照样必填', () => {
+    expect(problemsOf({ userName: '' }, true)).toEqual({})
+    expect(problemsOf({ displayName: ' ' }, true)).toEqual({
+      displayName: 'common.messages.field_required{"field":"identity.users.fields.display_name"}',
+    })
   })
 })
 
@@ -502,32 +532,25 @@ describe('usePasswordReset', () => {
     })
   })
 
-  it('密码被拒时字段级错误挂回字段、策略错误给整条提示，弹窗保持打开', async () => {
-    record(() => json(400, {
-      code: 'KERNEL_VALIDATION_003',
-      status: 400,
-      detail: 'invalid',
-      traceId: 'x',
-      errors: {
-        newPassword: ['too short'],
-      },
-    }, 'application/problem+json'))
-    const reset = usePasswordReset()
-    reset.start(user('u-1', 'alice') as never)
-    reset.form.newPassword = 'short'
-    expect(await reset.submit()).toBeNull()
-    expect(reset.open.value).toBe(true)
-    expect(reset.fieldError('newPassword')).toBe('too short')
-    expect(reset.submitError.value).toBeNull()
-
+  it('密码被拒（不合密码策略）时带着后端文案抛出，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'IDENTITY_VALIDATION_004',
       status: 400,
       detail: 'must contain letters and digits',
       traceId: 'x',
     }, 'application/problem+json'))
-    expect(await reset.submit()).toBeNull()
-    expect(reset.fieldError('newPassword')).toBeUndefined()
-    expect(reset.submitError.value).toBe('must contain letters and digits')
+    const reset = usePasswordReset()
+    reset.start(user('u-1', 'alice') as never)
+    reset.form.newPassword = 'onlyletters'
+    await expect(reset.submit()).rejects.toThrow('must contain letters and digits')
+    expect(reset.open.value).toBe(true)
+    expect(reset.submitting.value).toBe(false)
+  })
+
+  it('新密码必填，强度留给后端按密码策略判', () => {
+    expect(passwordResetProblems(t, { newPassword: '' })).toEqual({
+      newPassword: 'common.messages.field_required{"field":"identity.users.fields.new_password"}',
+    })
+    expect(passwordResetProblems(t, { newPassword: 'x' }).newPassword).toBeFalsy()
   })
 })

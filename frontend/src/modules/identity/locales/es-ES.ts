@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} llamadas / {seconds} s',
       msg_saved: 'Cuota guardada',
       msg_status_changed: 'Estado actualizado',
-      msg_quota_incomplete: 'Una cuota personalizada necesita llamadas y periodo',
     },
     external_parties: {
       title: 'Entidades externas',
@@ -298,7 +297,6 @@ export default {
       action_detach: 'Desvincular',
       action_attach: 'Vincular',
       msg_status_changed: 'Estado actualizado',
-      msg_incomplete: 'Código, nombre y categoría son obligatorios',
       msg_accounts_attached: 'Cuentas vinculadas',
       msg_master_set: 'Cuenta principal cambiada',
       msg_account_detached: 'Cuenta desvinculada',

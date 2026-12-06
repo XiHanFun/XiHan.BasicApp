@@ -5,6 +5,7 @@
 
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { BotProvider, PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { botConfigs as botConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -91,27 +92,21 @@ export function toBotConfigForm(row: BotConfigRow): BotConfigForm {
   }
 }
 
-/** 表单的第一处问题（提交前校验，含官方地址核对）；都好为空 */
-export type BotConfigProblem = 'code' | 'name' | 'webhook_url' | 'webhook_url_invalid'
+/** 提交前要校验的字段 */
+export type BotConfigField = 'code' | 'name' | 'webhookUrl'
 
-export function findBotConfigProblem(form: BotConfigForm): BotConfigProblem | null {
-  if (!form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()))
-    return 'code'
-  if (!form.name.trim())
-    return 'name'
-  if (!form.webhookUrl.trim())
-    return 'webhook_url'
-  if (!isOfficialWebhook(form.provider, form.webhookUrl))
-    return 'webhook_url_invalid'
-  return null
-}
-
-export function botConfigProblemMessage(t: Translate, problem: BotConfigProblem): string {
-  switch (problem) {
-    case 'code': return t('notification.bot_configs.message.input_config_code')
-    case 'name': return t('notification.bot_configs.message.input_config_name')
-    case 'webhook_url': return t('notification.bot_configs.message.input_webhook_url')
-    case 'webhook_url_invalid': return t('notification.bot_configs.message.webhook_url_invalid')
+/**
+ * 表单的全部问题（提交前校验，含官方地址核对），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function botConfigProblems(t: Translate, form: BotConfigForm): FieldProblems<BotConfigField> {
+  return {
+    code: !form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()) && t('notification.bot_configs.message.input_config_code'),
+    name: !form.name.trim() && t('notification.bot_configs.message.input_config_name'),
+    webhookUrl: !form.webhookUrl.trim()
+      ? t('notification.bot_configs.message.input_webhook_url')
+      : !isOfficialWebhook(form.provider, form.webhookUrl) && t('notification.bot_configs.message.webhook_url_invalid'),
   }
 }
 

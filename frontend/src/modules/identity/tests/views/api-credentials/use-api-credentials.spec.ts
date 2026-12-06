@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { firstFailure, modeLabel, quotaText, setRateLimit } from '@/modules/identity/views/api-credentials/use-api-credentials'
+import { firstFailure, modeLabel, quotaText, rateLimitProblems, setRateLimit } from '@/modules/identity/views/api-credentials/use-api-credentials'
 
 const ops = vi.hoisted(() => ({
   setRateLimit: vi.fn(),
@@ -53,6 +53,20 @@ describe('开放接口凭证的额度', () => {
         },
       ],
     ])
+  })
+
+  it('单独设额度时次数与周期都要填，报在各自的字段上；其余取法不查', () => {
+    const problemsOf = (form: Parameters<typeof rateLimitProblems>[1]) =>
+      Object.fromEntries(Object.entries(rateLimitProblems(t, form)).filter(([, message]) => message))
+    expect(problemsOf({ mode: 'Custom', permits: null, periodSeconds: null })).toEqual({
+      permits: 'common.messages.field_required{"field":"identity.api_credentials.field_permits"}',
+      periodSeconds: 'common.messages.field_required{"field":"identity.api_credentials.field_period"}',
+    })
+    expect(problemsOf({ mode: 'Custom', permits: 5, periodSeconds: null })).toEqual({
+      periodSeconds: 'common.messages.field_required{"field":"identity.api_credentials.field_period"}',
+    })
+    expect(problemsOf({ mode: 'Custom', permits: 5, periodSeconds: 60 })).toEqual({})
+    expect(problemsOf({ mode: 'Default', permits: null, periodSeconds: null })).toEqual({})
   })
 
   it('批量结果取第一条失败的原因，全成功为空', () => {

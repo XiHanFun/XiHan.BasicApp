@@ -4,6 +4,7 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { storageConfigs as storageConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -90,30 +91,26 @@ export function toStorageConfigForm(row: StorageConfigRow): StorageConfigForm {
   }
 }
 
-/** 表单的第一处问题（提交前校验，含桶名与地址规则）；都好为空 */
-export type StorageConfigProblem = 'access_key_id' | 'bucket' | 'code' | 'endpoint' | 'name' | 'secret'
+/** 提交前要校验的字段 */
+export type StorageConfigField = 'accessKeyId' | 'bucket' | 'code' | 'endpoint' | 'name' | 'secretAccessKey'
 
 /**
+ * 表单的全部问题（提交前校验，含桶名与地址规则），字段名 → 文案
+ * @param t 翻译
  * @param form 表单
  * @param hasSecret 编辑的配置是否已存了访问密钥（已存的留空即保留）
  */
-export function findConfigProblem(form: StorageConfigForm, hasSecret: boolean): StorageConfigProblem | null {
+export function storageConfigProblems(t: Translate, form: StorageConfigForm, hasSecret: boolean): FieldProblems<StorageConfigField> {
   const code = form.code.trim()
-  if (!form.id && (!code || /\s/.test(code)))
-    return 'code'
-  if (!form.name.trim())
-    return 'name'
-  if (!BUCKET_PATTERN.test(form.bucket.trim()))
-    return 'bucket'
-  if (isRemote(form.type)) {
-    if (!isHttpUrl(form.endpoint.trim()))
-      return 'endpoint'
-    if (!form.accessKeyId.trim())
-      return 'access_key_id'
-    if (!form.secretAccessKey.trim() && !(form.id && hasSecret))
-      return 'secret'
+  const remote = isRemote(form.type)
+  return {
+    code: !form.id && (!code || /\s/.test(code)) && t('files.storage_configs.problems.code'),
+    name: !form.name.trim() && t('files.storage_configs.problems.name'),
+    bucket: !BUCKET_PATTERN.test(form.bucket.trim()) && t('files.storage_configs.problems.bucket'),
+    endpoint: remote && !isHttpUrl(form.endpoint.trim()) && t('files.storage_configs.problems.endpoint'),
+    accessKeyId: remote && !form.accessKeyId.trim() && t('files.storage_configs.problems.access_key_id'),
+    secretAccessKey: remote && !form.secretAccessKey.trim() && !(form.id && hasSecret) && t('files.storage_configs.problems.secret'),
   }
-  return null
 }
 
 function isHttpUrl(value: string): boolean {
@@ -215,15 +212,4 @@ export function storageConfigStatusLabel(t: Translate, status: StorageConfigStat
   return status === 'Disabled'
     ? t('files.storage_configs.statuses.disabled')
     : t('files.storage_configs.statuses.active')
-}
-
-export function configProblemMessage(t: Translate, problem: StorageConfigProblem): string {
-  switch (problem) {
-    case 'code': return t('files.storage_configs.problems.code')
-    case 'name': return t('files.storage_configs.problems.name')
-    case 'bucket': return t('files.storage_configs.problems.bucket')
-    case 'endpoint': return t('files.storage_configs.problems.endpoint')
-    case 'access_key_id': return t('files.storage_configs.problems.access_key_id')
-    case 'secret': return t('files.storage_configs.problems.secret')
-  }
 }

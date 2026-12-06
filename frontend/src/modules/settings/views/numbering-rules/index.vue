@@ -16,12 +16,12 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
 import TimezoneSwitcher from '~/components/common/TimezoneSwitcher.vue'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import NumberingAllocationDrawer from './components/NumberingAllocationDrawer.vue'
 import NumberingPreviewModal from './components/NumberingPreviewModal.vue'
-import { ALLOCATION_MODES, DATE_FORMATS, datePattern, numberingRulesResource, RESET_CYCLES, useNumberingReset, useNumberingRuleEditor } from './use-numbering-rules'
+import { ALLOCATION_MODES, DATE_FORMATS, datePattern, numberingRulesResource, RESET_CYCLES, resetProblems, ruleProblems, useNumberingReset, useNumberingRuleEditor } from './use-numbering-rules'
 
 defineOptions({ name: 'SettingsNumberingRulesView' })
 
@@ -35,6 +35,15 @@ const resource = numberingRulesResource()
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const resetFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => ruleProblems(t, editor.form, editor.mode.value),
+  root: editFormId,
+})
+const resetFieldErrors = useFieldErrors({
+  validate: () => resetProblems(t, resetter.form, resetter.needsConfirm.value),
+  root: resetFormId,
+})
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 function reload() {
@@ -377,6 +386,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.startCreate()
       break
     case 'preview':
@@ -390,16 +400,20 @@ function onAction(payload: SchemaActionPayload) {
         openDetail(row)
       break
     case 'edit':
-      if (row)
+      if (row) {
+        fieldErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'toggle':
       if (row)
         void toggleStatus(row)
       break
     case 'reset':
-      if (row)
+      if (row) {
+        resetFieldErrors.clear()
         resetter.start(row)
+      }
       break
     case 'allocations':
       if (row) {
@@ -415,9 +429,15 @@ function onAction(payload: SchemaActionPayload) {
 }
 
 async function onSubmit() {
-  if (await editor.submit()) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -431,9 +451,15 @@ async function onPreviewInEditor() {
 }
 
 async function onResetSubmit() {
-  if (await resetter.submit()) {
+  if (!resetFieldErrors.check())
+    return
+  try {
+    await resetter.submit()
     toast.success(t('settings.numbering_rules.reset_success'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.operation_failed'))
   }
 }
 
@@ -617,100 +643,72 @@ function formatBoolean(value: boolean): string {
         </XhAlertContent>
       </XhAlertRoot>
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="numbering-rule-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :max-length="100" :disabled="editor.isEdit.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable :max-length="100" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('prefix')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.prefix') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.prefix" name="prefix" autocomplete="off" :max-length="50" :disabled="editor.formatFrozen.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('prefix')">
-            {{ editor.fieldError('prefix') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('separator')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.separator') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.separator" name="separator" autocomplete="off" :max-length="10" :disabled="editor.formatFrozen.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('separator')">
-            {{ editor.fieldError('separator') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('dateFormat')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.date_format') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.dateFormat" name="dateFormat" :options="dateFormatOptions" :disabled="editor.formatFrozen.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('dateFormat')">
-            {{ editor.fieldError('dateFormat') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('serialLength')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.serial_length') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.serialLength" name="serialLength" :min="1" :max="18" :precision="0" :disabled="editor.formatFrozen.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('serialLength')">
-            {{ editor.fieldError('serialLength') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('resetCycle')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.reset_cycle') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.resetCycle" name="resetCycle" :options="resetCycleOptions" :disabled="editor.formatFrozen.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('resetCycle')">
-            {{ editor.fieldError('resetCycle') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('timeZoneId')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.time_zone') }}</XhFieldLabel>
           <XhFieldControl>
             <!-- 四百多条目录须可检索；只收非空串，表单值始终是字符串 -->
             <TimezoneSwitcher v-model:value="editor.form.timeZoneId" size="sm" :disabled="editor.formatFrozen.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('timeZoneId')">
-            {{ editor.fieldError('timeZoneId') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('allocationMode')">
+        <XhFieldRoot>
           <XFieldLabel :help="t('settings.numbering_rules.allocation_mode_tip')">
             {{ t('settings.numbering_rules.fields.allocation_mode') }}
           </XFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.allocationMode" name="allocationMode" :options="allocationModeOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('allocationMode')">
-            {{ editor.fieldError('allocationMode') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="editor.form.allocationMode === 'Segment'" :invalid="!!editor.fieldError('segmentSize')">
+        <XhFieldRoot v-if="editor.form.allocationMode === 'Segment'">
           <XFieldLabel :help="t('settings.numbering_rules.segment_size_tip')">
             {{ t('settings.numbering_rules.fields.segment_size') }}
           </XFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.segmentSize" name="segmentSize" :min="2" :max="100000" :precision="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('segmentSize')">
-            {{ editor.fieldError('segmentSize') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="isPlatformCaller()">
           <XFieldLabel :help="t('settings.numbering_rules.allow_tenant_use_tip')">
@@ -726,23 +724,17 @@ function formatBoolean(value: boolean): string {
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" :precision="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('settings.numbering_rules.fields.description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="2" :max-length="500" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('settings.numbering_rules.editor_preview') }}</XhFieldLabel>
@@ -757,9 +749,6 @@ function formatBoolean(value: boolean): string {
             </XhTagRoot>
           </XhFlex>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -781,36 +770,27 @@ function formatBoolean(value: boolean): string {
         </XhAlertContent>
       </XhAlertRoot>
       <XhFormRoot :id="resetFormId" data-testid="numbering-reset-form" @submit="onResetSubmit">
-        <XhFieldRoot :invalid="!!resetter.fieldError('nextValue')" required>
+        <XhFieldRoot :invalid="resetFieldErrors.invalid('nextValue')" required>
           <XhFieldLabel>{{ t('settings.numbering_rules.next_value') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="resetter.form.nextValue" name="nextValue" :max-length="18" inputmode="numeric" autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="resetter.fieldError('nextValue')">
-            {{ resetter.fieldError('nextValue') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ resetFieldErrors.error('nextValue') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!resetter.fieldError('reason')" required>
+        <XhFieldRoot :invalid="resetFieldErrors.invalid('reason')" required>
           <XhFieldLabel>{{ t('settings.numbering_rules.reset_reason') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="resetter.form.reason" name="reason" type="textarea" :rows="2" :max-length="500" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="resetter.fieldError('reason')">
-            {{ resetter.fieldError('reason') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ resetFieldErrors.error('reason') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="resetter.needsConfirm.value" :invalid="!!resetter.fieldError('confirmCode')" required>
+        <XhFieldRoot v-if="resetter.needsConfirm.value" :invalid="resetFieldErrors.invalid('confirmCode')" required>
           <XhFieldLabel>{{ t('settings.numbering_rules.confirm_rule_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="resetter.form.confirmCode" name="confirmCode" autocomplete="off" :placeholder="resetter.target.value?.code" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="resetter.fieldError('confirmCode')">
-            {{ resetter.fieldError('confirmCode') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ resetFieldErrors.error('confirmCode') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="resetter.submitError.value" class="text-caption text-fg-danger" role="alert">
-          {{ resetter.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

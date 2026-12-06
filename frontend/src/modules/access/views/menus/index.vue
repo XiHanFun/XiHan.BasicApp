@@ -12,10 +12,10 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, deleteConfirmText, Icon, IconPicker, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTreeSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { menuBadgeDotColor, resolveMenuBadgeTone } from '~/utils'
-import { CUSTOM_CODE_PREFIX, MENU_KINDS, MENU_STATUSES, menusResource, OPERATOR_KINDS, resetMenu, takesUrl, useMenuEditor, useMenuTree } from './use-menus'
+import { CUSTOM_CODE_PREFIX, MENU_KINDS, MENU_STATUSES, menuProblems, menusResource, OPERATOR_KINDS, resetMenu, takesUrl, useMenuEditor, useMenuTree } from './use-menus'
 
 defineOptions({ name: 'AccessMenusView' })
 
@@ -42,6 +42,24 @@ const resource = menusResource(titleOf, tree.setNodes)
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => menuProblems(t, editor.form, {
+    isEdit: editor.isEdit.value,
+    hasTitleKey: editor.hasTitleKey.value,
+  }),
+  root: editFormId,
+})
+
+function startCreate(kind?: OperatorKind, parentId?: string) {
+  fieldErrors.clear()
+  editor.startCreate(kind, parentId)
+}
+
+function startEdit(row: MenuRow) {
+  fieldErrors.clear()
+  editor.startEdit(row)
+}
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -422,19 +440,19 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
-      editor.startCreate()
+      startCreate()
       break
     case 'addDirectory':
       if (row)
-        editor.startCreate('Directory', row.id)
+        startCreate('Directory', row.id)
       break
     case 'addLink':
       if (row)
-        editor.startCreate('Link', row.id)
+        startCreate('Link', row.id)
       break
     case 'addEmbed':
       if (row)
-        editor.startCreate('Embed', row.id)
+        startCreate('Embed', row.id)
       break
     case 'view':
       if (row)
@@ -442,7 +460,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'edit':
       if (row)
-        editor.startEdit(row)
+        startEdit(row)
       break
     case 'toggle':
       if (row)
@@ -502,9 +520,15 @@ function onKindChange(value: unknown) {
 }
 
 async function onSubmit() {
-  if (await editor.submit()) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -554,7 +578,7 @@ function editFromDetail() {
   const row = detail.value
   detailOpen.value = false
   if (row)
-    editor.startEdit(row)
+    startEdit(row)
 }
 
 const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
@@ -765,97 +789,73 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
         <p v-if="editor.isPage.value" class="xh-span-2 menu-page-hint">
           {{ t('access.menus.page_hint') }}
         </p>
-        <XhFieldRoot :invalid="!!editor.fieldError('kind')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.menus.fields.kind') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-if="!editor.isEdit.value" :value="editor.form.kind" name="kind" :options="operatorKindOptions" @update:value="onKindChange" />
             <XSelect v-else :value="editor.form.kind" name="kind" :options="kindOptions" disabled />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('kind')">
-            {{ editor.fieldError('kind') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" :required="!editor.isEdit.value">
           <XFieldLabel :help="editor.isEdit.value ? undefined : t('access.menus.code_hint', { prefix: CUSTOM_CODE_PREFIX })">
             {{ t('access.menus.fields.code') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :disabled="editor.isEdit.value" :placeholder="t('access.menus.code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('title')" :required="!editor.hasTitleKey.value">
+        <XhFieldRoot :invalid="fieldErrors.invalid('title')" :required="!editor.hasTitleKey.value">
           <XFieldLabel :help="editor.hasTitleKey.value ? t('access.menus.title_override_hint') : undefined">
             {{ t('access.menus.fields.title') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.title" name="title" clearable :placeholder="editor.hasTitleKey.value && editor.editing.value ? registeredTitle(editor.editing.value) : t('access.menus.title_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('title')">
-            {{ editor.fieldError('title') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('title') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('parentId')">
+        <XhFieldRoot>
           <XFieldLabel :help="editor.parentLocked.value ? t('access.menus.registered_parent_hint') : undefined">
             {{ t('access.menus.fields.parent') }}
           </XFieldLabel>
           <XhFieldControl>
             <XTreeSelect v-model:value="parentValue" name="parentId" :options="parentOptions" clearable :disabled="editor.parentLocked.value" :placeholder="t('access.menus.top_level')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('parentId')">
-            {{ editor.fieldError('parentId') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('icon')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.menus.fields.icon') }}</XhFieldLabel>
           <XhFieldControl :as-child="false">
             <IconPicker v-model="editor.form.icon" :placeholder="t('access.menus.icon_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('icon')">
-            {{ editor.fieldError('icon') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.menus.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" :max="100000" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="takesUrl(editor.form.kind)" class="xh-span-2" :invalid="!!editor.fieldError('externalUrl')" required>
+        <XhFieldRoot v-if="takesUrl(editor.form.kind)" class="xh-span-2" :invalid="fieldErrors.invalid('externalUrl')" required>
           <XFieldLabel :help="editor.form.kind === 'Embed' ? t('access.menus.url_embed_hint') : undefined">
             {{ t('access.menus.fields.url') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.externalUrl" name="externalUrl" type="url" clearable autocomplete="off" placeholder="https://" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('externalUrl')">
-            {{ editor.fieldError('externalUrl') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('externalUrl') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="!editor.isPage.value" class="xh-span-2" :invalid="!!editor.fieldError('permission')">
+        <XhFieldRoot v-if="!editor.isPage.value" class="xh-span-2">
           <XhFieldLabel>{{ t('access.menus.fields.permission') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.permission" name="permission" clearable autocomplete="off" :placeholder="t('access.menus.permission_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('permission')">
-            {{ editor.fieldError('permission') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('badge')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.menus.fields.badge_content') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.badge" name="badge" clearable autocomplete="off" :placeholder="t('access.menus.badge_content_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('badge')">
-            {{ editor.fieldError('badge') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('badgeType')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.menus.fields.badge_type') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.badgeType" name="badgeType" :options="badgeTypeOptions" clearable :placeholder="t('access.menus.badge_type_placeholder')">
@@ -864,9 +864,6 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
               </template>
             </XSelect>
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('badgeType')">
-            {{ editor.fieldError('badgeType') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('access.menus.fields.badge_dot') }}</XhFieldLabel>
@@ -899,9 +896,6 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
             <XhSwitch v-model:checked="editor.form.isAffix" name="isAffix" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

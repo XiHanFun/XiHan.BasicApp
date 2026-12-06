@@ -20,8 +20,10 @@ export default {
       seconds: '秒',
       name_placeholder: '例: reports.daily',
       name_hint: '小文字、数字、ドット、ハイフン、アンダースコア。最初の区切りがグループです',
+      name_invalid: '小文字、数字、ドット、ハイフン、アンダースコアのみ使用でき、小文字か数字で始め、128 文字以内です',
       data: 'パラメーター',
       data_hint: '実行時にジョブがキーで参照する JSON オブジェクト。不要なら空のまま',
+      data_invalid: 'タスクパラメーターは JSON オブジェクトにしてください',
       description_placeholder: 'このジョブの内容',
       title: 'タスクスケジュール',
       // 筛选与列

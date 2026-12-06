@@ -17,13 +17,13 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhCardContent, XhCardHeader
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XInput, XNumberInput } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { knowledgeDocuments } from '~/contracts'
 import { usePermission } from '~/hooks'
 import { Icon } from '~/iconify'
 import { LONG_TIMEOUT_MS } from '~/request'
 import KnowledgeDocumentDrawer from './components/KnowledgeDocumentDrawer.vue'
-import { citationTitle, INGEST_FILE_ACCEPT, knowledgeDocumentsResource, sourceTypeLabelKey, STATUS_TONE, statusLabelKey, useKnowledgeDetail, useKnowledgeIngest, useKnowledgePlayground } from './use-knowledge-documents'
+import { citationTitle, INGEST_FILE_ACCEPT, ingestProblems, knowledgeDocumentsResource, queryProblems, sourceTypeLabelKey, STATUS_TONE, statusLabelKey, useKnowledgeDetail, useKnowledgeIngest, useKnowledgePlayground } from './use-knowledge-documents'
 
 defineOptions({ name: 'AiKnowledgeDocumentsPage' })
 
@@ -40,6 +40,16 @@ const activeTab = ref<'documents' | 'playground'>('documents')
 
 /** 摄取弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+const queryFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => ingestProblems(t, ingest.form),
+  root: editFormId,
+})
+const queryErrors = useFieldErrors({
+  validate: () => queryProblems(t, playground.question.value),
+  root: queryFormId,
+})
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
@@ -196,6 +206,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       ingest.startCreate()
       break
     case 'detail':
@@ -269,20 +280,23 @@ function onFileSelected(event: Event) {
 }
 
 async function onSubmit() {
-  const document = await ingest.submit()
-  if (document) {
+  if (!fieldErrors.check())
+    return
+  try {
+    const document = await ingest.submit()
     notifyIndexed(document.status, document.errorMessage, () => toast.success(t('ai.knowledge_documents.ingest_success', { count: document.chunkCount })))
     reload()
   }
-  else if (ingest.submitError.value) {
-    toast.danger(ingest.submitError.value)
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
 async function handleQuery() {
+  if (!queryErrors.check())
+    return
   try {
-    if (!await playground.run())
-      toast.warning(t('ai.knowledge_documents.validate_query'))
+    await playground.run()
   }
   catch (error) {
     toast.danger((error as Error).message || t('ai.knowledge_documents.query_failed'))
@@ -320,25 +334,20 @@ function onQueryKeydown(event: KeyboardEvent) {
             :form-id="editFormId"
           >
             <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-              <XhFieldRoot :invalid="!!ingest.fieldError('title')" required>
+              <XhFieldRoot :invalid="fieldErrors.invalid('title')" required>
                 <XhFieldLabel>{{ t('ai.knowledge_documents.form_title') }}</XhFieldLabel>
                 <XhFieldControl>
                   <XInput v-model:value="ingest.form.title" name="title" clearable :placeholder="t('ai.knowledge_documents.form_title_placeholder')" />
                 </XhFieldControl>
-                <XhFieldErrorText v-if="ingest.fieldError('title')">
-                  {{ ingest.fieldError('title') }}
-                </XhFieldErrorText>
+                <XhFieldErrorText>{{ fieldErrors.error('title') }}</XhFieldErrorText>
               </XhFieldRoot>
-              <XhFieldRoot :invalid="!!ingest.fieldError('embeddingProviderCode')">
+              <XhFieldRoot>
                 <XhFieldLabel>{{ t('ai.knowledge_documents.form_provider') }}</XhFieldLabel>
                 <XhFieldControl>
                   <XInput v-model:value="ingest.form.embeddingProviderCode" name="embeddingProviderCode" clearable :placeholder="t('ai.knowledge_documents.form_provider_placeholder')" />
                 </XhFieldControl>
-                <XhFieldErrorText v-if="ingest.fieldError('embeddingProviderCode')">
-                  {{ ingest.fieldError('embeddingProviderCode') }}
-                </XhFieldErrorText>
               </XhFieldRoot>
-              <XhFieldRoot :invalid="!!ingest.fieldError('text')" required class="xh-span-2">
+              <XhFieldRoot :invalid="fieldErrors.invalid('text')" required class="xh-span-2">
                 <XhFieldLabel>{{ t('ai.knowledge_documents.form_text') }}</XhFieldLabel>
                 <XhFlex class="knowledge__text-bar" justify="between" align="center">
                   <XhButton variant="subtle" size="sm" type="button" @click="fileInput?.click()">
@@ -350,18 +359,13 @@ function onQueryKeydown(event: KeyboardEvent) {
                   <XInput v-model:value="ingest.form.text" name="text" :rows="12" type="textarea" :placeholder="t('ai.knowledge_documents.form_text_placeholder')" />
                 </XhFieldControl>
                 <input ref="fileInput" :accept="INGEST_FILE_ACCEPT" class="knowledge__file" type="file" @change="onFileSelected">
-                <XhFieldErrorText v-if="ingest.fieldError('text')">
-                  {{ ingest.fieldError('text') }}
-                </XhFieldErrorText>
+                <XhFieldErrorText>{{ fieldErrors.error('text') }}</XhFieldErrorText>
               </XhFieldRoot>
-              <XhFieldRoot :invalid="!!ingest.fieldError('remark')" class="xh-span-2">
+              <XhFieldRoot class="xh-span-2">
                 <XhFieldLabel>{{ t('ai.common.remark') }}</XhFieldLabel>
                 <XhFieldControl>
                   <XInput v-model:value="ingest.form.remark" name="remark" clearable :rows="2" type="textarea" />
                 </XhFieldControl>
-                <XhFieldErrorText v-if="ingest.fieldError('remark')">
-                  {{ ingest.fieldError('remark') }}
-                </XhFieldErrorText>
               </XhFieldRoot>
             </XhFormRoot>
           </XEditModal>
@@ -371,8 +375,8 @@ function onQueryKeydown(event: KeyboardEvent) {
         <div class="playground">
           <XhCardRoot variant="ghost">
             <XhCardContent>
-              <XhFormRoot novalidate @submit.prevent="handleQuery">
-                <XhFieldRoot>
+              <XhFormRoot :id="queryFormId" novalidate @submit.prevent="handleQuery">
+                <XhFieldRoot :invalid="queryErrors.invalid('question')" required>
                   <XhFieldLabel>{{ t('ai.knowledge_documents.query_label') }}</XhFieldLabel>
                   <XhFieldControl>
                     <XInput
@@ -384,6 +388,7 @@ function onQueryKeydown(event: KeyboardEvent) {
                       @keydown.enter.exact="onQueryKeydown"
                     />
                   </XhFieldControl>
+                  <XhFieldErrorText>{{ queryErrors.error('question') }}</XhFieldErrorText>
                 </XhFieldRoot>
                 <XhFlex class="playground__options" align="end" gap="md" :wrap="true">
                   <XhFieldRoot class="playground__top">

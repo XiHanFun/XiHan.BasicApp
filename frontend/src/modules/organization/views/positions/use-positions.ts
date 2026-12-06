@@ -4,10 +4,11 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { exportCenter, positions as positionsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 
 export type PositionRow = ResponseOf<'positions.list'>['items'][number]
 export type PositionStatus = PositionRow['status']
@@ -22,6 +23,23 @@ export interface PositionForm {
 }
 
 export type PositionEditorMode = 'create' | 'edit'
+
+/** 岗位弹窗提交前要校验的字段 */
+export type PositionField = 'code' | 'name'
+
+/**
+ * 岗位弹窗的问题：名称必填，编码只在新建时填，字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑
+ */
+export function positionFormProblems(t: (key: string, values?: Record<string, unknown>) => string, form: PositionForm, isEdit: boolean): FieldProblems<PositionField> {
+  const required = (field: string) => t('common.messages.field_required', { field })
+  return {
+    name: !form.name.trim() && required(t('organization.positions.fields.name')),
+    code: !isEdit && !form.code.trim() && required(t('organization.positions.fields.code')),
+  }
+}
 
 function blankToNull(value: string): null | string {
   return value.trim() === ''
@@ -86,23 +104,19 @@ export function positionsResource(): SchemaResource<PositionRow> {
 }
 
 /**
- * 岗位页的编辑弹窗：新建、编辑。字段级错误挂回对应字段，其余错误给整条提示
+ * 岗位页的编辑弹窗：新建、编辑；保存被拒时抛出，由页面提示
  */
 export function usePositionEditor() {
   const open = ref(false)
   const mode = ref<PositionEditorMode>('create')
   const editing = ref<PositionRow | null>(null)
   const form = reactive<PositionForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
 
   function reset(next: Partial<PositionForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -126,14 +140,9 @@ export function usePositionEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof PositionForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
+  /** 保存成功关掉弹窗并返回 true；被拒时抛出，弹窗保持打开 */
   async function submit(): Promise<boolean> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (mode.value === 'edit' && current) {
@@ -156,17 +165,6 @@ export function usePositionEditor() {
       open.value = false
       return true
     }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
-    }
     finally {
       submitting.value = false
     }
@@ -178,8 +176,6 @@ export function usePositionEditor() {
     isEdit,
     editing,
     form,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

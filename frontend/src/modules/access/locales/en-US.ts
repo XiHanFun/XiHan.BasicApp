@@ -675,7 +675,6 @@ export default {
       label_impersonating: 'Impersonating',
       hint_impersonating: 'Decide as an impersonation session',
       action_run: 'Run trial',
-      msg_trial_required: 'Select a user and a permission',
       msg_trial_failed: 'Trial failed',
       result_title: 'Trial result',
       trial_context: '{user} · IP {ip} · {time} ({zone})',
@@ -782,7 +781,6 @@ export default {
         help_period: 'Counting period, at most one day (86400 seconds).',
         help_partition: 'Per IP: each source address is counted separately. Per user: each signed-in user is counted separately; anonymous requests are not counted. Per credential: each API credential is counted separately; unsigned calls are not counted.',
         summary: '{permits} calls / {seconds} s, {partition}',
-        incomplete: 'Enter both calls and period',
         partitions: {
           address: 'per IP',
           principal: 'per user',

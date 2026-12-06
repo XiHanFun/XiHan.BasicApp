@@ -151,6 +151,7 @@ export default {
         expired: 'Abgelaufen',
         effective_placeholder: 'Leer lassen für sofort gültig',
         expires_placeholder: 'Leer lassen für unbefristet',
+        window_invalid: 'Der Ablaufzeitpunkt muss nach dem Gültigkeitsbeginn liegen',
         operation: 'Aktionen',
         remove: 'Entfernen',
         remove_confirm: '„{name}“ kann diesen Mandanten danach nicht mehr betreten.',

@@ -151,6 +151,7 @@ export default {
         expired: 'Caducado',
         effective_placeholder: 'Vacío para que rija al unirse',
         expires_placeholder: 'Vacío para que no caduque',
+        window_invalid: 'La fecha de vencimiento debe ser posterior a la de inicio',
         operation: 'Acciones',
         remove: 'Quitar',
         remove_confirm: '«{name}» ya no podrá entrar en este inquilino.',

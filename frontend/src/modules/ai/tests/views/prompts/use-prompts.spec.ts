@@ -1,6 +1,21 @@
+import type { PromptForm } from '@/modules/ai/views/prompts/use-prompts'
 import { describe, expect, it } from 'vitest'
-import { promptsResource, usePromptEditor } from '@/modules/ai/views/prompts/use-prompts'
+import { emptyPromptForm, promptProblems, promptsResource, usePromptEditor } from '@/modules/ai/views/prompts/use-prompts'
 import { configureRequest } from '~/request'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(patch: Partial<PromptForm>, isEdit: boolean) {
+  return Object.fromEntries(Object.entries(promptProblems(t, {
+    ...emptyPromptForm(),
+    ...patch,
+  }, isEdit)).filter(([, message]) => message))
+}
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -104,7 +119,7 @@ describe('usePromptEditor', () => {
     await editor.startEdit('p-1')
     expect(editor.form).toMatchObject({ code: 'rag-answer', content: 'You are helpful.', category: '' })
     editor.form.content = '  line one\n  line two\n'
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     const put = calls.find(c => c.method === 'PUT')!
     expect(put).toMatchObject({
       url: '/api/ai-prompts/p-1',
@@ -119,7 +134,7 @@ describe('usePromptEditor', () => {
     expect(put.body).not.toHaveProperty('status')
   })
 
-  it('新建带编码与初始状态；字段级错误挂回字段，弹窗保持打开', async () => {
+  it('新建带编码与初始状态；后端的失败原样抛出由页面提示，弹窗保持打开', async () => {
     const calls = record(() => json(400, {
       code: 'KERNEL_VALIDATION_001',
       status: 400,
@@ -132,13 +147,25 @@ describe('usePromptEditor', () => {
     const editor = usePromptEditor()
     editor.startCreate()
     editor.form.code = ' rag-answer '
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(calls[0]).toMatchObject({
       method: 'POST',
       url: '/api/ai-prompts',
       body: { code: 'rag-answer', status: 'Active' },
     })
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('content')).toBe('required')
+    expect(editor.submitting.value).toBe(false)
+  })
+})
+
+describe('promptProblems', () => {
+  it('编码、名称与正文必填，只有空白也算没填；编辑时编码不校验', () => {
+    expect(problemsOf({ code: 'rag-answer', name: 'RAG', content: 'You are helpful.' }, false)).toEqual({})
+    expect(problemsOf({ code: ' ', name: '', content: '\n  ' }, false)).toEqual({
+      code: 'common.messages.field_required{"field":"ai.prompts.form_code"}',
+      name: 'common.messages.field_required{"field":"ai.prompts.form_name"}',
+      content: 'common.messages.field_required{"field":"ai.prompts.form_content"}',
+    })
+    expect(problemsOf({ name: 'RAG', content: 'x' }, true)).toEqual({})
   })
 })

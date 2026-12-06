@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: 'アプリ名を入力してください',
       msg_client_id_invalid: 'Client ID には英数字と . _ - のみ使用でき、3〜100 文字で入力してください',
       msg_input_redirect_uris: 'リダイレクトURIを入力してください（1 行に 1 つ、最大 {max} 個）',
-      msg_lifetime_invalid: '有効期間が範囲外です：アクセストークン 60〜86400 秒、リフレッシュトークン 3600〜31536000 秒、認可コード 30〜600 秒',
+      msg_lifetime_range: '有効期間は {min}〜{max} 秒の整数にしてください',
       msg_save_success: '保存しました',
       msg_save_failed: '保存に失敗しました',
       msg_secret_regenerated: 'シークレットを再生成しました',

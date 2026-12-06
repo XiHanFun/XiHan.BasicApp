@@ -4,6 +4,7 @@
  */
 
 import type { SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { apiCredentials, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
 
@@ -50,6 +51,25 @@ export function firstFailure(result: ResponseOf<'api-credentials.set-status'>): 
   return result.failed.length > 0
     ? result.failed[0]!.message
     : null
+}
+
+/** 额度弹窗提交前要校验的字段 */
+export type RateLimitField = 'periodSeconds' | 'permits'
+
+/** 额度弹窗的问题：单独设时次数与周期都要填，字段名 → 文案 */
+export function rateLimitProblems(
+  t: (key: string, values?: Record<string, unknown>) => string,
+  form: { mode: ApiCredentialRateLimitMode, permits: null | number, periodSeconds: null | number },
+): FieldProblems<RateLimitField> {
+  const custom = form.mode === 'Custom'
+  return {
+    permits: custom && form.permits == null && t('common.messages.field_required', {
+      field: t('identity.api_credentials.field_permits'),
+    }),
+    periodSeconds: custom && form.periodSeconds == null && t('common.messages.field_required', {
+      field: t('identity.api_credentials.field_period'),
+    }),
+  }
 }
 
 /** 给一批凭证设额度：单独设才带次数与周期 */

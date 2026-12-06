@@ -20,6 +20,7 @@ import {
   XhDialogRoot,
   XhDialogTitle,
   XhFieldControl,
+  XhFieldErrorText,
   XhFieldLabel,
   XhFieldRoot,
   XhFormRoot,
@@ -28,11 +29,11 @@ import {
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { TemplateChannel as CHANNELS, messageTemplates as templatesApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { enabledLabel, enabledOptions, errorText, templateChannelLabel } from '../../labels'
-import { canOverrideTemplate, emptyTemplateForm, findTemplateProblem, hasSubject, isEmailChannel, isOwnTemplate, templateProblemMessage, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
+import { canOverrideTemplate, emptyTemplateForm, hasSubject, isEmailChannel, isOwnTemplate, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
 
 defineOptions({ name: 'NotificationTemplatesView' })
 
@@ -275,7 +276,6 @@ async function openDetail(row: TemplateRow) {
 // ── 新建 / 编辑 ─────────────────────────────────────────────────
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 const form = reactive<TemplateForm>(emptyTemplateForm())
 /** 覆盖平台模板：照平台那份新建，编码与渠道不改 */
 const overriding = ref(false)
@@ -293,11 +293,16 @@ const subjectLabel = computed(() => form.channel === 'InApp'
   ? t('notification.templates.form_notice_title')
   : t('notification.templates.form_subject'))
 const codeLocked = computed(() => Boolean(form.id) || overriding.value)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => templateProblems(t, form),
+  root: editFormId,
+})
 
 function openCreate() {
   Object.assign(form, emptyTemplateForm())
   overriding.value = false
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
 }
 
@@ -305,7 +310,7 @@ async function openOverride(row: TemplateRow) {
   try {
     Object.assign(form, toOverrideForm(await templatesApi.get({ id: row.id })))
     overriding.value = true
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -317,7 +322,7 @@ async function openEdit(row: TemplateRow) {
   try {
     Object.assign(form, toTemplateForm(await templatesApi.get({ id: row.id })))
     overriding.value = false
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -330,13 +335,9 @@ function changeChannel(value: unknown) {
 }
 
 async function onSubmit() {
-  const problem = findTemplateProblem(form)
-  if (problem) {
-    toast.warning(templateProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id) {
       await templatesApi.update(toUpdateBody({ ...form, id: form.id }))
@@ -350,7 +351,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('notification.templates.msg_save_failed')
+    toast.danger(errorText(error) || t('notification.templates.msg_save_failed'))
   }
   finally {
     submitting.value = false
@@ -386,11 +387,12 @@ async function removeRow(row: TemplateRow) {
     <!-- 新建 / 编辑 -->
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitting" :form-id="editFormId" :width="760">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="template-form" @submit="onSubmit">
-        <XhFieldRoot :required="!form.id">
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" :required="!form.id">
           <XhFieldLabel>{{ t('notification.templates.form_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.code" name="code" clearable :max-length="64" :disabled="codeLocked" :placeholder="t('notification.templates.form_code_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot required>
           <XhFieldLabel>{{ t('notification.templates.form_channel') }}</XhFieldLabel>
@@ -398,11 +400,12 @@ async function removeRow(row: TemplateRow) {
             <XSelect :value="form.channel" name="channel" :disabled="codeLocked" :options="channelOptions" @update:value="changeChannel" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('notification.templates.form_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="128" :placeholder="t('notification.templates.form_name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.templates.form_order') }}</XhFieldLabel>
@@ -416,13 +419,14 @@ async function removeRow(row: TemplateRow) {
             <XInput v-model:value="form.subject" name="subject" clearable :max-length="256" :placeholder="emailChannel ? t('notification.templates.form_subject_placeholder') : undefined" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('content')" class="xh-span-2" required>
           <XFieldLabel :help="t('notification.templates.form_content_hint')">
             {{ t('notification.templates.form_content') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.content" name="content" type="textarea" show-count :max-length="100000" :autosize="{ minRows: 6, maxRows: 16 }" :placeholder="t('notification.templates.form_content_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('content') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="emailChannel">
           <XhFieldLabel>{{ t('notification.templates.form_is_html') }}</XhFieldLabel>
@@ -448,9 +452,6 @@ async function removeRow(row: TemplateRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" :placeholder="t('notification.templates.form_remark_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 

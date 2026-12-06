@@ -4,8 +4,11 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { codegenTemplates, toPageRequest, toSchemaPageResult } from '~/contracts'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type TemplateRow = ResponseOf<'codegen-templates.list'>['items'][number]
 export type TemplateDetail = ResponseOf<'codegen-templates.get'>
@@ -17,6 +20,33 @@ export type ArtifactSide = Artifact['side']
 export const WRITE_MODES: readonly WriteMode[] = ['AlwaysOverwrite', 'WriteOnce']
 /** 引擎只有 Scriban */
 export const TEMPLATE_ENGINES: readonly TemplateEngine[] = ['Scriban']
+
+/** 提交前要校验的字段 */
+export type TemplateField = 'templateCode' | 'templateName'
+
+/** 模板表单里提交前要看的部分：id 为空即新建 */
+export interface TemplateCheckedForm {
+  id: null | string
+  templateCode: string
+  templateName: string
+}
+
+/**
+ * 模板表单的全部问题（提交前校验），字段名 → 文案
+ * 编码建后不可改，只在新建时校验；正文可以留空，不在这里查
+ * @param t 翻译
+ * @param form 表单
+ */
+export function templateProblems(t: Translate, form: TemplateCheckedForm): FieldProblems<TemplateField> {
+  const code = form.templateCode.trim()
+  const codeProblem = code === ''
+    ? t('codegeneration.code_gen.template.validate_code_required')
+    : /\s/.test(code) && t('codegeneration.code_gen.template.validate_code_format')
+  return {
+    templateCode: form.id === null && codeProblem,
+    templateName: !form.templateName.trim() && t('codegeneration.code_gen.template.validate_name_required'),
+  }
+}
 
 /** SchemaPage 的资源：分页与删除，关键字匹配编码、名称与描述 */
 export function templatesResource(): SchemaResource<TemplateRow> {

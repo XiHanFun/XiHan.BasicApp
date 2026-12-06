@@ -8,11 +8,12 @@ import type { DataScopeDraft, DataScopeValue, DepartmentNode } from './data-scop
 import type { GrantWindowDraft, PermissionWindowDraft } from './grant-window'
 import type { InheritedPermission, InheritedPermissionSources, RoleHierarchy } from './role-parents'
 import type { PermissionGrantItem, SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, PermissionAction, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { sideUserFilters } from '~/constants'
 import { departments as departmentsApi, exportCenter, permissions as permissionsApi, roles as rolesApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 import { useAppStore } from '~/stores'
 import { partitionApprovals } from '../constraint-rules/constraint-rule'
 import { applyPermissionTransfer, diffPermissionGrants } from '../permissions/grant-actions'
@@ -100,6 +101,20 @@ export interface RoleForm {
 
 export type RoleEditorMode = 'create' | 'edit'
 
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** 角色表单的全部问题（必填项），字段名 → 文案；角色码只在新建时填 */
+export function roleProblems(t: Translate, form: RoleForm, isEdit: boolean): FieldProblems<'code' | 'name'> {
+  return {
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('access.roles.fields.name'),
+    }),
+    code: !isEdit && !form.code.trim() && t('common.messages.field_required', {
+      field: t('access.roles.fields.code'),
+    }),
+  }
+}
+
 function emptyForm(): RoleForm {
   return {
     code: '',
@@ -120,16 +135,12 @@ export function useRoleEditor() {
   const mode = ref<RoleEditorMode>('create')
   const editing = ref<RoleRow | null>(null)
   const form = reactive<RoleForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
 
   function reset(next: Partial<RoleForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -153,14 +164,9 @@ export function useRoleEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof RoleForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功即关闭弹窗；失败原样抛出，由调用处提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (mode.value === 'edit' && current) {
@@ -183,18 +189,6 @@ export function useRoleEditor() {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -207,8 +201,6 @@ export function useRoleEditor() {
     isEdit,
     editing,
     form,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

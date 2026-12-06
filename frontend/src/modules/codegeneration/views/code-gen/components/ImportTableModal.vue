@@ -11,11 +11,11 @@
 <script setup lang="ts">
 import type { ResponseOf } from '~/contracts'
 import { isComposingEvent } from '@xihan-ui/core'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhInputGroupRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhInputGroupRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XEditModal, XInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { codegenDatasources, codegenTables } from '~/contracts'
 import { databaseTypeLabel } from './use-datasources'
 
@@ -48,6 +48,13 @@ const selectedTables = ref<string[]>([])
 const importResult = ref<ResponseOf<'codegen-tables.import'> | null>(null)
 
 const selectedCount = computed(() => selectedTables.value.length)
+/** 没选表报在选表框下；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => ({
+    tableNames: selectedTables.value.length === 0 && t('codegeneration.code_gen.import.validate_select_table'),
+  }),
+  root: editFormId,
+})
 
 watch(
   () => props.show,
@@ -65,6 +72,7 @@ function reset() {
   selectedTables.value = []
   tableOptions.value = []
   importResult.value = null
+  fieldErrors.clear()
 }
 
 /** 可选数据源：文案带库类型与库名，免得只看名称时要回想它指向哪 */
@@ -128,10 +136,8 @@ function onDataSourceChange() {
 }
 
 async function handleImport() {
-  if (selectedTables.value.length === 0) {
-    toast.warning(t('codegeneration.code_gen.import.validate_select_table'))
+  if (!fieldErrors.check())
     return
-  }
   submitLoading.value = true
   importResult.value = null
   try {
@@ -201,7 +207,7 @@ async function handleImport() {
           </XhInputGroupRoot>
         </XhFieldControl>
       </XhFieldRoot>
-      <XhFieldRoot class="xh-span-2">
+      <XhFieldRoot :invalid="fieldErrors.invalid('tableNames')" class="xh-span-2" required>
         <XhFieldLabel>{{ t('codegeneration.code_gen.import.form_select_tables', { count: selectedCount }) }}</XhFieldLabel>
         <XhFieldControl>
           <XSelect
@@ -214,6 +220,7 @@ async function handleImport() {
             :placeholder="t('codegeneration.code_gen.import.select_tables_placeholder')"
           />
         </XhFieldControl>
+        <XhFieldErrorText>{{ fieldErrors.error('tableNames') }}</XhFieldErrorText>
       </XhFieldRoot>
     </XhFormRoot>
 

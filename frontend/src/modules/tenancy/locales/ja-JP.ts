@@ -151,6 +151,7 @@ export default {
         expired: '期限切れ',
         effective_placeholder: '空欄なら参加と同時に有効',
         expires_placeholder: '空欄なら無期限',
+        window_invalid: '有効期限は開始日時より後にしてください',
         operation: '操作',
         remove: '除外',
         remove_confirm: '除外すると「{name}」はこのテナントに入れなくなります。',

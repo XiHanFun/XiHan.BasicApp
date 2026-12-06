@@ -4,10 +4,13 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import { computed, reactive, ref, watch } from 'vue'
 import { exportCenter, numberingRules as rulesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type RuleRow = ResponseOf<'numbering-rules.list'>['items'][number]
 export type AllocationRow = ResponseOf<'numbering-rules.allocations'>['items'][number]
@@ -104,15 +107,44 @@ function emptyRuleForm(): RuleForm {
   }
 }
 
-/** 提交失败：字段级错误挂回对应字段，其余给整条提示 */
-function capture(error: unknown, fieldErrors: { value: Record<string, string[]> }, submitError: { value: null | string }) {
-  if (error instanceof ApiError) {
-    fieldErrors.value = error.errors ?? {}
-    if (!error.hasFieldErrors)
-      submitError.value = error.detail
+/** 规则表单提交前要校验的字段 */
+export type RuleField = 'code' | 'name'
+
+/**
+ * 规则表单的全部问题（提交前校验必填），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param mode 弹窗模式：编码只在新建时要填
+ */
+export function ruleProblems(t: Translate, form: RuleForm, mode: EditorMode): FieldProblems<RuleField> {
+  return {
+    code: mode === 'create' && !form.code.trim() && t('common.messages.field_required', {
+      field: t('settings.numbering_rules.fields.code'),
+    }),
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('settings.numbering_rules.fields.name'),
+    }),
   }
-  else {
-    submitError.value = String(error)
+}
+
+/**
+ * 安全重置表单的全部问题（提交前校验必填），字段名 → 文案
+ * 值是否在位数范围内、是否大于已发出的最大值与确认码是否对得上由后端判定
+ * @param t 翻译
+ * @param form 表单
+ * @param needsConfirm 是否要回填规则编码（平台规则）
+ */
+export function resetProblems(t: Translate, form: ResetForm, needsConfirm: boolean): FieldProblems<keyof ResetForm> {
+  return {
+    nextValue: !form.nextValue.trim() && t('common.messages.field_required', {
+      field: t('settings.numbering_rules.next_value'),
+    }),
+    reason: !form.reason.trim() && t('common.messages.field_required', {
+      field: t('settings.numbering_rules.reset_reason'),
+    }),
+    confirmCode: needsConfirm && !form.confirmCode.trim() && t('common.messages.field_required', {
+      field: t('settings.numbering_rules.fields.code'),
+    }),
   }
 }
 
@@ -208,8 +240,6 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
   const mode = ref<EditorMode>('create')
   const editing = ref<RuleRow | null>(null)
   const form = reactive<RuleForm>(emptyRuleForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
   const previewNumber = ref('')
   const previewing = ref(false)
@@ -225,8 +255,6 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
 
   function reset(next: Partial<RuleForm> = {}) {
     Object.assign(form, emptyRuleForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
     previewNumber.value = ''
   }
 
@@ -259,10 +287,6 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
     open.value = true
   }
 
-  function fieldError(field: keyof RuleForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
   /** 按表单里的格式拼出第一个号（不发号）；请求失败原样抛出，由页面提示 */
   async function runPreview(): Promise<void> {
     if (previewing.value)
@@ -281,10 +305,9 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
     }
   }
 
-  async function submit(): Promise<boolean> {
+  /** 保存；失败原样抛出（弹窗保持打开），由页面提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       const common = {
@@ -307,11 +330,6 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      capture(error, fieldErrors, submitError)
-      return false
     }
     finally {
       submitting.value = false
@@ -325,8 +343,6 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
     editing,
     form,
     formatFrozen,
-    fieldError,
-    submitError,
     submitting,
     previewNumber,
     previewing,
@@ -347,8 +363,6 @@ export function useNumberingReset() {
   const open = ref(false)
   const target = ref<RuleRow | null>(null)
   const form = reactive<ResetForm>({ nextValue: '', reason: '', confirmCode: '' })
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
 
   /** 平台规则的重置要回填规则编码 */
@@ -361,22 +375,15 @@ export function useNumberingReset() {
       reason: '',
       confirmCode: '',
     })
-    fieldErrors.value = {}
-    submitError.value = null
     open.value = true
   }
 
-  function fieldError(field: keyof ResetForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 重置；失败原样抛出（弹窗保持打开），由页面提示 */
+  async function submit(): Promise<void> {
     const current = target.value
     if (!current)
-      return false
+      return
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       await rulesApi.reset({
         id: current.id,
@@ -387,11 +394,6 @@ export function useNumberingReset() {
           : null,
       })
       open.value = false
-      return true
-    }
-    catch (error) {
-      capture(error, fieldErrors, submitError)
-      return false
     }
     finally {
       submitting.value = false
@@ -403,8 +405,6 @@ export function useNumberingReset() {
     target,
     form,
     needsConfirm,
-    fieldError,
-    submitError,
     submitting,
     start,
     submit,
@@ -421,8 +421,31 @@ export interface PreviewMetadata {
   endValue: string
 }
 
-/** 预览执行的结果：完成、起始流水不合法、批量个数越界，或期间换了规则（旧响应作废） */
-export type PreviewOutcome = 'done' | 'invalid_count' | 'invalid_start' | 'stale'
+/** 预览执行的结果：完成、条件没过本地校验（不发请求），或期间换了规则（旧响应作废） */
+export type PreviewOutcome = 'done' | 'invalid' | 'stale'
+
+/** 预览条件里要校验的字段 */
+export type PreviewField = 'count' | 'startValue'
+
+/** 批量个数：1 到 PREVIEW_MAX_COUNT 的整数 */
+function isPreviewCount(count: null | number): count is number {
+  return count !== null && Number.isInteger(count) && count >= 1 && count <= PREVIEW_MAX_COUNT
+}
+
+/**
+ * 预览条件的全部问题（执行前校验），字段名 → 文案
+ * @param t 翻译
+ * @param input 预览方式、起始流水与批量个数
+ * @param input.mode 预览方式：单个预览不看个数
+ * @param input.startValue 起始流水
+ * @param input.count 批量个数
+ */
+export function previewProblems(t: Translate, input: { mode: PreviewMode, startValue: string, count: null | number }): FieldProblems<PreviewField> {
+  return {
+    startValue: !SEQUENCE_VALUE.test(input.startValue.trim()) && t('settings.numbering_rules.preview_invalid_start'),
+    count: input.mode === 'batch' && !isPreviewCount(input.count) && t('settings.numbering_rules.preview_invalid_count', { max: PREVIEW_MAX_COUNT }),
+  }
+}
 
 /**
  * 规则预览面板：按已保存的格式拼单个或一批（1 到 50 个）号，不消耗流水
@@ -460,19 +483,17 @@ export function useNumberingPreview() {
     clear()
   }
 
-  /** 执行预览；请求失败原样抛出，由面板提示 */
+  /** 执行预览；面板先按 previewProblems 把问题报在字段下方，这里只挡住没过校验的条件；请求失败原样抛出，由面板提示 */
   async function execute(): Promise<PreviewOutcome> {
     const current = rule.value
     if (!current || loading.value)
       return 'stale'
     const start = startValue.value.trim()
-    if (!SEQUENCE_VALUE.test(start))
-      return 'invalid_start'
     const size = mode.value === 'single'
       ? 1
       : count.value
-    if (size === null || !Number.isInteger(size) || size < 1 || size > PREVIEW_MAX_COUNT)
-      return 'invalid_count'
+    if (!SEQUENCE_VALUE.test(start) || !isPreviewCount(size))
+      return 'invalid'
 
     const ticket = ++version
     loading.value = true

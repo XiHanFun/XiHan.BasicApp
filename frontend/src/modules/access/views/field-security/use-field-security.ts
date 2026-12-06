@@ -4,11 +4,14 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { departments as departmentsApi, exportCenter, fieldSecurity as fieldSecurityApi, roles as rolesApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type FieldRuleRow = ResponseOf<'field-security.list'>['items'][number]
 export type FieldSecurityEntity = ResponseOf<'field-security.entities'>['items'][number]
@@ -65,6 +68,23 @@ function emptyForm(): FieldRuleForm {
     isEditable: false,
     status: 'Active',
     remark: '',
+  }
+}
+
+/** 提交前要校验的字段 */
+export type FieldRuleField = 'entity' | 'field' | 'keepTail' | 'replacement' | 'targetId'
+
+/**
+ * 字段规则表单的全部问题，字段名 → 文案
+ * 部分脱敏前后都不保留挂在保留后几位上；显示文字只有替换文字要填
+ */
+export function fieldRuleProblems(t: Translate, form: FieldRuleForm): FieldProblems<FieldRuleField> {
+  return {
+    targetId: !form.targetId && t('access.field_security.msg_target_required'),
+    entity: !form.entity && t('access.field_security.msg_entity_required'),
+    field: !form.field && t('access.field_security.msg_field_required'),
+    keepTail: form.strategy === 'PartialMask' && form.keepHead + form.keepTail === 0 && t('access.field_security.msg_keep_zero'),
+    replacement: form.strategy === 'Redact' && !form.replacement.trim() && t('access.field_security.msg_replacement_required'),
   }
 }
 
@@ -232,8 +252,6 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
   const open = ref(false)
   const editing = ref<FieldRuleRow | null>(null)
   const form = reactive<FieldRuleForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
   const targetOptions = ref<TargetOption[]>([])
   const targetLoading = ref(false)
@@ -256,8 +274,6 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
 
   function reset(next: Partial<FieldRuleForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   /** 只认最后一次检索的结果，免得慢请求把新结果盖掉 */
@@ -375,14 +391,9 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
       form.isEditable = false
   }
 
-  function fieldError(field: keyof FieldRuleForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功即关闭弹窗；失败原样抛出，由调用处提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (current) {
@@ -399,18 +410,6 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -422,8 +421,6 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
     isEdit,
     editing,
     form,
-    fieldError,
-    submitError,
     submitting,
     targetOptions,
     targetLoading,

@@ -7,10 +7,9 @@ import {
   chatLabel,
   confirmBinding,
   emptyTelegramChatBindingForm,
-  findTelegramChatBindingProblem,
   searchOwners,
   TELEGRAM_CHAT_BINDING_QUERY,
-  telegramChatBindingProblemMessage,
+  telegramChatBindingProblems,
   telegramChatBindingResource,
   toCreateBody,
 } from '@/modules/notification/views/telegram-chat-bindings/telegram-chat-binding'
@@ -80,6 +79,11 @@ function form(patch: Partial<TelegramChatBindingForm> = {}): TelegramChatBinding
   }
 }
 
+/** 只留报了问题的字段 */
+function problemsOf(value: TelegramChatBindingForm) {
+  return Object.fromEntries(Object.entries(telegramChatBindingProblems(t, value)).filter(([, message]) => message))
+}
+
 describe('群绑定：状态', () => {
   it('没用掉的绑定码过了到期时间单独算已过期，其余按后端状态', () => {
     expect(bindingDisplayStatus(ROW, NOW)).toBe('code_issued')
@@ -127,17 +131,18 @@ describe('群绑定：状态', () => {
 })
 
 describe('群绑定：生成绑定码', () => {
-  it('提交前依次要机器人、主体类型、主体，有效分钟数是 1 到 10080 的整数', () => {
-    expect(findTelegramChatBindingProblem(form())).toBeNull()
-    expect(findTelegramChatBindingProblem(form({ botId: null }))).toBe('bot')
-    expect(findTelegramChatBindingProblem(form({ ownerKind: null }))).toBe('owner_kind')
-    expect(findTelegramChatBindingProblem(form({ ownerKey: null }))).toBe('owner')
-    expect(findTelegramChatBindingProblem(form({ validMinutes: null }))).toBe('valid_minutes')
-    expect(findTelegramChatBindingProblem(form({ validMinutes: 0 }))).toBe('valid_minutes')
-    expect(findTelegramChatBindingProblem(form({ validMinutes: 10081 }))).toBe('valid_minutes')
-    expect(findTelegramChatBindingProblem(form({ validMinutes: 1.5 }))).toBe('valid_minutes')
-    expect(findTelegramChatBindingProblem(form({ validMinutes: 10080 }))).toBeNull()
-    expect(telegramChatBindingProblemMessage(t, 'valid_minutes')).toBe('notification.telegram_chat_bindings.message.valid_minutes_invalid {"min":1,"max":10080}')
+  it('提交前要机器人、主体类型、主体，有效分钟数是 1 到 10080 的整数；没选类型时只报类型', () => {
+    const minutesInvalid = 'notification.telegram_chat_bindings.message.valid_minutes_invalid {"min":1,"max":10080}'
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ botId: null }))).toEqual({ botId: 'notification.telegram_chat_bindings.message.select_bot' })
+    expect(problemsOf(form({ ownerKind: null, ownerKey: null }))).toEqual({ ownerKind: 'notification.telegram_chat_bindings.message.select_owner_kind' })
+    expect(problemsOf(form({ ownerKey: null }))).toEqual({ ownerKey: 'notification.telegram_chat_bindings.message.select_owner' })
+    expect(problemsOf(form({ validMinutes: null }))).toEqual({ validMinutes: minutesInvalid })
+    expect(problemsOf(form({ validMinutes: 0 }))).toEqual({ validMinutes: minutesInvalid })
+    expect(problemsOf(form({ validMinutes: 10081 }))).toEqual({ validMinutes: minutesInvalid })
+    expect(problemsOf(form({ validMinutes: 1.5 }))).toEqual({ validMinutes: minutesInvalid })
+    expect(problemsOf(form({ validMinutes: 10080 }))).toEqual({})
+    expect(Object.keys(problemsOf(form({ botId: null, ownerKey: null, validMinutes: null })))).toEqual(['botId', 'ownerKey', 'validMinutes'])
   })
 
   it('缺省 60 分钟；备注空白写 null', () => {

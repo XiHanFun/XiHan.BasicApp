@@ -5,6 +5,7 @@
 
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { emailConfigs as emailConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -87,30 +88,22 @@ export function toEmailConfigForm(row: EmailConfigRow): EmailConfigForm {
   }
 }
 
-/** 表单的第一处问题（提交前校验；发件人名称可空，空时用发件地址）；都好为空 */
-export type EmailConfigProblem = 'code' | 'from_email' | 'name' | 'smtp_host' | 'smtp_port'
+/** 提交前要校验的字段 */
+export type EmailConfigField = 'code' | 'fromEmail' | 'name' | 'smtpHost' | 'smtpPort'
 
-export function findEmailConfigProblem(form: EmailConfigForm): EmailConfigProblem | null {
-  if (!form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()))
-    return 'code'
-  if (!form.name.trim())
-    return 'name'
-  if (!form.smtpHost.trim())
-    return 'smtp_host'
-  if (form.smtpPort === null || !Number.isInteger(form.smtpPort) || form.smtpPort < 1 || form.smtpPort > 65535)
-    return 'smtp_port'
-  if (!isEmailAddress(form.fromEmail.trim()))
-    return 'from_email'
-  return null
-}
-
-export function emailConfigProblemMessage(t: Translate, problem: EmailConfigProblem): string {
-  switch (problem) {
-    case 'code': return t('notification.email_configs.message.input_config_code')
-    case 'name': return t('notification.email_configs.message.input_config_name')
-    case 'smtp_host': return t('notification.email_configs.message.input_smtp_host')
-    case 'smtp_port': return t('notification.email_configs.message.input_smtp_port')
-    case 'from_email': return t('notification.email_configs.message.input_from_email')
+/**
+ * 表单的全部问题（提交前校验；发件人名称可空，空时用发件地址），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function emailConfigProblems(t: Translate, form: EmailConfigForm): FieldProblems<EmailConfigField> {
+  const port = form.smtpPort
+  return {
+    code: !form.id && !MESSAGING_CODE_PATTERN.test(form.code.trim()) && t('notification.email_configs.message.input_config_code'),
+    name: !form.name.trim() && t('notification.email_configs.message.input_config_name'),
+    smtpHost: !form.smtpHost.trim() && t('notification.email_configs.message.input_smtp_host'),
+    smtpPort: (port === null || !Number.isInteger(port) || port < 1 || port > 65535) && t('notification.email_configs.message.input_smtp_port'),
+    fromEmail: !isEmailAddress(form.fromEmail.trim()) && t('notification.email_configs.message.input_from_email'),
   }
 }
 

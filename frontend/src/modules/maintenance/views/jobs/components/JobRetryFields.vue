@@ -18,9 +18,9 @@ import { backoffOptions, MAX_RETRIES, MAX_RETRY_SECONDS } from '../job'
  */
 defineOptions({ name: 'JobRetryFields' })
 
-const props = defineProps<{
-  /** 后端按字段名给的校验错误 */
-  errors?: Record<string, string[]>
+defineProps<{
+  /** 重试间隔的提交前校验文案（设了重试次数却没填间隔）；没报出为空 */
+  delayError?: string
 }>()
 
 const model = defineModel<RetryForm>({ required: true })
@@ -28,7 +28,6 @@ const model = defineModel<RetryForm>({ required: true })
 const { t } = useI18n()
 const options = computed(() => backoffOptions(t))
 const retrying = computed(() => model.value.maxRetries !== null)
-const errorOf = (field: keyof RetryForm) => props.errors?.[field]?.[0]
 
 function set<K extends keyof RetryForm>(field: K, value: RetryForm[K]) {
   model.value = { ...model.value, [field]: value }
@@ -36,39 +35,31 @@ function set<K extends keyof RetryForm>(field: K, value: RetryForm[K]) {
 </script>
 
 <template>
-  <XhFieldRoot :invalid="!!errorOf('timeoutSeconds')">
+  <XhFieldRoot>
     <XFieldLabel :help="t('maintenance.jobs.timeout_hint')">
       {{ t('maintenance.jobs.timeout_label') }}
     </XFieldLabel>
     <XhFieldControl>
       <XNumberInput :value="model.timeoutSeconds" name="timeoutSeconds" :min="1" :max="MAX_RETRY_SECONDS" :precision="0" :placeholder="t('maintenance.jobs.no_timeout')" @update:value="(value: number | null) => set('timeoutSeconds', value)" />
     </XhFieldControl>
-    <XhFieldErrorText v-if="errorOf('timeoutSeconds')">
-      {{ errorOf('timeoutSeconds') }}
-    </XhFieldErrorText>
   </XhFieldRoot>
 
-  <XhFieldRoot :invalid="!!errorOf('maxRetries')">
+  <XhFieldRoot>
     <XFieldLabel :help="t('maintenance.jobs.retry_hint')">
       {{ t('maintenance.jobs.max_retry_count') }}
     </XFieldLabel>
     <XhFieldControl>
       <XNumberInput :value="model.maxRetries" name="maxRetries" :min="1" :max="MAX_RETRIES" :precision="0" :placeholder="t('maintenance.jobs.no_retry')" @update:value="(value: number | null) => set('maxRetries', value)" />
     </XhFieldControl>
-    <XhFieldErrorText v-if="errorOf('maxRetries')">
-      {{ errorOf('maxRetries') }}
-    </XhFieldErrorText>
   </XhFieldRoot>
 
   <template v-if="retrying">
-    <XhFieldRoot :invalid="!!errorOf('retryDelaySeconds') || model.retryDelaySeconds === null" required>
+    <XhFieldRoot :invalid="!!delayError" required>
       <XhFieldLabel>{{ t('maintenance.jobs.retry_delay_label') }}</XhFieldLabel>
       <XhFieldControl>
         <XNumberInput :value="model.retryDelaySeconds" name="retryDelaySeconds" :min="1" :max="MAX_RETRY_SECONDS" :precision="0" @update:value="(value: number | null) => set('retryDelaySeconds', value)" />
       </XhFieldControl>
-      <XhFieldErrorText v-if="errorOf('retryDelaySeconds')">
-        {{ errorOf('retryDelaySeconds') }}
-      </XhFieldErrorText>
+      <XhFieldErrorText>{{ delayError }}</XhFieldErrorText>
     </XhFieldRoot>
 
     <XhFieldRoot>
@@ -78,16 +69,13 @@ function set<K extends keyof RetryForm>(field: K, value: RetryForm[K]) {
       </XhFieldControl>
     </XhFieldRoot>
 
-    <XhFieldRoot v-if="model.retryBackoff === 'Exponential'" class="xh-span-2" :invalid="!!errorOf('retryMaxDelaySeconds')">
+    <XhFieldRoot v-if="model.retryBackoff === 'Exponential'" class="xh-span-2">
       <XFieldLabel :help="t('maintenance.jobs.retry_max_delay_hint')">
         {{ t('maintenance.jobs.retry_max_delay_label') }}
       </XFieldLabel>
       <XhFieldControl>
         <XNumberInput :value="model.retryMaxDelaySeconds" name="retryMaxDelaySeconds" :min="1" :max="MAX_RETRY_SECONDS" :precision="0" :placeholder="t('maintenance.jobs.no_timeout')" @update:value="(value: number | null) => set('retryMaxDelaySeconds', value)" />
       </XhFieldControl>
-      <XhFieldErrorText v-if="errorOf('retryMaxDelaySeconds')">
-        {{ errorOf('retryMaxDelaySeconds') }}
-      </XhFieldErrorText>
     </XhFieldRoot>
   </template>
 </template>

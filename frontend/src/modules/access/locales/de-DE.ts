@@ -675,7 +675,6 @@ export default {
       label_impersonating: 'Imitiert',
       hint_impersonating: 'Als Imitationssitzung entscheiden',
       action_run: 'Testen',
-      msg_trial_required: 'Benutzer und Berechtigung auswählen',
       msg_trial_failed: 'Test fehlgeschlagen',
       result_title: 'Testergebnis',
       trial_context: '{user} · IP {ip} · {time} ({zone})',
@@ -782,7 +781,6 @@ export default {
         help_period: 'Zählzeitraum, höchstens ein Tag (86400 Sekunden).',
         help_partition: 'Pro IP: jede Quelladresse wird getrennt gezählt. Pro Benutzer: jeder angemeldete Benutzer wird getrennt gezählt, anonyme Anfragen nicht. Pro Anmeldedaten: alle API-Anmeldedaten werden getrennt gezählt, unsignierte Aufrufe nicht.',
         summary: '{permits} Aufrufe / {seconds} s, {partition}',
-        incomplete: 'Aufrufe und Zeitraum angeben',
         partitions: {
           address: 'pro IP',
           principal: 'pro Benutzer',

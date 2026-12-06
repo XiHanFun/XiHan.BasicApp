@@ -151,6 +151,7 @@ export default {
         expired: 'Expired',
         effective_placeholder: 'Leave empty to take effect on joining',
         expires_placeholder: 'Leave empty for no expiry',
+        window_invalid: 'The expiry time must be later than the effective time',
         operation: 'Actions',
         remove: 'Remove',
         remove_confirm: '"{name}" will no longer be able to enter this tenant.',

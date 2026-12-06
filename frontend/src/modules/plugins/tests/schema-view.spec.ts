@@ -1,6 +1,6 @@
-import type { PluginSchemaField, PluginSchemaView } from '@/modules/plugins/schema-view'
+import type { PluginFormValue, PluginSchemaField, PluginSchemaView } from '@/modules/plugins/schema-view'
 import { describe, expect, it } from 'vitest'
-import { columnDataType, formRequest, initialForm, pageRows, rowKeyOf } from '@/modules/plugins/schema-view'
+import { columnDataType, formRequest, initialForm, pageRows, rowKeyOf, schemaFormProblems } from '@/modules/plugins/schema-view'
 
 const view: PluginSchemaView = {
   list: 'crm-customers.list',
@@ -101,12 +101,43 @@ describe('声明式页面的表单', () => {
     })
   })
 
-  it('必填的空文本照样交空串，由插件报字段错误', () => {
+  it('必填的只有空白的文本去掉空白后照样交空串，由插件判定', () => {
     expect(formRequest(fields, {
       name: ' ',
       email: '',
       level: null,
       vip: false,
     }).name).toBe('')
+  })
+
+  it('前端只查必填的有没有填：什么都没填的报在字段下，只有空白的交给插件，开关不查', () => {
+    const t = (key: string, values?: Record<string, unknown>) => `${key}${values
+      ? JSON.stringify(values)
+      : ''}`
+    const required: PluginSchemaField[] = [
+      ...fields,
+      {
+        key: 'score',
+        labelKey: 'crm.customers.score',
+        type: 'number',
+        required: true,
+      },
+      {
+        key: 'active',
+        labelKey: 'crm.customers.active',
+        type: 'switch',
+        required: true,
+      },
+    ]
+    const problemsOf = (form: Record<string, PluginFormValue>) => Object.fromEntries(Object.entries(schemaFormProblems(t, required, form)).filter(([, message]) => message))
+    expect(problemsOf(initialForm(required))).toEqual({
+      name: 'common.messages.field_required{"field":"crm.customers.name"}',
+      score: 'common.messages.field_required{"field":"crm.customers.score"}',
+    })
+    expect(problemsOf({
+      ...initialForm(required),
+      name: ' ',
+      score: 0,
+    })).toEqual({})
   })
 })

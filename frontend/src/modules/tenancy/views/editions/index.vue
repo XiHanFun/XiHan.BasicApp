@@ -11,17 +11,17 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerClose
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XPermissionTransfer, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatPrice } from '../subscription/subscription'
-import { editionsResource, setDefaultEdition, toWhitelistItems, useEditionEditor, useEditionPermissions } from './use-editions'
+import { editionFormProblems, editionsResource, setDefaultEdition, toWhitelistItems, useEditionEditor, useEditionPermissions } from './use-editions'
 
 defineOptions({ name: 'TenancyEditionsView' })
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const resource = editionsResource()
-const editor = useEditionEditor(t)
+const editor = useEditionEditor()
 const whitelist = useEditionPermissions()
 
 /** 白名单只读还是可改：改要 tenancy.editions.update，看只要能进本页 */
@@ -29,6 +29,10 @@ const canEditWhitelist = computed(() => auth.can('tenancy.editions.update'))
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+const editionErrors = useFieldErrors({
+  validate: () => editionFormProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 function reload() {
@@ -306,11 +310,14 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      editionErrors.clear()
       editor.startCreate()
       break
     case 'edit':
-      if (row)
+      if (row) {
+        editionErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'enable':
       if (row)
@@ -336,10 +343,17 @@ function onAction(payload: SchemaActionPayload) {
 }
 
 async function onSubmit() {
-  const creating = !editor.isEdit.value
-  const saved = await editor.submit()
-  if (!saved)
+  if (!editionErrors.check())
     return
+  const creating = !editor.isEdit.value
+  let saved: EditionRow
+  try {
+    saved = await editor.submit()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    return
+  }
   toast.success(t('common.messages.save_success'))
   reload()
   // 新套餐的白名单是空的（什么都不放行）：建好接着勾选
@@ -410,7 +424,7 @@ async function saveWhitelist() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="edition-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="editionErrors.invalid('code')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('tenancy.editions.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :disabled="editor.isEdit.value" :placeholder="t('tenancy.editions.code_placeholder')">
@@ -430,57 +444,42 @@ async function saveWhitelist() {
               </template>
             </XInput>
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ editionErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="editionErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('tenancy.editions.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ editionErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
         <!-- 免费套餐不能标价：打开免费即清空价格、价格框禁用 -->
-        <XhFieldRoot :invalid="!!editor.fieldError('price')">
+        <XhFieldRoot :invalid="editionErrors.invalid('price')">
           <XFieldLabel :help="editor.form.isFree ? t('tenancy.editions.price_free_hint') : undefined">
             {{ t('tenancy.editions.fields.price') }}
           </XFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.price" name="price" :min="0" :max="99999999" :precision="2" :disabled="editor.form.isFree" :placeholder="t('tenancy.editions.price_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('price')">
-            {{ editor.fieldError('price') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ editionErrors.error('price') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('billingPeriodMonths')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.editions.billing_period_form') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.billingPeriodMonths" name="billingPeriodMonths" :min="1" :max="120" :precision="0" :placeholder="t('tenancy.editions.billing_period_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('billingPeriodMonths')">
-            {{ editor.fieldError('billingPeriodMonths') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('userLimit')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.editions.fields.user_limit') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.userLimit" name="userLimit" :min="0" :max="10000000" :precision="0" :placeholder="t('tenancy.editions.limit_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('userLimit')">
-            {{ editor.fieldError('userLimit') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('storageLimitMb')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.editions.storage_limit_form') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.storageLimitMb" name="storageLimitMb" :min="0" :max="1000000000" :precision="0" :placeholder="t('tenancy.editions.limit_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('storageLimitMb')">
-            {{ editor.fieldError('storageLimitMb') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.editions.fields.is_free') }}</XhFieldLabel>
@@ -495,38 +494,26 @@ async function saveWhitelist() {
           </XhFieldControl>
         </XhFieldRoot>
         <!-- 状态只在新建时选，之后走行操作的启用 / 停用 -->
-        <XhFieldRoot v-if="!editor.isEdit.value" :invalid="!!editor.fieldError('status')">
+        <XhFieldRoot v-if="!editor.isEdit.value">
           <XhFieldLabel>{{ t('tenancy.editions.fields.status') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('status')">
-            {{ editor.fieldError('status') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.editions.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('tenancy.editions.fields.description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="2" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <p v-if="!editor.isEdit.value" class="xh-span-2 text-caption text-fg-muted">
           {{ t('tenancy.editions.create_hint') }}
-        </p>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
         </p>
       </XhFormRoot>
     </XEditModal>

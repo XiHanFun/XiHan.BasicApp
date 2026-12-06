@@ -1,6 +1,26 @@
+import type { TemplateCheckedForm } from '@/modules/codegeneration/views/code-gen/components/use-templates'
 import { describe, expect, it } from 'vitest'
-import { buildArtifactTree, fileIconOf, templatesResource } from '@/modules/codegeneration/views/code-gen/components/use-templates'
+import { buildArtifactTree, fileIconOf, templateProblems, templatesResource } from '@/modules/codegeneration/views/code-gen/components/use-templates'
 import { configureRequest } from '~/request'
+
+describe('模板的表单', () => {
+  /** 只留报了问题的字段 */
+  function problemsOf(form: TemplateCheckedForm) {
+    return Object.fromEntries(Object.entries(templateProblems(key => key, form)).filter(([, message]) => message))
+  }
+
+  it('新建时编码必填且不能含空白、名称必填；编辑时编码不校验', () => {
+    expect(problemsOf({ id: null, templateCode: 'Entity.cs.scriban', templateName: '实体' })).toEqual({})
+    expect(problemsOf({ id: null, templateCode: ' ', templateName: '' })).toEqual({
+      templateCode: 'codegeneration.code_gen.template.validate_code_required',
+      templateName: 'codegeneration.code_gen.template.validate_name_required',
+    })
+    expect(problemsOf({ id: null, templateCode: 'Entity cs', templateName: '实体' })).toEqual({
+      templateCode: 'codegeneration.code_gen.template.validate_code_format',
+    })
+    expect(problemsOf({ id: 't-1', templateCode: '', templateName: '实体' })).toEqual({})
+  })
+})
 
 describe('buildArtifactTree', () => {
   it('按路径组成目录树：目录在前、按名称排，文件节点带产物下标与只首次写的标记', () => {

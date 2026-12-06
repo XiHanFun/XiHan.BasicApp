@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { positionsResource, usePositionEditor } from '@/modules/organization/views/positions/use-positions'
+import { positionFormProblems, positionsResource, usePositionEditor } from '@/modules/organization/views/positions/use-positions'
 import { configureRequest } from '~/request'
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
@@ -20,6 +20,12 @@ function position(id: string, code: string, extra: Record<string, unknown> = {})
     createdAt: '2026-10-28T00:00:00Z',
     ...extra,
   }
+}
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
 }
 
 interface Call { method: string, url: string, body: unknown }
@@ -196,7 +202,7 @@ describe('usePositionEditor', () => {
     })
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示，弹窗保持打开', async () => {
+  it('保存被拒（字段校验失败、编码重复）时带着后端文案抛出，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'KERNEL_VALIDATION_003',
       status: 400,
@@ -209,10 +215,9 @@ describe('usePositionEditor', () => {
     const editor = usePositionEditor()
     editor.startCreate()
     Object.assign(editor.form, { code: 'bad code!', name: 'x' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('code')).toBe('pattern')
-    expect(editor.submitError.value).toBeNull()
+    expect(editor.submitting.value).toBe(false)
 
     record(() => json(409, {
       code: 'ORGANIZATION_CONFLICT_003',
@@ -220,7 +225,33 @@ describe('usePositionEditor', () => {
       detail: 'code taken',
       traceId: 'x',
     }, 'application/problem+json'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('code taken')
+    await expect(editor.submit()).rejects.toThrow('code taken')
+    expect(editor.open.value).toBe(true)
+  })
+})
+
+describe('positionFormProblems', () => {
+  const form = {
+    code: 'mgr',
+    name: 'Manager',
+    order: 0,
+    description: '',
+    status: 'Active' as const,
+  }
+  const problemsOf = (patch: Partial<typeof form>, isEdit = false) =>
+    Object.fromEntries(Object.entries(positionFormProblems(t, {
+      ...form,
+      ...patch,
+    }, isEdit)).filter(([, message]) => message))
+
+  it('新建要填名称与编码，提交时一次报出；编辑时编码不能改、不再校验', () => {
+    expect(problemsOf({})).toEqual({})
+    expect(problemsOf({ code: ' ', name: '' })).toEqual({
+      name: 'common.messages.field_required{"field":"organization.positions.fields.name"}',
+      code: 'common.messages.field_required{"field":"organization.positions.fields.code"}',
+    })
+    expect(problemsOf({ code: '', name: ' ' }, true)).toEqual({
+      name: 'common.messages.field_required{"field":"organization.positions.fields.name"}',
+    })
   })
 })

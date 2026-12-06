@@ -202,7 +202,7 @@ describe('useUserDepartments', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('加入部门的字段级错误挂回字段并返回 false；其余失败抛出', async () => {
+  it('加入部门被拒时带着后端文案抛出（含字段校验失败），所选保留', async () => {
     backend({
       createError: json(400, {
         code: 'KERNEL_VALIDATION_003',
@@ -217,8 +217,7 @@ describe('useUserDepartments', () => {
     const departments = useUserDepartments()
     await departments.start(bob as never, { departments: true, positions: false })
     departments.form.departmentId = 'd-3'
-    expect(await departments.add()).toBe(false)
-    expect(departments.fieldError('departmentId')).toBe('department disabled')
+    await expect(departments.add()).rejects.toThrow('invalid')
     expect(departments.form.departmentId).toBe('d-3')
 
     backend({

@@ -20,8 +20,10 @@ export default {
       seconds: 's',
       name_placeholder: 'ex. reports.daily',
       name_hint: 'Minuscules, chiffres, points, tirets et traits de soulignement ; le premier segment est le groupe',
+      name_invalid: 'Uniquement des minuscules, chiffres, points, tirets et traits de soulignement, en commençant par une lettre ou un chiffre, 128 caractères au plus',
       data: 'Paramètres',
       data_hint: 'Un objet JSON que la tâche lit par clé à l’exécution ; vide s’il n’y en a pas',
+      data_invalid: 'Les paramètres de la tâche doivent être un objet JSON',
       description_placeholder: 'Ce que fait cette tâche',
       title: 'Planification des tâches',
       // 筛选与列

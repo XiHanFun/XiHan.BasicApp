@@ -1,7 +1,7 @@
-import type { EditionOption } from '@/modules/tenancy/views/tenants/use-tenants'
+import type { AdminForm, EditionOption, MemberForm, TenantForm } from '@/modules/tenancy/views/tenants/use-tenants'
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import { canInitializeAdmin, canInitializeDatabase, databaseConfiguration, inheritedEdition, initializeTenantDatabase, isMemberExpired, isMemberInEffect, isOwnerCandidate, ownerCandidates, seatUsage, selectableEditions, storageUsage, TENANT_STATUSES, tenantsResource, tenantStatusTone, useAdminInitializer, useEditionOptions, useMemberEditor, useOwnerTransfer, useQuotaAudit, useTenantDetail, useTenantEditor, useTenantQuotas } from '@/modules/tenancy/views/tenants/use-tenants'
+import { adminFormProblems, canInitializeAdmin, canInitializeDatabase, databaseConfiguration, inheritedEdition, initializeTenantDatabase, isMemberExpired, isMemberInEffect, isOwnerCandidate, memberFormProblems, ownerCandidates, seatUsage, selectableEditions, storageUsage, TENANT_STATUSES, tenantFormProblems, tenantsResource, tenantStatusTone, useAdminInitializer, useEditionOptions, useMemberEditor, useOwnerTransfer, useQuotaAudit, useTenantDetail, useTenantEditor, useTenantQuotas } from '@/modules/tenancy/views/tenants/use-tenants'
 import { configureRequest } from '~/request'
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
@@ -120,6 +120,18 @@ function user(id: string, userName: string, homeTenantId: string) {
     status: 'Active',
     createdAt: '2026-10-28T00:00:00Z',
   }
+}
+
+/** 假翻译：键原样返回，带参数时把参数接在后面 */
+function t(key: string, values?: Record<string, unknown>) {
+  return values
+    ? `${key}${JSON.stringify(values)}`
+    : key
+}
+
+/** 只留有问题的字段 */
+function found<K extends string>(problems: Partial<Record<K, false | null | string | undefined>>) {
+  return Object.fromEntries(Object.entries(problems).filter(([, message]) => message))
 }
 
 interface Call { method: string, url: string, body: unknown }
@@ -432,22 +444,62 @@ describe('useTenantEditor', () => {
     expect(saved?.editionId).toBeNull()
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示，弹窗保持打开', async () => {
+  it('后端拒绝（校验或冲突）时抛出，弹窗保持打开、仍是开通', async () => {
     record(() => problem(400, 'KERNEL_VALIDATION_003', 'invalid', {
       tenantId: ['pattern'],
     }))
     const editor = useTenantEditor(() => true)
     editor.startCreate()
     Object.assign(editor.form, { tenantId: 'bad id!', name: 'x' })
-    expect(await editor.submit()).toBeNull()
+    await expect(editor.submit()).rejects.toThrow()
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('tenantId')).toBe('pattern')
-    expect(editor.submitError.value).toBeNull()
+    expect(editor.isEdit.value).toBe(false)
+    expect(editor.submitting.value).toBe(false)
 
     record(() => problem(409, 'TENANCY_CONFLICT_001', 'tenant id taken'))
-    expect(await editor.submit()).toBeNull()
-    expect(editor.fieldError('tenantId')).toBeUndefined()
-    expect(editor.submitError.value).toBe('tenant id taken')
+    await expect(editor.submit()).rejects.toThrow('tenant id taken')
+    expect(editor.open.value).toBe(true)
+  })
+})
+
+describe('tenantFormProblems', () => {
+  const form: TenantForm = {
+    tenantId: 'contoso',
+    name: 'Contoso',
+    description: '',
+    domain: '',
+    expiresAt: null,
+    order: 0,
+    editionId: null,
+    userLimit: null,
+    storageLimitMb: null,
+    isolationMode: 'Field',
+    databaseProvider: null,
+    connectionString: '',
+  }
+  const problemsOf = (patch: Partial<TenantForm>, isEdit = false, connectionRequired = false) =>
+    found(tenantFormProblems(t, {
+      ...form,
+      ...patch,
+    }, isEdit, connectionRequired))
+
+  it('开通要填租户 ID 与名称，提交时一次报出；编辑时租户 ID 不能改、不再校验', () => {
+    expect(problemsOf({})).toEqual({})
+    expect(problemsOf({ tenantId: ' ', name: '' })).toEqual({
+      tenantId: 'common.messages.field_required{"field":"tenancy.tenants.fields.tenant_id"}',
+      name: 'common.messages.field_required{"field":"tenancy.tenants.fields.name"}',
+    })
+    expect(problemsOf({ tenantId: '', name: ' ' }, true)).toEqual({
+      name: 'common.messages.field_required{"field":"tenancy.tenants.fields.name"}',
+    })
+  })
+
+  it('连接串只在页面判定必填（选了独立库、还没配过连接）时要填', () => {
+    expect(problemsOf({ isolationMode: 'Database' })).toEqual({})
+    expect(problemsOf({ connectionString: ' ' }, false, true)).toEqual({
+      connectionString: 'common.messages.field_required{"field":"tenancy.tenants.fields.connection_string"}',
+    })
+    expect(problemsOf({ connectionString: 'Host=db' }, true, true)).toEqual({})
   })
 })
 
@@ -516,14 +568,13 @@ describe('独立库设置', () => {
     const editor = useTenantEditor(() => true)
     editor.startCreate()
     Object.assign(editor.form, { tenantId: ' fabrikam ', name: 'Fabrikam', isolationMode: 'Database' })
-    expect(await editor.submit()).toBeNull()
+    await expect(editor.submit()).rejects.toThrow('connection string required')
     expect(calls.map(c => `${c.method} ${c.url}`)).toEqual(['POST /api/tenants', 'POST /api/tenants/t-2:configure-database'])
     expect(calls[1]!.body).toEqual({ isolationMode: 'Database', connectionString: null, databaseProvider: null })
     expect(editor.open.value).toBe(true)
     expect(editor.isEdit.value).toBe(true)
     expect(editor.editing.value?.id).toBe('t-2')
     expect(editor.form).toMatchObject({ tenantId: 'fabrikam', editionId: 'e-default', isolationMode: 'Database' })
-    expect(editor.submitError.value).toBe('connection string required')
 
     calls = record(call => (call.url.endsWith(':configure-database')
       ? json(200, dedicated({ id: 't-2' }))
@@ -632,16 +683,16 @@ describe('独立库设置', () => {
 })
 
 describe('useAdminInitializer', () => {
-  it('按行初始化管理员：显示名与邮箱留空发 null，字段级错误挂回字段，成功关掉弹窗', async () => {
-    let calls = record(() => problem(400, 'KERNEL_VALIDATION_003', 'invalid', {
+  it('按行初始化管理员：显示名与邮箱留空发 null，后端拒绝时抛出、弹窗保持打开，成功关掉弹窗', async () => {
+    let calls = record(() => problem(400, 'KERNEL_VALIDATION_003', 'too short', {
       password: ['too short'],
     }))
     const admin = useAdminInitializer()
     admin.start(tenant() as never)
     Object.assign(admin.form, { userName: ' admin ', password: 'short' })
-    expect(await admin.submit()).toBe(false)
-    expect(admin.fieldError('password')).toBe('too short')
+    await expect(admin.submit()).rejects.toThrow()
     expect(admin.open.value).toBe(true)
+    expect(admin.submitting.value).toBe(false)
 
     calls = record(() => json(200, {
       id: 'u-1',
@@ -662,6 +713,37 @@ describe('useAdminInitializer', () => {
       displayName: null,
       email: 'admin@contoso.test',
     })
+  })
+})
+
+describe('adminFormProblems', () => {
+  const problemsOf = (patch: Partial<AdminForm>) =>
+    found(adminFormProblems(t, {
+      userName: 'admin',
+      password: 'Admin@123456',
+      displayName: '',
+      email: '',
+      ...patch,
+    }))
+
+  it('登录名与初始密码必填，提交时一次报出', () => {
+    expect(problemsOf({})).toEqual({})
+    expect(problemsOf({ userName: ' ', password: '' })).toEqual({
+      userName: 'common.messages.field_required{"field":"tenancy.tenants.admin_form.user_name"}',
+      password: 'common.messages.field_required{"field":"tenancy.tenants.admin_form.password"}',
+    })
+  })
+
+  it('登录名与后端同一格式：小写字母开头、3–64 位，只含小写字母、数字与 . _ -；前后空白去掉再判', () => {
+    expect(problemsOf({ userName: ' ops.admin_1 ' })).toEqual({})
+    for (const userName of [
+      'Admin',
+      '1admin',
+      'ad',
+      'ad min',
+      `a${'b'.repeat(64)}`,
+    ])
+      expect(problemsOf({ userName })).toEqual({ userName: 'page.auth.username_rule' })
   })
 })
 
@@ -772,7 +854,7 @@ describe('useTenantDetail', () => {
 })
 
 describe('useMemberEditor', () => {
-  it('打开即按空关键字检索普通成员的候选（只在租户用户里挑、去掉注册地就是本租户的），提交按目录键加成员；冲突给整条提示', async () => {
+  it('打开即按空关键字检索普通成员的候选（只在租户用户里挑、去掉注册地就是本租户的），提交按目录键加成员；冲突时抛出、弹窗保持打开', async () => {
     let calls = record(() => json(200, {
       items: [
         user('u-7', 'carol', 'fabrikam'),
@@ -781,7 +863,8 @@ describe('useMemberEditor', () => {
       total: 2,
       page: { index: 1, size: 20 },
     }))
-    const editor = useMemberEditor()
+    const errors: string[] = []
+    const editor = useMemberEditor(message => errors.push(message))
     editor.start('contoso')
     await flushPromises()
     expect(calls[0]).toMatchObject({
@@ -819,9 +902,20 @@ describe('useMemberEditor', () => {
 
     record(() => problem(409, 'TENANCY_CONFLICT_005', 'already a member'))
     editor.open.value = true
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('already a member')
     expect(editor.open.value).toBe(true)
-    expect(editor.submitError.value).toBe('already a member')
+    expect(errors).toEqual([])
+  })
+
+  it('检索用户失败：候选清空，原因交给页面提示', async () => {
+    record(() => problem(403, 'SECURITY_DENIED_002', 'denied'))
+    const errors: string[] = []
+    const editor = useMemberEditor(message => errors.push(message))
+    editor.start('contoso')
+    await flushPromises()
+    expect(errors).toEqual(['denied'])
+    expect(editor.userOptions.value).toEqual([])
+    expect(editor.userLoading.value).toBe(false)
   })
 
   it('换成运维支持：清掉已选的用户，按空关键字只在平台账号里重新检索；换回同一类型不重查', async () => {
@@ -832,7 +926,7 @@ describe('useMemberEditor', () => {
       total: 1,
       page: { index: 1, size: 20 },
     }))
-    const editor = useMemberEditor()
+    const editor = useMemberEditor(() => {})
     editor.start('contoso')
     await flushPromises()
     editor.form.userId = 'u-7'
@@ -864,13 +958,13 @@ describe('useMemberEditor', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('有效期按 ISO 发出：生效与到期都选了即带上，类型与账号不符给整条提示', async () => {
+  it('有效期按 ISO 发出：生效与到期都选了即带上，类型与账号不符时抛出', async () => {
     record(() => json(200, {
       items: [],
       total: 0,
       page: { index: 1, size: 20 },
     }))
-    const editor = useMemberEditor()
+    const editor = useMemberEditor(() => {})
     editor.start('contoso')
     await flushPromises()
     editor.changeMemberType('Support')
@@ -898,9 +992,8 @@ describe('useMemberEditor', () => {
 
     calls = record(() => problem(400, 'TENANCY_VALIDATION_006', 'support must be a platform account'))
     editor.open.value = true
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('support must be a platform account')
     expect(calls).toHaveLength(1)
-    expect(editor.submitError.value).toBe('support must be a platform account')
   })
 
   it('只认最后一次检索：先发的慢请求回来不盖掉后发的结果', async () => {
@@ -910,7 +1003,7 @@ describe('useMemberEditor', () => {
       getToken: () => 't',
       fetch: (() => new Promise<Response>(resolve => pending.push(resolve))) as unknown as typeof fetch,
     })
-    const editor = useMemberEditor()
+    const editor = useMemberEditor(() => {})
     editor.start('contoso')
     const latest = editor.searchUsers('dave')
     pending[1]!(json(200, {
@@ -931,6 +1024,26 @@ describe('useMemberEditor', () => {
     await flushPromises()
     expect(editor.userOptions.value.map(o => o.value)).toEqual(['u-9'])
     expect(editor.userLoading.value).toBe(false)
+  })
+})
+
+describe('memberFormProblems', () => {
+  const problemsOf = (patch: Partial<MemberForm>) =>
+    found(memberFormProblems(t, {
+      userId: 'u-7',
+      memberType: 'Member',
+      effectiveAt: null,
+      expiresAt: null,
+      ...patch,
+    }))
+
+  it('两个时间都填了时到期须晚于生效，相等也不行；只填一个或都不填不判', () => {
+    const effectiveAt = Date.UTC(2026, 10, 1)
+    expect(problemsOf({ effectiveAt, expiresAt: effectiveAt + 1 })).toEqual({})
+    expect(problemsOf({ effectiveAt, expiresAt: effectiveAt })).toEqual({ expiresAt: 'tenancy.tenants.members.window_invalid' })
+    expect(problemsOf({ effectiveAt, expiresAt: effectiveAt - 1 })).toEqual({ expiresAt: 'tenancy.tenants.members.window_invalid' })
+    expect(problemsOf({ effectiveAt })).toEqual({})
+    expect(problemsOf({ expiresAt: effectiveAt })).toEqual({})
   })
 })
 
@@ -984,7 +1097,7 @@ describe('转移所有权', () => {
       total: 2,
       page: { index: 1, size: 20 },
     }))
-    const transfer = useOwnerTransfer()
+    const transfer = useOwnerTransfer(() => {})
     transfer.start(tenant({ adminUserId: 'u-0' }) as never, [
       member('m-1', 'alice', { userId: 'u-a' }),
     ] as never[])
@@ -1011,9 +1124,10 @@ describe('转移所有权', () => {
     expect(calls[0]!.body).toMatchObject({ userId: 'u-a' })
   })
 
-  it('从成员行进来即预选该成员（检索换了候选也留着）；用户检索失败时成员候选照给并报原因；不合格给整条提示、弹窗保持打开', async () => {
+  it('从成员行进来即预选该成员（检索换了候选也留着）；用户检索失败时成员候选照给、原因交给页面提示；不合格时抛出、弹窗保持打开', async () => {
     record(() => problem(403, 'SECURITY_DENIED_002', 'denied'))
-    const transfer = useOwnerTransfer()
+    const errors: string[] = []
+    const transfer = useOwnerTransfer(message => errors.push(message))
     const roster = [
       member('m-1', 'alice', { userId: 'u-a' }),
       member('m-2', 'bob', { userId: 'u-b' }),
@@ -1021,7 +1135,7 @@ describe('转移所有权', () => {
     transfer.start(tenant({ adminUserId: 'u-0' }) as never, roster, 'u-b')
     expect(transfer.userId.value).toBe('u-b')
     await flushPromises()
-    expect(transfer.loadError.value).toBe('denied')
+    expect(errors).toEqual(['denied'])
     expect(transfer.options.value.map(o => o.value)).toEqual(['u-a', 'u-b'])
 
     record(() => json(200, {
@@ -1030,13 +1144,12 @@ describe('转移所有权', () => {
       page: { index: 1, size: 20 },
     }))
     await transfer.search('ali')
-    expect(transfer.loadError.value).toBeNull()
+    expect(errors).toEqual(['denied'])
     expect(transfer.options.value.map(o => o.value)).toEqual(['u-b', 'u-a'])
 
     record(() => problem(400, 'TENANCY_VALIDATION_005', 'not eligible'))
-    expect(await transfer.submit()).toBeNull()
+    await expect(transfer.submit()).rejects.toThrow('not eligible')
     expect(transfer.open.value).toBe(true)
-    expect(transfer.submitError.value).toBe('not eligible')
 
     // 预选的不是能接任的成员（运维支持）就不预选
     transfer.start(tenant({ adminUserId: 'u-0' }) as never, [

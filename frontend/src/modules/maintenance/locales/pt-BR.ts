@@ -20,8 +20,10 @@ export default {
       seconds: 's',
       name_placeholder: 'ex.: reports.daily',
       name_hint: 'Minúsculas, dígitos, pontos, hífens e sublinhados; o primeiro segmento é o grupo',
+      name_invalid: 'Use apenas minúsculas, dígitos, pontos, hífens e sublinhados, começando com letra ou dígito, até 128 caracteres',
       data: 'Parâmetros',
       data_hint: 'Um objeto JSON que a tarefa lê por chave ao executar; vazio se não houver',
+      data_invalid: 'Os parâmetros da tarefa devem ser um objeto JSON',
       description_placeholder: 'O que esta tarefa faz',
       title: 'Agendamento de tarefas',
       // 筛选与列

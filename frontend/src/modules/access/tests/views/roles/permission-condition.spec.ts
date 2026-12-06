@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeCondition, operatorLabel } from '@/modules/access/views/roles/condition-labels'
-import { composeAttributeName, conditionsOf, groupConditions, nextGroupNumber, requiresValue, resolveAttribute, toGrantConditionTargets, valueHintKey } from '@/modules/access/views/roles/permission-condition'
+import { composeAttributeName, conditionProblems, conditionsOf, groupConditions, nextGroupNumber, requiresValue, resolveAttribute, toGrantConditionTargets, valueHintKey } from '@/modules/access/views/roles/permission-condition'
 
 function condition(id: string, permission: string, action: 'Deny' | 'Grant', groupNo: number) {
   return {
@@ -105,6 +105,36 @@ describe('属性与运算符', () => {
     expect(valueHintKey('Number', 'GreaterThan')).toBe('hint_number')
   })
 
+  it('提交前查出全部问题：属性要选，一族属性要填名称，判空以外要填条件值', () => {
+    const t = (key: string) => key
+    expect(conditionProblems(t, {
+      attribute: '',
+      familySuffix: '',
+      operator: 'Equals',
+      value: '',
+    }, catalog)).toEqual({
+      attribute: 'access.conditions.msg_pick_attribute',
+      familySuffix: false,
+      value: 'access.conditions.msg_value_required',
+    })
+    expect(conditionProblems(t, {
+      attribute: 'resource.route.*',
+      familySuffix: ' ',
+      operator: 'IsNull',
+      value: '',
+    }, catalog)).toEqual({
+      attribute: false,
+      familySuffix: 'access.conditions.msg_family_name',
+      value: false,
+    })
+    expect(Object.values(conditionProblems(t, {
+      attribute: 'subject.roleCodes',
+      familySuffix: '',
+      operator: 'In',
+      value: 'admin',
+    }, catalog)).filter(Boolean)).toEqual([])
+  })
+
   it('一行文字：属性、取反与运算符、值；判空不带值', () => {
     const t = (key: string) => key
     expect(operatorLabel(t, 'NotIn')).toBe('access.conditions.operators.not_in')
@@ -178,5 +208,20 @@ describe('试算与盘点的展示', () => {
 
     const csv = inventoryToCsv([], ['a', 'b,c'], () => [])
     expect(csv).toBe('\uFEFFa,"b,c"')
+  })
+
+  it('\u8BD5\u7B97\u524D\u7528\u6237\u4E0E\u6743\u9650\u7801\u90FD\u8981\u9009\uFF0C\u6CA1\u9009\u7684\u5404\u62A5\u4E00\u6761', async () => {
+    const { conditionTrialProblems } = await import('@/modules/access/views/roles/condition-trial')
+    const t = (key: string, values?: Record<string, unknown>) => values
+      ? `${key}:${String(values.field)}`
+      : key
+    expect(conditionTrialProblems(t, { userId: null, permission: null })).toEqual({
+      userId: 'common.messages.field_required:access.conditions.label_user',
+      permission: 'common.messages.field_required:access.conditions.label_permission',
+    })
+    expect(conditionTrialProblems(t, { userId: 'u-1', permission: 'identity.users.read' })).toEqual({
+      userId: false,
+      permission: false,
+    })
   })
 })

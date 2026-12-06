@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} calls / {seconds} s',
       msg_saved: 'Quota saved',
       msg_status_changed: 'Status updated',
-      msg_quota_incomplete: 'A custom quota needs both calls and period',
     },
     external_parties: {
       title: 'External Parties',
@@ -298,7 +297,6 @@ export default {
       action_detach: 'Detach',
       action_attach: 'Attach',
       msg_status_changed: 'Status updated',
-      msg_incomplete: 'Code, name and category are required',
       msg_accounts_attached: 'Accounts attached',
       msg_master_set: 'Master account changed',
       msg_account_detached: 'Account detached',

@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: '请输入应用名称',
       msg_client_id_invalid: 'Client ID 只能包含字母、数字、. _ -，长度 3–100',
       msg_input_redirect_uris: '请填写回调地址（每行一个，最多 {max} 个）',
-      msg_lifetime_invalid: '有效期超出范围：访问令牌 60–86400 秒，刷新令牌 3600–31536000 秒，授权码 30–600 秒',
+      msg_lifetime_range: '有效期须是 {min} 到 {max} 秒之间的整数',
       msg_save_success: '保存成功',
       msg_save_failed: '保存失败',
       msg_secret_regenerated: '密钥已重新生成',

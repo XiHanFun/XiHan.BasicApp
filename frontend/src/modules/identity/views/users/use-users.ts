@@ -4,12 +4,15 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import type { SelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { departments as departmentsApi, exportCenter, roles as rolesApi, sessions as sessionsApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 import { flattenDepartments } from './use-user-departments'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type UserRow = ResponseOf<'users.list'>['items'][number]
 export type UserStatus = UserRow['status']
@@ -217,15 +220,41 @@ export function generateTempPassword(length = 12): string {
   return chars.join('')
 }
 
-/** ApiError 的字段级错误挂回字段，其余错误给整条提示 */
-function captureErrors(error: unknown, fieldErrors: { value: Record<string, string[]> }, submitError: { value: null | string }) {
-  if (error instanceof ApiError) {
-    fieldErrors.value = error.errors ?? {}
-    if (!error.hasFieldErrors)
-      submitError.value = error.detail
+/** 用户名的格式，与后端同一口径：小写字母开头，3–64 位小写字母、数字与 . _ - */
+const USER_NAME_PATTERN = /^[a-z][a-z0-9._-]{2,63}$/
+
+/** 用户弹窗提交前要校验的字段 */
+export type UserField = 'displayName' | 'userName'
+
+/**
+ * 用户弹窗的全部问题，字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑（用户名只在新建时填）
+ */
+export function userFormProblems(t: Translate, form: UserForm, isEdit: boolean): FieldProblems<UserField> {
+  const userName = form.userName.trim()
+  return {
+    userName: !isEdit && (!userName
+      ? t('common.messages.field_required', {
+          field: t('identity.users.fields.user_name'),
+        })
+      : !USER_NAME_PATTERN.test(userName) && t('page.auth.username_rule')),
+    displayName: !form.displayName.trim() && t('common.messages.field_required', {
+      field: t('identity.users.fields.display_name'),
+    }),
   }
-  else {
-    submitError.value = String(error)
+}
+
+/** 重置密码弹窗提交前要校验的字段 */
+export type PasswordResetField = 'newPassword'
+
+/** 重置密码弹窗的问题：新密码必填，强度由后端按密码策略判 */
+export function passwordResetProblems(t: Translate, form: { newPassword: string }): FieldProblems<PasswordResetField> {
+  return {
+    newPassword: !form.newPassword && t('common.messages.field_required', {
+      field: t('identity.users.fields.new_password'),
+    }),
   }
 }
 
@@ -239,8 +268,6 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
   const mode = ref<UserEditorMode>('create')
   const editing = ref<UserRow | null>(null)
   const form = reactive<UserForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
@@ -250,8 +277,6 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
 
   function reset(next: Partial<UserForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -292,16 +317,11 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
     open.value = true
   }
 
-  function fieldError(field: keyof UserForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
+  /** 保存成功关掉弹窗并返回 true；只读不发请求返回 false；被拒时抛出，弹窗保持打开 */
   async function submit(): Promise<boolean> {
     if (readonly.value)
       return false
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       const birthday = form.birthday
@@ -347,10 +367,6 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
       open.value = false
       return true
     }
-    catch (error) {
-      captureErrors(error, fieldErrors, submitError)
-      return false
-    }
     finally {
       submitting.value = false
     }
@@ -365,8 +381,6 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
     form,
     loginPolicy,
     loadedPolicy,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,
@@ -382,43 +396,29 @@ export function usePasswordReset() {
   const open = ref(false)
   const target = ref<UserRow | null>(null)
   const form = reactive({ newPassword: '' })
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   function start(row: UserRow) {
     target.value = row
     form.newPassword = generateTempPassword()
-    fieldErrors.value = {}
-    submitError.value = null
     open.value = true
   }
 
   function regenerate() {
     form.newPassword = generateTempPassword()
-    fieldErrors.value = {}
   }
 
-  function fieldError(field: 'newPassword'): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
+  /** 成功关掉弹窗并交回设下的密码；没有目标返回 null；被拒（如不合密码策略）时抛出，弹窗保持打开 */
   async function submit(): Promise<null | string> {
     const current = target.value
     if (!current)
       return null
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const password = form.newPassword
       await usersApi.resetPassword({ id: current.id, newPassword: password })
       open.value = false
       return password
-    }
-    catch (error) {
-      captureErrors(error, fieldErrors, submitError)
-      return null
     }
     finally {
       submitting.value = false
@@ -429,8 +429,6 @@ export function usePasswordReset() {
     open,
     target,
     form,
-    fieldError,
-    submitError,
     submitting,
     start,
     regenerate,

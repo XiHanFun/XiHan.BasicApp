@@ -6,11 +6,11 @@
 <script lang="ts" setup>
 import type { WebhookEventType, WebhookSubscriptionForm, WebhookSubscriptionRow, WebhookSubscriptionSecret } from './webhook-subscription'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
-import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhSpinner, XhSwitch } from '@xihan-ui/vue'
+import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhSpinner, XhSwitch } from '@xihan-ui/vue'
 import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XEditModal, XFieldLabel, XIconButton, XInput, XNumberInput } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { webhookSubscriptions } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { copyToClipboard, formatDate, webhookEventLabels } from '~/utils'
@@ -20,7 +20,6 @@ import {
   eventTypeOptions,
   FAILURE_THRESHOLD_RANGE,
   failuresText,
-  findWebhookSubscriptionProblem,
   MAX_URL_LENGTH,
   renderEventTypes,
   statusLabel,
@@ -30,7 +29,7 @@ import {
   toUpdateBody,
   toWebhookSubscriptionForm,
   useOwnerOptions,
-  webhookSubscriptionProblemMessage,
+  webhookSubscriptionProblems,
   webhookSubscriptionResource,
 } from './webhook-subscription'
 
@@ -290,11 +289,15 @@ const currentSecret = ref<WebhookSubscriptionSecret | null>(null)
 // 新建 / 编辑弹窗
 const modalVisible = ref(false)
 const submitLoading = ref(false)
-const submitError = ref<null | string>(null)
 const form = reactive<WebhookSubscriptionForm>(emptyWebhookSubscriptionForm())
 const modalTitle = computed(() => (form.id
   ? t('openplatform.webhook_subscriptions.modal_edit')
   : t('openplatform.webhook_subscriptions.modal_add')))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => webhookSubscriptionProblems(t, form),
+  root: editFormId,
+})
 
 /** 新建时可以把订阅交给本侧的另一个账号；检索账号要能读用户，读不了就只能建给自己 */
 const canPickOwner = computed(() => auth.can('identity.users.read'))
@@ -322,7 +325,7 @@ async function handleView(row: WebhookSubscriptionRow) {
 
 function handleAdd() {
   Object.assign(form, emptyWebhookSubscriptionForm())
-  submitError.value = null
+  fieldErrors.clear()
   owner.reset()
   modalVisible.value = true
   if (canPickOwner.value)
@@ -332,7 +335,7 @@ function handleAdd() {
 async function handleEdit(row: WebhookSubscriptionRow) {
   try {
     Object.assign(form, toWebhookSubscriptionForm(await webhookSubscriptions.get({ id: row.id })))
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -341,13 +344,9 @@ async function handleEdit(row: WebhookSubscriptionRow) {
 }
 
 async function handleSubmit() {
-  const problem = findWebhookSubscriptionProblem(form)
-  if (problem) {
-    toast.warning(webhookSubscriptionProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitLoading.value = true
-  submitError.value = null
   try {
     if (form.id) {
       await webhookSubscriptions.update(toUpdateBody({ ...form, id: form.id }))
@@ -362,7 +361,7 @@ async function handleSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('openplatform.webhook_subscriptions.msg_save_failed')
+    toast.danger(errorText(error) || t('openplatform.webhook_subscriptions.msg_save_failed'))
   }
   finally {
     submitLoading.value = false
@@ -489,35 +488,39 @@ async function handleDelete(row: WebhookSubscriptionRow) {
     <!-- 新建 / 编辑弹窗 -->
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitLoading" :form-id="editFormId">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate data-testid="webhook-subscription-form" @submit="handleSubmit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('openplatform.webhook_subscriptions.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="100" :placeholder="t('openplatform.webhook_subscriptions.name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('failureThreshold')" required>
           <XFieldLabel :help="t('openplatform.webhook_subscriptions.help_failure_threshold')">
             {{ t('openplatform.webhook_subscriptions.failure_threshold') }}
           </XFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="form.failureThreshold" name="failureThreshold" :precision="0" :min="FAILURE_THRESHOLD_RANGE.min" :max="FAILURE_THRESHOLD_RANGE.max" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('failureThreshold') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('url')" class="xh-span-2" required>
           <XFieldLabel :help="t('openplatform.webhook_subscriptions.help_url')">
             {{ t('openplatform.webhook_subscriptions.url') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.url" name="url" clearable :max-length="MAX_URL_LENGTH" autocomplete="off" placeholder="https://example.com/webhooks" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('url') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('eventTypes')" class="xh-span-2" required>
           <XFieldLabel :help="t('openplatform.webhook_subscriptions.help_event_types')">
             {{ t('openplatform.webhook_subscriptions.event_types') }}
           </XFieldLabel>
           <XhFieldControl>
             <XCombobox v-model:value="form.eventTypes" name="eventTypes" multiple clearable :options="eventOptions" :placeholder="t('openplatform.webhook_subscriptions.event_types_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('eventTypes') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="!form.id && canPickOwner" class="xh-span-2">
           <XFieldLabel :help="t('openplatform.webhook_subscriptions.help_owner')">
@@ -556,9 +559,6 @@ async function handleDelete(row: WebhookSubscriptionRow) {
             <XInput v-model:value="form.remark" name="remark" clearable type="textarea" :rows="2" :max-length="500" :placeholder="t('openplatform.webhook_subscriptions.remark_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 

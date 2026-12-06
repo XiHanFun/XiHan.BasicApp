@@ -6,14 +6,14 @@
 <script setup lang="ts">
 import type { BatchOutcome, ExternalCategory, ExternalPartyAccount, ExternalPartyRow, PartyForm } from './use-external-parties'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
-import { XhButton, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderRowActionMenu, renderTag, SchemaPage, statusConfirmText, XCombobox, XDataTable, XEditModal, XFieldLabel, XInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { externalParties } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { categoryLabel, emptyPartyForm, externalPartiesResource, firstFailure, isPartyFormComplete, toPartyPayload, useExternalPartyAccounts } from './use-external-parties'
+import { categoryLabel, emptyPartyForm, externalPartiesResource, firstFailure, partyFormProblems, toPartyPayload, useExternalPartyAccounts } from './use-external-parties'
 
 defineOptions({ name: 'IdentityExternalPartiesView' })
 
@@ -268,6 +268,11 @@ const editorFormId = useId()
 const editorOpen = ref(false)
 const editorSaving = ref(false)
 const form = ref<PartyForm>(emptyPartyForm())
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const formErrors = useFieldErrors({
+  validate: () => partyFormProblems(t, form.value),
+  root: editorFormId,
+})
 
 function openEditor(row: ExternalPartyRow | null) {
   form.value = row
@@ -279,14 +284,13 @@ function openEditor(row: ExternalPartyRow | null) {
         remark: row.remark ?? '',
       }
     : emptyPartyForm()
+  formErrors.clear()
   editorOpen.value = true
 }
 
 async function onSubmitEditor() {
-  if (!isPartyFormComplete(form.value)) {
-    toast.warning(t('identity.external_parties.msg_incomplete'))
+  if (!formErrors.check())
     return
-  }
 
   editorSaving.value = true
   try {
@@ -300,7 +304,7 @@ async function onSubmitEditor() {
     reload()
   }
   catch (error) {
-    toast.danger((error as Error).message)
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     editorSaving.value = false
@@ -410,27 +414,30 @@ const accountColumns = computed<XDataTableColumn<ExternalPartyAccount>[]>(() => 
       :form-id="editorFormId"
     >
       <XhFormRoot :id="editorFormId" class="xh-edit-form-grid" data-testid="external-party-form" @submit.prevent="onSubmitEditor">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="formErrors.invalid('code')" :required="form.id === null">
           <XFieldLabel :help="t('identity.external_parties.help_code')">
             {{ t('identity.external_parties.col_code') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.code" name="code" :disabled="form.id !== null" maxlength="64" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ formErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="formErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('identity.external_parties.col_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" maxlength="128" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ formErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="formErrors.invalid('category')" required>
           <XFieldLabel :help="t('identity.external_parties.help_category')">
             {{ t('identity.external_parties.col_category') }}
           </XFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="form.category" name="category" :options="categoryOptions" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ formErrors.error('category') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('identity.external_parties.col_remark') }}</XhFieldLabel>

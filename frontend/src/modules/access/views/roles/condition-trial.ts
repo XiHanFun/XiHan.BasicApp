@@ -3,6 +3,7 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { csvCell } from '~/utils'
 
@@ -18,6 +19,18 @@ export type ConditionGroupConclusion = ConditionInventoryItem['groupConclusion']
 export type ConditionBatchTrial = ResponseOf<'permission-conditions.batch-trial'>
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** 条件试算要先选用户与权限码 */
+export function conditionTrialProblems(t: Translate, form: { userId: null | string, permission: null | string }): FieldProblems<'permission' | 'userId'> {
+  return {
+    userId: !form.userId && t('common.messages.field_required', {
+      field: t('access.conditions.label_user'),
+    }),
+    permission: !form.permission && t('common.messages.field_required', {
+      field: t('access.conditions.label_permission'),
+    }),
+  }
+}
 
 /** 色调，与 XiHan.UI 标签一致 */
 export type ConditionTone = 'danger' | 'info' | 'neutral' | 'success' | 'warning'

@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} 次 / {seconds} 秒',
       msg_saved: '额度已保存',
       msg_status_changed: '状态已更新',
-      msg_quota_incomplete: '单独设额度时要填次数与周期',
     },
     external_parties: {
       title: '外部主体',
@@ -298,7 +297,6 @@ export default {
       action_detach: '移出',
       action_attach: '挂入',
       msg_status_changed: '状态已更新',
-      msg_incomplete: '编码、名称与类别都要填',
       msg_accounts_attached: '账号已挂入',
       msg_master_set: '主账号已更换',
       msg_account_detached: '账号已移出',

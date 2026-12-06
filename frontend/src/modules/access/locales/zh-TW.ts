@@ -675,7 +675,6 @@ export default {
       label_impersonating: '模擬登入',
       hint_impersonating: '依模擬登入的工作階段判定',
       action_run: '試算',
-      msg_trial_required: '請選擇使用者和權限碼',
       msg_trial_failed: '試算失敗',
       result_title: '試算結果',
       trial_context: '{user} · IP {ip} · {time}（{zone}）',
@@ -782,7 +781,6 @@ export default {
         help_period: '計數週期，最長一天（86400 秒）。',
         help_partition: '按 IP：每個來源位址單獨計數；按使用者：每個登入使用者單獨計數，匿名請求不計；按憑證：每個開放介面憑證單獨計數，不是簽名呼叫的不計。',
         summary: '{permits} 次 / {seconds} 秒，{partition}',
-        incomplete: '要填次數與週期',
         partitions: {
           address: '按 IP',
           principal: '按使用者',

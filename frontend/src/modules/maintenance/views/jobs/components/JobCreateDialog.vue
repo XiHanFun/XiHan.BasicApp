@@ -9,16 +9,16 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XCombobox, XEditModal, XFieldLabel, XInput, XSelect } from '~/components'
-import { toast, useTimezoneOptions } from '~/composables'
-import { ApiError } from '~/request'
-import { blankRetry, createJob, errorText, loadJobTypeOptions, retryIncomplete } from '../job'
+import { toast, useFieldErrors, useTimezoneOptions } from '~/composables'
+import { blankRetry, createJob, errorText, jobCreateProblems, loadJobTypeOptions } from '../job'
 import JobRetryFields from './JobRetryFields.vue'
 import JobScheduleEditor from './JobScheduleEditor.vue'
 
 /**
  * 新建作业：按已登记的作业类型运行时登记，
  * 填作业名、类型、计划（Cron 构建器或间隔秒数）与时区、参数（JSON 对象）、重试与执行时限、是否允许并发与说明
- * 保存走 jobs.create；作业名重复、类型不认识、参数不是 JSON 对象等按字段落位，其余弹提示
+ * 必填、作业名文法、参数是不是 JSON 对象与重试间隔在提交前校验，落在字段下方；
+ * 保存走 jobs.create，后端拒绝的（作业名重复、类型没登记、计划写错等）弹提示
  */
 defineOptions({ name: 'JobCreateDialog' })
 
@@ -53,20 +53,24 @@ function blank(): Omit<JobCreateForm, keyof RetryForm> {
 const form = reactive(blank())
 const retry = ref<RetryForm>(blankRetry())
 const saving = ref(false)
-const fieldErrors = ref<Record<string, string[]>>({})
 const typeOptions = ref<{ label: string, value: string }[]>([])
 const concurrentLabelId = useId()
+const fieldErrors = useFieldErrors({
+  validate: () => jobCreateProblems(t, {
+    ...form,
+    ...retry.value,
+  }),
+  root: formId,
+})
 
 const timeZoneOptions = computed(() => timeZones.withCurrent(form.timeZone).map(zone => ({ label: zone.label, value: zone.value })))
-const errorOf = (field: string) => fieldErrors.value[field]?.[0]
-const canSave = computed(() => !!form.name.trim() && !!form.jobType && !!form.expression.trim() && !retryIncomplete(retry.value))
 
 watch(() => props.show, async (show) => {
   if (!show)
     return
   Object.assign(form, blank())
   retry.value = blankRetry()
-  fieldErrors.value = {}
+  fieldErrors.clear()
   void timeZones.ensureLoaded()
   try {
     typeOptions.value = await loadJobTypeOptions()
@@ -82,20 +86,10 @@ function onTimeZone(value: unknown) {
     : String(value)
 }
 
-/** 后端的错误码落到对应字段，认不出的弹提示 */
-const CODE_FIELDS: Record<string, keyof JobCreateForm> = {
-  MAINTENANCE_CONFLICT_003: 'name',
-  MAINTENANCE_VALIDATION_004: 'name',
-  MAINTENANCE_CONFLICT_001: 'jobType',
-  MAINTENANCE_VALIDATION_005: 'data',
-  MAINTENANCE_VALIDATION_002: 'expression',
-}
-
 async function submit() {
-  if (saving.value || !canSave.value)
+  if (saving.value || !fieldErrors.check())
     return
   saving.value = true
-  fieldErrors.value = {}
   try {
     const saved = await createJob({
       ...form,
@@ -106,20 +100,7 @@ async function submit() {
     emit('update:show', false)
   }
   catch (error) {
-    const field = error instanceof ApiError
-      ? CODE_FIELDS[error.code]
-      : undefined
-    if (error instanceof ApiError && field) {
-      fieldErrors.value = {
-        [field]: [error.detail],
-      }
-    }
-    else if (error instanceof ApiError && error.hasFieldErrors) {
-      fieldErrors.value = error.errors ?? {}
-    }
-    else {
-      toast.danger(errorText(error) || t('maintenance.jobs.create_failed'))
-    }
+    toast.danger(errorText(error) || t('maintenance.jobs.create_failed'))
   }
   finally {
     saving.value = false
@@ -132,44 +113,37 @@ async function submit() {
     :show="show"
     :title="t('maintenance.jobs.create_title')"
     :loading="saving"
-    :save-disabled="!canSave"
     :form-id="formId"
     @update:show="(value: boolean) => emit('update:show', value)"
   >
     <XhFormRoot :id="formId" class="xh-edit-form-grid" data-testid="job-create-form" @submit="submit">
-      <XhFieldRoot :invalid="!!errorOf('name')" required>
+      <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
         <XFieldLabel :help="t('maintenance.jobs.name_hint')">
           {{ t('maintenance.jobs.task_code') }}
         </XFieldLabel>
         <XhFieldControl>
           <XInput v-model:value="form.name" name="name" clearable autocomplete="off" :placeholder="t('maintenance.jobs.name_placeholder')" />
         </XhFieldControl>
-        <XhFieldErrorText v-if="errorOf('name')">
-          {{ errorOf('name') }}
-        </XhFieldErrorText>
+        <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
       </XhFieldRoot>
 
-      <XhFieldRoot :invalid="!!errorOf('jobType')" required>
+      <XhFieldRoot :invalid="fieldErrors.invalid('jobType')" required>
         <XhFieldLabel>{{ t('maintenance.jobs.job_type') }}</XhFieldLabel>
         <XhFieldControl>
           <XSelect v-model:value="form.jobType" name="jobType" filterable :options="typeOptions" :placeholder="t('maintenance.jobs.job_type_placeholder')" />
         </XhFieldControl>
-        <XhFieldErrorText v-if="errorOf('jobType')">
-          {{ errorOf('jobType') }}
-        </XhFieldErrorText>
+        <XhFieldErrorText>{{ fieldErrors.error('jobType') }}</XhFieldErrorText>
       </XhFieldRoot>
 
-      <XhFieldRoot class="xh-span-2" :invalid="!!errorOf('expression')" required>
+      <XhFieldRoot class="xh-span-2" :invalid="fieldErrors.invalid('expression')" required>
         <XhFieldLabel>{{ t('maintenance.jobs.schedule') }}</XhFieldLabel>
         <XhFieldControl :as-child="false">
-          <JobScheduleEditor v-model:expression="form.expression" :invalid="!!errorOf('expression')" />
+          <JobScheduleEditor v-model:expression="form.expression" :invalid="fieldErrors.invalid('expression')" />
         </XhFieldControl>
-        <XhFieldErrorText v-if="errorOf('expression')">
-          {{ errorOf('expression') }}
-        </XhFieldErrorText>
+        <XhFieldErrorText>{{ fieldErrors.error('expression') }}</XhFieldErrorText>
       </XhFieldRoot>
 
-      <XhFieldRoot class="xh-span-2" :invalid="!!errorOf('timeZone')">
+      <XhFieldRoot class="xh-span-2">
         <XFieldLabel :help="t('maintenance.jobs.time_zone_hint')">
           {{ t('maintenance.jobs.time_zone') }}
         </XFieldLabel>
@@ -186,19 +160,17 @@ async function submit() {
         </XhFieldControl>
       </XhFieldRoot>
 
-      <XhFieldRoot class="xh-span-2" :invalid="!!errorOf('data')">
+      <XhFieldRoot class="xh-span-2" :invalid="fieldErrors.invalid('data')">
         <XFieldLabel :help="t('maintenance.jobs.data_hint')">
           {{ t('maintenance.jobs.data') }}
         </XFieldLabel>
         <XhFieldControl>
           <XInput v-model:value="form.data" name="data" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" :placeholder="DATA_EXAMPLE" />
         </XhFieldControl>
-        <XhFieldErrorText v-if="errorOf('data')">
-          {{ errorOf('data') }}
-        </XhFieldErrorText>
+        <XhFieldErrorText>{{ fieldErrors.error('data') }}</XhFieldErrorText>
       </XhFieldRoot>
 
-      <JobRetryFields v-model="retry" :errors="fieldErrors" />
+      <JobRetryFields v-model="retry" :delay-error="fieldErrors.error('retryDelaySeconds')" />
 
       <XhFieldRoot>
         <XhFieldLabel :id="concurrentLabelId">

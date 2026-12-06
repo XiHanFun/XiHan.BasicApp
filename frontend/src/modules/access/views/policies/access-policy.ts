@@ -5,6 +5,7 @@
 
 import type { ConditionAttribute, ConditionOperator } from '../roles/permission-condition'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { RequestOf, ResponseOf } from '~/contracts'
 import { policies as policiesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -133,23 +134,75 @@ export function toConditions(groups: readonly ConditionGroupModel[], catalog: re
     }))
 }
 
-/** 编辑器里第一处没填完的地方；都填好时为空 */
-export type IncompleteReason = 'attribute_required' | 'conditions_required' | 'family_suffix_required' | 'value_required'
+/** 一条条件第一处没填完的地方：属性、一族属性的名称或条件值；填好为空 */
+export type ConditionRowGap = 'attribute' | 'family_suffix' | 'value'
 
-export function findIncomplete(groups: readonly ConditionGroupModel[], catalog: readonly ConditionAttribute[]): { reason: IncompleteReason, index: number } | null {
+export function conditionRowGap(row: ConditionRowModel, catalog: readonly ConditionAttribute[]): ConditionRowGap | null {
+  const attribute = catalog.find(item => item.name === row.attribute)
+  if (!attribute)
+    return 'attribute'
+  if (attribute.isFamily && !row.familySuffix.trim())
+    return 'family_suffix'
+  if (requiresValue(row.operator) && !row.value.trim())
+    return 'value'
+  return null
+}
+
+/**
+ * 条件编辑的问题（提交前校验）：一条条件都没有，或第一条没填完的条件；都填好为 false
+ * 没填完的各条在编辑器里按 conditionRowGap 标出
+ */
+export function conditionsProblem(t: Translate, groups: readonly ConditionGroupModel[], catalog: readonly ConditionAttribute[]): false | string {
   const rows = groups.flatMap(group => group.rows)
   if (rows.length === 0)
-    return { reason: 'conditions_required', index: 0 }
+    return t('access.policies.editor.warn_conditions_required')
   for (const [index, row] of rows.entries()) {
-    const attribute = catalog.find(item => item.name === row.attribute)
-    if (!attribute)
-      return { reason: 'attribute_required', index: index + 1 }
-    if (attribute.isFamily && !row.familySuffix.trim())
-      return { reason: 'family_suffix_required', index: index + 1 }
-    if (requiresValue(row.operator) && !row.value.trim())
-      return { reason: 'value_required', index: index + 1 }
+    switch (conditionRowGap(row, catalog)) {
+      case 'attribute': return t('access.policies.editor.warn_attribute_required', { index: index + 1 })
+      case 'family_suffix': return t('access.policies.editor.warn_family_suffix_required', { index: index + 1 })
+      case 'value': return t('access.policies.editor.warn_value_required', { index: index + 1 })
+    }
   }
-  return null
+  return false
+}
+
+/** 策略表单里提交前校验的部分：时间是日期选择器的毫秒时间戳 */
+export interface AccessPolicyDraft {
+  code: string
+  name: string
+  effectiveAt: null | number
+  expiresAt: null | number
+}
+
+/** 提交前要校验的字段：条件按整块报 */
+export type AccessPolicyField = 'code' | 'conditions' | 'expiresAt' | 'name'
+
+/** 策略表单的全部问题，字段名 → 文案；生效与失效的先后挂在失效时间上 */
+export function accessPolicyProblems(t: Translate, form: AccessPolicyDraft, groups: readonly ConditionGroupModel[], catalog: readonly ConditionAttribute[]): FieldProblems<AccessPolicyField> {
+  return {
+    code: codeProblem(t, form.code.trim()),
+    name: !form.name.trim() && t('access.policies.warn_name_required'),
+    expiresAt: form.effectiveAt != null && form.expiresAt != null && form.effectiveAt >= form.expiresAt && t('access.policies.warn_time_order'),
+    conditions: conditionsProblem(t, groups, catalog),
+  }
+}
+
+function codeProblem(t: Translate, code: string): false | string {
+  if (!code)
+    return t('access.policies.warn_code_required')
+  return /\s/.test(code) && t('access.policies.warn_code_whitespace')
+}
+
+/** 限流额度表单：次数与周期要填（上下限由输入框限定） */
+export function rateLimitProblems(t: Translate, form: { permits: null | number, periodSeconds: null | number }): FieldProblems<'periodSeconds' | 'permits'> {
+  return {
+    permits: form.permits == null && t('common.messages.field_required', {
+      field: t('access.policies.rate_limit.permits'),
+    }),
+    periodSeconds: form.periodSeconds == null && t('common.messages.field_required', {
+      field: t('access.policies.rate_limit.period'),
+    }),
+  }
 }
 
 /** 策略的生效时机（与后端一致）：平台策略只用认证前属性即认证前，其余认证后 */
@@ -246,15 +299,6 @@ export function phaseLabel(t: Translate, phase: AccessPolicyPhase): string {
     case 'Login': return t('access.policies.phases.login')
     case 'Authorization': return t('access.policies.phases.authorization')
     default: return t('access.policies.phases.after_authentication')
-  }
-}
-
-export function incompleteMessage(t: Translate, incomplete: { reason: IncompleteReason, index: number }): string {
-  switch (incomplete.reason) {
-    case 'conditions_required': return t('access.policies.editor.warn_conditions_required')
-    case 'attribute_required': return t('access.policies.editor.warn_attribute_required', { index: incomplete.index })
-    case 'family_suffix_required': return t('access.policies.editor.warn_family_suffix_required', { index: incomplete.index })
-    case 'value_required': return t('access.policies.editor.warn_value_required', { index: incomplete.index })
   }
 }
 

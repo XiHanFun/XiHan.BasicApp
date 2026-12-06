@@ -6,6 +6,7 @@
 import type { Tone } from '@xihan-ui/core'
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { telegramChatBindings as bindingsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -81,32 +82,26 @@ export function emptyTelegramChatBindingForm(): TelegramChatBindingForm {
   }
 }
 
-/** 表单的第一处问题；都好为空 */
-export type TelegramChatBindingProblem = 'bot' | 'owner' | 'owner_kind' | 'valid_minutes'
+/** 提交前要校验的字段 */
+export type TelegramChatBindingField = 'botId' | 'ownerKey' | 'ownerKind' | 'validMinutes'
 
-export function findTelegramChatBindingProblem(form: TelegramChatBindingForm): TelegramChatBindingProblem | null {
-  if (!form.botId)
-    return 'bot'
-  if (!form.ownerKind)
-    return 'owner_kind'
-  if (!form.ownerKey)
-    return 'owner'
+/**
+ * 表单的全部问题，字段名 → 文案；主体随类型选，没选类型时只报类型
+ * @param t 翻译
+ * @param form 表单
+ */
+export function telegramChatBindingProblems(t: Translate, form: TelegramChatBindingForm): FieldProblems<TelegramChatBindingField> {
   const minutes = form.validMinutes
-  if (minutes == null || !Number.isInteger(minutes) || minutes < VALID_MINUTES.min || minutes > VALID_MINUTES.max)
-    return 'valid_minutes'
-  return null
-}
-
-export function telegramChatBindingProblemMessage(t: Translate, problem: TelegramChatBindingProblem): string {
-  switch (problem) {
-    case 'bot': return t('notification.telegram_chat_bindings.message.select_bot')
-    case 'owner_kind': return t('notification.telegram_chat_bindings.message.select_owner_kind')
-    case 'owner': return t('notification.telegram_chat_bindings.message.select_owner')
-    case 'valid_minutes': return t('notification.telegram_chat_bindings.message.valid_minutes_invalid', { min: VALID_MINUTES.min, max: VALID_MINUTES.max })
+  return {
+    botId: !form.botId && t('notification.telegram_chat_bindings.message.select_bot'),
+    ownerKind: !form.ownerKind && t('notification.telegram_chat_bindings.message.select_owner_kind'),
+    ownerKey: Boolean(form.ownerKind) && !form.ownerKey && t('notification.telegram_chat_bindings.message.select_owner'),
+    validMinutes: (minutes == null || !Number.isInteger(minutes) || minutes < VALID_MINUTES.min || minutes > VALID_MINUTES.max)
+      && t('notification.telegram_chat_bindings.message.valid_minutes_invalid', { min: VALID_MINUTES.min, max: VALID_MINUTES.max }),
   }
 }
 
-/** 提交前须先过 findTelegramChatBindingProblem */
+/** 提交前须先过 telegramChatBindingProblems */
 export function toCreateBody(form: TelegramChatBindingForm): RequestOf<'telegram-chat-bindings.create'> {
   return {
     botId: form.botId ?? '',

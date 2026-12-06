@@ -7,11 +7,11 @@
 import type { OAuthAppForm, OAuthAppRow, OAuthAppSecret } from './oauth-app'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhButton, XhCheckboxGroupIndicator, XhCheckboxGroupItem, XhCheckboxGroupItemText, XhCheckboxGroupRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhSpinner, XhSwitch } from '@xihan-ui/vue'
+import { XhButton, XhCheckboxGroupIndicator, XhCheckboxGroupItem, XhCheckboxGroupItemText, XhCheckboxGroupRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhSpinner, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XIconButton, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { oauthApps as oauthAppsApi } from '~/contracts'
 import { copyToClipboard, formatDate } from '~/utils'
 import SigningKeysDrawer from './components/SigningKeysDrawer.vue'
@@ -23,7 +23,6 @@ import {
   enabledLabel,
   enabledOptions,
   errorText,
-  findOAuthAppProblem,
   formatSeconds,
   GRANT_TYPES,
   LIFETIME_RANGES,
@@ -31,7 +30,7 @@ import {
   normalizeScopes,
   OAUTH_APP_TYPES,
   OAUTH_CLIENT_TYPES,
-  oauthAppProblemMessage,
+  oauthAppProblems,
   oauthAppResource,
   ownerLabel,
   REQUIRED_GRANT_TYPE,
@@ -373,11 +372,15 @@ const currentSecret = ref<OAuthAppSecret | null>(null)
 // ── 新增/编辑弹窗 ───────────────────────────────────────────────
 const modalVisible = ref(false)
 const submitLoading = ref(false)
-const submitError = ref<null | string>(null)
 const appForm = reactive<OAuthAppForm>(emptyOAuthAppForm())
 const modalTitle = computed(() => (appForm.id
   ? t('openplatform.oauth_apps.modal_edit')
   : t('openplatform.oauth_apps.modal_add')))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => oauthAppProblems(t, appForm),
+  root: editFormId,
+})
 
 async function handleView(row: OAuthAppRow) {
   detailVisible.value = true
@@ -397,7 +400,7 @@ async function handleView(row: OAuthAppRow) {
 
 function handleAdd() {
   Object.assign(appForm, emptyOAuthAppForm())
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
 }
 
@@ -405,7 +408,7 @@ async function handleEdit(row: OAuthAppRow) {
   try {
     const detail = await oauthAppsApi.get({ id: row.id })
     Object.assign(appForm, toOAuthAppForm(detail))
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -423,13 +426,9 @@ function changeScopes(value: string[]) {
 }
 
 async function handleSubmit() {
-  const problem = findOAuthAppProblem(appForm)
-  if (problem) {
-    toast.warning(oauthAppProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitLoading.value = true
-  submitError.value = null
   try {
     if (appForm.id) {
       await oauthAppsApi.update(toUpdateBody({ ...appForm, id: appForm.id }))
@@ -445,7 +444,7 @@ async function handleSubmit() {
     reloadApp()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('openplatform.oauth_apps.msg_save_failed')
+    toast.danger(errorText(error) || t('openplatform.oauth_apps.msg_save_failed'))
   }
   finally {
     submitLoading.value = false
@@ -660,17 +659,19 @@ async function handleDelete(row: OAuthAppRow) {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="oauth-app-form" @submit="handleSubmit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('appName')" required>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_app_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="appForm.appName" name="appName" clearable :max-length="100" :placeholder="t('openplatform.oauth_apps.form_app_name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('appName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="!appForm.id">
+        <XhFieldRoot v-if="!appForm.id" :invalid="fieldErrors.invalid('clientId')">
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_client_id') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="appForm.clientId" name="clientId" clearable :max-length="100" autocomplete="off" :placeholder="t('openplatform.oauth_apps.form_client_id_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('clientId') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-else>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_client_id') }}</XhFieldLabel>
@@ -712,11 +713,12 @@ async function handleDelete(row: OAuthAppRow) {
             </XhCheckboxGroupRoot>
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('redirectUris')" class="xh-span-2" required>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_redirect_uris') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="appForm.redirectUris" name="redirectUris" type="textarea" :rows="3" :placeholder="t('openplatform.oauth_apps.form_redirect_uris_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('redirectUris') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_homepage') }}</XhFieldLabel>
@@ -730,23 +732,26 @@ async function handleDelete(row: OAuthAppRow) {
             <XInput v-model:value="appForm.logo" name="logo" clearable :max-length="500" :placeholder="t('openplatform.oauth_apps.form_logo_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('accessTokenLifetime')" required>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_access_token_lifetime') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="appForm.accessTokenLifetime" name="accessTokenLifetime" :precision="0" :min="LIFETIME_RANGES.accessTokenLifetime.min" :max="LIFETIME_RANGES.accessTokenLifetime.max" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('accessTokenLifetime') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('refreshTokenLifetime')" required>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_refresh_token_lifetime') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="appForm.refreshTokenLifetime" name="refreshTokenLifetime" :precision="0" :min="LIFETIME_RANGES.refreshTokenLifetime.min" :max="LIFETIME_RANGES.refreshTokenLifetime.max" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('refreshTokenLifetime') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('authorizationCodeLifetime')" required>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_authorization_code_lifetime') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="appForm.authorizationCodeLifetime" name="authorizationCodeLifetime" :precision="0" :min="LIFETIME_RANGES.authorizationCodeLifetime.min" :max="LIFETIME_RANGES.authorizationCodeLifetime.max" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('authorizationCodeLifetime') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('openplatform.oauth_apps.form_skip_consent') }}</XhFieldLabel>
@@ -788,9 +793,6 @@ async function handleDelete(row: OAuthAppRow) {
             />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 

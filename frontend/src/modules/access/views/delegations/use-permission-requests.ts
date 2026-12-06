@@ -5,10 +5,11 @@
 
 import type { Tone } from '@xihan-ui/core'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { components, PageQueryMapping, RequestOf } from '~/contracts'
 import { reactive, ref } from 'vue'
 import { exportCenter, permissionRequests as requestsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 import { formatDate } from '~/utils'
 
 /** 一条授权申请（列表、详情与审批单据同一形态） */
@@ -131,6 +132,18 @@ export function canTrace(row: Pick<PermissionRequestRow, 'approvalEnabled' | 'wo
   return row.approvalEnabled && !!row.workflowInstanceId
 }
 
+/** 提交前要校验的字段 */
+export type PermissionRequestField = 'permissionCode' | 'reason' | 'roleId'
+
+/** 申请表单的全部问题，字段名 → 文案；申请对象只看选中的那一种 */
+export function permissionRequestProblems(t: Translate, form: PermissionRequestForm): FieldProblems<PermissionRequestField> {
+  return {
+    roleId: form.targetKind === 'role' && !form.roleId && t('access.permission_requests.msg_role_required'),
+    permissionCode: form.targetKind === 'permission' && !form.permissionCode && t('access.permission_requests.msg_permission_required'),
+    reason: !form.reason.trim() && t('access.permission_requests.msg_reason_required'),
+  }
+}
+
 /** 表单 → 提交请求：只带当前申请类型的对象，时间换成 ISO，空备注不传 */
 export function toCreateRequest(form: PermissionRequestForm): RequestOf<'permission-requests.create'> {
   return {
@@ -191,31 +204,15 @@ export async function withdrawPermissionRequest(id: string): Promise<void> {
   }))
 }
 
-/** 提交出错：字段级错误挂回字段，其余留在弹窗里 */
-function captureError(error: unknown, fieldErrors: { value: Record<string, string[]> }, submitError: { value: null | string }): void {
-  if (error instanceof ApiError) {
-    fieldErrors.value = error.errors ?? {}
-    if (!error.hasFieldErrors)
-      submitError.value = error.detail
-  }
-  else {
-    submitError.value = error instanceof Error
-      ? error.message
-      : String(error)
-  }
-}
-
 /**
  * 发起申请与修改重提共用的弹窗
  * 申请对象二选一：启用的角色，或本侧权限目录
- * Workflow 关掉时提交返回 503 `ACCESS_UNAVAILABLE_002`，原因留在弹窗里
+ * Workflow 关掉时提交返回 503 `ACCESS_UNAVAILABLE_002`，与其他失败一样原样抛给调用处提示
  */
 export function usePermissionRequestEditor() {
   const open = ref(false)
   const editingId = ref<null | string>(null)
   const form = reactive<PermissionRequestForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
   const roleOptions = ref<RequestOption[]>([])
   const permissionOptions = ref<RequestOption[]>([])
@@ -243,31 +240,19 @@ export function usePermissionRequestEditor() {
       ? toForm(row)
       : emptyForm())
     editingId.value = row?.id ?? null
-    fieldErrors.value = {}
-    submitError.value = null
     open.value = true
     return loadTargets()
   }
 
-  function fieldError(field: string): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 提交成功即关闭弹窗；失败原样抛出，由调用处提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       if (editingId.value)
         await requestsApi.update(toUpdateRequest(editingId.value, form))
       else
         await requestsApi.create(toCreateRequest(form))
       open.value = false
-      return true
-    }
-    catch (error) {
-      captureError(error, fieldErrors, submitError)
-      return false
     }
     finally {
       submitting.value = false
@@ -278,14 +263,11 @@ export function usePermissionRequestEditor() {
     open,
     editingId,
     form,
-    fieldErrors,
-    submitError,
     submitting,
     roleOptions,
     permissionOptions,
     targetLoading,
     start,
-    fieldError,
     submit,
   }
 }
@@ -296,22 +278,20 @@ export function usePermissionRequestCloser() {
   const target = ref<null | PermissionRequestRow>(null)
   const status = ref<CloseStatus>('Rejected')
   const remark = ref('')
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   function start(row: PermissionRequestRow) {
     target.value = row
     status.value = 'Rejected'
     remark.value = ''
-    submitError.value = null
     open.value = true
   }
 
+  /** 处理成功即关闭弹窗、返回 true；没有目标返回 false；失败原样抛出，由调用处提示 */
   async function submit(): Promise<boolean> {
     if (!target.value)
       return false
     submitting.value = true
-    submitError.value = null
     try {
       throwOnFailed(await requestsApi.setStatus({
         ids: [target.value.id],
@@ -320,14 +300,6 @@ export function usePermissionRequestCloser() {
       }))
       open.value = false
       return true
-    }
-    catch (error) {
-      submitError.value = error instanceof ApiError
-        ? error.detail
-        : error instanceof Error
-          ? error.message
-          : String(error)
-      return false
     }
     finally {
       submitting.value = false
@@ -339,7 +311,6 @@ export function usePermissionRequestCloser() {
     target,
     status,
     remark,
-    submitError,
     submitting,
     start,
     submit,

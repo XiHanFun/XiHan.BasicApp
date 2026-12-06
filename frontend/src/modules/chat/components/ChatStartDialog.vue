@@ -20,15 +20,16 @@ import {
   XhDialogRoot,
   XhDialogTitle,
   XhFieldControl,
+  XhFieldErrorText,
   XhFieldLabel,
   XhFieldRoot,
 } from '@xihan-ui/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import XInput from '~/components/common/XInput.vue'
 import XSelect from '~/components/common/XSelect.vue'
 import XTreeSelect from '~/components/common/XTreeSelect.vue'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { getChatAssistantProvider, useUserStore } from '~/stores'
 import {
   getChatApi,
@@ -71,6 +72,18 @@ const departmentLoading = ref(false)
 const assistantId = ref<null | string>(null)
 const assistantOptions = ref<SelectOption[]>([])
 const assistantLoading = ref(false)
+/** 按发起方式查必填，报在对应字段下方；后端返回的错误用 toast */
+const fieldsRoot = useTemplateRef<HTMLElement>('fieldsRoot')
+const fieldErrors = useFieldErrors({
+  validate: () => ({
+    singleUser: props.mode === 'single' && !singleUserIds.value.length && t('chat.start.user_required'),
+    groupName: props.mode === 'group' && !groupName.value.trim() && t('chat.start.group_name_required'),
+    groupMembers: props.mode === 'group' && !groupMemberIds.value.length && t('chat.start.members_required'),
+    department: props.mode === 'department' && !departmentId.value && t('chat.start.department_required'),
+    assistant: props.mode === 'assistant' && !assistantId.value && t('chat.start.assistant_required'),
+  }),
+  root: fieldsRoot,
+})
 
 const title = computed(() => {
   switch (props.mode) {
@@ -157,6 +170,7 @@ watch(show, (visible) => {
     groupMemberIds.value = []
     departmentId.value = null
     assistantId.value = null
+    fieldErrors.clear()
     if (props.mode === 'department') {
       void loadDepartments()
     }
@@ -167,29 +181,7 @@ watch(show, (visible) => {
 })
 
 async function handleConfirm() {
-  if (submitting.value) {
-    return
-  }
-  if (props.mode === 'single' && !singleUserIds.value.length) {
-    toast.warning(t('chat.start.user_required'))
-    return
-  }
-  if (props.mode === 'group') {
-    if (!groupName.value.trim()) {
-      toast.warning(t('chat.start.group_name_required'))
-      return
-    }
-    if (!groupMemberIds.value.length) {
-      toast.warning(t('chat.start.members_required'))
-      return
-    }
-  }
-  if (props.mode === 'department' && !departmentId.value) {
-    toast.warning(t('chat.start.department_required'))
-    return
-  }
-  if (props.mode === 'assistant' && !assistantId.value) {
-    toast.warning(t('chat.start.assistant_required'))
+  if (submitting.value || !fieldErrors.check()) {
     return
   }
 
@@ -228,11 +220,11 @@ async function handleConfirm() {
       </XhDialogHeader>
       <XhDialogCloseTrigger />
       <XhDialogBody>
-        <div class="flex flex-col gap-3">
+        <div ref="fieldsRoot" class="flex flex-col gap-3">
           <template v-if="props.mode === 'single'">
             <!-- 选人随第一次打开才挂上，之后每次打开换一份新的：搜索、范围与已选不带到下一次；关着时留着，退场动画里正文不塌
                  选人是一组控件，不放进字段控件（那是给单个输入框的壳），名字经 aria-label 给到组上 -->
-            <XhFieldRoot v-if="pickerSession > 0" required>
+            <XhFieldRoot v-if="pickerSession > 0" :invalid="fieldErrors.invalid('singleUser')" required>
               <XhFieldLabel>{{ t('chat.start.user_label') }}</XhFieldLabel>
               <ChatMemberPicker
                 :key="pickerSession"
@@ -241,11 +233,12 @@ async function handleConfirm() {
                 :exclude-user-ids="[currentUserId]"
                 :aria-label="t('chat.start.user_label')"
               />
+              <XhFieldErrorText>{{ fieldErrors.error('singleUser') }}</XhFieldErrorText>
             </XhFieldRoot>
           </template>
 
           <template v-else-if="props.mode === 'group'">
-            <XhFieldRoot required>
+            <XhFieldRoot :invalid="fieldErrors.invalid('groupName')" required>
               <XhFieldLabel>{{ t('chat.start.group_name_label') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput
@@ -255,8 +248,9 @@ async function handleConfirm() {
                   :placeholder="t('chat.start.group_name_placeholder')"
                 />
               </XhFieldControl>
+              <XhFieldErrorText>{{ fieldErrors.error('groupName') }}</XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot v-if="pickerSession > 0" required>
+            <XhFieldRoot v-if="pickerSession > 0" :invalid="fieldErrors.invalid('groupMembers')" required>
               <XhFieldLabel>{{ t('chat.start.members_label') }}</XhFieldLabel>
               <ChatMemberPicker
                 :key="pickerSession"
@@ -264,10 +258,11 @@ async function handleConfirm() {
                 :exclude-user-ids="[currentUserId]"
                 :aria-label="t('chat.start.members_label')"
               />
+              <XhFieldErrorText>{{ fieldErrors.error('groupMembers') }}</XhFieldErrorText>
             </XhFieldRoot>
           </template>
 
-          <XhFieldRoot v-else-if="props.mode === 'assistant'" required>
+          <XhFieldRoot v-else-if="props.mode === 'assistant'" :invalid="fieldErrors.invalid('assistant')" required>
             <XhFieldLabel>{{ t('chat.start.assistant_label') }}</XhFieldLabel>
             <XhFieldControl>
               <XSelect
@@ -277,9 +272,10 @@ async function handleConfirm() {
                 :placeholder="t('chat.start.assistant_placeholder')"
               />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('assistant') }}</XhFieldErrorText>
           </XhFieldRoot>
 
-          <XhFieldRoot v-else required>
+          <XhFieldRoot v-else :invalid="fieldErrors.invalid('department')" required>
             <XhFieldLabel>{{ t('chat.start.department_label') }}</XhFieldLabel>
             <XhFieldControl>
               <XTreeSelect
@@ -290,6 +286,7 @@ async function handleConfirm() {
                 :placeholder="t('chat.start.department_placeholder')"
               />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('department') }}</XhFieldErrorText>
           </XhFieldRoot>
         </div>
       </XhDialogBody>

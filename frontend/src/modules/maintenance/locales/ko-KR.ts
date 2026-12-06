@@ -20,8 +20,10 @@ export default {
       seconds: '초',
       name_placeholder: '예: reports.daily',
       name_hint: '소문자, 숫자, 점, 하이픈, 밑줄. 첫 구간이 그룹이에요',
+      name_invalid: '소문자, 숫자, 점, 하이픈, 밑줄만 쓸 수 있고 소문자나 숫자로 시작하며 128자 이내여야 해요',
       data: '매개변수',
       data_hint: '실행 시 작업이 키로 읽는 JSON 객체. 없으면 비워 두세요',
+      data_invalid: '작업 매개변수는 JSON 객체여야 해요',
       description_placeholder: '이 작업이 하는 일',
       title: '작업 스케줄',
       // 筛选与列

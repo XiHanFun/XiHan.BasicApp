@@ -151,6 +151,7 @@ export default {
         expired: 'Истёк',
         effective_placeholder: 'Пусто — действует сразу после добавления',
         expires_placeholder: 'Пусто — без срока действия',
+        window_invalid: 'Срок окончания должен быть позже срока начала',
         operation: 'Действия',
         remove: 'Удалить',
         remove_confirm: '«{name}» больше не сможет входить в этого арендатора.',

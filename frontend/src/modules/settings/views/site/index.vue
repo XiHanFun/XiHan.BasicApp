@@ -6,7 +6,7 @@
 <script lang="ts" setup>
 import type { SiteAssetField, SiteTextField } from './use-site'
 import type { ImageCropSource } from '~/components'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhFormRoot, XhSpinner } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldRoot, XhFormRoot, XhSpinner } from '@xihan-ui/vue'
 import { computed, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, loadImageCropSource, releaseImageCropSource, XFieldLabel, XHelpTip, XImageCropDialog, XInput } from '~/components'
@@ -152,25 +152,35 @@ onBeforeUnmount(closeCrop)
 
 /** 传裁好的那张：成功即收起弹窗；被拒提示后端文案，弹窗留着可再传 */
 async function uploadCropped(file: File): Promise<void> {
-  if (await editor.upload(cropField.value, file)) {
+  try {
+    await editor.upload(cropField.value, file)
     toast.success(t('settings.site.uploaded'))
     closeCrop()
   }
-  else if (editor.submitError.value) {
-    toast.danger(editor.submitError.value)
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.operation_failed'))
   }
 }
 
 async function onRemove(field: SiteAssetField): Promise<void> {
-  if (await editor.remove(field))
+  try {
+    await editor.remove(field)
     toast.success(t('settings.site.removed'))
-  else if (editor.submitError.value)
-    toast.danger(editor.submitError.value)
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.operation_failed'))
+  }
 }
 
+/** 文字一起保存；后端拒绝的（链接不是 http(s)、超长等）提示后端文案 */
 async function onSubmit(): Promise<void> {
-  if (await editor.save())
+  try {
+    await editor.save()
     toast.success(t('settings.site.saved'))
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+  }
 }
 </script>
 
@@ -242,7 +252,7 @@ async function onSubmit(): Promise<void> {
               {{ group.title }}
             </h3>
             <div class="xh-edit-form-grid">
-              <XhFieldRoot v-for="item in group.fields" :key="item.field" :invalid="!!editor.fieldError(item.field)" :class="{ 'site-settings__wide': item.multiline }">
+              <XhFieldRoot v-for="item in group.fields" :key="item.field" :class="{ 'site-settings__wide': item.multiline }">
                 <XFieldLabel :help="item.help">
                   {{ item.label }}
                 </XFieldLabel>
@@ -257,16 +267,10 @@ async function onSubmit(): Promise<void> {
                     clearable
                   />
                 </XhFieldControl>
-                <XhFieldErrorText v-if="editor.fieldError(item.field)">
-                  {{ editor.fieldError(item.field) }}
-                </XhFieldErrorText>
               </XhFieldRoot>
             </div>
           </section>
 
-          <p v-if="editor.submitError.value" class="site-settings__error" role="alert">
-            {{ editor.submitError.value }}
-          </p>
           <div v-if="canEdit" class="site-settings__actions">
             <XhButton type="submit" :form="formId" :loading="editor.saving.value">
               {{ t('settings.site.save') }}
@@ -391,10 +395,5 @@ async function onSubmit(): Promise<void> {
 
 .site-settings__wide {
   grid-column: 1 / -1;
-}
-
-.site-settings__error {
-  margin: 0;
-  color: var(--xh-fg-danger);
 }
 </style>

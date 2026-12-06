@@ -151,6 +151,7 @@ export default {
         expired: 'Expirado',
         effective_placeholder: 'Vazio para valer ao entrar',
         expires_placeholder: 'Vazio para não expirar',
+        window_invalid: 'A data de expiração deve ser posterior à de início',
         operation: 'Ações',
         remove: 'Remover',
         remove_confirm: '"{name}" não poderá mais entrar neste locatário.',

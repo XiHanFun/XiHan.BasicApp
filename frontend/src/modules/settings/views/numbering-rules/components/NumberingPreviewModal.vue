@@ -10,12 +10,12 @@
 <script setup lang="ts">
 import type { RuleRow } from '../use-numbering-rules'
 import type { XDataTableColumn } from '~/components'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhCardContent, XhCardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot } from '@xihan-ui/vue'
-import { computed, onUnmounted, watch } from 'vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhCardContent, XhCardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot } from '@xihan-ui/vue'
+import { computed, onUnmounted, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XDataTable, XInput, XNumberInput, XSegmented } from '~/components'
-import { toast } from '~/composables'
-import { PREVIEW_MAX_COUNT, useNumberingPreview } from '../use-numbering-rules'
+import { toast, useFieldErrors } from '~/composables'
+import { PREVIEW_MAX_COUNT, previewProblems, useNumberingPreview } from '../use-numbering-rules'
 
 defineOptions({ name: 'NumberingPreviewModal' })
 
@@ -32,6 +32,16 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const preview = useNumberingPreview()
+const formId = useId()
+/** 起始流水与批量个数的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => previewProblems(t, {
+    mode: preview.mode.value,
+    startValue: preview.startValue.value,
+    count: preview.count.value,
+  }),
+  root: formId,
+})
 
 interface PreviewTableRow {
   sequence: number
@@ -68,8 +78,10 @@ const columns = computed<XDataTableColumn<PreviewTableRow>[]>(() => [
 watch(
   () => [props.show, props.rule?.id] as const,
   ([show]) => {
-    if (show)
+    if (show) {
       preview.load(props.rule)
+      fieldErrors.clear()
+    }
   },
 )
 
@@ -79,12 +91,10 @@ onUnmounted(() => {
 })
 
 async function executePreview(): Promise<void> {
+  if (!fieldErrors.check())
+    return
   try {
-    const outcome = await preview.execute()
-    if (outcome === 'invalid_start')
-      toast.warning(t('settings.numbering_rules.preview_invalid_start'))
-    else if (outcome === 'invalid_count')
-      toast.warning(t('settings.numbering_rules.preview_invalid_count', { max: PREVIEW_MAX_COUNT }))
+    await preview.execute()
   }
   catch (error) {
     toast.danger((error as Error).message || t('common.messages.operation_failed'))
@@ -122,24 +132,26 @@ async function executePreview(): Promise<void> {
                   </XhDescriptionsItem>
                 </XhDescriptionsRoot>
 
-                <XhFormRoot @submit="executePreview">
+                <XhFormRoot :id="formId" @submit="executePreview">
                   <XhFieldRoot>
                     <XhFieldLabel>{{ t('settings.numbering_rules.preview_mode') }}</XhFieldLabel>
                     <XhFieldControl>
                       <XSegmented v-model:value="preview.mode.value" :options="modeOptions" />
                     </XhFieldControl>
                   </XhFieldRoot>
-                  <XhFieldRoot>
+                  <XhFieldRoot :invalid="fieldErrors.invalid('startValue')">
                     <XhFieldLabel>{{ t('settings.numbering_rules.preview_start_value') }}</XhFieldLabel>
                     <XhFieldControl>
                       <XInput v-model:value="preview.startValue.value" name="startValue" :max-length="18" inputmode="numeric" autocomplete="off" />
                     </XhFieldControl>
+                    <XhFieldErrorText>{{ fieldErrors.error('startValue') }}</XhFieldErrorText>
                   </XhFieldRoot>
-                  <XhFieldRoot v-if="preview.mode.value === 'batch'">
+                  <XhFieldRoot v-if="preview.mode.value === 'batch'" :invalid="fieldErrors.invalid('count')">
                     <XhFieldLabel>{{ t('settings.numbering_rules.preview_count') }}</XhFieldLabel>
                     <XhFieldControl>
                       <XNumberInput v-model:value="preview.count.value" name="count" class="w-full" :min="1" :max="PREVIEW_MAX_COUNT" :precision="0" />
                     </XhFieldControl>
+                    <XhFieldErrorText>{{ fieldErrors.error('count') }}</XhFieldErrorText>
                   </XhFieldRoot>
                 </XhFormRoot>
 

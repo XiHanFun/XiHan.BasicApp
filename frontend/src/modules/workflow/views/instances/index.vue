@@ -11,7 +11,7 @@ import { XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescript
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, renderTag, SchemaPage, XEditModal, XInput, XJsonBlock } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { toPageRequest, toSchemaPageResult, workflowInstances } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { formatDate } from '~/utils'
@@ -397,12 +397,17 @@ const signalFormId = useId()
 const signalVisible = ref(false)
 const signalLoading = ref(false)
 const signalForm = ref({ name: '', correlationId: '', payload: '{}' })
+/** 信号名称必填，报在字段下方；后端返回的错误用 toast */
+const signalFieldErrors = useFieldErrors({
+  validate: () => ({
+    name: !signalForm.value.name.trim() && t('workflow.instances.signal_name_required'),
+  }),
+  root: signalFormId,
+})
 
 async function handleSignal() {
-  if (!signalForm.value.name.trim()) {
-    toast.warning(t('workflow.instances.signal_name_required'))
+  if (!signalFieldErrors.check())
     return
-  }
   signalLoading.value = true
   try {
     const result = await workflowInstances.signal({
@@ -429,6 +434,7 @@ function onAction(payload: SchemaActionPayload) {
   switch (payload.key) {
     case 'signal':
       signalForm.value = { name: '', correlationId: '', payload: '{}' }
+      signalFieldErrors.clear()
       signalVisible.value = true
       break
     case 'view':
@@ -658,19 +664,19 @@ function onAction(payload: SchemaActionPayload) {
       :save-text="t('workflow.instances.btn_signal')"
       :form-id="signalFormId"
     >
-      <!-- 必填由提交处理器判定；这里不配 rules，错误文本槽位留着备用 -->
+      <!-- 信号名称必填由提交处理器判定、报在字段下方；这里不配 rules，其余错误文本槽位留着备用 -->
       <XhFormRoot
         :id="signalFormId"
         class="xh-edit-form-grid"
         @submit="handleSignal"
       >
         <XhFormFieldGroup name="name">
-          <XhFieldRoot>
+          <XhFieldRoot :invalid="signalFieldErrors.invalid('name')" required>
             <XhFieldLabel>{{ t('workflow.instances.signal_name') }}</XhFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="signalForm.name" :max-length="256" :placeholder="t('workflow.instances.signal_name_placeholder')" />
             </XhFieldControl>
-            <XhFieldErrorText />
+            <XhFieldErrorText>{{ signalFieldErrors.error('name') }}</XhFieldErrorText>
           </XhFieldRoot>
         </XhFormFieldGroup>
         <XhFormFieldGroup name="correlationId">

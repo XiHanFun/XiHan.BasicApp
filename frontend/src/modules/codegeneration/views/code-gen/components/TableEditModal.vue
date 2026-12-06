@@ -8,17 +8,16 @@
   没有父菜单（生成的页面登记在所属包的 Pages.cs、目录按包）；生成目标是新建包或加入已有包；状态随整体修改一起提交
 -->
 <script setup lang="ts">
-import type { DeliveryType, GenerationScope, GenerationTarget, TableAction, TableDetail, TemplateType } from './use-tables'
+import type { TableDetail, TableEditForm } from './use-tables'
 import type { SelectOption } from '~/types'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSpinner } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { codegenTables } from '~/contracts'
-import { ApiError } from '~/request'
 import { DATABASE_TYPE_OPTIONS } from './use-datasources'
-import { actionsConflict, ALL_ACTIONS, DELIVERY_TYPES, enumKey, GENERATION_SCOPES, GENERATION_TARGETS, parseEnabledActions, serializeEnabledActions, TEMPLATE_TYPES } from './use-tables'
+import { ALL_ACTIONS, DELIVERY_TYPES, enumKey, GENERATION_SCOPES, GENERATION_TARGETS, parseEnabledActions, serializeEnabledActions, tableEditProblems, TEMPLATE_TYPES } from './use-tables'
 
 defineOptions({ name: 'CodegenTableEditModal' })
 
@@ -39,34 +38,15 @@ const editFormId = useId()
 
 type Table = TableDetail['table']
 
-interface TableForm {
-  tableName: string
-  tableComment: string
-  className: string
-  namespace: string
-  moduleName: string
-  businessName: string
-  functionName: string
-  author: string
-  templateType: TemplateType
-  deliveryType: DeliveryType
-  scope: GenerationScope
-  target: GenerationTarget
-  enabledActions: TableAction[]
-  databaseType: Table['databaseType']
-  primaryKeyColumn: null | string
-  treeParentColumn: null | string
-  treeNameColumn: null | string
-  masterTableId: null | string
-  masterForeignKey: null | string
-  status: Table['status']
-}
-
 const loading = ref(false)
 const submitLoading = ref(false)
 const current = ref<Table | null>(null)
-const form = reactive<TableForm>(emptyForm())
-const fieldErrors = ref<Record<string, string[]>>({})
+const form = reactive<TableEditForm>(emptyForm())
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => tableEditProblems(t, form),
+  root: editFormId,
+})
 /** 本表的列（主键列、树列、外键列的下拉，来源是详情带的列） */
 const columnOptions = ref<SelectOption[]>([])
 /** 别的表（主从模式选主表） */
@@ -75,7 +55,7 @@ const tableOptions = ref<SelectOption[]>([])
 const isTree = computed(() => form.templateType === 'Tree')
 const isMasterDetail = computed(() => form.templateType === 'MasterDetail')
 
-function emptyForm(): TableForm {
+function emptyForm(): TableEditForm {
   return {
     tableName: '',
     tableComment: '',
@@ -132,7 +112,7 @@ watch(
     // 同步进入加载态并清掉上一行残留，免得弹窗先渲染旧数据再整体跳一次
     loading.value = true
     Object.assign(form, emptyForm())
-    fieldErrors.value = {}
+    fieldErrors.clear()
     columnOptions.value = []
     current.value = null
     void loadDetail()
@@ -175,7 +155,7 @@ async function loadDetail() {
       masterTableId: table.masterTableId ?? null,
       masterForeignKey: table.masterForeignKey ?? null,
       status: table.status,
-    } satisfies TableForm)
+    } satisfies TableEditForm)
     if (form.templateType === 'MasterDetail')
       void ensureTableOptions()
   }
@@ -216,42 +196,6 @@ watch(() => form.templateType, (type) => {
   }
 })
 
-function fieldError(field: string): string | undefined {
-  return fieldErrors.value[field]?.[0]
-}
-
-function validateForm(): boolean {
-  if (!form.tableName.trim()) {
-    toast.warning(t('codegeneration.code_gen.table_edit.validate_table_name'))
-    return false
-  }
-  if (!form.className.trim()) {
-    toast.warning(t('codegeneration.code_gen.table_edit.validate_class_name'))
-    return false
-  }
-  if (isTree.value && !form.treeParentColumn) {
-    toast.warning(t('codegeneration.code_gen.table_edit.validate_tree_parent_column'))
-    return false
-  }
-  if (isTree.value && !form.treeNameColumn) {
-    toast.warning(t('codegeneration.code_gen.table_edit.validate_tree_name_column'))
-    return false
-  }
-  if (isMasterDetail.value && !form.masterTableId) {
-    toast.warning(t('codegeneration.code_gen.table_edit.validate_master_table'))
-    return false
-  }
-  if (isMasterDetail.value && !form.masterForeignKey) {
-    toast.warning(t('codegeneration.code_gen.table_edit.validate_master_foreign_key'))
-    return false
-  }
-  if (actionsConflict(form.enabledActions)) {
-    toast.warning(t('codegeneration.code_gen.table_edit.validate_import_requires_create'))
-    return false
-  }
-  return true
-}
-
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -260,10 +204,9 @@ function blankToNull(value: string): null | string {
 
 async function handleSubmit() {
   const table = current.value
-  if (!table || !validateForm())
+  if (!table || !fieldErrors.check())
     return
   submitLoading.value = true
-  fieldErrors.value = {}
   try {
     await codegenTables.update({
       id: table.id,
@@ -297,10 +240,7 @@ async function handleSubmit() {
     emit('update:show', false)
   }
   catch (error) {
-    if (error instanceof ApiError && error.hasFieldErrors)
-      fieldErrors.value = error.errors ?? {}
-    else
-      toast.danger((error as Error).message || t('common.messages.save_failed'))
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     submitLoading.value = false
@@ -322,68 +262,49 @@ async function handleSubmit() {
         <XhSpinner />
       </div>
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="handleSubmit">
-        <XhFieldRoot :invalid="!!fieldError('tableName')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('tableName')" required>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_table_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.tableName" name="tableName" disabled />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('tableName')">
-            {{ fieldError('tableName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('tableName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('className')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('className')" required>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_class_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.className" name="className" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('className')">
-            {{ fieldError('className') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('className') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('namespace')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_namespace') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.namespace" name="namespace" clearable :placeholder="t('codegeneration.code_gen.table_edit.form_namespace_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('namespace')">
-            {{ fieldError('namespace') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('moduleName')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_module_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.moduleName" name="moduleName" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('moduleName')">
-            {{ fieldError('moduleName') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('businessName')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_business_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.businessName" name="businessName" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('businessName')">
-            {{ fieldError('businessName') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('functionName')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_function_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.functionName" name="functionName" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('functionName')">
-            {{ fieldError('functionName') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('author')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_author') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.author" name="author" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('author')">
-            {{ fieldError('author') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_template_type') }}</XhFieldLabel>
@@ -409,7 +330,7 @@ async function handleSubmit() {
             <XSelect v-model:value="form.scope" name="scope" :options="scopeOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot>
+        <XhFieldRoot :invalid="fieldErrors.invalid('enabledActions')">
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_enabled_actions') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect
@@ -421,6 +342,7 @@ async function handleSubmit() {
               :placeholder="t('codegeneration.code_gen.table_edit.form_enabled_actions_placeholder')"
             />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('enabledActions') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_database_type') }}</XhFieldLabel>
@@ -435,31 +357,35 @@ async function handleSubmit() {
           </XhFieldControl>
         </XhFieldRoot>
         <template v-if="isTree">
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('treeParentColumn')" required>
             <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_tree_parent_column') }}</XhFieldLabel>
             <XhFieldControl>
               <XSelect v-model:value="form.treeParentColumn" name="treeParentColumn" clearable :options="columnOptions" :placeholder="t('codegeneration.code_gen.table_edit.form_column_placeholder')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('treeParentColumn') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('treeNameColumn')" required>
             <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_tree_name_column') }}</XhFieldLabel>
             <XhFieldControl>
               <XSelect v-model:value="form.treeNameColumn" name="treeNameColumn" clearable :options="columnOptions" :placeholder="t('codegeneration.code_gen.table_edit.form_column_placeholder')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('treeNameColumn') }}</XhFieldErrorText>
           </XhFieldRoot>
         </template>
         <template v-if="isMasterDetail">
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('masterTableId')" required>
             <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_master_table') }}</XhFieldLabel>
             <XhFieldControl>
               <XSelect v-model:value="form.masterTableId" name="masterTableId" clearable :options="tableOptions" :placeholder="t('codegeneration.code_gen.table_edit.form_master_table_placeholder')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('masterTableId') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('masterForeignKey')" required>
             <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_master_foreign_key') }}</XhFieldLabel>
             <XhFieldControl>
               <XSelect v-model:value="form.masterForeignKey" name="masterForeignKey" clearable :options="columnOptions" :placeholder="t('codegeneration.code_gen.table_edit.form_column_placeholder')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('masterForeignKey') }}</XhFieldErrorText>
           </XhFieldRoot>
         </template>
         <XhFieldRoot>
@@ -468,14 +394,11 @@ async function handleSubmit() {
             <XSelect v-model:value="form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('tableComment')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('codegeneration.code_gen.table_edit.form_table_comment') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.tableComment" name="tableComment" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('tableComment')">
-            {{ fieldError('tableComment') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
       </XhFormRoot>
     </div>

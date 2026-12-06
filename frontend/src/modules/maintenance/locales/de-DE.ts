@@ -20,8 +20,10 @@ export default {
       seconds: 'Sek.',
       name_placeholder: 'z. B. reports.daily',
       name_hint: 'Kleinbuchstaben, Ziffern, Punkte, Bindestriche und Unterstriche; das erste Segment ist die Gruppe',
+      name_invalid: 'Nur Kleinbuchstaben, Ziffern, Punkte, Bindestriche und Unterstriche, beginnend mit einem Buchstaben oder einer Ziffer, höchstens 128 Zeichen',
       data: 'Parameter',
       data_hint: 'Ein JSON-Objekt, das der Job zur Laufzeit per Schlüssel liest; leer lassen für keine',
+      data_invalid: 'Die Jobparameter müssen ein JSON-Objekt sein',
       description_placeholder: 'Was dieser Job tut',
       title: 'Aufgabenplaner',
       // 筛选与列

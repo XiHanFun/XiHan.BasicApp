@@ -18,7 +18,7 @@ import DataScopeDimensionFields from '@/modules/access/views/roles/components/Da
 import DataScopeEditor from '@/modules/access/views/roles/components/DataScopeEditor.vue'
 import GrantConditionsDrawer from '@/modules/access/views/roles/components/GrantConditionsDrawer.vue'
 import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, schemaGuideTarget, SchemaPage, XDataTable, XDatePicker, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect, XUserAvatar } from '~/components'
-import { dialog, toast } from '~/composables'
+import { dialog, toast, useFieldErrors } from '~/composables'
 import { PLATFORM_TENANT_ID } from '~/constants'
 import { useAuthStore, useUserStore } from '~/stores'
 import { formatDate } from '~/utils'
@@ -28,7 +28,7 @@ import { useUserDepartments } from './use-user-departments'
 import { useUserDetail } from './use-user-detail'
 import { useUserGrants } from './use-user-grants'
 import { useUserRoles } from './use-user-roles'
-import { displayNameOf, forceSignOut, generateTempPassword, loadDepartmentOptions, loadRoleOptions, resetUserTwoFactor, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, usersResource, useUserEditor } from './use-users'
+import { displayNameOf, forceSignOut, generateTempPassword, loadDepartmentOptions, loadRoleOptions, passwordResetProblems, resetUserTwoFactor, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, userFormProblems, usersResource, useUserEditor } from './use-users'
 
 defineOptions({ name: 'IdentityUsersView' })
 
@@ -55,6 +55,15 @@ const editFormId = useId()
 const resetFormId = useId()
 const memberFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const userErrors = useFieldErrors({
+  validate: () => userFormProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
+const resetErrors = useFieldErrors({
+  validate: () => passwordResetProblems(t, passwordReset.form),
+  root: resetFormId,
+})
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -705,6 +714,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      userErrors.clear()
       editor.startCreate()
       break
     case 'view':
@@ -712,8 +722,10 @@ function onAction(payload: SchemaActionPayload) {
         openDetail(row)
       break
     case 'edit':
-      if (row)
+      if (row) {
+        userErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'assignRoles':
       if (row)
@@ -752,8 +764,10 @@ function onAction(payload: SchemaActionPayload) {
         void signOut(row)
       break
     case 'resetPassword':
-      if (row)
+      if (row) {
+        resetErrors.clear()
         passwordReset.start(row)
+      }
       break
     case 'resetTwoFactor':
       if (row)
@@ -776,9 +790,16 @@ const modalTitle = computed(() => editor.isEdit.value
   : t('identity.users.create_title'))
 
 async function onSubmit() {
-  if (await editor.submit()) {
-    toast.success(t('common.messages.save_success'))
-    reload()
+  if (!userErrors.check())
+    return
+  try {
+    if (await editor.submit()) {
+      toast.success(t('common.messages.save_success'))
+      reload()
+    }
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -902,8 +923,17 @@ const resetTitle = computed(() => t('identity.users.reset_title', {
 }))
 
 async function onResetSubmit() {
+  if (!resetErrors.check())
+    return
   const row = passwordReset.target.value
-  const password = await passwordReset.submit()
+  let password: null | string
+  try {
+    password = await passwordReset.submit()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.operation_failed'))
+    return
+  }
   if (!row || password === null)
     return
   void dialog.success({
@@ -1222,86 +1252,61 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
         </XhAlertContent>
       </XhAlertRoot>
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="user-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('userName')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="userErrors.invalid('userName')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('identity.users.fields.user_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.userName" name="userName" clearable autocomplete="off" :disabled="editor.isEdit.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('userName')">
-            {{ editor.fieldError('userName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ userErrors.error('userName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('displayName')" required>
+        <XhFieldRoot :invalid="userErrors.invalid('displayName')" required>
           <XhFieldLabel>{{ t('identity.users.fields.display_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.displayName" name="displayName" clearable :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('displayName')">
-            {{ editor.fieldError('displayName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ userErrors.error('displayName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('realName')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('identity.users.fields.real_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.realName" name="realName" clearable :max-length="50" :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('realName')">
-            {{ editor.fieldError('realName') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('email')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('identity.users.fields.email') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.email" name="email" type="email" clearable autocomplete="off" :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('email')">
-            {{ editor.fieldError('email') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('phoneNumber')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('identity.users.fields.phone') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.phoneNumber" name="phoneNumber" type="tel" clearable autocomplete="off" :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('phoneNumber')">
-            {{ editor.fieldError('phoneNumber') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('gender')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('identity.users.fields.gender') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.gender" name="gender" :options="genderOptions" :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('gender')">
-            {{ editor.fieldError('gender') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('birthday')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('identity.users.fields.birthday') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="editor.form.birthday" name="birthday" clearable :max="Date.now()" :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('birthday')">
-            {{ editor.fieldError('birthday') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('country')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('identity.users.fields.country') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.country" name="country" clearable :max-length="50" :placeholder="t('identity.users.country_placeholder')" :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('country')">
-            {{ editor.fieldError('country') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="!editor.isEdit.value" :invalid="!!editor.fieldError('password')">
+        <XhFieldRoot v-if="!editor.isEdit.value">
           <XhFieldLabel>{{ t('identity.users.fields.password') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.password" name="password" type="password" autocomplete="new-password" :placeholder="t('identity.users.password_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('password')">
-            {{ editor.fieldError('password') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <template v-if="editor.isEdit.value && editor.loadedPolicy.value">
           <XhFieldRoot>
@@ -1321,18 +1326,12 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             </XhFieldControl>
           </XhFieldRoot>
         </template>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('remark')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('identity.users.fields.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.remark" name="remark" type="textarea" :rows="2" :max-length="500" :disabled="editor.readonly.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('remark')">
-            {{ editor.fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -1350,14 +1349,12 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
         <p class="xh-span-2 text-caption text-fg-muted">
           {{ t('identity.users.reset_hint') }}
         </p>
-        <XhFieldRoot class="xh-span-2" :invalid="!!passwordReset.fieldError('newPassword')" required>
+        <XhFieldRoot class="xh-span-2" :invalid="resetErrors.invalid('newPassword')" required>
           <XhFieldLabel>{{ t('identity.users.fields.new_password') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="passwordReset.form.newPassword" name="newPassword" type="password" autocomplete="new-password" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="passwordReset.fieldError('newPassword')">
-            {{ passwordReset.fieldError('newPassword') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ resetErrors.error('newPassword') }}</XhFieldErrorText>
         </XhFieldRoot>
         <div class="xh-span-2">
           <XhButton type="button" variant="subtle" size="sm" @click="passwordReset.regenerate()">
@@ -1365,9 +1362,6 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             {{ t('identity.users.actions.generate_password') }}
           </XhButton>
         </div>
-        <p v-if="passwordReset.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ passwordReset.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -1600,23 +1594,17 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             :empty-text="t('identity.users.no_departments')"
           />
           <XhFormRoot v-if="canAddDepartment" :id="memberFormId" class="xh-edit-form-grid" data-testid="add-department" @submit="onAddDepartment">
-            <XhFieldRoot :invalid="!!departments.fieldError('departmentId')" required>
+            <XhFieldRoot required>
               <XhFieldLabel>{{ t('identity.users.member_form.department') }}</XhFieldLabel>
               <XhFieldControl>
                 <XSelect v-model:value="departments.form.departmentId" name="departmentId" :options="departments.departmentChoices.value" :loading="departments.loading.value" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="departments.fieldError('departmentId')">
-                {{ departments.fieldError('departmentId') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot v-if="canPickPosition" :invalid="!!departments.fieldError('positionId')">
+            <XhFieldRoot v-if="canPickPosition">
               <XhFieldLabel>{{ t('identity.users.member_form.position') }}</XhFieldLabel>
               <XhFieldControl>
                 <XSelect v-model:value="departments.form.positionId" name="positionId" :options="departments.positionOptions.value" :loading="departments.loading.value" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="departments.fieldError('positionId')">
-                {{ departments.fieldError('positionId') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
             <div class="xh-span-2">
               <XhButton type="submit" variant="subtle" tone="brand" size="sm" :loading="departments.working.value" :disabled="!departments.form.departmentId || departments.working.value">

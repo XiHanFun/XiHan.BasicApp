@@ -6,16 +6,16 @@
 <script setup lang="ts">
 import type { ConditionBatchTrial } from '../condition-trial'
 import type { ConditionAttribute, ConditionOperator, GrantConditionTarget, PermissionConditionItem } from '../permission-condition'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XEditModal, XFieldLabel, XInput, XNumberInput, XSegmented, XSelect } from '~/components'
-import { dialog, toast } from '~/composables'
+import { dialog, toast, useFieldErrors } from '~/composables'
 import { permissionConditions as conditionsApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { attributeLabel, operatorLabel, valueHint } from '../condition-labels'
 import { verdictLabel, verdictTone } from '../condition-trial'
-import { composeAttributeName, CONDITION_OPERATORS, groupConditions, nextGroupNumber, requiresValue, resolveAttribute } from '../permission-condition'
+import { composeAttributeName, CONDITION_OPERATORS, conditionProblems, groupConditions, nextGroupNumber, requiresValue, resolveAttribute } from '../permission-condition'
 
 /**
  * 一条授权上的条件：组内且、组间或，可增改、启停、删除。角色授权与用户直授共用；能做什么由调用方按权限码给出，后端照样校验
@@ -67,6 +67,11 @@ const formOperatorOptions = computed(() => (selectedAttribute.value?.operators ?
 const formValueHint = computed(() => selectedAttribute.value
   ? valueHint(t, selectedAttribute.value.kind, form.value.operator)
   : '')
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => conditionProblems(t, form.value, props.catalog),
+  root: formId,
+})
 const negateOptions = computed(() => [
   {
     value: 'plain',
@@ -115,6 +120,7 @@ function nameOf(item: PermissionConditionItem): string {
 function openCreate(group?: number) {
   form.value = emptyForm(group ?? nextGroupNumber(props.conditions))
   formNote.value = null
+  fieldErrors.clear()
   formVisible.value = true
 }
 
@@ -136,6 +142,7 @@ function openEdit(item: PermissionConditionItem) {
     : resolution.isAlias
       ? t('access.conditions.legacy_alias', { from: item.attributeName, to: resolution.attribute.name })
       : null
+  fieldErrors.clear()
   formVisible.value = true
 }
 
@@ -155,18 +162,9 @@ function updateBody(item: PermissionConditionItem, status: PermissionConditionIt
 
 async function submit() {
   const attribute = selectedAttribute.value
-  if (!attribute) {
-    toast.warning(t('access.conditions.msg_pick_attribute'))
+  // 没选属性已由校验报在字段下方，后一个判断只为收窄类型
+  if (!fieldErrors.check() || !attribute)
     return
-  }
-  if (attribute.isFamily && !form.value.familySuffix.trim()) {
-    toast.warning(t('access.conditions.msg_family_name'))
-    return
-  }
-  if (requiresValue(form.value.operator) && !form.value.value.trim()) {
-    toast.warning(t('access.conditions.msg_value_required'))
-    return
-  }
 
   const body = {
     attributeName: composeAttributeName(attribute, form.value.familySuffix),
@@ -406,19 +404,21 @@ function remove(item: PermissionConditionItem) {
         </XhAlertContent>
       </XhAlertRoot>
       <XhFormRoot :id="formId" class="xh-edit-form-grid" data-testid="condition-form" @submit="submit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('attribute')" required>
           <XFieldLabel :help="selectedAttribute?.isMultiValued ? t('access.conditions.multi_hint') : undefined">
             {{ t('access.conditions.label_attribute') }}
           </XFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="form.attribute" name="attribute" :options="attributeOptions" :placeholder="t('access.conditions.ph_attribute')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('attribute') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="selectedAttribute?.isFamily" required>
+        <XhFieldRoot v-if="selectedAttribute?.isFamily" :invalid="fieldErrors.invalid('familySuffix')" required>
           <XhFieldLabel>{{ t('access.conditions.label_family_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.familySuffix" name="familySuffix" clearable :placeholder="t('access.conditions.ph_family_name')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('familySuffix') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot required>
           <XhFieldLabel>{{ t('access.conditions.label_operator') }}</XhFieldLabel>
@@ -432,13 +432,14 @@ function remove(item: PermissionConditionItem) {
             <XSegmented v-model:value="form.negated" :options="negateOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot v-if="requiresValue(form.operator)" class="xh-span-2" required>
+        <XhFieldRoot v-if="requiresValue(form.operator)" :invalid="fieldErrors.invalid('value')" class="xh-span-2" required>
           <XFieldLabel :help="formValueHint">
             {{ t('access.conditions.label_value') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.value" name="value" clearable />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('value') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XFieldLabel :help="t('access.conditions.group_field_hint')">

@@ -4,7 +4,6 @@ import { contentFormatLabel, deliveryChannelLabel, notificationTypeLabel, notifi
 import {
   emptyNotificationForm,
   EXPORT_LIMIT,
-  findNotificationProblem,
   flattenDepartments,
   loadDepartmentOptions,
   loadRecipients,
@@ -12,8 +11,8 @@ import {
   loadUnreadForExport,
   normalizeChannels,
   NOTIFICATION_QUERY,
+  notificationProblems,
   notificationResource,
-  problemMessage,
   readRate,
   recipientFilters,
   toCreateBody,
@@ -146,33 +145,37 @@ describe('通知公告的列表筛选', () => {
   })
 })
 
+/** 只留报了问题的字段 */
+function problemsOf(value: NotificationForm) {
+  return Object.fromEntries(Object.entries(notificationProblems(t, value)).filter(([, message]) => message))
+}
+
 describe('通知公告的表单', () => {
-  it('提交前找出第一处问题：标题空白、目标没选对象、手填的用户 ID 不是 GUID', () => {
-    expect(findNotificationProblem(form())).toBeNull()
-    expect(findNotificationProblem(form({ title: '  ' }))).toBe('title')
-    expect(findNotificationProblem(form({ targetType: 'User', targetIds: [] }))).toBe('user_required')
-    expect(findNotificationProblem(form({
+  it('提交前查出全部问题：标题空白、目标没选对象、手填的用户 ID 不是 GUID', () => {
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ title: '  ' }))).toEqual({ title: 'notification.notifications.msg_title_required' })
+    expect(problemsOf(form({ targetType: 'User', targetIds: [] }))).toEqual({ targetIds: 'notification.notifications.msg_user_required' })
+    expect(problemsOf(form({
       targetType: 'User',
       targetIds: [' '],
-    }))).toBe('user_required')
-    expect(findNotificationProblem(form({ targetType: 'Role', targetIds: [] }))).toBe('role_required')
-    expect(findNotificationProblem(form({ targetType: 'Department', targetIds: [] }))).toBe('department_required')
+    }))).toEqual({ targetIds: 'notification.notifications.msg_user_required' })
+    expect(problemsOf(form({ targetType: 'Role', targetIds: [] }))).toEqual({ targetIds: 'notification.notifications.msg_role_required' })
+    expect(problemsOf(form({ targetType: 'Department', targetIds: [] }))).toEqual({ targetIds: 'notification.notifications.msg_department_required' })
     // 正整数 ID 不合法
-    expect(findNotificationProblem(form({
+    expect(problemsOf(form({
       targetType: 'User',
       targetIds: ['10086'],
-    }))).toBe('user_id_invalid')
-    expect(findNotificationProblem(form({
+    }))).toEqual({ targetIds: 'notification.notifications.msg_user_id_invalid' })
+    expect(problemsOf(form({
       targetType: 'User',
       targetIds: [USER_A, ` ${USER_B.toUpperCase()} `],
-    }))).toBeNull()
+    }))).toEqual({})
     // 角色、部门是选出来的，不核对格式
-    expect(findNotificationProblem(form({
+    expect(problemsOf(form({
       targetType: 'Role',
       targetIds: ['r1'],
-    }))).toBeNull()
-    expect(problemMessage(t, 'user_id_invalid')).toBe('notification.notifications.msg_user_id_invalid')
-    expect(problemMessage(t, 'department_required')).toBe('notification.notifications.msg_department_required')
+    }))).toEqual({})
+    expect(Object.keys(problemsOf(form({ title: '', targetType: 'Role', targetIds: [] })))).toEqual(['title', 'targetIds'])
   })
 
   it('新建只存草稿：去空白写 null、目标 ID 去重、时间转 ISO，全员时不带目标', () => {

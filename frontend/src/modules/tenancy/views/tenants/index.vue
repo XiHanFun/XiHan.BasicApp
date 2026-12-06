@@ -11,10 +11,10 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescr
 import { computed, h, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XCombobox, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTooltip } from '~/components'
-import { dialog, toast } from '~/composables'
+import { dialog, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
-import { canInitializeAdmin, canInitializeDatabase, DATABASE_PROVIDER_NAMES, inheritedEdition, initializeTenantDatabase, isMemberExpired, isOwnerCandidate, seatUsage, selectableEditions, storageUsage, TENANT_DATABASE_PROVIDERS, TENANT_DATABASE_STATUSES, TENANT_ISOLATION_MODES, TENANT_MEMBER_TYPES, TENANT_STATUSES, tenantsResource, tenantStatusTone, useAdminInitializer, useEditionOptions, useMemberEditor, useOwnerTransfer, useQuotaAudit, useTenantDetail, useTenantEditor, useTenantQuotas } from './use-tenants'
+import { adminFormProblems, canInitializeAdmin, canInitializeDatabase, DATABASE_PROVIDER_NAMES, inheritedEdition, initializeTenantDatabase, isMemberExpired, isOwnerCandidate, memberFormProblems, seatUsage, selectableEditions, storageUsage, TENANT_DATABASE_PROVIDERS, TENANT_DATABASE_STATUSES, TENANT_ISOLATION_MODES, TENANT_MEMBER_TYPES, TENANT_STATUSES, tenantFormProblems, tenantsResource, tenantStatusTone, useAdminInitializer, useEditionOptions, useMemberEditor, useOwnerTransfer, useQuotaAudit, useTenantDetail, useTenantEditor, useTenantQuotas } from './use-tenants'
 
 defineOptions({ name: 'TenancyTenantsView' })
 
@@ -30,8 +30,12 @@ const canConfigureDatabase = computed(() => auth.can('tenancy.tenants.configure-
 const editor = useTenantEditor(() => canConfigureDatabase.value)
 const admin = useAdminInitializer()
 const detail = useTenantDetail(() => auth.can('tenancy.tenant-members.read'))
-const memberEditor = useMemberEditor()
-const ownerTransfer = useOwnerTransfer()
+/** 检索用户失败：候选清空或只剩成员，原因用 toast 提示 */
+function onUserSearchFailed(message: string) {
+  toast.danger(message || t('common.messages.load_failed'))
+}
+const memberEditor = useMemberEditor(onUserSearchFailed)
+const ownerTransfer = useOwnerTransfer(onUserSearchFailed)
 
 /** 套餐下拉要读套餐；没有这项权限时不出套餐字段（开通即缺省套餐、编辑不动套餐） */
 const canReadEditions = computed(() => auth.can('tenancy.editions.read'))
@@ -263,6 +267,21 @@ function onProviderChange(value: unknown) {
 const choosesDatabase = computed(() => canConfigureDatabase.value && editor.form.isolationMode === 'Database')
 /** 连接串必填：选了独立库而还没配过连接（开通，或从共库改过来）；配过的留空即沿用 */
 const connectionRequired = computed(() => choosesDatabase.value && !editor.hasConnection.value)
+
+// 弹窗里前端自己的校验，错误显示在字段下方；后端返回的错误用 toast
+const tenantErrors = useFieldErrors({
+  validate: () => tenantFormProblems(t, editor.form, editor.isEdit.value, connectionRequired.value),
+  root: editFormId,
+})
+const adminErrors = useFieldErrors({
+  validate: () => adminFormProblems(t, admin.form),
+  root: adminFormId,
+})
+const memberErrors = useFieldErrors({
+  validate: () => memberFormProblems(t, memberEditor.form),
+  root: memberFormId,
+})
+
 const memberTypeOptions = computed<SelectOption[]>(() => TENANT_MEMBER_TYPES.map(type => ({
   label: memberTypeLabel(type),
   value: type,
@@ -506,6 +525,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      tenantErrors.clear()
       editor.startCreate()
       break
     case 'quota-audit':
@@ -516,8 +536,10 @@ function onAction(payload: SchemaActionPayload) {
         void detail.show(row)
       break
     case 'edit':
-      if (row)
+      if (row) {
+        tenantErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'initialize-database':
       if (row)
@@ -525,7 +547,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'initialize-admin':
       if (row)
-        admin.start(row)
+        startAdmin(row)
       break
     case 'resume':
       if (row)
@@ -543,13 +565,24 @@ function onAction(payload: SchemaActionPayload) {
 }
 
 async function onSubmit() {
+  if (!tenantErrors.check())
+    return
   const creating = !editor.isEdit.value
-  const saved = await editor.submit()
-  if (!saved) {
+  let saved: TenantRow
+  try {
+    saved = await editor.submit()
+  }
+  catch (error) {
+    const reason = (error as Error).message
     // 开通成功、配独立库失败：租户已建好（共库），弹窗转为编辑它，改正后再保存只补配库
     if (creating && editor.isEdit.value) {
-      toast.warning(t('tenancy.tenants.database.configure_failed'))
+      toast.warning(t('tenancy.tenants.database.configure_failed'), reason
+        ? { description: reason }
+        : undefined)
       reload()
+    }
+    else {
+      toast.danger(reason || t('common.messages.save_failed'))
     }
     return
   }
@@ -564,7 +597,7 @@ async function onSubmit() {
     return
   }
   if (auth.can('tenancy.tenants.initialize-admin'))
-    admin.start(saved)
+    startAdmin(saved)
 }
 
 /**
@@ -596,14 +629,27 @@ async function confirmInitializeDatabase(row: TenantRow, content: string, thenAd
     },
   })
   if (confirmed && thenAdmin && initialized && canInitializeAdmin(initialized) && auth.can('tenancy.tenants.initialize-admin'))
-    admin.start(initialized)
+    startAdmin(initialized)
+}
+
+function startAdmin(row: TenantRow) {
+  adminErrors.clear()
+  admin.start(row)
 }
 
 async function onAdminSubmit() {
-  if (await admin.submit()) {
-    toast.success(t('tenancy.tenants.admin_created'))
-    reload()
+  if (!adminErrors.check())
+    return
+  try {
+    if (!await admin.submit())
+      return
   }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    return
+  }
+  toast.success(t('tenancy.tenants.admin_created'))
+  reload()
 }
 
 async function removeRow(row: TenantRow) {
@@ -631,8 +677,10 @@ async function setStatus(row: TenantRow, enabled: boolean) {
 // ── 成员 ──
 function startAddMember() {
   const tenant = detail.detail.value?.tenant
-  if (tenant)
+  if (tenant) {
+    memberErrors.clear()
     memberEditor.start(tenant.tenantId)
+  }
 }
 
 /** 用户一栏随成员类型换说法：运维支持只在平台账号里挑 */
@@ -647,10 +695,18 @@ const memberTypeHint = computed(() => (memberEditor.form.memberType === 'Support
   : t('tenancy.tenants.members.type_hint_member')))
 
 async function onMemberSubmit() {
-  if (await memberEditor.submit()) {
-    toast.success(t('tenancy.tenants.members.added'))
-    await detail.loadMembers()
+  if (!memberErrors.check())
+    return
+  try {
+    if (!await memberEditor.submit())
+      return
   }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    return
+  }
+  toast.success(t('tenancy.tenants.members.added'))
+  await detail.loadMembers()
 }
 
 /** 到期时间：没有即长期有效 */
@@ -675,8 +731,14 @@ function startOwnerTransfer(preset: null | string = null) {
 }
 
 async function onOwnerSubmit() {
-  if (!await ownerTransfer.submit())
+  try {
+    if (!await ownerTransfer.submit())
+      return
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.operation_failed'))
     return
+  }
   toast.success(t('tenancy.tenants.owner.success'))
   reload()
   try {
@@ -997,25 +1059,21 @@ function formatNullableDate(value: null | string | undefined): string {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="tenant-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('tenantId')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="tenantErrors.invalid('tenantId')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('tenancy.tenants.fields.tenant_id') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.tenantId" name="tenantId" clearable autocomplete="off" :disabled="editor.isEdit.value" :placeholder="t('tenancy.tenants.tenant_id_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('tenantId')">
-            {{ editor.fieldError('tenantId') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ tenantErrors.error('tenantId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="tenantErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('tenancy.tenants.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ tenantErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="canReadEditions" :invalid="!!editor.fieldError('editionId')">
+        <XhFieldRoot v-if="canReadEditions">
           <XFieldLabel :help="editor.isEdit.value ? t('tenancy.tenants.edition_hint') : undefined">
             {{ t('tenancy.tenants.fields.edition') }}
           </XFieldLabel>
@@ -1028,83 +1086,59 @@ function formatNullableDate(value: null | string | undefined): string {
               :placeholder="editor.isEdit.value ? t('tenancy.tenants.edition_unrestricted') : t('tenancy.tenants.edition_default')"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('editionId')">
-            {{ editor.fieldError('editionId') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('domain')">
+        <XhFieldRoot>
           <XFieldLabel :help="t('tenancy.tenants.domain_hint')">
             {{ t('tenancy.tenants.fields.domain') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.domain" name="domain" clearable autocomplete="off" :placeholder="t('tenancy.tenants.domain_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('domain')">
-            {{ editor.fieldError('domain') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('expiresAt')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.tenants.fields.expires_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="editor.form.expiresAt" name="expiresAt" clearable show-time :placeholder="t('tenancy.tenants.expires_never')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('expiresAt')">
-            {{ editor.fieldError('expiresAt') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <!-- 租户自己的上限覆盖套餐的；留空即沿用套餐，占位写出沿用的值 -->
-        <XhFieldRoot :invalid="!!editor.fieldError('userLimit')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.tenants.fields.user_limit') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.userLimit" name="userLimit" :min="0" :max="10000000" :precision="0" :placeholder="userLimitPlaceholder" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('userLimit')">
-            {{ editor.fieldError('userLimit') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('storageLimitMb')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.tenants.fields.storage_limit') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.storageLimitMb" name="storageLimitMb" :min="0" :max="1000000000" :precision="0" :placeholder="storageLimitPlaceholder" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('storageLimitMb')">
-            {{ editor.fieldError('storageLimitMb') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.tenants.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <!-- 隔离方式与独立库的连接：存好资料后另走 configure-database；独立库就绪后只读 -->
         <template v-if="canConfigureDatabase">
-          <XhFieldRoot :invalid="!!editor.fieldError('isolationMode')" :disabled="editor.databaseLocked.value">
+          <XhFieldRoot :disabled="editor.databaseLocked.value">
             <XFieldLabel :help="editor.databaseLocked.value ? t('tenancy.tenants.database.locked_hint') : t('tenancy.tenants.database.isolation_hint')">
               {{ t('tenancy.tenants.fields.isolation_mode') }}
             </XFieldLabel>
             <XhFieldControl>
               <XSelect v-model:value="editor.form.isolationMode" name="isolationMode" :options="isolationOptions" />
             </XhFieldControl>
-            <XhFieldErrorText v-if="editor.fieldError('isolationMode')">
-              {{ editor.fieldError('isolationMode') }}
-            </XhFieldErrorText>
           </XhFieldRoot>
           <template v-if="choosesDatabase">
-            <XhFieldRoot :invalid="!!editor.fieldError('databaseProvider')" :disabled="editor.databaseLocked.value">
+            <XhFieldRoot :disabled="editor.databaseLocked.value">
               <XhFieldLabel>{{ t('tenancy.tenants.fields.database_provider') }}</XhFieldLabel>
               <XhFieldControl>
                 <XSelect :value="editor.form.databaseProvider ?? SAME_AS_PLATFORM" name="databaseProvider" :options="providerOptions" @update:value="onProviderChange" />
               </XhFieldControl>
-              <XhFieldErrorText v-if="editor.fieldError('databaseProvider')">
-                {{ editor.fieldError('databaseProvider') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
             <!-- 连接串从不回显：配过的留空即沿用 -->
-            <XhFieldRoot :invalid="!!editor.fieldError('connectionString')" :required="connectionRequired" :disabled="editor.databaseLocked.value">
+            <XhFieldRoot :invalid="tenantErrors.invalid('connectionString')" :required="connectionRequired" :disabled="editor.databaseLocked.value">
               <XhFieldLabel>{{ t('tenancy.tenants.fields.connection_string') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput
@@ -1115,20 +1149,15 @@ function formatNullableDate(value: null | string | undefined): string {
                   :placeholder="editor.hasConnection.value ? t('tenancy.tenants.database.connection_keep_placeholder') : t('tenancy.tenants.database.connection_placeholder')"
                 />
               </XhFieldControl>
-              <XhFieldErrorText v-if="editor.fieldError('connectionString')">
-                {{ editor.fieldError('connectionString') }}
-              </XhFieldErrorText>
+              <XhFieldErrorText>{{ tenantErrors.error('connectionString') }}</XhFieldErrorText>
             </XhFieldRoot>
           </template>
         </template>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('tenancy.tenants.fields.description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="3" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <!-- 开通三步：独立库先初始化数据库，再初始化管理员 -->
         <p v-if="!editor.isEdit.value && choosesDatabase" class="xh-span-2 text-caption text-fg-muted">
@@ -1136,9 +1165,6 @@ function formatNullableDate(value: null | string | undefined): string {
         </p>
         <p v-else-if="!editor.isEdit.value && auth.can('tenancy.tenants.initialize-admin')" class="xh-span-2 text-caption text-fg-muted">
           {{ t('tenancy.tenants.create_admin_hint') }}
-        </p>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
         </p>
       </XhFormRoot>
     </XEditModal>
@@ -1150,47 +1176,34 @@ function formatNullableDate(value: null | string | undefined): string {
       :form-id="adminFormId"
     >
       <XhFormRoot :id="adminFormId" class="xh-edit-form-grid" data-testid="admin-form" @submit="onAdminSubmit">
-        <XhFieldRoot :invalid="!!admin.fieldError('userName')" required>
+        <XhFieldRoot :invalid="adminErrors.invalid('userName')" required>
           <XhFieldLabel>{{ t('tenancy.tenants.admin_form.user_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="admin.form.userName" name="userName" clearable autocomplete="off" :placeholder="t('tenancy.tenants.admin_form.user_name_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="admin.fieldError('userName')">
-            {{ admin.fieldError('userName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ adminErrors.error('userName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!admin.fieldError('displayName')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.tenants.admin_form.display_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="admin.form.displayName" name="displayName" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="admin.fieldError('displayName')">
-            {{ admin.fieldError('displayName') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!admin.fieldError('email')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.tenants.admin_form.email') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="admin.form.email" name="email" type="email" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="admin.fieldError('email')">
-            {{ admin.fieldError('email') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!admin.fieldError('password')" required>
+        <XhFieldRoot :invalid="adminErrors.invalid('password')" required>
           <XFieldLabel :help="t('tenancy.tenants.admin_form.password_help')">
             {{ t('tenancy.tenants.admin_form.password') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="admin.form.password" name="password" type="password" autocomplete="new-password" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="admin.fieldError('password')">
-            {{ admin.fieldError('password') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ adminErrors.error('password') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="admin.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ admin.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -1203,18 +1216,15 @@ function formatNullableDate(value: null | string | undefined): string {
     >
       <XhFormRoot :id="memberFormId" class="xh-edit-form-grid" data-testid="member-form" @submit="onMemberSubmit">
         <!-- 先定类型：用户候选按类型分平台账号与租户用户，换类型即清掉已选的用户重新检索 -->
-        <XhFieldRoot class="xh-span-2" :invalid="!!memberEditor.fieldError('memberType')" required>
+        <XhFieldRoot class="xh-span-2" required>
           <XFieldLabel :help="memberTypeHint">
             {{ t('tenancy.tenants.members.type') }}
           </XFieldLabel>
           <XhFieldControl>
             <XSelect :value="memberEditor.form.memberType" name="memberType" :options="memberTypeOptions" @update:value="memberEditor.changeMemberType" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('memberType')">
-            {{ memberEditor.fieldError('memberType') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!(memberEditor.fieldError('userId') || memberEditor.userError.value)" required>
+        <XhFieldRoot class="xh-span-2" required>
           <XhFieldLabel>{{ memberUserLabel }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -1228,32 +1238,21 @@ function formatNullableDate(value: null | string | undefined): string {
               @search="memberEditor.searchUsers"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('userId') || memberEditor.userError.value">
-            {{ memberEditor.fieldError('userId') ?? memberEditor.userError.value }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!memberEditor.fieldError('effectiveAt')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('tenancy.tenants.members.effective_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="memberEditor.form.effectiveAt" name="effectiveAt" clearable show-time :placeholder="t('tenancy.tenants.members.effective_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('effectiveAt')">
-            {{ memberEditor.fieldError('effectiveAt') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <!-- 到期须晚于生效（TENANCY_VALIDATION_007）：选择器从生效时间起可选 -->
-        <XhFieldRoot :invalid="!!memberEditor.fieldError('expiresAt')">
+        <XhFieldRoot :invalid="memberErrors.invalid('expiresAt')">
           <XhFieldLabel>{{ t('tenancy.tenants.members.expires_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="memberEditor.form.expiresAt" name="expiresAt" clearable show-time :min="memberEditor.form.effectiveAt" :placeholder="t('tenancy.tenants.members.expires_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="memberEditor.fieldError('expiresAt')">
-            {{ memberEditor.fieldError('expiresAt') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ memberErrors.error('expiresAt') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="memberEditor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ memberEditor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -1268,7 +1267,7 @@ function formatNullableDate(value: null | string | undefined): string {
         <p class="xh-span-2 text-caption text-fg-muted">
           {{ t('tenancy.tenants.owner.current', { name: detail.detail.value?.adminUserName ?? '-' }) }}
         </p>
-        <XhFieldRoot class="xh-span-2" :invalid="!!(ownerTransfer.fieldError('userId') || ownerTransfer.loadError.value)" required>
+        <XhFieldRoot class="xh-span-2" required>
           <XhFieldLabel>{{ t('tenancy.tenants.owner.user') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -1286,13 +1285,7 @@ function formatNullableDate(value: null | string | undefined): string {
           <XhFieldDescription>
             {{ t('tenancy.tenants.owner.hint') }}
           </XhFieldDescription>
-          <XhFieldErrorText v-if="ownerTransfer.fieldError('userId') || ownerTransfer.loadError.value">
-            {{ ownerTransfer.fieldError('userId') ?? ownerTransfer.loadError.value }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="ownerTransfer.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ ownerTransfer.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

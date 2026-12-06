@@ -1,6 +1,18 @@
+import type { ConfigEditorMode, ConfigForm } from '@/modules/settings/views/configs/use-configs'
 import { describe, expect, it } from 'vitest'
-import { configsResource, useConfigEditor } from '@/modules/settings/views/configs/use-configs'
+import { configProblems, configsResource, useConfigEditor } from '@/modules/settings/views/configs/use-configs'
 import { configureRequest } from '~/request'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(form: ConfigForm, mode: ConfigEditorMode) {
+  return Object.fromEntries(Object.entries(configProblems(t, form, mode)).filter(([, message]) => message))
+}
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -135,7 +147,7 @@ describe('useConfigEditor', () => {
     editor.startEdit(config('c-2', 'demo.secret', false, { isEncrypted: true, value: null }) as never)
     expect(editor.form.value).toBe('')
     editor.form.name = 'Secret v2'
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(editor.open.value).toBe(false)
     expect(calls[0]!.body).toEqual({
       name: 'Secret v2',
@@ -151,7 +163,7 @@ describe('useConfigEditor', () => {
     })
   })
 
-  it('新建的字段级错误挂回字段，其余错误给整条提示，弹窗保持打开', async () => {
+  it('保存被后端拒绝（校验或冲突）时带着后端文案抛出，由页面提示，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'SETTINGS_VALIDATION_002',
       status: 400,
@@ -169,9 +181,9 @@ describe('useConfigEditor', () => {
       dataType: 'Number',
       value: 'many',
     })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('type mismatch')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('value')).toBe('not a number')
+    expect(editor.submitting.value).toBe(false)
 
     record(() => json(409, {
       code: 'SETTINGS_CONFLICT_001',
@@ -179,7 +191,23 @@ describe('useConfigEditor', () => {
       detail: 'key taken',
       traceId: 'x',
     }, 'application/problem+json'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('key taken')
+    await expect(editor.submit()).rejects.toThrow('key taken')
+    expect(editor.open.value).toBe(true)
+  })
+})
+
+describe('configProblems', () => {
+  it('提交前查出全部必填问题：名称必填，键只在新建与覆盖时要填', () => {
+    const editor = useConfigEditor(() => true)
+    editor.startCreate()
+    expect(problemsOf(editor.form, 'create')).toEqual({
+      name: 'common.messages.field_required{"field":"settings.configs.fields.name"}',
+      key: 'common.messages.field_required{"field":"settings.configs.fields.key"}',
+    })
+    expect(problemsOf({ ...editor.form, key: ' demo.limit ', name: ' ' }, 'override')).toEqual({
+      name: 'common.messages.field_required{"field":"settings.configs.fields.name"}',
+    })
+    expect(problemsOf({ ...editor.form, key: '', name: 'Limit' }, 'edit')).toEqual({})
+    expect(problemsOf({ ...editor.form, key: 'demo.limit', name: 'Limit' }, 'create')).toEqual({})
   })
 })

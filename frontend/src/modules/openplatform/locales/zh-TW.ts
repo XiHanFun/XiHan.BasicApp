@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: '請輸入應用程式名稱',
       msg_client_id_invalid: 'Client ID 只能包含字母、數字、. _ -，長度 3–100',
       msg_input_redirect_uris: '請填寫回呼網址（每行一個，最多 {max} 個）',
-      msg_lifetime_invalid: '有效期超出範圍：存取權杖 60–86400 秒，更新權杖 3600–31536000 秒，授權碼 30–600 秒',
+      msg_lifetime_range: '有效期須是 {min} 到 {max} 秒之間的整數',
       msg_save_success: '儲存成功',
       msg_save_failed: '儲存失敗',
       msg_secret_regenerated: '密鑰已重新產生',

@@ -11,10 +11,10 @@ import { XhButton, XhCardContent, XhCardRoot, XhDescriptionsItem, XhDescriptions
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect, XTreeSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
-import { dictItemsResource, dictsResource, findDictItem, loadDictItemTree, useDictEditor, useDictItemEditor } from './use-dicts'
+import { dictItemProblems, dictItemsResource, dictProblems, dictsResource, findDictItem, loadDictItemTree, useDictEditor, useDictItemEditor } from './use-dicts'
 
 defineOptions({ name: 'SettingsDictsView' })
 
@@ -28,6 +28,15 @@ const resource = dictsResource()
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const dictFormId = useId()
 const itemFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const dictFieldErrors = useFieldErrors({
+  validate: () => dictProblems(t, dictEditor.form, dictEditor.mode.value),
+  root: dictFormId,
+})
+const itemFieldErrors = useFieldErrors({
+  validate: () => dictItemProblems(t, itemEditor.form, itemEditor.mode.value),
+  root: itemFormId,
+})
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 function statusLabel(status: SettingStatus): string {
@@ -282,6 +291,7 @@ function onDictAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      dictFieldErrors.clear()
       dictEditor.startCreate()
       break
     case 'view':
@@ -289,8 +299,10 @@ function onDictAction(payload: SchemaActionPayload) {
         openDictDetail(row)
       break
     case 'edit':
-      if (row)
+      if (row) {
+        dictFieldErrors.clear()
         dictEditor.startEdit(row)
+      }
       break
     case 'toggle':
       if (row)
@@ -304,9 +316,15 @@ function onDictAction(payload: SchemaActionPayload) {
 }
 
 async function onDictSubmit() {
-  if (await dictEditor.submit()) {
+  if (!dictFieldErrors.check())
+    return
+  try {
+    await dictEditor.submit()
     toast.success(t('common.messages.save_success'))
     reloadDicts()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -571,6 +589,7 @@ async function openItemEditor(mode: 'create' | 'edit', row?: DictItemRow) {
   const tree = await loadItemNodes()
   if (!currentDict.value)
     return
+  itemFieldErrors.clear()
   if (mode === 'create')
     itemEditor.startCreate(currentDict.value, tree)
   else if (row)
@@ -578,9 +597,15 @@ async function openItemEditor(mode: 'create' | 'edit', row?: DictItemRow) {
 }
 
 async function onItemSubmit() {
-  if (await itemEditor.submit()) {
+  if (!itemFieldErrors.check())
+    return
+  try {
+    await itemEditor.submit()
     toast.success(t('common.messages.save_success'))
     reloadItems()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -728,41 +753,31 @@ function formatBoolean(value: boolean): string {
           :form-id="dictFormId"
         >
           <XhFormRoot :id="dictFormId" class="xh-edit-form-grid" data-testid="dict-form" @submit="onDictSubmit">
-            <XhFieldRoot :invalid="!!dictEditor.fieldError('code')" :required="!dictEditor.isEdit.value">
+            <XhFieldRoot :invalid="dictFieldErrors.invalid('code')" :required="!dictEditor.isEdit.value">
               <XhFieldLabel>{{ t('settings.dicts.fields.code') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="dictEditor.form.code" name="code" clearable autocomplete="off" :disabled="dictEditor.isEdit.value" :placeholder="t('settings.dicts.code_placeholder')" />
               </XhFieldControl>
-              <XhFieldErrorText v-if="dictEditor.fieldError('code')">
-                {{ dictEditor.fieldError('code') }}
-              </XhFieldErrorText>
+              <XhFieldErrorText>{{ dictFieldErrors.error('code') }}</XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot :invalid="!!dictEditor.fieldError('name')" required>
+            <XhFieldRoot :invalid="dictFieldErrors.invalid('name')" required>
               <XhFieldLabel>{{ t('settings.dicts.fields.name') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="dictEditor.form.name" name="name" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="dictEditor.fieldError('name')">
-                {{ dictEditor.fieldError('name') }}
-              </XhFieldErrorText>
+              <XhFieldErrorText>{{ dictFieldErrors.error('name') }}</XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot :invalid="!!dictEditor.fieldError('category')">
+            <XhFieldRoot>
               <XhFieldLabel>{{ t('settings.dicts.fields.category') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="dictEditor.form.category" name="category" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="dictEditor.fieldError('category')">
-                {{ dictEditor.fieldError('category') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot :invalid="!!dictEditor.fieldError('order')">
+            <XhFieldRoot>
               <XhFieldLabel>{{ t('settings.dicts.fields.order') }}</XhFieldLabel>
               <XhFieldControl>
                 <XNumberInput v-model:value="dictEditor.form.order" name="order" :min="0" :precision="0" />
               </XhFieldControl>
-              <XhFieldErrorText v-if="dictEditor.fieldError('order')">
-                {{ dictEditor.fieldError('order') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
             <XhFieldRoot v-if="dictEditor.isEdit.value">
               <XhFieldLabel>{{ t('settings.dicts.fields.status') }}</XhFieldLabel>
@@ -770,18 +785,12 @@ function formatBoolean(value: boolean): string {
                 <XSelect v-model:value="dictEditor.form.status" name="status" :options="statusOptions" />
               </XhFieldControl>
             </XhFieldRoot>
-            <XhFieldRoot class="xh-span-2" :invalid="!!dictEditor.fieldError('description')">
+            <XhFieldRoot class="xh-span-2">
               <XhFieldLabel>{{ t('settings.dicts.fields.description') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="dictEditor.form.description" name="description" type="textarea" :rows="3" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="dictEditor.fieldError('description')">
-                {{ dictEditor.fieldError('description') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
-            <p v-if="dictEditor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-              {{ dictEditor.submitError.value }}
-            </p>
           </XhFormRoot>
         </XEditModal>
       </SchemaPage>
@@ -876,26 +885,22 @@ function formatBoolean(value: boolean): string {
           :form-id="itemFormId"
         >
           <XhFormRoot :id="itemFormId" class="xh-edit-form-grid" data-testid="dict-item-form" @submit="onItemSubmit">
-            <XhFieldRoot :invalid="!!itemEditor.fieldError('code')" :required="!itemEditor.isEdit.value">
+            <XhFieldRoot :invalid="itemFieldErrors.invalid('code')" :required="!itemEditor.isEdit.value">
               <XhFieldLabel>{{ t('settings.dicts.item_fields.code') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="itemEditor.form.code" name="code" clearable autocomplete="off" :disabled="itemEditor.isEdit.value" :placeholder="t('settings.dicts.item_code_placeholder')" />
               </XhFieldControl>
-              <XhFieldErrorText v-if="itemEditor.fieldError('code')">
-                {{ itemEditor.fieldError('code') }}
-              </XhFieldErrorText>
+              <XhFieldErrorText>{{ itemFieldErrors.error('code') }}</XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot :invalid="!!itemEditor.fieldError('name')" required>
+            <XhFieldRoot :invalid="itemFieldErrors.invalid('name')" required>
               <XhFieldLabel>{{ t('settings.dicts.item_fields.name') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="itemEditor.form.name" name="name" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="itemEditor.fieldError('name')">
-                {{ itemEditor.fieldError('name') }}
-              </XhFieldErrorText>
+              <XhFieldErrorText>{{ itemFieldErrors.error('name') }}</XhFieldErrorText>
             </XhFieldRoot>
             <!-- 上级只能选同一字典里不是自己、也不是自己下级的项；不选即顶层 -->
-            <XhFieldRoot :invalid="!!itemEditor.fieldError('parentId')">
+            <XhFieldRoot>
               <XhFieldLabel>{{ t('settings.dicts.item_fields.parent') }}</XhFieldLabel>
               <XhFieldControl>
                 <XTreeSelect
@@ -906,27 +911,18 @@ function formatBoolean(value: boolean): string {
                   @update:value="value => itemEditor.form.parentId = value == null ? null : String(value)"
                 />
               </XhFieldControl>
-              <XhFieldErrorText v-if="itemEditor.fieldError('parentId')">
-                {{ itemEditor.fieldError('parentId') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot :invalid="!!itemEditor.fieldError('value')">
+            <XhFieldRoot>
               <XhFieldLabel>{{ t('settings.dicts.item_fields.value') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="itemEditor.form.value" name="value" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="itemEditor.fieldError('value')">
-                {{ itemEditor.fieldError('value') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot :invalid="!!itemEditor.fieldError('order')">
+            <XhFieldRoot>
               <XhFieldLabel>{{ t('settings.dicts.item_fields.order') }}</XhFieldLabel>
               <XhFieldControl>
                 <XNumberInput v-model:value="itemEditor.form.order" name="order" :min="0" :precision="0" />
               </XhFieldControl>
-              <XhFieldErrorText v-if="itemEditor.fieldError('order')">
-                {{ itemEditor.fieldError('order') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
             <XhFieldRoot>
               <XhFieldLabel>{{ t('settings.dicts.item_fields.default') }}</XhFieldLabel>
@@ -940,27 +936,18 @@ function formatBoolean(value: boolean): string {
                 <XSelect v-model:value="itemEditor.form.status" name="status" :options="statusOptions" />
               </XhFieldControl>
             </XhFieldRoot>
-            <XhFieldRoot class="xh-span-2" :invalid="!!itemEditor.fieldError('description')">
+            <XhFieldRoot class="xh-span-2">
               <XhFieldLabel>{{ t('settings.dicts.item_fields.description') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="itemEditor.form.description" name="description" type="textarea" :rows="2" clearable />
               </XhFieldControl>
-              <XhFieldErrorText v-if="itemEditor.fieldError('description')">
-                {{ itemEditor.fieldError('description') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
-            <XhFieldRoot class="xh-span-2" :invalid="!!itemEditor.fieldError('metadata')">
+            <XhFieldRoot class="xh-span-2">
               <XhFieldLabel>{{ t('settings.dicts.item_fields.metadata') }}</XhFieldLabel>
               <XhFieldControl>
                 <XInput v-model:value="itemEditor.form.metadata" name="metadata" type="textarea" :rows="3" clearable autocomplete="off" />
               </XhFieldControl>
-              <XhFieldErrorText v-if="itemEditor.fieldError('metadata')">
-                {{ itemEditor.fieldError('metadata') }}
-              </XhFieldErrorText>
             </XhFieldRoot>
-            <p v-if="itemEditor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-              {{ itemEditor.submitError.value }}
-            </p>
           </XhFormRoot>
         </XEditModal>
       </SchemaPage>

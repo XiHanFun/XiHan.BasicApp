@@ -1,6 +1,26 @@
+import type { DictForm, DictItemForm, EditorMode } from '@/modules/settings/views/dicts/use-dicts'
 import { describe, expect, it } from 'vitest'
-import { buildDictItemTree, dictItemParentOptions, dictItemsResource, dictsResource, findDictItem, loadDictItemTree, useDictEditor, useDictItemEditor } from '@/modules/settings/views/dicts/use-dicts'
+import { buildDictItemTree, dictItemParentOptions, dictItemProblems, dictItemsResource, dictProblems, dictsResource, findDictItem, loadDictItemTree, useDictEditor, useDictItemEditor } from '@/modules/settings/views/dicts/use-dicts'
 import { configureRequest } from '~/request'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(problems: Record<string, false | null | string | undefined>) {
+  return Object.fromEntries(Object.entries(problems).filter(([, message]) => message))
+}
+
+function dictProblemsOf(form: DictForm, mode: EditorMode) {
+  return problemsOf(dictProblems(t, form, mode))
+}
+
+function itemProblemsOf(form: DictItemForm, mode: EditorMode) {
+  return problemsOf(dictItemProblems(t, form, mode))
+}
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -305,7 +325,7 @@ describe('useDictEditor', () => {
       category: ' ',
       order: null,
     })
-    expect(await tenant.submit()).toBe(true)
+    await tenant.submit()
     expect(tenant.open.value).toBe(false)
     expect(calls[0]).toMatchObject({
       method: 'POST',
@@ -328,7 +348,7 @@ describe('useDictEditor', () => {
       status: 'Active',
     })
     tenant.form.status = 'Disabled'
-    expect(await tenant.submit()).toBe(true)
+    await tenant.submit()
     expect(calls[1]).toMatchObject({ method: 'PUT', url: '/api/dicts/d-1' })
     expect(calls[1]!.body).toEqual({
       name: 'region',
@@ -339,7 +359,7 @@ describe('useDictEditor', () => {
     })
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示，弹窗保持打开', async () => {
+  it('保存被后端拒绝（校验或冲突）时带着后端文案抛出，由页面提示，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'KERNEL_VALIDATION_000',
       status: 400,
@@ -352,9 +372,9 @@ describe('useDictEditor', () => {
     const editor = useDictEditor(() => true)
     editor.startCreate()
     Object.assign(editor.form, { code: 'gender', name: 'Gender' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('code')).toBe('code taken')
+    expect(editor.submitting.value).toBe(false)
 
     record(() => json(409, {
       code: 'SETTINGS_CONFLICT_002',
@@ -362,13 +382,26 @@ describe('useDictEditor', () => {
       detail: 'code taken',
       traceId: 'x',
     }, 'application/problem+json'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('code taken')
+    await expect(editor.submit()).rejects.toThrow('code taken')
+    expect(editor.open.value).toBe(true)
+  })
+
+  it('提交前查出全部必填问题：名称必填，编码只在新建时要填', () => {
+    const editor = useDictEditor(() => true)
+    editor.startCreate()
+    expect(dictProblemsOf(editor.form, 'create')).toEqual({
+      code: 'common.messages.field_required{"field":"settings.dicts.fields.code"}',
+      name: 'common.messages.field_required{"field":"settings.dicts.fields.name"}',
+    })
+    expect(dictProblemsOf({ ...editor.form, code: '', name: ' ' }, 'edit')).toEqual({
+      name: 'common.messages.field_required{"field":"settings.dicts.fields.name"}',
+    })
+    expect(dictProblemsOf({ ...editor.form, code: 'gender', name: 'Gender' }, 'create')).toEqual({})
   })
 })
 
 describe('useDictItemEditor', () => {
-  it('新建挂到选中的上级，编辑时上级下拉去掉自己与下级，元数据的字段错误挂回字段', async () => {
+  it('新建挂到选中的上级，编辑时上级下拉去掉自己与下级，元数据被后端拒绝时带着文案抛出', async () => {
     const calls = record((call) => {
       if (call.method === 'PUT') {
         return json(400, {
@@ -394,7 +427,7 @@ describe('useDictItemEditor', () => {
       parentId: 'i-1',
       order: 2,
     })
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/dict-items' })
     expect(calls[0]!.body).toEqual({
       dictId: 'd-1',
@@ -414,13 +447,25 @@ describe('useDictItemEditor', () => {
     expect(editor.parentOptions.value.map(o => o.value)).toEqual(['i-1', 'i-4'])
     expect(editor.parentOptions.value[0]!.children).toBeUndefined()
     Object.assign(editor.form, { parentId: 'i-4', metadata: '{bad' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('not json')
     expect(calls[1]).toMatchObject({
       method: 'PUT',
       url: '/api/dict-items/i-2',
       body: { parentId: 'i-4', metadata: '{bad', status: 'Active' },
     })
-    expect(editor.fieldError('metadata')).toBe('not json')
     expect(editor.open.value).toBe(true)
+  })
+
+  it('提交前查出全部必填问题：项名称必填，项编码只在新建时要填', () => {
+    const editor = useDictItemEditor()
+    editor.startCreate(dict('d-1', 'region', false) as never, [])
+    expect(itemProblemsOf(editor.form, 'create')).toEqual({
+      code: 'common.messages.field_required{"field":"settings.dicts.item_fields.code"}',
+      name: 'common.messages.field_required{"field":"settings.dicts.item_fields.name"}',
+    })
+    expect(itemProblemsOf({ ...editor.form, code: '', name: ' ' }, 'edit')).toEqual({
+      name: 'common.messages.field_required{"field":"settings.dicts.item_fields.name"}',
+    })
+    expect(itemProblemsOf({ ...editor.form, code: 'hangzhou', name: 'Hangzhou' }, 'create')).toEqual({})
   })
 })

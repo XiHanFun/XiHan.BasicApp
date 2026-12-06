@@ -4,6 +4,7 @@
  */
 
 import type { SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { computed, ref } from 'vue'
 import { externalParties, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
@@ -74,8 +75,17 @@ export function toPartyPayload(form: PartyForm): RequestOf<'external-parties.cre
       }
 }
 
-export function isPartyFormComplete(form: PartyForm): boolean {
-  return (form.id !== null || form.code.trim() !== '') && form.name.trim() !== '' && form.category !== null
+/** 主体弹窗提交前要校验的字段 */
+export type PartyField = 'category' | 'code' | 'name'
+
+/** 主体弹窗的问题：新建要填编码，名称与类别都要填，字段名 → 文案 */
+export function partyFormProblems(t: (key: string, values?: Record<string, unknown>) => string, form: PartyForm): FieldProblems<PartyField> {
+  const required = (field: string) => t('common.messages.field_required', { field })
+  return {
+    code: form.id === null && !form.code.trim() && required(t('identity.external_parties.col_code')),
+    name: !form.name.trim() && required(t('identity.external_parties.col_name')),
+    category: form.category === null && required(t('identity.external_parties.col_category')),
+  }
 }
 
 export interface UserOption {

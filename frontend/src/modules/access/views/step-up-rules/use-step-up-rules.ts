@@ -4,10 +4,13 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { stepUpRules, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type StepUpRuleRow = ResponseOf<'step-up-rules.list'>['items'][number]
 export type StepUpOperation = ResponseOf<'step-up-rules.operations'>['items'][number]
@@ -28,6 +31,18 @@ export function emptyStepUpRuleForm(): StepUpRuleForm {
     operationId: '',
     maxAge: 300,
     remark: '',
+  }
+}
+
+/** 规则表单的全部问题（必填项），字段名 → 文案；操作只在新建时选 */
+export function stepUpRuleProblems(t: Translate, form: StepUpRuleForm, isEdit: boolean): FieldProblems<'maxAge' | 'operationId'> {
+  return {
+    operationId: !isEdit && !form.operationId && t('common.messages.field_required', {
+      field: t('access.step_up_rules.fields.operation'),
+    }),
+    maxAge: form.maxAge == null && t('common.messages.field_required', {
+      field: t('access.step_up_rules.fields.max_age'),
+    }),
   }
 }
 
@@ -54,8 +69,6 @@ export function useStepUpRuleEditor() {
   const open = ref(false)
   const editing = ref<null | StepUpRuleRow>(null)
   const form = reactive<StepUpRuleForm>(emptyStepUpRuleForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
   const operations = ref<StepUpOperation[]>([])
   const operationsLoading = ref(false)
@@ -68,8 +81,6 @@ export function useStepUpRuleEditor() {
 
   function reset(next: Partial<StepUpRuleForm> = {}) {
     Object.assign(form, emptyStepUpRuleForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   async function loadOperations() {
@@ -84,15 +95,12 @@ export function useStepUpRuleEditor() {
     }
   }
 
+  /** 打开新建弹窗并取候选操作；取失败原样抛出，由调用处提示 */
   function startCreate() {
     editing.value = null
     reset()
     open.value = true
-    void loadOperations().catch((error: unknown) => {
-      submitError.value = error instanceof Error
-        ? error.message
-        : String(error)
-    })
+    return loadOperations()
   }
 
   function startEdit(row: StepUpRuleRow) {
@@ -105,14 +113,9 @@ export function useStepUpRuleEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof StepUpRuleForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功即关闭弹窗；失败原样抛出，由调用处提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const remark = form.remark.trim() === ''
         ? null
@@ -124,18 +127,6 @@ export function useStepUpRuleEditor() {
       else
         await stepUpRules.create({ operationId: form.operationId, maxAge, remark })
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -150,8 +141,6 @@ export function useStepUpRuleEditor() {
     operations,
     operationsLoading,
     declaredMaxAge,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

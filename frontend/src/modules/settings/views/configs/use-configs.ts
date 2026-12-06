@@ -4,10 +4,13 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { configs as configsApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type ConfigRow = ResponseOf<'configs.list'>['items'][number]
 export type ConfigDataType = ConfigRow['dataType']
@@ -37,6 +40,26 @@ export interface ConfigForm {
 }
 
 export type ConfigEditorMode = 'create' | 'edit' | 'override'
+
+/** 提交前要校验的字段 */
+export type ConfigField = 'key' | 'name'
+
+/**
+ * 表单的全部问题（提交前校验必填），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param mode 弹窗模式：键只在新建与覆盖时要填
+ */
+export function configProblems(t: Translate, form: ConfigForm, mode: ConfigEditorMode): FieldProblems<ConfigField> {
+  return {
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('settings.configs.fields.name'),
+    }),
+    key: mode !== 'edit' && !form.key.trim() && t('common.messages.field_required', {
+      field: t('settings.configs.fields.key'),
+    }),
+  }
+}
 
 function blankToNull(value: string): null | string {
   return value.trim() === ''
@@ -134,8 +157,6 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
   const mode = ref<ConfigEditorMode>('create')
   const editing = ref<ConfigRow | null>(null)
   const form = reactive<ConfigForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
 
   /** 这行参数是否属于调用方这一侧（只有本侧的能改、能删） */
@@ -152,8 +173,6 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
 
   function reset(next: Partial<ConfigForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -198,14 +217,9 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
     open.value = true
   }
 
-  function fieldError(field: keyof ConfigForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存；失败原样抛出（弹窗保持打开），由页面提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (mode.value === 'edit' && current) {
@@ -238,18 +252,6 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -262,8 +264,6 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
     isEdit,
     editing,
     form,
-    fieldError,
-    submitError,
     submitting,
     isOwn,
     canOverride,

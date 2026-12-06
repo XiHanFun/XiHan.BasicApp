@@ -7,14 +7,14 @@
 import type { TelegramBotForm, TelegramBotRow } from './telegram-bot'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
+import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { telegramBots as telegramBotsApi } from '~/contracts'
 import { enabledLabel, enabledOptions, errorText } from '../../labels'
-import { emptyTelegramBotForm, findTelegramBotProblem, telegramBotProblemMessage, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from './telegram-bot'
+import { emptyTelegramBotForm, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from './telegram-bot'
 
 defineOptions({ name: 'NotificationTelegramBotsView' })
 
@@ -193,7 +193,6 @@ function onAction(payload: SchemaActionPayload) {
 // ── 新建 / 编辑 ─────────────────────────────────────────────────
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 /** 编辑的机器人是否已存了令牌：已存的留空即保留，占位提示随之改 */
 const editingHasToken = ref(false)
 const form = reactive<TelegramBotForm>(emptyTelegramBotForm())
@@ -203,11 +202,16 @@ const modalTitle = computed(() => (form.id
 const tokenPlaceholder = computed(() => (form.id && editingHasToken.value
   ? t('notification.telegram_bots.form.token_configured')
   : t('notification.telegram_bots.form.token_placeholder')))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => telegramBotProblems(t, form),
+  root: editFormId,
+})
 
 function openCreate() {
   Object.assign(form, emptyTelegramBotForm())
   editingHasToken.value = false
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
 }
 
@@ -216,7 +220,7 @@ async function openEdit(row: TelegramBotRow) {
     const current = await telegramBotsApi.get({ id: row.id })
     Object.assign(form, toTelegramBotForm(current))
     editingHasToken.value = current.hasToken
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -225,13 +229,9 @@ async function openEdit(row: TelegramBotRow) {
 }
 
 async function onSubmit() {
-  const problem = findTelegramBotProblem(form)
-  if (problem) {
-    toast.warning(telegramBotProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id)
       await telegramBotsApi.update(toUpdateBody({ ...form, id: form.id }))
@@ -242,7 +242,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('notification.telegram_bots.message.save_failed')
+    toast.danger(errorText(error) || t('notification.telegram_bots.message.save_failed'))
   }
   finally {
     submitting.value = false
@@ -277,43 +277,49 @@ async function removeRow(row: TelegramBotRow) {
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitting" :form-id="editFormId">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="telegram-bot-form" @submit="onSubmit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('notification.telegram_bots.form.bot_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="64" autocomplete="off" :placeholder="t('notification.telegram_bots.form.bot_name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :required="!(form.id && editingHasToken)">
+        <XhFieldRoot :invalid="fieldErrors.invalid('token')" :required="!(form.id && editingHasToken)">
           <XhFieldLabel>{{ t('notification.telegram_bots.form.token') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.token" name="token" type="password" :max-length="256" autocomplete="new-password" :placeholder="tokenPlaceholder" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('token') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('adminUsers')" class="xh-span-2">
           <XhFieldLabel>{{ t('notification.telegram_bots.form.admin_users') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.adminUsers" name="adminUsers" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.admin_users_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('adminUsers') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('allowedGroupChatIds')" class="xh-span-2">
           <XhFieldLabel>{{ t('notification.telegram_bots.form.allowed_group_chat_ids') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.allowedGroupChatIds" name="allowedGroupChatIds" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.allowed_group_chat_ids_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('allowedGroupChatIds') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('allowedCommands')" class="xh-span-2">
           <XhFieldLabel>{{ t('notification.telegram_bots.form.allowed_commands') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.allowedCommands" name="allowedCommands" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.allowed_commands_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('allowedCommands') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('broadcastChatIds')" class="xh-span-2">
           <XFieldLabel :help="t('notification.telegram_bots.form.broadcast_chat_ids_hint')">
             {{ t('notification.telegram_bots.form.broadcast_chat_ids') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.broadcastChatIds" name="broadcastChatIds" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.broadcast_chat_ids_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('broadcastChatIds') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.telegram_bots.form.enable_fallback_reply') }}</XhFieldLabel>
@@ -341,9 +347,6 @@ async function removeRow(row: TelegramBotRow) {
         </XhFieldRoot>
         <p class="xh-span-2 text-caption text-fg-muted">
           {{ t('notification.telegram_bots.form.platform_settings_hint', { settingsKey: 'notification.telegram', secretKey: 'notification.telegram.webhook-secret-token' }) }}
-        </p>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
         </p>
       </XhFormRoot>
     </XEditModal>

@@ -5,6 +5,7 @@
 
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { telegramBots as telegramBotsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -92,37 +93,25 @@ export function toTelegramBotForm(row: TelegramBotRow): TelegramBotForm {
   }
 }
 
-/** 表单的第一处问题（提交前校验，含令牌文法、广播群与命令白名单）；都好为空 */
-export type TelegramBotProblem = 'admin_users' | 'broadcast_chat_ids' | 'commands' | 'group_chat_ids' | 'name' | 'token' | 'token_invalid'
+/** 提交前要校验的字段 */
+export type TelegramBotField = 'adminUsers' | 'allowedCommands' | 'allowedGroupChatIds' | 'broadcastChatIds' | 'name' | 'token'
 
-export function findTelegramBotProblem(form: TelegramBotForm): TelegramBotProblem | null {
-  if (!form.name.trim())
-    return 'name'
+/**
+ * 表单的全部问题（提交前校验，含令牌文法、广播群与命令白名单），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function telegramBotProblems(t: Translate, form: TelegramBotForm): FieldProblems<TelegramBotField> {
   const token = form.token.trim()
-  if (!form.id && !token)
-    return 'token'
-  if (token && !TELEGRAM_TOKEN_PATTERN.test(token))
-    return 'token_invalid'
-  if (!isIdList(form.adminUsers))
-    return 'admin_users'
-  if (!isIdList(form.allowedGroupChatIds))
-    return 'group_chat_ids'
-  if (!isCommandList(form.allowedCommands))
-    return 'commands'
-  if (!isIdList(form.broadcastChatIds))
-    return 'broadcast_chat_ids'
-  return null
-}
-
-export function telegramBotProblemMessage(t: Translate, problem: TelegramBotProblem): string {
-  switch (problem) {
-    case 'name': return t('notification.telegram_bots.message.input_bot_name')
-    case 'token': return t('notification.telegram_bots.message.input_token')
-    case 'token_invalid': return t('notification.telegram_bots.message.token_invalid')
-    case 'admin_users': return t('notification.telegram_bots.message.admin_users_invalid')
-    case 'group_chat_ids': return t('notification.telegram_bots.message.group_chat_ids_invalid')
-    case 'commands': return t('notification.telegram_bots.message.commands_invalid')
-    case 'broadcast_chat_ids': return t('notification.telegram_bots.message.broadcast_chat_ids_invalid')
+  return {
+    name: !form.name.trim() && t('notification.telegram_bots.message.input_bot_name'),
+    token: !token
+      ? !form.id && t('notification.telegram_bots.message.input_token')
+      : !TELEGRAM_TOKEN_PATTERN.test(token) && t('notification.telegram_bots.message.token_invalid'),
+    adminUsers: !isIdList(form.adminUsers) && t('notification.telegram_bots.message.admin_users_invalid'),
+    allowedGroupChatIds: !isIdList(form.allowedGroupChatIds) && t('notification.telegram_bots.message.group_chat_ids_invalid'),
+    allowedCommands: !isCommandList(form.allowedCommands) && t('notification.telegram_bots.message.commands_invalid'),
+    broadcastChatIds: !isIdList(form.broadcastChatIds) && t('notification.telegram_bots.message.broadcast_chat_ids_invalid'),
   }
 }
 

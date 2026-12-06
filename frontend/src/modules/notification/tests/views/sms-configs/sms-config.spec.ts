@@ -1,6 +1,6 @@
 import type { SmsConfigForm, SmsConfigRow } from '@/modules/notification/views/sms-configs/sms-config'
 import { describe, expect, it } from 'vitest'
-import { emptySmsConfigForm, findSmsConfigProblem, isValidTemplateMap, SMS_CONFIG_QUERY, smsConfigProblemMessage, smsConfigResource, toCreateBody, toSmsConfigForm, toUpdateBody } from '@/modules/notification/views/sms-configs/sms-config'
+import { emptySmsConfigForm, isValidTemplateMap, SMS_CONFIG_QUERY, smsConfigProblems, smsConfigResource, toCreateBody, toSmsConfigForm, toUpdateBody } from '@/modules/notification/views/sms-configs/sms-config'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
@@ -43,6 +43,11 @@ function form(patch: Partial<SmsConfigForm> = {}): SmsConfigForm {
     signName: '曦寒',
     ...patch,
   }
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(value: SmsConfigForm, hasSecret: boolean) {
+  return Object.fromEntries(Object.entries(smsConfigProblems(t, value, hasSecret)).filter(([, message]) => message))
 }
 
 const ROW: SmsConfigRow = {
@@ -108,18 +113,28 @@ describe('短信配置的模板映射', () => {
 })
 
 describe('短信配置的表单', () => {
-  it('提交前找出第一处问题：新建或原先没有密钥时要填密钥，腾讯云要应用 ID，模板映射要合规', () => {
-    expect(findSmsConfigProblem(form(), false)).toBeNull()
-    expect(findSmsConfigProblem(form({ code: 'sms main' }), false)).toBe('code')
-    expect(findSmsConfigProblem(form({ accessKeyId: '' }), false)).toBe('access_key_id')
-    expect(findSmsConfigProblem(form({ accessKeySecret: ' ' }), false)).toBe('access_key_secret')
-    expect(findSmsConfigProblem(form({ id: 's1', accessKeySecret: '' }), true)).toBeNull()
-    expect(findSmsConfigProblem(form({ id: 's1', accessKeySecret: '' }), false)).toBe('access_key_secret')
-    expect(findSmsConfigProblem(form({ signName: '' }), false)).toBe('sign_name')
-    expect(findSmsConfigProblem(form({ provider: 'Tencent' }), false)).toBe('sdk_app_id')
-    expect(findSmsConfigProblem(form({ provider: 'Tencent', sdkAppId: '1400000000' }), false)).toBeNull()
-    expect(findSmsConfigProblem(form({ templateMap: '[1]' }), false)).toBe('template_map')
-    expect(smsConfigProblemMessage(t, 'template_map')).toBe('notification.sms_configs.message.template_map_invalid')
+  it('提交前查出全部问题：新建或原先没有密钥时要填密钥，腾讯云要应用 ID，模板映射要合规', () => {
+    expect(problemsOf(form(), false)).toEqual({})
+    expect(problemsOf(form({ code: 'sms main' }), false)).toEqual({ code: 'notification.sms_configs.message.input_config_code' })
+    expect(problemsOf(form({ accessKeyId: '' }), false)).toEqual({ accessKeyId: 'notification.sms_configs.message.input_access_key_id' })
+    expect(problemsOf(form({ accessKeySecret: ' ' }), false)).toEqual({ accessKeySecret: 'notification.sms_configs.message.input_access_key_secret' })
+    expect(problemsOf(form({ id: 's1', accessKeySecret: '' }), true)).toEqual({})
+    expect(problemsOf(form({ id: 's1', accessKeySecret: '' }), false)).toEqual({ accessKeySecret: 'notification.sms_configs.message.input_access_key_secret' })
+    expect(problemsOf(form({ signName: '' }), false)).toEqual({ signName: 'notification.sms_configs.message.input_sign_name' })
+    expect(problemsOf(form({ provider: 'Tencent' }), false)).toEqual({ sdkAppId: 'notification.sms_configs.message.input_sdk_app_id' })
+    expect(problemsOf(form({ provider: 'Tencent', sdkAppId: '1400000000' }), false)).toEqual({})
+    expect(problemsOf(form({ templateMap: '[1]' }), false)).toEqual({ templateMap: 'notification.sms_configs.message.template_map_invalid' })
+    expect(Object.keys(problemsOf(form({
+      name: '',
+      signName: '',
+      accessKeyId: '',
+      templateMap: '[1]',
+    }), false))).toEqual([
+      'name',
+      'signName',
+      'accessKeyId',
+      'templateMap',
+    ])
   })
 
   it('阿里云不带应用 ID，空白写 null；编辑不带编码，密钥留空即保留', () => {

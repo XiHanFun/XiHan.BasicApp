@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits}회 / {seconds}초',
       msg_saved: '한도를 저장했습니다',
       msg_status_changed: '상태를 변경했습니다',
-      msg_quota_incomplete: '개별 설정에는 횟수와 주기가 모두 필요합니다',
     },
     external_parties: {
       title: '외부 주체',
@@ -298,7 +297,6 @@ export default {
       action_detach: '연결 해제',
       action_attach: '연결',
       msg_status_changed: '상태를 변경했습니다',
-      msg_incomplete: '코드, 이름, 유형은 필수입니다',
       msg_accounts_attached: '계정을 연결했습니다',
       msg_master_set: '주 계정을 변경했습니다',
       msg_account_detached: '계정 연결을 해제했습니다',

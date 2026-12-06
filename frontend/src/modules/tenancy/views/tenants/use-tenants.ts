@@ -5,6 +5,7 @@
 
 import type { HintTone } from '../subscription/subscription'
 import type { SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { computed, reactive, ref, shallowRef } from 'vue'
 import { PLATFORM_TENANT_ID } from '~/constants'
@@ -119,6 +120,8 @@ export interface MemberForm {
   expiresAt: number | null
 }
 
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
 function blankToNull(value: string): null | string {
   const trimmed = value.trim()
   return trimmed === ''
@@ -171,18 +174,6 @@ export function memberUserFilters(memberType: TenantMemberType): { field: string
       value: PLATFORM_TENANT_ID,
     },
   ]
-}
-
-/** 提交失败的落点：字段级错误挂回字段，其余给整条提示 */
-function captureErrors(error: unknown, fieldErrors: { value: Record<string, string[]> }, submitError: { value: null | string }) {
-  if (error instanceof ApiError) {
-    fieldErrors.value = error.errors ?? {}
-    if (!error.hasFieldErrors)
-      submitError.value = error.detail
-  }
-  else {
-    submitError.value = String(error)
-  }
 }
 
 /**
@@ -447,6 +438,26 @@ function emptyForm(): TenantForm {
   }
 }
 
+/** 租户弹窗提交前要校验的字段 */
+export type TenantField = 'connectionString' | 'name' | 'tenantId'
+
+/**
+ * 租户弹窗的问题，字段名 → 文案：名称必填，租户 ID 只在开通时填
+ * 选了独立库、还没配过连接时连接串必填（与后端 TENANCY_VALIDATION_008 同一口径）
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑
+ * @param connectionRequired 连接串是否必填
+ */
+export function tenantFormProblems(t: Translate, form: TenantForm, isEdit: boolean, connectionRequired: boolean): FieldProblems<TenantField> {
+  const required = (field: string) => t('common.messages.field_required', { field })
+  return {
+    tenantId: !isEdit && !form.tenantId.trim() && required(t('tenancy.tenants.fields.tenant_id')),
+    name: !form.name.trim() && required(t('tenancy.tenants.fields.name')),
+    connectionString: connectionRequired && !form.connectionString.trim() && required(t('tenancy.tenants.fields.connection_string')),
+  }
+}
+
 /**
  * 开通 / 编辑租户的弹窗：先存资料，套餐变了再走 `tenants.change-edition`
  * 隔离方式与连接在开通或更新之后另走 `tenants.configure-database`（canConfigureDatabase 为真且有变化时）
@@ -457,8 +468,6 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
   const mode = ref<TenantEditorMode>('create')
   const editing = ref<TenantRow | null>(null)
   const form = reactive<TenantForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
@@ -469,8 +478,6 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
 
   function reset(next: Partial<TenantForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -499,10 +506,6 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
     open.value = true
   }
 
-  function fieldError(field: keyof TenantForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
   /**
    * 开通成功、后面一步失败：转为编辑这个已开通的租户，套餐按建好的回填
    * 开通时留空即缺省套餐，回填后再存不会误换成不受限
@@ -515,14 +518,11 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
   }
 
   /**
-   * 保存，成功返回保存后的租户，失败返回 null、弹窗保持打开
-   * 开通时页面据此接着初始化数据库或管理员
-   * 开通成功而配库失败也返回 null，此时 isEdit 已为真，页面据此刷新列表
+   * 保存，成功返回保存后的租户并关掉弹窗，开通时页面据此接着初始化数据库或管理员
+   * 被拒时抛出、弹窗保持打开；开通成功而配库失败也抛出，此时 isEdit 已为真，页面据此刷新列表
    */
-  async function submit(): Promise<null | TenantRow> {
+  async function submit(): Promise<TenantRow> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     let created: null | TenantRow = null
     try {
       const current = editing.value
@@ -568,8 +568,7 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
     catch (error) {
       if (created)
         adopt(created)
-      captureErrors(error, fieldErrors, submitError)
-      return null
+      throw error
     }
     finally {
       submitting.value = false
@@ -584,8 +583,6 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
     form,
     databaseLocked,
     hasConnection,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,
@@ -602,6 +599,27 @@ function emptyAdminForm(): AdminForm {
   }
 }
 
+/** 登录名的格式，与后端同一口径：小写字母开头，3–64 位小写字母、数字与 . _ - */
+const USER_NAME_PATTERN = /^[a-z][a-z0-9._-]{2,63}$/
+
+/** 初始化管理员弹窗提交前要校验的字段 */
+export type AdminField = 'password' | 'userName'
+
+/** 初始化管理员弹窗的问题：登录名必填且合格式，初始密码必填，强度由后端按密码策略判 */
+export function adminFormProblems(t: Translate, form: AdminForm): FieldProblems<AdminField> {
+  const userName = form.userName.trim()
+  return {
+    userName: !userName
+      ? t('common.messages.field_required', {
+          field: t('tenancy.tenants.admin_form.user_name'),
+        })
+      : !USER_NAME_PATTERN.test(userName) && t('page.auth.username_rule'),
+    password: !form.password && t('common.messages.field_required', {
+      field: t('tenancy.tenants.admin_form.password'),
+    }),
+  }
+}
+
 /**
  * 初始化管理员的弹窗，每个租户一次（后端拒绝重复初始化）
  * 建的用户持有租户侧全部权限，首次登录须改密
@@ -610,29 +628,20 @@ export function useAdminInitializer() {
   const open = ref(false)
   const tenant = ref<TenantRow | null>(null)
   const form = reactive<AdminForm>(emptyAdminForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   function start(row: TenantRow) {
     tenant.value = row
     Object.assign(form, emptyAdminForm())
-    fieldErrors.value = {}
-    submitError.value = null
     open.value = true
   }
 
-  function fieldError(field: keyof AdminForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
+  /** 建好返回 true 并关掉弹窗；没有目标租户返回 false；被拒时抛出、弹窗保持打开 */
   async function submit(): Promise<boolean> {
     const current = tenant.value
     if (!current)
       return false
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       await tenantsApi.initializeAdmin({
         id: current.id,
@@ -644,10 +653,6 @@ export function useAdminInitializer() {
       open.value = false
       return true
     }
-    catch (error) {
-      captureErrors(error, fieldErrors, submitError)
-      return false
-    }
     finally {
       submitting.value = false
     }
@@ -657,8 +662,6 @@ export function useAdminInitializer() {
     open,
     tenant,
     form,
-    fieldError,
-    submitError,
     submitting,
     start,
     submit,
@@ -761,21 +764,28 @@ function emptyMemberForm(): MemberForm {
   }
 }
 
+/** 添加成员弹窗提交前要校验的字段 */
+export type MemberField = 'expiresAt'
+
+/** 添加成员弹窗的问题：两个时间都填了时到期须晚于生效（与后端 TENANCY_VALIDATION_007 同一口径） */
+export function memberFormProblems(t: Translate, form: MemberForm): FieldProblems<MemberField> {
+  return {
+    expiresAt: form.effectiveAt !== null && form.expiresAt !== null && form.expiresAt <= form.effectiveAt && t('tenancy.tenants.members.window_invalid'),
+  }
+}
+
 /**
  * 添加成员弹窗：先选成员类型，用户按类型远程检索，换类型即清掉已选用户
- * 已有成员（TENANCY_CONFLICT_005）、类型与账号不符（TENANCY_VALIDATION_006）、
- * 到期不晚于生效（TENANCY_VALIDATION_007）由后端拒绝
+ * 已有成员（TENANCY_CONFLICT_005）、类型与账号不符（TENANCY_VALIDATION_006）由后端拒绝
+ * @param onError 检索用户失败时的提示
  */
-export function useMemberEditor() {
+export function useMemberEditor(onError: (message: string) => void) {
   const open = ref(false)
   /** 目标租户的目录键（成员按目录键挂，不是租户主键） */
   const tenantId = ref<null | string>(null)
   const form = reactive<MemberForm>(emptyMemberForm())
   const userOptions = ref<UserOption[]>([])
   const userLoading = ref(false)
-  const userError = ref<null | string>(null)
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
   let searchSeq = 0
 
@@ -784,7 +794,6 @@ export function useMemberEditor() {
     const seq = ++searchSeq
     const home = tenantId.value
     userLoading.value = true
-    userError.value = null
     try {
       const result = await usersApi.list({
         page: { index: 1, size: MEMBER_USER_PAGE_SIZE },
@@ -804,7 +813,7 @@ export function useMemberEditor() {
       if (seq !== searchSeq)
         return
       userOptions.value = []
-      userError.value = describe(e)
+      onError(describe(e))
     }
     finally {
       if (seq === searchSeq)
@@ -827,24 +836,17 @@ export function useMemberEditor() {
   function start(target: string) {
     tenantId.value = target
     Object.assign(form, emptyMemberForm())
-    fieldErrors.value = {}
-    submitError.value = null
     userOptions.value = []
     open.value = true
     void searchUsers('')
   }
 
-  function fieldError(field: keyof MemberForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
+  /** 加好返回 true 并关掉弹窗；没选用户返回 false；被拒时抛出、弹窗保持打开 */
   async function submit(): Promise<boolean> {
     const target = tenantId.value
     if (!target || !form.userId)
       return false
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       await tenantMembersApi.create({
         tenantId: target,
@@ -855,10 +857,6 @@ export function useMemberEditor() {
       })
       open.value = false
       return true
-    }
-    catch (error) {
-      captureErrors(error, fieldErrors, submitError)
-      return false
     }
     finally {
       submitting.value = false
@@ -871,9 +869,6 @@ export function useMemberEditor() {
     form,
     userOptions,
     userLoading,
-    userError,
-    fieldError,
-    submitError,
     submitting,
     searchUsers,
     changeMemberType,
@@ -919,16 +914,14 @@ export function isOwnerCandidate(member: TenantMember, ownerId: null | string | 
  * 转移所有权弹窗（平台侧）：新所有者获得管理员角色，原所有者保留已有的角色
  * 还没有所有者（TENANCY_CONFLICT_010）、已是所有者（TENANCY_CONFLICT_011）、
  * 不合格（TENANCY_VALIDATION_005：停用、锁定、不在有效期或是运维支持）由后端拒绝
+ * @param onError 检索用户失败时的提示
  */
-export function useOwnerTransfer() {
+export function useOwnerTransfer(onError: (message: string) => void) {
   const open = ref(false)
   const tenant = ref<null | TenantRow>(null)
   const userId = ref<null | string>(null)
   const options = ref<UserOption[]>([])
   const loading = ref(false)
-  const loadError = ref<null | string>(null)
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
   let roster: readonly TenantMember[] = []
   let searchSeq = 0
@@ -940,7 +933,6 @@ export function useOwnerTransfer() {
       return
     const seq = ++searchSeq
     loading.value = true
-    loadError.value = null
     let users: UserRow[] = []
     try {
       users = (await usersApi.list({
@@ -955,7 +947,7 @@ export function useOwnerTransfer() {
     }
     catch (e) {
       if (seq === searchSeq)
-        loadError.value = describe(e)
+        onError(describe(e))
     }
     finally {
       if (seq === searchSeq)
@@ -984,33 +976,20 @@ export function useOwnerTransfer() {
       ? preset
       : null
     options.value = seeded
-    loadError.value = null
-    fieldErrors.value = {}
-    submitError.value = null
     open.value = true
     void search('')
   }
 
-  function fieldError(field: 'userId'): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  /** 转移所有权，成功返回转移后的租户并关掉弹窗，失败返回 null、弹窗保持打开 */
+  /** 转移所有权，成功返回转移后的租户并关掉弹窗；没选人返回 null；被拒时抛出、弹窗保持打开 */
   async function submit(): Promise<null | TenantRow> {
     const current = tenant.value
     if (!current || !userId.value)
       return null
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const saved = await tenantsApi.transferOwner({ id: current.id, userId: userId.value })
       open.value = false
       return saved
-    }
-    catch (error) {
-      captureErrors(error, fieldErrors, submitError)
-      return null
     }
     finally {
       submitting.value = false
@@ -1023,9 +1002,6 @@ export function useOwnerTransfer() {
     userId,
     options,
     loading,
-    loadError,
-    fieldError,
-    submitError,
     submitting,
     search,
     start,

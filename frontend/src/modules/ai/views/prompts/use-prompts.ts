@@ -4,10 +4,13 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { aiPrompts, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type PromptRow = ResponseOf<'ai-prompts.list'>['items'][number]
 export type PromptDetail = ResponseOf<'ai-prompts.get'>
@@ -44,6 +47,26 @@ function blankToNull(value: string): null | string {
     : value.trim()
 }
 
+/** 提交前要校验的字段 */
+export type PromptField = 'code' | 'content' | 'name'
+
+/**
+ * 表单的全部问题（提交前校验），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑：编码建后不可改，编辑时不校验
+ */
+export function promptProblems(t: Translate, form: PromptForm, isEdit: boolean): FieldProblems<PromptField> {
+  const required = (value: string, label: string) => !value.trim() && t('common.messages.field_required', {
+    field: t(label),
+  })
+  return {
+    code: !isEdit && required(form.code, 'ai.prompts.form_code'),
+    name: required(form.name, 'ai.prompts.form_name'),
+    content: required(form.content, 'ai.prompts.form_content'),
+  }
+}
+
 /** SchemaPage 的资源：分页与删除，关键字匹配编码与名称 */
 export function promptsResource(): SchemaResource<PromptRow> {
   return {
@@ -69,15 +92,11 @@ export function usePromptEditor() {
   const open = ref(false)
   const editing = ref<null | PromptDetail>(null)
   const form = reactive<PromptForm>(emptyPromptForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
 
   function reset(next: Partial<PromptForm> = {}) {
     Object.assign(form, emptyPromptForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -102,14 +121,9 @@ export function usePromptEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof PromptForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功关弹窗；失败原样抛出，由页面提示 */
+  async function submit() {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       const common = {
@@ -131,18 +145,6 @@ export function usePromptEditor() {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -154,8 +156,6 @@ export function usePromptEditor() {
     editing,
     isEdit,
     form,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: '애플리케이션 이름을 입력하세요',
       msg_client_id_invalid: 'Client ID는 영문, 숫자, . _ -만 쓸 수 있고 3~100자여야 해요',
       msg_input_redirect_uris: '리디렉션 URI를 입력하세요(한 줄에 하나, 최대 {max}개)',
-      msg_lifetime_invalid: '유효 기간이 범위를 벗어났어요: 액세스 토큰 60~86400초, 리프레시 토큰 3600~31536000초, 인증 코드 30~600초',
+      msg_lifetime_range: '유효 기간은 {min}~{max}초 사이의 정수여야 해요',
       msg_save_success: '저장했어요',
       msg_save_failed: '저장하지 못했어요',
       msg_secret_regenerated: '시크릿을 다시 발급했어요',

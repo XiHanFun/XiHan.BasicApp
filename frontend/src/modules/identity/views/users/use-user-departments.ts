@@ -9,7 +9,7 @@ import type { ResponseOf } from '~/contracts'
 import type { SelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { departments as departmentsApi, memberships as membershipsApi, positions as positionsApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 import { loadMemberships } from './use-user-detail'
 
 type DepartmentNode = ResponseOf<'departments.tree'>['items'][number]
@@ -38,7 +38,7 @@ export function flattenDepartments(nodes: DepartmentNode[], depth = 0, out: Sele
 
 /**
  * 所属部门抽屉：列出、加入（可带岗位）、设主部门与移出用户的部门归属
- * 部门与岗位是租户数据，平台侧不出这个入口；非字段错误抛给页面提示
+ * 部门与岗位是租户数据，平台侧不出这个入口；失败抛给页面提示
  */
 export function useUserDepartments() {
   const open = ref(false)
@@ -49,7 +49,6 @@ export function useUserDepartments() {
   const departmentOptions = ref<SelectOption[]>([])
   const positionOptions = ref<SelectOption[]>([])
   const form = reactive<MemberForm>({ departmentId: null, positionId: null })
-  const fieldErrors = ref<Record<string, string[]>>({})
 
   /** 加入部门的候选：已加入的部门不可再选 */
   const departmentChoices = computed<SelectOption[]>(() => {
@@ -58,10 +57,6 @@ export function useUserDepartments() {
       ? { ...option, disabled: true }
       : option)
   })
-
-  function fieldError(field: keyof MemberForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
 
   async function loadPickers(pickers: DepartmentPickers) {
     const [tree, positions] = await Promise.all([
@@ -94,7 +89,6 @@ export function useUserDepartments() {
     memberships.value = []
     form.departmentId = null
     form.positionId = null
-    fieldErrors.value = {}
     open.value = true
     loading.value = true
     try {
@@ -109,26 +103,18 @@ export function useUserDepartments() {
     }
   }
 
-  /** 加入部门：成功清空表单并重取归属；字段级错误挂回字段并返回 false，其余失败抛出 */
+  /** 加入部门：成功清空表单并重取归属；没选部门不提交、返回 false；被拒时抛出，所选保留 */
   async function add(): Promise<boolean> {
     const current = user.value
     if (!current || !form.departmentId)
       return false
     working.value = true
-    fieldErrors.value = {}
     try {
       await membershipsApi.create({ userId: current.id, departmentId: form.departmentId, positionId: form.positionId })
       form.departmentId = null
       form.positionId = null
       memberships.value = await loadMemberships(current.id)
       return true
-    }
-    catch (error) {
-      if (error instanceof ApiError && error.hasFieldErrors) {
-        fieldErrors.value = error.errors ?? {}
-        return false
-      }
-      throw error
     }
     finally {
       working.value = false
@@ -190,7 +176,6 @@ export function useUserDepartments() {
     departmentChoices,
     positionOptions,
     form,
-    fieldError,
     start,
     add,
     setPrimary,

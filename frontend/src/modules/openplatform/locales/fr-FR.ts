@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: 'Saisissez le nom de l’application',
       msg_client_id_invalid: 'Le Client ID ne peut contenir que des lettres, des chiffres et . _ -, sur 3 à 100 caractères',
       msg_input_redirect_uris: 'Saisissez les URI de redirection (une par ligne, {max} au maximum)',
-      msg_lifetime_invalid: 'Durée hors limites : jeton d’accès 60–86400 s, jeton d’actualisation 3600–31536000 s, code d’autorisation 30–600 s',
+      msg_lifetime_range: 'La durée doit être un nombre entier de {min} à {max} secondes',
       msg_save_success: 'Enregistré',
       msg_save_failed: 'Échec de l’enregistrement',
       msg_secret_regenerated: 'Secret régénéré',

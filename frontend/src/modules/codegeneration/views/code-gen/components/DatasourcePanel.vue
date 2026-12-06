@@ -15,10 +15,10 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderTag, SchemaPage, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { codegenDatasources } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { DATABASE_TYPE_OPTIONS, databaseTypeLabel, datasourcesResource, useDatasourceEditor } from './use-datasources'
+import { DATABASE_TYPE_OPTIONS, databaseTypeLabel, datasourceProblems, datasourcesResource, useDatasourceEditor } from './use-datasources'
 
 defineOptions({ name: 'CodegenDatasourcePanel' })
 
@@ -28,6 +28,11 @@ const resource = datasourcesResource()
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => datasourceProblems(t, editor.form),
+  root: editFormId,
+})
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 const testingId = ref<string | null>(null)
 
@@ -199,6 +204,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.startCreate()
       break
     case 'test':
@@ -236,6 +242,7 @@ async function handleTest(row: DatasourceRow) {
 
 async function handleEdit(row: DatasourceRow) {
   try {
+    fieldErrors.clear()
     await editor.startEdit(row.id)
   }
   catch (error) {
@@ -261,12 +268,15 @@ const modalTitle = computed(() => editor.isEdit.value
   : t('codegeneration.code_gen.datasource.modal_add_title'))
 
 async function onSubmit() {
-  if (await editor.submit(t('codegeneration.code_gen.datasource.update_status_remark'))) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit(t('codegeneration.code_gen.datasource.update_status_remark'))
     toast.success(t('common.messages.save_success'))
     reload()
   }
-  else if (editor.submitError.value) {
-    toast.danger(editor.submitError.value)
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 </script>
@@ -280,106 +290,77 @@ async function onSubmit() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('sourceName')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('sourceName')" required>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_source_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.sourceName" name="sourceName" clearable :placeholder="t('codegeneration.code_gen.datasource.form_source_name_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('sourceName')">
-            {{ editor.fieldError('sourceName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('sourceName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('databaseType')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_database_type') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect :value="editor.form.databaseType" name="databaseType" :options="databaseTypeOptions" @update:value="value => editor.changeDatabaseType(value as DatabaseType)" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('databaseType')">
-            {{ editor.fieldError('databaseType') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('host')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('host')" required>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_host') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.host" name="host" clearable :placeholder="t('codegeneration.code_gen.datasource.form_host_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('host')">
-            {{ editor.fieldError('host') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('host') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('port')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_port') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.port" name="port" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('port')">
-            {{ editor.fieldError('port') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('databaseName')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('databaseName')" required>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_database_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.databaseName" name="databaseName" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('databaseName')">
-            {{ editor.fieldError('databaseName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('databaseName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('userName')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('userName')" required>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_user_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.userName" name="userName" clearable autocomplete="off" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('userName')">
-            {{ editor.fieldError('userName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('userName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('password')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ editor.isEdit.value ? t('codegeneration.code_gen.datasource.form_password_edit') : t('codegeneration.code_gen.datasource.form_password') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.password" name="password" clearable type="password" autocomplete="new-password" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('password')">
-            {{ editor.fieldError('password') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('connectionTimeout')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_connection_timeout') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.connectionTimeout" name="connectionTimeout" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('connectionTimeout')">
-            {{ editor.fieldError('connectionTimeout') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_sort') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('status')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.common.status') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('status')">
-            {{ editor.fieldError('status') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('isDefault')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_is_default') }}</XhFieldLabel>
           <XhFieldControl>
             <XhSwitch v-model:checked="editor.form.isDefault" name="isDefault" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('isDefault')">
-            {{ editor.fieldError('isDefault') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('connectionString')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ editor.isEdit.value ? t('codegeneration.code_gen.datasource.form_connection_string_edit') : t('codegeneration.code_gen.datasource.form_connection_string') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput
@@ -391,18 +372,12 @@ async function onSubmit() {
               type="textarea"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('connectionString')">
-            {{ editor.fieldError('connectionString') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('sourceDescription')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('codegeneration.code_gen.datasource.form_description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.sourceDescription" name="sourceDescription" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('sourceDescription')">
-            {{ editor.fieldError('sourceDescription') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
       </XhFormRoot>
     </XEditModal>

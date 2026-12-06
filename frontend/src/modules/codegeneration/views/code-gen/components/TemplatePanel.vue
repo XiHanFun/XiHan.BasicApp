@@ -16,11 +16,11 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErro
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XCodeEditor, XContentEditorField, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { codegenTemplates } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 import { enumKey, TEMPLATE_TYPES } from './use-tables'
-import { TEMPLATE_ENGINES, templatesResource, WRITE_MODES } from './use-templates'
+import { TEMPLATE_ENGINES, templateProblems, templatesResource, WRITE_MODES } from './use-templates'
 
 defineOptions({ name: 'CodegenTemplatePanel' })
 
@@ -301,8 +301,12 @@ async function remove(row: TemplateRow) {
 const open = ref(false)
 const submitting = ref(false)
 const validating = ref(false)
-const fieldErrors = ref<Record<string, string[]>>({})
 const form = reactive<TemplateForm>(emptyForm())
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => templateProblems(t, form),
+  root: editFormId,
+})
 const isEdit = computed(() => form.id !== null)
 const modalTitle = computed(() => (isEdit.value
   ? t('codegeneration.code_gen.template.modal_edit_title')
@@ -340,10 +344,6 @@ function emptyForm(): TemplateForm {
   }
 }
 
-function fieldError(field: keyof TemplateForm): string | undefined {
-  return fieldErrors.value[field]?.[0]
-}
-
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -352,7 +352,7 @@ function blankToNull(value: string): null | string {
 
 function startCreate() {
   Object.assign(form, emptyForm())
-  fieldErrors.value = {}
+  fieldErrors.clear()
   open.value = true
 }
 
@@ -382,7 +382,7 @@ async function startEdit(row: TemplateRow) {
       status: template.status,
       remark: detail.remark ?? '',
     } satisfies TemplateForm)
-    fieldErrors.value = {}
+    fieldErrors.clear()
     open.value = true
   }
   catch (error) {
@@ -413,8 +413,9 @@ async function validateSyntax(content: string) {
 }
 
 async function onSubmit() {
+  if (!fieldErrors.check())
+    return
   submitting.value = true
-  fieldErrors.value = {}
   const shared = {
     templateName: form.templateName.trim(),
     templateType: form.templateType,
@@ -447,10 +448,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    if (error instanceof ApiError && error.hasFieldErrors)
-      fieldErrors.value = error.errors ?? {}
-    else
-      toast.danger((error as Error).message || t('common.messages.save_failed'))
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     submitting.value = false
@@ -462,32 +460,25 @@ async function onSubmit() {
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <XEditModal v-model:show="open" :title="modalTitle" :loading="submitting" :width="920" :form-id="editFormId">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-        <XhFieldRoot :invalid="!!fieldError('templateCode')" :required="!isEdit">
+        <XhFieldRoot :invalid="fieldErrors.invalid('templateCode')" :required="!isEdit">
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_template_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.templateCode" name="templateCode" clearable :disabled="isEdit" :placeholder="t('codegeneration.code_gen.template.form_template_code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('templateCode')">
-            {{ fieldError('templateCode') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('templateCode') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('templateName')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('templateName')" required>
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_template_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.templateName" name="templateName" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('templateName')">
-            {{ fieldError('templateName') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('templateName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('templateGroup')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_template_group') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.templateGroup" name="templateGroup" clearable :placeholder="t('codegeneration.code_gen.template.form_template_group_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('templateGroup')">
-            {{ fieldError('templateGroup') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_template_type') }}</XhFieldLabel>
@@ -507,32 +498,23 @@ async function onSubmit() {
             <XSelect v-model:value="form.writeMode" name="writeMode" :options="writeModeOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('fileExtension')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_file_extension') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.fileExtension" name="fileExtension" clearable :placeholder="t('codegeneration.code_gen.template.form_file_extension_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('fileExtension')">
-            {{ fieldError('fileExtension') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('fileNameExpression')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_file_name_expression') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.fileNameExpression" name="fileNameExpression" clearable :placeholder="t('codegeneration.code_gen.template.form_file_name_expression_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('fileNameExpression')">
-            {{ fieldError('fileNameExpression') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!fieldError('filePathExpression')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_file_path_expression') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.filePathExpression" name="filePathExpression" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('filePathExpression')">
-            {{ fieldError('filePathExpression') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_sort') }}</XhFieldLabel>
@@ -546,14 +528,11 @@ async function onSubmit() {
             <XSelect v-model:value="form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!fieldError('templateDescription')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_template_description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.templateDescription" name="templateDescription" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('templateDescription')">
-            {{ fieldError('templateDescription') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('codegeneration.code_gen.template.form_template_content') }}</XhFieldLabel>
@@ -580,14 +559,11 @@ async function onSubmit() {
             </XContentEditorField>
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!fieldError('remark')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('codegeneration.code_gen.common.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.remark" name="remark" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('remark')">
-            {{ fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
       </XhFormRoot>
     </XEditModal>

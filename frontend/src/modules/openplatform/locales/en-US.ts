@@ -123,7 +123,7 @@ export default {
       msg_input_app_name: 'Please enter app name',
       msg_client_id_invalid: 'Client ID may contain only letters, digits and . _ -, 3–100 characters',
       msg_input_redirect_uris: 'Please enter redirect URIs (one per line, up to {max})',
-      msg_lifetime_invalid: 'Lifetime out of range: access token 60–86400 sec, refresh token 3600–31536000 sec, authorization code 30–600 sec',
+      msg_lifetime_range: 'The lifetime must be a whole number of seconds from {min} to {max}',
       msg_save_success: 'Saved successfully',
       msg_save_failed: 'Save failed',
       msg_secret_regenerated: 'Secret regenerated',

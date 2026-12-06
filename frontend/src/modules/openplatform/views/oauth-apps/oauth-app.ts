@@ -5,6 +5,7 @@
 
 import type { Tone } from '@xihan-ui/core'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { exportCenter, oauthApps as oauthAppsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
@@ -220,36 +221,31 @@ export function toOAuthAppForm(row: OAuthAppRow): OAuthAppForm {
   }
 }
 
-/** 表单的第一处问题（提交前校验，含 Client ID 文法、回调地址必填与有效期范围）；都好为空 */
-export type OAuthAppProblem = 'app_name' | 'client_id' | 'lifetimes' | 'redirect_uris'
+/** 提交前要校验的字段 */
+export type OAuthAppField = 'accessTokenLifetime' | 'appName' | 'authorizationCodeLifetime' | 'clientId' | 'redirectUris' | 'refreshTokenLifetime'
 
 function inRange(value: null | number, range: { min: number, max: number }): boolean {
   return value !== null && Number.isInteger(value) && value >= range.min && value <= range.max
 }
 
-export function findOAuthAppProblem(form: OAuthAppForm): OAuthAppProblem | null {
-  if (!form.appName.trim())
-    return 'app_name'
+/**
+ * 表单的全部问题（提交前校验，含 Client ID 文法、回调地址必填与有效期范围），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function oauthAppProblems(t: Translate, form: OAuthAppForm): FieldProblems<OAuthAppField> {
   const clientId = form.clientId.trim()
-  if (!form.id && clientId && !CLIENT_ID_PATTERN.test(clientId))
-    return 'client_id'
   const redirectUris = splitRedirectUris(form.redirectUris)
-  if (redirectUris.length === 0 || redirectUris.length > MAX_REDIRECT_URIS)
-    return 'redirect_uris'
-  if (!inRange(form.accessTokenLifetime, LIFETIME_RANGES.accessTokenLifetime)
-    || !inRange(form.refreshTokenLifetime, LIFETIME_RANGES.refreshTokenLifetime)
-    || !inRange(form.authorizationCodeLifetime, LIFETIME_RANGES.authorizationCodeLifetime)) {
-    return 'lifetimes'
-  }
-  return null
-}
-
-export function oauthAppProblemMessage(t: Translate, problem: OAuthAppProblem): string {
-  switch (problem) {
-    case 'app_name': return t('openplatform.oauth_apps.msg_input_app_name')
-    case 'client_id': return t('openplatform.oauth_apps.msg_client_id_invalid')
-    case 'redirect_uris': return t('openplatform.oauth_apps.msg_input_redirect_uris', { max: MAX_REDIRECT_URIS })
-    case 'lifetimes': return t('openplatform.oauth_apps.msg_lifetime_invalid')
+  const lifetimeProblem = (value: null | number, range: { min: number, max: number }) => !inRange(value, range)
+    && t('openplatform.oauth_apps.msg_lifetime_range', { min: range.min, max: range.max })
+  return {
+    appName: !form.appName.trim() && t('openplatform.oauth_apps.msg_input_app_name'),
+    clientId: !form.id && Boolean(clientId) && !CLIENT_ID_PATTERN.test(clientId) && t('openplatform.oauth_apps.msg_client_id_invalid'),
+    redirectUris: (redirectUris.length === 0 || redirectUris.length > MAX_REDIRECT_URIS)
+      && t('openplatform.oauth_apps.msg_input_redirect_uris', { max: MAX_REDIRECT_URIS }),
+    accessTokenLifetime: lifetimeProblem(form.accessTokenLifetime, LIFETIME_RANGES.accessTokenLifetime),
+    refreshTokenLifetime: lifetimeProblem(form.refreshTokenLifetime, LIFETIME_RANGES.refreshTokenLifetime),
+    authorizationCodeLifetime: lifetimeProblem(form.authorizationCodeLifetime, LIFETIME_RANGES.authorizationCodeLifetime),
   }
 }
 
@@ -257,10 +253,10 @@ function blankToNull(value: string): null | string {
   return value.trim() || null
 }
 
-/** 有效期须已经 findOAuthAppProblem 校验，未填即抛错而不补缺省值 */
+/** 有效期须已经 oauthAppProblems 校验，未填即抛错而不补缺省值 */
 function lifetime(value: null | number): number {
   if (value === null)
-    throw new Error('有效期未填写：提交前须先经 findOAuthAppProblem 校验')
+    throw new Error('有效期未填写：提交前须先经 oauthAppProblems 校验')
   return value
 }
 

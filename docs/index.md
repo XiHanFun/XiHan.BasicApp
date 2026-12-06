@@ -45,7 +45,7 @@ features:
     linkText: "了解契约层"
 
   - title: RFC 9457 错误与无信封响应
-    details: 成功响应就是 DTO，失败是 application/problem+json；客户端只按 code 分支，字段级 errors 直接挂回表单。
+    details: 成功响应就是 DTO，失败是 application/problem+json；客户端只按 code 分支，本地化的 detail 直接展示。
     link: /api-guide
     linkText: "查看接口对接指南"
 

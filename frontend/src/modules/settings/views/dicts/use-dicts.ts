@@ -4,11 +4,14 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import type { TreeSelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { dictItems as dictItemsApi, dicts as dictsApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type DictRow = ResponseOf<'dicts.list'>['items'][number]
 export type DictItemRow = ResponseOf<'dict-items.tree'>['items'][number]
@@ -43,6 +46,43 @@ export interface DictItemForm {
 }
 
 export type EditorMode = 'create' | 'edit'
+
+/** 提交前要校验的字段（字典与字典项相同） */
+export type DictField = 'code' | 'name'
+
+/**
+ * 字典表单的全部问题（提交前校验必填），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param mode 弹窗模式：编码只在新建时要填
+ */
+export function dictProblems(t: Translate, form: DictForm, mode: EditorMode): FieldProblems<DictField> {
+  return {
+    code: mode === 'create' && !form.code.trim() && t('common.messages.field_required', {
+      field: t('settings.dicts.fields.code'),
+    }),
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('settings.dicts.fields.name'),
+    }),
+  }
+}
+
+/**
+ * 字典项表单的全部问题（提交前校验必填），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param mode 弹窗模式：项编码只在新建时要填
+ */
+export function dictItemProblems(t: Translate, form: DictItemForm, mode: EditorMode): FieldProblems<DictField> {
+  return {
+    code: mode === 'create' && !form.code.trim() && t('common.messages.field_required', {
+      field: t('settings.dicts.item_fields.code'),
+    }),
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('settings.dicts.item_fields.name'),
+    }),
+  }
+}
 
 function blankToNull(value: string): null | string {
   return value.trim() === ''
@@ -244,18 +284,6 @@ export function dictItemsResource(dictId: string, editable: boolean): SchemaReso
   }
 }
 
-/** 提交失败：字段级错误挂回对应字段，其余给整条提示 */
-function capture(error: unknown, fieldErrors: { value: Record<string, string[]> }, submitError: { value: null | string }) {
-  if (error instanceof ApiError) {
-    fieldErrors.value = error.errors ?? {}
-    if (!error.hasFieldErrors)
-      submitError.value = error.detail
-  }
-  else {
-    submitError.value = String(error)
-  }
-}
-
 /**
  * 字典的新建与编辑弹窗，两侧都有
  * 新建写在调用方这一侧，编码在平台与租户之间也不重；另一侧的字典只读
@@ -265,8 +293,6 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
   const mode = ref<EditorMode>('create')
   const editing = ref<DictRow | null>(null)
   const form = reactive<DictForm>(emptyDictForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
 
   /** 这个字典是否属于调用方这一侧（只有本侧的字典与它的项能改、能删） */
@@ -278,8 +304,6 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
 
   function reset(next: Partial<DictForm> = {}) {
     Object.assign(form, emptyDictForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -303,14 +327,9 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
     open.value = true
   }
 
-  function fieldError(field: keyof DictForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存；失败原样抛出（弹窗保持打开），由页面提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (mode.value === 'edit' && current) {
@@ -333,11 +352,6 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      capture(error, fieldErrors, submitError)
-      return false
     }
     finally {
       submitting.value = false
@@ -350,8 +364,6 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
     isEdit,
     editing,
     form,
-    fieldError,
-    submitError,
     submitting,
     isOwn,
     startCreate,
@@ -372,8 +384,6 @@ export function useDictItemEditor() {
   /** 打开弹窗时的项树：上级下拉从它派生 */
   const nodes = ref<DictItemNode[]>([])
   const form = reactive<DictItemForm>(emptyItemForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
@@ -381,8 +391,6 @@ export function useDictItemEditor() {
 
   function reset(next: Partial<DictItemForm> = {}) {
     Object.assign(form, emptyItemForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate(dict: DictRow, tree: DictItemNode[]) {
@@ -413,14 +421,9 @@ export function useDictItemEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof DictItemForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存；失败原样抛出（弹窗保持打开），由页面提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       const common = {
@@ -443,11 +446,6 @@ export function useDictItemEditor() {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      capture(error, fieldErrors, submitError)
-      return false
     }
     finally {
       submitting.value = false
@@ -461,8 +459,6 @@ export function useDictItemEditor() {
     editing,
     form,
     parentOptions,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

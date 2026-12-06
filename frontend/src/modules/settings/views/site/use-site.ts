@@ -6,7 +6,7 @@
 import type { ResponseOf } from '~/contracts'
 import { reactive, ref, shallowRef } from 'vue'
 import { site as siteApi } from '~/contracts'
-import { ApiError, endpointUrl, uploadForm } from '~/request'
+import { endpointUrl, uploadForm } from '~/request'
 import { useSiteStore } from '~/stores'
 
 export type SiteSettings = ResponseOf<'site.get'>
@@ -52,6 +52,7 @@ function blankToNull(value: string): null | string {
 /**
  * 站点设置页：平台改站点设置，租户改自己的品牌（没设的沿用平台的）
  * 文字一起保存；图片选了即上传换上、去掉即保存，旧图由后端回收；改完刷新壳层的站点设置
+ * 保存、上传与去掉失败都原样抛出，由页面提示
  */
 export function useSiteSettings() {
   const site = useSiteStore()
@@ -59,8 +60,6 @@ export function useSiteSettings() {
   const saving = ref(false)
   const uploading = ref<null | SiteAssetField>(null)
   const loadError = ref<null | string>(null)
-  const submitError = ref<null | string>(null)
-  const fieldErrors = ref<Record<string, string[]>>({})
   const settings = shallowRef<null | SiteSettings>(null)
   const form = reactive<Record<SiteTextField, string>>(Object.fromEntries(SITE_TEXT_FIELDS.map(field => [field, ''])) as Record<SiteTextField, string>)
 
@@ -68,10 +67,6 @@ export function useSiteSettings() {
     settings.value = next
     for (const field of SITE_TEXT_FIELDS)
       form[field] = next.own[field] ?? ''
-  }
-
-  function fieldError(field: string): string | undefined {
-    return fieldErrors.value[field]?.[0]
   }
 
   /** 租户没设时沿用的平台值（输入框的占位） */
@@ -109,31 +104,15 @@ export function useSiteSettings() {
     }
   }
 
-  async function run(action: () => Promise<SiteSettings>): Promise<boolean> {
-    submitError.value = null
-    fieldErrors.value = {}
-    try {
-      fill(await action())
-      await site.load()
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
-    }
+  async function run(action: () => Promise<SiteSettings>): Promise<void> {
+    fill(await action())
+    await site.load()
   }
 
-  async function save(): Promise<boolean> {
+  async function save(): Promise<void> {
     saving.value = true
     try {
-      return await run(() => siteApi.update(payload()))
+      await run(() => siteApi.update(payload()))
     }
     finally {
       saving.value = false
@@ -141,13 +120,13 @@ export function useSiteSettings() {
   }
 
   /** 选了图片即上传换上（文字的改动不随之保存） */
-  async function upload(field: SiteAssetField, file: File): Promise<boolean> {
+  async function upload(field: SiteAssetField, file: File): Promise<void> {
     const slot = SITE_ASSET_SLOTS.find(item => item.field === field)!.slot
     const body = new FormData()
     body.append('file', file)
     uploading.value = field
     try {
-      return await run(() => uploadForm<SiteSettings>(`/api/site/assets/${slot}`, body))
+      await run(() => uploadForm<SiteSettings>(`/api/site/assets/${slot}`, body))
     }
     finally {
       uploading.value = null
@@ -155,13 +134,13 @@ export function useSiteSettings() {
   }
 
   /** 去掉一张图片：文字按上次保存的交回，只改这一张 */
-  async function remove(field: SiteAssetField): Promise<boolean> {
+  async function remove(field: SiteAssetField): Promise<void> {
     const own = settings.value?.own
     if (!own)
-      return false
+      return
     uploading.value = field
     try {
-      return await run(() => siteApi.update({
+      await run(() => siteApi.update({
         ...Object.fromEntries(SITE_TEXT_FIELDS.map(name => [name, own[name] ?? null])) as Record<SiteTextField, null | string>,
         logo: field === 'logo'
           ? null
@@ -181,10 +160,8 @@ export function useSiteSettings() {
     saving,
     uploading,
     loadError,
-    submitError,
     settings,
     form,
-    fieldError,
     inherited,
     load,
     save,

@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { datePattern, numberingRulesResource, useNumberingAllocations, useNumberingPreview, useNumberingReset, useNumberingRuleEditor } from '@/modules/settings/views/numbering-rules/use-numbering-rules'
+import { datePattern, numberingRulesResource, previewProblems, resetProblems, ruleProblems, useNumberingAllocations, useNumberingPreview, useNumberingReset, useNumberingRuleEditor } from '@/modules/settings/views/numbering-rules/use-numbering-rules'
 import { configureRequest } from '~/request'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(problems: Record<string, false | null | string | undefined>) {
+  return Object.fromEntries(Object.entries(problems).filter(([, message]) => message))
+}
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -229,7 +240,7 @@ describe('useNumberingRuleEditor', () => {
       serialLength: null,
       order: null,
     })
-    expect(await tenant.submit()).toBe(true)
+    await tenant.submit()
     expect(tenant.open.value).toBe(false)
     expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/numbering-rules' })
     expect(calls[0]!.body).toEqual({
@@ -263,7 +274,7 @@ describe('useNumberingRuleEditor', () => {
       status: 'Active',
     })
     tenant.form.status = 'Disabled'
-    expect(await tenant.submit()).toBe(true)
+    await tenant.submit()
     expect(calls[1]).toMatchObject({ method: 'PUT', url: '/api/numbering-rules/r-2' })
     expect(calls[1]!.body).toMatchObject({
       name: 'invoice',
@@ -303,26 +314,39 @@ describe('useNumberingRuleEditor', () => {
     expect(preview.url).toContain('startValue=1')
     expect(preview.url).toContain('count=1')
 
-    expect(await platform.submit()).toBe(true)
+    await platform.submit()
     expect(calls[1]!.body).toMatchObject({ code: 'order', allowTenantUse: true })
     platform.startCreate()
     expect(platform.previewNumber.value).toBe('')
   })
 
-  it('字段级错误挂回字段，其余错误给整条提示，弹窗保持打开', async () => {
+  it('保存被后端拒绝时带着后端文案抛出，由页面提示，弹窗保持打开', async () => {
     record(() => problem(400, 'KERNEL_VALIDATION_000', 'invalid', {
       timeZoneId: ['unknown zone'],
     }))
     const editor = useNumberingRuleEditor(() => true)
     editor.startCreate()
     Object.assign(editor.form, { code: 'bad', name: 'Bad', timeZoneId: 'Mars/Base' })
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('timeZoneId')).toBe('unknown zone')
+    expect(editor.submitting.value).toBe(false)
 
     record(() => problem(400, 'SETTINGS_VALIDATION_005', 'unsafe'))
-    expect(await editor.submit()).toBe(false)
-    expect(editor.submitError.value).toBe('unsafe')
+    await expect(editor.submit()).rejects.toThrow('unsafe')
+    expect(editor.open.value).toBe(true)
+  })
+
+  it('提交前查出全部必填问题：规则名称必填，规则编码只在新建时要填', () => {
+    const editor = useNumberingRuleEditor(() => true)
+    editor.startCreate()
+    expect(problemsOf(ruleProblems(t, editor.form, 'create'))).toEqual({
+      code: 'common.messages.field_required{"field":"settings.numbering_rules.fields.code"}',
+      name: 'common.messages.field_required{"field":"settings.numbering_rules.fields.name"}',
+    })
+    expect(problemsOf(ruleProblems(t, { ...editor.form, code: '', name: ' ' }, 'edit'))).toEqual({
+      name: 'common.messages.field_required{"field":"settings.numbering_rules.fields.name"}',
+    })
+    expect(problemsOf(ruleProblems(t, { ...editor.form, code: 'order', name: 'Order' }, 'create'))).toEqual({})
   })
 })
 
@@ -335,7 +359,7 @@ describe('useNumberingReset', () => {
     expect(reset.needsConfirm.value).toBe(true)
     expect(reset.form.nextValue).toBe('42')
     Object.assign(reset.form, { nextValue: ' 100 ', reason: ' migration ', confirmCode: ' order ' })
-    expect(await reset.submit()).toBe(true)
+    await reset.submit()
     expect(reset.open.value).toBe(false)
     expect(calls[0]).toMatchObject({
       method: 'POST',
@@ -347,28 +371,39 @@ describe('useNumberingReset', () => {
     expect(reset.needsConfirm.value).toBe(false)
     expect(reset.form.nextValue).toBe('1')
     Object.assign(reset.form, { reason: 'jump', confirmCode: 'ignored' })
-    expect(await reset.submit()).toBe(true)
+    await reset.submit()
     expect(calls[1]!.body).toEqual({ nextValue: '1', reason: 'jump', confirmCode: null })
   })
 
-  it('越界与回退的错误挂回字段或给整条提示', async () => {
+  it('越界、回退与确认码不对由后端拒绝：带着后端文案抛出，弹窗保持打开', async () => {
     record(() => problem(400, 'KERNEL_VALIDATION_000', 'invalid', {
       nextValue: ['too low'],
     }))
     const reset = useNumberingReset()
     reset.start(rule('r-1', 'order', true) as never)
-    expect(await reset.submit()).toBe(false)
-    expect(reset.fieldError('nextValue')).toBe('too low')
+    await expect(reset.submit()).rejects.toThrow('invalid')
     expect(reset.open.value).toBe(true)
+    expect(reset.submitting.value).toBe(false)
 
     record(() => problem(400, 'SETTINGS_VALIDATION_008', 'type the rule code'))
-    expect(await reset.submit()).toBe(false)
-    expect(reset.submitError.value).toBe('type the rule code')
+    await expect(reset.submit()).rejects.toThrow('type the rule code')
+    expect(reset.open.value).toBe(true)
+  })
+
+  it('提交前查出全部必填问题：下一流水值与理由必填，平台规则还要回填编码', () => {
+    const empty = { nextValue: ' ', reason: '', confirmCode: '' }
+    expect(problemsOf(resetProblems(t, empty, true))).toEqual({
+      nextValue: 'common.messages.field_required{"field":"settings.numbering_rules.next_value"}',
+      reason: 'common.messages.field_required{"field":"settings.numbering_rules.reset_reason"}',
+      confirmCode: 'common.messages.field_required{"field":"settings.numbering_rules.fields.code"}',
+    })
+    expect(Object.keys(problemsOf(resetProblems(t, empty, false)))).toEqual(['nextValue', 'reason'])
+    expect(problemsOf(resetProblems(t, { nextValue: '42', reason: 'jump', confirmCode: 'order' }, true))).toEqual({})
   })
 })
 
 describe('useNumberingPreview', () => {
-  it('单个预览只拼一个号，批量按个数拼出连续区间；起始流水与个数先在本地校验', async () => {
+  it('单个预览只拼一个号，批量按个数拼出连续区间；没过本地校验的条件不发请求', async () => {
     const calls = record((call) => {
       const count = Number(new URL(call.url, 'http://x').searchParams.get('count'))
       return json(200, {
@@ -381,7 +416,7 @@ describe('useNumberingPreview', () => {
     preview.load(rule('r-1', 'order', true) as never)
 
     preview.startValue.value = '08'
-    expect(await preview.execute()).toBe('invalid_start')
+    expect(await preview.execute()).toBe('invalid')
     preview.startValue.value = '8'
     expect(await preview.execute()).toBe('done')
     expect(preview.rows.value).toEqual([
@@ -400,7 +435,7 @@ describe('useNumberingPreview', () => {
     // 条件一变旧结果即清空
     expect(preview.metadata.value).toBeNull()
     preview.count.value = 51
-    expect(await preview.execute()).toBe('invalid_count')
+    expect(await preview.execute()).toBe('invalid')
     preview.count.value = 3
     expect(await preview.execute()).toBe('done')
     expect(preview.rows.value.map(r => r.number)).toEqual(['ORD-0008', 'ORD-0009', 'ORD-0010'])
@@ -408,6 +443,21 @@ describe('useNumberingPreview', () => {
     expect(calls).toHaveLength(2)
     expect(calls[1]!.url).toContain('startValue=8')
     expect(calls[1]!.url).toContain('prefix=ORD')
+  })
+
+  it('预览条件的问题落在对应字段：起始流水是 1 到 18 位不以 0 开头的正整数，批量个数 1 到 50，单个预览不看个数', () => {
+    expect(problemsOf(previewProblems(t, { mode: 'single', startValue: '1', count: null }))).toEqual({})
+    expect(problemsOf(previewProblems(t, { mode: 'single', startValue: '08', count: null }))).toEqual({
+      startValue: 'settings.numbering_rules.preview_invalid_start',
+    })
+    expect(problemsOf(previewProblems(t, { mode: 'batch', startValue: '1234567890123456789', count: 51 }))).toEqual({
+      startValue: 'settings.numbering_rules.preview_invalid_start',
+      count: 'settings.numbering_rules.preview_invalid_count{"max":50}',
+    })
+    expect(problemsOf(previewProblems(t, { mode: 'batch', startValue: ' 8 ', count: null }))).toEqual({
+      count: 'settings.numbering_rules.preview_invalid_count{"max":50}',
+    })
+    expect(problemsOf(previewProblems(t, { mode: 'batch', startValue: '8', count: 50 }))).toEqual({})
   })
 
   it('期间换了规则：旧响应作废，不回写结果', async () => {

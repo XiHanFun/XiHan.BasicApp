@@ -4,11 +4,14 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import type { TreeSelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { exportCenter, menus as menusApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type MenuRow = ResponseOf<'menus.list'>['items'][number]
 export type MenuKind = MenuRow['kind']
@@ -162,6 +165,22 @@ export interface MenuForm {
 
 export type MenuEditorMode = 'create' | 'edit'
 
+/** 提交前要校验的字段 */
+export type MenuField = 'code' | 'externalUrl' | 'title'
+
+/**
+ * 菜单表单的全部问题（必填项），字段名 → 文案
+ * 编码只在新建时填；带文案键的节点标题可留空；外链与内嵌要填地址
+ */
+export function menuProblems(t: Translate, form: MenuForm, state: { isEdit: boolean, hasTitleKey: boolean }): FieldProblems<MenuField> {
+  const required = (field: string) => t('common.messages.field_required', { field })
+  return {
+    code: !state.isEdit && !form.code.trim() && required(t('access.menus.fields.code')),
+    title: !state.hasTitleKey && !form.title.trim() && required(t('access.menus.fields.title')),
+    externalUrl: takesUrl(form.kind) && !form.externalUrl.trim() && required(t('access.menus.fields.url')),
+  }
+}
+
 function emptyForm(): MenuForm {
   return {
     kind: 'Directory',
@@ -192,8 +211,6 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
   const mode = ref<MenuEditorMode>('create')
   const editing = ref<MenuRow | null>(null)
   const form = reactive<MenuForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
@@ -205,8 +222,6 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
 
   function reset(next: Partial<MenuForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   /** 新建：缺省目录、放在顶层；在某个目录行上新建即挂在该目录下 */
@@ -248,14 +263,9 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
     form.kind = kind
   }
 
-  function fieldError(field: keyof MenuForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功即关闭弹窗；失败原样抛出，由调用处提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const hasUrl = takesUrl(form.kind)
       const current = editing.value
@@ -301,18 +311,6 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -328,8 +326,6 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
     parentLocked,
     editing,
     form,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

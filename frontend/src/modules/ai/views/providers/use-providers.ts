@@ -4,10 +4,13 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { aiProviders, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type ProviderRow = ResponseOf<'ai-providers.list'>['items'][number]
 export type ProviderDetail = ResponseOf<'ai-providers.get'>
@@ -32,7 +35,7 @@ const VENDOR_BRAND_LABELS: Record<string, string> = {
   Moonshot: 'Moonshot',
 }
 
-/** 这个厂商要不要写端点：只有 OpenAI 能留空（校验在后端，这里只负责标必填） */
+/** 这个厂商要不要写端点：只有 OpenAI 能留空 */
 export function endpointRequired(vendor: string): boolean {
   const name = vendor.trim().toLowerCase()
   return name !== '' && name !== 'openai'
@@ -89,6 +92,53 @@ function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
+}
+
+/** 编码：小写字母或数字开头，其后是小写字母、数字与 . _ -，至多 64 个字符 */
+const CODE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  }
+  catch {
+    return false
+  }
+}
+
+/** 提交前要校验的字段 */
+export type ProviderField = 'chatModel' | 'code' | 'endpoint' | 'name' | 'vendor'
+
+/**
+ * 表单的全部问题（提交前校验，含编码与端点的格式），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑：编码建后不可改，编辑时不校验
+ */
+export function providerProblems(t: Translate, form: ProviderForm, isEdit: boolean): FieldProblems<ProviderField> {
+  const required = (value: string, label: string) => !value.trim() && t('common.messages.field_required', {
+    field: t(label),
+  })
+  const code = form.code.trim()
+  const codeProblem = code === ''
+    ? t('common.messages.field_required', {
+        field: t('ai.providers.form_code'),
+      })
+    : !CODE_PATTERN.test(code) && t('ai.providers.validate_code')
+  const endpoint = form.endpoint.trim()
+  const endpointProblem = endpoint === ''
+    ? endpointRequired(form.vendor) && t('common.messages.field_required', {
+      field: t('ai.providers.form_endpoint'),
+    })
+    : !isHttpUrl(endpoint) && t('ai.providers.validate_endpoint')
+  return {
+    code: !isEdit && codeProblem,
+    name: required(form.name, 'ai.providers.form_name'),
+    vendor: required(form.vendor, 'ai.providers.form_vendor'),
+    chatModel: required(form.chatModel, 'ai.providers.form_chat_model'),
+    endpoint: endpointProblem,
+  }
 }
 
 /** SchemaPage 的资源：分页与删除，关键字匹配编码、名称与聊天模型 */
@@ -152,15 +202,11 @@ export function useProviderEditor() {
   const open = ref(false)
   const editing = ref<null | ProviderDetail>(null)
   const form = reactive<ProviderForm>(emptyProviderForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
 
   function reset(next: Partial<ProviderForm> = {}) {
     Object.assign(form, emptyProviderForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -190,14 +236,9 @@ export function useProviderEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof ProviderForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功关弹窗；失败原样抛出，由页面提示 */
+  async function submit() {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       const common = {
@@ -225,18 +266,6 @@ export function useProviderEditor() {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -248,8 +277,6 @@ export function useProviderEditor() {
     editing,
     isEdit,
     form,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

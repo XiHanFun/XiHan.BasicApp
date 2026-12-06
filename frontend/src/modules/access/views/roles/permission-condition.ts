@@ -4,7 +4,10 @@
  */
 
 import type { PermissionNameOf } from '../permissions/permission-names'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type PermissionConditionsResult = ResponseOf<'permission-conditions.list'>
 export type PermissionConditionItem = PermissionConditionsResult['conditions'][number]
@@ -129,6 +132,24 @@ export function composeAttributeName(attribute: ConditionAttributeLike, familySu
 /** 空值判断的运算符不看条件值 */
 export function requiresValue(operator: ConditionOperator) {
   return operator !== 'IsNull' && operator !== 'IsNotNull'
+}
+
+/** 一条授权条件表单里提交前校验的部分 */
+export interface ConditionDraft {
+  attribute: string
+  familySuffix: string
+  operator: ConditionOperator
+  value: string
+}
+
+/** 授权条件表单的全部问题，字段名 → 文案：属性要选，一族属性要填名称，判空以外的运算符要填条件值 */
+export function conditionProblems(t: Translate, form: ConditionDraft, catalog: readonly Pick<ConditionAttribute, 'isFamily' | 'name'>[]): FieldProblems<'attribute' | 'familySuffix' | 'value'> {
+  const attribute = catalog.find(item => item.name === form.attribute)
+  return {
+    attribute: !attribute && t('access.conditions.msg_pick_attribute'),
+    familySuffix: !!attribute?.isFamily && !form.familySuffix.trim() && t('access.conditions.msg_family_name'),
+    value: requiresValue(form.operator) && !form.value.trim() && t('access.conditions.msg_value_required'),
+  }
 }
 
 /** 条件值的书写提示（语言包键的末段） */

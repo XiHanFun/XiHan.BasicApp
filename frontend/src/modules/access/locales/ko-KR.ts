@@ -675,7 +675,6 @@ export default {
       label_impersonating: '대리 로그인',
       hint_impersonating: '대리 로그인 세션으로 판단',
       action_run: '시험',
-      msg_trial_required: '사용자와 권한 코드를 고르세요',
       msg_trial_failed: '시험에 실패했습니다',
       result_title: '시험 결과',
       trial_context: '{user} · IP {ip} · {time} ({zone})',
@@ -782,7 +781,6 @@ export default {
         help_period: '집계 주기, 최대 하루(86400초)입니다.',
         help_partition: 'IP별: 출발지 주소마다 따로 셉니다. 사용자별: 로그인한 사용자마다 따로 세며 익명 요청은 세지 않습니다. 자격 증명별: API 자격 증명마다 따로 세며 서명하지 않은 호출은 세지 않습니다.',
         summary: '{permits}회 / {seconds}초, {partition}',
-        incomplete: '횟수와 주기를 입력하세요',
         partitions: {
           address: 'IP별',
           principal: '사용자별',

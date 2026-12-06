@@ -5,6 +5,7 @@
 
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { DeliveryChannel, NotificationContentFormat, NotificationPriority, NotificationRecipientFilter, NotificationTargetType, NotificationType, PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { DeliveryChannel as DELIVERY_CHANNELS, departments as departmentsApi, exportCenter, notifications as notificationsApi, roles as rolesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
@@ -136,36 +137,34 @@ export function toNotificationForm(detail: NotificationDetail): NotificationForm
   }
 }
 
-/** 表单的第一处问题（提交前校验；用户 ID 是 GUID）；都好为空 */
-export type NotificationFormProblem = 'department_required' | 'role_required' | 'title' | 'user_id_invalid' | 'user_required'
+/** 提交前要校验的字段 */
+export type NotificationField = 'targetIds' | 'title'
 
-export function findNotificationProblem(form: NotificationForm): NotificationFormProblem | null {
-  if (!form.title.trim())
-    return 'title'
+/**
+ * 表单的全部问题（提交前校验；用户 ID 是 GUID），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function notificationProblems(t: Translate, form: NotificationForm): FieldProblems<NotificationField> {
+  return {
+    title: !form.title.trim() && t('notification.notifications.msg_title_required'),
+    targetIds: targetProblem(t, form),
+  }
+}
+
+function targetProblem(t: Translate, form: NotificationForm): false | string {
   if (!needsTargets(form.targetType))
-    return null
+    return false
   const ids = form.targetIds.map(id => id.trim()).filter(Boolean)
   if (ids.length === 0) {
     switch (form.targetType) {
-      case 'Role': return 'role_required'
-      case 'Department': return 'department_required'
-      default: return 'user_required'
+      case 'Role': return t('notification.notifications.msg_role_required')
+      case 'Department': return t('notification.notifications.msg_department_required')
+      default: return t('notification.notifications.msg_user_required')
     }
   }
   // 用户 ID 是手填的才逐个核对格式；角色与部门是选出来的
-  if (form.targetType === 'User' && ids.some(id => !GUID.test(id)))
-    return 'user_id_invalid'
-  return null
-}
-
-export function problemMessage(t: Translate, problem: NotificationFormProblem): string {
-  switch (problem) {
-    case 'title': return t('notification.notifications.msg_title_required')
-    case 'user_required': return t('notification.notifications.msg_user_required')
-    case 'role_required': return t('notification.notifications.msg_role_required')
-    case 'department_required': return t('notification.notifications.msg_department_required')
-    case 'user_id_invalid': return t('notification.notifications.msg_user_id_invalid')
-  }
+  return form.targetType === 'User' && ids.some(id => !GUID.test(id)) && t('notification.notifications.msg_user_id_invalid')
 }
 
 function blankToNull(value: null | string): null | string {

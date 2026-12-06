@@ -76,7 +76,7 @@ describe('站点设置页', () => {
     await editor.load()
     editor.form.subtitle = '  Hello  '
     editor.form.name = ''
-    expect(await editor.save()).toBe(true)
+    await editor.save()
     expect(calls.map(c => `${c.method} ${c.url.split('?')[0]}`)).toEqual(['GET /api/site', 'PUT /api/site', 'GET /api/site:resolve'])
     expect(calls[1]!.body).toEqual({
       name: null,
@@ -97,8 +97,34 @@ describe('站点设置页', () => {
     const editor = useSiteSettings()
     await editor.load()
     editor.form.name = '还没保存的改动'
-    expect(await editor.remove('logo')).toBe(true)
+    await editor.remove('logo')
     expect(calls[1]).toMatchObject({ method: 'PUT', url: '/api/site' })
     expect(calls[1]!.body).toMatchObject({ name: 'Contoso', logo: null })
+  })
+
+  it('保存被后端拒绝时带着后端文案抛出，由页面提示；表单里填的不丢', async () => {
+    record()
+    const editor = useSiteSettings()
+    await editor.load()
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 't',
+      fetch: (async () => new Response(JSON.stringify({
+        code: 'KERNEL_VALIDATION_000',
+        status: 400,
+        detail: '链接须是 http 或 https',
+        traceId: 'x',
+        errors: {
+          copyrightUrl: ['bad link'],
+        },
+      }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/problem+json' },
+      })) as typeof fetch,
+    })
+    editor.form.copyrightUrl = 'ftp://example.com'
+    await expect(editor.save()).rejects.toThrow('链接须是 http 或 https')
+    expect(editor.saving.value).toBe(false)
+    expect(editor.form.copyrightUrl).toBe('ftp://example.com')
   })
 })

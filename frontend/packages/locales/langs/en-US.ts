@@ -46,6 +46,7 @@ export default {
       confirm_delete: 'Delete "{name}"? This cannot be undone.',
       delete_success: 'Deleted successfully',
       validate_failed: 'Please check the form',
+      field_required: '{field} is required',
       save_success: 'Saved successfully',
       save_failed: 'Save failed',
       delete_failed: 'Delete failed',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: 'Verification code sent to your email',
         msg_code_sent_phone: 'Verification code sent to your phone',
         err_code_send_failed: 'Failed to send',
-        warn_code_incomplete: 'Please enter the complete 6-digit code',
         msg_verify_success: 'Verification successful',
         err_verify_failed: 'Verification failed',
         warn_new_email_required: 'Please enter a new email',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Authenticator App (TOTP)',
         value_locked: 'Locked',
         value_normal: 'Normal',
-        warn_code_incomplete: 'Please enter the complete 6-digit code',
         warn_password_required: 'Please enter your password',
       },
       stats: {

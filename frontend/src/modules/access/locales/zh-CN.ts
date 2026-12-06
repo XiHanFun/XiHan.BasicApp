@@ -675,7 +675,6 @@ export default {
       label_impersonating: '模仿登录',
       hint_impersonating: '按模仿登录的会话判定',
       action_run: '试算',
-      msg_trial_required: '请选择用户和权限码',
       msg_trial_failed: '试算失败',
       result_title: '试算结果',
       trial_context: '{user} · IP {ip} · {time}（{zone}）',
@@ -782,7 +781,6 @@ export default {
         help_period: '计数周期，最长一天（86400 秒）。',
         help_partition: '按 IP：每个来源地址单独计数；按用户：每个登录用户单独计数，匿名请求不计；按凭证：每个开放接口凭证单独计数，不是签名调用的不计。',
         summary: '{permits} 次 / {seconds} 秒，{partition}',
-        incomplete: '要填次数与周期',
         partitions: {
           address: '按 IP',
           principal: '按用户',

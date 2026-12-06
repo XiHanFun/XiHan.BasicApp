@@ -4,8 +4,11 @@
  */
 
 import type { SchemaFieldDataType, SchemaQueryParams } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageResult } from '~/types/contracts'
 import { toSchemaPageResult } from '~/contracts'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 /** 声明式页面一列的值种类 */
 export type PluginColumnType = 'text' | 'number' | 'boolean' | 'datetime'
@@ -102,6 +105,25 @@ export function initialForm(fields: readonly PluginSchemaField[], row?: PluginRo
     }
   }
   return form
+}
+
+/**
+ * 弹窗表单在前端查出的问题：声明了必填却什么都没填的字段，开关总有值不查
+ * 与原生 required 同义，只看填没填；只有空白算不算填了等内容规则归插件判定，它的失败由页面提示
+ * @param t 翻译
+ * @param fields 声明的字段
+ * @param form 表单
+ */
+export function schemaFormProblems(t: Translate, fields: readonly PluginSchemaField[], form: Readonly<Record<string, PluginFormValue>>): FieldProblems<string> {
+  const problems: FieldProblems<string> = {}
+  for (const field of fields) {
+    const value = form[field.key]
+    const missing = field.required === true && field.type !== 'switch' && (value === null || value === undefined || value === '')
+    problems[field.key] = missing && t('common.messages.field_required', {
+      field: t(field.labelKey),
+    })
+  }
+  return problems
 }
 
 /** 表单交给插件操作的请求：文本去掉首尾空白，选填的空文本交 null；修改时带上行键 */

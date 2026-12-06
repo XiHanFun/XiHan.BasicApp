@@ -15,6 +15,7 @@ import {
   intervalExpression,
   intervalSecondsOf,
   isRunning,
+  jobCreateProblems,
   jobGroup,
   jobResource,
   kindLabel,
@@ -23,9 +24,10 @@ import {
   loadJobTypeOptions,
   previewSchedule,
   rescheduleJob,
+  rescheduleProblems,
   restoreJobs,
   retryFormOf,
-  retryIncomplete,
+  retryProblems,
   retryText,
   runFailedOptions,
   runStateLabel,
@@ -57,6 +59,11 @@ function t(key: string, values?: Record<string, unknown>) {
   return values
     ? `${key}:${JSON.stringify(values)}`
     : key
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(problems: Record<string, false | null | string | undefined>) {
+  return Object.fromEntries(Object.entries(problems).filter(([, message]) => message))
 }
 
 function json(status: number, body: object): Response {
@@ -554,7 +561,7 @@ describe('任务调度：修改计划', () => {
     })
   })
 
-  it('保存失败（计划写错）原样抛出后端的问题详情，由弹窗落到计划框下', async () => {
+  it('保存失败（计划写错）原样抛出后端的问题详情，由弹窗提示', async () => {
     configureRequest({
       baseUrl: '',
       getToken: () => 't',
@@ -625,7 +632,69 @@ describe('任务调度：新建与删除运行时作业', () => {
     })
   })
 
-  it('重试与时限：固定间隔不发等待上限；设了次数没填间隔不能保存；改的初值取作业现在的设置', () => {
+  it('新建提交前查出全部问题：必填、作业名文法、参数须是 JSON 对象、设了重试次数要填间隔', () => {
+    const valid = {
+      name: ' reports.daily ',
+      jobType: 'demo',
+      expression: 'every 00:05:00',
+      timeZone: '',
+      data: '{ "days": 7 }',
+      allowConcurrent: false,
+      description: '',
+      ...blankRetry(),
+    }
+    expect(problemsOf(jobCreateProblems(t, valid))).toEqual({})
+    expect(problemsOf(jobCreateProblems(t, { ...valid, data: ' ' }))).toEqual({})
+    expect(problemsOf(jobCreateProblems(t, {
+      ...valid,
+      name: ' ',
+      jobType: '',
+      expression: '',
+      maxRetries: 3,
+      retryDelaySeconds: null,
+    }))).toEqual({
+      name: 'common.messages.field_required:{"field":"maintenance.jobs.task_code"}',
+      jobType: 'common.messages.field_required:{"field":"maintenance.jobs.job_type"}',
+      expression: 'maintenance.jobs.expression_required',
+      retryDelaySeconds: 'common.messages.field_required:{"field":"maintenance.jobs.retry_delay_label"}',
+    })
+    for (const name of [
+      'Reports.daily',
+      '.reports',
+      'reports daily',
+      'a'.repeat(129),
+    ])
+      expect(problemsOf(jobCreateProblems(t, { ...valid, name }))).toEqual({ name: 'maintenance.jobs.name_invalid' })
+    expect(problemsOf(jobCreateProblems(t, { ...valid, name: `a${'.'.repeat(127)}` }))).toEqual({})
+    for (const data of [
+      '[1, 2]',
+      'null',
+      '7',
+      '"text"',
+      '{ days: 7 }',
+    ])
+      expect(problemsOf(jobCreateProblems(t, { ...valid, data }))).toEqual({ data: 'maintenance.jobs.data_invalid' })
+  })
+
+  it('修改计划提交前查出全部问题：计划必填、设了重试次数要填间隔；计划写得对不对交给后端', () => {
+    expect(problemsOf(rescheduleProblems(t, {
+      expression: 'nope',
+      timeZone: '',
+      ...blankRetry(),
+    }))).toEqual({})
+    expect(problemsOf(rescheduleProblems(t, {
+      expression: ' ',
+      timeZone: 'Asia/Shanghai',
+      ...blankRetry(),
+      maxRetries: 2,
+      retryDelaySeconds: null,
+    }))).toEqual({
+      expression: 'maintenance.jobs.expression_required',
+      retryDelaySeconds: 'common.messages.field_required:{"field":"maintenance.jobs.retry_delay_label"}',
+    })
+  })
+
+  it('重试与时限：固定间隔不发等待上限；设了次数没填间隔报在间隔下；改的初值取作业现在的设置', () => {
     const fixed = {
       ...blankRetry(),
       timeoutSeconds: 90,
@@ -649,9 +718,11 @@ describe('任务调度：新建与删除运行时作业', () => {
       retryBackoff: 'Fixed',
       retryMaxDelaySeconds: null,
     })
-    expect(retryIncomplete({ ...fixed, retryDelaySeconds: null })).toBe(true)
-    expect(retryIncomplete({ ...fixed, maxRetries: null, retryDelaySeconds: null })).toBe(false)
-    expect(retryIncomplete(fixed)).toBe(false)
+    expect(problemsOf(retryProblems(t, { ...fixed, retryDelaySeconds: null }))).toEqual({
+      retryDelaySeconds: 'common.messages.field_required:{"field":"maintenance.jobs.retry_delay_label"}',
+    })
+    expect(problemsOf(retryProblems(t, { ...fixed, maxRetries: null, retryDelaySeconds: null }))).toEqual({})
+    expect(problemsOf(retryProblems(t, fixed))).toEqual({})
 
     expect(retryFormOf(job())).toEqual(blankRetry())
     expect(retryFormOf(job({

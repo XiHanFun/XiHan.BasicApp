@@ -11,10 +11,10 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { usePermission } from '~/hooks'
 import { formatDate } from '~/utils'
-import { positionsResource, usePositionEditor } from './use-positions'
+import { positionFormProblems, positionsResource, usePositionEditor } from './use-positions'
 
 defineOptions({ name: 'OrganizationPositionsView' })
 
@@ -26,6 +26,11 @@ const resource = positionsResource()
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const positionErrors = useFieldErrors({
+  validate: () => positionFormProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -189,6 +194,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      positionErrors.clear()
       editor.startCreate()
       break
     case 'view':
@@ -197,7 +203,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'edit':
       if (row)
-        editor.startEdit(row)
+        openEdit(row)
       break
     case 'toggle':
       if (row)
@@ -214,10 +220,22 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('organization.positions.edit_title')
   : t('organization.positions.create_title'))
 
+function openEdit(row: PositionRow) {
+  positionErrors.clear()
+  editor.startEdit(row)
+}
+
 async function onSubmit() {
-  if (await editor.submit()) {
-    toast.success(t('common.messages.save_success'))
-    reload()
+  if (!positionErrors.check())
+    return
+  try {
+    if (await editor.submit()) {
+      toast.success(t('common.messages.save_success'))
+      reload()
+    }
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -257,7 +275,7 @@ function editFromDetail() {
   if (!row)
     return
   detailOpen.value = false
-  editor.startEdit(row)
+  openEdit(row)
 }
 
 function formatNullable(value: unknown): string {
@@ -345,32 +363,25 @@ function formatNullable(value: unknown): string {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="position-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="positionErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('organization.positions.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ positionErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="positionErrors.invalid('code')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('organization.positions.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :disabled="editor.isEdit.value" :placeholder="t('organization.positions.code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ positionErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('organization.positions.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot v-if="editor.isEdit.value">
           <XhFieldLabel>{{ t('organization.positions.fields.status') }}</XhFieldLabel>
@@ -378,18 +389,12 @@ function formatNullable(value: unknown): string {
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('organization.positions.fields.description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="3" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

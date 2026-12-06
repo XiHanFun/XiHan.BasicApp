@@ -3,10 +3,14 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
+import type { ConditionGroupModel } from '../policies/access-policy'
+import type { ConditionAttribute } from '../roles/permission-condition'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { constraintRules as constraintRulesApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { conditionsProblem } from '../policies/access-policy'
 
 export type ConstraintRuleRow = ResponseOf<'constraint-rules.list'>['items'][number]
 export type ConstraintRuleItem = ConstraintRuleRow['items'][number]
@@ -108,25 +112,62 @@ export function toItemInputs(items: readonly ConstraintItemModel[]): ConstraintI
   return items.map(item => ({ targetId: item.targetId, groupNo: item.groupNo, remark: item.remark.trim() || null }))
 }
 
-/** 规则项的第一处问题（提交前校验）；都好为空 */
-export type ItemProblem = 'duplicate' | 'no_target' | 'too_few'
-
-export function findItemProblem(type: ConstraintType, items: readonly ConstraintItemModel[]): { problem: ItemProblem, index: number } | null {
-  if (items.length < minItemsOf(type)) {
-    return {
-      problem: 'too_few',
-      index: minItemsOf(type),
-    }
+/** 规则项里没选目标或目标重复的行（列表键），报出问题后标红 */
+export function invalidItemKeys(items: readonly ConstraintItemModel[]): ReadonlySet<number> {
+  const seen = new Set<string>()
+  const keys = new Set<number>()
+  for (const item of items) {
+    if (!item.targetId || seen.has(item.targetId))
+      keys.add(item.key)
+    seen.add(item.targetId)
   }
+  return keys
+}
+
+/** 规则项的问题：太少，或第一处没选目标、目标重复的；都好为 false */
+export function itemsProblem(t: Translate, type: ConstraintType, items: readonly ConstraintItemModel[]): false | string {
+  const min = minItemsOf(type)
+  if (items.length < min)
+    return t('access.constraint_rules.warn_items_too_few', { min })
   const seen = new Set<string>()
   for (const [index, item] of items.entries()) {
     if (!item.targetId)
-      return { problem: 'no_target', index: index + 1 }
+      return t('access.constraint_rules.warn_item_no_target', { index: index + 1 })
     if (seen.has(item.targetId))
-      return { problem: 'duplicate', index: index + 1 }
+      return t('access.constraint_rules.warn_item_duplicate', { index: index + 1 })
     seen.add(item.targetId)
   }
-  return null
+  return false
+}
+
+/** 规则表单里提交前校验的部分：时间是日期选择器的毫秒时间戳 */
+export interface ConstraintRuleDraft {
+  code: string
+  name: string
+  type: ConstraintType
+  effectiveAt: null | number
+  expiresAt: null | number
+}
+
+/** 提交前要校验的字段：规则项与条件按整块报 */
+export type ConstraintRuleField = 'code' | 'conditions' | 'expiresAt' | 'items' | 'name'
+
+/** 约束规则表单的全部问题，字段名 → 文案；生效与失效的先后挂在失效时间上，条件只有条件类要填 */
+export function constraintRuleProblems(
+  t: Translate,
+  form: ConstraintRuleDraft,
+  items: readonly ConstraintItemModel[],
+  groups: readonly ConditionGroupModel[],
+  catalog: readonly ConditionAttribute[],
+): FieldProblems<ConstraintRuleField> {
+  const code = form.code.trim()
+  return {
+    code: (!code || /\s/.test(code)) && t('access.constraint_rules.warn_code'),
+    name: !form.name.trim() && t('access.constraint_rules.warn_name'),
+    expiresAt: form.effectiveAt != null && form.expiresAt != null && form.effectiveAt >= form.expiresAt && t('access.constraint_rules.warn_time_order'),
+    items: itemsProblem(t, form.type, items),
+    conditions: form.type === 'Condition' && conditionsProblem(t, groups, catalog),
+  }
 }
 
 /** 处理方式的色调 */
@@ -229,12 +270,4 @@ export function statusLabel(t: Translate, status: ConstraintRuleStatus): string 
   return status === 'Disabled'
     ? t('access.constraint_rules.statuses.disabled')
     : t('access.constraint_rules.statuses.active')
-}
-
-export function itemProblemMessage(t: Translate, found: { problem: ItemProblem, index: number }): string {
-  switch (found.problem) {
-    case 'too_few': return t('access.constraint_rules.warn_items_too_few', { min: found.index })
-    case 'no_target': return t('access.constraint_rules.warn_item_no_target', { index: found.index })
-    case 'duplicate': return t('access.constraint_rules.warn_item_duplicate', { index: found.index })
-  }
 }

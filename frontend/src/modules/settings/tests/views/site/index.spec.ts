@@ -47,7 +47,6 @@ const editor = {
   saving: ref(false),
   uploading: ref<null | string>(null),
   loadError: ref<null | string>(null),
-  submitError: ref<null | string>(null),
   settings: shallowRef<{ isPlatform: boolean, own: ReturnType<typeof emptyProfile>, inherited: null | ReturnType<typeof emptyProfile> }>({
     isPlatform: true,
     own: emptyProfile(),
@@ -55,10 +54,9 @@ const editor = {
   }),
   form: reactive(Object.fromEntries(Object.keys(emptyProfile()).map(key => [key, '']))),
   load: vi.fn(async () => {}),
-  save: vi.fn(async () => true),
-  upload: vi.fn<(field: string, file: File) => Promise<boolean>>(),
-  remove: vi.fn(async () => true),
-  fieldError: () => undefined,
+  save: vi.fn(async () => {}),
+  upload: vi.fn<(field: string, file: File) => Promise<void>>(),
+  remove: vi.fn(async () => {}),
   inherited: () => '',
 }
 
@@ -83,7 +81,6 @@ beforeEach(() => {
     isPlatform: true,
   } as never
   editor.upload.mockReset()
-  editor.submitError.value = null
   editor.settings.value = {
     isPlatform: true,
     own: emptyProfile(),
@@ -162,7 +159,7 @@ describe('站点图片上传先裁剪', () => {
     const source = sourceOf(original)
     vi.mocked(loadImageCropSource).mockResolvedValue(source)
     vi.mocked(exportCroppedImage).mockResolvedValue(cropped)
-    editor.upload.mockResolvedValue(true)
+    editor.upload.mockResolvedValue()
     const wrapper = await render()
 
     await choose(wrapper, 0, original)
@@ -193,10 +190,7 @@ describe('站点图片上传先裁剪', () => {
     vi.mocked(exportCroppedImage).mockResolvedValue(new File([
       new Uint8Array(8),
     ], 'icon.png', { type: 'image/png' }))
-    editor.upload.mockImplementation(async () => {
-      editor.submitError.value = '站点图片只能是不超过 2 MB 的 PNG、JPEG、WebP 或 ICO。'
-      return false
-    })
+    editor.upload.mockRejectedValue(new Error('站点图片只能是不超过 2 MB 的 PNG、JPEG、WebP 或 ICO。'))
     const wrapper = await render()
 
     await choose(wrapper, 1, original)

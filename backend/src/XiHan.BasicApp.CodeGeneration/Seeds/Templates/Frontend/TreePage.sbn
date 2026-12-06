@@ -67,7 +67,10 @@
 {{~ need_toast = has_actions ~}}
 {{~ ui_imports = [] ~}}
 {{~ if has_modal ~}}
-{{~ ui_imports = ["XhFieldControl", "XhFieldErrorText", "XhFieldLabel", "XhFieldRoot", "XhFormRoot"] ~}}
+{{~ ui_imports = ["XhFieldControl", "XhFieldLabel", "XhFieldRoot", "XhFormRoot"] ~}}
+{{~ if has_validation ~}}
+{{~ ui_imports = ui_imports | array.add "XhFieldErrorText" ~}}
+{{~ end ~}}
 {{~ if has_switch ~}}
 {{~ ui_imports = ui_imports | array.add "XhSwitch" ~}}
 {{~ end ~}}
@@ -106,6 +109,9 @@
 {{~ end ~}}
 {{~ if has_modal && has_dict_select ~}}
 {{~ composable_imports = composable_imports | array.add "useDictOptions" ~}}
+{{~ end ~}}
+{{~ if has_modal && has_validation ~}}
+{{~ composable_imports = composable_imports | array.add "useFieldErrors" ~}}
 {{~ end ~}}
 {{~ schema_imports = ["actions", "fields", "pageMeta", "resource"] ~}}
 {{~ if has_modal ~}}
@@ -149,6 +155,9 @@
 import type { {{ if has_modal }}{{ ClassName }}FormModel, {{ end }}{{ ClassName }}Row } from './{{ Resource }}.schema'
 {{~ end ~}}
 import type { PageSchema{{ if has_actions }}, SchemaActionPayload, SchemaPageInstance{{ end }} } from '~/components'
+{{~ if has_modal && has_validation ~}}
+import type { FieldProblems } from '~/composables'
+{{~ end ~}}
 {{~ if has_modal && (has_typed_select || has_parent) ~}}
 import type { {{ if has_typed_select }}SelectOption{{ end }}{{ if has_typed_select && has_parent }}, {{ end }}{{ if has_parent }}TreeSelectOption{{ end }} } from '~/types'
 {{~ end ~}}
@@ -166,9 +175,6 @@ import { {{ api_imports | sort_names | array.join ", " }} } from '~/contracts'
 {{~ end ~}}
 {{~ if CanPrint ~}}
 import { previewPrintByCode } from '~/printing'
-{{~ end ~}}
-{{~ if has_modal ~}}
-import { ApiError } from '~/request'
 {{~ end ~}}
 {{~ if has_modal && has_relation_tree ~}}
 import { relationOptionsToTree } from '~/utils'
@@ -290,14 +296,12 @@ async function printRow(row: {{ ClassName }}Row) {
 {{~ end ~}}
 {{~ if has_modal ~}}
 
-// ── 编辑弹窗：新建与编辑共用；字段级错误挂回对应字段，其余错误给整条提示 ──
+// ── 编辑弹窗：新建与编辑共用；前端校验的问题显示在字段下方，保存失败用 toast 提示 ──
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const editorOpen = ref(false)
 const editing = ref<{{ ClassName }}Row | null>(null)
 const form = reactive<{{ ClassName }}FormModel>(createDefaultForm())
-const fieldErrors = ref<Record<string, string[]>>({})
-const submitError = ref<string | null>(null)
 const submitting = ref(false)
 const isEdit = computed(() => editing.value !== null)
 const modalTitle = computed(() => (isEdit.value
@@ -332,11 +336,55 @@ const {{ col.Field }}TreeOptions = computed(() => relationOptionsToTree({{ col.F
 const {{ col.Field }}Options = useDictOptions('{{ col.DictCode | ts_string }}')
 {{~ end ~}}
 {{~ end ~}}
+{{~ if has_validation ~}}
+{{~ if has_time_input ~}}
+
+/** 时间列用文本框承载，提交前按 HH:mm(:ss) 校验 */
+const TIME_PATTERN = /^\d{1,2}:\d{2}(?::\d{2})?$/
+{{~ end ~}}
+
+{{~ # 只勾单侧新建 / 编辑的列在另一侧被 v-if 藏起来，校验也跟着分侧，否则新建弹窗会被一个根本不存在的输入框卡住 ~}}
+/** 提交前校验：必填项不得为空{{ if has_time_input }}、时间要是 HH:mm(:ss){{ end }}；字段名 → 文案 */
+function formProblems(): FieldProblems<keyof {{ ClassName }}FormModel> {
+  const problems: FieldProblems<keyof {{ ClassName }}FormModel> = {}
+{{~ for col in Columns ~}}
+{{~ side_guard = "" ~}}
+{{~ if col.InCreate && !col.InUpdate ~}}
+{{~ side_guard = "!isEdit.value && " ~}}
+{{~ else if col.InUpdate && !col.InCreate ~}}
+{{~ side_guard = "isEdit.value && " ~}}
+{{~ end ~}}
+{{~ if col.InForm && col.FormEmptyCheck ~}}
+{{~ empty_check = col.FormEmptyCheck | string.replace "$v" ("form." + col.Field) ~}}
+  if ({{ if side_guard == "" }}{{ empty_check }}{{ else }}{{ side_guard }}({{ empty_check }}){{ end }}) {
+    problems.{{ col.Field }} = t('{{ I18nPrefix }}.required_{{ col.FormRequiredKind }}', {
+      label: t('{{ I18nPrefix }}.fields.{{ col.PropertySnake }}'),
+    })
+  }
+{{~ end ~}}
+{{~ if col.InForm && col.ControlKind == "time" ~}}
+  if ({{ side_guard }}form.{{ col.Field }} && !TIME_PATTERN.test(form.{{ col.Field }})) {
+    problems.{{ col.Field }} = t('{{ I18nPrefix }}.time_invalid', {
+      label: t('{{ I18nPrefix }}.fields.{{ col.PropertySnake }}'),
+    })
+  }
+{{~ end ~}}
+{{~ end ~}}
+  return problems
+}
+
+/** 前端查出的问题显示在字段下方，改对即消失 */
+const fieldErrors = useFieldErrors({
+  validate: formProblems,
+  root: editFormId,
+})
+{{~ end ~}}
 
 function resetForm(next: {{ ClassName }}FormModel) {
   Object.assign(form, next)
-  fieldErrors.value = {}
-  submitError.value = null
+{{~ if has_validation ~}}
+  fieldErrors.clear()
+{{~ end ~}}
 }
 {{~ if can_create ~}}
 
@@ -356,59 +404,12 @@ function startEdit(row: {{ ClassName }}Row) {
 }
 {{~ end ~}}
 
-function fieldError(field: keyof {{ ClassName }}FormModel): string | undefined {
-  return fieldErrors.value[field]?.[0]
-}
-{{~ if has_validation ~}}
-{{~ if has_time_input ~}}
-
-/** 时间列用文本框承载，提交前按 HH:mm(:ss) 校验 */
-const TIME_PATTERN = /^\d{1,2}:\d{2}(?::\d{2})?$/
-{{~ end ~}}
-
-{{~ # 只勾单侧新建 / 编辑的列在另一侧被 v-if 藏起来，校验也跟着分侧，否则新建弹窗会被一个根本不存在的输入框卡住 ~}}
-/** 提交前校验：必填项不得为空{{ if has_time_input }}、时间要是 HH:mm(:ss){{ end }}；不过的挂到对应字段 */
-function validate(): boolean {
-  const errors: Record<string, string[]> = {}
-{{~ for col in Columns ~}}
-{{~ side_guard = "" ~}}
-{{~ if col.InCreate && !col.InUpdate ~}}
-{{~ side_guard = "!isEdit.value && " ~}}
-{{~ else if col.InUpdate && !col.InCreate ~}}
-{{~ side_guard = "isEdit.value && " ~}}
-{{~ end ~}}
-{{~ if col.InForm && col.FormEmptyCheck ~}}
-{{~ empty_check = col.FormEmptyCheck | string.replace "$v" ("form." + col.Field) ~}}
-  if ({{ if side_guard == "" }}{{ empty_check }}{{ else }}{{ side_guard }}({{ empty_check }}){{ end }}) {
-    errors.{{ col.Field }} = [
-      t('{{ I18nPrefix }}.required_{{ col.FormRequiredKind }}', {
-        label: t('{{ I18nPrefix }}.fields.{{ col.PropertySnake }}'),
-      }),
-    ]
-  }
-{{~ end ~}}
-{{~ if col.InForm && col.ControlKind == "time" ~}}
-  if ({{ side_guard }}form.{{ col.Field }} && !TIME_PATTERN.test(form.{{ col.Field }})) {
-    errors.{{ col.Field }} = [
-      t('{{ I18nPrefix }}.time_invalid', {
-        label: t('{{ I18nPrefix }}.fields.{{ col.PropertySnake }}'),
-      }),
-    ]
-  }
-{{~ end ~}}
-{{~ end ~}}
-  fieldErrors.value = errors
-  return Object.keys(errors).length === 0
-}
-{{~ end ~}}
-
 async function onSubmit() {
 {{~ if has_validation ~}}
-  if (!validate())
+  if (!fieldErrors.check())
     return
 {{~ end ~}}
   submitting.value = true
-  submitError.value = null
   try {
 {{~ if can_create && can_update ~}}
     if (editing.value)
@@ -427,14 +428,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    if (error instanceof ApiError) {
-      fieldErrors.value = error.errors ?? {}
-      if (!error.hasFieldErrors)
-        submitError.value = error.detail
-    }
-    else {
-      submitError.value = String(error)
-    }
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
     submitting.value = false
@@ -457,7 +451,7 @@ async function onSubmit() {
 {{~ for col in Columns ~}}
 {{~ if col.InForm ~}}
 {{~ # 控件按 col.ControlKind 分派，与表单模型、回填、提交同源；只勾了单侧新建 / 编辑的列按状态显隐 ~}}
-        <XhFieldRoot{{ if col.InCreate && !col.InUpdate }} v-if="!isEdit"{{ else if col.InUpdate && !col.InCreate }} v-if="isEdit"{{ end }}{{ if col.ControlKind == "textarea" || col.ControlKind == "image" || col.ControlKind == "file" }} class="xh-span-2"{{ end }} :invalid="!!fieldError('{{ col.Field }}')"{{ if col.IsFormRequired }} required{{ end }}>
+        <XhFieldRoot{{ if col.InCreate && !col.InUpdate }} v-if="!isEdit"{{ else if col.InUpdate && !col.InCreate }} v-if="isEdit"{{ end }}{{ if col.ControlKind == "textarea" || col.ControlKind == "image" || col.ControlKind == "file" }} class="xh-span-2"{{ end }}{{ if col.FormEmptyCheck || col.ControlKind == "time" }} :invalid="fieldErrors.invalid('{{ col.Field }}')"{{ end }}{{ if col.IsFormRequired }} required{{ end }}>
           <XhFieldLabel>{{ "{{" }} t('{{ I18nPrefix }}.fields.{{ col.PropertySnake }}') {{ "}}" }}</XhFieldLabel>
           <XhFieldControl>
 {{~ if col.ControlKind == "switch" ~}}
@@ -494,15 +488,12 @@ async function onSubmit() {
             <XInput v-model:value="form.{{ col.Field }}" name="{{ col.Field }}" clearable{{ if col.InputMaxLength }} :max-length="{{ col.InputMaxLength }}"{{ end }} />
 {{~ end ~}}
           </XhFieldControl>
-          <XhFieldErrorText v-if="fieldError('{{ col.Field }}')">
-            {{ "{{" }} fieldError('{{ col.Field }}') {{ "}}" }}
-          </XhFieldErrorText>
+{{~ if col.FormEmptyCheck || col.ControlKind == "time" ~}}
+          <XhFieldErrorText>{{ "{{" }} fieldErrors.error('{{ col.Field }}') {{ "}}" }}</XhFieldErrorText>
+{{~ end ~}}
         </XhFieldRoot>
 {{~ end ~}}
 {{~ end ~}}
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ "{{" }} submitError {{ "}}" }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 {{~ end ~}}

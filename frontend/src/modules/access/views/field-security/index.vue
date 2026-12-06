@@ -11,9 +11,9 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, h, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { FIELD_MASK_STRATEGIES, FIELD_TARGET_KINDS, fieldSecurityResource, fieldTitleKey, MAX_MASK_KEEP, messageKeys, useFieldRuleEditor, useFieldSecurityEntities } from './use-field-security'
+import { FIELD_MASK_STRATEGIES, FIELD_TARGET_KINDS, fieldRuleProblems, fieldSecurityResource, fieldTitleKey, MAX_MASK_KEEP, messageKeys, useFieldRuleEditor, useFieldSecurityEntities } from './use-field-security'
 
 defineOptions({ name: 'AccessFieldSecurityView' })
 
@@ -28,6 +28,11 @@ const editor = useFieldRuleEditor(catalog.find, () => auth.tenantId === null)
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => fieldRuleProblems(t, editor.form),
+  root: editFormId,
+})
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -321,11 +326,14 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.startCreate().catch((error: unknown) => toast.danger((error as Error).message || t('access.field_security.msg_load_target_failed')))
       break
     case 'edit':
-      if (row)
+      if (row) {
+        fieldErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'toggle':
       if (row)
@@ -342,38 +350,16 @@ function onSearchTargets(keyword: string) {
   editor.searchTargets(keyword).catch((error: unknown) => toast.danger((error as Error).message || t('access.field_security.msg_load_target_failed')))
 }
 
-/** 提交前校验：缺什么先提示，不发请求 */
-function validate(): boolean {
-  const form = editor.form
-  if (!form.targetId) {
-    toast.warning(t('access.field_security.msg_target_required'))
-    return false
-  }
-  if (!form.entity) {
-    toast.warning(t('access.field_security.msg_entity_required'))
-    return false
-  }
-  if (!form.field) {
-    toast.warning(t('access.field_security.msg_field_required'))
-    return false
-  }
-  if (form.strategy === 'PartialMask' && form.keepHead + form.keepTail === 0) {
-    toast.warning(t('access.field_security.msg_keep_zero'))
-    return false
-  }
-  if (form.strategy === 'Redact' && !form.replacement.trim()) {
-    toast.warning(t('access.field_security.msg_replacement_required'))
-    return false
-  }
-  return true
-}
-
 async function onSubmit() {
-  if (!validate())
+  if (!fieldErrors.check())
     return
-  if (await editor.submit()) {
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -421,16 +407,13 @@ const fieldHint = computed(() => {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="field-rule-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('targetKind')" required>
+        <XhFieldRoot required>
           <XhFieldLabel>{{ t('access.field_security.fields.target_kind') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect :value="editor.form.targetKind" name="targetKind" :options="targetKindOptions" @update:value="value => editor.changeTargetKind(value as FieldTargetKind)" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('targetKind')">
-            {{ editor.fieldError('targetKind') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('targetId')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('targetId')" required>
           <XhFieldLabel>{{ t('access.field_security.fields.target') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -444,11 +427,9 @@ const fieldHint = computed(() => {
               @update:value="value => editor.form.targetId = typeof value === 'string' ? value : ''"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('targetId')">
-            {{ editor.fieldError('targetId') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('targetId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('entity')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('entity')" required>
           <XhFieldLabel>{{ t('access.field_security.fields.entity') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -460,11 +441,9 @@ const fieldHint = computed(() => {
               @update:value="value => editor.changeEntity(typeof value === 'string' ? value : '')"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('entity')">
-            {{ editor.fieldError('entity') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('entity') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('field')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('field')" required>
           <XhFieldLabel>{{ t('access.field_security.fields.field') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -476,20 +455,15 @@ const fieldHint = computed(() => {
               @update:value="value => editor.changeField(typeof value === 'string' ? value : '')"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('field')">
-            {{ editor.fieldError('field') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('field') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('strategy')" required>
+        <XhFieldRoot required>
           <XFieldLabel :help="fieldHint">
             {{ t('access.field_security.fields.strategy') }}
           </XFieldLabel>
           <XhFieldControl>
             <XSelect :value="editor.form.strategy" name="strategy" :options="formStrategyOptions" @update:value="value => editor.changeStrategy(value as FieldMaskStrategy)" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('strategy')">
-            {{ editor.fieldError('strategy') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XFieldLabel :help="editor.isMasked.value ? t('access.field_security.hint_write_only') : t('access.field_security.hint_plain_read_only')">
@@ -500,33 +474,26 @@ const fieldHint = computed(() => {
           </XhFieldControl>
         </XhFieldRoot>
         <template v-if="editor.form.strategy === 'PartialMask'">
-          <XhFieldRoot :invalid="!!editor.fieldError('keepHead')" required>
+          <XhFieldRoot required>
             <XhFieldLabel>{{ t('access.field_security.fields.keep_head') }}</XhFieldLabel>
             <XhFieldControl>
               <XNumberInput v-model:value="editor.form.keepHead" name="keepHead" :min="0" :max="MAX_MASK_KEEP" />
             </XhFieldControl>
-            <XhFieldErrorText v-if="editor.fieldError('keepHead')">
-              {{ editor.fieldError('keepHead') }}
-            </XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot :invalid="!!editor.fieldError('keepTail')" required>
+          <XhFieldRoot :invalid="fieldErrors.invalid('keepTail')" required>
             <XhFieldLabel>{{ t('access.field_security.fields.keep_tail') }}</XhFieldLabel>
             <XhFieldControl>
               <XNumberInput v-model:value="editor.form.keepTail" name="keepTail" :min="0" :max="MAX_MASK_KEEP" />
             </XhFieldControl>
-            <XhFieldErrorText v-if="editor.fieldError('keepTail')">
-              {{ editor.fieldError('keepTail') }}
-            </XhFieldErrorText>
+            <XhFieldErrorText>{{ fieldErrors.error('keepTail') }}</XhFieldErrorText>
           </XhFieldRoot>
         </template>
-        <XhFieldRoot v-if="editor.form.strategy === 'Redact'" :invalid="!!editor.fieldError('replacement')" required>
+        <XhFieldRoot v-if="editor.form.strategy === 'Redact'" :invalid="fieldErrors.invalid('replacement')" required>
           <XhFieldLabel>{{ t('access.field_security.fields.replacement') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.replacement" name="replacement" clearable :max-length="100" :placeholder="t('access.field_security.ph_replacement')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('replacement')">
-            {{ editor.fieldError('replacement') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('replacement') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('access.field_security.fields.status') }}</XhFieldLabel>
@@ -534,18 +501,12 @@ const fieldHint = computed(() => {
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('remark')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('access.field_security.fields.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.remark" name="remark" clearable :placeholder="t('access.field_security.ph_remark')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('remark')">
-            {{ editor.fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

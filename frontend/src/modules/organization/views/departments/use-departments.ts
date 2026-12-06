@@ -5,6 +5,7 @@
 
 import type { Ref } from 'vue'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import type { SelectOption, TreeSelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
@@ -47,6 +48,23 @@ export interface DepartmentForm {
 }
 
 export type DepartmentEditorMode = 'create' | 'edit'
+
+/** 部门弹窗提交前要校验的字段 */
+export type DepartmentField = 'code' | 'name'
+
+/**
+ * 部门弹窗的问题：名称必填，编码只在新建时填，字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑
+ */
+export function departmentFormProblems(t: (key: string, values?: Record<string, unknown>) => string, form: DepartmentForm, isEdit: boolean): FieldProblems<DepartmentField> {
+  const required = (field: string) => t('common.messages.field_required', { field })
+  return {
+    name: !form.name.trim() && required(t('organization.departments.fields.name')),
+    code: !isEdit && !form.code.trim() && required(t('organization.departments.fields.code')),
+  }
+}
 
 /** 任职弹窗表单：添加成员与编辑任职共用（用户只在添加时选；主部门只在添加时可勾，已有归属设主走「设为主部门」） */
 export interface MembershipForm {
@@ -197,8 +215,6 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
   const mode = ref<DepartmentEditorMode>('create')
   const editing = ref<DepartmentRow | null>(null)
   const form = reactive<DepartmentForm>(emptyDepartmentForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
   const leaderOptions = ref<UserOption[]>([])
   const leaderLoading = ref(false)
@@ -209,8 +225,6 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
 
   function reset(next: Partial<DepartmentForm> = {}) {
     Object.assign(form, emptyDepartmentForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
     leaderOptions.value = []
   }
 
@@ -249,8 +263,11 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
     open.value = true
   }
 
-  /** leaders：能检索用户时才取现任负责人（看不了用户时负责人一栏不显示，原样带回） */
-  function startEdit(row: DepartmentRow, leaders = false) {
+  /**
+   * leaders：能检索用户时才取现任负责人（看不了用户时负责人一栏不显示，原样带回）
+   * 返回补取负责人的过程，取不到时拒绝，由页面提示
+   */
+  function startEdit(row: DepartmentRow, leaders = false): Promise<void> {
     mode.value = 'edit'
     editing.value = row
     reset({
@@ -267,34 +284,25 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
       status: row.status,
     })
     open.value = true
-    if (leaders && row.leaderUserId)
-      void seedLeader(row.id, row.leaderUserId)
+    return leaders && row.leaderUserId
+      ? seedLeader(row.id, row.leaderUserId)
+      : Promise.resolve()
   }
 
   /** 把现任负责人补进候选：他可能不在第一页，不补就显示不出名字 */
   async function seedLeader(departmentId: string, userId: string) {
-    try {
-      const user = await usersApi.get({ id: userId })
-      if (editing.value?.id === departmentId && form.leaderUserId === userId && !leaderOptions.value.some(option => option.value === userId)) {
-        leaderOptions.value = [
-          { label: user.displayName, value: user.id, description: user.userName },
-          ...leaderOptions.value,
-        ]
-      }
-    }
-    catch (error) {
-      submitError.value = describe(error)
+    const user = await usersApi.get({ id: userId })
+    if (editing.value?.id === departmentId && form.leaderUserId === userId && !leaderOptions.value.some(option => option.value === userId)) {
+      leaderOptions.value = [
+        { label: user.displayName, value: user.id, description: user.userName },
+        ...leaderOptions.value,
+      ]
     }
   }
 
-  function fieldError(field: keyof DepartmentForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
+  /** 保存成功关掉弹窗并返回 true；被拒（如移动成环）时抛出，弹窗保持打开 */
   async function submit(): Promise<boolean> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (mode.value === 'edit' && current) {
@@ -331,17 +339,6 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
       open.value = false
       return true
     }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
-    }
     finally {
       submitting.value = false
     }
@@ -357,8 +354,6 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
     leaderOptions,
     leaderLoading,
     searchLeaders,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,
@@ -480,7 +475,7 @@ export interface MembershipOptionScope {
 
 /**
  * 任职弹窗：添加成员与编辑任职，用户与主部门不在编辑里改
- * 候选用户与启用中的岗位在打开时取（各前 100 条）
+ * 候选用户与启用中的岗位在打开时取（各前 100 条），取不到时打开返回的过程拒绝，由页面提示
  * 编辑时原岗位已停用也补进候选，免得选中值显示为空
  */
 export function useMembershipEditor() {
@@ -492,8 +487,6 @@ export function useMembershipEditor() {
   const userOptions = ref<UserOption[]>([])
   const positionOptions = ref<SelectOption[]>([])
   const optionsLoading = ref(false)
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
@@ -533,9 +526,6 @@ export function useMembershipEditor() {
         positionOptions.value = options
       }
     }
-    catch (error) {
-      submitError.value = describe(error)
-    }
     finally {
       optionsLoading.value = false
     }
@@ -543,8 +533,6 @@ export function useMembershipEditor() {
 
   function reset(next: Partial<MembershipForm> = {}) {
     Object.assign(form, emptyMembershipForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate(targetDepartmentId: string, scope: MembershipOptionScope) {
@@ -574,14 +562,9 @@ export function useMembershipEditor() {
     return loadOptions({ users: false, positions: scope.positions })
   }
 
-  function fieldError(field: keyof MembershipForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
+  /** 保存成功关掉弹窗并返回 true；被拒时抛出，弹窗保持打开 */
   async function submit(): Promise<boolean> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (mode.value === 'edit' && current) {
@@ -612,17 +595,6 @@ export function useMembershipEditor() {
       open.value = false
       return true
     }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
-    }
     finally {
       submitting.value = false
     }
@@ -637,8 +609,6 @@ export function useMembershipEditor() {
     userOptions,
     positionOptions,
     optionsLoading,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

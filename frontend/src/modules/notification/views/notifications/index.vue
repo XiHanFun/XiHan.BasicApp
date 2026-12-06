@@ -26,6 +26,7 @@ import {
   XhDrawerRoot,
   XhDrawerTitle,
   XhFieldControl,
+  XhFieldErrorText,
   XhFieldLabel,
   XhFieldRoot,
   XhFormRoot,
@@ -40,22 +41,21 @@ import {
 import { computed, h, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { IconPicker, NotificationContent, renderTag, SchemaPage, XContentEditorField, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XMdEditor, XPopconfirm, XSegmented, XSelect, XTagsInput } from '~/components'
-import { dialog, toast } from '~/composables'
+import { dialog, toast, useFieldErrors } from '~/composables'
 import { NotificationContentFormat as CONTENT_FORMATS, DeliveryChannel as DELIVERY_CHANNELS, notifications as notificationsApi, NotificationPriority as PRIORITIES, NotificationTargetType as TARGET_TYPES, NotificationType as TYPES } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { downloadBlob, formatDate } from '~/utils'
 import { contentFormatLabel, deliveryChannelLabel, errorText, notificationTypeLabel, notificationTypeTone, priorityLabel, targetTypeLabel } from '../../labels'
 import {
   emptyNotificationForm,
-  findNotificationProblem,
   loadDepartmentOptions,
   loadRecipients,
   loadRoleOptions,
   loadUnreadForExport,
   needsTargets,
   normalizeChannels,
+  notificationProblems,
   notificationResource,
-  problemMessage,
   readRate,
   RECIPIENT_PAGE_SIZE,
   recipientFilterLabel,
@@ -365,17 +365,21 @@ async function ensureTargetOptions(type: NotificationTargetType) {
 // ── 新建 / 编辑（未发布才可） ────────────────────────────────────
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 const form = reactive<NotificationForm>(emptyNotificationForm())
 /** 正文按 Markdown 编辑（Markdown 用 md-editor-v3，其余格式用文本框） */
 const isMarkdownContent = computed(() => form.contentFormat === 'Markdown')
 const modalTitle = computed(() => (form.id
   ? t('notification.notifications.edit_title')
   : t('notification.notifications.add_title')))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => notificationProblems(t, form),
+  root: editFormId,
+})
 
 function openCreate() {
   Object.assign(form, emptyNotificationForm())
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
 }
 
@@ -388,7 +392,7 @@ async function openEdit(row: NotificationRow) {
       return
     }
     Object.assign(form, toNotificationForm(detail))
-    submitError.value = null
+    fieldErrors.clear()
     void ensureTargetOptions(form.targetType)
     modalVisible.value = true
   }
@@ -416,13 +420,9 @@ function changeChannels(value: string[]) {
 }
 
 async function onSubmit() {
-  const problem = findNotificationProblem(form)
-  if (problem) {
-    toast.warning(problemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id) {
       await notificationsApi.update(toUpdateBody({ ...form, id: form.id }))
@@ -436,7 +436,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('notification.notifications.msg_save_failed')
+    toast.danger(errorText(error) || t('notification.notifications.msg_save_failed'))
   }
   finally {
     submitting.value = false
@@ -647,11 +647,12 @@ async function exportUnread() {
     <!-- 新建 / 编辑 -->
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitting" :form-id="editFormId" :width="760">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="notification-form" @submit="onSubmit">
-        <XhFieldRoot class="xh-span-2" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('title')" class="xh-span-2" required>
           <XhFieldLabel>{{ t('notification.notifications.form_title') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.title" name="title" clearable :max-length="200" :placeholder="t('notification.notifications.form_title_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('title') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.notifications.form_priority') }}</XhFieldLabel>
@@ -709,23 +710,26 @@ async function exportUnread() {
             </XhCheckboxGroupRoot>
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot v-if="form.targetType === 'User'" class="xh-span-2" required>
+        <XhFieldRoot v-if="form.targetType === 'User'" :invalid="fieldErrors.invalid('targetIds')" class="xh-span-2" required>
           <XhFieldLabel>{{ t('notification.notifications.form_user_ids') }}</XhFieldLabel>
           <XhFieldControl>
             <XTagsInput v-model:value="form.targetIds" :placeholder="t('notification.notifications.form_user_ids_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('targetIds') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-else-if="form.targetType === 'Role'" class="xh-span-2" required>
+        <XhFieldRoot v-else-if="form.targetType === 'Role'" :invalid="fieldErrors.invalid('targetIds')" class="xh-span-2" required>
           <XhFieldLabel>{{ t('notification.notifications.form_role_ids') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect :value="form.targetIds" name="targetIds" multiple clearable :loading="targetLoading" :options="roleOptions" @update:value="changeTargetIds" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('targetIds') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-else-if="needsTargets(form.targetType)" class="xh-span-2" required>
+        <XhFieldRoot v-else-if="needsTargets(form.targetType)" :invalid="fieldErrors.invalid('targetIds')" class="xh-span-2" required>
           <XhFieldLabel>{{ t('notification.notifications.form_department_ids') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect :value="form.targetIds" name="targetIds" multiple clearable :loading="targetLoading" :options="departmentOptions" @update:value="changeTargetIds" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('targetIds') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.notifications.form_icon') }}</XhFieldLabel>
@@ -777,9 +781,6 @@ async function exportUnread() {
             <XhSwitch v-model:checked="form.isPopup" name="isPopup" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 

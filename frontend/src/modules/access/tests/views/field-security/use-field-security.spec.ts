@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { COMMON_FIELD_PREFIX, fieldSecurityResource, fieldTitleKey, flattenDepartments, messageKeys, toDefinition, useFieldRuleEditor } from '@/modules/access/views/field-security/use-field-security'
+import { COMMON_FIELD_PREFIX, fieldRuleProblems, fieldSecurityResource, fieldTitleKey, flattenDepartments, messageKeys, toDefinition, useFieldRuleEditor } from '@/modules/access/views/field-security/use-field-security'
 import { fieldSecurity, users as usersApi } from '~/contracts'
 import { QueryOperator } from '~/types/contracts'
 
@@ -57,6 +57,23 @@ describe('field security definition', () => {
     expect(toDefinition(form({ strategy: 'PartialMask' }))).toMatchObject({ keepHead: 3, keepTail: 4, replacement: null })
     expect(toDefinition(form({ strategy: 'Redact' }))).toMatchObject({ keepHead: null, replacement: '[secret]' })
     expect(toDefinition(form({ strategy: 'None' })).isEditable).toBe(false)
+  })
+
+  it('提交前查出全部问题：目标、实体、字段要选，部分脱敏不能前后都不保留，替换文字要填显示文字', () => {
+    const t = (key: string) => key
+    /** 只留报了问题的字段 */
+    const problemsOf = (value: Parameters<typeof toDefinition>[0]) => Object.fromEntries(Object.entries(fieldRuleProblems(t, value)).filter(([, message]) => message))
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ targetId: '', entity: '', field: '' }))).toEqual({
+      targetId: 'access.field_security.msg_target_required',
+      entity: 'access.field_security.msg_entity_required',
+      field: 'access.field_security.msg_field_required',
+    })
+    expect(problemsOf(form({ strategy: 'PartialMask', keepHead: 0, keepTail: 0 }))).toEqual({ keepTail: 'access.field_security.msg_keep_zero' })
+    expect(problemsOf(form({ strategy: 'PartialMask', keepHead: 0, keepTail: 2 }))).toEqual({})
+    expect(problemsOf(form({ strategy: 'Redact', replacement: '  ' }))).toEqual({ replacement: 'access.field_security.msg_replacement_required' })
+    // 不是替换文字时显示文字不用填
+    expect(problemsOf(form({ replacement: '' }))).toEqual({})
   })
 
   it('lists active departments with their path, keeping the children of a disabled one', () => {

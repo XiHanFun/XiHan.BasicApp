@@ -1,6 +1,6 @@
 import type { EmailConfigForm, EmailConfigRow } from '@/modules/notification/views/email-configs/email-config'
 import { describe, expect, it } from 'vitest'
-import { EMAIL_CONFIG_QUERY, emailConfigProblemMessage, emailConfigResource, emptyEmailConfigForm, findEmailConfigProblem, isEmailAddress, toCreateBody, toEmailConfigForm, toUpdateBody } from '@/modules/notification/views/email-configs/email-config'
+import { EMAIL_CONFIG_QUERY, emailConfigProblems, emailConfigResource, emptyEmailConfigForm, isEmailAddress, toCreateBody, toEmailConfigForm, toUpdateBody } from '@/modules/notification/views/email-configs/email-config'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
 
@@ -43,6 +43,11 @@ function form(patch: Partial<EmailConfigForm> = {}): EmailConfigForm {
   }
 }
 
+/** 只留报了问题的字段 */
+function problemsOf(value: EmailConfigForm) {
+  return Object.fromEntries(Object.entries(emailConfigProblems(t, value)).filter(([, message]) => message))
+}
+
 const ROW: EmailConfigRow = {
   id: 'c1',
   code: 'smtp-main',
@@ -81,15 +86,16 @@ describe('邮件配置的列表筛选', () => {
 })
 
 describe('邮件配置的表单', () => {
-  it('提交前找出第一处问题：编码文法、名称、主机、端口与发件地址；发件人名称与密码可空', () => {
-    expect(findEmailConfigProblem(form())).toBeNull()
-    expect(findEmailConfigProblem(form({ code: 'SMTP main' }))).toBe('code')
-    expect(findEmailConfigProblem(form({ name: '' }))).toBe('name')
-    expect(findEmailConfigProblem(form({ smtpHost: ' ' }))).toBe('smtp_host')
-    expect(findEmailConfigProblem(form({ smtpPort: null }))).toBe('smtp_port')
-    expect(findEmailConfigProblem(form({ smtpPort: 70000 }))).toBe('smtp_port')
-    expect(findEmailConfigProblem(form({ fromEmail: 'nope' }))).toBe('from_email')
-    expect(findEmailConfigProblem(form({ fromEmail: 'Brand <noreply@example.com>' }))).toBe('from_email')
+  it('提交前查出全部问题：编码文法、名称、主机、端口与发件地址；发件人名称与密码可空', () => {
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ code: 'SMTP main' }))).toEqual({ code: 'notification.email_configs.message.input_config_code' })
+    expect(problemsOf(form({ name: '' }))).toEqual({ name: 'notification.email_configs.message.input_config_name' })
+    expect(problemsOf(form({ smtpHost: ' ' }))).toEqual({ smtpHost: 'notification.email_configs.message.input_smtp_host' })
+    expect(problemsOf(form({ smtpPort: null }))).toEqual({ smtpPort: 'notification.email_configs.message.input_smtp_port' })
+    expect(problemsOf(form({ smtpPort: 70000 }))).toEqual({ smtpPort: 'notification.email_configs.message.input_smtp_port' })
+    expect(problemsOf(form({ fromEmail: 'nope' }))).toEqual({ fromEmail: 'notification.email_configs.message.input_from_email' })
+    expect(problemsOf(form({ fromEmail: 'Brand <noreply@example.com>' }))).toEqual({ fromEmail: 'notification.email_configs.message.input_from_email' })
+    expect(Object.keys(problemsOf(form({ name: '', smtpHost: '', fromEmail: '' })))).toEqual(['name', 'smtpHost', 'fromEmail'])
     expect(['noreply@example.com', 'a.b+c@mail.example.co'].every(isEmailAddress)).toBe(true)
     expect([
       '@example.com',
@@ -98,8 +104,7 @@ describe('邮件配置的表单', () => {
       'a@b.',
       'a b@c.com',
     ].some(isEmailAddress)).toBe(false)
-    expect(findEmailConfigProblem(form({ id: 'c1', code: '' }))).toBeNull()
-    expect(emailConfigProblemMessage(t, 'smtp_port')).toBe('notification.email_configs.message.input_smtp_port')
+    expect(problemsOf(form({ id: 'c1', code: '' }))).toEqual({})
   })
 
   it('新建带编码，空白写 null；编辑不带编码，密码留空即保留（不回显）', () => {

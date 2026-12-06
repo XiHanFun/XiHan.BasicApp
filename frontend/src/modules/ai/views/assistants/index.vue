@@ -16,10 +16,10 @@ import { XhFieldControl, XhFieldDescription, XhFieldErrorText, XhFieldLabel, XhF
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { aiAssistants } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { assistantsResource, useAssistantEditor } from './use-assistants'
+import { assistantProblems, assistantsResource, useAssistantEditor } from './use-assistants'
 
 defineOptions({ name: 'AiAssistantsPage' })
 
@@ -29,6 +29,11 @@ const resource = assistantsResource()
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => assistantProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 function reload() {
@@ -203,6 +208,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.startCreate()
       loadTools()
       break
@@ -233,6 +239,7 @@ function loadTools() {
 
 async function handleEdit(row: AssistantRow) {
   try {
+    fieldErrors.clear()
     await editor.startEdit(row.id)
   }
   catch (error) {
@@ -287,12 +294,15 @@ const modalTitle = computed(() => editor.isEdit.value
   : t('ai.assistants.modal_add_title'))
 
 async function onSubmit() {
-  if (await editor.submit()) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
   }
-  else if (editor.submitError.value) {
-    toast.danger(editor.submitError.value)
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 </script>
@@ -306,41 +316,31 @@ async function onSubmit() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" required>
           <XhFieldLabel>{{ t('ai.assistants.form_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable :disabled="editor.isEdit.value" :placeholder="t('ai.assistants.form_code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('ai.assistants.form_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('providerCode')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_provider_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.providerCode" name="providerCode" clearable :placeholder="t('ai.assistants.form_provider_code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('providerCode')">
-            {{ editor.fieldError('providerCode') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('promptCode')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_prompt_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.promptCode" name="promptCode" clearable :placeholder="t('ai.assistants.form_prompt_code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('promptCode')">
-            {{ editor.fieldError('promptCode') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_enable_knowledge') }}</XhFieldLabel>
@@ -352,50 +352,35 @@ async function onSubmit() {
             {{ t('ai.assistants.form_knowledge_unavailable') }}
           </XhFieldDescription>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('knowledgeProviderCode')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_knowledge_provider_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.knowledgeProviderCode" name="knowledgeProviderCode" clearable :placeholder="t('ai.assistants.form_provider_code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('knowledgeProviderCode')">
-            {{ editor.fieldError('knowledgeProviderCode') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('knowledgeTopK')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_knowledge_top_k') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.knowledgeTopK" name="knowledgeTopK" :min="1" :max="20" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('knowledgeTopK')">
-            {{ editor.fieldError('knowledgeTopK') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('historyRounds')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_history_rounds') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.historyRounds" name="historyRounds" :min="0" :max="50" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('historyRounds')">
-            {{ editor.fieldError('historyRounds') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('avatar')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_avatar') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.avatar" name="avatar" clearable :placeholder="t('ai.assistants.form_avatar_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('avatar')">
-            {{ editor.fieldError('avatar') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.common.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('ai.assistants.form_is_default') }}</XhFieldLabel>
@@ -403,52 +388,37 @@ async function onSubmit() {
             <XhSwitch v-model:checked="editor.form.isDefault" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot v-if="!editor.isEdit.value" :invalid="!!editor.fieldError('status')">
+        <XhFieldRoot v-if="!editor.isEdit.value">
           <XhFieldLabel>{{ t('ai.common.status') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('status')">
-            {{ editor.fieldError('status') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('tools')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XFieldLabel :help="t('ai.assistants.form_tools_hint')">
             {{ t('ai.assistants.form_tools') }}
           </XFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.tools" name="tools" multiple clearable :options="editor.toolOptions.value" :placeholder="t('ai.assistants.form_tools_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('tools')">
-            {{ editor.fieldError('tools') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('description')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('ai.assistants.form_description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('greeting')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('ai.assistants.form_greeting') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.greeting" name="greeting" clearable :rows="3" type="textarea" :placeholder="t('ai.assistants.form_greeting_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('greeting')">
-            {{ editor.fieldError('greeting') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('remark')" class="xh-span-2">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('ai.common.remark') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.remark" name="remark" clearable :rows="2" type="textarea" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('remark')">
-            {{ editor.fieldError('remark') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
       </XhFormRoot>
     </XEditModal>

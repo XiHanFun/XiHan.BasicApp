@@ -274,7 +274,6 @@ export default {
       quota_text: '{permits} 回 / {seconds} 秒',
       msg_saved: '上限を保存しました',
       msg_status_changed: '状態を更新しました',
-      msg_quota_incomplete: '個別設定には回数と期間の両方が必要です',
     },
     external_parties: {
       title: '外部主体',
@@ -298,7 +297,6 @@ export default {
       action_detach: '外す',
       action_attach: '追加',
       msg_status_changed: '状態を更新しました',
-      msg_incomplete: 'コード・名前・種別は必須です',
       msg_accounts_attached: 'アカウントを追加しました',
       msg_master_set: '主アカウントを変更しました',
       msg_account_detached: 'アカウントを外しました',

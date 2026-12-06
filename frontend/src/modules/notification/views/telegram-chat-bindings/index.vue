@@ -7,11 +7,11 @@
 import type { TelegramChatBindingCode, TelegramChatBindingForm, TelegramChatBindingOptions, TelegramChatBindingRow } from './telegram-chat-binding'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot } from '@xihan-ui/vue'
+import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, renderTag, SchemaPage, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { telegramChatBindings as bindingsApi } from '~/contracts'
 import { copyToClipboard, formatDate } from '~/utils'
 import { errorText } from '../../labels'
@@ -22,9 +22,8 @@ import {
   chatLabel,
   confirmBinding,
   emptyTelegramChatBindingForm,
-  findTelegramChatBindingProblem,
   searchOwners,
-  telegramChatBindingProblemMessage,
+  telegramChatBindingProblems,
   telegramChatBindingResource,
   toCreateBody,
   VALID_MINUTES,
@@ -214,7 +213,6 @@ function onAction(payload: SchemaActionPayload) {
 // ── 生成绑定码 ─────────────────────────────────────────────────
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 const form = reactive<TelegramChatBindingForm>(emptyTelegramChatBindingForm())
 const options = ref<TelegramChatBindingOptions>({ ownerKinds: [], bots: [] })
 const ownerOptions = ref<SelectOption[]>([])
@@ -226,6 +224,11 @@ const botOptions = computed<SelectOption[]>(() => options.value.bots.map(bot => 
   value: bot.id,
 })))
 const kindOptions = computed<SelectOption[]>(() => options.value.ownerKinds.map(kind => ({ label: kind.label, value: kind.kind })))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => telegramChatBindingProblems(t, form),
+  root: editFormId,
+})
 
 async function openCreate() {
   try {
@@ -239,7 +242,7 @@ async function openCreate() {
   if (options.value.bots.length === 1)
     form.botId = options.value.bots[0]!.id
   ownerOptions.value = []
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
   if (options.value.ownerKinds.length === 1)
     onKindChange(options.value.ownerKinds[0]!.kind)
@@ -287,13 +290,9 @@ const codeVisible = ref(false)
 const issued = ref<TelegramChatBindingCode | null>(null)
 
 async function onSubmit() {
-  const problem = findTelegramChatBindingProblem(form)
-  if (problem) {
-    toast.warning(telegramChatBindingProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitting.value = true
-  submitError.value = null
   try {
     issued.value = await bindingsApi.create(toCreateBody(form))
     modalVisible.value = false
@@ -301,7 +300,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('notification.telegram_chat_bindings.message.create_failed')
+    toast.danger(errorText(error) || t('notification.telegram_chat_bindings.message.create_failed'))
   }
   finally {
     submitting.value = false
@@ -347,19 +346,21 @@ async function removeRow(row: TelegramChatBindingRow) {
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <XEditModal v-model:show="modalVisible" :title="t('notification.telegram_chat_bindings.form.title')" :loading="submitting" :form-id="editFormId">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate data-testid="telegram-chat-binding-form" @submit="onSubmit">
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('botId')" required>
           <XhFieldLabel>{{ t('notification.telegram_chat_bindings.form.bot') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="form.botId" name="botId" :options="botOptions" :placeholder="t('notification.telegram_chat_bindings.form.bot_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('botId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('ownerKind')" required>
           <XhFieldLabel>{{ t('notification.telegram_chat_bindings.form.owner_kind') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect :value="form.ownerKind" name="ownerKind" :options="kindOptions" :placeholder="t('notification.telegram_chat_bindings.form.owner_kind_placeholder')" @update:value="onKindChange" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('ownerKind') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('ownerKey')" class="xh-span-2" required>
           <XFieldLabel :help="t('notification.telegram_chat_bindings.form.owner_help')">
             {{ t('notification.telegram_chat_bindings.form.owner') }}
           </XFieldLabel>
@@ -376,14 +377,16 @@ async function removeRow(row: TelegramChatBindingRow) {
               @update:value="value => form.ownerKey = typeof value === 'string' && value ? value : null"
             />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('ownerKey') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('validMinutes')" required>
           <XFieldLabel :help="t('notification.telegram_chat_bindings.form.valid_minutes_help', { min: VALID_MINUTES.min, max: VALID_MINUTES.max })">
             {{ t('notification.telegram_chat_bindings.form.valid_minutes') }}
           </XFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="form.validMinutes" name="validMinutes" :min="VALID_MINUTES.min" :max="VALID_MINUTES.max" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('validMinutes') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.telegram_chat_bindings.form.remark') }}</XhFieldLabel>
@@ -396,9 +399,6 @@ async function removeRow(row: TelegramChatBindingRow) {
         </p>
         <p class="xh-span-2 text-caption text-fg-muted">
           {{ t('notification.telegram_chat_bindings.form.flow_hint') }}
-        </p>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
         </p>
       </XhFormRoot>
     </XEditModal>

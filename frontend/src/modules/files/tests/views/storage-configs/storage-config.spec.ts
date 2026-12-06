@@ -1,6 +1,6 @@
 import type { StorageConfigForm, StorageConfigRow } from '@/modules/files/views/storage-configs/storage-config'
 import { describe, expect, it } from 'vitest'
-import { configProblemMessage, emptyStorageConfigForm, findConfigProblem, STORAGE_CONFIG_QUERY, toCreateBody, toStorageConfigForm, toUpdateBody } from '@/modules/files/views/storage-configs/storage-config'
+import { emptyStorageConfigForm, STORAGE_CONFIG_QUERY, storageConfigProblems, toCreateBody, toStorageConfigForm, toUpdateBody } from '@/modules/files/views/storage-configs/storage-config'
 import { toPageRequest } from '~/contracts'
 import { QueryOperator } from '~/types/contracts'
 
@@ -8,6 +8,11 @@ function t(key: string, values?: Record<string, unknown>) {
   return `${key}${values
     ? JSON.stringify(values)
     : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(form: StorageConfigForm, hasSecret: boolean) {
+  return Object.fromEntries(Object.entries(storageConfigProblems(t, form, hasSecret)).filter(([, message]) => message))
 }
 
 function remoteForm(patch: Partial<StorageConfigForm> = {}): StorageConfigForm {
@@ -64,35 +69,35 @@ describe('存储配置的列表筛选', () => {
 })
 
 describe('存储配置的表单', () => {
-  it('提交前找出第一处问题：编码含空白、桶名不合规则、远程存储缺地址或密钥', () => {
-    expect(findConfigProblem(remoteForm(), false)).toBeNull()
-    expect(findConfigProblem(remoteForm({ code: 'oss main' }), false)).toBe('code')
-    expect(findConfigProblem(remoteForm({ name: '  ' }), false)).toBe('name')
-    expect(findConfigProblem(remoteForm({ bucket: 'My_Bucket' }), false)).toBe('bucket')
-    expect(findConfigProblem(remoteForm({ bucket: '-ab' }), false)).toBe('bucket')
-    expect(findConfigProblem(remoteForm({ endpoint: 'oss-cn-hangzhou.aliyuncs.com' }), false)).toBe('endpoint')
-    expect(findConfigProblem(remoteForm({ endpoint: 'ftp://host' }), false)).toBe('endpoint')
-    expect(findConfigProblem(remoteForm({ accessKeyId: '' }), false)).toBe('access_key_id')
-    expect(findConfigProblem(remoteForm({ secretAccessKey: '' }), false)).toBe('secret')
-    expect(configProblemMessage(t, 'bucket')).toBe('files.storage_configs.problems.bucket')
+  it('提交前查出全部问题：编码含空白、桶名不合规则、远程存储缺地址或密钥', () => {
+    expect(problemsOf(remoteForm(), false)).toEqual({})
+    expect(problemsOf(remoteForm({ code: 'oss main' }), false)).toEqual({ code: 'files.storage_configs.problems.code' })
+    expect(problemsOf(remoteForm({ name: '  ' }), false)).toEqual({ name: 'files.storage_configs.problems.name' })
+    expect(problemsOf(remoteForm({ bucket: 'My_Bucket' }), false)).toEqual({ bucket: 'files.storage_configs.problems.bucket' })
+    expect(problemsOf(remoteForm({ bucket: '-ab' }), false)).toEqual({ bucket: 'files.storage_configs.problems.bucket' })
+    expect(problemsOf(remoteForm({ endpoint: 'oss-cn-hangzhou.aliyuncs.com' }), false)).toEqual({ endpoint: 'files.storage_configs.problems.endpoint' })
+    expect(problemsOf(remoteForm({ endpoint: 'ftp://host' }), false)).toEqual({ endpoint: 'files.storage_configs.problems.endpoint' })
+    expect(problemsOf(remoteForm({ accessKeyId: '' }), false)).toEqual({ accessKeyId: 'files.storage_configs.problems.access_key_id' })
+    expect(problemsOf(remoteForm({ secretAccessKey: '' }), false)).toEqual({ secretAccessKey: 'files.storage_configs.problems.secret' })
+    expect(Object.keys(problemsOf(remoteForm({ name: '', bucket: '', endpoint: '' }), false))).toEqual(['name', 'bucket', 'endpoint'])
   })
 
   it('本地存储只看桶；编辑时编码不校验，已存了密钥的留空即保留', () => {
-    expect(findConfigProblem({
+    expect(problemsOf({
       ...emptyStorageConfigForm(),
       code: 'local',
       name: '本地',
       bucket: 'files',
-    }, false)).toBeNull()
-    expect(findConfigProblem({
+    }, false)).toEqual({})
+    expect(problemsOf({
       ...emptyStorageConfigForm(),
       code: 'local',
       name: '本地',
       bucket: 'ab',
-    }, false)).toBe('bucket')
-    expect(findConfigProblem(remoteForm({ id: 'c1', code: '', secretAccessKey: '' }), true)).toBeNull()
+    }, false)).toEqual({ bucket: 'files.storage_configs.problems.bucket' })
+    expect(problemsOf(remoteForm({ id: 'c1', code: '', secretAccessKey: '' }), true)).toEqual({})
     // 本地改成远程：原来没有密钥，仍要填
-    expect(findConfigProblem(remoteForm({ id: 'c1', secretAccessKey: '' }), false)).toBe('secret')
+    expect(problemsOf(remoteForm({ id: 'c1', secretAccessKey: '' }), false)).toEqual({ secretAccessKey: 'files.storage_configs.problems.secret' })
   })
 
   it('本地存储的请求不带远程设置、条件写入恒为开，停用的配置不会设为缺省，空串写成 null', () => {

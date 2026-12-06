@@ -7,11 +7,11 @@
 import type { Tone } from '@xihan-ui/core'
 import type { Component } from 'vue'
 import type { ResponseOf } from '~/contracts'
-import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhSeparator, XhStepsDescription, XhStepsIndicator, XhStepsItem, XhStepsList, XhStepsRoot, XhStepsSeparator, XhStepsTitle, XhStepsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
+import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhSeparator, XhStepsDescription, XhStepsIndicator, XhStepsItem, XhStepsList, XhStepsRoot, XhStepsSeparator, XhStepsTitle, XhStepsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { computed, defineAsyncComponent, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XInput, XJsonBlock, XPopconfirm } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { approvals, tasks } from '~/contracts'
 import { prepareViewSources, resolveView } from '~/router/views'
 import { formatDate } from '~/utils'
@@ -55,6 +55,18 @@ const mode = ref<'none' | 'transfer' | 'addSign'>('none')
 const transferTarget = ref<string | null>(null)
 const addSignUsers = ref<string[]>([])
 const withdrawReason = ref('')
+/** 转办对象与加签用户的必填报在字段下方；后端返回的错误用 toast */
+const handleSection = useTemplateRef<HTMLElement>('handleSection')
+const handleFieldErrors = useFieldErrors({
+  validate: () => ({
+    transferTarget: mode.value === 'transfer' && !transferTarget.value && t('workflow.approvals.transfer_required'),
+    addSignUsers: mode.value === 'addSign' && addSignUsers.value.length === 0 && t('workflow.approvals.add_sign_required'),
+  }),
+  root: handleSection,
+})
+
+// 切换办理方式时收起上一种报出的错误
+watch(mode, () => handleFieldErrors.clear())
 
 const outcomes = computed(() => handleOutcomes(detail.value?.task?.allowedOutcomes ?? []))
 /** 非审批业务流程：节点表单数据原文（空对象不展示） */
@@ -164,13 +176,12 @@ async function transfer() {
   const task = detail.value?.task
   if (!task)
     return
-  if (!transferTarget.value) {
-    toast.warning(t('workflow.approvals.transfer_required'))
+  const targetUserId = transferTarget.value
+  if (!handleFieldErrors.check() || !targetUserId)
     return
-  }
   submitting.value = true
   try {
-    await tasks.transfer({ id: task.taskId, targetUserId: transferTarget.value, comment: comment.value.trim() || null })
+    await tasks.transfer({ id: task.taskId, targetUserId, comment: comment.value.trim() || null })
     toast.success(t('workflow.approvals.msg_transferred'))
     finish()
   }
@@ -186,10 +197,8 @@ async function addSign() {
   const task = detail.value?.task
   if (!task)
     return
-  if (addSignUsers.value.length === 0) {
-    toast.warning(t('workflow.approvals.add_sign_required'))
+  if (!handleFieldErrors.check())
     return
-  }
   submitting.value = true
   try {
     await tasks.addAssignees({ id: task.taskId, userIds: addSignUsers.value, comment: comment.value.trim() || null })
@@ -300,7 +309,7 @@ async function withdraw() {
         </section>
 
         <!-- 办理 -->
-        <section v-if="detail.task" class="flex flex-col gap-2" :aria-label="t('workflow.approvals.section_handle')">
+        <section v-if="detail.task" ref="handleSection" class="flex flex-col gap-2" :aria-label="t('workflow.approvals.section_handle')">
           <XhSeparator>{{ t('workflow.approvals.section_handle') }} · {{ detail.task.nodeName }}</XhSeparator>
           <XhFieldRoot>
             <XhFieldLabel>{{ t('workflow.approvals.comment') }}</XhFieldLabel>
@@ -315,7 +324,7 @@ async function withdraw() {
           </XhFieldRoot>
 
           <div v-if="mode === 'transfer'" class="flex flex-col gap-2">
-            <XhFieldRoot>
+            <XhFieldRoot :invalid="handleFieldErrors.invalid('transferTarget')" required>
               <XhFieldLabel>{{ t('workflow.approvals.transfer_target') }}</XhFieldLabel>
               <XhFieldControl>
                 <WorkflowUserPicker
@@ -324,6 +333,7 @@ async function withdraw() {
                   @update:value="(value: string | string[] | null) => transferTarget = Array.isArray(value) ? (value[0] ?? null) : value"
                 />
               </XhFieldControl>
+              <XhFieldErrorText>{{ handleFieldErrors.error('transferTarget') }}</XhFieldErrorText>
             </XhFieldRoot>
             <div class="flex justify-end gap-2">
               <XhButton variant="subtle" size="sm" :disabled="submitting" @click="mode = 'none'">
@@ -336,7 +346,7 @@ async function withdraw() {
           </div>
 
           <div v-else-if="mode === 'addSign'" class="flex flex-col gap-2">
-            <XhFieldRoot>
+            <XhFieldRoot :invalid="handleFieldErrors.invalid('addSignUsers')" required>
               <XhFieldLabel>{{ t('workflow.approvals.add_sign_users') }}</XhFieldLabel>
               <XhFieldControl>
                 <WorkflowUserPicker
@@ -346,6 +356,7 @@ async function withdraw() {
                   @update:value="(value: string | string[] | null) => addSignUsers = Array.isArray(value) ? value : (value ? [value] : [])"
                 />
               </XhFieldControl>
+              <XhFieldErrorText>{{ handleFieldErrors.error('addSignUsers') }}</XhFieldErrorText>
             </XhFieldRoot>
             <div class="flex justify-end gap-2">
               <XhButton variant="subtle" size="sm" :disabled="submitting" @click="mode = 'none'">

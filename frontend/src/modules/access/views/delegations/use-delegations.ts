@@ -5,11 +5,14 @@
 
 import type { PermissionNameOf } from '../permissions/permission-names'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { delegations as delegationsApi, exportCenter, permissions as permissionsApi, roles as rolesApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type DelegationRow = ResponseOf<'delegations.list'>['items'][number]
 export type DelegationStatus = DelegationRow['status']
@@ -87,6 +90,20 @@ export function canRevoke(row: Pick<DelegationRow, 'status'>): boolean {
   return row.status === 'Pending' || row.status === 'Active'
 }
 
+/** 提交前要校验的字段 */
+export type DelegationField = 'delegateeId' | 'delegatorId' | 'expiresAt' | 'permission' | 'roleId'
+
+/** 新建委托表单的全部问题，字段名 → 文案；委托对象只看选中的那一种 */
+export function delegationProblems(t: Translate, form: DelegationForm): FieldProblems<DelegationField> {
+  return {
+    delegatorId: !form.delegatorId && t('access.delegations.msg_delegator_required'),
+    delegateeId: !form.delegateeId && t('access.delegations.msg_delegatee_required'),
+    roleId: form.targetKind === 'role' && !form.roleId && t('access.delegations.msg_role_required'),
+    permission: form.targetKind === 'permission' && !form.permission && t('access.delegations.msg_permission_required'),
+    expiresAt: form.expiresAt === null && t('access.delegations.msg_expiration_required'),
+  }
+}
+
 /** 表单 → 新建请求；到期时间由提交前校验保证有值 */
 export function toCreateRequest(form: DelegationForm): RequestOf<'delegations.create'> {
   return {
@@ -150,8 +167,6 @@ export function revokeDelegation(id: string): Promise<DelegationRow> {
 export function useDelegationEditor(isPlatformCaller: () => boolean) {
   const open = ref(false)
   const form = reactive<DelegationForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
   const userOptions = ref<DelegationOption[]>([])
   const userLoading = ref(false)
@@ -231,8 +246,6 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
 
   function start() {
     Object.assign(form, emptyForm())
-    fieldErrors.value = {}
-    submitError.value = null
     userOptions.value = []
     externalAccounts.clear()
     open.value = true
@@ -242,29 +255,12 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
     ])
   }
 
-  function fieldError(field: string): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功即关闭弹窗；失败原样抛出，由调用处提示 */
+  async function submit(): Promise<void> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       await delegationsApi.create(toCreateRequest(form))
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -274,8 +270,6 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
   return {
     open,
     form,
-    fieldErrors,
-    submitError,
     submitting,
     userOptions,
     userLoading,
@@ -286,7 +280,6 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
     searchUsers,
     setDelegatee,
     start,
-    fieldError,
     submit,
   }
 }

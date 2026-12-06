@@ -1,6 +1,11 @@
+import type { DatasourceForm } from '@/modules/codegeneration/views/code-gen/components/use-datasources'
 import { describe, expect, it } from 'vitest'
-import { datasourcesResource, useDatasourceEditor } from '@/modules/codegeneration/views/code-gen/components/use-datasources'
+import { datasourceProblems, datasourcesResource, emptyDatasourceForm, useDatasourceEditor } from '@/modules/codegeneration/views/code-gen/components/use-datasources'
 import { configureRequest } from '~/request'
+
+function t(key: string) {
+  return key
+}
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -103,7 +108,7 @@ describe('useDatasourceEditor', () => {
     await editor.startEdit('ds-1')
     expect(editor.form).toMatchObject({ sourceName: 'erp', password: '', connectionString: '' })
     editor.form.status = 'Disabled'
-    expect(await editor.submit('remark')).toBe(true)
+    await editor.submit('remark')
     const put = calls.find(c => c.method === 'PUT')!
     expect(put).toMatchObject({
       url: '/api/codegen-datasources/ds-1',
@@ -116,7 +121,7 @@ describe('useDatasourceEditor', () => {
     })
   })
 
-  it('新建的字段级错误挂回字段，弹窗保持打开', async () => {
+  it('新建时后端的失败原样抛出由页面提示，弹窗保持打开', async () => {
     record(() => json(400, {
       code: 'KERNEL_VALIDATION_001',
       status: 400,
@@ -128,9 +133,28 @@ describe('useDatasourceEditor', () => {
     }, 'application/problem+json'))
     const editor = useDatasourceEditor()
     editor.startCreate()
-    expect(await editor.submit('remark')).toBe(false)
+    await expect(editor.submit('remark')).rejects.toThrow('invalid')
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('host')).toBe('required')
+    expect(editor.submitting.value).toBe(false)
+  })
+
+  it('提交前查出全部问题：名称、主机、库名与用户名必填，只有空白也算没填', () => {
+    const problemsOf = (patch: Partial<DatasourceForm>) => Object.fromEntries(Object.entries(datasourceProblems(t, {
+      ...emptyDatasourceForm(),
+      ...patch,
+    })).filter(([, message]) => message))
+    expect(problemsOf({
+      sourceName: 'erp',
+      host: '127.0.0.1',
+      databaseName: 'erp',
+      userName: 'sa',
+    })).toEqual({})
+    expect(problemsOf({ sourceName: ' ', host: '' })).toEqual({
+      sourceName: 'codegeneration.code_gen.datasource.validate_source_name',
+      host: 'codegeneration.code_gen.datasource.validate_host',
+      databaseName: 'codegeneration.code_gen.datasource.validate_database_name',
+      userName: 'codegeneration.code_gen.datasource.validate_user_name',
+    })
   })
 
   it('换数据库类型时缺省端口跟着换，SQLite 不走端口', () => {

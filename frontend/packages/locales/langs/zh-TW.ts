@@ -46,6 +46,7 @@ export default {
       confirm_delete: '確定刪除「{name}」？刪除後無法復原。',
       delete_success: '刪除成功',
       validate_failed: '請檢查表單填寫內容',
+      field_required: '{field}不能為空',
       save_success: '儲存成功',
       save_failed: '儲存失敗',
       delete_failed: '刪除失敗',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: '驗證碼已傳送至電子郵件',
         msg_code_sent_phone: '驗證碼已傳送至手機',
         err_code_send_failed: '傳送失敗',
-        warn_code_incomplete: '請輸入完整的 6 位數驗證碼',
         msg_verify_success: '驗證成功',
         err_verify_failed: '驗證失敗',
         warn_new_email_required: '請輸入新的電子郵件',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Authenticator App (TOTP)',
         value_locked: '已鎖定',
         value_normal: '未鎖定',
-        warn_code_incomplete: '請輸入完整的 6 位數驗證碼',
         warn_password_required: '請輸入密碼',
       },
       stats: {

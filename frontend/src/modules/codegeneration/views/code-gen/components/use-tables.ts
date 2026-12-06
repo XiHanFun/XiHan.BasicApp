@@ -4,8 +4,11 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { codegenTables, toPageRequest, toSchemaPageResult } from '~/contracts'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type TableRow = ResponseOf<'codegen-tables.list'>['items'][number]
 export type TableDetail = ResponseOf<'codegen-tables.get'>
@@ -106,6 +109,55 @@ export function serializeEnabledActions(actions: readonly TableAction[]): null |
 /** 与后端同一条规则：导入逐行调新建，只勾导入会产出一个调不通的导入按钮 */
 export function actionsConflict(actions: readonly TableAction[]): boolean {
   return actions.includes('import') && !actions.includes('create')
+}
+
+type TableConfig = TableDetail['table']
+
+/** 编辑表配置弹窗的表单 */
+export interface TableEditForm {
+  tableName: string
+  tableComment: string
+  className: string
+  namespace: string
+  moduleName: string
+  businessName: string
+  functionName: string
+  author: string
+  templateType: TemplateType
+  deliveryType: DeliveryType
+  scope: GenerationScope
+  target: GenerationTarget
+  enabledActions: TableAction[]
+  databaseType: TableConfig['databaseType']
+  primaryKeyColumn: null | string
+  treeParentColumn: null | string
+  treeNameColumn: null | string
+  masterTableId: null | string
+  masterForeignKey: null | string
+  status: TableConfig['status']
+}
+
+/** 提交前要校验的字段 */
+export type TableEditField = 'className' | 'enabledActions' | 'masterForeignKey' | 'masterTableId' | 'tableName' | 'treeNameColumn' | 'treeParentColumn'
+
+/**
+ * 表配置的全部问题（提交前校验），字段名 → 文案
+ * 树表要父列与显示列，主从要主表与外键列；勾了导入须同时勾新增
+ * @param t 翻译
+ * @param form 表单
+ */
+export function tableEditProblems(t: Translate, form: TableEditForm): FieldProblems<TableEditField> {
+  const isTree = form.templateType === 'Tree'
+  const isMasterDetail = form.templateType === 'MasterDetail'
+  return {
+    tableName: !form.tableName.trim() && t('codegeneration.code_gen.table_edit.validate_table_name'),
+    className: !form.className.trim() && t('codegeneration.code_gen.table_edit.validate_class_name'),
+    treeParentColumn: isTree && !form.treeParentColumn && t('codegeneration.code_gen.table_edit.validate_tree_parent_column'),
+    treeNameColumn: isTree && !form.treeNameColumn && t('codegeneration.code_gen.table_edit.validate_tree_name_column'),
+    masterTableId: isMasterDetail && !form.masterTableId && t('codegeneration.code_gen.table_edit.validate_master_table'),
+    masterForeignKey: isMasterDetail && !form.masterForeignKey && t('codegeneration.code_gen.table_edit.validate_master_foreign_key'),
+    enabledActions: actionsConflict(form.enabledActions) && t('codegeneration.code_gen.table_edit.validate_import_requires_create'),
+  }
 }
 
 /** SchemaPage 的资源：分页与删除，关键字匹配表名、类名与表注释 */

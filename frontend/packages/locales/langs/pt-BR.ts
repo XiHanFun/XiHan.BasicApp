@@ -46,6 +46,7 @@ export default {
       confirm_delete: 'Excluir "{name}"? Esta ação não pode ser desfeita.',
       delete_success: 'Excluído com sucesso',
       validate_failed: 'Revise os dados do formulário',
+      field_required: '{field} é obrigatório',
       save_success: 'Salvo com sucesso',
       save_failed: 'Falha ao salvar',
       delete_failed: 'Falha ao excluir',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: 'Código enviado para seu e-mail',
         msg_code_sent_phone: 'Código enviado para seu telefone',
         err_code_send_failed: 'Falha ao enviar',
-        warn_code_incomplete: 'Digite o código completo de 6 dígitos',
         msg_verify_success: 'Verificação concluída',
         err_verify_failed: 'Falha na verificação',
         warn_new_email_required: 'Digite o novo e-mail',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Aplicativo Authenticator (TOTP)',
         value_locked: 'Bloqueado',
         value_normal: 'Normal',
-        warn_code_incomplete: 'Informe o código completo de 6 dígitos',
         warn_password_required: 'Informe sua senha',
       },
       stats: {

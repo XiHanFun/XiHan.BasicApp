@@ -675,7 +675,6 @@ export default {
       label_impersonating: 'Имперсонация',
       hint_impersonating: 'Решать как для сеанса имперсонации',
       action_run: 'Проверить',
-      msg_trial_required: 'Выберите пользователя и разрешение',
       msg_trial_failed: 'Проверка не удалась',
       result_title: 'Результат проверки',
       trial_context: '{user} · IP {ip} · {time} ({zone})',
@@ -782,7 +781,6 @@ export default {
         help_period: 'Период подсчёта, не более суток (86400 секунд).',
         help_partition: 'По IP: каждый адрес источника считается отдельно. По пользователю: каждый вошедший пользователь считается отдельно, анонимные запросы не считаются. По учётным данным: каждые учётные данные API считаются отдельно, неподписанные вызовы не считаются.',
         summary: '{permits} вызовов / {seconds} с, {partition}',
-        incomplete: 'Укажите вызовы и период',
         partitions: {
           address: 'по IP',
           principal: 'по пользователю',

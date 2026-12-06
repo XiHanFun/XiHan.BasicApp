@@ -20,8 +20,10 @@ export default {
       seconds: 's',
       name_placeholder: 'p. ej. reports.daily',
       name_hint: 'Minúsculas, dígitos, puntos, guiones y guiones bajos; el primer segmento es el grupo',
+      name_invalid: 'Usa solo minúsculas, dígitos, puntos, guiones y guiones bajos, empezando por una letra o un dígito, hasta 128 caracteres',
       data: 'Parámetros',
       data_hint: 'Un objeto JSON que la tarea lee por clave al ejecutarse; vacío si no hay',
+      data_invalid: 'Los parámetros de la tarea deben ser un objeto JSON',
       description_placeholder: 'Qué hace esta tarea',
       title: 'Programación de tareas',
       // 筛选与列

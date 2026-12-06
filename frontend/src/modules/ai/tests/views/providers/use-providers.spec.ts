@@ -1,6 +1,25 @@
+import type { ProviderForm } from '@/modules/ai/views/providers/use-providers'
 import { describe, expect, it } from 'vitest'
-import { endpointRequired, probeLines, providersResource, useProviderEditor, vendorOptions } from '@/modules/ai/views/providers/use-providers'
+import { emptyProviderForm, endpointRequired, probeLines, providerProblems, providersResource, useProviderEditor, vendorOptions } from '@/modules/ai/views/providers/use-providers'
 import { configureRequest } from '~/request'
+
+function t(key: string, values?: Record<string, unknown>) {
+  return `${key}${values
+    ? JSON.stringify(values)
+    : ''}`
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(patch: Partial<ProviderForm>, isEdit = false) {
+  const form = {
+    ...emptyProviderForm(),
+    code: 'openai-main',
+    name: 'OpenAI',
+    chatModel: 'gpt-4o',
+    ...patch,
+  }
+  return Object.fromEntries(Object.entries(providerProblems(t, form, isEdit)).filter(([, message]) => message))
+}
 
 describe('endpointRequired', () => {
   it('只有 OpenAI 能留空，没选厂商时不标必填', () => {
@@ -9,6 +28,37 @@ describe('endpointRequired', () => {
     expect(endpointRequired('')).toBe(false)
     expect(endpointRequired('DeepSeek')).toBe(true)
     expect(endpointRequired('SelfHosted')).toBe(true)
+  })
+})
+
+describe('providerProblems', () => {
+  it('编码、名称、厂商与聊天模型必填，编码按小写字母、数字与 . _ - 的规则；编辑时编码不校验', () => {
+    expect(problemsOf({})).toEqual({})
+    expect(problemsOf({
+      code: '',
+      name: ' ',
+      vendor: '',
+      chatModel: '',
+    })).toEqual({
+      code: 'common.messages.field_required{"field":"ai.providers.form_code"}',
+      name: 'common.messages.field_required{"field":"ai.providers.form_name"}',
+      vendor: 'common.messages.field_required{"field":"ai.providers.form_vendor"}',
+      chatModel: 'common.messages.field_required{"field":"ai.providers.form_chat_model"}',
+    })
+    expect(problemsOf({ code: 'OpenAI' })).toEqual({ code: 'ai.providers.validate_code' })
+    expect(problemsOf({ code: '-main' })).toEqual({ code: 'ai.providers.validate_code' })
+    expect(problemsOf({ code: ' deepseek.v3_x-1 ' })).toEqual({})
+    expect(problemsOf({ code: 'Bad Code' }, true)).toEqual({})
+  })
+
+  it('端点：OpenAI 能留空、别的厂商必填，填了须是 http 或 https 的完整地址', () => {
+    expect(problemsOf({ vendor: 'OpenAI', endpoint: '' })).toEqual({})
+    expect(problemsOf({ vendor: 'DeepSeek', endpoint: ' ' })).toEqual({
+      endpoint: 'common.messages.field_required{"field":"ai.providers.form_endpoint"}',
+    })
+    expect(problemsOf({ vendor: 'DeepSeek', endpoint: '/v1' })).toEqual({ endpoint: 'ai.providers.validate_endpoint' })
+    expect(problemsOf({ vendor: 'OpenAI', endpoint: 'ftp://host' })).toEqual({ endpoint: 'ai.providers.validate_endpoint' })
+    expect(problemsOf({ vendor: 'DeepSeek', endpoint: 'https://api.deepseek.com' })).toEqual({})
   })
 })
 
@@ -204,7 +254,7 @@ describe('useProviderEditor', () => {
       embeddingModel: '',
     })
     editor.form.chatModel = ' gpt-4o '
-    expect(await editor.submit()).toBe(true)
+    await editor.submit()
     const put = calls.find(c => c.method === 'PUT')!
     expect(put).toMatchObject({
       url: '/api/ai-providers/p-1',
@@ -219,7 +269,7 @@ describe('useProviderEditor', () => {
     expect(put.body).not.toHaveProperty('status')
   })
 
-  it('新建带编码与初始状态；字段级错误挂回字段，弹窗保持打开', async () => {
+  it('新建带编码与初始状态；后端的失败原样抛出由页面提示，弹窗保持打开', async () => {
     const calls = record(() => json(400, {
       code: 'KERNEL_VALIDATION_001',
       status: 400,
@@ -233,7 +283,7 @@ describe('useProviderEditor', () => {
     editor.startCreate()
     editor.form.code = ' deepseek '
     editor.form.endpoint = '/v1'
-    expect(await editor.submit()).toBe(false)
+    await expect(editor.submit()).rejects.toThrow('invalid')
     expect(calls[0]).toMatchObject({
       method: 'POST',
       url: '/api/ai-providers',
@@ -245,6 +295,6 @@ describe('useProviderEditor', () => {
       },
     })
     expect(editor.open.value).toBe(true)
-    expect(editor.fieldError('endpoint')).toBe('bad endpoint')
+    expect(editor.submitting.value).toBe(false)
   })
 })

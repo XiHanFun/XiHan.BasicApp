@@ -46,6 +46,7 @@ export default {
       confirm_delete: '“{name}”을(를) 삭제할까요? 삭제하면 되돌릴 수 없어요.',
       delete_success: '삭제했어요',
       validate_failed: '입력 내용을 확인해 주세요',
+      field_required: '{field}을(를) 입력하세요',
       save_success: '저장했어요',
       save_failed: '저장하지 못했어요',
       delete_failed: '삭제하지 못했어요',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: '인증 코드를 이메일로 보냈어요',
         msg_code_sent_phone: '인증 코드를 휴대폰으로 보냈어요',
         err_code_send_failed: '전송하지 못했어요',
-        warn_code_incomplete: '6자리 인증 코드를 모두 입력해 주세요',
         msg_verify_success: '인증에 성공했어요',
         err_verify_failed: '인증에 실패했어요',
         warn_new_email_required: '새 이메일을 입력해 주세요',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Authenticator App (TOTP)',
         value_locked: '잠김',
         value_normal: '정상',
-        warn_code_incomplete: '6자리 인증 코드를 모두 입력해 주세요',
         warn_password_required: '비밀번호를 입력해 주세요',
       },
       stats: {

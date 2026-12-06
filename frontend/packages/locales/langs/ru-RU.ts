@@ -46,6 +46,7 @@ export default {
       confirm_delete: 'Удалить «{name}»? Это действие нельзя отменить.',
       delete_success: 'Удалено',
       validate_failed: 'Проверьте заполнение формы',
+      field_required: 'Заполните поле «{field}»',
       save_success: 'Сохранено',
       save_failed: 'Не удалось сохранить',
       delete_failed: 'Не удалось удалить',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: 'Код отправлен на почту',
         msg_code_sent_phone: 'Код отправлен на телефон',
         err_code_send_failed: 'Не удалось отправить',
-        warn_code_incomplete: 'Введите код полностью (6 цифр)',
         msg_verify_success: 'Подтверждено',
         err_verify_failed: 'Не удалось подтвердить',
         warn_new_email_required: 'Введите новый адрес почты',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Приложение Authenticator (TOTP)',
         value_locked: 'Заблокирована',
         value_normal: 'В норме',
-        warn_code_incomplete: 'Введите 6-значный код полностью',
         warn_password_required: 'Введите пароль',
       },
       stats: {

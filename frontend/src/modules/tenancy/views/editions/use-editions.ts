@@ -4,6 +4,7 @@
  */
 
 import type { PermissionGrantItem, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { editions as editionsApi, exportCenter, permissions as permissionsApi, toSchemaPageResult } from '~/contracts'
@@ -42,8 +43,8 @@ export interface EditionForm {
   isFree: boolean
 }
 
-/** 表单里提交前就能发现的问题（与后端同一口径：免费套餐标了大于 0 的价格即 TENANCY_VALIDATION_004） */
-export type EditionFormProblem = 'free_priced'
+/** 套餐弹窗提交前要校验的字段 */
+export type EditionField = 'code' | 'name' | 'price'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -51,11 +52,20 @@ export type EditionEditorMode = 'create' | 'edit'
 
 const CODE_LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 
-/** 免费套餐标了价即不合法（价格为 0 不算标价） */
-export function editionFormProblem(form: Pick<EditionForm, 'isFree' | 'price'>): EditionFormProblem | null {
-  return form.isFree && form.price !== null && form.price > 0
-    ? 'free_priced'
-    : null
+/**
+ * 套餐弹窗的问题，字段名 → 文案：名称必填、编码只在新建时填
+ * 免费套餐标了大于 0 的价格即不合法（价格为 0 不算标价），与后端 TENANCY_VALIDATION_004 同一口径
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑
+ */
+export function editionFormProblems(t: Translate, form: EditionForm, isEdit: boolean): FieldProblems<EditionField> {
+  const required = (field: string) => t('common.messages.field_required', { field })
+  return {
+    code: !isEdit && !form.code.trim() && required(t('tenancy.editions.fields.code')),
+    name: !form.name.trim() && required(t('tenancy.editions.fields.name')),
+    price: form.isFree && form.price !== null && form.price > 0 && t('tenancy.editions.validation.free_priced'),
+  }
 }
 
 /** 套餐的配额、价格与周期：新建与更新的请求、设为缺省时原样带回（更新是整体覆盖） */
@@ -204,23 +214,19 @@ function emptyForm(): EditionForm {
 /**
  * 新建 / 编辑套餐的弹窗；编码创建后不可改
  * 新建时白名单为空（什么都不放行），页面接着打开白名单抽屉
- * 免费与价格互斥：打开免费即清空价格；提交前再核对，标了价的免费套餐不发请求
+ * 免费与价格互斥：打开免费即清空价格；提交前由页面按 editionFormProblems 再核对
  */
-export function useEditionEditor(t: Translate) {
+export function useEditionEditor() {
   const open = ref(false)
   const mode = ref<EditionEditorMode>('create')
   const editing = ref<EditionRow | null>(null)
   const form = reactive<EditionForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   const isEdit = computed(() => mode.value === 'edit')
 
   function reset(next: Partial<EditionForm> = {}) {
     Object.assign(form, emptyForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -250,10 +256,6 @@ export function useEditionEditor(t: Translate) {
     form.code = `${CODE_LETTERS.charAt(Math.floor(Math.random() * CODE_LETTERS.length))}${randomString(7).toLowerCase()}`
   }
 
-  function fieldError(field: keyof EditionForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
   /** 切换免费：打开即清空价格（免费套餐不能标价）；关掉不回填 */
   function setFree(value: boolean) {
     form.isFree = value
@@ -261,18 +263,8 @@ export function useEditionEditor(t: Translate) {
       form.price = null
   }
 
-  /** 保存成功返回保存后的套餐，失败返回 null、弹窗保持打开 */
-  async function submit(): Promise<EditionRow | null> {
-    submitError.value = null
-    fieldErrors.value = {}
-    if (editionFormProblem(form) === 'free_priced') {
-      fieldErrors.value = {
-        price: [
-          t('tenancy.editions.validation.free_priced'),
-        ],
-      }
-      return null
-    }
+  /** 保存成功返回保存后的套餐并关掉弹窗；被拒时抛出，弹窗保持打开 */
+  async function submit(): Promise<EditionRow> {
     submitting.value = true
     try {
       const current = editing.value
@@ -299,17 +291,6 @@ export function useEditionEditor(t: Translate) {
       open.value = false
       return saved.edition
     }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return null
-    }
     finally {
       submitting.value = false
     }
@@ -321,8 +302,6 @@ export function useEditionEditor(t: Translate) {
     isEdit,
     editing,
     form,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,

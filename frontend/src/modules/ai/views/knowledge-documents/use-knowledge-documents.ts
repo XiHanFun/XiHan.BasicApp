@@ -4,10 +4,13 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { reactive, ref } from 'vue'
 import { knowledgeDocuments, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, LONG_TIMEOUT_MS, throwOnFailed } from '~/request'
+import { LONG_TIMEOUT_MS, throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type KnowledgeRow = ResponseOf<'knowledge-documents.list'>['items'][number]
 export type KnowledgeDetail = ResponseOf<'knowledge-documents.get'>
@@ -64,6 +67,35 @@ function blankToNull(value: string): null | string {
     : value.trim()
 }
 
+/** 摄取时要校验的字段 */
+export type IngestField = 'text' | 'title'
+
+/**
+ * 摄取表单的全部问题（提交前校验），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function ingestProblems(t: Translate, form: IngestForm): FieldProblems<IngestField> {
+  const required = (value: string, label: string) => !value.trim() && t('common.messages.field_required', {
+    field: t(label),
+  })
+  return {
+    title: required(form.title, 'ai.knowledge_documents.form_title'),
+    text: required(form.text, 'ai.knowledge_documents.form_text'),
+  }
+}
+
+/**
+ * 检索试玩的问题：没填问题即报在问题框下
+ * @param t 翻译
+ * @param question 问题
+ */
+export function queryProblems(t: Translate, question: string): FieldProblems<'question'> {
+  return {
+    question: !question.trim() && t('ai.knowledge_documents.validate_query'),
+  }
+}
+
 /**
  * SchemaPage 的资源：分页与删除，关键字匹配标题与来源
  * 只看调用方一侧
@@ -92,14 +124,10 @@ export function knowledgeDocumentsResource(): SchemaResource<KnowledgeRow> {
 export function useKnowledgeIngest() {
   const open = ref(false)
   const form = reactive<IngestForm>(emptyIngestForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
 
   function startCreate() {
     Object.assign(form, emptyIngestForm())
-    fieldErrors.value = {}
-    submitError.value = null
     open.value = true
   }
 
@@ -111,14 +139,9 @@ export function useKnowledgeIngest() {
       form.title = name
   }
 
-  function fieldError(field: keyof IngestForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<KnowledgeDetail | null> {
+  /** 摄取成功关弹窗并返回文档；失败原样抛出，由页面提示 */
+  async function submit(): Promise<KnowledgeDetail> {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const document = await knowledgeDocuments.ingest({
         title: form.title.trim(),
@@ -132,17 +155,6 @@ export function useKnowledgeIngest() {
       open.value = false
       return document
     }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return null
-    }
     finally {
       submitting.value = false
     }
@@ -151,8 +163,6 @@ export function useKnowledgeIngest() {
   return {
     open,
     form,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     applyFile,

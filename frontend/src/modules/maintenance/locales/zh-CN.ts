@@ -20,8 +20,10 @@ export default {
       seconds: '秒',
       name_placeholder: '如 reports.daily',
       name_hint: '小写字母、数字、点、连字符与下划线，首段即任务分组',
+      name_invalid: '只能用小写字母、数字、点、连字符与下划线，以小写字母或数字开头，最多 128 个字符',
       data: '任务参数',
       data_hint: 'JSON 对象，作业运行时按键取用；不填即没有参数',
+      data_invalid: '任务参数须是 JSON 对象',
       description_placeholder: '这个作业做什么',
       title: '任务调度',
       // 筛选与列

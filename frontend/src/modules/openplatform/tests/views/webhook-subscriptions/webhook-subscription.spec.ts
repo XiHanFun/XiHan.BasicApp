@@ -1,10 +1,9 @@
-import type { WebhookSubscriptionRow } from '@/modules/openplatform/views/webhook-subscriptions/webhook-subscription'
+import type { WebhookSubscriptionForm, WebhookSubscriptionRow } from '@/modules/openplatform/views/webhook-subscriptions/webhook-subscription'
 import { describe, expect, it } from 'vitest'
 import {
   emptyWebhookSubscriptionForm,
   eventTypeOptions,
   failuresText,
-  findWebhookSubscriptionProblem,
   isWebhookUrl,
   OWNER_CANDIDATE_LIMIT,
   renderEventTypes,
@@ -16,7 +15,7 @@ import {
   toWebhookSubscriptionForm,
   useOwnerOptions,
   WEBHOOK_SUBSCRIPTION_QUERY,
-  webhookSubscriptionProblemMessage,
+  webhookSubscriptionProblems,
   webhookSubscriptionResource,
 } from '@/modules/openplatform/views/webhook-subscriptions/webhook-subscription'
 import { toPageRequest } from '~/contracts'
@@ -237,6 +236,11 @@ describe('出站订阅：所属账号', () => {
   })
 })
 
+/** 只留报了问题的字段 */
+function problemsOf(value: WebhookSubscriptionForm) {
+  return Object.fromEntries(Object.entries(webhookSubscriptionProblems(t, value)).filter(([, message]) => message))
+}
+
 describe('出站订阅：表单', () => {
   it('推送地址只收 http / https 的完整地址，不带用户信息与片段', () => {
     expect(isWebhookUrl('https://a.example.com/hooks?x=1')).toBe(true)
@@ -250,19 +254,26 @@ describe('出站订阅：表单', () => {
     ].some(isWebhookUrl)).toBe(false)
   })
 
-  it('按名称、地址、事件、阈值的顺序报第一处问题', () => {
+  it('提交前查出全部问题：名称、地址、事件必填，阈值在范围内', () => {
     const form = emptyWebhookSubscriptionForm()
-    expect(findWebhookSubscriptionProblem(form)).toBe('name')
+    expect(problemsOf(form)).toEqual({
+      name: 'openplatform.webhook_subscriptions.msg_input_name',
+      url: 'openplatform.webhook_subscriptions.msg_url_invalid',
+      eventTypes: 'openplatform.webhook_subscriptions.msg_select_event_types',
+    })
     form.name = '订单'
-    expect(findWebhookSubscriptionProblem(form)).toBe('url')
     form.url = 'https://a.example.com/hooks'
-    expect(findWebhookSubscriptionProblem(form)).toBe('event_types')
+    expect(problemsOf(form)).toEqual({ eventTypes: 'openplatform.webhook_subscriptions.msg_select_event_types' })
     form.eventTypes = ['basicapp.identity.user-created']
     form.failureThreshold = 0
-    expect(findWebhookSubscriptionProblem(form)).toBe('failure_threshold')
+    expect(problemsOf(form)).toEqual({ failureThreshold: 'openplatform.webhook_subscriptions.msg_threshold_invalid:{"min":1,"max":1000}' })
+    form.failureThreshold = null
+    expect(Object.keys(problemsOf(form))).toEqual(['failureThreshold'])
     form.failureThreshold = 10
-    expect(findWebhookSubscriptionProblem(form)).toBeNull()
-    expect(webhookSubscriptionProblemMessage(t, 'failure_threshold')).toBe('openplatform.webhook_subscriptions.msg_threshold_invalid:{"min":1,"max":1000}')
+    form.url = 'ftp://a.example.com'
+    expect(problemsOf(form)).toEqual({ url: 'openplatform.webhook_subscriptions.msg_url_invalid' })
+    form.url = 'https://a.example.com/hooks'
+    expect(problemsOf(form)).toEqual({})
   })
 
   it('新建带启用开关、所属账号留空；编辑不带启停，空白的约定文本与备注写 null', () => {

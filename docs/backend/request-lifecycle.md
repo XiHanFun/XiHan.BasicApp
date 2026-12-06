@@ -122,7 +122,7 @@ BasicApp 各包登记的内核中间件，按管道顺序：
 | 未携带令牌而操作需要登录 | Authorize | `SECURITY_DENIED_001`，401 | 刷新一次，失败回登录页 |
 | 没有权限码、被 Deny 或套餐不含 | Authorize | `SECURITY_DENIED_004`，403 | 提示无权限 |
 | 需要二次验证 | Authorize | `SECURITY_DENIED_007`，401 | 让用户重新验证后重放 |
-| 载荷不合约束 | Validate | `KERNEL_VALIDATION_003`（不合 JSON Schema）或 `KERNEL_VALIDATION_004`（`IValidatableObject` 不通过），400，带 `errors` | 在表单字段上显示 |
+| 载荷不合约束 | Validate | `KERNEL_VALIDATION_003`（不合 JSON Schema）或 `KERNEL_VALIDATION_004`（`IValidatableObject` 不通过），400，带 `errors` | 用 toast 提示 `detail`（前端先在字段下方拦下自己能查的问题） |
 
 状态码由错误码的 KIND 段决定：`VALIDATION` 400、`NOTFOUND` 404、`CONFLICT` 409、`DENIED` 403（其中未认证、凭据无效与需要二次验证是 401）、`UNAVAILABLE` 503（其中限流是 429）、`TIMEOUT` 504、`CANCELLED` 408，其余 500。
 

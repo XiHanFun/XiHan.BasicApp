@@ -8,10 +8,10 @@ import type { FormRules } from '@xihan-ui/headless'
 
 import type { PasswordPolicy, UserProfile } from '~/types'
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhMatrixCode, XhPinInputInput, XhPinInputRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { XInput, XTooltip } from '~/components'
-import { dialog, prompt, toast } from '~/composables'
+import { XEditModal, XInput, XTooltip } from '~/components'
+import { dialog, toast, useFieldErrors } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
@@ -245,10 +245,9 @@ async function startTotpSetup() {
 }
 
 async function confirmEnableTotp() {
-  if (!tfTotpCodeStr.value || tfTotpCodeStr.value.length < 6) {
-    toast.warning(t('component.profile.security.warn_code_incomplete'))
+  // 没输满时按钮是禁用的，输满即自动提交
+  if (tfTotpCodeStr.value.length < 6)
     return
-  }
   tfLoading.value = true
   try {
     await apis.enable2FAApi(TF_TOTP, tfTotpCodeStr.value)
@@ -306,10 +305,8 @@ function startPhoneSetup() {
 }
 
 async function confirmEnableEmail() {
-  if (!tfEmailCodeStr.value || tfEmailCodeStr.value.length < 6) {
-    toast.warning(t('component.profile.security.warn_code_incomplete'))
+  if (tfEmailCodeStr.value.length < 6)
     return
-  }
   tfLoading.value = true
   try {
     await apis.enable2FAApi(TF_EMAIL, tfEmailCodeStr.value)
@@ -328,10 +325,8 @@ async function confirmEnableEmail() {
 }
 
 async function confirmEnablePhone() {
-  if (!tfPhoneCodeStr.value || tfPhoneCodeStr.value.length < 6) {
-    toast.warning(t('component.profile.security.warn_code_incomplete'))
+  if (tfPhoneCodeStr.value.length < 6)
     return
-  }
   tfLoading.value = true
   try {
     await apis.enable2FAApi(TF_PHONE, tfPhoneCodeStr.value)
@@ -388,10 +383,8 @@ async function sendDisableCode(method: number) {
 }
 
 async function confirmDisable() {
-  if (!tfDisableCodeStr.value || tfDisableCodeStr.value.length < 6) {
-    toast.warning(t('component.profile.security.warn_code_incomplete'))
+  if (tfDisableCodeStr.value.length < 6)
     return
-  }
   tfLoading.value = true
   try {
     await apis.disable2FAApi(tfDisableTarget.value, tfDisableCodeStr.value)
@@ -430,79 +423,59 @@ function cleanupAuthAndRedirect() {
 }
 const accountActionLoading = ref(false)
 
+/** 停用与注销共用一张凭当前密码确认的弹窗；为空即关着 */
+const accountAction = ref<'deactivate' | 'delete' | null>(null)
+const accountPassword = ref('')
+const accountFormId = useId()
+const accountErrors = useFieldErrors({
+  validate: () => ({
+    password: !accountPassword.value && t('component.profile.security.warn_password_required'),
+  }),
+  root: accountFormId,
+})
+
+function openAccountAction(action: 'deactivate' | 'delete') {
+  accountPassword.value = ''
+  accountErrors.clear()
+  accountAction.value = action
+}
+
 function handleDeactivateAccount() {
-  void prompt({
-    title: t('component.profile.security.deactivate_title'),
-    description: t('component.profile.security.deactivate_content'),
-    okText: t('component.profile.security.confirm_deactivate'),
-    cancelText: t('common.actions.cancel'),
-    fields: [
-      {
-        key: 'password',
-        type: 'password',
-        placeholder: t('component.profile.security.current_password_placeholder'),
-      },
-    ],
-    onOk: async (values) => {
-      if (!values.password) {
-        toast.warning(t('component.profile.security.warn_password_required'))
-        return false
-      }
-      accountActionLoading.value = true
-      try {
-        await apis.deactivateAccountApi(values.password)
-        toast.success(t('component.profile.security.msg_account_deactivated'))
-        setTimeout(() => {
-          cleanupAuthAndRedirect()
-        }, 1500)
-      }
-      catch (e: unknown) {
-        toast.danger(messageOf(e) || t('component.profile.security.err_deactivate_failed'))
-        return false
-      }
-      finally {
-        accountActionLoading.value = false
-      }
-    },
-  })
+  openAccountAction('deactivate')
 }
 
 function handleDeleteAccount() {
-  void prompt({
-    title: t('component.profile.security.delete_title'),
-    description: t('component.profile.security.delete_content'),
-    tone: 'danger',
-    okText: t('component.profile.security.confirm_delete'),
-    cancelText: t('common.actions.cancel'),
-    fields: [
-      {
-        key: 'password',
-        type: 'password',
-        placeholder: t('component.profile.security.current_password_placeholder'),
-      },
-    ],
-    onOk: async (values) => {
-      if (!values.password) {
-        toast.warning(t('component.profile.security.warn_password_required'))
-        return false
-      }
-      accountActionLoading.value = true
-      try {
-        await apis.deleteAccountApi(values.password)
-        toast.success(t('component.profile.security.msg_account_deleted'))
-        setTimeout(() => {
-          cleanupAuthAndRedirect()
-        }, 1500)
-      }
-      catch (e: unknown) {
-        toast.danger(messageOf(e) || t('component.profile.security.err_delete_failed'))
-        return false
-      }
-      finally {
-        accountActionLoading.value = false
-      }
-    },
-  })
+  openAccountAction('delete')
+}
+
+/** 没填密码挂在字段下方；被拒提示后端文案，弹窗留着让用户改 */
+async function submitAccountAction() {
+  const action = accountAction.value
+  if (!action || !accountErrors.check())
+    return
+  accountActionLoading.value = true
+  try {
+    if (action === 'deactivate') {
+      await apis.deactivateAccountApi(accountPassword.value)
+      toast.success(t('component.profile.security.msg_account_deactivated'))
+    }
+    else {
+      await apis.deleteAccountApi(accountPassword.value)
+      toast.success(t('component.profile.security.msg_account_deleted'))
+    }
+    accountAction.value = null
+    setTimeout(() => {
+      cleanupAuthAndRedirect()
+    }, 1500)
+  }
+  catch (e: unknown) {
+    toast.danger(messageOf(e) || (action === 'deactivate'
+      ? t('component.profile.security.err_deactivate_failed')
+      : t('component.profile.security.err_delete_failed')))
+  }
+  finally {
+    accountActionLoading.value = false
+  }
 }
 </script>
 
@@ -662,7 +635,7 @@ function handleDeleteAccount() {
                       <XhPinInputInput v-for="i in 6" :key="i" :index="i - 1" />
                     </div>
                   </XhPinInputRoot>
-                  <XhButton variant="subtle" tone="brand" size="sm" :loading="tfLoading" @click="confirmEnableTotp">
+                  <XhButton variant="subtle" tone="brand" size="sm" :loading="tfLoading" :disabled="tfTotpCodeStr.length < 6" @click="confirmEnableTotp">
                     <XhButtonIndicator />
                     <XhButtonLabel>{{ t('component.profile.security.btn_enable') }}</XhButtonLabel>
                   </XhButton>
@@ -699,7 +672,7 @@ function handleDeleteAccount() {
                     <XhPinInputInput v-for="i in 6" :key="i" :index="i - 1" />
                   </div>
                 </XhPinInputRoot>
-                <XhButton variant="subtle" tone="danger" size="sm" :loading="tfLoading" @click="confirmDisable">
+                <XhButton variant="subtle" tone="danger" size="sm" :loading="tfLoading" :disabled="tfDisableCodeStr.length < 6" @click="confirmDisable">
                   <XhButtonIndicator />
                   <XhButtonLabel>{{ t('component.profile.security.btn_disable') }}</XhButtonLabel>
                 </XhButton>
@@ -760,7 +733,7 @@ function handleDeleteAccount() {
                     <XhPinInputInput v-for="i in 6" :key="i" :index="i - 1" />
                   </div>
                 </XhPinInputRoot>
-                <XhButton variant="subtle" tone="brand" size="sm" :loading="tfLoading" @click="confirmEnableEmail">
+                <XhButton variant="subtle" tone="brand" size="sm" :loading="tfLoading" :disabled="tfEmailCodeStr.length < 6" @click="confirmEnableEmail">
                   <XhButtonIndicator />
                   <XhButtonLabel>{{ t('component.profile.security.btn_enable') }}</XhButtonLabel>
                 </XhButton>
@@ -806,7 +779,7 @@ function handleDeleteAccount() {
                     <XhPinInputInput v-for="i in 6" :key="i" :index="i - 1" />
                   </div>
                 </XhPinInputRoot>
-                <XhButton variant="subtle" tone="danger" size="sm" :loading="tfLoading" @click="confirmDisable">
+                <XhButton variant="subtle" tone="danger" size="sm" :loading="tfLoading" :disabled="tfDisableCodeStr.length < 6" @click="confirmDisable">
                   <XhButtonIndicator />
                   <XhButtonLabel>{{ t('component.profile.security.btn_disable') }}</XhButtonLabel>
                 </XhButton>
@@ -877,7 +850,7 @@ function handleDeleteAccount() {
                     <XhPinInputInput v-for="i in 6" :key="i" :index="i - 1" />
                   </div>
                 </XhPinInputRoot>
-                <XhButton variant="subtle" tone="brand" size="sm" :loading="tfLoading" @click="confirmEnablePhone">
+                <XhButton variant="subtle" tone="brand" size="sm" :loading="tfLoading" :disabled="tfPhoneCodeStr.length < 6" @click="confirmEnablePhone">
                   <XhButtonIndicator />
                   <XhButtonLabel>{{ t('component.profile.security.btn_enable') }}</XhButtonLabel>
                 </XhButton>
@@ -923,7 +896,7 @@ function handleDeleteAccount() {
                     <XhPinInputInput v-for="i in 6" :key="i" :index="i - 1" />
                   </div>
                 </XhPinInputRoot>
-                <XhButton variant="subtle" tone="danger" size="sm" :loading="tfLoading" @click="confirmDisable">
+                <XhButton variant="subtle" tone="danger" size="sm" :loading="tfLoading" :disabled="tfDisableCodeStr.length < 6" @click="confirmDisable">
                   <XhButtonIndicator />
                   <XhButtonLabel>{{ t('component.profile.security.btn_disable') }}</XhButtonLabel>
                 </XhButton>
@@ -1099,6 +1072,30 @@ function handleDeleteAccount() {
         </div>
       </div>
     </section>
+
+    <!-- 停用 / 注销账号：凭当前密码确认 -->
+    <XEditModal
+      :show="accountAction !== null"
+      :title="accountAction === 'delete' ? t('component.profile.security.delete_title') : t('component.profile.security.deactivate_title')"
+      :save-text="accountAction === 'delete' ? t('component.profile.security.confirm_delete') : t('component.profile.security.confirm_deactivate')"
+      :save-tone="accountAction === 'delete' ? 'danger' : undefined"
+      :loading="accountActionLoading"
+      :form-id="accountFormId"
+      @update:show="(show: boolean) => !show && (accountAction = null)"
+    >
+      <XhFormRoot :id="accountFormId" class="xh-edit-form-grid" novalidate @submit="submitAccountAction">
+        <p class="xh-span-2 text-caption text-fg-muted">
+          {{ accountAction === 'delete' ? t('component.profile.security.delete_content') : t('component.profile.security.deactivate_content') }}
+        </p>
+        <XhFieldRoot class="xh-span-2" required :invalid="accountErrors.invalid('password')">
+          <XhFieldLabel>{{ t('component.profile.passkeys.password_label') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="accountPassword" name="currentPassword" type="password" autocomplete="current-password" :placeholder="t('component.profile.security.current_password_placeholder')" />
+          </XhFieldControl>
+          <XhFieldErrorText>{{ accountErrors.error('password') }}</XhFieldErrorText>
+        </XhFieldRoot>
+      </XhFormRoot>
+    </XEditModal>
   </div>
 </template>
 

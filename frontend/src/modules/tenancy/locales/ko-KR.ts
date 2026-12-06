@@ -151,6 +151,7 @@ export default {
         expired: '만료됨',
         effective_placeholder: '비워 두면 가입 즉시 유효',
         expires_placeholder: '비워 두면 무기한',
+        window_invalid: '만료 시간은 시작 시간보다 뒤여야 합니다',
         operation: '작업',
         remove: '제거',
         remove_confirm: '제거하면 "{name}"은(는) 더 이상 이 테넌트에 들어올 수 없어요.',

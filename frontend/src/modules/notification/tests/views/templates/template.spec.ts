@@ -1,7 +1,7 @@
 import type { TemplateForm, TemplateRow } from '@/modules/notification/views/templates/template'
 import { describe, expect, it } from 'vitest'
 import { templateChannelLabel } from '@/modules/notification/labels'
-import { canOverrideTemplate, emptyTemplateForm, findTemplateProblem, isOwnTemplate, TEMPLATE_QUERY, templateProblemMessage, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from '@/modules/notification/views/templates/template'
+import { canOverrideTemplate, emptyTemplateForm, isOwnTemplate, TEMPLATE_QUERY, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from '@/modules/notification/views/templates/template'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
@@ -43,6 +43,11 @@ function form(patch: Partial<TemplateForm> = {}): TemplateForm {
     content: '验证码 {{ code }}',
     ...patch,
   }
+}
+
+/** 只留报了问题的字段 */
+function problemsOf(value: TemplateForm) {
+  return Object.fromEntries(Object.entries(templateProblems(t, value)).filter(([, message]) => message))
 }
 
 const ROW: TemplateRow = {
@@ -98,14 +103,14 @@ describe('消息模板的列表筛选', () => {
 })
 
 describe('消息模板的表单', () => {
-  it('提交前找出第一处问题：新建时编码不合文法、名称或正文空白；编辑时不看编码', () => {
-    expect(findTemplateProblem(form())).toBeNull()
-    expect(findTemplateProblem(form({ code: '' }))).toBe('code')
-    expect(findTemplateProblem(form({ code: 'Auth Code' }))).toBe('code')
-    expect(findTemplateProblem(form({ name: ' ' }))).toBe('name')
-    expect(findTemplateProblem(form({ content: '  ' }))).toBe('content')
-    expect(findTemplateProblem(form({ id: 'tp1', code: '' }))).toBeNull()
-    expect(templateProblemMessage(t, 'code')).toBe('notification.templates.msg_code_invalid')
+  it('提交前查出全部问题：新建时编码不合文法、名称或正文空白；编辑时不看编码', () => {
+    expect(problemsOf(form())).toEqual({})
+    expect(problemsOf(form({ code: '' }))).toEqual({ code: 'notification.templates.msg_code_invalid' })
+    expect(problemsOf(form({ code: 'Auth Code' }))).toEqual({ code: 'notification.templates.msg_code_invalid' })
+    expect(problemsOf(form({ name: ' ' }))).toEqual({ name: 'notification.templates.msg_name_required' })
+    expect(problemsOf(form({ content: '  ' }))).toEqual({ content: 'notification.templates.msg_content_required' })
+    expect(problemsOf(form({ id: 'tp1', code: '' }))).toEqual({})
+    expect(Object.keys(problemsOf(form({ code: '', name: '', content: '' })))).toEqual(['code', 'name', 'content'])
   })
 
   it('邮件模板带主题与 HTML；正文原样，空白写 null，排序缺省为 0', () => {
@@ -192,7 +197,7 @@ describe('消息模板的表单', () => {
       content: '验证码 {{ code }}',
       isEnabled: true,
     })
-    expect(findTemplateProblem(override)).toBeNull()
+    expect(problemsOf(override)).toEqual({})
     expect(toCreateBody(override)).toMatchObject({ code: 'auth-sms-login-code', channel: 'Sms', name: '短信验证码' })
   })
 

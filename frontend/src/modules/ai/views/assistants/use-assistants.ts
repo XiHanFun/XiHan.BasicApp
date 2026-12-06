@@ -4,11 +4,14 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import type { SelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { aiAssistants, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type AssistantRow = ResponseOf<'ai-assistants.list'>['items'][number]
 export type AssistantDetail = ResponseOf<'ai-assistants.get'>
@@ -61,6 +64,30 @@ function blankToNull(value: string): null | string {
     : value.trim()
 }
 
+/** 提交前要校验的字段 */
+export type AssistantField = 'code' | 'name'
+
+/**
+ * 表单的全部问题（提交前校验），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ * @param isEdit 是否编辑：编码建后不可改，编辑时不校验
+ */
+export function assistantProblems(t: Translate, form: AssistantForm, isEdit: boolean): FieldProblems<AssistantField> {
+  const code = form.code.trim()
+  const codeProblem = code === ''
+    ? t('common.messages.field_required', {
+        field: t('ai.assistants.form_code'),
+      })
+    : /\s/.test(code) && t('ai.assistants.validate_code')
+  return {
+    code: !isEdit && codeProblem,
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('ai.assistants.form_name'),
+    }),
+  }
+}
+
 /** SchemaPage 的资源：分页与删除，关键字匹配编码、名称与简介 */
 export function assistantsResource(): SchemaResource<AssistantRow> {
   return {
@@ -87,8 +114,6 @@ export function useAssistantEditor() {
   const open = ref(false)
   const editing = ref<AssistantDetail | null>(null)
   const form = reactive<AssistantForm>(emptyAssistantForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<null | string>(null)
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
   const catalog = ref<ResponseOf<'ai-assistants.tools'>['items']>([])
@@ -110,8 +135,6 @@ export function useAssistantEditor() {
 
   function reset(next: Partial<AssistantForm> = {}) {
     Object.assign(form, emptyAssistantForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   /** 工具目录：每次打开弹窗都取，知识库能否使用也随之更新 */
@@ -151,14 +174,9 @@ export function useAssistantEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof AssistantForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(): Promise<boolean> {
+  /** 保存成功关弹窗；失败原样抛出，由页面提示 */
+  async function submit() {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       const common = {
@@ -188,18 +206,6 @@ export function useAssistantEditor() {
         })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -211,8 +217,6 @@ export function useAssistantEditor() {
     editing,
     isEdit,
     form,
-    fieldError,
-    submitError,
     submitting,
     toolOptions,
     knowledgeAvailable,

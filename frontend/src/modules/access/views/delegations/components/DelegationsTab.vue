@@ -11,11 +11,11 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, XCombobox, XDatePicker, XEditModal, XFieldLabel, XInput, XSegmented } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import { usePermissionNames } from '../../permissions/permission-names'
-import { canRevoke, DELEGATION_STATUSES, delegationName, delegationsResource, delegationTarget, revokeDelegation, useDelegationEditor } from '../use-delegations'
+import { canRevoke, DELEGATION_STATUSES, delegationName, delegationProblems, delegationsResource, delegationTarget, revokeDelegation, useDelegationEditor } from '../use-delegations'
 
 /** 授权申请页的「委托」页签，按 access.delegations.read 显示 */
 defineOptions({ name: 'AccessDelegationsTab' })
@@ -29,6 +29,11 @@ const editor = useDelegationEditor(() => auth.tenantId === null)
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => delegationProblems(t, editor.form),
+  root: editFormId,
+})
 
 function reload() {
   void schemaPageRef.value?.reload()
@@ -201,6 +206,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.start().catch((error: unknown) => toast.danger((error as Error).message || t('access.delegations.msg_load_candidates_failed')))
       break
     case 'revoke':
@@ -240,38 +246,16 @@ async function removeRow(row: DelegationRow) {
   }
 }
 
-/** 提交前校验：缺什么先提示，不发请求 */
-function validate(): boolean {
-  const form = editor.form
-  if (!form.delegatorId) {
-    toast.warning(t('access.delegations.msg_delegator_required'))
-    return false
-  }
-  if (!form.delegateeId) {
-    toast.warning(t('access.delegations.msg_delegatee_required'))
-    return false
-  }
-  if (form.targetKind === 'role' && !form.roleId) {
-    toast.warning(t('access.delegations.msg_role_required'))
-    return false
-  }
-  if (form.targetKind === 'permission' && !form.permission) {
-    toast.warning(t('access.delegations.msg_permission_required'))
-    return false
-  }
-  if (!form.expiresAt) {
-    toast.warning(t('access.delegations.msg_expiration_required'))
-    return false
-  }
-  return true
-}
-
 async function onSubmit() {
-  if (!validate())
+  if (!fieldErrors.check())
     return
-  if (await editor.submit()) {
+  try {
+    await editor.submit()
     toast.success(t('access.delegations.msg_created'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 </script>
@@ -285,7 +269,7 @@ async function onSubmit() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="delegation-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('delegatorId')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('delegatorId')" required>
           <XhFieldLabel>{{ t('access.delegations.fields.delegator') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -299,11 +283,9 @@ async function onSubmit() {
               @update:value="value => editor.form.delegatorId = typeof value === 'string' ? value : ''"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('delegatorId')">
-            {{ editor.fieldError('delegatorId') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('delegatorId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('delegateeId')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('delegateeId')" required>
           <XhFieldLabel>{{ t('access.delegations.fields.delegatee') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -317,9 +299,7 @@ async function onSubmit() {
               @update:value="value => editor.setDelegatee(typeof value === 'string' ? value : '')"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('delegateeId')">
-            {{ editor.fieldError('delegateeId') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('delegateeId') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot required>
           <XhFieldLabel>{{ t('access.delegations.fields.target_kind') }}</XhFieldLabel>
@@ -327,7 +307,7 @@ async function onSubmit() {
             <XSegmented :value="editor.form.targetKind" :options="targetKindOptions" @update:value="value => editor.form.targetKind = value as DelegationTargetKind" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot v-if="editor.form.targetKind === 'role'" :invalid="!!editor.fieldError('roleId')" required>
+        <XhFieldRoot v-if="editor.form.targetKind === 'role'" :invalid="fieldErrors.invalid('roleId')" required>
           <XhFieldLabel>{{ t('access.delegations.fields.role') }}</XhFieldLabel>
           <XhFieldControl>
             <XCombobox
@@ -339,11 +319,9 @@ async function onSubmit() {
               @update:value="value => editor.form.roleId = typeof value === 'string' ? value : ''"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('roleId')">
-            {{ editor.fieldError('roleId') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('roleId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-else :invalid="!!editor.fieldError('permission')" required>
+        <XhFieldRoot v-else :invalid="fieldErrors.invalid('permission')" required>
           <XFieldLabel :help="t('access.delegations.help_permission')">
             {{ t('access.delegations.fields.permission') }}
           </XFieldLabel>
@@ -357,40 +335,27 @@ async function onSubmit() {
               @update:value="value => editor.form.permission = typeof value === 'string' ? value : ''"
             />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('permission')">
-            {{ editor.fieldError('permission') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('permission') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('effectiveAt')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.delegations.fields.effective_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="editor.form.effectiveAt" clearable show-time :placeholder="t('access.delegations.ph_effective_at')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('effectiveAt')">
-            {{ editor.fieldError('effectiveAt') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('expiresAt')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('expiresAt')" required>
           <XhFieldLabel>{{ t('access.delegations.fields.expires_at') }}</XhFieldLabel>
           <XhFieldControl>
             <XDatePicker v-model:value="editor.form.expiresAt" clearable show-time />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('expiresAt')">
-            {{ editor.fieldError('expiresAt') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('expiresAt') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('reason')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('access.delegations.fields.reason') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.reason" name="reason" type="textarea" :rows="2" clearable :placeholder="t('access.delegations.ph_reason')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('reason')">
-            {{ editor.fieldError('reason') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

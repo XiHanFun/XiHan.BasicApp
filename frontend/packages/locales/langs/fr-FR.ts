@@ -46,6 +46,7 @@ export default {
       confirm_delete: 'Supprimer « {name} » ? Cette action est irréversible.',
       delete_success: 'Suppression réussie',
       validate_failed: 'Vérifiez le formulaire',
+      field_required: '{field} est obligatoire',
       save_success: 'Enregistré',
       save_failed: 'Échec de l\'enregistrement',
       delete_failed: 'Échec de la suppression',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: 'Code envoyé à votre adresse e-mail',
         msg_code_sent_phone: 'Code envoyé à votre téléphone',
         err_code_send_failed: 'Échec de l’envoi',
-        warn_code_incomplete: 'Saisissez le code complet à 6 chiffres',
         msg_verify_success: 'Vérification réussie',
         err_verify_failed: 'Échec de la vérification',
         warn_new_email_required: 'Saisissez la nouvelle adresse e-mail',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Application Authenticator (TOTP)',
         value_locked: 'Verrouillé',
         value_normal: 'Normal',
-        warn_code_incomplete: 'Saisissez le code complet à 6 chiffres',
         warn_password_required: 'Saisissez votre mot de passe',
       },
       stats: {

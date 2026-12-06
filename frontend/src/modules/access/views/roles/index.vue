@@ -13,7 +13,7 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescr
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import DataScopeDimensionFields from './components/DataScopeDimensionFields.vue'
@@ -23,7 +23,7 @@ import GrantWindowDialog from './components/GrantWindowDialog.vue'
 import GrantWindowFields from './components/GrantWindowFields.vue'
 import RoleParentsDialog from './components/RoleParentsDialog.vue'
 import { emptyGrantWindow, grantWindowOf } from './grant-window'
-import { ROLE_STATUSES, rolesResource, useRoleDataScopeEditor, useRoleDetail, useRoleEditor, useRoleMemberEditor, useRolePermissionEditor } from './use-roles'
+import { ROLE_STATUSES, roleProblems, rolesResource, useRoleDataScopeEditor, useRoleDetail, useRoleEditor, useRoleMemberEditor, useRolePermissionEditor } from './use-roles'
 
 defineOptions({ name: 'AccessRolesView' })
 
@@ -41,6 +41,17 @@ const scopeEditor = useRoleDataScopeEditor()
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => roleProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
+/** 自定义数据范围没选部门：报在部门树所在的自定义区块下方 */
+const scopeErrors = useFieldErrors({
+  validate: () => ({
+    departments: !scopeEditor.complete.value && t('access.roles.scope_editor.custom_required'),
+  }),
+})
 /** 设置上级弹窗 */
 const parentsVisible = ref(false)
 const parentsRole = ref<RoleRow | null>(null)
@@ -330,6 +341,7 @@ function onAction(payload: SchemaActionPayload) {
     : undefined
   switch (payload.key) {
     case 'create':
+      fieldErrors.clear()
       editor.startCreate()
       break
     case 'view':
@@ -337,8 +349,10 @@ function onAction(payload: SchemaActionPayload) {
         void run(detailView.start(row, auth.can('organization.departments.read')), t('access.roles.detail_load_failed'))
       break
     case 'edit':
-      if (row)
+      if (row) {
+        fieldErrors.clear()
         editor.startEdit(row)
+      }
       break
     case 'assignPermission':
       if (row)
@@ -361,6 +375,7 @@ function onAction(payload: SchemaActionPayload) {
       }
       break
     case 'assignDataScope':
+      scopeErrors.clear()
       if (row)
         void run(scopeEditor.start(row, auth.can('organization.departments.read'), auth.can('access.data-scope-dimensions.read')), t('access.roles.scope_editor.load_failed'))
       break
@@ -389,9 +404,15 @@ const modalTitle = computed(() => (editor.isEdit.value
   : t('access.roles.create_title')))
 
 async function onSubmit() {
-  if (await editor.submit()) {
+  if (!fieldErrors.check())
+    return
+  try {
+    await editor.submit()
     toast.success(t('common.messages.save_success'))
     reload()
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
@@ -623,10 +644,8 @@ async function submitWindow(next: PermissionWindowDraft) {
 
 // ── 数据范围 ──
 async function saveScope() {
-  if (!scopeEditor.complete.value) {
-    toast.warning(t('access.roles.scope_editor.custom_required'))
+  if (!scopeErrors.check())
     return
-  }
   try {
     if (await scopeEditor.save()) {
       toast.success(t('access.roles.scope_editor.saved'))
@@ -936,65 +955,46 @@ async function saveScope() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="role-form" @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('access.roles.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable :placeholder="t('access.roles.name_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('access.roles.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :disabled="editor.isEdit.value" :placeholder="t('access.roles.code_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('order')">
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('access.roles.fields.order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="editor.form.order" name="order" :min="0" :max="100000" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('order')">
-            {{ editor.fieldError('order') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="editor.isEdit.value" :invalid="!!editor.fieldError('status')">
+        <XhFieldRoot v-if="editor.isEdit.value">
           <XhFieldLabel>{{ t('access.roles.fields.status') }}</XhFieldLabel>
           <XhFieldControl>
             <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('status')">
-            {{ editor.fieldError('status') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('requireTwoFactor')">
+        <XhFieldRoot>
           <XFieldLabel :help="t('access.roles.require_two_factor_help')">
             {{ t('access.roles.fields.require_two_factor') }}
           </XFieldLabel>
           <XhFieldControl>
             <XhSwitch v-model:checked="editor.form.requireTwoFactor" name="requireTwoFactor" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('requireTwoFactor')">
-            {{ editor.fieldError('requireTwoFactor') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('description')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('access.roles.fields.description') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="3" clearable :placeholder="t('access.roles.description_placeholder')" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('description')">
-            {{ editor.fieldError('description') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
 
@@ -1203,7 +1203,7 @@ async function saveScope() {
             <div class="xh-loading-stage__veil">
               <XhSpinner />
             </div>
-            <DataScopeEditor v-model="scopeEditor.draft.value" :department-tree="scopeEditor.tree.value" :readonly="scopeEditor.saving.value" />
+            <DataScopeEditor v-model="scopeEditor.draft.value" :department-tree="scopeEditor.tree.value" :readonly="scopeEditor.saving.value" :error="scopeErrors.error('departments')" />
             <DataScopeDimensionFields
               :dimensions="scopeEditor.dimensions.dimensions.value"
               :values="scopeEditor.dimensions.values.value"

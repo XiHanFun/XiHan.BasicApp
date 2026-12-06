@@ -8,14 +8,14 @@ import type { SmsConfigForm, SmsConfigRow } from './sms-config'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SmsProvider } from '~/contracts'
 import type { SelectOption } from '~/types'
-import { XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
+import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { SmsProvider as PROVIDERS, smsConfigs as smsConfigsApi } from '~/contracts'
 import { enabledLabel, enabledOptions, errorText, smsProviderLabel } from '../../labels'
-import { emptySmsConfigForm, findSmsConfigProblem, needsSdkAppId, smsConfigProblemMessage, smsConfigResource, toCreateBody, toSmsConfigForm, toUpdateBody } from './sms-config'
+import { emptySmsConfigForm, needsSdkAppId, smsConfigProblems, smsConfigResource, toCreateBody, toSmsConfigForm, toUpdateBody } from './sms-config'
 
 defineOptions({ name: 'NotificationSmsConfigsView' })
 
@@ -219,7 +219,6 @@ function onAction(payload: SchemaActionPayload) {
 // ── 新建 / 编辑 ─────────────────────────────────────────────────
 const modalVisible = ref(false)
 const submitting = ref(false)
-const submitError = ref<null | string>(null)
 /** 编辑的配置是否已存了访问密钥：已存的留空即保留，占位提示随之改 */
 const editingHasSecret = ref(false)
 const form = reactive<SmsConfigForm>(emptySmsConfigForm())
@@ -230,11 +229,16 @@ const tencent = computed(() => needsSdkAppId(form.provider))
 const secretPlaceholder = computed(() => (form.id && editingHasSecret.value
   ? t('notification.sms_configs.form.secret_configured')
   : t('notification.sms_configs.form.secret_placeholder')))
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => smsConfigProblems(t, form, editingHasSecret.value),
+  root: editFormId,
+})
 
 function openCreate() {
   Object.assign(form, emptySmsConfigForm())
   editingHasSecret.value = false
-  submitError.value = null
+  fieldErrors.clear()
   modalVisible.value = true
 }
 
@@ -243,7 +247,7 @@ async function openEdit(row: SmsConfigRow) {
     const current = await smsConfigsApi.get({ id: row.id })
     Object.assign(form, toSmsConfigForm(current))
     editingHasSecret.value = current.hasAccessKeySecret
-    submitError.value = null
+    fieldErrors.clear()
     modalVisible.value = true
   }
   catch (error) {
@@ -256,13 +260,9 @@ function changeProvider(value: unknown) {
 }
 
 async function onSubmit() {
-  const problem = findSmsConfigProblem(form, editingHasSecret.value)
-  if (problem) {
-    toast.warning(smsConfigProblemMessage(t, problem))
+  if (!fieldErrors.check())
     return
-  }
   submitting.value = true
-  submitError.value = null
   try {
     if (form.id)
       await smsConfigsApi.update(toUpdateBody({ ...form, id: form.id }))
@@ -273,7 +273,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
-    submitError.value = errorText(error) || t('notification.sms_configs.message.save_failed')
+    toast.danger(errorText(error) || t('notification.sms_configs.message.save_failed'))
   }
   finally {
     submitting.value = false
@@ -319,17 +319,19 @@ async function removeRow(row: SmsConfigRow) {
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
     <XEditModal v-model:show="modalVisible" :title="modalTitle" :loading="submitting" :form-id="editFormId">
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" data-testid="sms-config-form" @submit="onSubmit">
-        <XhFieldRoot :required="!form.id">
+        <XhFieldRoot :invalid="fieldErrors.invalid('code')" :required="!form.id">
           <XhFieldLabel>{{ t('notification.sms_configs.form.config_code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.code" name="code" clearable :max-length="64" :disabled="Boolean(form.id)" :placeholder="t('notification.sms_configs.form.config_code_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('notification.sms_configs.form.config_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="128" :placeholder="t('notification.sms_configs.form.config_name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot required>
           <XhFieldLabel>{{ t('notification.sms_configs.form.provider') }}</XhFieldLabel>
@@ -337,29 +339,33 @@ async function removeRow(row: SmsConfigRow) {
             <XSelect :value="form.provider" name="provider" :options="providerOptions" @update:value="changeProvider" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('signName')" required>
           <XhFieldLabel>{{ t('notification.sms_configs.form.sign_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.signName" name="signName" clearable :max-length="64" :placeholder="t('notification.sms_configs.form.sign_name_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('signName') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('accessKeyId')" required>
           <XhFieldLabel>{{ t('notification.sms_configs.form.access_key_id') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.accessKeyId" name="accessKeyId" clearable :max-length="256" autocomplete="off" :placeholder="t('notification.sms_configs.form.access_key_id_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('accessKeyId') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :required="!(form.id && editingHasSecret)">
+        <XhFieldRoot :invalid="fieldErrors.invalid('accessKeySecret')" :required="!(form.id && editingHasSecret)">
           <XhFieldLabel>{{ t('notification.sms_configs.form.access_key_secret') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.accessKeySecret" name="accessKeySecret" type="password" :max-length="512" autocomplete="new-password" :placeholder="secretPlaceholder" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('accessKeySecret') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-if="tencent" required>
+        <XhFieldRoot v-if="tencent" :invalid="fieldErrors.invalid('sdkAppId')" required>
           <XhFieldLabel>{{ t('notification.sms_configs.form.sdk_app_id') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.sdkAppId" name="sdkAppId" clearable :max-length="64" :placeholder="t('notification.sms_configs.form.sdk_app_id_placeholder')" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('sdkAppId') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.sms_configs.form.region') }}</XhFieldLabel>
@@ -367,13 +373,14 @@ async function removeRow(row: SmsConfigRow) {
             <XInput v-model:value="form.region" name="region" clearable :max-length="64" :placeholder="tencent ? t('notification.sms_configs.form.region_placeholder_tencent') : t('notification.sms_configs.form.region_placeholder_aliyun')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('templateMap')" class="xh-span-2">
           <XFieldLabel :help="t('notification.sms_configs.form.template_map_hint')">
             {{ t('notification.sms_configs.form.template_map') }}
           </XFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.templateMap" name="templateMap" type="textarea" :rows="4" :max-length="20000" :placeholder="TEMPLATE_MAP_EXAMPLE" />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('templateMap') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.sms_configs.form.sort') }}</XhFieldLabel>
@@ -395,9 +402,6 @@ async function removeRow(row: SmsConfigRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" :placeholder="t('notification.sms_configs.form.remark_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="submitError" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ submitError }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>

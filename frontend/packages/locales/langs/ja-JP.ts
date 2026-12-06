@@ -46,6 +46,7 @@ export default {
       confirm_delete: '「{name}」を削除しますか？削除すると元に戻せません。',
       delete_success: '削除しました',
       validate_failed: '入力内容をご確認ください',
+      field_required: '{field}を入力してください',
       save_success: '保存しました',
       save_failed: '保存に失敗しました',
       delete_failed: '削除に失敗しました',
@@ -535,7 +536,6 @@ export default {
         msg_code_sent_email: '認証コードをメールに送信しました',
         msg_code_sent_phone: '認証コードを携帯電話に送信しました',
         err_code_send_failed: '送信に失敗しました',
-        warn_code_incomplete: '6 桁の認証コードをすべて入力してください',
         msg_verify_success: '認証に成功しました',
         err_verify_failed: '認証に失敗しました',
         warn_new_email_required: '新しいメールアドレスを入力してください',
@@ -839,7 +839,6 @@ export default {
         totp_method: 'Authenticator App (TOTP)',
         value_locked: 'ロック中',
         value_normal: '異常なし',
-        warn_code_incomplete: '6 桁の認証コードをすべて入力してください',
         warn_password_required: 'パスワードを入力してください',
       },
       stats: {

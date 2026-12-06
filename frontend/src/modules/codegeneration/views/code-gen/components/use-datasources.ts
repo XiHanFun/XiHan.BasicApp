@@ -4,10 +4,12 @@
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { codegenDatasources, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError } from '~/request'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export type DatasourceRow = ResponseOf<'codegen-datasources.list'>['items'][number]
 export type DatasourceDetail = ResponseOf<'codegen-datasources.get'>
@@ -77,6 +79,23 @@ function blankToNull(value: string): null | string {
     : value.trim()
 }
 
+/** 提交前要校验的字段 */
+export type DatasourceField = 'databaseName' | 'host' | 'sourceName' | 'userName'
+
+/**
+ * 表单的全部问题（提交前校验），字段名 → 文案
+ * @param t 翻译
+ * @param form 表单
+ */
+export function datasourceProblems(t: Translate, form: DatasourceForm): FieldProblems<DatasourceField> {
+  return {
+    sourceName: !form.sourceName.trim() && t('codegeneration.code_gen.datasource.validate_source_name'),
+    host: !form.host.trim() && t('codegeneration.code_gen.datasource.validate_host'),
+    databaseName: !form.databaseName.trim() && t('codegeneration.code_gen.datasource.validate_database_name'),
+    userName: !form.userName.trim() && t('codegeneration.code_gen.datasource.validate_user_name'),
+  }
+}
+
 /** SchemaPage 的资源：分页与删除，关键字匹配名称、描述、主机与库名 */
 export function datasourcesResource(): SchemaResource<DatasourceRow> {
   return {
@@ -98,15 +117,11 @@ export function useDatasourceEditor() {
   const open = ref(false)
   const editing = ref<DatasourceDetail | null>(null)
   const form = reactive<DatasourceForm>(emptyDatasourceForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
 
   function reset(next: Partial<DatasourceForm> = {}) {
     Object.assign(form, emptyDatasourceForm(), next)
-    fieldErrors.value = {}
-    submitError.value = null
   }
 
   function startCreate() {
@@ -141,14 +156,9 @@ export function useDatasourceEditor() {
     form.databaseType = next
   }
 
-  function fieldError(field: keyof DatasourceForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
-  async function submit(statusRemark: string): Promise<boolean> {
+  /** 保存成功关弹窗；失败原样抛出，由页面提示 */
+  async function submit(statusRemark: string) {
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       const common = {
@@ -181,18 +191,6 @@ export function useDatasourceEditor() {
         await codegenDatasources.create({ ...common, status: form.status })
       }
       open.value = false
-      return true
-    }
-    catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
-      return false
     }
     finally {
       submitting.value = false
@@ -205,8 +203,6 @@ export function useDatasourceEditor() {
     isEdit,
     form,
     changeDatabaseType,
-    fieldError,
-    submitError,
     submitting,
     startCreate,
     startEdit,
