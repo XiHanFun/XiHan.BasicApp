@@ -2,22 +2,34 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
-## 未发布
+## v6.0.0-rc.3 (2026-12-07)
 
-::: warning 升级须知
-- 后端依赖升到 XiHan.Framework 5.1.0。
+::: warning 候选版须知
+- 这是第三个候选版，正式版前以修复缺陷为主；从 rc.1 之前的版本直升的，也要看 v6.0.0-rc.1 的候选版须知。
+- 后端依赖升到 XiHan.Framework 5.1.0，前端依赖 XiHan.UI 6.1.0。
+- 结构版本仍是 `6.0.1`，没有新的升级脚本。
 - **接入了 Nacos 的要留意**：启动时 Nacos 接受连接却一直不回应，原先 10 秒后宿主只用本地配置启动，现在启动失败。配了多个地址、要靠后面的地址兜底的，按[生产集群](./deployment/nacos#生产集群)调小 `XiHan:Configuration:Nacos:RequestTimeoutSeconds`。
+- **自己构建前端的要留意**：`frontend/.env.production` 不再入库。前后端不同源、用 `history` 路由或部署在子路径的，照 `frontend/.env.example` 自建这个文件；不建即与原先仓库里的值相同（同源、`hash` 路由、站点根）。
 :::
 
 ### 新增
 
 - **新增** 支持 Nacos 3.x：第一次连某个地址时自动探测接口版本，2.x 走 v1、3.x 走 v3，不用配置；新增选项 `XiHan:Configuration:Nacos:ApiVersion`（`Auto` / `V1` / `V3`），地址经网关只放行部分路径时写死。3.x 上的改动最晚约 30 秒到（见[配置中心 Nacos](./deployment/nacos)）
+- **新增** 正式环境配置模板：宿主目录里的 `appsettings.ProductionExample.json` 复制成 `appsettings.Production.json`、把占位值换成真实值即可用，宿主不读模板；`appsettings.json` 写全了框架的配置项，`ConfigurationSchema.json` 跟着补齐，编辑器里悬停可见每项说明（见[配置](./configuration)）
+- **新增** Linux 原生部署可以改用 Supervisor 托管：仓库里的 `backend/deploy/xihan-basicapp.ini` 与 systemd 单元用同一套目录、账号与环境文件（见[用 Supervisor 托管](./deployment/linux#用-supervisor-托管)）
+
+### 调整
+
+- **调整** 表单的报错按来源分两处：前端自己查得出的问题（必填、格式、前后顺序）提交时一次显示在对应字段下方并聚焦第一个，改对即消失；请求发出后后端返回的失败（含校验与冲突）一律用 toast 提示，不再挂回字段。各页的新增、编辑弹窗与个人中心都已照此改过，代码生成的前端页面模板也一样；二开的表单用 `~/composables` 的 `useFieldErrors`（见[常用组件](./frontend/components)）
+- **调整** `frontend/.env.production` 不再入库，正式构建的接口地址、路由模式与部署子路径由各部署自建（见[配置](./configuration)）
 
 ### 修复
 
 - **修复** 别的请求正在写按月分表的日志时，同一时刻新增、修改与删除的数据偶尔没记上创建人、修改人或删除人；聊天里刚上传的附件因此偶尔发不出去，提示不是自己上传的文件
 - **修复** 操作的事务提交或领域事件派发失败时，调用方仍收到 200 / 201；现在收到对应错误码的错误应答
 - **修复** 启动时 Nacos 接受连接却一直不回应，宿主不报错、只用本地配置启动；现在 10 秒后启动失败，标准错误里有 `CONFIGURATION_UNAVAILABLE_001`（`load timeout`）
+- **修复** 代码生成的后端查询类还在调已去掉的 `TenantScopedQuery.For<T>`，生成的代码编译不过；现在改用 `await TenantScopedQuery.ForAsync<T>`
+- **修复** 验证码登录、邮箱登录、找回密码、个人中心与二次验证框里，重发验证码的倒计时数字字号过大，现在与按钮文字同号
 
 ## v6.0.0-rc.2 (2026-12-04)
 
