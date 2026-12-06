@@ -108,12 +108,15 @@ public sealed class TenantSchemaWatchTests : IDisposable
         Assert.Empty(server.Services.GetRequiredService<SchemaHealth>().Failures);
         AssertDirectoryReadInTime(logs);
 
-        await server.SeedAsync([Dedicated("acme", _acme), Dedicated("globex", _globex)], []);
+        // 建好库再标为就绪（与租户管理的初始化同一顺序）：先标就绪的话，后台按租户轮询会在建表期间读这个库，SQLite 上建表等不到写锁
+        await server.SeedAsync([Dedicated("acme", _acme, ready: false), Dedicated("globex", _globex, ready: false)], []);
         var schemas = server.Services.GetRequiredService<TenantSchemas>();
         foreach (var tenant in new[] { "acme", "globex" })
         {
             Assert.Equal("6.0.0", (await schemas.InitializeAsync(tenant, TestContext.Current.CancellationToken)).ValueOrThrow());
         }
+
+        await server.SeedAsync([Dedicated("acme", _acme, ready: true), Dedicated("globex", _globex, ready: true)], []);
     }
 
     private static Task FirstPassAsync(IServiceProvider services)
@@ -128,7 +131,7 @@ public sealed class TenantSchemaWatchTests : IDisposable
     private static void AssertDirectoryReadInTime(LogCapture logs)
         => Assert.DoesNotContain(logs.Entries, static e => e.Category.EndsWith(".CatalogInvocation", StringComparison.Ordinal) || e.Message.StartsWith("Tenant databases were not checked", StringComparison.Ordinal));
 
-    private static TenantInfo Dedicated(string id, SqliteDatabase database) => new()
+    private static TenantInfo Dedicated(string id, SqliteDatabase database, bool ready) => new()
     {
         Id = id,
         DisplayName = id,
@@ -136,7 +139,7 @@ public sealed class TenantSchemaWatchTests : IDisposable
         {
             [TenantShardKeys.ConnectionString] = database.ConnectionString,
             [TenantShardKeys.DatabaseProvider] = DatabaseProviders.Sqlite,
-            [TenantSchemas.ReadyProperty] = "true",
+            [TenantSchemas.ReadyProperty] = ready ? "true" : "false",
         },
     };
 
