@@ -9,6 +9,7 @@ using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Auditing.Database.Trail;
 
@@ -97,6 +98,15 @@ public sealed class TenantDatabaseTests : IDisposable
         var (adminTooEarly, adminTooEarlyBody) = await SendAsync(server, HttpMethod.Post, $"/api/tenants/{isoId}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", superadmin);
         Assert.Equal((HttpStatusCode.Conflict, "TENANCY_CONFLICT_014"), (adminTooEarly, adminTooEarlyBody.GetProperty("code").GetString()));
 
+        // 独立库没就绪：这个租户的调用 503，这次调用的访问日志也不往这个库里写
+        var writer = server.Services.GetRequiredService<AuditLogWriter>();
+        var failedBefore = writer.FailedCount;
+        var (pending, pendingBody) = await SendAsync(server, HttpMethod.Post, "/api/users:list", "{}", TestTokens.Issue("root", "iso", "admin"));
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, RuntimeErrors.TenantDatabaseNotReady), (pending, pendingBody.GetProperty("code").GetString()));
+        await writer.FlushAsync(CancellationToken.None);
+        Assert.True(writer.FailedCount > failedBefore);
+        Assert.Empty(Tables(_tenantDatabase.ConnectionString, "sys_access_log"));
+
         // 初始化：建库、只建租户库的表、登记台账；之后不能再改、也不用再初始化
         var (initialized, initializedBody) = await SendAsync(server, HttpMethod.Post, $"/api/tenants/{isoId}:initialize-database", "{}", superadmin);
         Assert.Equal(HttpStatusCode.OK, initialized);
@@ -128,7 +138,7 @@ public sealed class TenantDatabaseTests : IDisposable
 
         // 该租户的登录日志写进它自己的库
         await server.Services.GetRequiredService<DatabaseAuditTrail>().FlushAsync(CancellationToken.None);
-        await server.Services.GetRequiredService<AuditLogWriter>().FlushAsync(CancellationToken.None);
+        await writer.FlushAsync(CancellationToken.None);
         var tenantLogs = Tables(_tenantDatabase.ConnectionString, "sys_login_log").Sum(table => Count(_tenantDatabase.ConnectionString, $"SELECT COUNT(*) FROM \"{table}\" WHERE tenant_id = 'iso'"));
         var platformLogs = Tables(_database.ConnectionString, "sys_login_log").Sum(table => Count(_database.ConnectionString, $"SELECT COUNT(*) FROM \"{table}\" WHERE tenant_id = 'iso'"));
         Assert.True(tenantLogs > 0);
@@ -136,7 +146,6 @@ public sealed class TenantDatabaseTests : IDisposable
 
         // 停用之后，该租户的日志照样写进它自己的库（后台写入按租户目录绑定分片，不看租户是否启用）
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/tenants:suspend", $$"""{"ids":["{{isoId}}"]}""", superadmin)).Status);
-        var writer = server.Services.GetRequiredService<AuditLogWriter>();
         Assert.True(writer.Enqueue(new SysLoginLog { Id = Guid.CreateVersion7(), TenantId = "iso", OccurredAt = DateTime.UtcNow, TraceId = "suspended", Event = LoginEvent.Login }));
         await writer.FlushAsync(CancellationToken.None);
         var afterSuspend = Tables(_tenantDatabase.ConnectionString, "sys_login_log").Sum(table => Count(_tenantDatabase.ConnectionString, $"SELECT COUNT(*) FROM \"{table}\" WHERE tenant_id = 'iso'"));

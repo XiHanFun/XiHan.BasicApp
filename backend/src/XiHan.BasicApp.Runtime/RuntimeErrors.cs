@@ -76,4 +76,9 @@ public static class RuntimeErrors
     /// 租户的独立库没有升级到当前结构版本，暂时不可用
     /// </summary>
     public const string TenantSchemaUnavailable = "RUNTIME_UNAVAILABLE_007";
+
+    /// <summary>
+    /// 租户配了独立库，还没有初始化就绪，暂时不可用
+    /// </summary>
+    public const string TenantDatabaseNotReady = "RUNTIME_UNAVAILABLE_008";
 }

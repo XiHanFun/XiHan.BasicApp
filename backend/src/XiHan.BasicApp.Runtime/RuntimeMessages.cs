@@ -28,6 +28,11 @@ public static class RuntimeMessages
     /// </summary>
     public const string TenantSchemaUnavailable = "runtime.schema.tenant_unavailable";
 
+    /// <summary>
+    /// 租户配了独立库，还没有初始化就绪
+    /// </summary>
+    public const string TenantDatabaseNotReady = "runtime.schema.tenant_not_ready";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(RuntimeMessages)));
 
     /// <summary>

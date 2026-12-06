@@ -9,8 +9,10 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Schema;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
+using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -41,18 +43,17 @@ public sealed class MultiDatabaseSmokeTests
         var tenantDb = $"xihan_basicapp_test_tenant_{suffix}";
         await using var databases = await PostgresDatabases.CreateAsync(serverConnection, platformDb, tenantDb);
 
-        // 分片库的表结构由应用管理：用同一套约定给租户库建租户实体的表
-        using (var shard = new SqlSugarClient(SqlSugarConventions.Apply(Configure(databases.Tenant))))
-        {
-            shard.CodeFirst.InitTables<SysDepartment>();
-        }
-
         await using var server = await BasicAppTestServer.StartAsync(databases.Platform, DatabaseProviders.PostgreSql);
-        await server.SeedDefaultsAsync(new Dictionary<string, string>(StringComparer.Ordinal)
+        var shard = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [TenantShardKeys.ConnectionString] = databases.Tenant,
             [TenantShardKeys.DatabaseProvider] = DatabaseProviders.PostgreSql,
-        });
+        };
+        await server.SeedDefaultsAsync(shard);
+
+        // 分片库的表结构由应用管理：建好库再标为就绪（与租户管理的初始化同一顺序）
+        (await server.Services.GetRequiredService<TenantSchemas>().InitializeAsync("acme", TestContext.Current.CancellationToken)).ValueOrThrow();
+        await server.SeedAsync([new TenantInfo { Id = "acme", DisplayName = "Acme", Properties = new Dictionary<string, string>(shard, StringComparer.Ordinal) { [TenantSchemas.ReadyProperty] = "true" } }], []);
         var acme = TestTokens.Issue("alice", "acme", "admin");
 
         // 带分片的调用里：用户落默认连接，部门落 shard 连接

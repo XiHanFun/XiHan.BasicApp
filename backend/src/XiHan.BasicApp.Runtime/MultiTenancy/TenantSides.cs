@@ -32,7 +32,7 @@ public sealed class TenantSides(ITenantStore tenants)
             return listed.Error!;
         }
 
-        return new List<string>([TenantIds.Platform, .. all.Where(IsReachable).Select(static t => t.Id)]);
+        return new List<string>([TenantIds.Platform, .. all.Where(static t => !TenantSchemas.IsPending(t)).Select(static t => t.Id)]);
     }
 
     /// <summary>
@@ -48,8 +48,4 @@ public sealed class TenantSides(ITenantStore tenants)
         => failures == 0
             ? Result.Success()
             : Error.Unavailable(RuntimeErrors.SweepIncomplete, RuntimeMessages.SweepIncomplete, MessageArguments.Of(("job", job), ("failures", failures)));
-
-    private static bool IsReachable(TenantInfo tenant)
-        => !tenant.Properties.ContainsKey(TenantShardKeys.ConnectionString)
-           || (tenant.Properties.TryGetValue(TenantSchemas.ReadyProperty, out var ready) && string.Equals(ready, "true", StringComparison.Ordinal));
 }

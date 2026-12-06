@@ -5,7 +5,11 @@ using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Auditing.Domain.Entities;
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.Schema;
 using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
+using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Primitives;
@@ -18,6 +22,7 @@ namespace XiHan.BasicApp.Auditing.Domain.Services;
 /// <remarks>
 /// 登记只是进有界队列，不阻塞调用、不加入调用的事务，满了丢弃并计数；后台循环攒够一批或到刷写间隔就落库
 /// 落库按「日志类型 × 租户」分组，每组在自己的作用域与带该租户的工作单元里经仓储批量写入（框架按 <c>[SplitTable]</c> 落到各月的表）；一组失败只记日志、丢弃该组并计数，不重试
+/// 配了独立库还没初始化就绪的租户（<see cref="TenantSchemas.IsPending"/>）不写，按失败计数
 /// 与框架 <c>Auditing.Database</c> 对操作审计的做法一致（ADR-0028）：审计存储不可用时丢日志而不是拒服务，丢了多少可观测
 /// </remarks>
 public sealed partial class AuditLogWriter : IDisposable
@@ -245,6 +250,21 @@ public sealed partial class AuditLogWriter : IDisposable
     private async Task<Result> WriteGroupAsync(Type type, string tenantId, IReadOnlyList<AuditLogRecord> records)
     {
         await using var scope = _scopes.CreateAsyncScope();
+        // 独立库还没初始化就绪不写：库可能还不存在或缺表，分表首写还会在别人建表的同时建表
+        if (!string.Equals(tenantId, TenantIds.Platform, StringComparison.Ordinal))
+        {
+            var found = await scope.ServiceProvider.GetRequiredService<ITenantStore>().FindAsync(tenantId, CancellationToken.None).ConfigureAwait(false);
+            if (!found.TryGetValue(out var entry))
+            {
+                return found.Error!;
+            }
+
+            if (entry.TryGetValue(out var tenant) && TenantSchemas.IsPending(tenant))
+            {
+                return Error.Unavailable(RuntimeErrors.TenantDatabaseNotReady, RuntimeMessages.TenantDatabaseNotReady, MessageArguments.Of(("tenant", tenantId)));
+            }
+        }
+
         // 独立库的租户：先按租户目录绑定分片（框架 TenantShardScope，不经管道、停用的租户也行），日志落进它自己的库；共库与平台一侧不绑定
         var bound = await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(tenantId, CancellationToken.None).ConfigureAwait(false);
         if (bound.IsFailure)

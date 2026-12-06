@@ -3,6 +3,7 @@
   "openapi.tags.cloud_events.name": "CloudEvents",
   "permissions.runtime.cloud_events.deliver.description": "Доставить события на входящую конечную точку CloudEvents; выдавать только служебным учётным записям платформы или служебным ролям.",
   "permissions.runtime.cloud_events.deliver.name": "Доставка CloudEvents",
+  "runtime.schema.tenant_not_ready": "Отдельная база данных арендатора '{tenant}' ещё не инициализирована и временно недоступна; обратитесь к администратору.",
   "runtime.schema.tenant_unavailable": "База данных арендатора '{tenant}' ещё не обновлена до текущей версии и временно недоступна; обратитесь к администратору.",
   "runtime.sweep.incomplete": "Фоновое задание '{job}' не выполнено в {failures} местах; подробности в журнале."
 }

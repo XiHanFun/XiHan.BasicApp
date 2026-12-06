@@ -92,7 +92,7 @@ BasicApp 各包登记的内核中间件，按管道顺序：
 | `SessionGateMiddleware` | Identity | Authenticate，排在框架认证之后 | 令牌带 `sid` 时核对会话仍有效：已吊销、已过期或用户状态不正常即 `IDENTITY_DENIED_001`。锁定的会话（`IDENTITY_DENIED_002`）只放行解锁与登出，强制改密锁另放行改密，强制双因素锁另放行读个人资料与开启双因素的几步 |
 | `RequestSigningMiddleware` | OpenPlatform | Authenticate，排在框架认证之后 | 只对 `open.*` 操作：验签、时间窗、IP 白名单、防重放、解密请求与加密响应；无论成败都登记一条开放接口日志 |
 | `AccessPolicyMiddleware` | Access | Tenant，排在租户解析之后 | 只管外部协议（HTTP、gRPC、MCP）：先看登录失败自动封禁（503 `ACCESS_UNAVAILABLE_001`），再求平台层、租户层访问策略，拒绝即 403 `ACCESS_DENIED_004`，限流策略超出即 429 `KERNEL_UNAVAILABLE_002`；每条命中记一条条件命中；判定本身出错时放行并记警告 |
-| `TenantSchemaGateMiddleware` | Runtime | Tenant，排在租户解析之后 | 租户的独立库还没升级到当前结构版本时，该租户的调用一律 503 `RUNTIME_UNAVAILABLE_007`，平台一侧不受影响 |
+| `TenantSchemaGateMiddleware` | Runtime | Tenant，排在租户解析之后 | 租户的独立库还没初始化（503 `RUNTIME_UNAVAILABLE_008`）或还没升级到当前结构版本（503 `RUNTIME_UNAVAILABLE_007`）时，该租户的调用一律拒绝，平台一侧不受影响 |
 | `ApiCredentialRateLimitMiddleware` | OpenPlatform | Authorize 开头 | 验签通过的开放接口调用按凭证计额度，超出 429 `KERNEL_UNAVAILABLE_002`；放在授权之前，没有权限的调用同样占额度 |
 | `PermissionConditionMiddleware` | Access | Authorize，排在框架授权之后 | 持有的权限码挂了条件时，按调用来源、主体与时刻精确判定；强制模式拒绝、仅记录模式放行，都记条件命中 |
 | `StepUpRuleMiddleware` | Access | Authorize，排在框架授权之后 | 运营配置的二次验证规则比代码声明更严时按规则判定，失败与框架同码：`SECURITY_DENIED_007`（401，带质询）、`SECURITY_DENIED_008`（代为操作的身份，403） |
@@ -117,6 +117,7 @@ BasicApp 各包登记的内核中间件，按管道顺序：
 | 会话被锁定 | Authenticate（会话门禁） | `IDENTITY_DENIED_002`，403 | 按 `details.reason` 显示锁屏、强制改密或强制开启双因素 |
 | 来源地址被自动封禁 | Tenant（访问策略） | `ACCESS_UNAVAILABLE_001`，503 | 按重试秒数提示 |
 | 访问策略拒绝 | Tenant（访问策略） | `ACCESS_DENIED_004`，403 | 提示无权访问 |
+| 租户独立库未初始化 | Tenant（结构门禁） | `RUNTIME_UNAVAILABLE_008`，503 | 提示稍后重试，由平台管理员处理 |
 | 租户独立库未升级 | Tenant（结构门禁） | `RUNTIME_UNAVAILABLE_007`，503 | 提示稍后重试，由平台管理员处理 |
 | 限流 | Resilience、Tenant（访问策略）或 Authorize（凭证额度） | `KERNEL_UNAVAILABLE_002`，429 | 按 `Retry-After` 重试 |
 | 未携带令牌而操作需要登录 | Authorize | `SECURITY_DENIED_001`，401 | 刷新一次，失败回登录页 |

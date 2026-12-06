@@ -40,6 +40,31 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     public const string ReadyProperty = "BasicApp.DatabaseReady";
 
     /// <summary>
+    /// 独立库已标为就绪
+    /// </summary>
+    /// <param name="tenant">租户目录条目</param>
+    /// <returns><see cref="ReadyProperty"/> 为 <c>true</c></returns>
+    public static bool IsReady(TenantInfo tenant)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        return tenant.Properties.TryGetValue(ReadyProperty, out var ready) && string.Equals(ready, "true", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 配了独立库、还没初始化就绪
+    /// </summary>
+    /// <remarks>
+    /// 库可能还不存在或缺表：不接受这个租户的调用，后台也不往里读写
+    /// </remarks>
+    /// <param name="tenant">租户目录条目</param>
+    /// <returns>有分片连接而没有标为就绪</returns>
+    public static bool IsPending(TenantInfo tenant)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        return tenant.Properties.ContainsKey(TenantShardKeys.ConnectionString) && !IsReady(tenant);
+    }
+
+    /// <summary>
     /// 在租户的分片上建库、建表并登记台账
     /// </summary>
     /// <remarks>
@@ -296,10 +321,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             return listed.Error!;
         }
 
-        return tenants
-            .Where(static t => t.Properties.TryGetValue(ReadyProperty, out var ready) && string.Equals(ready, "true", StringComparison.Ordinal))
-            .Select(static t => t.Id)
-            .ToList();
+        return tenants.Where(IsReady).Select(static t => t.Id).ToList();
     }
 
     /// <summary>

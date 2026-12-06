@@ -152,11 +152,9 @@ public sealed class TenantSchemaWatchTests : IDisposable
         command.ExecuteNonQuery();
     }
 
-    // 关掉工作流：到期书签轮询按租户目录逐个扫库、不看库是否就绪，扫到还在建表的 SQLite 独立库时查询失败，那次调用占着库锁超过 30 秒，建表等不到写锁
     private IEnumerable<KeyValuePair<string, string?>> Settings() =>
     [
         new(SchemaOptions.ConfigurationSection + ":Directory", _directory),
-        new("BasicApp:Modules:Workflow:Enabled", "false"),
     ];
 
     private void Script(string relative, string sql)
