@@ -152,31 +152,39 @@ export function configsResource(): SchemaResource<ConfigRow> {
 ```vue
 <XEditModal v-model:show="editor.open.value" :title="modalTitle" :loading="editor.submitting.value" :form-id="editFormId">
   <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-    <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+    <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
       <XhFieldLabel>{{ t('settings.configs.fields.name') }}</XhFieldLabel>
       <XhFieldControl>
         <XInput v-model:value="editor.form.name" name="name" clearable />
       </XhFieldControl>
-      <XhFieldErrorText v-if="editor.fieldError('name')">
-        {{ editor.fieldError('name') }}
-      </XhFieldErrorText>
+      <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
     </XhFieldRoot>
   </XhFormRoot>
 </XEditModal>
 ```
 
 - 每个字段都有可见标签；只针对一个字段的说明写在 `XFieldLabel` 的 `help` 上（字段名后面的问号提示），不放在字段下方，只有针对整张表单的说明才留在表单外；
-- 提交失败时，`ApiError.errors`（字段键 → 文案数组）挂回对应字段，没有字段级错误的用 `detail` 作整体提示：
+- 前端自己能查出的问题（必填、格式、前后顺序）显示在字段下方：校验写成返回「字段 → 文案」的纯函数，交给 `useFieldErrors`（`~/composables`）。提交时 `check()` 一次报出全部问题并聚焦第一个出错的控件，报出过的字段改对即消失；打开弹窗时 `clear()`。没有专门文案的必填项用 `common.messages.field_required`；
+- 后端返回的失败（含 VALIDATION 与 CONFLICT）一律用 toast 提示 `detail`，不挂回字段：
 
 ```ts
-try {
-  await configsApi.update({ id, name: form.name.trim() /* … */ })
-}
-catch (error) {
-  if (error instanceof ApiError) {
-    fieldErrors.value = error.errors ?? {}
-    if (!error.hasFieldErrors)
-      submitError.value = error.detail
+const fieldErrors = useFieldErrors({
+  validate: () => ({
+    name: !editor.form.name.trim() && t('common.messages.field_required', {
+      field: t('settings.configs.fields.name'),
+    }),
+  }),
+  root: editFormId,
+})
+
+async function onSubmit() {
+  if (!fieldErrors.check())
+    return
+  try {
+    await configsApi.update({ id, name: editor.form.name.trim() /* … */ })
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 ```

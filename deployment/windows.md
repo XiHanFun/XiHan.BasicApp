@@ -150,7 +150,7 @@ HTTPS：在 IIS 管理器里给站点加 `https` 绑定、选证书，再把 `ht
 
 后端没有托管静态文件，前端在 IIS 里另建一个静态站点。最省事的是前后端用两个主机名，跨源访问：
 
-1. 构建时写后端地址：在 `frontend/.env.production.local`（不入库）里写 `VITE_API_BASE_URL=https://api.example.com`，再 `pnpm install --no-frozen-lockfile`、`pnpm build`，把 `dist\` 拷到 `D:\xihan-basicapp\www`。
+1. 构建时写后端地址：在 `frontend/.env.production`（不入库）里写 `VITE_API_BASE_URL=https://api.example.com`，再 `pnpm install --no-frozen-lockfile`、`pnpm build`，把 `dist\` 拷到 `D:\xihan-basicapp\www`。
 2. 后端放行前端的来源：给应用池再加一个环境变量 `BasicApp__Cors__AllowedOrigins__0`，值是 `https://admin.example.com`，写法同上文设 `XIHAN_CONFIG_PATH` 的那条 `appcmd`（见[配置参考](../configuration#basicapp-cors)）。跨域设置不能写进配置目录：宿主读它早于加入配置目录，只写在那里会让启动失败（见[配置目录读不到的项](../configuration#配置目录读不到的项)）。
 3. 新建站点 `admin.example.com`，物理路径 `D:\xihan-basicapp\www`，应用池同样选无托管代码。路由用缺省的 `hash` 模式时不需要 URL 重写。
 

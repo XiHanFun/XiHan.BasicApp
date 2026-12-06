@@ -153,7 +153,7 @@ frontend/
 
 ## 环境变量
 
-`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；本机改动写 `.env.local`，不提交。全部变量见 `frontend/.env.example`。
+`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；`.env.production` 写各部署自己的正式构建变量，本机改动写 `.env.local`，这两个都不提交。全部变量见 `frontend/.env.example`。
 
 | 变量 | 作用 | 仓库里的值 |
 | --- | --- | --- |

@@ -347,6 +347,23 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## 未发布
+
+::: warning 升级须知
+- 后端依赖升到 XiHan.Framework 5.1.0。
+- **接入了 Nacos 的要留意**：启动时 Nacos 接受连接却一直不回应，原先 10 秒后宿主只用本地配置启动，现在启动失败。配了多个地址、要靠后面的地址兜底的，按[生产集群](./deployment/nacos#生产集群)调小 `XiHan:Configuration:Nacos:RequestTimeoutSeconds`。
+:::
+
+### 新增
+
+- **新增** 支持 Nacos 3.x：第一次连某个地址时自动探测接口版本，2.x 走 v1、3.x 走 v3，不用配置；新增选项 `XiHan:Configuration:Nacos:ApiVersion`（`Auto` / `V1` / `V3`），地址经网关只放行部分路径时写死。3.x 上的改动最晚约 30 秒到（见[配置中心 Nacos](./deployment/nacos)）
+
+### 修复
+
+- **修复** 别的请求正在写按月分表的日志时，同一时刻新增、修改与删除的数据偶尔没记上创建人、修改人或删除人；聊天里刚上传的附件因此偶尔发不出去，提示不是自己上传的文件
+- **修复** 操作的事务提交或领域事件派发失败时，调用方仍收到 200 / 201；现在收到对应错误码的错误应答
+- **修复** 启动时 Nacos 接受连接却一直不回应，宿主不报错、只用本地配置启动；现在 10 秒后启动失败，标准错误里有 `CONFIGURATION_UNAVAILABLE_001`（`load timeout`）
+
 ## v6.0.0-rc.2 (2026-12-04)
 
 ::: warning 候选版须知
@@ -796,10 +813,11 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 | --- | --- | --- |
 | `appsettings.json` | 是 | 常用配置项与缺省值，所有环境共用 |
 | `appsettings.Development.json` | 是 | 本机开发：开发库连接、开发用密钥，启动时建库、建表并执行种子 |
+| `appsettings.ProductionExample.json` | 是 | 正式环境的配置模板：复制成 `appsettings.Production.json`，把 `----正式环境密钥----`、`----正式环境前端域名----` 等占位值换成真实值；宿主不读它 |
 | `appsettings.Production.json` | 否（`.gitignore`） | 正式环境的真实值：数据库、密钥、对外地址等；也可以全部改用环境变量 |
 | `ConfigurationSchema.json` | 是 | `XiHan` 与 `BasicApp` 两节的 JSON Schema，见 [JSON Schema](#json-schema) |
 
-`appsettings.json` 写出了常用的配置项；少数框架键没写进文件（如 [`XiHan:Hosting:Roles`](#xihan-hosting)），不配即取缺省值，全部的键以本页为准。写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
+`appsettings.json` 写出了全部配置项；只有不该写进文件的没写（如 Nacos 的账号密码只用环境变量提供），全部的键以本页为准。写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
 
 ## 配置节点总览
 
@@ -925,7 +943,7 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 
 ## `XiHan:Configuration:Nacos`
 
-Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载连不上、取不到或文档不合法即启动失败，加载与轮询的失败写到标准错误。例外是 Nacos 接受连接却一直不回应：10 秒后宿主不报错、只用本地配置启动，见[故障时的行为](./deployment/nacos#故障时的行为)。这一节要写在 `appsettings*.json`、环境变量或命令行里，写在配置目录里不接入（见[配置目录读不到的项](#配置目录读不到的项)）。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
+Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载连不上、取不到、10 秒内没有取到或文档不合法即启动失败，加载与轮询的失败写到标准错误，见[故障时的行为](./deployment/nacos#故障时的行为)。服务端 2.x、3.x 都能连。这一节要写在 `appsettings*.json`、环境变量或命令行里，写在配置目录里不接入（见[配置目录读不到的项](#配置目录读不到的项)）。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -935,8 +953,9 @@ Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的�
 | `UserName` / `Password` | 不写 | 两个都给出时先登录取令牌；绑定 `nacos` 的 `username` / `password` 属性优先。部署时用环境变量提供 |
 | `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址启动即失败；只在链路另有保护时打开 |
 | `Format` | `Json` | `Json` 或 `Properties` |
-| `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口 |
-| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时，到了即换下一个地址。首次加载另有 10 秒的总时限；要让无响应的地址在启动时报错或换到下一个，地址数乘以它要小于 10 秒 |
+| `ApiVersion` | `Auto` | 调用的接口版本：`Auto` 第一次连某个地址时探测，2.x 走 `V1`、3.x 走 `V3`；地址经网关只放行部分路径、探测不出时写死 `V1` 或 `V3` |
+| `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口，只对 2.x 起作用 |
+| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时，到了即换下一个地址。首次加载另有 10 秒的总时限，各地址共用；要让后面的地址替不回应的地址兜底，前面各地址的超时之和要小于 10 秒 |
 
 用绑定提供时写法与 `db` 相同：`XiHan__Bindings__nacos__type=configuration:remote`、`XiHan__Bindings__nacos__value=<地址>`，账号放在属性 `username`、`password` 里；分组、命名空间与其余选项仍写在本节。
 
@@ -1640,7 +1659,7 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | --- | --- | --- |
 | `.env` | 是 | 各环境共用：首页与通知 Hub |
 | `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、接口地址与路由模式 |
-| `.env.production` | 是 | `pnpm build`：接口地址（缺省同源）、路由模式与部署子路径 |
+| `.env.production` | 否 | `pnpm build`：各部署自己的接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
 | `.env.example` | 是 | 常用变量与说明；全部变量见下表 |
 
@@ -1693,7 +1712,7 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | 形态 | 适合 | 好处 | 代价 |
 | --- | --- | --- | --- |
 | [Docker Compose 一体部署](./deployment/docker-compose) | 单台服务器、能用 Docker | 一条命令起数据库、后端与前端；表结构升级与种子由 `init` 服务自动执行；升级就是换镜像 | 单机，宿主挂了服务即中断；发布的镜像只有 `linux/amd64` |
-| [Linux 原生部署](./deployment/linux) | 不用容器的 Linux 服务器，或已有数据库与中间件 | 进程由 systemd 托管，日志进 journald，资源开销最少 | 运行时、Nginx、数据库要自己装；初始化命令要自己按顺序执行 |
+| [Linux 原生部署](./deployment/linux) | 不用容器的 Linux 服务器，或已有数据库与中间件 | 进程由 systemd（或 Supervisor）托管，日志进 journald，资源开销最少 | 运行时、Nginx、数据库要自己装；初始化命令要自己按顺序执行 |
 | [Windows 部署](./deployment/windows) | 只能用 Windows Server | 用 IIS 进程内托管，沿用 Windows 的运维习惯 | 宿主没有接 Windows 服务生命周期，不能注册成 Windows 服务；IIS 应用池要配成常驻 |
 | [多实例集群](./deployment/cluster) | 要高可用、滚动升级、横向扩展 | 任一实例挂掉不影响服务 | 要加 Redis 与消息代理、共享数据保护密钥与文件存储、前面放负载均衡 |
 
@@ -2981,6 +3000,7 @@ backend/
 ├─ props/framework.props         # 框架引用方式：包版本与源码的锁定提交
 ├─ .editorconfig                 # 代码风格，构建期执行
 ├─ Dockerfile  .dockerignore     # 后端镜像（框架从 NuGet 还原）
+├─ deploy/                       # 原生部署的进程托管配置（Supervisor）
 ├─ src/                          # 能力包与宿主，见下表
 ├─ samples/CrmPlugin/            # 进程外插件示例（短名 crm），集成测试把它装成插件包走全程
 └─ test/
@@ -3092,7 +3112,7 @@ frontend/
 ├─ vitest.config.ts  playwright.config.ts   # 单测；端到端冒烟（自起后端与前端）
 ├─ eslint.config.mjs  stylelint.config.mjs  tsconfig.json
 ├─ index.html  public/           # 入口页面与图标
-├─ .env  .env.development  .env.production  .env.example   # Vite 环境变量
+├─ .env  .env.development  .env.example   # Vite 环境变量；正式构建的 .env.production 各部署自建、不入库
 ├─ Dockerfile  nginx.conf        # 前端镜像：Nginx 托管产物并同源反代后端
 ├─ contracts/                    # 后端导出的 openapi.json、realtime.json、events.json（入库，CI 比对）
 ├─ scripts/                      # gen-contracts 与 px、令牌、文案、模块、测试、版权头、权限码门禁
@@ -4265,7 +4285,7 @@ public sealed record UpdateWarehouseRequest(
 public sealed record WarehouseIdsRequest([Required, MinLength(1), MaxLength(100)] IReadOnlyList<Guid> Ids);
 ```
 
-请求与响应写成 `sealed record`，参数的 XML 文档就是接口文档里字段的说明。管道在进操作之前按数据注解校验请求，不通过返回 400，字段错误按字段放在 `errors` 里。响应只投影需要的字段，不直接返回实体。
+请求与响应写成 `sealed record`，参数的 XML 文档就是接口文档里字段的说明。管道在进操作之前按数据注解校验请求，不通过返回 400，`detail` 说明原因，字段错误按字段放在 `errors` 里。响应只投影需要的字段，不直接返回实体。
 
 ## 操作
 
@@ -4852,10 +4872,13 @@ export default {
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { toast, useFieldErrors } from '~/composables'
 import { toPageRequest, toSchemaPageResult, warehouses as warehousesApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 
 export type WarehouseRow = ResponseOf<'warehouses.list'>['items'][number]
 
@@ -4891,20 +4914,36 @@ export function warehousesResource(): SchemaResource<WarehouseRow> {
   }
 }
 
-/** 新建与编辑弹窗：字段级错误挂回对应字段，其余错误给整条提示 */
-export function useWarehouseEditor() {
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** 提交前的前端校验：字段名 → 文案；编码只在新建时填 */
+export function warehouseProblems(t: Translate, form: WarehouseForm, isEdit: boolean): FieldProblems<keyof WarehouseForm> {
+  return {
+    code: !isEdit && !form.code.trim() && t('common.messages.field_required', {
+      field: t('inventory.warehouses.fields.code'),
+    }),
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('inventory.warehouses.fields.name'),
+    }),
+  }
+}
+
+/** 新建与编辑弹窗：前端查出的问题显示在字段下方，后端返回的失败用 toast 提示 */
+export function useWarehouseEditor(formId: string) {
+  const { t } = useI18n()
   const open = ref(false)
   const editing = ref<WarehouseRow | null>(null)
   const form = reactive<WarehouseForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
+  const fieldErrors = useFieldErrors({
+    validate: () => warehouseProblems(t, form, isEdit.value),
+    root: formId,
+  })
 
   function reset(next: WarehouseForm) {
     Object.assign(form, next)
-    fieldErrors.value = {}
-    submitError.value = null
+    fieldErrors.clear()
   }
 
   function startCreate() {
@@ -4919,14 +4958,10 @@ export function useWarehouseEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof WarehouseForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
   async function submit(): Promise<boolean> {
+    if (!fieldErrors.check())
+      return false
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (current) {
@@ -4947,14 +4982,7 @@ export function useWarehouseEditor() {
       return true
     }
     catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
+      toast.danger((error as Error).message || t('common.messages.save_failed'))
       return false
     }
     finally {
@@ -4966,8 +4994,7 @@ export function useWarehouseEditor() {
     open,
     isEdit,
     form,
-    fieldError,
-    submitError,
+    fieldErrors,
     submitting,
     startCreate,
     startEdit,
@@ -4997,11 +5024,10 @@ import { useWarehouseEditor, warehousesResource } from './use-warehouses'
 defineOptions({ name: 'InventoryWarehousesView' })
 
 const { t } = useI18n()
-const editor = useWarehouseEditor()
-const resource = warehousesResource()
-
 /** 编辑弹窗的保存钮靠这个 id 关联到表单 */
 const editFormId = useId()
+const editor = useWarehouseEditor(editFormId)
+const resource = warehousesResource()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 // SchemaPage 的行类型在框架边界放宽（Record）：回调里按本页的行类型取用
@@ -5131,36 +5157,26 @@ async function onSubmit() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="editor.fieldErrors.invalid('code')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('inventory.warehouses.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :disabled="editor.isEdit.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ editor.fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="editor.fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('inventory.warehouses.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ editor.fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('address')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('inventory.warehouses.fields.address') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.address" name="address" type="textarea" :rows="2" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('address')">
-            {{ editor.fieldError('address') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>
@@ -5170,7 +5186,7 @@ async function onSubmit() {
 - 接口调用一律从 `~/contracts` 取：`warehouses` 客户端的五个方法与 `ResponseOf<'warehouses.list'>` 类型都由下一节的 `pnpm gen:contracts` 生成，生成之前这两个文件编译不过。
 - 列表页用 `SchemaPage`：`fields` 定列与搜索项（`keyword` 列隐藏，只出现在搜索栏）；`resource.page` 用 `toPageRequest` 把查询参数换成 `PageRequest`，再用 `toSchemaPageResult` 换回来；`batchRemovable` 打开多选批量删除，`removePermission` 给它加权限门控。
 - 按钮的 `permission` 填后端权限码，只决定显示与否；真正的拦截在后端。
-- 新增与编辑共用一个 `XEditModal` + `XhFormRoot`，每个字段都有可见标签；后端返回的字段错误（`ApiError.errors`）挂回对应字段，其余错误显示在表单底部。批量删除的逐项失败经 `throwOnFailed` 变成异常，页面用 toast 提示。
+- 新增与编辑共用一个 `XEditModal` + `XhFormRoot`，每个字段都有可见标签；前端能查的必填项由 `warehouseProblems` 交给 `useFieldErrors`，显示在字段下方；后端返回的失败（编码重复、超出长度等）用 toast 提示。批量删除的逐项失败经 `throwOnFailed` 变成异常，页面用 toast 提示。
 
 页面写法的完整说明见 [Schema 驱动页面](../frontend/schema-page)。
 
@@ -9912,7 +9928,7 @@ public const string BizProductsDelete = "shop.biz-products.delete";
 
 - 取数走生成的契约客户端（`~/contracts` 里的资源对象，类型取 `RequestOf` / `ResponseOf`），不生成手写的接口与类型文件。契约要在后端接线之后导出、生成，见[契约导出与生成](./contracts)。
 - 控件由列的类型与配置单点决定，表单模型、缺省值、回填、提交与导入共用同一组判据。日期按 `DateTimeOffset` 收发；上传控件是公共组件 `XFileRefUpload`，存文件库的文件 ID。
-- 必填在提交前校验并挂到字段上，后端返回的字段错误也挂回字段；按钮按权限码门控。
+- 必填在提交前校验，问题显示在字段下方，改对即消失；后端返回的失败用 toast 提示；按钮按权限码门控。
 - 文案一律写键，键在 `<包名小写>.<资源下划线>` 下：页面标题（也是菜单标题）、字段名、按钮、弹窗标题、必填提示与枚举选项。枚举选项静态写出，`Active` / `Disabled` 用固定用语，其余成员名原样。
 - 新建包另出 `setup.ts` 与十种区域的 `locales/<区域>.ts`。模块目录就是它的声明，不另登记；视图键 `<资源>/index` 要全局唯一。
 - 前端产物照 lint 的换行规则出（含调用的对象一个属性一行、带嵌套的数组一项一行、含调用的三元式拆三行）。
@@ -15451,7 +15467,7 @@ BasicApp 各包登记的内核中间件，按管道顺序：
 | 未携带令牌而操作需要登录 | Authorize | `SECURITY_DENIED_001`，401 | 刷新一次，失败回登录页 |
 | 没有权限码、被 Deny 或套餐不含 | Authorize | `SECURITY_DENIED_004`，403 | 提示无权限 |
 | 需要二次验证 | Authorize | `SECURITY_DENIED_007`，401 | 让用户重新验证后重放 |
-| 载荷不合约束 | Validate | `KERNEL_VALIDATION_003`（不合 JSON Schema）或 `KERNEL_VALIDATION_004`（`IValidatableObject` 不通过），400，带 `errors` | 在表单字段上显示 |
+| 载荷不合约束 | Validate | `KERNEL_VALIDATION_003`（不合 JSON Schema）或 `KERNEL_VALIDATION_004`（`IValidatableObject` 不通过），400，带 `errors` | 用 toast 提示 `detail`（前端先在字段下方拦下自己能查的问题） |
 
 状态码由错误码的 KIND 段决定：`VALIDATION` 400、`NOTFOUND` 404、`CONFLICT` 409、`DENIED` 403（其中未认证、凭据无效与需要二次验证是 401）、`UNAVAILABLE` 503（其中限流是 429）、`TIMEOUT` 504、`CANCELLED` 408，其余 500。
 
@@ -16780,32 +16796,46 @@ XiHan.UI 是解剖式组件库：一个组件拆成根、触发器、内容、�
 import { reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XFieldLabel, XNumberInput } from '~/components'
+import { toast, useFieldErrors } from '~/composables'
 
 const { t } = useI18n()
 const open = defineModel<boolean>('open', { required: true })
 const formId = useId()
 const form = reactive({ segmentSize: null as number | null })
-const errors = ref<Record<string, string[]>>({})
 const submitting = ref(false)
+const fieldErrors = useFieldErrors({
+  validate: () => ({
+    segmentSize: form.segmentSize === null && t('common.messages.field_required', {
+      field: t('settings.numbering_rules.fields.segment_size'),
+    }),
+  }),
+  root: formId,
+})
 
 async function onSubmit() {
-  // 校验通过才会走到这里：保存钮经 form-id 成为表单的提交钮
+  // 保存钮经 form-id 成为表单的提交钮；先过前端校验，问题显示在字段下方
+  if (!fieldErrors.check())
+    return
+  try {
+    // 调用操作…
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+  }
 }
 </script>
 
 <template>
   <XEditModal v-model:show="open" :title="t('settings.numbering_rules.title')" :loading="submitting" :form-id="formId">
     <XhFormRoot :id="formId" class="xh-edit-form-grid" @submit="onSubmit">
-      <XhFieldRoot :invalid="!!errors.segmentSize" required>
+      <XhFieldRoot :invalid="fieldErrors.invalid('segmentSize')" required>
         <XFieldLabel :help="t('settings.numbering_rules.segment_size_tip')">
           {{ t('settings.numbering_rules.fields.segment_size') }}
         </XFieldLabel>
         <XhFieldControl>
           <XNumberInput v-model:value="form.segmentSize" name="segmentSize" :min="2" :precision="0" />
         </XhFieldControl>
-        <XhFieldErrorText v-if="errors.segmentSize">
-          {{ errors.segmentSize[0] }}
-        </XhFieldErrorText>
+        <XhFieldErrorText>{{ fieldErrors.error('segmentSize') }}</XhFieldErrorText>
       </XhFieldRoot>
     </XhFormRoot>
   </XEditModal>
@@ -16814,9 +16844,9 @@ async function onSubmit() {
 
 要点：
 
-- `form-id` 把保存钮与表单关联起来（HTML 的 `form` 属性允许跨节点关联），点保存走整表校验，通过才触发表单的 `@submit`；不给 `form-id` 时保存钮发 `save` 事件，由页面自己校验。
+- `form-id` 把保存钮与表单关联起来（HTML 的 `form` 属性允许跨节点关联），点保存触发表单的 `@submit`；不给 `form-id` 时保存钮发 `save` 事件，由页面自己校验。
 - 表单网格 `.xh-edit-form-grid` 是两列紧凑网格，跨整行的字段加 `.xh-span-2`（`src/styles/admin-page.css`）。
-- 字段级错误不由弹窗自动处理：页面把 `ApiError.errors`（字段键 → 文案数组）存起来，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在对应字段下，见[契约与请求](./request)。
+- 错误按来源分两处：前端自己查出的问题（必填、格式、前后顺序）交给 `useFieldErrors`，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在字段下方，提交时一次报出全部并聚焦第一个，改对即消失；后端返回的失败一律用 toast 提示，不挂回字段，见[契约与请求](./request)。
 - 针对单个字段的说明放进 `XFieldLabel` 的 `help`（字段名后面的问号提示），不放在字段下方；只有针对整张表单的说明才留在表单外面。
 
 表单、字段与校验的通用写法见 XiHan.UI 的[表单](https://ui.docs.xihanfun.com/guide/forms)。
@@ -17337,31 +17367,39 @@ export function configsResource(): SchemaResource<ConfigRow> {
 ```vue
 <XEditModal v-model:show="editor.open.value" :title="modalTitle" :loading="editor.submitting.value" :form-id="editFormId">
   <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-    <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+    <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
       <XhFieldLabel>{{ t('settings.configs.fields.name') }}</XhFieldLabel>
       <XhFieldControl>
         <XInput v-model:value="editor.form.name" name="name" clearable />
       </XhFieldControl>
-      <XhFieldErrorText v-if="editor.fieldError('name')">
-        {{ editor.fieldError('name') }}
-      </XhFieldErrorText>
+      <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
     </XhFieldRoot>
   </XhFormRoot>
 </XEditModal>
 ```
 
 - 每个字段都有可见标签；只针对一个字段的说明写在 `XFieldLabel` 的 `help` 上（字段名后面的问号提示），不放在字段下方，只有针对整张表单的说明才留在表单外；
-- 提交失败时，`ApiError.errors`（字段键 → 文案数组）挂回对应字段，没有字段级错误的用 `detail` 作整体提示：
+- 前端自己能查出的问题（必填、格式、前后顺序）显示在字段下方：校验写成返回「字段 → 文案」的纯函数，交给 `useFieldErrors`（`~/composables`）。提交时 `check()` 一次报出全部问题并聚焦第一个出错的控件，报出过的字段改对即消失；打开弹窗时 `clear()`。没有专门文案的必填项用 `common.messages.field_required`；
+- 后端返回的失败（含 VALIDATION 与 CONFLICT）一律用 toast 提示 `detail`，不挂回字段：
 
 ```ts
-try {
-  await configsApi.update({ id, name: form.name.trim() /* … */ })
-}
-catch (error) {
-  if (error instanceof ApiError) {
-    fieldErrors.value = error.errors ?? {}
-    if (!error.hasFieldErrors)
-      submitError.value = error.detail
+const fieldErrors = useFieldErrors({
+  validate: () => ({
+    name: !editor.form.name.trim() && t('common.messages.field_required', {
+      field: t('settings.configs.fields.name'),
+    }),
+  }),
+  root: editFormId,
+})
+
+async function onSubmit() {
+  if (!fieldErrors.check())
+    return
+  try {
+    await configsApi.update({ id, name: editor.form.name.trim() /* … */ })
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 ```
@@ -17992,7 +18030,7 @@ function statusLabel(status: ConfigStatus): string {
 - 加一个错误码要同时补 10 个区域的消息键，错误码格式与写法见[后端开发流程](../backend/development)。
 - 宿主装了框架的数据库本地化：消息目录的文案可以被数据库里的译文覆盖，多实例之间按 `XiHan:Localization:Database` 的间隔核对刷新。
 
-前端不翻译后端的错误，直接展示 `detail`；字段级错误在 `errors` 里，交给表单按字段显示（见[契约与请求](./request)）。
+前端不翻译后端的错误，直接用 toast 展示 `detail`；表单字段下方的错误只来自前端自己的校验（见[契约与请求](./request)）。
 
 ## 时区
 
@@ -18347,7 +18385,7 @@ frontend/
 
 ## 环境变量
 
-`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；本机改动写 `.env.local`，不提交。全部变量见 `frontend/.env.example`。
+`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；`.env.production` 写各部署自己的正式构建变量，本机改动写 `.env.local`，这两个都不提交。全部变量见 `frontend/.env.example`。
 
 | 变量 | 作用 | 仓库里的值 |
 | --- | --- | --- |
@@ -18891,27 +18929,18 @@ await knowledgeDocuments.reindex({ id: row.id }, { timeoutMs: LONG_TIMEOUT_MS })
 - 分支只看 `code`（`<前缀>_<KIND>_<NNN>`，如 `ACCESS_DENIED_006`），`kind` 取中段（`VALIDATION`、`NOTFOUND`、`DENIED`…）；
 - 响应没有 `code` 时按状态码补：401 → `SECURITY_DENIED_001`，404 → `PROTOCOLS_NOTFOUND_000`，其余 `KERNEL_UNEXPECTED_000`；正文不是 JSON 时整段当 `detail`；
 - `traceId` 取 Problem Details 里的，没有时用本次 `traceparent` 的 trace-id；
-- 字段级 `errors` 是字段键 → 文案数组，`hasFieldErrors` / `fieldError(field)` 取用，页面用 `XhFieldRoot :invalid` + `XhFieldErrorText` 挂回对应字段；
+- 字段级 `errors` 是字段键 → 文案数组，`hasFieldErrors` / `fieldError(field)` 取用，供排障与日志；
 - 批量结果的失败项带本地化的 `message`，`throwOnFailed(result)`（`~/request`）把不同的原因拼成一条报错抛出，不把部分失败当成功。
 
-任务调度的「改计划」弹窗（`src/modules/maintenance/views/jobs/components/JobRescheduleDialog.vue`）是一个典型写法：
+表单里的错误按来源分开：前端自己能查出的问题（必填、格式、前后顺序）在提交前由 `useFieldErrors` 拦下，显示在字段下方；请求发出去之后后端返回的失败（含 VALIDATION、CONFLICT）一律用 toast 提示 `detail`，不挂回字段：
 
 ```ts
-import { ApiError } from '~/request'
-
 try {
   await rescheduleJob(job.name, request)
 }
 catch (error) {
-  // 计划表达式写错：按错误码落到计划框下
-  if (error instanceof ApiError && error.code === 'MAINTENANCE_VALIDATION_002')
-    fieldErrors.value = { expression: [error.detail] }
-  // 请求体的字段校验：按字段落位
-  else if (error instanceof ApiError && error.hasFieldErrors)
-    fieldErrors.value = error.errors ?? {}
-  // 其余错误：直接提示本地化的正文
-  else
-    toast.danger((error as Error).message)
+  // 本地化的正文直接展示
+  toast.danger((error as Error).message || t('common.messages.save_failed'))
 }
 ```
 
@@ -20919,7 +20948,7 @@ docker run --rm --env-file basicapp.env -v basicapp-data:/app/data \
 
 | 项 | 本页的做法 |
 | --- | --- |
-| 后端 | `dotnet publish` 的产物放 `/opt/xihan-basicapp`，以专用账号 `basicapp` 运行，systemd 单元 `xihan-basicapp.service` |
+| 后端 | `dotnet publish` 的产物放 `/opt/xihan-basicapp`，以专用账号 `basicapp` 运行，systemd 单元 `xihan-basicapp.service`；已在用 Supervisor 时见[用 Supervisor 托管](#用-supervisor-托管) |
 | 配置与密钥 | 环境文件 `/etc/xihan-basicapp/basicapp.env`，只有 root 与服务账号能读 |
 | 可写数据 | `/var/lib/xihan-basicapp` 下的 `files/`、`keys/`、`blobs/`、`plugins/` |
 | 日志 | 标准输出进 journald，`journalctl -u xihan-basicapp` |
@@ -20963,7 +20992,7 @@ dotnet publish backend/src/XiHan.BasicApp.Host -c Release -r linux-x64 --self-co
 发布目录里有：
 
 - 程序集与 `XiHan.BasicApp.Host.dll`（自包含另有可执行文件 `XiHan.BasicApp.Host`）；
-- `appsettings.json`（常用配置项的缺省值）与 `appsettings.Development.json`（只在 Development 环境读）；
+- `appsettings.json`（常用配置项的缺省值）与 `appsettings.Development.json`（只在 Development 环境读）；`appsettings.ProductionExample.json` 是正式环境的配置模板，宿主不读它；
 - `Schema/<版本>/<库类型>/*.sql`：表结构升级脚本，由升级器按台账执行；
 - `IpDatabases/*.xdb`：IP 归属地离线库；
 - `Localization/`：宿主的文案；
@@ -21104,6 +21133,69 @@ journalctl -u xihan-basicapp -p warning            # 只看警告及以上
 
 日志级别用 `Logging__LogLevel__Default` 等环境变量调整；保留时长、落盘与外送见[日志](./logging)。
 
+## 用 Supervisor 托管
+
+服务器上已经用 Supervisor 管着其他进程时，可以用它代替上面的 systemd 单元，两者只启用一个。仓库里的 `backend/deploy/xihan-basicapp.ini` 与本页同一套目录、账号与环境文件：
+
+```ini [xihan-basicapp.ini]
+[program:xihan-basicapp]
+directory=/opt/xihan-basicapp
+command=/bin/bash -c 'set -a; . /etc/xihan-basicapp/basicapp.env; set +a; exec /usr/bin/dotnet /opt/xihan-basicapp/XiHan.BasicApp.Host.dll'
+user=basicapp
+environment=HOME="/var/lib/xihan-basicapp",USER="basicapp"
+autostart=true
+autorestart=true
+startsecs=10
+startretries=5
+stopsignal=INT
+stopwaitsecs=35
+stopasgroup=true
+killasgroup=true
+redirect_stderr=true
+stdout_logfile=/var/log/supervisor/xihan-basicapp.log
+stdout_logfile_maxbytes=50MB
+stdout_logfile_backups=10
+```
+
+| 项 | 为什么这样写 |
+| --- | --- |
+| `directory` | 同 systemd 的 `WorkingDirectory`：必须是程序目录，宿主从这里读 `appsettings.json` |
+| `command` | Supervisor 没有 `EnvironmentFile`，先由 `bash` 载入环境文件，再 `exec` 成 `dotnet`，停止信号直接发给宿主进程。配置全部写在 `appsettings.Production.json` 时直接写 `/usr/bin/dotnet /opt/xihan-basicapp/XiHan.BasicApp.Host.dll`；`dotnet` 不在 `/usr/bin` 时按 `which dotnet` 改 |
+| `user`、`environment` | 以服务账号运行；Supervisor 切换账号时不改 `HOME` 与 `USER`，这里显式设成服务账号的 |
+| `stopsignal=INT`、`stopwaitsecs=35` | 同 systemd 的 `KillSignal=SIGINT` 与 `TimeoutStopSec=35` |
+| `stopasgroup`、`killasgroup` | 停止时连同进程外插件的子进程一起停 |
+| `startsecs=10`、`startretries=5` | 进程活过 10 秒才算启动成功；连续 5 次没起来即停在 `FATAL`，不再重试，这时看日志排查 |
+| `stdout_logfile` | 宿主日志只写标准输出，由 Supervisor 落盘，按 50 MB 轮转、留 10 份 |
+
+Supervisor 没有 systemd 的 `PrivateTmp`、`ProtectSystem` 这类隔离。RHEL 系（CentOS Stream、Rocky、AlmaLinux）的 Supervisor 在 EPEL 里，读 `/etc/supervisord.d/*.ini`；Debian 系读 `/etc/supervisor/conf.d/*.conf`，服务名是 `supervisor`。把 `backend/deploy/xihan-basicapp.ini` 拷到服务器后：
+
+```bash
+# RHEL 系
+sudo dnf install -y epel-release && sudo dnf install -y supervisor
+sudo systemctl enable --now supervisord
+sudo cp xihan-basicapp.ini /etc/supervisord.d/xihan-basicapp.ini
+
+# Debian 系
+sudo apt install -y supervisor
+sudo cp xihan-basicapp.ini /etc/supervisor/conf.d/xihan-basicapp.conf
+
+# 载入并启动
+sudo supervisorctl reread
+sudo supervisorctl update
+sudo supervisorctl status xihan-basicapp
+curl -fsS http://127.0.0.1:9710/health/ready     # {"status":"pass","state":"Ready"}
+```
+
+第一次部署同样先按上文执行 `schema upgrade` 与 `seed`，再载入。日志与常用操作：
+
+```bash
+sudo supervisorctl tail -f xihan-basicapp       # 跟踪日志，文件在 /var/log/supervisor/xihan-basicapp.log
+sudo supervisorctl restart xihan-basicapp       # 改了环境文件或替换了程序后重启
+sudo supervisorctl stop xihan-basicapp
+```
+
+`supervisorctl update` 只在配置文件变了时重启这个进程；改了环境文件要 `restart`。
+
 ## 前端
 
 在构建机上构建前端，产物拷到 Nginx 的站点目录：
@@ -21121,7 +21213,7 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 
 1. 备份库与 `/var/lib/xihan-basicapp`（见[备份与恢复](./backup)）。
 2. 用新版本的程序预览表结构变化：在新的发布目录里执行 `schema plan`（同样带上环境文件）。
-3. 替换程序并重启：`rsync -a --delete` 新的发布产物到 `/opt/xihan-basicapp`，`systemctl restart xihan-basicapp`。`BasicApp:Schema:AutoUpgrade` 开着（缺省）时，宿主在开始监听前自动升级表结构；关掉了就先执行 `schema upgrade` 再重启。
+3. 替换程序并重启：`rsync -a --delete` 新的发布产物到 `/opt/xihan-basicapp`，`systemctl restart xihan-basicapp`（Supervisor 托管时 `supervisorctl restart xihan-basicapp`）。`BasicApp:Schema:AutoUpgrade` 开着（缺省）时，宿主在开始监听前自动升级表结构；关掉了就先执行 `schema upgrade` 再重启。
 4. 替换前端产物。
 
 完整步骤与回退见[版本升级](./upgrade)。
@@ -21132,6 +21224,8 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 
 **`203/EXEC`**：`ExecStart` 的路径不对，或自包含的可执行文件没有执行权限。
 
+**Supervisor 里是 `BACKOFF` 或 `FATAL`**：`supervisorctl tail xihan-basicapp` 看最后的错误，原因与上面 `status=1/FAILURE` 相同；日志里是 `exec: /usr/bin/dotnet: not found` 时改 `command` 里 `dotnet` 的路径。
+
 **写文件报权限不足**：有可写路径还指向程序目录。检查环境文件里的四个目录，以及 `/var/lib/xihan-basicapp` 的所有者是不是 `basicapp`。
 
 **配置好像没生效**：`WorkingDirectory` 不是程序目录时读不到 `appsettings.json`；环境文件改了要 `systemctl restart`。`systemctl show xihan-basicapp -p EnvironmentFiles` 可以确认用的是哪个文件。
@@ -21141,6 +21235,7 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 - [反向代理与 HTTPS](./nginx) · [首次初始化与表结构升级](./initialization) · [部署前准备](./prerequisites)
 - 微软文档：[使用 Nginx 在 Linux 上托管 ASP.NET Core](https://learn.microsoft.com/zh-cn/aspnet/core/host-and-deploy/linux-nginx)
 - systemd 文档：[systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)、[systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
+- Supervisor 文档：[配置文件](https://supervisord.org/configuration.html)
 
 ---
 
@@ -21176,6 +21271,7 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 | --- | --- | --- |
 | Docker Compose | `docker compose logs -f backend`、`docker compose logs --since 10m backend` | 缺省的 `json-file` 驱动不轮转，见下文 |
 | systemd | `journalctl -u xihan-basicapp -f`（见 [Linux 服务器](./linux)） | journald 自己按 `SystemMaxUse` 等配置清理 |
+| Supervisor | `supervisorctl tail -f xihan-basicapp`，文件在 `/var/log/supervisor/xihan-basicapp.log`（见 [用 Supervisor 托管](./linux#用-supervisor-托管)） | 按 `stdout_logfile_maxbytes`、`stdout_logfile_backups` 轮转 |
 | Windows | 控制台输出由托管方式收走（见 [Windows 部署](./windows)）；缺省的事件日志提供程序另把警告及以上写进「应用程序」事件日志 | 事件日志的大小上限 |
 | Kubernetes | `kubectl logs`，或节点上的采集代理 | 由 kubelet 按容器日志大小轮转 |
 
@@ -21323,7 +21419,7 @@ Logging__LogLevel__XiHan=Debug
 
 **改了 `appsettings.Production.json` 的级别没生效？** 先确认 `ASPNETCORE_ENVIRONMENT` 是 `Production`，再确认环境变量里没有同一个键。
 
-**想写本地日志文件？** 后端不内置文件日志。直接部署时交给 systemd 或 Windows 事件日志；确实要文件，就在采集侧落盘，或者在 OpenTelemetry Collector 里接文件导出器。
+**想写本地日志文件？** 后端不内置文件日志。直接部署时交给 systemd、Supervisor 或 Windows 事件日志；确实要文件，就在采集侧落盘，或者在 OpenTelemetry Collector 里接文件导出器。
 
 ## 延伸阅读
 
@@ -21604,21 +21700,30 @@ BasicApp 的配置几乎都在启动时读一次：`BasicApp:*` 由宿主与各�
 
 <DeployNacosTopologyDiagram />
 
-开启之后，每个实例启动时按「命名空间 → 分组 → Data ID」从 Nacos 取一份文档，叠在本地配置之上；取不到就启动失败。运行中，实例一直挂着一个长轮询请求，Nacos 上的内容一变就应答，实例随即取回整份文档、替换这一层配置并触发重载。数据库连接串、各类密钥与 Nacos 自己的账号仍由环境变量或 Service Binding 提供，不放进 Nacos。
+开启之后，每个实例启动时按「命名空间 → 分组 → Data ID」从 Nacos 取一份文档，叠在本地配置之上；取不到就启动失败。运行中，实例一直留意文档有没有变化：Nacos 2.x 上挂着一个长轮询请求，内容一变就应答；3.x 没有 HTTP 的监听接口，实例每 30 秒取一次比较。有变化就取回整份文档、替换这一层配置并触发重载。数据库连接串、各类密钥与 Nacos 自己的账号仍由环境变量或 Service Binding 提供，不放进 Nacos。
 
 ## 部署 Nacos 服务
 
 ### 选版本
 
-框架的 Nacos 客户端不依赖 Nacos SDK，直接调 Nacos 的 HTTP 配置接口 v1：取配置 `/v1/cs/configs`、监听 `/v1/cs/configs/listener`、登录 `/v1/auth/login`。所以服务端要用 **Nacos 2.x**，本页以 `nacos/nacos-server:v2.5.5` 实测通过。较新的 Nacos 3.x 不再提供这组 v1 接口（实测 `v3.3.1` 对它们答 404），连不上。
+框架的 Nacos 客户端不依赖 Nacos SDK，直接调 Nacos 的 HTTP 接口，2.x 与 3.x 都能连：
 
-客户端只用 8848 端口，HTTP 接口与控制台都在上下文路径 `/nacos` 下。9848 等 gRPC 端口是给 Nacos 官方 SDK 与集群节点之间用的，BasicApp 用不到。
+| 服务端 | 客户端调用的接口 | 改了配置多久到 |
+| --- | --- | --- |
+| 2.x | v1 配置接口：取配置 `/v1/cs/configs`、监听 `/v1/cs/configs/listener`、登录 `/v1/auth/login` | 长轮询，几秒内 |
+| 3.x | v3 客户端接口：取配置 `/v3/client/cs/config`、登录 `/v3/auth/user/login` | 3.x 只经 gRPC 推送变化，没有 HTTP 的监听接口，每 30 秒取一次比较，最晚约 30 秒 |
+
+客户端第一次连某个地址时自动探测它是哪一种（[连接选项](#连接选项)的 `ApiVersion` 缺省为 `Auto`），不用配置。本页以 `nacos/nacos-server:v2.5.5` 与 `v3.3.1` 实测通过，下文命令有差别的地方分两个版本给出。
+
+客户端只用 8848 端口，HTTP 接口在上下文路径 `/nacos` 下。控制台在 2.x 也是 8848 端口的 `/nacos`，3.x 另开 8080 端口、在根路径。9848 等 gRPC 端口是给 Nacos 官方 SDK 与集群节点之间用的，BasicApp 用不到。
 
 ### 单机部署
 
 单机模式用 Nacos 内置的嵌入式数据库存配置与账号，数据在容器的 `/home/nacos/data`，必须挂卷：
 
-```bash
+::: code-group
+
+```bash [2.x]
 docker run -d --name nacos --restart unless-stopped \
   -p 127.0.0.1:8848:8848 \
   -e MODE=standalone \
@@ -21631,6 +21736,22 @@ docker run -d --name nacos --restart unless-stopped \
   nacos/nacos-server:v2.5.5
 ```
 
+```bash [3.x]
+# 比 2.x 多映射控制台的 8080 端口
+docker run -d --name nacos --restart unless-stopped \
+  -p 127.0.0.1:8848:8848 -p 127.0.0.1:8080:8080 \
+  -e MODE=standalone \
+  -e NACOS_AUTH_ENABLE=true \
+  -e NACOS_AUTH_TOKEN='<Base64 编码的随机密钥>' \
+  -e NACOS_AUTH_IDENTITY_KEY='<自定义的键>' \
+  -e NACOS_AUTH_IDENTITY_VALUE='<自定义的值>' \
+  -e JVM_XMS=512m -e JVM_XMX=512m -e JVM_XMN=256m \
+  -v nacos-data:/home/nacos/data \
+  nacos/nacos-server:v3.3.1
+```
+
+:::
+
 | 环境变量 | 作用 |
 | --- | --- |
 | `MODE=standalone` | 单机模式。镜像缺省是 `cluster`，不写会按集群启动 |
@@ -21639,16 +21760,26 @@ docker run -d --name nacos --restart unless-stopped \
 | `NACOS_AUTH_IDENTITY_KEY` / `NACOS_AUTH_IDENTITY_VALUE` | 节点之间识别身份的键值，不能为空 |
 | `JVM_XMS` / `JVM_XMX` / `JVM_XMN` | JVM 堆。镜像缺省 1g / 1g / 512m，机器小时调低 |
 
-端口只绑本机（`127.0.0.1:8848`）：BasicApp 在同一台机器上原生运行时用 `http://127.0.0.1:8848` 访问（回环地址，带账号走 `http` 也允许）；在同一个 Docker 网络里则用服务名访问，见下文的 Compose 写法；控制台经 SSH 隧道或内网打开，不对公网开放。
+端口只绑本机（`127.0.0.1:8848`，3.x 的控制台 `127.0.0.1:8080`）：BasicApp 在同一台机器上原生运行时用 `http://127.0.0.1:8848` 访问（回环地址，带账号走 `http` 也允许）；在同一个 Docker 网络里则用服务名访问，见下文的 Compose 写法；控制台经 SSH 隧道或内网打开，不对公网开放。
 
 起来之后先等就绪，再给管理员 `nacos` 设密码。全新的数据卷里管理员没有预设密码，这一步只能做一次：
 
-```bash
+::: code-group
+
+```bash [2.x]
 curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness
 curl -X POST http://127.0.0.1:8848/nacos/v1/auth/users/admin --data-urlencode 'password=<管理员密码>'
 ```
 
-之后用 `nacos` 和这个密码登录控制台 `http://127.0.0.1:8848/nacos`。鉴权的完整说明见 Nacos 官方的[权限校验](https://nacos.io/docs/v2.5/guide/user/auth/)。
+```bash [3.x]
+# 没就绪时也答 HTTP 200，应答里的 code 为 0 才是就绪
+curl -sS http://127.0.0.1:8848/nacos/v3/admin/core/state/readiness
+curl -X POST http://127.0.0.1:8848/nacos/v3/auth/user/admin --data-urlencode 'password=<管理员密码>'
+```
+
+:::
+
+之后用 `nacos` 和这个密码登录控制台：2.x 是 `http://127.0.0.1:8848/nacos`，3.x 是 `http://127.0.0.1:8080`。鉴权的完整说明见 Nacos 官方的[权限校验](https://nacos.io/docs/v2.5/guide/user/auth/)。
 
 ::: tip 数据卷要备份
 卷 `nacos-data` 里是全部配置、历史版本与账号。删掉卷就全没了；把它和数据库一起纳入[备份](./backup)。
@@ -21709,6 +21840,13 @@ volumes:
   nacos-data:
 ```
 
+用 3.x 时把镜像换成 `nacos/nacos-server:v3.3.1`，健康检查改看应答里的 `code`（3.x 没就绪时也答 HTTP 200），要用控制台再映射 `127.0.0.1:8080:8080`：
+
+```yaml
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8848/nacos/v3/admin/core/state/readiness | grep -q '\"code\":0'"]
+```
+
 `.env` 里补上 `NACOS_AUTH_TOKEN`、`NACOS_AUTH_IDENTITY_KEY`、`NACOS_AUTH_IDENTITY_VALUE` 与应用账号的 `NACOS_APP_PASSWORD`。第一次启动时先只起 Nacos，设好管理员密码、建好命名空间与账号、发布配置（见下一节），再起全部服务：
 
 ```bash
@@ -21721,7 +21859,7 @@ docker compose -f docker-compose.yml -f docker-compose.nacos.yml up -d --build
 
 ### 生产集群
 
-单机 Nacos 是单点：它停了，新实例起不来（已经在跑的实例不受影响，见[故障时的行为](#故障时的行为)）。生产环境按 Nacos 官方的[集群部署说明](https://nacos.io/docs/v2.5/guide/admin/cluster-mode-quick-start/)部署三个以上节点并改用外部 MySQL，各节点的 `NACOS_AUTH_TOKEN` 与身份键值保持一致。BasicApp 这边把各节点或前面的负载均衡地址写进 `ServerAddresses`（逗号分隔），客户端按顺序尝试，连不上或单次请求超时（`RequestTimeoutSeconds`）才换下一个。首次加载另有 10 秒的总时限，「地址数 × `RequestTimeoutSeconds`」要小于它，否则一个不回应的节点会让启动拖到时限、不报错地只用本地配置，见[故障时的行为](#故障时的行为)。
+单机 Nacos 是单点：它停了，新实例起不来（已经在跑的实例不受影响，见[故障时的行为](#故障时的行为)）。生产环境按 Nacos 官方的[集群部署说明](https://nacos.io/docs/v2.5/guide/admin/cluster-mode-quick-start/)部署三个以上节点并改用外部 MySQL，各节点的 `NACOS_AUTH_TOKEN` 与身份键值保持一致。BasicApp 这边把各节点或前面的负载均衡地址写进 `ServerAddresses`（逗号分隔），客户端按顺序尝试，连不上或单次请求超时（`RequestTimeoutSeconds`）才换下一个。首次加载另有 10 秒的总时限，各地址的尝试共用它：缺省设置下第一个节点不回应，等满 10 秒的单次超时就到了总时限，轮不到第二个，启动失败。要让后面的节点兜底，把 `RequestTimeoutSeconds` 调小，让前面各节点的超时之和小于 10 秒；自动探测接口版本时，每个节点第一次连还多一次探测请求，见[故障时的行为](#故障时的行为)。
 
 ## 规划命名空间、分组与 Data ID
 
@@ -21756,11 +21894,13 @@ Nacos 用三级定位一份配置，与 BasicApp 的对应关系如下：
 管理员账号只给运维发布配置用；应用另建一个只读账号。应用账号要两条读权限：
 
 - 目标命名空间：资源 `basicapp-prod:*:*`，读取配置要用；
-- 公共命名空间：资源 `:*:*`。客户端的监听请求不带命名空间参数，Nacos 按公共命名空间鉴权。少了这条，启动时照常读到配置，但监听每次都被 403 拒绝，之后在 Nacos 上的改动不会生效（本页实测）。所以公共命名空间里不要放配置。
+- 公共命名空间：资源 `:*:*`，只有 2.x 要。2.x 的监听请求不带命名空间参数，Nacos 按公共命名空间鉴权。少了这条，启动时照常读到配置，但监听每次都被 403 拒绝，之后在 Nacos 上的改动不会生效（本页实测）。所以公共命名空间里不要放配置。3.x 每次都带着命名空间取配置，应用账号只有目标命名空间的读权限即可（本页实测）。
 
 下面用 Open API 建命名空间、应用账号与权限，并发布配置（也可以在控制台里点）：
 
-```bash
+::: code-group
+
+```bash [2.x]
 N=http://127.0.0.1:8848/nacos
 TOKEN=$(curl -s -X POST $N/v1/auth/login -d username=nacos --data-urlencode 'password=<管理员密码>' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
 H="Authorization: Bearer $TOKEN"
@@ -21776,7 +21916,24 @@ curl -X POST -H "$H" $N/v1/cs/configs -d dataId=xihan-basicapp.json -d group=XIH
   -d tenant=basicapp-prod -d type=json --data-urlencode content@xihan-basicapp.json
 ```
 
-各接口的参数见 Nacos 官方的 [Open API 指南](https://nacos.io/docs/v2.5/guide/user/open-api/)。
+```bash [3.x]
+N=http://127.0.0.1:8848/nacos
+TOKEN=$(curl -s -X POST $N/v3/auth/user/login -d username=nacos --data-urlencode 'password=<管理员密码>' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+H="Authorization: Bearer $TOKEN"
+
+curl -X POST -H "$H" $N/v3/admin/core/namespace -d namespaceId=basicapp-prod -d namespaceName=basicapp-prod -d namespaceDesc=BasicApp
+curl -X POST -H "$H" $N/v3/auth/user -d username=basicapp --data-urlencode 'password=<应用账号密码>'
+curl -X POST -H "$H" $N/v3/auth/role -d role=basicapp-reader -d username=basicapp
+curl -X POST -H "$H" $N/v3/auth/permission -d role=basicapp-reader --data-urlencode 'resource=basicapp-prod:*:*' -d action=r
+
+# 发布：内容取自本地文件 xihan-basicapp.json
+curl -X POST -H "$H" $N/v3/admin/cs/config -d dataId=xihan-basicapp.json -d groupName=XIHAN_BASICAPP \
+  -d namespaceId=basicapp-prod -d type=json --data-urlencode content@xihan-basicapp.json
+```
+
+:::
+
+2.x 各接口的参数见 Nacos 官方的 [Open API 指南](https://nacos.io/docs/v2.5/guide/user/open-api/)；3.x 把参数名 `group`、`tenant` 换成了 `groupName`、`namespaceId`。
 
 ## 在 BasicApp 里开启
 
@@ -21839,17 +21996,18 @@ XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
 | `UserName` / `Password` | 无 | 两个都给出时先登录取令牌，到期前一分钟续期；令牌放在 `Authorization` 请求头里。绑定 `nacos` 的 `username` / `password` 属性各自优先 |
 | `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址会让启动失败（口令与令牌是明文）；链路另有保护时才设为 `true` |
 | `Format` | `Json` | `Json` 或 `Properties`，Data ID 随之取 `xihan-basicapp.json` 或 `xihan-basicapp.properties` |
-| `LongPollTimeoutSeconds` | `30` | 长轮询的等待窗口 |
+| `ApiVersion` | `Auto` | 调用的接口版本。`Auto` 第一次连某个地址时探测：2.x 走 `V1`，3.x 走 `V3`，结果按地址记住，服务端换了大版本要重启应用。地址经网关只放行部分路径、探测不出时，写死 `V1`（2.x）或 `V3`（3.x） |
+| `LongPollTimeoutSeconds` | `30` | 长轮询的等待窗口，只对 2.x 起作用 |
 | `RequestTimeoutSeconds` | `10` | 取配置与登录的单次超时 |
 
-`Format`、两个超时与 `AllowInsecureHttp` 写了值就必须合法，写错启动即失败。下面几项由宿主固定，不经配置调整：
+`Format`、`ApiVersion`、两个超时与 `AllowInsecureHttp` 写了值就必须合法，写错启动即失败。下面几项由宿主固定，不经配置调整：
 
 | 项 | 取值 | 说明 |
 | --- | --- | --- |
 | Data ID | `xihan-basicapp.json` / `xihan-basicapp.properties` | 随 `Format` |
 | 挂载位置 | 配置根 | 文档与 `appsettings.json` 同结构，不加前缀 |
-| 轮询周期 | 30 秒 | 每次轮询带着已知版本发长轮询 |
-| 首次加载超时 | 10 秒 | 首次加载的总时限。在这之前取不到即启动失败；Nacos 接受连接却一直不回应、拖到这个时限时，宿主不报错，只用本地配置启动，见[故障时的行为](#故障时的行为) |
+| 轮询周期 | 30 秒 | 2.x 每次轮询带着已知版本发长轮询；3.x 每次取一次文档，与已知版本比较 |
+| 首次加载超时 | 10 秒 | 首次加载的总时限，各地址的尝试共用。到时没取到即启动失败，Nacos 接受连接却一直不回应也一样，见[故障时的行为](#故障时的行为) |
 | 首次加载失败 | 启动失败 | 不提供「Nacos 不可用也照样启动」的开关 |
 | 失败报告 | 标准错误 | 加载与轮询失败的唯一报告渠道，见[故障时的行为](#故障时的行为) |
 
@@ -21872,11 +22030,11 @@ XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
 
 ## 哪些配置改了立即生效
 
-Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整份文档、替换这一层配置并触发 `IConfiguration` 的重载；两次轮询之间改的，下一个周期（最多约 30 秒）取到。值替换了，但应用里的某项设置会不会跟着变，取决于读它的代码是不是每次都重新读：
+Nacos 2.x 上的文档一变，正挂着的长轮询立即应答，实例取回整份文档、替换这一层配置并触发 `IConfiguration` 的重载；两次轮询之间改的，下一个周期（最多约 30 秒）取到。3.x 没有长轮询，实例每 30 秒取一次比较，改动最晚约 30 秒取到。值替换了，但应用里的某项设置会不会跟着变，取决于读它的代码是不是每次都重新读：
 
 | 配置 | 改了之后 | 原因 |
 | --- | --- | --- |
-| `Logging:LogLevel:*` | 运行中生效。实测把 `Microsoft.AspNetCore` 从 `Warning` 改成 `Information`，不重启，十几秒后请求日志出现 | ASP.NET Core 的日志筛选随配置重载 |
+| `Logging:LogLevel:*` | 运行中生效。在 2.x 上实测把 `Microsoft.AspNetCore` 从 `Warning` 改成 `Information`，不重启，十几秒后请求日志出现 | ASP.NET Core 的日志筛选随配置重载 |
 | `BasicApp:*` | 重启后生效。实测把 `BasicApp:Modules:Chat:Enabled` 从 `false` 改成 `true`，不重启时接口文档里没有聊天模块的操作，重启后才出现 | 宿主在启动时按它装配模块、映射端点，各能力包在装配时把选项读进单例 |
 | `XiHan:*` | 重启后生效 | 框架在 `AddXiHan` 时读取选项，登记为单例 |
 | `XiHan:Bindings:*`、`XiHan:Configuration:Nacos`、`Kestrel` | 不放进 Nacos | 连接、密钥、Nacos 自己的连接设置与监听地址属于部署，见上一节 |
@@ -21888,7 +22046,7 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 - **密钥不进 Nacos**。Nacos 里的内容对有读权限的账号、控制台与历史版本都是明文。下面这些用环境变量、Service Binding 或 Kubernetes Secret 提供：`XiHan:Bindings:*`（连接串与口令）、`XiHan:Security:Jwt:Secret`、`XiHan:ObjectStorage:SignedUrls:Secret`、`BasicApp:Seed:SuperAdminPassword`、`BasicApp:Auth:OAuth:Providers` 各项的 `ClientSecret`、`BasicApp:Chat:Calls:TurnSecret`、`BasicApp:AI:Qdrant:ApiKey`。密钥的生成与保管见[部署前准备](./prerequisites)。
 - **Nacos 账号本身也是密钥**：`XiHan__Configuration__Nacos__Password` 用环境变量给，不写进 `appsettings*.json` 与镜像。框架打印选项时把 `UserName` 与 `Password` 遮蔽成 `***`。
 - **一定开鉴权**，8848 端口只开给应用所在的网络；跨机器访问用 `https`，`AllowInsecureHttp` 只在 Compose 内部网络、服务网格双向 TLS 这类另有保护的链路上打开。
-- **最小权限**：应用账号只读；发布用的账号按人分配，不与应用共用；公共命名空间保持为空（应用账号对它有读权限）。
+- **最小权限**：应用账号只读；发布用的账号按人分配，不与应用共用；公共命名空间保持为空（2.x 上应用账号对它有读权限）。
 - 其余加固项见[安全加固](./security)。
 
 ## 故障时的行为
@@ -21898,14 +22056,15 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 | 情形 | 结果 |
 | --- | --- |
 | 启动时连不上 Nacos（地址写错、服务没起、端口没开） | 标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] …`，随后 `FrameworkException` 让进程退出；`schema upgrade`、`seed` 等命令同样失败。实测如此，集成测试也覆盖了 |
-| 启动时 Nacos 接受连接却一直不回应（进程卡住、中间设备吞掉了响应） | 缺省设置下**不报错**：首次加载的 10 秒总时限与单次请求的 10 秒超时一起到期，框架把这次当成「没有变化」，宿主只用本地配置启动，标准错误里也没有提示；配了多个地址也不会换下一个。改法是把 `RequestTimeoutSeconds` 调小，让「地址数 × `RequestTimeoutSeconds`」小于 10 秒：单个地址设成 3 时，3 秒后报 `CONFIGURATION_UNAVAILABLE_001` 并启动失败；第一个地址不回应、第二个正常时，3 秒后换到第二个并正常读到文档。启动阶段实测如此；之后的轮询每个周期在标准错误报一条 `CONFIGURATION_UNAVAILABLE_001`，Nacos 恢复回应时装入文档（按代码），启动时读的项仍要重启才生效 |
+| 启动时 Nacos 接受连接却一直不回应（进程卡住、中间设备吞掉了响应） | 首次加载的 10 秒总时限到期，标准错误一行 `Nacos: [CONFIGURATION_UNAVAILABLE_001] … reason=load timeout`，启动失败。配了多个地址时，前面的地址要等满 `RequestTimeoutSeconds` 才换下一个：缺省的 10 秒轮不到第二个；设成 3 时，3 秒后换到第二个。实测如此 |
+| 地址经网关只放行部分路径，或把未知路径都答成首页 | 探测不出接口版本，`CONFIGURATION_UNAVAILABLE_001`，原因是 `Could not tell the Nacos API version at …`，启动失败。把 `ApiVersion` 写死成 `V1`（2.x）或 `V3`（3.x）。实测如此 |
 | 启动时该命名空间与分组下没有这个 Data ID | `CONFIGURATION_NOTFOUND_001`，启动失败。实测如此 |
 | 文档不是合法的 JSON，或有重复的键 | `CONFIGURATION_VALIDATION_001`：启动时遇到即启动失败；运行中发布了坏文档，保留上一份，每个周期报告一次 |
 | 运行中 Nacos 停了 | 继续用最后一份成功取到的配置，标准错误每个周期一条 `CONFIGURATION_UNAVAILABLE_001`；Nacos 恢复后自动接上。实测如此 |
-| 应用账号缺公共命名空间的读权限 | 启动正常，之后每个周期一条 `Nacos listen failed with status 403`，改动不生效。实测如此 |
+| 2.x 上应用账号缺公共命名空间的读权限 | 启动正常，之后每个周期一条 `Nacos listen failed with status 403`，改动不生效。实测如此 |
 | 配了账号，地址却是非本机的 `http` | 启动时抛出 `ArgumentException: Nacos credentials would be sent in clear text to …`。实测如此 |
 
-宿主不提供「Nacos 不可用也照样启动」的开关：那样应用会带着本地配置运行，与 Nacos 上的期望值不一致，而且应用日志里没有任何提示。问题在启动时暴露，比带着错误的配置跑起来更容易处理。上表里「接受连接却不回应」是例外，这是框架 Nacos 客户端目前的行为；生产环境按上表调小 `RequestTimeoutSeconds`，让这种情形也在启动时报错。
+宿主不提供「Nacos 不可用也照样启动」的开关：那样应用会带着本地配置运行，与 Nacos 上的期望值不一致，而且应用日志里没有任何提示。问题在启动时暴露，比带着错误的配置跑起来更容易处理。
 
 ## 进阶与大型项目
 
@@ -21921,15 +22080,19 @@ Nacos 上的文档一变，正挂着的长轮询立即应答，实例取回整�
 :::
 
 ::: details 改了 Nacos 里的值，应用没有变化？
-依次排查：这个键是不是要重启才生效（见[哪些配置改了立即生效](#哪些配置改了立即生效)）；标准错误里有没有 `listen failed with status 403`（应用账号缺公共命名空间的读权限）；`Tenant` 填的是不是命名空间 ID 而不是名称；`Group` 与发布时的分组是否一致；发布的 Data ID 与 `Format` 是否对应；同一个键是不是在环境变量里也写了（Nacos 排在环境变量之后，此时以 Nacos 为准，反过来就不是这个原因）。
+依次排查：这个键是不是要重启才生效（见[哪些配置改了立即生效](#哪些配置改了立即生效)）；3.x 上是不是还没到 30 秒的轮询周期；标准错误里有没有 `listen failed with status 403`（2.x 上应用账号缺公共命名空间的读权限）；`Tenant` 填的是不是命名空间 ID 而不是名称；`Group` 与发布时的分组是否一致；发布的 Data ID 与 `Format` 是否对应；同一个键是不是在环境变量里也写了（Nacos 排在环境变量之后，此时以 Nacos 为准，反过来就不是这个原因）。
 :::
 
 ::: details 启动报 Nacos credentials would be sent in clear text
 配了账号，而 `ServerAddresses` 是非本机的 `http` 地址。改用 `https`；或在链路另有保护时把 `XiHan:Configuration:Nacos:AllowInsecureHttp` 设为 `true`。本机回环地址（`127.0.0.1`、`localhost`）不受这条限制。
 :::
 
-::: details 能用 Nacos 3.x 吗？
-不能。框架的 Nacos 客户端只走 v1 接口，较新的 Nacos 3.x 不再提供这组接口（实测 `v3.3.1` 取配置答 404）。请用 Nacos 2.x。
+::: details 用 Nacos 2.x 还是 3.x？
+都能连，客户端自动探测，不用配置。差别在改动多久到：2.x 有长轮询，几秒内；3.x 没有 HTTP 的监听接口，最晚约 30 秒。部署命令的差别见[部署 Nacos 服务](#部署-nacos-服务)，已经在用的照用即可。从 2.x 升到 3.x 后滚动重启应用实例，让它们重新探测接口版本。
+:::
+
+::: details 启动报 Could not tell the Nacos API version
+地址上的探测请求既没答 404（2.x），也没答 3.x 的应答格式，常见于网关只放行了部分路径，或地址指到了 3.x 的控制台端口 8080。先确认地址是 8848 端口、上下文路径写对了，再把 `XiHan:Configuration:Nacos:ApiVersion` 写死成 `V1`（2.x）或 `V3`（3.x）。
 :::
 
 ::: details 应用日志里为什么看不到 Nacos 的报错？
@@ -22385,7 +22548,7 @@ BasicApp__Auth__OAuth__CallbackBaseUrl=https://admin.example.com
 宿主按下面的顺序叠加配置，后面的覆盖前面的：
 
 1. 发布目录里的 `appsettings.json`：写出了常用配置项与缺省值，全部的键与说明见[配置参考](../configuration)；
-2. `appsettings.{环境}.json`：`ASPNETCORE_ENVIRONMENT=Production` 时读 `appsettings.Production.json`，这个文件仓库里没有，部署时自己放进发布目录、不入库；
+2. `appsettings.{环境}.json`：`ASPNETCORE_ENVIRONMENT=Production` 时读 `appsettings.Production.json`，这个文件不入库，部署时由宿主目录里的模板 `appsettings.ProductionExample.json` 复制一份、换上真实值，放进发布目录；
 3. 配置目录：环境变量 `XIHAN_CONFIG_PATH` 指向一个目录时（Kubernetes 里通常是 ConfigMap 的挂载点），读其中顶层的 `*.json`，目录里的 `appsettings.json` 最先，其余按文件名排序依次叠加，以点开头的条目不读。这一层在 `AddXiHan` 时才加入，Nacos 连接、模块开关、Redis 与消息代理的连接、转发头与跨域读得比它早，写在这里不起作用，见[配置目录读不到的项](../configuration#配置目录读不到的项)；
 4. 用户机密：只在 Development 环境读；
 5. 环境变量：键名的 `:` 换成双下划线，如 `XiHan__Security__Jwt__Secret`，数组下标写成 `__0`、`__1`；
@@ -23444,7 +23607,7 @@ HTTPS：在 IIS 管理器里给站点加 `https` 绑定、选证书，再把 `ht
 
 后端没有托管静态文件，前端在 IIS 里另建一个静态站点。最省事的是前后端用两个主机名，跨源访问：
 
-1. 构建时写后端地址：在 `frontend/.env.production.local`（不入库）里写 `VITE_API_BASE_URL=https://api.example.com`，再 `pnpm install --no-frozen-lockfile`、`pnpm build`，把 `dist\` 拷到 `D:\xihan-basicapp\www`。
+1. 构建时写后端地址：在 `frontend/.env.production`（不入库）里写 `VITE_API_BASE_URL=https://api.example.com`，再 `pnpm install --no-frozen-lockfile`、`pnpm build`，把 `dist\` 拷到 `D:\xihan-basicapp\www`。
 2. 后端放行前端的来源：给应用池再加一个环境变量 `BasicApp__Cors__AllowedOrigins__0`，值是 `https://admin.example.com`，写法同上文设 `XIHAN_CONFIG_PATH` 的那条 `appcmd`（见[配置参考](../configuration#basicapp-cors)）。跨域设置不能写进配置目录：宿主读它早于加入配置目录，只写在那里会让启动失败（见[配置目录读不到的项](../configuration#配置目录读不到的项)）。
 3. 新建站点 `admin.example.com`，物理路径 `D:\xihan-basicapp\www`，应用池同样选无托管代码。路由用缺省的 `hash` 模式时不需要 URL 重写。
 

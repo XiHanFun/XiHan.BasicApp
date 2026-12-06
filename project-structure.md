@@ -48,6 +48,7 @@ backend/
 ├─ props/framework.props         # 框架引用方式：包版本与源码的锁定提交
 ├─ .editorconfig                 # 代码风格，构建期执行
 ├─ Dockerfile  .dockerignore     # 后端镜像（框架从 NuGet 还原）
+├─ deploy/                       # 原生部署的进程托管配置（Supervisor）
 ├─ src/                          # 能力包与宿主，见下表
 ├─ samples/CrmPlugin/            # 进程外插件示例（短名 crm），集成测试把它装成插件包走全程
 └─ test/
@@ -159,7 +160,7 @@ frontend/
 ├─ vitest.config.ts  playwright.config.ts   # 单测；端到端冒烟（自起后端与前端）
 ├─ eslint.config.mjs  stylelint.config.mjs  tsconfig.json
 ├─ index.html  public/           # 入口页面与图标
-├─ .env  .env.development  .env.production  .env.example   # Vite 环境变量
+├─ .env  .env.development  .env.example   # Vite 环境变量；正式构建的 .env.production 各部署自建、不入库
 ├─ Dockerfile  nginx.conf        # 前端镜像：Nginx 托管产物并同源反代后端
 ├─ contracts/                    # 后端导出的 openapi.json、realtime.json、events.json（入库，CI 比对）
 ├─ scripts/                      # gen-contracts 与 px、令牌、文案、模块、测试、版权头、权限码门禁

@@ -8,7 +8,7 @@
 
 | 项 | 本页的做法 |
 | --- | --- |
-| 后端 | `dotnet publish` 的产物放 `/opt/xihan-basicapp`，以专用账号 `basicapp` 运行，systemd 单元 `xihan-basicapp.service` |
+| 后端 | `dotnet publish` 的产物放 `/opt/xihan-basicapp`，以专用账号 `basicapp` 运行，systemd 单元 `xihan-basicapp.service`；已在用 Supervisor 时见[用 Supervisor 托管](#用-supervisor-托管) |
 | 配置与密钥 | 环境文件 `/etc/xihan-basicapp/basicapp.env`，只有 root 与服务账号能读 |
 | 可写数据 | `/var/lib/xihan-basicapp` 下的 `files/`、`keys/`、`blobs/`、`plugins/` |
 | 日志 | 标准输出进 journald，`journalctl -u xihan-basicapp` |
@@ -52,7 +52,7 @@ dotnet publish backend/src/XiHan.BasicApp.Host -c Release -r linux-x64 --self-co
 发布目录里有：
 
 - 程序集与 `XiHan.BasicApp.Host.dll`（自包含另有可执行文件 `XiHan.BasicApp.Host`）；
-- `appsettings.json`（常用配置项的缺省值）与 `appsettings.Development.json`（只在 Development 环境读）；
+- `appsettings.json`（常用配置项的缺省值）与 `appsettings.Development.json`（只在 Development 环境读）；`appsettings.ProductionExample.json` 是正式环境的配置模板，宿主不读它；
 - `Schema/<版本>/<库类型>/*.sql`：表结构升级脚本，由升级器按台账执行；
 - `IpDatabases/*.xdb`：IP 归属地离线库；
 - `Localization/`：宿主的文案；
@@ -193,6 +193,69 @@ journalctl -u xihan-basicapp -p warning            # 只看警告及以上
 
 日志级别用 `Logging__LogLevel__Default` 等环境变量调整；保留时长、落盘与外送见[日志](./logging)。
 
+## 用 Supervisor 托管
+
+服务器上已经用 Supervisor 管着其他进程时，可以用它代替上面的 systemd 单元，两者只启用一个。仓库里的 `backend/deploy/xihan-basicapp.ini` 与本页同一套目录、账号与环境文件：
+
+```ini [xihan-basicapp.ini]
+[program:xihan-basicapp]
+directory=/opt/xihan-basicapp
+command=/bin/bash -c 'set -a; . /etc/xihan-basicapp/basicapp.env; set +a; exec /usr/bin/dotnet /opt/xihan-basicapp/XiHan.BasicApp.Host.dll'
+user=basicapp
+environment=HOME="/var/lib/xihan-basicapp",USER="basicapp"
+autostart=true
+autorestart=true
+startsecs=10
+startretries=5
+stopsignal=INT
+stopwaitsecs=35
+stopasgroup=true
+killasgroup=true
+redirect_stderr=true
+stdout_logfile=/var/log/supervisor/xihan-basicapp.log
+stdout_logfile_maxbytes=50MB
+stdout_logfile_backups=10
+```
+
+| 项 | 为什么这样写 |
+| --- | --- |
+| `directory` | 同 systemd 的 `WorkingDirectory`：必须是程序目录，宿主从这里读 `appsettings.json` |
+| `command` | Supervisor 没有 `EnvironmentFile`，先由 `bash` 载入环境文件，再 `exec` 成 `dotnet`，停止信号直接发给宿主进程。配置全部写在 `appsettings.Production.json` 时直接写 `/usr/bin/dotnet /opt/xihan-basicapp/XiHan.BasicApp.Host.dll`；`dotnet` 不在 `/usr/bin` 时按 `which dotnet` 改 |
+| `user`、`environment` | 以服务账号运行；Supervisor 切换账号时不改 `HOME` 与 `USER`，这里显式设成服务账号的 |
+| `stopsignal=INT`、`stopwaitsecs=35` | 同 systemd 的 `KillSignal=SIGINT` 与 `TimeoutStopSec=35` |
+| `stopasgroup`、`killasgroup` | 停止时连同进程外插件的子进程一起停 |
+| `startsecs=10`、`startretries=5` | 进程活过 10 秒才算启动成功；连续 5 次没起来即停在 `FATAL`，不再重试，这时看日志排查 |
+| `stdout_logfile` | 宿主日志只写标准输出，由 Supervisor 落盘，按 50 MB 轮转、留 10 份 |
+
+Supervisor 没有 systemd 的 `PrivateTmp`、`ProtectSystem` 这类隔离。RHEL 系（CentOS Stream、Rocky、AlmaLinux）的 Supervisor 在 EPEL 里，读 `/etc/supervisord.d/*.ini`；Debian 系读 `/etc/supervisor/conf.d/*.conf`，服务名是 `supervisor`。把 `backend/deploy/xihan-basicapp.ini` 拷到服务器后：
+
+```bash
+# RHEL 系
+sudo dnf install -y epel-release && sudo dnf install -y supervisor
+sudo systemctl enable --now supervisord
+sudo cp xihan-basicapp.ini /etc/supervisord.d/xihan-basicapp.ini
+
+# Debian 系
+sudo apt install -y supervisor
+sudo cp xihan-basicapp.ini /etc/supervisor/conf.d/xihan-basicapp.conf
+
+# 载入并启动
+sudo supervisorctl reread
+sudo supervisorctl update
+sudo supervisorctl status xihan-basicapp
+curl -fsS http://127.0.0.1:9710/health/ready     # {"status":"pass","state":"Ready"}
+```
+
+第一次部署同样先按上文执行 `schema upgrade` 与 `seed`，再载入。日志与常用操作：
+
+```bash
+sudo supervisorctl tail -f xihan-basicapp       # 跟踪日志，文件在 /var/log/supervisor/xihan-basicapp.log
+sudo supervisorctl restart xihan-basicapp       # 改了环境文件或替换了程序后重启
+sudo supervisorctl stop xihan-basicapp
+```
+
+`supervisorctl update` 只在配置文件变了时重启这个进程；改了环境文件要 `restart`。
+
 ## 前端
 
 在构建机上构建前端，产物拷到 Nginx 的站点目录：
@@ -210,7 +273,7 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 
 1. 备份库与 `/var/lib/xihan-basicapp`（见[备份与恢复](./backup)）。
 2. 用新版本的程序预览表结构变化：在新的发布目录里执行 `schema plan`（同样带上环境文件）。
-3. 替换程序并重启：`rsync -a --delete` 新的发布产物到 `/opt/xihan-basicapp`，`systemctl restart xihan-basicapp`。`BasicApp:Schema:AutoUpgrade` 开着（缺省）时，宿主在开始监听前自动升级表结构；关掉了就先执行 `schema upgrade` 再重启。
+3. 替换程序并重启：`rsync -a --delete` 新的发布产物到 `/opt/xihan-basicapp`，`systemctl restart xihan-basicapp`（Supervisor 托管时 `supervisorctl restart xihan-basicapp`）。`BasicApp:Schema:AutoUpgrade` 开着（缺省）时，宿主在开始监听前自动升级表结构；关掉了就先执行 `schema upgrade` 再重启。
 4. 替换前端产物。
 
 完整步骤与回退见[版本升级](./upgrade)。
@@ -221,6 +284,8 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 
 **`203/EXEC`**：`ExecStart` 的路径不对，或自包含的可执行文件没有执行权限。
 
+**Supervisor 里是 `BACKOFF` 或 `FATAL`**：`supervisorctl tail xihan-basicapp` 看最后的错误，原因与上面 `status=1/FAILURE` 相同；日志里是 `exec: /usr/bin/dotnet: not found` 时改 `command` 里 `dotnet` 的路径。
+
 **写文件报权限不足**：有可写路径还指向程序目录。检查环境文件里的四个目录，以及 `/var/lib/xihan-basicapp` 的所有者是不是 `basicapp`。
 
 **配置好像没生效**：`WorkingDirectory` 不是程序目录时读不到 `appsettings.json`；环境文件改了要 `systemctl restart`。`systemctl show xihan-basicapp -p EnvironmentFiles` 可以确认用的是哪个文件。
@@ -230,3 +295,4 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 - [反向代理与 HTTPS](./nginx) · [首次初始化与表结构升级](./initialization) · [部署前准备](./prerequisites)
 - 微软文档：[使用 Nginx 在 Linux 上托管 ASP.NET Core](https://learn.microsoft.com/zh-cn/aspnet/core/host-and-deploy/linux-nginx)
 - systemd 文档：[systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)、[systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
+- Supervisor 文档：[配置文件](https://supervisord.org/configuration.html)

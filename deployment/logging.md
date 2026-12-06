@@ -30,6 +30,7 @@
 | --- | --- | --- |
 | Docker Compose | `docker compose logs -f backend`、`docker compose logs --since 10m backend` | 缺省的 `json-file` 驱动不轮转，见下文 |
 | systemd | `journalctl -u xihan-basicapp -f`（见 [Linux 服务器](./linux)） | journald 自己按 `SystemMaxUse` 等配置清理 |
+| Supervisor | `supervisorctl tail -f xihan-basicapp`，文件在 `/var/log/supervisor/xihan-basicapp.log`（见 [用 Supervisor 托管](./linux#用-supervisor-托管)） | 按 `stdout_logfile_maxbytes`、`stdout_logfile_backups` 轮转 |
 | Windows | 控制台输出由托管方式收走（见 [Windows 部署](./windows)）；缺省的事件日志提供程序另把警告及以上写进「应用程序」事件日志 | 事件日志的大小上限 |
 | Kubernetes | `kubectl logs`，或节点上的采集代理 | 由 kubelet 按容器日志大小轮转 |
 
@@ -177,7 +178,7 @@ Logging__LogLevel__XiHan=Debug
 
 **改了 `appsettings.Production.json` 的级别没生效？** 先确认 `ASPNETCORE_ENVIRONMENT` 是 `Production`，再确认环境变量里没有同一个键。
 
-**想写本地日志文件？** 后端不内置文件日志。直接部署时交给 systemd 或 Windows 事件日志；确实要文件，就在采集侧落盘，或者在 OpenTelemetry Collector 里接文件导出器。
+**想写本地日志文件？** 后端不内置文件日志。直接部署时交给 systemd、Supervisor 或 Windows 事件日志；确实要文件，就在采集侧落盘，或者在 OpenTelemetry Collector 里接文件导出器。
 
 ## 延伸阅读
 

@@ -489,7 +489,7 @@ public sealed record UpdateWarehouseRequest(
 public sealed record WarehouseIdsRequest([Required, MinLength(1), MaxLength(100)] IReadOnlyList<Guid> Ids);
 ```
 
-请求与响应写成 `sealed record`，参数的 XML 文档就是接口文档里字段的说明。管道在进操作之前按数据注解校验请求，不通过返回 400，字段错误按字段放在 `errors` 里。响应只投影需要的字段，不直接返回实体。
+请求与响应写成 `sealed record`，参数的 XML 文档就是接口文档里字段的说明。管道在进操作之前按数据注解校验请求，不通过返回 400，`detail` 说明原因，字段错误按字段放在 `errors` 里。响应只投影需要的字段，不直接返回实体。
 
 ## 操作
 
@@ -1076,10 +1076,13 @@ export default {
  */
 
 import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { toast, useFieldErrors } from '~/composables'
 import { toPageRequest, toSchemaPageResult, warehouses as warehousesApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 
 export type WarehouseRow = ResponseOf<'warehouses.list'>['items'][number]
 
@@ -1115,20 +1118,36 @@ export function warehousesResource(): SchemaResource<WarehouseRow> {
   }
 }
 
-/** 新建与编辑弹窗：字段级错误挂回对应字段，其余错误给整条提示 */
-export function useWarehouseEditor() {
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** 提交前的前端校验：字段名 → 文案；编码只在新建时填 */
+export function warehouseProblems(t: Translate, form: WarehouseForm, isEdit: boolean): FieldProblems<keyof WarehouseForm> {
+  return {
+    code: !isEdit && !form.code.trim() && t('common.messages.field_required', {
+      field: t('inventory.warehouses.fields.code'),
+    }),
+    name: !form.name.trim() && t('common.messages.field_required', {
+      field: t('inventory.warehouses.fields.name'),
+    }),
+  }
+}
+
+/** 新建与编辑弹窗：前端查出的问题显示在字段下方，后端返回的失败用 toast 提示 */
+export function useWarehouseEditor(formId: string) {
+  const { t } = useI18n()
   const open = ref(false)
   const editing = ref<WarehouseRow | null>(null)
   const form = reactive<WarehouseForm>(emptyForm())
-  const fieldErrors = ref<Record<string, string[]>>({})
-  const submitError = ref<string | null>(null)
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
+  const fieldErrors = useFieldErrors({
+    validate: () => warehouseProblems(t, form, isEdit.value),
+    root: formId,
+  })
 
   function reset(next: WarehouseForm) {
     Object.assign(form, next)
-    fieldErrors.value = {}
-    submitError.value = null
+    fieldErrors.clear()
   }
 
   function startCreate() {
@@ -1143,14 +1162,10 @@ export function useWarehouseEditor() {
     open.value = true
   }
 
-  function fieldError(field: keyof WarehouseForm): string | undefined {
-    return fieldErrors.value[field]?.[0]
-  }
-
   async function submit(): Promise<boolean> {
+    if (!fieldErrors.check())
+      return false
     submitting.value = true
-    submitError.value = null
-    fieldErrors.value = {}
     try {
       const current = editing.value
       if (current) {
@@ -1171,14 +1186,7 @@ export function useWarehouseEditor() {
       return true
     }
     catch (error) {
-      if (error instanceof ApiError) {
-        fieldErrors.value = error.errors ?? {}
-        if (!error.hasFieldErrors)
-          submitError.value = error.detail
-      }
-      else {
-        submitError.value = String(error)
-      }
+      toast.danger((error as Error).message || t('common.messages.save_failed'))
       return false
     }
     finally {
@@ -1190,8 +1198,7 @@ export function useWarehouseEditor() {
     open,
     isEdit,
     form,
-    fieldError,
-    submitError,
+    fieldErrors,
     submitting,
     startCreate,
     startEdit,
@@ -1221,11 +1228,10 @@ import { useWarehouseEditor, warehousesResource } from './use-warehouses'
 defineOptions({ name: 'InventoryWarehousesView' })
 
 const { t } = useI18n()
-const editor = useWarehouseEditor()
-const resource = warehousesResource()
-
 /** 编辑弹窗的保存钮靠这个 id 关联到表单 */
 const editFormId = useId()
+const editor = useWarehouseEditor(editFormId)
+const resource = warehousesResource()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
 // SchemaPage 的行类型在框架边界放宽（Record）：回调里按本页的行类型取用
@@ -1355,36 +1361,26 @@ async function onSubmit() {
       :form-id="editFormId"
     >
       <XhFormRoot :id="editFormId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
-        <XhFieldRoot :invalid="!!editor.fieldError('code')" :required="!editor.isEdit.value">
+        <XhFieldRoot :invalid="editor.fieldErrors.invalid('code')" :required="!editor.isEdit.value">
           <XhFieldLabel>{{ t('inventory.warehouses.fields.code') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.code" name="code" clearable autocomplete="off" :disabled="editor.isEdit.value" />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('code')">
-            {{ editor.fieldError('code') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ editor.fieldErrors.error('code') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="!!editor.fieldError('name')" required>
+        <XhFieldRoot :invalid="editor.fieldErrors.invalid('name')" required>
           <XhFieldLabel>{{ t('inventory.warehouses.fields.name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.name" name="name" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('name')">
-            {{ editor.fieldError('name') }}
-          </XhFieldErrorText>
+          <XhFieldErrorText>{{ editor.fieldErrors.error('name') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="!!editor.fieldError('address')">
+        <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('inventory.warehouses.fields.address') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="editor.form.address" name="address" type="textarea" :rows="2" clearable />
           </XhFieldControl>
-          <XhFieldErrorText v-if="editor.fieldError('address')">
-            {{ editor.fieldError('address') }}
-          </XhFieldErrorText>
         </XhFieldRoot>
-        <p v-if="editor.submitError.value" class="xh-span-2 text-caption text-fg-danger" role="alert">
-          {{ editor.submitError.value }}
-        </p>
       </XhFormRoot>
     </XEditModal>
   </SchemaPage>
@@ -1394,7 +1390,7 @@ async function onSubmit() {
 - 接口调用一律从 `~/contracts` 取：`warehouses` 客户端的五个方法与 `ResponseOf<'warehouses.list'>` 类型都由下一节的 `pnpm gen:contracts` 生成，生成之前这两个文件编译不过。
 - 列表页用 `SchemaPage`：`fields` 定列与搜索项（`keyword` 列隐藏，只出现在搜索栏）；`resource.page` 用 `toPageRequest` 把查询参数换成 `PageRequest`，再用 `toSchemaPageResult` 换回来；`batchRemovable` 打开多选批量删除，`removePermission` 给它加权限门控。
 - 按钮的 `permission` 填后端权限码，只决定显示与否；真正的拦截在后端。
-- 新增与编辑共用一个 `XEditModal` + `XhFormRoot`，每个字段都有可见标签；后端返回的字段错误（`ApiError.errors`）挂回对应字段，其余错误显示在表单底部。批量删除的逐项失败经 `throwOnFailed` 变成异常，页面用 toast 提示。
+- 新增与编辑共用一个 `XEditModal` + `XhFormRoot`，每个字段都有可见标签；前端能查的必填项由 `warehouseProblems` 交给 `useFieldErrors`，显示在字段下方；后端返回的失败（编码重复、超出长度等）用 toast 提示。批量删除的逐项失败经 `throwOnFailed` 变成异常，页面用 toast 提示。
 
 页面写法的完整说明见 [Schema 驱动页面](../frontend/schema-page)。
 

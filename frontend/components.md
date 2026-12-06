@@ -33,32 +33,46 @@ XiHan.UI 是解剖式组件库：一个组件拆成根、触发器、内容、�
 import { reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XFieldLabel, XNumberInput } from '~/components'
+import { toast, useFieldErrors } from '~/composables'
 
 const { t } = useI18n()
 const open = defineModel<boolean>('open', { required: true })
 const formId = useId()
 const form = reactive({ segmentSize: null as number | null })
-const errors = ref<Record<string, string[]>>({})
 const submitting = ref(false)
+const fieldErrors = useFieldErrors({
+  validate: () => ({
+    segmentSize: form.segmentSize === null && t('common.messages.field_required', {
+      field: t('settings.numbering_rules.fields.segment_size'),
+    }),
+  }),
+  root: formId,
+})
 
 async function onSubmit() {
-  // 校验通过才会走到这里：保存钮经 form-id 成为表单的提交钮
+  // 保存钮经 form-id 成为表单的提交钮；先过前端校验，问题显示在字段下方
+  if (!fieldErrors.check())
+    return
+  try {
+    // 调用操作…
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.save_failed'))
+  }
 }
 </script>
 
 <template>
   <XEditModal v-model:show="open" :title="t('settings.numbering_rules.title')" :loading="submitting" :form-id="formId">
     <XhFormRoot :id="formId" class="xh-edit-form-grid" @submit="onSubmit">
-      <XhFieldRoot :invalid="!!errors.segmentSize" required>
+      <XhFieldRoot :invalid="fieldErrors.invalid('segmentSize')" required>
         <XFieldLabel :help="t('settings.numbering_rules.segment_size_tip')">
           {{ t('settings.numbering_rules.fields.segment_size') }}
         </XFieldLabel>
         <XhFieldControl>
           <XNumberInput v-model:value="form.segmentSize" name="segmentSize" :min="2" :precision="0" />
         </XhFieldControl>
-        <XhFieldErrorText v-if="errors.segmentSize">
-          {{ errors.segmentSize[0] }}
-        </XhFieldErrorText>
+        <XhFieldErrorText>{{ fieldErrors.error('segmentSize') }}</XhFieldErrorText>
       </XhFieldRoot>
     </XhFormRoot>
   </XEditModal>
@@ -67,9 +81,9 @@ async function onSubmit() {
 
 要点：
 
-- `form-id` 把保存钮与表单关联起来（HTML 的 `form` 属性允许跨节点关联），点保存走整表校验，通过才触发表单的 `@submit`；不给 `form-id` 时保存钮发 `save` 事件，由页面自己校验。
+- `form-id` 把保存钮与表单关联起来（HTML 的 `form` 属性允许跨节点关联），点保存触发表单的 `@submit`；不给 `form-id` 时保存钮发 `save` 事件，由页面自己校验。
 - 表单网格 `.xh-edit-form-grid` 是两列紧凑网格，跨整行的字段加 `.xh-span-2`（`src/styles/admin-page.css`）。
-- 字段级错误不由弹窗自动处理：页面把 `ApiError.errors`（字段键 → 文案数组）存起来，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在对应字段下，见[契约与请求](./request)。
+- 错误按来源分两处：前端自己查出的问题（必填、格式、前后顺序）交给 `useFieldErrors`，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在字段下方，提交时一次报出全部并聚焦第一个，改对即消失；后端返回的失败一律用 toast 提示，不挂回字段，见[契约与请求](./request)。
 - 针对单个字段的说明放进 `XFieldLabel` 的 `help`（字段名后面的问号提示），不放在字段下方；只有针对整张表单的说明才留在表单外面。
 
 表单、字段与校验的通用写法见 XiHan.UI 的[表单](https://ui.docs.xihanfun.com/guide/forms)。

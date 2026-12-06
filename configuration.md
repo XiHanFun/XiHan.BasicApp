@@ -85,10 +85,11 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 | --- | --- | --- |
 | `appsettings.json` | 是 | 常用配置项与缺省值，所有环境共用 |
 | `appsettings.Development.json` | 是 | 本机开发：开发库连接、开发用密钥，启动时建库、建表并执行种子 |
+| `appsettings.ProductionExample.json` | 是 | 正式环境的配置模板：复制成 `appsettings.Production.json`，把 `----正式环境密钥----`、`----正式环境前端域名----` 等占位值换成真实值；宿主不读它 |
 | `appsettings.Production.json` | 否（`.gitignore`） | 正式环境的真实值：数据库、密钥、对外地址等；也可以全部改用环境变量 |
 | `ConfigurationSchema.json` | 是 | `XiHan` 与 `BasicApp` 两节的 JSON Schema，见 [JSON Schema](#json-schema) |
 
-`appsettings.json` 写出了常用的配置项；少数框架键没写进文件（如 [`XiHan:Hosting:Roles`](#xihan-hosting)），不配即取缺省值，全部的键以本页为准。写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
+`appsettings.json` 写出了全部配置项；只有不该写进文件的没写（如 Nacos 的账号密码只用环境变量提供），全部的键以本页为准。写出来的值就是缺省值（个别是 BasicApp 的推荐值，下文写明），注释掉的是可选项，去掉 `//`、填上真实值即生效。文件里不逐项注释，每一项的说明在下文与 JSON Schema（编辑器里悬停可见）。
 
 ## 配置节点总览
 
@@ -214,7 +215,7 @@ export XiHan__ObjectStorage__SignedUrls__Secret='<至少 32 字节的随机串>'
 
 ## `XiHan:Configuration:Nacos`
 
-Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载连不上、取不到或文档不合法即启动失败，加载与轮询的失败写到标准错误。例外是 Nacos 接受连接却一直不回应：10 秒后宿主不报错、只用本地配置启动，见[故障时的行为](./deployment/nacos#故障时的行为)。这一节要写在 `appsettings*.json`、环境变量或命令行里，写在配置目录里不接入（见[配置目录读不到的项](#配置目录读不到的项)）。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
+Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的值给出（不是空白）才接入，`appsettings.json` 里这一节是注释掉的。接入后宿主在读可选模块开关与 `AddXiHan` 之前加入 Nacos 配置源，Data ID 随 `Format` 取 `xihan-basicapp.json` 或 `xihan-basicapp.properties`，文档挂在配置根上；首次加载连不上、取不到、10 秒内没有取到或文档不合法即启动失败，加载与轮询的失败写到标准错误，见[故障时的行为](./deployment/nacos#故障时的行为)。服务端 2.x、3.x 都能连。这一节要写在 `appsettings*.json`、环境变量或命令行里，写在配置目录里不接入（见[配置目录读不到的项](#配置目录读不到的项)）。部署与开启步骤、哪些配置能在运行中生效见[配置中心 Nacos](./deployment/nacos)。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -224,8 +225,9 @@ Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的�
 | `UserName` / `Password` | 不写 | 两个都给出时先登录取令牌；绑定 `nacos` 的 `username` / `password` 属性优先。部署时用环境变量提供 |
 | `AllowInsecureHttp` | `false` | 配了账号时，非本机的 `http` 地址启动即失败；只在链路另有保护时打开 |
 | `Format` | `Json` | `Json` 或 `Properties` |
-| `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口 |
-| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时，到了即换下一个地址。首次加载另有 10 秒的总时限；要让无响应的地址在启动时报错或换到下一个，地址数乘以它要小于 10 秒 |
+| `ApiVersion` | `Auto` | 调用的接口版本：`Auto` 第一次连某个地址时探测，2.x 走 `V1`、3.x 走 `V3`；地址经网关只放行部分路径、探测不出时写死 `V1` 或 `V3` |
+| `LongPollTimeoutSeconds` | `30` | 监听变化的长轮询窗口，只对 2.x 起作用 |
+| `RequestTimeoutSeconds` | `10` | 取文档与登录的单次超时，到了即换下一个地址。首次加载另有 10 秒的总时限，各地址共用；要让后面的地址替不回应的地址兜底，前面各地址的超时之和要小于 10 秒 |
 
 用绑定提供时写法与 `db` 相同：`XiHan__Bindings__nacos__type=configuration:remote`、`XiHan__Bindings__nacos__value=<地址>`，账号放在属性 `username`、`password` 里；分组、命名空间与其余选项仍写在本节。
 
@@ -929,7 +931,7 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | --- | --- | --- |
 | `.env` | 是 | 各环境共用：首页与通知 Hub |
 | `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、接口地址与路由模式 |
-| `.env.production` | 是 | `pnpm build`：接口地址（缺省同源）、路由模式与部署子路径 |
+| `.env.production` | 否 | `pnpm build`：各部署自己的接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
 | `.env.example` | 是 | 常用变量与说明；全部变量见下表 |
 
