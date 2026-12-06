@@ -47,7 +47,7 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var query = Customize(Start(context), context);
+        var query = Customize(await StartAsync(context).ConfigureAwait(false), context);
 {{~ if (KeywordColumns | array.size) > 0 ~}}
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -102,7 +102,7 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
     public async Task<IReadOnlyList<{{ ClassName }}>> AllAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return await Customize(Start(context), context).OrderBy(e => e.CreatedAt, OrderByType.Asc).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        return await Customize(await StartAsync(context).ConfigureAwait(false), context).OrderBy(e => e.CreatedAt, OrderByType.Asc).ToListAsync(context.CancellationToken).ConfigureAwait(false);
     }
 {{~ end ~}}
 {{~ for col in RelationColumns ~}}
@@ -114,13 +114,13 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
     public async Task<IReadOnlyList<{{ ClassName }}Option>> {{ col.CSharpProperty }}OptionsAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var rows = await TenantScopedQuery.For<{{ col.Relation.EntityTypeQualified }}>(context).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var rows = await (await TenantScopedQuery.ForAsync<{{ col.Relation.EntityTypeQualified }}>(context).ConfigureAwait(false)).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         return [.. rows.Select(static r => new {{ ClassName }}Option(r.Id, r.{{ col.Relation.LabelProperty }} ?? string.Empty, {{ if col.Relation.ParentProperty }}(Guid?)r.{{ col.Relation.ParentProperty }}{{ else }}null{{ end }}))];
     }
 {{~ end ~}}
 
-    private ISugarQueryable<{{ ClassName }}> Start(InvocationContext context)
-        => TenantScopedQuery.For<{{ ClassName }}>(unitOfWork.ConnectionFor(typeof({{ ClassName }})), context);
+    private ValueTask<ISugarQueryable<{{ ClassName }}>> StartAsync(InvocationContext context)
+        => TenantScopedQuery.ForAsync<{{ ClassName }}>(unitOfWork.ConnectionFor(typeof({{ ClassName }})), context);
 
     private static partial ISugarQueryable<{{ ClassName }}> Customize(ISugarQueryable<{{ ClassName }}> query, InvocationContext context);
 
