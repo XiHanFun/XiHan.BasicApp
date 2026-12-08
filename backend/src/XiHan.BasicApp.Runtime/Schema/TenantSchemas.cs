@@ -112,8 +112,9 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             LogInitialized(logger, tenantId, current, types.Length);
             return current;
         }
-        catch (Exception exception) when (exception is DbException or SqlSugarException or NotSupportedException or FrameworkException)
+        catch (Exception exception) when (exception is DbException or SqlSugarException or NotSupportedException or FrameworkException || exception.GetType() == typeof(Exception))
         {
+            // SqlSugar 把建表失败按实体包成裸的 Exception
             return Error.Literal(RuntimeErrors.TenantDatabaseFailed, $"Initializing the database of tenant '{tenantId}' failed: {exception.Message}");
         }
     }

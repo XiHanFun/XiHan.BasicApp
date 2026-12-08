@@ -11,6 +11,7 @@ using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Schema;
 using XiHan.Framework.Auditing.Database.Trail;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -47,6 +48,15 @@ public sealed class TenantDatabaseTests : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static void Execute(string connectionString, string sql)
+    {
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     private static List<string> Tables(string connectionString, string prefix)
@@ -150,5 +160,36 @@ public sealed class TenantDatabaseTests : IDisposable
         await writer.FlushAsync(CancellationToken.None);
         var afterSuspend = Tables(_tenantDatabase.ConnectionString, "sys_login_log").Sum(table => Count(_tenantDatabase.ConnectionString, $"SELECT COUNT(*) FROM \"{table}\" WHERE tenant_id = 'iso'"));
         Assert.True(afterSuspend > tenantLogs);
+    }
+
+    [Fact]
+    public async Task DedicatedDatabase_WhoseTableCannotBeCreated_IsMarkedFailed_AndCanBeRetried()
+    {
+        // 独立库里已有与租户表同名的索引（SQLite 的表与索引同一命名空间），建这张表必然失败，SqlSugar 把它按实体包成普通的 Exception
+        Execute(_tenantDatabase.ConnectionString, "CREATE TABLE blocker (x INTEGER); CREATE INDEX sys_department ON blocker (x)");
+
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, DatabaseProviders.Sqlite);
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var enterpriseId = await EditionsTests.EditionIdAsync(server, superadmin, "enterprise");
+        var (created, createdBody) = await SendAsync(server, HttpMethod.Post, "/api/tenants", $$"""{"tenantId":"broken","name":"Broken","editionId":"{{enterpriseId}}"}""", superadmin);
+        Assert.Equal(HttpStatusCode.Created, created);
+        var brokenId = createdBody.GetProperty("id").GetString()!;
+        var connection = JsonSerializer.Serialize(_tenantDatabase.ConnectionString);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tenants/{brokenId}:configure-database", $$"""{"isolationMode":"Database","connectionString":{{connection}},"databaseProvider":"sqlite"}""", superadmin)).Status);
+
+        // 建表失败是 RUNTIME_UNAVAILABLE_005；经操作初始化照常返回，状态为失败、原因记在租户上
+        var initialized = await server.Services.GetRequiredService<TenantSchemas>().InitializeAsync("broken", TestContext.Current.CancellationToken);
+        Assert.Equal(RuntimeErrors.TenantDatabaseFailed, initialized.Error?.Code);
+        var (failed, failedBody) = await SendAsync(server, HttpMethod.Post, $"/api/tenants/{brokenId}:initialize-database", "{}", superadmin);
+        Assert.Equal((HttpStatusCode.OK, "Failed"), (failed, failedBody.GetProperty("databaseStatus").GetString()));
+        Assert.Contains("sys_department", failedBody.GetProperty("databaseError").GetString(), StringComparison.Ordinal);
+
+        // 去掉同名索引后重试即就绪
+        Execute(_tenantDatabase.ConnectionString, "DROP INDEX sys_department");
+        var (retried, retriedBody) = await SendAsync(server, HttpMethod.Post, $"/api/tenants/{brokenId}:initialize-database", "{}", superadmin);
+        Assert.Equal((HttpStatusCode.OK, "Ready", JsonValueKind.Null), (retried, retriedBody.GetProperty("databaseStatus").GetString(), retriedBody.GetProperty("databaseError").ValueKind));
+        Assert.Contains("sys_department", Tables(_tenantDatabase.ConnectionString, "sys_department"));
     }
 }
