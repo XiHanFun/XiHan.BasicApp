@@ -62,7 +62,7 @@
 | `Suspended` | 停用（`tenants.suspend`）：目录标记为禁用，带该租户声明的调用被框架拒绝（`MULTITENANCY_DENIED_001`），登录同样被拒绝 |
 | `Expired` | 到期：见下面「到期与续期」 |
 
-独立库另有状态：共库不需要（`NotRequired`）、待初始化（`Pending`）、已就绪（`Ready`）、初始化失败（`Failed`）。
+独立库另有状态：共库不需要（`NotRequired`）、待初始化（`Pending`）、已就绪（`Ready`）、初始化失败（`Failed`）。没到已就绪之前，这个租户的调用一律 503（`RUNTIME_UNAVAILABLE_008`），后台也不往这个库里写日志。
 
 ### 自定义域名
 
@@ -232,7 +232,7 @@ POST /api/tenants/{id}:initialize-database
 :::
 
 ::: details 独立库租户提示 503？
-看错误码：`RUNTIME_UNAVAILABLE_007` 是这个库还没升级到当前结构版本，在维护页重试升级；`RUNTIME_UNAVAILABLE_004` 是连接串解不开，检查加密密钥是否与开通时一致；`RUNTIME_UNAVAILABLE_005` 是初始化或读取独立库失败，检查库是否可达。
+看错误码：`RUNTIME_UNAVAILABLE_008` 是这个库还没初始化，在租户管理里初始化独立库；`RUNTIME_UNAVAILABLE_007` 是这个库还没升级到当前结构版本，在维护页重试升级；`RUNTIME_UNAVAILABLE_004` 是连接串解不开，检查加密密钥是否与开通时一致；`RUNTIME_UNAVAILABLE_005` 是初始化或读取独立库失败，检查库是否可达。
 :::
 
 ::: details 删掉租户后想用同一个租户 ID 重开？

@@ -100,7 +100,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 
 ### 租户独立库
 
-`tenants.initialize-database` 在租户的分片上建库，只按实体建租户库实体的表，在该库自己的台账登记当前结构版本，然后在租户目录里给这个租户标上 `BasicApp.DatabaseReady=true`。之后它随平台一起升级，见[多租户 SaaS](./multi-tenancy#开通三步)。
+`tenants.initialize-database` 在租户的分片上建库，只按实体建租户库实体的表，在该库自己的台账登记当前结构版本，然后在租户目录里给这个租户标上 `BasicApp.DatabaseReady=true`。标上之前这个租户的调用一律 503（`RUNTIME_UNAVAILABLE_008`），后台也不往这个库里写日志。之后它随平台一起升级，见[多租户 SaaS](./multi-tenancy#开通三步)。
 
 | 项 | 说明 |
 | --- | --- |
@@ -292,6 +292,7 @@ InitTables 与升级器补列时，只能给已有行的表加可空列，或数
 | `RUNTIME_UNAVAILABLE_003` | — | 维护模式下的请求（HTTP 503） |
 | `RUNTIME_UNAVAILABLE_005` | 6 | 租户独立库初始化、读取或升级失败；`schema upgrade` 与 `schema plan` 有独立库失败时以它退出 |
 | `RUNTIME_UNAVAILABLE_007` | — | 租户独立库没有升到当前结构版本，这个租户的调用暂不可用（HTTP 503） |
+| `RUNTIME_UNAVAILABLE_008` | — | 租户配了独立库还没初始化，这个租户的调用暂不可用（HTTP 503） |
 | `MAINTENANCE_VALIDATION_007` | — | 在版本管理页对平台库点「重试升级」：平台库只在节点启动时或用命令升级 |
 | `MAINTENANCE_CONFLICT_005` | — | 释放升级锁时，锁已不在指定的节点手里 |
 

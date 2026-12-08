@@ -349,20 +349,42 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 
 ## 未发布
 
-::: warning 升级须知
-- 后端依赖升到 XiHan.Framework 5.1.0。
+### 调整
+
+- **调整** 配了独立库还没初始化就绪的租户，调用一律 503（`RUNTIME_UNAVAILABLE_008`），审计与访问日志也不再往这个库里写；原先这些调用落到空库上以 500 失败。平台管理员初始化独立库之后即可用（见[多租户 SaaS](./backend/multi-tenancy#开通三步)）
+
+### 修复
+
+- **修复** SQLite 独立库初始化时偶尔等 30 秒后以「database is locked」失败：工作流的到期书签轮询在初始化完成之前访问这个租户，失败留下的异常日志在同一时刻写进这个还在建表的库
+
+## v6.0.0-rc.3 (2026-12-07)
+
+::: warning 候选版须知
+- 这是第三个候选版，正式版前以修复缺陷为主；从 rc.1 之前的版本直升的，也要看 v6.0.0-rc.1 的候选版须知。
+- 后端依赖升到 XiHan.Framework 5.1.0，前端依赖 XiHan.UI 6.1.0。
+- 结构版本仍是 `6.0.1`，没有新的升级脚本。
 - **接入了 Nacos 的要留意**：启动时 Nacos 接受连接却一直不回应，原先 10 秒后宿主只用本地配置启动，现在启动失败。配了多个地址、要靠后面的地址兜底的，按[生产集群](./deployment/nacos#生产集群)调小 `XiHan:Configuration:Nacos:RequestTimeoutSeconds`。
+- **自己构建前端的要留意**：`frontend/.env.production` 不再入库。前后端不同源、用 `history` 路由或部署在子路径的，照 `frontend/.env.example` 自建这个文件；不建即与原先仓库里的值相同（同源、`hash` 路由、站点根）。
 :::
 
 ### 新增
 
 - **新增** 支持 Nacos 3.x：第一次连某个地址时自动探测接口版本，2.x 走 v1、3.x 走 v3，不用配置；新增选项 `XiHan:Configuration:Nacos:ApiVersion`（`Auto` / `V1` / `V3`），地址经网关只放行部分路径时写死。3.x 上的改动最晚约 30 秒到（见[配置中心 Nacos](./deployment/nacos)）
+- **新增** 正式环境配置模板：宿主目录里的 `appsettings.ProductionExample.json` 复制成 `appsettings.Production.json`、把占位值换成真实值即可用，宿主不读模板；`appsettings.json` 写全了框架的配置项，`ConfigurationSchema.json` 跟着补齐，编辑器里悬停可见每项说明（见[配置](./configuration)）
+- **新增** Linux 原生部署可以改用 Supervisor 托管：仓库里的 `backend/deploy/xihan-basicapp.ini` 与 systemd 单元用同一套目录、账号与环境文件（见[用 Supervisor 托管](./deployment/linux#用-supervisor-托管)）
+
+### 调整
+
+- **调整** 表单的报错按来源分两处：前端自己查得出的问题（必填、格式、前后顺序）提交时一次显示在对应字段下方并聚焦第一个，改对即消失；请求发出后后端返回的失败（含校验与冲突）一律用 toast 提示，不再挂回字段。各页的新增、编辑弹窗与个人中心都已照此改过，代码生成的前端页面模板也一样；二开的表单用 `~/composables` 的 `useFieldErrors`（见[常用组件](./frontend/components)）
+- **调整** `frontend/.env.production` 不再入库，正式构建的接口地址、路由模式与部署子路径由各部署自建（见[配置](./configuration)）
 
 ### 修复
 
 - **修复** 别的请求正在写按月分表的日志时，同一时刻新增、修改与删除的数据偶尔没记上创建人、修改人或删除人；聊天里刚上传的附件因此偶尔发不出去，提示不是自己上传的文件
 - **修复** 操作的事务提交或领域事件派发失败时，调用方仍收到 200 / 201；现在收到对应错误码的错误应答
 - **修复** 启动时 Nacos 接受连接却一直不回应，宿主不报错、只用本地配置启动；现在 10 秒后启动失败，标准错误里有 `CONFIGURATION_UNAVAILABLE_001`（`load timeout`）
+- **修复** 代码生成的后端查询类还在调已去掉的 `TenantScopedQuery.For<T>`，生成的代码编译不过；现在改用 `await TenantScopedQuery.ForAsync<T>`
+- **修复** 验证码登录、邮箱登录、找回密码、个人中心与二次验证框里，重发验证码的倒计时数字字号过大，现在与按钮文字同号
 
 ## v6.0.0-rc.2 (2026-12-04)
 
@@ -11038,6 +11060,7 @@ XiHan__Bindings__db__value=Host=<主机>;Port=5432;Database=<库名>;Username=<�
 | --- | --- |
 | `RUNTIME_UNAVAILABLE_004` | 租户连接串解不开（数据保护密钥换了，或密文被改过）。这个租户的调用失败，不降级为共库 |
 | `RUNTIME_UNAVAILABLE_007` | 独立库没有升级到当前结构版本。这个租户的调用一律 503，平台一侧不受影响，见[表结构升级](./upgrade#租户独立库) |
+| `RUNTIME_UNAVAILABLE_008` | 配了独立库还没初始化就绪。这个租户的调用一律 503，后台也不往这个库里写日志；平台管理员初始化之后即可用 |
 | `RUNTIME_UNAVAILABLE_005` | 初始化、升级或读取独立库的结构版本失败。初始化时记在租户上（操作照常返回、状态为失败）；命令行升级有库失败时以它结束 |
 | `RUNTIME_VALIDATION_005` | 对没有独立库的租户（共库，或目录里没有连接串）做独立库的初始化或升级 |
 
@@ -11115,7 +11138,7 @@ CI（`.github/workflows/ci.yml`）的主作业起 `postgres:19-alpine` 服务并
 
 **保存之后马上刷新列表，看到的还是旧值。** 配了从库，列表读的是还没复制到的从库。这是读写分离的固有代价；需要立刻看到的读，放在写操作里返回，或让这个读操作不声明只读。
 
-**某个独立库租户的调用全部失败。** 看错误码：`RUNTIME_UNAVAILABLE_004` 是连接串解不开（检查数据保护密钥是否在各实例间一致），`RUNTIME_UNAVAILABLE_007` 是这个库没有升级到当前结构版本。
+**某个独立库租户的调用全部失败。** 看错误码：`RUNTIME_UNAVAILABLE_004` 是连接串解不开（检查数据保护密钥是否在各实例间一致），`RUNTIME_UNAVAILABLE_007` 是这个库没有升级到当前结构版本，`RUNTIME_UNAVAILABLE_008` 是这个库还没初始化。
 
 **自己写的查询读到了别的租户的行。** 没有以 `TenantScopedQuery.ForAsync` 起手，见[数据访问](#数据访问)。
 
@@ -12839,7 +12862,7 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 | `Suspended` | 停用（`tenants.suspend`）：目录标记为禁用，带该租户声明的调用被框架拒绝（`MULTITENANCY_DENIED_001`），登录同样被拒绝 |
 | `Expired` | 到期：见下面「到期与续期」 |
 
-独立库另有状态：共库不需要（`NotRequired`）、待初始化（`Pending`）、已就绪（`Ready`）、初始化失败（`Failed`）。
+独立库另有状态：共库不需要（`NotRequired`）、待初始化（`Pending`）、已就绪（`Ready`）、初始化失败（`Failed`）。没到已就绪之前，这个租户的调用一律 503（`RUNTIME_UNAVAILABLE_008`），后台也不往这个库里写日志。
 
 ### 自定义域名
 
@@ -13009,7 +13032,7 @@ POST /api/tenants/{id}:initialize-database
 :::
 
 ::: details 独立库租户提示 503？
-看错误码：`RUNTIME_UNAVAILABLE_007` 是这个库还没升级到当前结构版本，在维护页重试升级；`RUNTIME_UNAVAILABLE_004` 是连接串解不开，检查加密密钥是否与开通时一致；`RUNTIME_UNAVAILABLE_005` 是初始化或读取独立库失败，检查库是否可达。
+看错误码：`RUNTIME_UNAVAILABLE_008` 是这个库还没初始化，在租户管理里初始化独立库；`RUNTIME_UNAVAILABLE_007` 是这个库还没升级到当前结构版本，在维护页重试升级；`RUNTIME_UNAVAILABLE_004` 是连接串解不开，检查加密密钥是否与开通时一致；`RUNTIME_UNAVAILABLE_005` 是初始化或读取独立库失败，检查库是否可达。
 :::
 
 ::: details 删掉租户后想用同一个租户 ID 重开？
@@ -15437,7 +15460,7 @@ BasicApp 各包登记的内核中间件，按管道顺序：
 | `SessionGateMiddleware` | Identity | Authenticate，排在框架认证之后 | 令牌带 `sid` 时核对会话仍有效：已吊销、已过期或用户状态不正常即 `IDENTITY_DENIED_001`。锁定的会话（`IDENTITY_DENIED_002`）只放行解锁与登出，强制改密锁另放行改密，强制双因素锁另放行读个人资料与开启双因素的几步 |
 | `RequestSigningMiddleware` | OpenPlatform | Authenticate，排在框架认证之后 | 只对 `open.*` 操作：验签、时间窗、IP 白名单、防重放、解密请求与加密响应；无论成败都登记一条开放接口日志 |
 | `AccessPolicyMiddleware` | Access | Tenant，排在租户解析之后 | 只管外部协议（HTTP、gRPC、MCP）：先看登录失败自动封禁（503 `ACCESS_UNAVAILABLE_001`），再求平台层、租户层访问策略，拒绝即 403 `ACCESS_DENIED_004`，限流策略超出即 429 `KERNEL_UNAVAILABLE_002`；每条命中记一条条件命中；判定本身出错时放行并记警告 |
-| `TenantSchemaGateMiddleware` | Runtime | Tenant，排在租户解析之后 | 租户的独立库还没升级到当前结构版本时，该租户的调用一律 503 `RUNTIME_UNAVAILABLE_007`，平台一侧不受影响 |
+| `TenantSchemaGateMiddleware` | Runtime | Tenant，排在租户解析之后 | 租户的独立库还没初始化（503 `RUNTIME_UNAVAILABLE_008`）或还没升级到当前结构版本（503 `RUNTIME_UNAVAILABLE_007`）时，该租户的调用一律拒绝，平台一侧不受影响 |
 | `ApiCredentialRateLimitMiddleware` | OpenPlatform | Authorize 开头 | 验签通过的开放接口调用按凭证计额度，超出 429 `KERNEL_UNAVAILABLE_002`；放在授权之前，没有权限的调用同样占额度 |
 | `PermissionConditionMiddleware` | Access | Authorize，排在框架授权之后 | 持有的权限码挂了条件时，按调用来源、主体与时刻精确判定；强制模式拒绝、仅记录模式放行，都记条件命中 |
 | `StepUpRuleMiddleware` | Access | Authorize，排在框架授权之后 | 运营配置的二次验证规则比代码声明更严时按规则判定，失败与框架同码：`SECURITY_DENIED_007`（401，带质询）、`SECURITY_DENIED_008`（代为操作的身份，403） |
@@ -15462,6 +15485,7 @@ BasicApp 各包登记的内核中间件，按管道顺序：
 | 会话被锁定 | Authenticate（会话门禁） | `IDENTITY_DENIED_002`，403 | 按 `details.reason` 显示锁屏、强制改密或强制开启双因素 |
 | 来源地址被自动封禁 | Tenant（访问策略） | `ACCESS_UNAVAILABLE_001`，503 | 按重试秒数提示 |
 | 访问策略拒绝 | Tenant（访问策略） | `ACCESS_DENIED_004`，403 | 提示无权访问 |
+| 租户独立库未初始化 | Tenant（结构门禁） | `RUNTIME_UNAVAILABLE_008`，503 | 提示稍后重试，由平台管理员处理 |
 | 租户独立库未升级 | Tenant（结构门禁） | `RUNTIME_UNAVAILABLE_007`，503 | 提示稍后重试，由平台管理员处理 |
 | 限流 | Resilience、Tenant（访问策略）或 Authorize（凭证额度） | `KERNEL_UNAVAILABLE_002`，429 | 按 `Retry-After` 重试 |
 | 未携带令牌而操作需要登录 | Authorize | `SECURITY_DENIED_001`，401 | 刷新一次，失败回登录页 |
@@ -16033,7 +16057,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 
 ### 租户独立库
 
-`tenants.initialize-database` 在租户的分片上建库，只按实体建租户库实体的表，在该库自己的台账登记当前结构版本，然后在租户目录里给这个租户标上 `BasicApp.DatabaseReady=true`。之后它随平台一起升级，见[多租户 SaaS](./multi-tenancy#开通三步)。
+`tenants.initialize-database` 在租户的分片上建库，只按实体建租户库实体的表，在该库自己的台账登记当前结构版本，然后在租户目录里给这个租户标上 `BasicApp.DatabaseReady=true`。标上之前这个租户的调用一律 503（`RUNTIME_UNAVAILABLE_008`），后台也不往这个库里写日志。之后它随平台一起升级，见[多租户 SaaS](./multi-tenancy#开通三步)。
 
 | 项 | 说明 |
 | --- | --- |
@@ -16225,6 +16249,7 @@ InitTables 与升级器补列时，只能给已有行的表加可空列，或数
 | `RUNTIME_UNAVAILABLE_003` | — | 维护模式下的请求（HTTP 503） |
 | `RUNTIME_UNAVAILABLE_005` | 6 | 租户独立库初始化、读取或升级失败；`schema upgrade` 与 `schema plan` 有独立库失败时以它退出 |
 | `RUNTIME_UNAVAILABLE_007` | — | 租户独立库没有升到当前结构版本，这个租户的调用暂不可用（HTTP 503） |
+| `RUNTIME_UNAVAILABLE_008` | — | 租户配了独立库还没初始化，这个租户的调用暂不可用（HTTP 503） |
 | `MAINTENANCE_VALIDATION_007` | — | 在版本管理页对平台库点「重试升级」：平台库只在节点启动时或用命令升级 |
 | `MAINTENANCE_CONFLICT_005` | — | 释放升级锁时，锁已不在指定的节点手里 |
 
@@ -22906,6 +22931,7 @@ SqlSugar 的异常有中英两段提示，中文段在 Windows 控制台上可�
 | 429 | `IDENTITY_UNAVAILABLE_001` 登录尝试过于频繁 | 登录节流。所有用户都被挡时，多半是转发头没配，所有请求都算成了代理的地址，见[安全加固](./security#转发头与客户端地址) |
 | 503 | `RUNTIME_UNAVAILABLE_003`，带 `Retry-After: 30` | 维护模式：有节点正在升级表结构。升级完自动恢复；没有在升级却一直这样，是残留的升级锁，见[版本升级](./upgrade#失败与回退) |
 | 503 | `RUNTIME_UNAVAILABLE_007` | 这个租户的独立库还没升级到当前版本。在「版本管理」里对这个库重试升级 |
+| 503 | `RUNTIME_UNAVAILABLE_008` | 这个租户配了独立库还没初始化。在「租户管理」里初始化它的独立库 |
 | 503 | `CACHING_UNAVAILABLE_001` 等其他 `*_UNAVAILABLE_*` | 依赖暂时不可用（缓存、存储等），看对应的健康项 |
 | 502 / 504 | Nginx | 后端没在运行或处理超时，看后端日志 |
 
@@ -22989,6 +23015,7 @@ The outbound address policy denied the connection to '<主机>:<端口>', which 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 某个租户的请求都是 503 `RUNTIME_UNAVAILABLE_007` | 这个租户的库没升级到当前版本 | 「版本管理」里看失败原因，修好后重试升级 |
+| 某个租户的请求都是 503 `RUNTIME_UNAVAILABLE_008` | 这个租户配了独立库还没初始化 | 「租户管理」里初始化它的独立库；初始化失败的看失败原因，修好后再初始化 |
 | `RUNTIME_UNAVAILABLE_004` | 租户的连接串解不开：密钥环换过或密文被改过 | 还原原来的密钥环，见[备份与恢复](./backup) |
 | `RUNTIME_UNAVAILABLE_005` | 初始化或读取租户独立库失败 | 看日志里的数据库异常：库是否存在、账号权限、网络 |
 
