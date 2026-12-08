@@ -349,6 +349,10 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 
 ## 未发布
 
+### 新增
+
+- **新增** 后端按编码读平台字典的项：业务包注入 `IDictItemReader`，取到的项带附加值与上级编码，与下拉选项共用缓存、改动即见，用来核对存进业务数据的字典编码或取附加值（见[设置](./backend/settings#内建字典)）
+
 ### 调整
 
 - **调整** 配了独立库还没初始化就绪的租户，调用一律 503（`RUNTIME_UNAVAILABLE_008`），审计与访问日志也不再往这个库里写；原先这些调用落到空库上以 500 失败。平台管理员初始化独立库之后即可用（见[多租户 SaaS](./backend/multi-tenancy#开通三步)）
@@ -356,6 +360,7 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 ### 修复
 
 - **修复** SQLite 独立库初始化时偶尔等 30 秒后以「database is locked」失败：工作流的到期书签轮询在初始化完成之前访问这个租户，失败留下的异常日志在同一时刻写进这个还在建表的库
+- **修复** 初始化租户独立库时建表失败（如库里已有占用表名的对象），`tenants.initialize-database` 以 500 结束，租户的独立库状态也没记为初始化失败；现在照常返回，状态为初始化失败、原因记在租户上，处理后可以重试（见[数据库配置](./backend/database#出错时)）
 
 ## v6.0.0-rc.3 (2026-12-07)
 
@@ -8572,7 +8577,7 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | 访问策略、字段安全规则、约束规则、二次验证规则 | `access:` | 60 秒 | 写入方即时失效 |
 | 部门与各部门成员数（按租户整份） | `organization:departments:` | 60 秒 | 部门增删改与移动、任职增删、导入用户时 |
 | 参数（侧 × 键，加密的存密文） | `settings:configs:` | 10 分钟 | 参数增删改、内建参数对齐时 |
-| 字典选项（侧 × 字典编码） | `settings:dict-options:` | 10 分钟 | 字典与字典项增删改时 |
+| 字典项（侧 × 字典编码，下拉选项与 `IDictItemReader` 共用） | `settings:dict-items:` | 10 分钟 | 字典与字典项增删改时 |
 | 消息模板（侧 × 渠道 × 编码，只存启用的） | `notification:templates:` | 10 分钟 | 模板增删改时 |
 | Telegram 群绑定（机器人 × 群） | `notification:telegram:binding:` | 10 分钟 | 绑定确认、解绑时 |
 | 打印模板（侧 × 编码） | `printing:templates:` | 30 分钟 | 模板写入时 |
@@ -15749,7 +15754,7 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 
 本页讲参数配置、字典、业务编号与站点设置这几类「运行时可调」的数据：它们各自解决什么问题、平台与租户怎么共享与覆盖、代码怎么读，以及多实例下的行为。适合要让自己的功能可配置的后端开发者，以及在后台调参数、维护字典与编号规则的运营人员。
 
-Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `Contracts` 的 `IConfigValueReader`、`INumberGenerator`、`IBusinessClock` 与 `ISiteBrand` 供其他包使用。三类都是平台库实体、实现 `IOwnedByTenant`：平台一份，租户可以有自己的；读共享，写只在本侧。
+Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `Contracts` 的 `IConfigValueReader`、`IDictItemReader`、`INumberGenerator`、`IBusinessClock` 与 `ISiteBrand` 供其他包使用。三类都是平台库实体、实现 `IOwnedByTenant`：平台一份，租户可以有自己的；读共享，写只在本侧。
 
 ::: tip 和 appsettings 的区别
 `appsettings.json` 的 `BasicApp:*` 是部署配置（改了要重启，见[配置参考](../configuration)）；本页的参数是运营配置，存在库里、后台改了即生效，租户可以覆盖。
@@ -15781,7 +15786,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 
 ### 参数缓存
 
-参数与字典选项都是读穿缓存：按（侧、键）各存一份，放在共享缓存里 10 分钟，写入后在工作单元结束时失效（`settings:configs:`、`settings:dict-options:` 前缀，见[缓存与异步](./caching#缓存时长与失效)）。平台参数改了只失效平台那一份，租户读时照常先看自己的、再看平台的，不用逐个租户失效。加密参数在缓存里存的是密文，读出再解密。
+参数与字典项都是读穿缓存：按（侧、键）各存一份，放在共享缓存里 10 分钟，写入后在工作单元结束时失效（`settings:configs:`、`settings:dict-items:` 前缀，见[缓存与异步](./caching#缓存时长与失效)）。平台参数改了只失效平台那一份，租户读时照常先看自己的、再看平台的，不用逐个租户失效。加密参数在缓存里存的是密文，读出再解密。
 
 ## 参数配置
 
@@ -15843,6 +15848,8 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 ### 内建字典 {#内建字典}
 
 业务按编码依赖某本字典的包在 `Configure` 里 `AddDictCatalog` 登记 `DictDescriptor`（编码的首段是包名，项的上级排在下级前面、缺省项至多一个），种子 `settings.dicts` 据此写成平台的内建字典：字典的名称、分类、说明与登记的项（名称、附加值、上级）每次对齐，没变不写；状态、排序号与缺省项只首写，之后归运营；运营另加的项不动，照常可删。运营先手建了同码的平台字典即收为内建；租户已有同码的字典时种子报 `SETTINGS_CONFLICT_002`、不改它，要由人处理。目前没有包登记内建字典。
+
+后端按字典核对编码或取附加值时注入 `IDictItemReader`：按编码读平台那一本的项（内建字典都在平台侧，租户不能建同码字典），与下拉选项同一份缓存；停用的字典没有项，停用的项照常给出并标为停用。
 
 演示字典由种子 `settings.demo` 在演示开关打开时写入，不是内建的。
 
