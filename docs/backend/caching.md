@@ -110,7 +110,7 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | 访问策略、字段安全规则、约束规则、二次验证规则 | `access:` | 60 秒 | 写入方即时失效 |
 | 部门与各部门成员数（按租户整份） | `organization:departments:` | 60 秒 | 部门增删改与移动、任职增删、导入用户时 |
 | 参数（侧 × 键，加密的存密文） | `settings:configs:` | 10 分钟 | 参数增删改、内建参数对齐时 |
-| 字典选项（侧 × 字典编码） | `settings:dict-options:` | 10 分钟 | 字典与字典项增删改时 |
+| 字典项（侧 × 字典编码，下拉选项与 `IDictItemReader` 共用） | `settings:dict-items:` | 10 分钟 | 字典与字典项增删改时 |
 | 消息模板（侧 × 渠道 × 编码，只存启用的） | `notification:templates:` | 10 分钟 | 模板增删改时 |
 | Telegram 群绑定（机器人 × 群） | `notification:telegram:binding:` | 10 分钟 | 绑定确认、解绑时 |
 | 打印模板（侧 × 编码） | `printing:templates:` | 30 分钟 | 模板写入时 |

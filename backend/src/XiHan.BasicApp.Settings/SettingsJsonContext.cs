@@ -45,6 +45,7 @@ namespace XiHan.BasicApp.Settings;
 [JsonSerializable(typeof(DictIdsRequest))]
 [JsonSerializable(typeof(DictOptionsRequest))]
 [JsonSerializable(typeof(DictOptionsResponse))]
+[JsonSerializable(typeof(List<DictItemValue>))]
 [JsonSerializable(typeof(DictResponse))]
 [JsonSerializable(typeof(PageResult<DictResponse>))]
 [JsonSerializable(typeof(PageResult<DictItemResponse>))]

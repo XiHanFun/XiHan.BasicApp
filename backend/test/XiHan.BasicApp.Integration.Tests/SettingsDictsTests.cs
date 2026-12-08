@@ -18,7 +18,8 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 编码平台与租户之间也不重、树形项（同字典、无环）、缺省项唯一、元数据必须是 JSON、选项深度优先展平且停用项标出、
 /// 停用字典没有选项也不能加项、删除的守护（有项的字典、有下级的项、另一侧的字典）、选项只要求已登录；
-/// 各包登记的内建字典：种子对齐名称与登记的项、状态与运营另加的项归运营，内建字典与登记的项不能删
+/// 各包登记的内建字典：种子对齐名称与登记的项、状态与运营另加的项归运营，内建字典与登记的项不能删；
+/// 后端经 IDictItemReader 读平台字典的项（含附加值），改动即见，停用的字典与没有的编码都是空
 /// </remarks>
 public sealed class SettingsDictsTests : IDisposable
 {
@@ -170,6 +171,12 @@ public sealed class SettingsDictsTests : IDisposable
         Assert.Equal("high", options[2].GetProperty("parentValue").GetString());
         Assert.Equal(["high"], options.Where(static o => o.GetProperty("isDefault").GetBoolean()).Select(static o => o.GetProperty("value").GetString()).ToList());
 
+        // 后端读到的项带附加值与上级编码；没有这本字典即空
+        var reader = server.Services.GetRequiredService<IDictItemReader>();
+        var values = await reader.PlatformItemsAsync("test.level", CancellationToken.None);
+        Assert.Equal([("low", "1", (string?)null), ("high", "2", null), ("urgent", "3", "high")], values.Select(static v => (v.Code, v.Value, v.ParentCode)).ToList());
+        Assert.Empty(await reader.PlatformItemsAsync("test.missing", CancellationToken.None));
+
         // 内建字典与登记的项不能删；运营另加的项照常删
         var (dictDelete, dictDeleteBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/dicts?ids={dictId}", token: platform));
         Assert.Equal(HttpStatusCode.OK, dictDelete.StatusCode);
@@ -199,6 +206,9 @@ public sealed class SettingsDictsTests : IDisposable
         Assert.Equal(["low", "high", "urgent", "kept"], rows.Select(static r => r.GetProperty("code").GetString()).ToList());
         Assert.Equal(("Low", "1"), (rows[0].GetProperty("name").GetString(), rows[0].GetProperty("value").GetString()));
         Assert.Equal(kept, rows[3].GetProperty("id").GetString());
+
+        // 字典停用后后端读不到项
+        Assert.Empty(await reader.PlatformItemsAsync("test.level", CancellationToken.None));
     }
 
     [Fact]
