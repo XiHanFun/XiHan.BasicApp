@@ -9,6 +9,7 @@ using XiHan.BasicApp.Maintenance.Operations.Jobs;
 using XiHan.BasicApp.Maintenance.Operations.Migrations;
 using XiHan.BasicApp.Maintenance.Operations.Server;
 using XiHan.BasicApp.Maintenance.Operations.Versions;
+using XiHan.Framework.Scheduling.Abstractions.Events;
 
 namespace XiHan.BasicApp.Maintenance;
 
@@ -60,4 +61,5 @@ namespace XiHan.BasicApp.Maintenance;
 [JsonSerializable(typeof(ReleaseVersionLockRequest))]
 [JsonSerializable(typeof(SchemaPlanResponse))]
 [JsonSerializable(typeof(SchemaUpgradeResponse))]
+[JsonSerializable(typeof(SchedulingEventData))]
 public sealed partial class MaintenanceJsonContext : JsonSerializerContext;

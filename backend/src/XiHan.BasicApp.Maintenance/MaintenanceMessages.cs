@@ -300,6 +300,78 @@ public static class MaintenanceMessages
     /// </remarks>
     public const string SchemaLockNotHeld = "maintenance.schema.lock_not_held";
 
+    /// <summary>
+    /// HTTP 调用作业的参数不合规
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>field</c>
+    /// </remarks>
+    public const string HttpCallInvalid = "maintenance.http_call.invalid";
+
+    /// <summary>
+    /// HTTP 调用作业的密钥请求头解不开
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>header</c>
+    /// </remarks>
+    public const string HttpCallSecretUnreadable = "maintenance.http_call.secret_unreadable";
+
+    /// <summary>
+    /// HTTP 调用作业的对方回了 2xx 以外的状态码
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>status</c>
+    /// </remarks>
+    public const string HttpCallFailed = "maintenance.http_call.failed";
+
+    /// <summary>
+    /// HTTP 调用作业连不上对方
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>host</c>、<c>reason</c>
+    /// </remarks>
+    public const string HttpCallUnreachable = "maintenance.http_call.unreachable";
+
+    /// <summary>
+    /// HTTP 调用作业在时限内没有响应
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>seconds</c>
+    /// </remarks>
+    public const string HttpCallTimedOut = "maintenance.http_call.timed_out";
+
+    /// <summary>
+    /// 作业失败告警的参数写错
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string JobAlertSettingsInvalid = "maintenance.job_alert.invalid";
+
+    /// <summary>
+    /// 作业失败告警的标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>job</c>
+    /// </remarks>
+    public const string JobAlertTitle = "maintenance.job_alert.title";
+
+    /// <summary>
+    /// 作业失败告警的正文：运行失败
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>job</c>、<c>attempt</c>、<c>reason</c>
+    /// </remarks>
+    public const string JobAlertFailed = "maintenance.job_alert.failed";
+
+    /// <summary>
+    /// 作业失败告警的正文：运行随节点失联
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>job</c>、<c>node</c>
+    /// </remarks>
+    public const string JobAlertLost = "maintenance.job_alert.lost";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(MaintenanceMessages)));
 
     /// <summary>

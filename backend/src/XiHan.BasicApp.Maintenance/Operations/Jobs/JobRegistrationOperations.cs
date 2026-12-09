@@ -4,6 +4,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using XiHan.BasicApp.Maintenance.Jobs;
+using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -18,7 +20,7 @@ namespace XiHan.BasicApp.Maintenance.Operations.Jobs;
 /// <param name="JobType">作业类型的登记键（<c>jobs.types</c> 列出的）</param>
 /// <param name="Expression">计划：Cron 表达式（5 到 7 段），或计划的文本写法（<c>cron …</c>、<c>every …</c>、<c>once …</c>）</param>
 /// <param name="TimeZone">Cron 表达式的时区（如 <c>Asia/Shanghai</c>）；不填按 UTC</param>
-/// <param name="Data">作业参数（JSON 对象的文本）；不填即没有参数</param>
+/// <param name="Data">作业参数（JSON 对象的文本）；不填即没有参数。HTTP 调用的 <c>secretHeaders</c> 加密存储，各操作都不回显参数</param>
 /// <param name="AllowConcurrent">是否允许上一次没跑完时再跑</param>
 /// <param name="TimeoutSeconds">单次执行的时限（秒）；不填不限。超过即取消并记失败（<c>SCHEDULING_TIMEOUT_001</c>）</param>
 /// <param name="MaxRetries">失败后最多重试几次；不填不重试</param>
@@ -47,11 +49,13 @@ public sealed record CreateJobRequest(
 /// <c>POST /api/jobs</c>（平台侧）。经框架 <c>ScheduleAsync</c> 运行时登记：
 /// 类型须在作业类型登记里（否则 <c>MAINTENANCE_CONFLICT_001</c>），同名作业已存在 <c>MAINTENANCE_CONFLICT_003</c>，
 /// 作业名不合规 <c>MAINTENANCE_VALIDATION_004</c>，参数不是 JSON 对象 <c>MAINTENANCE_VALIDATION_005</c>，计划写得不对 <c>MAINTENANCE_VALIDATION_002</c>
+/// 类型是 HTTP 调用（<see cref="HttpCallJob.TypeKey"/>）时参数按 <see cref="HttpCallSpec"/> 校验（不合规 <c>MAINTENANCE_VALIDATION_008</c>），密钥请求头加密后存储
 /// </remarks>
 /// <param name="scheduler">框架调度</param>
 /// <param name="types">作业类型登记</param>
+/// <param name="protector">密钥保护器（HTTP 调用的密钥请求头）</param>
 [Operation(Id, Expose = Expose.Http, Permission = MaintenancePermissions.JobsCreate)]
-public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types) : IOperation<CreateJobRequest, JobResponse>
+public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types, ISecretProtector protector) : IOperation<CreateJobRequest, JobResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -99,6 +103,19 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types) : 
             {
                 return Error.Validation(MaintenanceErrors.JobDataInvalid, MaintenanceMessages.JobDataInvalid);
             }
+        }
+
+        // HTTP 调用：参数先按它的写法校验，密钥请求头加密后再存
+        if (string.Equals(request.JobType, HttpCallJob.TypeKey, StringComparison.Ordinal))
+        {
+            data ??= [];
+            var spec = HttpCallSpec.Parse(data);
+            if (spec.IsFailure)
+            {
+                return spec.Error!;
+            }
+
+            HttpCallSpec.Protect(data, protector);
         }
 
         var name = new JobName(request.Name);

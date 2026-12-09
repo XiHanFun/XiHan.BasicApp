@@ -564,17 +564,146 @@ export function timeoutText(t: Translate, job: Pick<JobResponse, 'timeoutSeconds
     : formatSeconds(t, Number(job.timeoutSeconds))
 }
 
-/** 新建作业的表单：作业名、类型、计划与时区、参数（JSON 对象的文本）、并发、重试与时限及说明 */
+/** HTTP 调用作业的类型键（与后端登记的一致）：新建时参数换成结构化的字段 */
+export const HTTP_CALL_JOB_TYPE = 'http-call'
+
+/** HTTP 调用能用的方法 */
+export const HTTP_CALL_METHODS = [
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'HEAD',
+] as const
+
+/** HTTP 调用的方法 */
+export type HttpCallMethod = typeof HTTP_CALL_METHODS[number]
+
+/** HTTP 调用等响应的秒数上限（与后端一致，缺省 30） */
+export const HTTP_CALL_MAX_TIMEOUT = 300
+
+/** HTTP 调用的请求头个数上限（明文与密钥合计，与后端一致） */
+export const HTTP_CALL_MAX_HEADERS = 32
+
+/** 一行请求头：勾了密钥的值由后端加密存储，之后不再回显 */
+export interface HttpHeaderRow {
+  name: string
+  value: string
+  secret: boolean
+}
+
+/** HTTP 调用的参数：地址、方法、请求头、请求体与等响应的秒数（留空按缺省） */
+export interface HttpCallForm {
+  url: string
+  method: HttpCallMethod
+  headers: HttpHeaderRow[]
+  body: string
+  timeoutSeconds: number | null
+}
+
+/** 空的 HTTP 调用参数 */
+export function blankHttpCall(): HttpCallForm {
+  return {
+    url: '',
+    method: 'GET',
+    headers: [],
+    body: '',
+    timeoutSeconds: null,
+  }
+}
+
+/** 方法能否带请求体：GET 与 HEAD 不能 */
+export function httpCallHasBody(method: HttpCallMethod): boolean {
+  return method !== 'GET' && method !== 'HEAD'
+}
+
+/** 名字与值都空着的请求头行不算数 */
+function filledHeaders(rows: HttpHeaderRow[]): HttpHeaderRow[] {
+  return rows.filter(row => row.name.trim() || row.value)
+}
+
+/**
+ * HTTP 调用的作业参数（JSON 对象的文本）
+ * 勾了密钥的请求头进 secretHeaders，其余进 headers；不能带请求体的方法不带，留空的项不写
+ * @param form 参数表单
+ */
+export function httpCallData(form: HttpCallForm): string {
+  const headers: Record<string, string> = {}
+  const secretHeaders: Record<string, string> = {}
+  for (const row of filledHeaders(form.headers))
+    (row.secret ? secretHeaders : headers)[row.name.trim()] = row.value
+  const body = httpCallHasBody(form.method) && form.body.trim()
+    ? form.body
+    : null
+  return JSON.stringify({
+    url: form.url.trim(),
+    method: form.method,
+    ...(Object.keys(headers).length > 0
+      ? { headers }
+      : {}),
+    ...(Object.keys(secretHeaders).length > 0
+      ? { secretHeaders }
+      : {}),
+    ...(body === null
+      ? {}
+      : { body }),
+    ...(form.timeoutSeconds === null
+      ? {}
+      : { timeoutSeconds: form.timeoutSeconds }),
+  })
+}
+
+/** 请求头名的文法（RFC 9110 的 token，与后端一致） */
+const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]{1,128}$/
+
+/** http 或 https 的绝对地址，不带用户信息 */
+function isHttpUrl(text: string): boolean {
+  try {
+    const url = new URL(text)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password
+  }
+  catch {
+    return false
+  }
+}
+
+/** HTTP 调用参数提交前要校验的字段 */
+export type HttpCallField = 'httpHeaders' | 'httpUrl'
+
+/**
+ * HTTP 调用参数的问题，字段名 → 文案；保留的请求头与内容类型这类细则由后端判定
+ * @param t 翻译
+ * @param form 参数表单
+ */
+export function httpCallProblems(t: Translate, form: HttpCallForm): FieldProblems<HttpCallField> {
+  const url = form.url.trim()
+  const rows = filledHeaders(form.headers)
+  const names = rows.map(row => row.name.trim().toLowerCase())
+  return {
+    httpUrl: url
+      ? !isHttpUrl(url) && t('maintenance.jobs.http.url_invalid')
+      : t('common.messages.field_required', {
+          field: t('maintenance.jobs.http.url'),
+        }),
+    httpHeaders: rows.some(row => !HEADER_NAME.test(row.name.trim()) || /[\r\n]/.test(row.value))
+      ? t('maintenance.jobs.http.header_invalid')
+      : new Set(names).size !== names.length && t('maintenance.jobs.http.header_duplicate'),
+  }
+}
+
+/** 新建作业的表单：作业名、类型、计划与时区、参数（JSON 对象的文本，HTTP 调用另用结构化的参数）、并发、重试与时限及说明 */
 export interface JobCreateForm extends ScheduleForm, RetryForm {
   name: string
   jobType: string
   data: string
+  http: HttpCallForm
   allowConcurrent: boolean
   description: string
 }
 
 /** 新建作业提交前要校验的字段 */
-export type JobCreateField = 'data' | 'expression' | 'jobType' | 'name' | RetryField
+export type JobCreateField = 'data' | 'expression' | 'jobType' | 'name' | HttpCallField | RetryField
 
 /** 作业名的文法（与框架的 JobName 一致）：小写字母或数字开头，只含小写字母、数字、点、连字符与下划线，最长 128 */
 const JOB_NAME = /^[a-z0-9][a-z0-9._-]{0,127}$/
@@ -610,7 +739,9 @@ export function jobCreateProblems(t: Translate, form: JobCreateForm): FieldProbl
       field: t('maintenance.jobs.job_type'),
     }),
     expression: !form.expression.trim() && t('maintenance.jobs.expression_required'),
-    data: !isJobData(form.data) && t('maintenance.jobs.data_invalid'),
+    ...(form.jobType === HTTP_CALL_JOB_TYPE
+      ? httpCallProblems(t, form.http)
+      : { data: !isJobData(form.data) && t('maintenance.jobs.data_invalid') }),
     ...retryProblems(t, form),
   }
 }
@@ -638,7 +769,9 @@ export function toCreateRequest(form: JobCreateForm): RequestOf<'jobs.create'> {
     name: form.name.trim(),
     jobType: form.jobType,
     ...scheduleParts(form),
-    data: data || null,
+    data: form.jobType === HTTP_CALL_JOB_TYPE
+      ? httpCallData(form.http)
+      : data || null,
     allowConcurrent: form.allowConcurrent,
     ...retryParts(form),
     description: description || null,

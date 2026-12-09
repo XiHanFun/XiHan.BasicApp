@@ -137,4 +137,52 @@ public static class MaintenanceErrors
     /// 参数 <c>id</c>（库名）、<c>node</c>：锁已释放，或已换了节点持有
     /// </remarks>
     public const string SchemaLockNotHeld = "MAINTENANCE_CONFLICT_005";
+
+    /// <summary>
+    /// HTTP 调用作业的参数不合规
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>field</c>：不合规的那一项（<c>url</c>、<c>method</c>、<c>headers</c>、<c>secretHeaders</c>、<c>body</c>、<c>timeoutSeconds</c>）
+    /// </remarks>
+    public const string HttpCallInvalid = "MAINTENANCE_VALIDATION_008";
+
+    /// <summary>
+    /// 作业失败告警的参数写错
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string JobAlertSettingsInvalid = "MAINTENANCE_VALIDATION_009";
+
+    /// <summary>
+    /// HTTP 调用作业的密钥请求头解不开
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>header</c>：密钥环换过或密文被改动，要重新登记作业
+    /// </remarks>
+    public const string HttpCallSecretUnreadable = "MAINTENANCE_UNAVAILABLE_003";
+
+    /// <summary>
+    /// HTTP 调用作业的对方回了 2xx 以外的状态码
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>status</c>
+    /// </remarks>
+    public const string HttpCallFailed = "MAINTENANCE_UNAVAILABLE_004";
+
+    /// <summary>
+    /// HTTP 调用作业连不上对方
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>host</c>、<c>reason</c>；出站地址策略拒绝的地址也在这里
+    /// </remarks>
+    public const string HttpCallUnreachable = "MAINTENANCE_UNAVAILABLE_005";
+
+    /// <summary>
+    /// HTTP 调用作业在时限内没有响应
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>seconds</c>
+    /// </remarks>
+    public const string HttpCallTimedOut = "MAINTENANCE_UNAVAILABLE_006";
 }

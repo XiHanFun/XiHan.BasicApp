@@ -12,11 +12,12 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// <see cref="IInboxDelivery"/> 的实现
 /// </summary>
 /// <remarks>
-/// 待办提醒与账号通知：在调用所在的一侧建一条指定用户的系统投递（纯文本、普通优先级、只走站内，不进通知公告管理）并立即发布，实时推送在提交之后发出（<see cref="NotificationService.PublishAsync"/>）
-/// 待办按收件人的站内偏好过滤；账号安全不看偏好
+/// 待办提醒与账号通知：在调用所在的一侧建一条指定用户的系统投递（纯文本、普通优先级，不进通知公告管理）并立即发布，实时推送在提交之后发出（<see cref="NotificationService.PublishAsync"/>）
+/// 待办与系统提醒按收件人的站内偏好过滤；账号安全不看偏好。要求一并发邮件的，邮件通道可用时加上邮件渠道（按收件人的邮件偏好筛），不可用只走站内
 /// </remarks>
 /// <param name="notifications">通知域服务</param>
-public sealed class InboxDelivery(NotificationService notifications) : IInboxDelivery
+/// <param name="sender">邮件与短信发送</param>
+public sealed class InboxDelivery(NotificationService notifications, IMessageSender sender) : IInboxDelivery
 {
     /// <inheritdoc />
     public async Task<Result<int>> DeliverAsync(InvocationContext context, InboxMessage message)
@@ -30,11 +31,19 @@ public sealed class InboxDelivery(NotificationService notifications) : IInboxDel
         }
 
         var security = message.Kind == InboxMessageKind.Security;
+        var channels = message.AlsoEmail && await sender.CanSendAsync(context, MessageKind.Email, NotificationService.EmailTemplate).ConfigureAwait(false)
+            ? MessageChannels.InApp | MessageChannels.Email
+            : MessageChannels.InApp;
         var draft = new NotificationDraft(
             message.Title,
             message.Content,
             NotificationContentFormat.Text,
-            security ? NotificationType.Security : NotificationType.Todo,
+            message.Kind switch
+            {
+                InboxMessageKind.Security => NotificationType.Security,
+                InboxMessageKind.System => NotificationType.System,
+                _ => NotificationType.Todo,
+            },
             NotificationPriority.Normal,
             NotificationTargetType.User,
             recipients,
@@ -49,7 +58,7 @@ public sealed class InboxDelivery(NotificationService notifications) : IInboxDel
             StartsAt: null,
             ExpiresAt: null,
             Remark: null,
-            MessageChannels.InApp);
+            channels);
         var created = await notifications.CreateAsync(context, draft, system: true).ConfigureAwait(false);
         return created.TryGetValue(out var notification)
             ? await notifications.PublishAsync(context, notification, ignorePreferences: security).ConfigureAwait(false)

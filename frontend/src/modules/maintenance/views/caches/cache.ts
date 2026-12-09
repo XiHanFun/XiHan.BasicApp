@@ -47,6 +47,7 @@ export function packageLabel(t: Translate, name: string): string {
     case 'access': return t('maintenance.caches.packages.access')
     case 'ai': return t('maintenance.caches.packages.ai')
     case 'identity': return t('maintenance.caches.packages.identity')
+    case 'maintenance': return t('maintenance.caches.packages.maintenance')
     case 'notification': return t('maintenance.caches.packages.notification')
     case 'openplatform': return t('maintenance.caches.packages.openplatform')
     case 'organization': return t('maintenance.caches.packages.organization')

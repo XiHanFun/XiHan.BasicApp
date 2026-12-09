@@ -32756,7 +32756,7 @@
                     "maxLength": 64
                   },
                   "data": {
-                    "description": "\u4F5C\u4E1A\u53C2\u6570\uFF08JSON \u5BF9\u8C61\u7684\u6587\u672C\uFF09\uFF1B\u4E0D\u586B\u5373\u6CA1\u6709\u53C2\u6570",
+                    "description": "\u4F5C\u4E1A\u53C2\u6570\uFF08JSON \u5BF9\u8C61\u7684\u6587\u672C\uFF09\uFF1B\u4E0D\u586B\u5373\u6CA1\u6709\u53C2\u6570\u3002HTTP \u8C03\u7528\u7684 secretHeaders \u52A0\u5BC6\u5B58\u50A8\uFF0C\u5404\u64CD\u4F5C\u90FD\u4E0D\u56DE\u663E\u53C2\u6570",
                     "type": [
                       "string",
                       "null"

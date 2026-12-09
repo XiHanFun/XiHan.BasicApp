@@ -36258,7 +36258,7 @@ export interface operations {
                     expression: string;
                     /** @description Cron 表达式的时区（如 Asia/Shanghai）；不填按 UTC */
                     timeZone?: string | null;
-                    /** @description 作业参数（JSON 对象的文本）；不填即没有参数 */
+                    /** @description 作业参数（JSON 对象的文本）；不填即没有参数。HTTP 调用的 secretHeaders 加密存储，各操作都不回显参数 */
                     data?: string | null;
                     /** @description 是否允许上一次没跑完时再跑 */
                     allowConcurrent?: boolean;

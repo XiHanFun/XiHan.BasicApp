@@ -3,18 +3,25 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Caching;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Maintenance.Infrastructure;
+using XiHan.BasicApp.Maintenance.Jobs;
 using XiHan.BasicApp.Maintenance.Queries;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.Http;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
+using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions;
+using XiHan.Framework.Messaging.Abstractions;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Scheduling.Abstractions;
+using XiHan.Framework.Scheduling.Abstractions.Events;
 using XiHan.Framework.Security.Abstractions;
 
 [assembly: AppPackage("Maintenance", AppPackageRanks.Platform)]
@@ -65,6 +72,17 @@ public sealed class MaintenanceFeature : IFeature
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         MaintenanceFieldSecurity.Register(context.Services);
         context.Services.AddPageCatalog("maintenance", MaintenancePages.All);
+        // HTTP 调用作业：运行时登记的作业引用这个类型；地址是平台管理员填的，过出站地址策略，记出站调用日志，时限只认作业参数
+        context.Services.AddJobType<HttpCallJob>(HttpCallJob.TypeKey);
+        context.Services.AddHttpClient(HttpCallJob.ClientName)
+            .ConfigureHttpClient(static client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .UseSocketsHttpHandler(static (handler, services) => services.GetRequiredService<OutboundAddressPolicy>().Apply(handler))
+            .AddOutboundCallLog();
+        // 作业失败告警：最终失败与运行失联发站内信（可带邮件），参数与冷却见 JobAlertSettings
+        context.Services.AddConfigCatalog("maintenance", [JobAlertSettings.Config]);
+        context.Services.AddCacheNamespace("maintenance", CacheValueAccess.ReadOnly);
+        context.Services.AddMessageHandler<JobFailureAlertHandler>(SchedulingTopics.RunFailed);
+        context.Services.AddMessageHandler<JobFailureAlertHandler>(SchedulingTopics.RunLost);
         foreach (var permission in MaintenancePermissions.All)
         {
             context.AddPermission(permission.ToDefinition());

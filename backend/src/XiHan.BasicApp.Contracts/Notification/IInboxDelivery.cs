@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Contracts.Notification;
 /// 站内投递（Notification 实现）
 /// </summary>
 /// <remarks>
-/// 别的包给一组用户发一条站内信（带链接，提交之后实时推送）：<see cref="InboxMessageKind.Todo"/> 用于审批待办、抄送、流程故障这类提醒，按收件人的站内偏好过滤；
+/// 别的包给一组用户发一条站内信（带链接，提交之后实时推送）：<see cref="InboxMessageKind.Todo"/> 用于审批待办、抄送、流程故障这类提醒，<see cref="InboxMessageKind.System"/> 用于作业失败这类系统提醒，都按收件人的站内偏好过滤；
 /// <see cref="InboxMessageKind.Security"/> 用于账号安全提醒，不看偏好。投在调用所在的一侧，不经发件人权限判定。没有实现（Notification 没装）时调用方自己决定怎么处理
 /// </remarks>
 public interface IInboxDelivery
@@ -37,6 +37,11 @@ public enum InboxMessageKind
     /// 账号安全
     /// </summary>
     Security = 1,
+
+    /// <summary>
+    /// 系统提醒（如作业运行失败）
+    /// </summary>
+    System = 2,
 }
 
 /// <summary>
@@ -49,4 +54,5 @@ public enum InboxMessageKind
 /// <param name="BusinessType">业务类型（如 <c>workflow</c>）</param>
 /// <param name="BusinessId">业务 ID（如流程实例 ID）</param>
 /// <param name="Kind">类别</param>
-public sealed record InboxMessage(IReadOnlyCollection<Guid> UserIds, string Title, string? Content, string? Link, string BusinessType, string BusinessId, InboxMessageKind Kind = InboxMessageKind.Todo);
+/// <param name="AlsoEmail">邮件通道可用（有启用的邮件配置与系统通知邮件模板）时一并发邮件，按收件人的邮件偏好筛；不可用只发站内信</param>
+public sealed record InboxMessage(IReadOnlyCollection<Guid> UserIds, string Title, string? Content, string? Link, string BusinessType, string BusinessId, InboxMessageKind Kind = InboxMessageKind.Todo, bool AlsoEmail = false);

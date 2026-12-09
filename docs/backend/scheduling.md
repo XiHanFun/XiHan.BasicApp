@@ -106,7 +106,7 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `jobs.list` / `get` / `types` / `validate-schedule` | `maintenance.jobs.read` | 列表含代码与运行时作业，可按类型筛选 |
-| `jobs.create` | `maintenance.jobs.create` | 新建运行时作业：类型须已登记（否则 `MAINTENANCE_CONFLICT_001`），参数须是 JSON 对象（`MAINTENANCE_VALIDATION_005`），作业名不合规 `MAINTENANCE_VALIDATION_004`，重名 `MAINTENANCE_CONFLICT_003` |
+| `jobs.create` | `maintenance.jobs.create` | 新建运行时作业：类型须已登记（否则 `MAINTENANCE_CONFLICT_001`），参数须是 JSON 对象（`MAINTENANCE_VALIDATION_005`），作业名不合规 `MAINTENANCE_VALIDATION_004`，重名 `MAINTENANCE_CONFLICT_003`；计划写 `manual` 即没有触发器，只能立即执行。类型是 `http-call` 时参数另按[HTTP 调用作业](#http-调用作业)校验 |
 | `jobs.delete` | `maintenance.jobs.delete` | 只删运行时作业，连同触发器与等待中的运行；代码登记的逐项给 `MAINTENANCE_CONFLICT_004` |
 | `jobs.pause` / `resume` | `maintenance.jobs.update` | 批量；暂停后不再按计划触发，正在运行的不受影响，立即执行仍可；代码登记的作业重启后仍是暂停的 |
 | `jobs.trigger` | `maintenance.jobs.trigger` | 排进一个一次性的手动触发器，由任一节点执行，不等结果，返回触发器名 |
@@ -128,6 +128,52 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | `allowConcurrent` | 是否允许上一次没跑完时再跑（只在 `jobs.create`） |
 
 代码登记的作业写在框架 `JobDefinition` 的 `Timeout` 与 `Retry` 上。运行历史里重试的那次 `attempt` 大于 1，`retryOf` 指向它重试的首次运行。
+
+## HTTP 调用作业
+
+内建的作业类型 `http-call`：按计划向一个地址发一次 HTTP 请求，返回 2xx 即成功。适合定时触发外部系统的接口（日报推送、对账、缓存预热），不用为每个回调写代码。前端新建作业选这个类型时，参数换成地址、方法、请求头与请求体几个字段。
+
+参数（作业参数的 JSON 对象）：
+
+| 项 | 说明 |
+| --- | --- |
+| `url` | 必填，http 或 https 的完整地址，不带用户名与密码，最长 2048 |
+| `method` | `GET`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`，缺省 `GET` |
+| `headers` | 明文请求头，对象的键是头名、值是字符串 |
+| `secretHeaders` | 密钥请求头：新建时逐个经 `ISecretProtector` 加密后存储，运行时才解开；作业的各个操作都不回显参数 |
+| `body` | 请求体文本，`GET` 与 `HEAD` 不能带；内容类型取 `headers` 里的 `Content-Type`，没写即 `application/json; charset=utf-8`。请求体不加密，密钥放请求头 |
+| `timeoutSeconds` | 等响应的秒数，1–300，缺省 30；与作业的执行时限（`timeoutSeconds` 字段）各管各的 |
+
+认不出的项、同名请求头（不分大小写，跨两组）、`Host` / `Content-Length` / `Transfer-Encoding` 与换行都算不合规，`jobs.create` 报 `MAINTENANCE_VALIDATION_008` 并带出是哪一项。
+
+```json
+{
+  "url": "https://partner.example.com/hooks/daily",
+  "method": "POST",
+  "headers": { "X-Source": "basicapp" },
+  "secretHeaders": { "Authorization": "Bearer <令牌>" },
+  "body": "{\"event\":\"daily\"}",
+  "timeoutSeconds": 30
+}
+```
+
+请求走具名客户端，过出站地址策略（`XiHan:Security:Outbound`，缺省只连公网，内网与本机地址要显式放行），记进出站调用日志（方法、地址、状态码、耗时与正文摘要，请求头不记）。运行的失败原因：
+
+| 错误码 | 原因 |
+| --- | --- |
+| `MAINTENANCE_UNAVAILABLE_004` | 对方回了 2xx 以外的状态码 |
+| `MAINTENANCE_UNAVAILABLE_005` | 连不上，包括被出站地址策略拒绝 |
+| `MAINTENANCE_UNAVAILABLE_006` | 等响应超过 `timeoutSeconds` |
+| `MAINTENANCE_UNAVAILABLE_003` | 密钥请求头解不开（密钥环换过），删掉重建作业 |
+
+## 失败告警
+
+作业最终失败时给平台管理员发提醒：失败后还会重试的那几次不发，重试用完或没设重试才发；运行随节点失联也发。告警订阅调度事件 `scheduling.run.failed` 与 `scheduling.run.lost`（竞争消费，多实例只发一次），代码登记与运行时登记的作业都算。
+
+- 收件人是平台参数 `maintenance.job-alert` 里 `roleCodes` 角色的成员（缺省 `["admin"]`），发「系统」类站内信，点开到定时任务页；文案按收件人的界面语言，失败原因是进程缺省区域的。
+- `email` 为真（缺省）时邮件通道可用即一并发邮件（用系统通知邮件模板，按收件人的邮件偏好筛）；没配邮件只发站内信。
+- 同一作业发过一条后 `cooldownMinutes` 分钟（缺省 30，0 即每次都发）内不再发，冷却记在共享缓存里、多实例共用。
+- 参数写错时告警失败（`MAINTENANCE_VALIDATION_009`），由消息重投；Notification 没装时不发。
 
 ## 租户级作业
 

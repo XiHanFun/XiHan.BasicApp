@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   activeTriggerCount,
   backoffOptions,
+  blankHttpCall,
   blankRetry,
   canDelete,
   canReschedule,
@@ -12,6 +13,9 @@ import {
   enabledLabel,
   formatDuration,
   getJob,
+  HTTP_CALL_JOB_TYPE,
+  httpCallData,
+  httpCallProblems,
   intervalExpression,
   intervalSecondsOf,
   isRunning,
@@ -616,6 +620,7 @@ describe('任务调度：新建与删除运行时作业', () => {
       expression: ' 0 0 3 * * ? ',
       timeZone: '',
       data: ' ',
+      http: blankHttpCall(),
       allowConcurrent: true,
       description: '',
       ...blankRetry(),
@@ -639,6 +644,7 @@ describe('任务调度：新建与删除运行时作业', () => {
       expression: 'every 00:05:00',
       timeZone: '',
       data: '{ "days": 7 }',
+      http: blankHttpCall(),
       allowConcurrent: false,
       description: '',
       ...blankRetry(),
@@ -676,6 +682,89 @@ describe('任务调度：新建与删除运行时作业', () => {
       expect(problemsOf(jobCreateProblems(t, { ...valid, data }))).toEqual({ data: 'maintenance.jobs.data_invalid' })
   })
 
+  it('hTTP 调用的参数：密钥请求头进 secretHeaders，空行与留空的项不写，GET 与 HEAD 不带请求体', () => {
+    const form = {
+      ...blankHttpCall(),
+      url: ' https://example.com/hook ',
+      method: 'POST' as const,
+      headers: [
+        { name: ' X-Trace ', value: 'abc', secret: false },
+        { name: 'Authorization', value: 'Bearer t', secret: true },
+        { name: '', value: '', secret: false },
+      ],
+      body: '{"a":1}',
+      timeoutSeconds: 10,
+    }
+    expect(JSON.parse(httpCallData(form))).toEqual({
+      url: 'https://example.com/hook',
+      method: 'POST',
+      headers: { 'X-Trace': 'abc' },
+      secretHeaders: { Authorization: 'Bearer t' },
+      body: '{"a":1}',
+      timeoutSeconds: 10,
+    })
+    expect(JSON.parse(httpCallData({
+      ...form,
+      method: 'GET',
+      headers: [],
+      body: '{"a":1}',
+      timeoutSeconds: null,
+    }))).toEqual({
+      url: 'https://example.com/hook',
+      method: 'GET',
+    })
+  })
+
+  it('hTTP 调用提交前校验地址与请求头，新建时代替参数 JSON 的校验并拼成参数', () => {
+    const valid = {
+      ...blankHttpCall(),
+      url: 'https://example.com/hook',
+    }
+    expect(problemsOf(httpCallProblems(t, valid))).toEqual({})
+    expect(problemsOf(httpCallProblems(t, { ...valid, url: ' ' }))).toEqual({
+      httpUrl: 'common.messages.field_required:{"field":"maintenance.jobs.http.url"}',
+    })
+    for (const url of ['ftp://example.com', 'example.com/hook', 'https://u:p@example.com'])
+      expect(problemsOf(httpCallProblems(t, { ...valid, url }))).toEqual({ httpUrl: 'maintenance.jobs.http.url_invalid' })
+    for (const headers of [
+      [
+        { name: '', value: 'x', secret: false },
+      ],
+      [
+        { name: 'X Bad', value: 'x', secret: false },
+      ],
+      [
+        { name: 'X-Ok', value: 'a\nb', secret: true },
+      ],
+    ])
+      expect(problemsOf(httpCallProblems(t, { ...valid, headers }))).toEqual({ httpHeaders: 'maintenance.jobs.http.header_invalid' })
+    expect(problemsOf(httpCallProblems(t, {
+      ...valid,
+      headers: [
+        { name: 'X-A', value: '1', secret: false },
+        { name: 'x-a', value: '2', secret: true },
+      ],
+    }))).toEqual({
+      httpHeaders: 'maintenance.jobs.http.header_duplicate',
+    })
+
+    const form = {
+      name: 'hooks.daily',
+      jobType: HTTP_CALL_JOB_TYPE,
+      expression: 'every 01:00:00',
+      timeZone: '',
+      data: 'not json',
+      http: { ...valid, url: '' },
+      allowConcurrent: false,
+      description: '',
+      ...blankRetry(),
+    }
+    expect(problemsOf(jobCreateProblems(t, form))).toEqual({
+      httpUrl: 'common.messages.field_required:{"field":"maintenance.jobs.http.url"}',
+    })
+    expect(toCreateRequest({ ...form, http: valid }).data).toBe('{"url":"https://example.com/hook","method":"GET"}')
+  })
+
   it('修改计划提交前查出全部问题：计划必填、设了重试次数要填间隔；计划写得对不对交给后端', () => {
     expect(problemsOf(rescheduleProblems(t, {
       expression: 'nope',
@@ -708,6 +797,7 @@ describe('任务调度：新建与删除运行时作业', () => {
       expression: 'every 00:05:00',
       timeZone: '',
       data: '',
+      http: blankHttpCall(),
       allowConcurrent: false,
       description: '',
       ...fixed,
