@@ -19,6 +19,7 @@ import WorkflowUserPicker from '../../components/WorkflowUserPicker.vue'
 import { instanceStatusTone, outcomeTone } from '../instances/instance-labels'
 import { handleOutcomes, instanceStatusLabel, outcomeLabel } from './approval-labels'
 import { buildApprovalSteps } from './approval-steps'
+import ApprovalOpinionPicker from './ApprovalOpinionPicker.vue'
 import ApprovalReturnForm from './ApprovalReturnForm.vue'
 
 /**
@@ -335,7 +336,10 @@ async function withdraw() {
         <section v-if="detail.task" ref="handleSection" class="flex flex-col gap-2" :aria-label="t('workflow.approvals.section_handle')">
           <XhSeparator>{{ t('workflow.approvals.section_handle') }} · {{ detail.task.nodeName }}</XhSeparator>
           <XhFieldRoot>
-            <XhFieldLabel>{{ t('workflow.approvals.comment') }}</XhFieldLabel>
+            <div class="flex items-center justify-between gap-2">
+              <XhFieldLabel>{{ t('workflow.approvals.comment') }}</XhFieldLabel>
+              <ApprovalOpinionPicker v-model:comment="comment" />
+            </div>
             <XhFieldControl>
               <XInput
                 v-model:value="comment"

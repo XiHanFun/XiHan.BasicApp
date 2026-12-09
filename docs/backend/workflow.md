@@ -179,6 +179,7 @@ POST /api/tasks/{taskId}:complete
 | `approvals.withdraw` | 发起人撤回自己运行中、挂起或故障的顶层实例（即取消）：不是发起人 `WORKFLOW_DENIED_102`，已结束 `WORKFLOW_CONFLICT_102`，子流程不能单独撤回 `WORKFLOW_VALIDATION_108`；审批业务先过改动前校验，之后回调中止回写 |
 | `approvals.urge` | 发起人催办：给实例当前每条待办的受理人发一条催办通知（可带一句话 `comment`），返回这次催了几条；同一条待办两次催办至少隔 `BasicApp:Workflow:UrgeCooldownMinutes`（缺省 30 分钟），冷却中的这次跳过，全部在冷却中 `WORKFLOW_CONFLICT_130`（提示还要等几分钟）；不是发起人 `WORKFLOW_DENIED_130`，实例不在运行或没有待办 `WORKFLOW_CONFLICT_131` |
 | `my-workflow-delegations.list` / `create` / `update` / `delete` | 我的审批代理：设一段时间（开始可以是过去，结束不含）与代理人，这段时间里新到我名下的待办自动转给代理人，见下面「审批代理」；列表带每条现在的状态（`Pending` / `Active` / `Ended`），只能看、改、删本人的（别人的 `WORKFLOW_NOTFOUND_130`），删除逐项成败 |
+| `my-workflow-opinions.list` / `create` / `update` / `delete` | 我的常用意见：办理时在意见框旁点选填入。内容必填、不能全是空白、至多 500 个字符，去掉首尾空白后保存；每人至多 50 条（`WORKFLOW_CONFLICT_133`），同一人的内容不重复（`WORKFLOW_CONFLICT_134`）；按排序值、再按创建时间排；只能改、删本人的（别人的与不存在的都是 `WORKFLOW_NOTFOUND_131`），调用方不是用户 `WORKFLOW_DENIED_132`；存在 `sys_workflow_opinion`（租户库，删除即软删） |
 
 办理、退回、转办、加签、抄送各写一条审批记录（`sys_workflow_task_record`，租户库、只追加，平台一侧租户为 `platform`）；催办给每条催到的待办写一条，归发起人，冷却按它算；按代理转出的写一条代理记录，归委托人、目标是代理人。「我已审批」「抄送我的」与审批轨迹都读它，催办只进轨迹（一次催办的多条待办合成一步），不进两个列表。找不到人按策略自动通过或驳回的节点在轨迹里记为自动处理。
 
@@ -254,7 +255,7 @@ POST /api/tasks/{taskId}:complete
 
 ## 前端
 
-`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`；「待我审批」的工具条上有「代理设置」，勾选多条可「批量同意」）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图；行上的「跳转」与详情里待办的「改派」），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
+`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`；「待我审批」的工具条上有「代理设置」，勾选多条可「批量同意」；办理与批量同意的意见框旁有「常用意见」，点一条填入、把当前意见存为常用或打开管理抽屉）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图；行上的「跳转」与详情里待办的「改派」），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
 
 ## 进阶与大型项目建议
 

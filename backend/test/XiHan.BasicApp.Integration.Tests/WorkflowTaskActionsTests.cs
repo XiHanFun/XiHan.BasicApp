@@ -13,13 +13,14 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 待办的审批动作：退回、催办、审批代理、批量同意，以及管理员的改派与跳转
+/// 待办的审批动作：退回、催办、审批代理、批量同意、常用意见，以及管理员的改派与跳转
 /// </summary>
 /// <remarks>
 /// 退回到上一步与指定节点：可退回的节点、参与关系与分区、审批业务的改动前校验、审批记录与轨迹；并行分支里退回整段并行重来，汇合不会等不齐
 /// 催办的冷却与通知；审批代理的校验、只管本人与分区，生效期间新到的待办转给代理人、代理不接力、业务不许转办时留在原处
 /// 改派与跳转要实例的执行权限、只在本侧，目标的校验、审批记录与轨迹、不进「我已审批」，审批业务的改动前校验
 /// 批量同意只办调用方自己的待办，逐项给结果：要填表单的、业务不许办理的、找不到的记失败、待办不变
+/// 常用意见只管本人与分区、内容去空白后不重复、每人至多 50 条
 /// </remarks>
 public sealed class WorkflowTaskActionsTests : IDisposable
 {
@@ -384,6 +385,51 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         var done = await ListAsync(server, "approvals", tokens["alice"], suffix: "list-done");
         Assert.Equal(2, done.Count);
         Assert.All(done, static d => Assert.Equal(("Completed", "approved", "batch ok"), (d.GetProperty("action").GetString(), d.GetProperty("outcome").GetString(), d.GetProperty("comment").GetString())));
+    }
+
+    [Fact]
+    public async Task Opinions_ArePerUser_UniqueAndLimited()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var (_, tokens) = await UsersAsync(server, platform, "alice", "bob");
+        var alice = tokens["alice"];
+        string Opinion(string content, int sort = 0) => Json(new { content, sort });
+        Task<(HttpStatusCode Status, JsonElement Body)> CreateAsync(string content, string token, int sort = 0) => SendAsync(server, HttpMethod.Post, "/api/my-workflow-opinions", Opinion(content, sort), token);
+
+        // 内容必填，去掉首尾空白后保存；同一人的内容不重复，别人（含租户一侧）存同样的不冲突
+        Assert.Equal(HttpStatusCode.BadRequest, (await CreateAsync("   ", alice)).Status);
+        var (created, agree) = await CreateAsync("  Agreed  ", alice, 2);
+        Assert.Equal((HttpStatusCode.Created, "Agreed"), (created, agree.GetProperty("content").GetString()));
+        var agreeId = agree.GetProperty("id").GetString()!;
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_134"), Code(await CreateAsync("Agreed", alice)));
+        Assert.Equal(HttpStatusCode.Created, (await CreateAsync("Please attach the invoice", alice, 1)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await CreateAsync("Agreed", tokens["bob"])).Status);
+        Assert.Equal(HttpStatusCode.Created, (await CreateAsync("Agreed", tenant)).Status);
+
+        // 列表只有本人的，按排序值
+        var (_, list) = await SendAsync(server, HttpMethod.Get, "/api/my-workflow-opinions", null, alice);
+        Assert.Equal(["Please attach the invoice", "Agreed"], list.GetProperty("items").EnumerateArray().Select(static o => o.GetProperty("content").GetString()!));
+
+        // 只能改、删本人的；改成与本人别的一样也冲突
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_131"), Code(await SendAsync(server, HttpMethod.Put, $"/api/my-workflow-opinions/{agreeId}", Opinion("Taken over"), tokens["bob"])));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_131"), Code(await SendAsync(server, HttpMethod.Put, $"/api/my-workflow-opinions/{agreeId}", Opinion("Taken over"), tenant)));
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_134"), Code(await SendAsync(server, HttpMethod.Put, $"/api/my-workflow-opinions/{agreeId}", Opinion("Please attach the invoice"), alice)));
+        var (updated, changed) = await SendAsync(server, HttpMethod.Put, $"/api/my-workflow-opinions/{agreeId}", Opinion(" Agreed, go ahead ", 0), alice);
+        Assert.Equal((HttpStatusCode.OK, "Agreed, go ahead", 0), (updated, changed.GetProperty("content").GetString(), changed.GetProperty("sort").GetInt32()));
+        var (_, notMine) = await SendAsync(server, HttpMethod.Delete, $"/api/my-workflow-opinions?ids={agreeId}", null, tokens["bob"]);
+        Assert.Equal("WORKFLOW_NOTFOUND_131", Assert.Single(notMine.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+
+        // 每人至多 50 条，删掉一条即可再存
+        for (var i = 0; i < 48; i++)
+        {
+            Assert.Equal(HttpStatusCode.Created, (await CreateAsync($"Opinion {i}", alice)).Status);
+        }
+
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_133"), Code(await CreateAsync("One too many", alice)));
+        var (_, deleted) = await SendAsync(server, HttpMethod.Delete, $"/api/my-workflow-opinions?ids={agreeId}", null, alice);
+        Assert.Equal(agreeId, Assert.Single(deleted.GetProperty("succeeded").EnumerateArray()).GetString());
+        Assert.Equal(HttpStatusCode.Created, (await CreateAsync("One too many", alice)).Status);
     }
 
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)

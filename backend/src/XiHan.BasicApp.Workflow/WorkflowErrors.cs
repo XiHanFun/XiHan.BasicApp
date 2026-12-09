@@ -64,6 +64,11 @@ public static class WorkflowErrors
     public const string DelegationNotFound = "WORKFLOW_NOTFOUND_130";
 
     /// <summary>
+    /// 常用意见不存在或不是本人的
+    /// </summary>
+    public const string OpinionNotFound = "WORKFLOW_NOTFOUND_131";
+
+    /// <summary>
     /// 转办或加签的目标不能作为受理人
     /// </summary>
     /// <remarks>
@@ -164,6 +169,16 @@ public static class WorkflowErrors
     public const string DelegationOverlaps = "WORKFLOW_CONFLICT_132";
 
     /// <summary>
+    /// 常用意见已到上限
+    /// </summary>
+    public const string OpinionLimitReached = "WORKFLOW_CONFLICT_133";
+
+    /// <summary>
+    /// 本人已有内容相同的常用意见
+    /// </summary>
+    public const string OpinionDuplicate = "WORKFLOW_CONFLICT_134";
+
+    /// <summary>
     /// 没有查看这条审批的权限
     /// </summary>
     /// <remarks>
@@ -185,4 +200,9 @@ public static class WorkflowErrors
     /// 调用方不是用户，不能设置审批代理
     /// </summary>
     public const string DelegationNoUser = "WORKFLOW_DENIED_131";
+
+    /// <summary>
+    /// 调用方不是用户，不能设置常用意见
+    /// </summary>
+    public const string OpinionNoUser = "WORKFLOW_DENIED_132";
 }

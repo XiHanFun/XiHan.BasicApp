@@ -6,6 +6,7 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Workflow.Operations.Approvals;
 using XiHan.BasicApp.Workflow.Operations.MyWorkflowDelegations;
+using XiHan.BasicApp.Workflow.Operations.MyWorkflowOpinions;
 using XiHan.BasicApp.Workflow.Operations.Tasks;
 using XiHan.BasicApp.Workflow.Operations.WorkflowAssignees;
 using XiHan.BasicApp.Workflow.Operations.WorkflowDefinitions;
@@ -74,6 +75,12 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(CreateMyWorkflowDelegationRequest))]
 [JsonSerializable(typeof(UpdateMyWorkflowDelegationRequest))]
 [JsonSerializable(typeof(MyWorkflowDelegationIdsRequest))]
+[JsonSerializable(typeof(MyWorkflowOpinionsRequest))]
+[JsonSerializable(typeof(MyWorkflowOpinionsResponse))]
+[JsonSerializable(typeof(MyWorkflowOpinionResponse))]
+[JsonSerializable(typeof(CreateMyWorkflowOpinionRequest))]
+[JsonSerializable(typeof(UpdateMyWorkflowOpinionRequest))]
+[JsonSerializable(typeof(MyWorkflowOpinionIdsRequest))]
 [JsonSerializable(typeof(ReassignWorkflowInstanceTaskRequest))]
 [JsonSerializable(typeof(JumpWorkflowInstanceRequest))]
 public sealed partial class WorkflowJsonContext : JsonSerializerContext;

@@ -6704,6 +6704,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-workflow-opinions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My common comments
+         * @description List your common comments.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["my-workflow-opinions.list"];
+        put?: never;
+        /**
+         * Create a common comment
+         * @description Save a common comment for yourself; up to 50 each, no duplicates.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["my-workflow-opinions.create"];
+        /**
+         * Delete common comments
+         * @description Delete your common comments.
+         *
+         *     Requires sign-in.
+         */
+        delete: operations["my-workflow-opinions.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-workflow-opinions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update a common comment
+         * @description Change one of your common comments.
+         *
+         *     Requires sign-in.
+         */
+        put: operations["my-workflow-opinions.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -16432,6 +16488,26 @@ export interface components {
             remark?: string | null;
             /** @description 现在的状态 */
             status: components["schemas"]["WorkflowDelegationStatus"];
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+        };
+        /** @description 一条常用意见 */
+        MyWorkflowOpinionResponse: {
+            /**
+             * Format: uuid
+             * @description 常用意见 ID
+             */
+            id: string;
+            /** @description 意见内容 */
+            content: string;
+            /**
+             * Format: int32
+             * @description 排序值（小的在前）
+             */
+            sort: number;
             /**
              * Format: date-time
              * @description 创建时间
@@ -40841,6 +40917,201 @@ export interface operations {
                         remark?: string | null;
                         /** @description 现在的状态 */
                         status: components["schemas"]["WorkflowDelegationStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人的常用意见 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 常用意见（排序值升序、再按创建时间） */
+                        items: components["schemas"]["MyWorkflowOpinionResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 新建常用意见 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 意见内容（不能全是空白，去掉首尾空白后保存） */
+                    content: string;
+                    /**
+                     * Format: int32
+                     * @description 排序值（小的在前）
+                     */
+                    sort?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条常用意见 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 常用意见 ID
+                         */
+                        id: string;
+                        /** @description 意见内容 */
+                        content: string;
+                        /**
+                         * Format: int32
+                         * @description 排序值（小的在前）
+                         */
+                        sort: number;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.delete": {
+        parameters: {
+            query: {
+                /** @description 常用意见 ID */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 常用意见 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 修改常用意见 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 常用意见 ID
+                     */
+                    id: string;
+                    /** @description 意见内容（不能全是空白，去掉首尾空白后保存） */
+                    content: string;
+                    /**
+                     * Format: int32
+                     * @description 排序值（小的在前）
+                     */
+                    sort?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条常用意见 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 常用意见 ID
+                         */
+                        id: string;
+                        /** @description 意见内容 */
+                        content: string;
+                        /**
+                         * Format: int32
+                         * @description 排序值（小的在前）
+                         */
+                        sort: number;
                         /**
                          * Format: date-time
                          * @description 创建时间

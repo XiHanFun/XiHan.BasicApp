@@ -351,6 +351,10 @@ export const routes = {
   'my-workflow-delegations.delete': { method: 'DELETE', template: '/api/my-workflow-delegations', path: [], query: ['ids'], success: 200 },
   'my-workflow-delegations.list': { method: 'GET', template: '/api/my-workflow-delegations', path: [], query: [], success: 200 },
   'my-workflow-delegations.update': { method: 'PUT', template: '/api/my-workflow-delegations/{id}', path: ['id'], query: [], success: 200 },
+  'my-workflow-opinions.create': { method: 'POST', template: '/api/my-workflow-opinions', path: [], query: [], success: 201 },
+  'my-workflow-opinions.delete': { method: 'DELETE', template: '/api/my-workflow-opinions', path: [], query: ['ids'], success: 200 },
+  'my-workflow-opinions.list': { method: 'GET', template: '/api/my-workflow-opinions', path: [], query: [], success: 200 },
+  'my-workflow-opinions.update': { method: 'PUT', template: '/api/my-workflow-opinions/{id}', path: ['id'], query: [], success: 200 },
   'notifications.create': { method: 'POST', template: '/api/notifications', path: [], query: [], success: 201 },
   'notifications.delete': { method: 'DELETE', template: '/api/notifications', path: [], query: ['ids'], success: 200 },
   'notifications.get': { method: 'GET', template: '/api/notifications/{id}', path: ['id'], query: [], success: 200 },
@@ -1202,6 +1206,14 @@ export const myWorkflowDelegations = {
   delete: (request: RequestOf<'my-workflow-delegations.delete'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.delete'>, ResponseOf<'my-workflow-delegations.delete'>>('my-workflow-delegations.delete', routes['my-workflow-delegations.delete'], request, options),
   list: (request: RequestOf<'my-workflow-delegations.list'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.list'>, ResponseOf<'my-workflow-delegations.list'>>('my-workflow-delegations.list', routes['my-workflow-delegations.list'], request, options),
   update: (request: RequestOf<'my-workflow-delegations.update'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.update'>, ResponseOf<'my-workflow-delegations.update'>>('my-workflow-delegations.update', routes['my-workflow-delegations.update'], request, options),
+}
+
+/** 资源 `my-workflow-opinions` 的操作 */
+export const myWorkflowOpinions = {
+  create: (request: RequestOf<'my-workflow-opinions.create'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.create'>, ResponseOf<'my-workflow-opinions.create'>>('my-workflow-opinions.create', routes['my-workflow-opinions.create'], request, options),
+  delete: (request: RequestOf<'my-workflow-opinions.delete'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.delete'>, ResponseOf<'my-workflow-opinions.delete'>>('my-workflow-opinions.delete', routes['my-workflow-opinions.delete'], request, options),
+  list: (request: RequestOf<'my-workflow-opinions.list'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.list'>, ResponseOf<'my-workflow-opinions.list'>>('my-workflow-opinions.list', routes['my-workflow-opinions.list'], request, options),
+  update: (request: RequestOf<'my-workflow-opinions.update'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.update'>, ResponseOf<'my-workflow-opinions.update'>>('my-workflow-opinions.update', routes['my-workflow-opinions.update'], request, options),
 }
 
 /** 资源 `notifications` 的操作 */

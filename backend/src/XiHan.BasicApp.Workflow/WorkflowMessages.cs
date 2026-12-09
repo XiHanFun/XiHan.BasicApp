@@ -301,6 +301,26 @@ public static class WorkflowMessages
     public const string DeleteMyDelegationsDescription = "my_workflow_delegations.delete.description";
 
     /// <summary>
+    /// 列出本人常用意见的说明
+    /// </summary>
+    public const string ListMyOpinionsDescription = "my_workflow_opinions.list.description";
+
+    /// <summary>
+    /// 新建常用意见的说明
+    /// </summary>
+    public const string CreateMyOpinionDescription = "my_workflow_opinions.create.description";
+
+    /// <summary>
+    /// 修改常用意见的说明
+    /// </summary>
+    public const string UpdateMyOpinionDescription = "my_workflow_opinions.update.description";
+
+    /// <summary>
+    /// 删除常用意见的说明
+    /// </summary>
+    public const string DeleteMyOpinionsDescription = "my_workflow_opinions.delete.description";
+
+    /// <summary>
     /// 待办不存在、已办理或不归调用方
     /// </summary>
     /// <remarks>
@@ -444,6 +464,32 @@ public static class WorkflowMessages
     /// 调用方不是用户，不能设置审批代理
     /// </summary>
     public const string DelegationNoUser = "workflow.delegations.no_user";
+
+    /// <summary>
+    /// 常用意见不存在或不是本人的
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string OpinionNotFound = "workflow.opinions.not_found";
+
+    /// <summary>
+    /// 常用意见已到上限
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string OpinionLimitReached = "workflow.opinions.limit_reached";
+
+    /// <summary>
+    /// 本人已有内容相同的常用意见
+    /// </summary>
+    public const string OpinionDuplicate = "workflow.opinions.duplicate";
+
+    /// <summary>
+    /// 调用方不是用户，不能设置常用意见
+    /// </summary>
+    public const string OpinionNoUser = "workflow.opinions.no_user";
 
     /// <summary>
     /// 跳转的目标不是这个定义里的审批节点或并行网关

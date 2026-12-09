@@ -11,6 +11,7 @@ import { XEditModal, XFieldLabel, XInput } from '~/components'
 import { toast } from '~/composables'
 import { tasks } from '~/contracts'
 import { approveSummary } from './approval-labels'
+import ApprovalOpinionPicker from './ApprovalOpinionPicker.vue'
 
 /**
  * 批量同意选中的待办：每条按「同意」与同一句意见办理，办不了的逐项报回
@@ -79,9 +80,12 @@ async function submit() {
   >
     <XhFormRoot :id="formId" class="xh-edit-form-grid" data-testid="approval-batch-form" @submit="submit">
       <XhFieldRoot class="xh-span-2">
-        <XFieldLabel :help="t('workflow.approvals.batch_comment_help')">
-          {{ t('workflow.approvals.comment') }}
-        </XFieldLabel>
+        <div class="flex items-center justify-between gap-2">
+          <XFieldLabel :help="t('workflow.approvals.batch_comment_help')">
+            {{ t('workflow.approvals.comment') }}
+          </XFieldLabel>
+          <ApprovalOpinionPicker v-model:comment="comment" />
+        </div>
         <XhFieldControl>
           <XInput
             v-model:value="comment"

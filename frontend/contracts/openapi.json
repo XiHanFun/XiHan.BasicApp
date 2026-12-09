@@ -291,6 +291,11 @@
       "description": "Create, change and delete the caller\u0027s approval delegations: tasks that arrive during the period go to the delegate."
     },
     {
+      "name": "my-workflow-opinions",
+      "x-displayName": "Common comments",
+      "description": "Create, change and delete your own common approval comments, filled into the comment box with one click while handling a task."
+    },
+    {
       "name": "notifications",
       "x-displayName": "Announcements",
       "description": "Create, read, update and delete announcements; publish them, remind recipients and view read statistics."
@@ -41192,6 +41197,333 @@
                     "startsAt",
                     "endsAt",
                     "status",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-workflow-opinions": {
+      "delete": {
+        "operationId": "my-workflow-opinions.delete",
+        "tags": [
+          "my-workflow-opinions"
+        ],
+        "summary": "Delete common comments",
+        "description": "Delete your common comments.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u5E38\u7528\u610F\u89C1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u5E38\u7528\u610F\u89C1 ID",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "my-workflow-opinions.list",
+        "tags": [
+          "my-workflow-opinions"
+        ],
+        "summary": "My common comments",
+        "description": "List your common comments.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u672C\u4EBA\u7684\u5E38\u7528\u610F\u89C1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyWorkflowOpinionsResponse",
+                  "description": "\u672C\u4EBA\u7684\u5E38\u7528\u610F\u89C1",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u5E38\u7528\u610F\u89C1\uFF08\u6392\u5E8F\u503C\u5347\u5E8F\u3001\u518D\u6309\u521B\u5EFA\u65F6\u95F4\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MyWorkflowOpinionResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "my-workflow-opinions.create",
+        "tags": [
+          "my-workflow-opinions"
+        ],
+        "summary": "Create a common comment",
+        "description": "Save a common comment for yourself; up to 50 each, no duplicates.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u65B0\u5EFA\u5E38\u7528\u610F\u89C1",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateMyWorkflowOpinionRequest",
+                "description": "\u65B0\u5EFA\u5E38\u7528\u610F\u89C1",
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "description": "\u610F\u89C1\u5185\u5BB9\uFF08\u4E0D\u80FD\u5168\u662F\u7A7A\u767D\uFF0C\u53BB\u6389\u9996\u5C3E\u7A7A\u767D\u540E\u4FDD\u5B58\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "[\\s\\S]*\\S[\\s\\S]*"
+                  },
+                  "sort": {
+                    "description": "\u6392\u5E8F\u503C\uFF08\u5C0F\u7684\u5728\u524D\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 9999
+                  }
+                },
+                "required": [
+                  "content"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u4E00\u6761\u5E38\u7528\u610F\u89C1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyWorkflowOpinionResponse",
+                  "description": "\u4E00\u6761\u5E38\u7528\u610F\u89C1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u5E38\u7528\u610F\u89C1 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "content": {
+                      "description": "\u610F\u89C1\u5185\u5BB9",
+                      "type": "string"
+                    },
+                    "sort": {
+                      "description": "\u6392\u5E8F\u503C\uFF08\u5C0F\u7684\u5728\u524D\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "content",
+                    "sort",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-workflow-opinions/{id}": {
+      "put": {
+        "operationId": "my-workflow-opinions.update",
+        "tags": [
+          "my-workflow-opinions"
+        ],
+        "summary": "Update a common comment",
+        "description": "Change one of your common comments.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u5E38\u7528\u610F\u89C1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u5E38\u7528\u610F\u89C1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u4FEE\u6539\u5E38\u7528\u610F\u89C1",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateMyWorkflowOpinionRequest",
+                "description": "\u4FEE\u6539\u5E38\u7528\u610F\u89C1",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u5E38\u7528\u610F\u89C1 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "content": {
+                    "description": "\u610F\u89C1\u5185\u5BB9\uFF08\u4E0D\u80FD\u5168\u662F\u7A7A\u767D\uFF0C\u53BB\u6389\u9996\u5C3E\u7A7A\u767D\u540E\u4FDD\u5B58\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "[\\s\\S]*\\S[\\s\\S]*"
+                  },
+                  "sort": {
+                    "description": "\u6392\u5E8F\u503C\uFF08\u5C0F\u7684\u5728\u524D\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 9999
+                  }
+                },
+                "required": [
+                  "id",
+                  "content"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u6761\u5E38\u7528\u610F\u89C1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyWorkflowOpinionResponse",
+                  "description": "\u4E00\u6761\u5E38\u7528\u610F\u89C1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u5E38\u7528\u610F\u89C1 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "content": {
+                      "description": "\u610F\u89C1\u5185\u5BB9",
+                      "type": "string"
+                    },
+                    "sort": {
+                      "description": "\u6392\u5E8F\u503C\uFF08\u5C0F\u7684\u5728\u524D\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "content",
+                    "sort",
                     "createdAt"
                   ]
                 }
@@ -83153,6 +83485,37 @@
           "createdAt"
         ]
       },
+      "MyWorkflowOpinionResponse": {
+        "description": "\u4E00\u6761\u5E38\u7528\u610F\u89C1",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u5E38\u7528\u610F\u89C1 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "description": "\u610F\u89C1\u5185\u5BB9",
+            "type": "string"
+          },
+          "sort": {
+            "description": "\u6392\u5E8F\u503C\uFF08\u5C0F\u7684\u5728\u524D\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "sort",
+          "createdAt"
+        ]
+      },
       "NetworkInterfaceInfo": {
         "type": "object",
         "properties": {
@@ -92214,6 +92577,7 @@
       "tags": [
         "approvals",
         "my-workflow-delegations",
+        "my-workflow-opinions",
         "tasks",
         "workflow-assignees",
         "workflow-definitions",
