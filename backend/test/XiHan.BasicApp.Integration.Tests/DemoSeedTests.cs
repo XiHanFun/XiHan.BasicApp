@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Text.Json;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -97,6 +98,28 @@ public sealed class DemoSeedTests : IDisposable
         Assert.Equal("north", Find(regions, "value", "beijing").GetProperty("parentValue").GetString());
         Assert.Equal(JsonValueKind.Null, Find(regions, "value", "north").GetProperty("parentValue").ValueKind);
 
+        // 外部主体类别：内建字典里写了三个示例类别，没有专属首页，租户这一侧即可选
+        async Task<JsonElement> CategoriesAsync()
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/external-parties:categories", token: admin));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.ToString());
+            return body.GetProperty("items");
+        }
+
+        var categories = await CategoriesAsync();
+        Assert.Equal(["customer", "partner", "supplier"], Values(categories, "code"));
+        Assert.Equal("合作方", Find(categories, "code", "partner").GetProperty("label").GetString());
+        Assert.Equal(JsonValueKind.Null, Find(categories, "code", "partner").GetProperty("homePath").ValueKind);
+
+        // 运营删掉一个示例类别，种子再跑不补
+        var (_, categoryDicts) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", $$"""{"filters":[{"field":"code","operator":"eq","value":"{{ExternalAccounts.CategoryDict}}"}]}""", superadmin));
+        var categoryDictId = Assert.Single(categoryDicts.GetProperty("items").EnumerateArray()).GetProperty("id").GetString()!;
+        var (_, categoryItems) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/dict-items:tree?dictId={categoryDictId}", token: superadmin));
+        var supplier = Find(categoryItems.GetProperty("items"), "code", "supplier").GetProperty("id").GetString()!;
+        var (removedCategory, removedCategoryBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/dict-items?ids={supplier}", token: superadmin));
+        Assert.Equal(HttpStatusCode.OK, removedCategory.StatusCode);
+        Assert.Equal([supplier], removedCategoryBody.GetProperty("succeeded").EnumerateArray().Select(static i => i.GetString()).ToList());
+
         // 运营删掉一个字典（先删项，不级联），种子再跑不补
         var (dicts, dictsBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", """{"keyword":"demo_"}""", superadmin));
         Assert.Equal(HttpStatusCode.OK, dicts.StatusCode);
@@ -112,6 +135,7 @@ public sealed class DemoSeedTests : IDisposable
         await server.RunSeedersAsync();
         var (_, afterSeed) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", """{"keyword":"demo_"}""", superadmin));
         Assert.Equal(["demo_region"], Values(afterSeed.GetProperty("items"), "code"));
+        Assert.Equal(["customer", "partner"], Values(await CategoriesAsync(), "code"));
     }
 
     [Fact]
@@ -183,6 +207,8 @@ public sealed class DemoSeedTests : IDisposable
         var superadmin = await LoginAsync(server, "superadmin", "SuperAdmin@123");
         var (_, dicts) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", """{"keyword":"demo_"}""", superadmin));
         Assert.Equal(0, dicts.GetProperty("items").GetArrayLength());
+        var (_, categories) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/external-parties:categories", token: superadmin));
+        Assert.Equal(0, categories.GetProperty("items").GetArrayLength());
         var (_, notifications) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/notifications:list", "{}", superadmin));
         Assert.Equal(0, notifications.GetProperty("items").GetArrayLength());
         var (_, policies) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/policies:list", """{"keyword":"demo."}""", superadmin));

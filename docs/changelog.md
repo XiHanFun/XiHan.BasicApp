@@ -10,7 +10,7 @@
 
 ### 调整
 
-- **调整** 外部主体的类别改由平台在字典里维护：Identity 登记了平台内建字典「外部主体类别」（`identity.external-party-categories`），项编码即类别编码、项值是这类外部账号登录后的首页，运营在字典管理里增改、停用与排序，不用写代码；停用的类别不能再选给主体，已归此类的主体照旧。`AddExternalCategory` 与 `ExternalCategory` 已移除，代码里登记的类别改在字典里建同编码的项；`external-parties.categories` 的项新增 `disabled`（见[统一认证](./backend/authentication#外部账号与外部主体)）
+- **调整** 外部主体的类别改由平台在字典里维护：Identity 登记了平台内建字典「外部主体类别」（`identity.external-party-categories`），项编码即类别编码、项值是这类外部账号登录后的首页，运营在字典管理里增改、停用与排序，不用写代码；停用的类别不能再选给主体，已归此类的主体照旧。`AddExternalCategory` 与 `ExternalCategory` 已移除，代码里登记的类别改在字典里建同编码的项；打开演示数据时写客户、合作方、供应商三个示例类别；`external-parties.categories` 的项新增 `disabled`（见[统一认证](./backend/authentication#外部账号与外部主体)）
 - **调整** 配了独立库还没初始化就绪的租户，调用一律 503（`RUNTIME_UNAVAILABLE_008`），审计与访问日志也不再往这个库里写；原先这些调用落到空库上以 500 失败。平台管理员初始化独立库之后即可用（见[多租户 SaaS](./backend/multi-tenancy#开通三步)）
 
 ### 修复

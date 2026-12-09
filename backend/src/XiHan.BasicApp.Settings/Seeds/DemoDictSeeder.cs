@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.BasicApp.Settings.Domain.Entities;
@@ -23,7 +24,7 @@ namespace XiHan.BasicApp.Settings.Seeds;
 /// <param name="Parent">上级项的编码（上级排在前面）</param>
 /// <param name="IsDefault">是否缺省项</param>
 /// <param name="Status">状态</param>
-public sealed record DemoDictItem(string Code, string Name, string Value, string? Parent = null, bool IsDefault = false, SettingStatus Status = SettingStatus.Active);
+public sealed record DemoDictItem(string Code, string Name, string? Value, string? Parent = null, bool IsDefault = false, SettingStatus Status = SettingStatus.Active);
 
 /// <summary>
 /// 演示字典
@@ -39,8 +40,9 @@ public sealed record DemoDict(string Code, string Name, string Scenario, IReadOn
 /// </summary>
 /// <remarks>
 /// 号段 900 + 2，<c>BasicApp:Seed:EnableDemoData</c> 打开才写
-/// 平台字典（租户可见可用、改不了），演示缺省项、停用项与树形字典项；系统不依赖任何内置字典，这里只是示例
+/// 平台字典（租户可见可用、改不了），演示缺省项、停用项与树形字典项；这些字典系统不依赖，只是示例
 /// 按字典编码只首写：平台写过一次（含已删除的）或别的一侧已有同码（字典不覆盖）就不再碰
+/// 另往 Identity 登记的内建字典「外部主体类别」写几个示例类别，按项编码只首写：写过（含已删除的）或运营已建同码的项就不再碰
 /// </remarks>
 /// <param name="dicts">字典仓储</param>
 /// <param name="items">字典项仓储</param>
@@ -69,6 +71,19 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
             new("north", "华北", "north"),
             new("beijing", "北京", "beijing", "north"),
         ]),
+    ];
+
+    /// <summary>
+    /// 外部主体类别的示例项
+    /// </summary>
+    /// <remarks>
+    /// 写进内建字典 <see cref="ExternalAccounts.CategoryDict"/>；项值是登录后的首页，演示没有专属页面，留空用缺省首页
+    /// </remarks>
+    public static IReadOnlyList<DemoDictItem> ExternalCategories { get; } =
+    [
+        new("customer", "客户", null),
+        new("partner", "合作方", null),
+        new("supplier", "供应商", null),
     ];
 
     /// <inheritdoc />
@@ -121,6 +136,47 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
             await sets.InvalidateAsync(platform, dict.Code, context.CancellationToken).ConfigureAwait(false);
         }
 
+        return await SeedExternalCategoriesAsync(context.CancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 往外部主体类别字典写示例项
+    /// </summary>
+    /// <remarks>
+    /// 字典由内建字典种子先建好；单独跑演示种子、还没有这本字典时跳过
+    /// </remarks>
+    private async Task<Result> SeedExternalCategoriesAsync(CancellationToken cancellationToken)
+    {
+        const string platform = TenantIds.Platform;
+        const string code = ExternalAccounts.CategoryDict;
+        var found = await dicts.ListAsync(EntityQuery.All<SysDict>().Where(new Specification<SysDict>(d => d.Code == code && d.OwnerTenantId == platform)), cancellationToken).ConfigureAwait(false);
+        if (found.Count == 0)
+        {
+            return Result.Success();
+        }
+
+        var dictId = found[0].Id;
+        var existing = await items.ListAsync(EntityQuery.All<SysDictItem>().Where(new Specification<SysDictItem>(i => i.DictId == dictId)) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
+        var written = existing.Select(static i => i.Code).ToHashSet(StringComparer.Ordinal);
+        var rows = ExternalCategories
+            .Select(static (item, index) => (item, index))
+            .Where(entry => !written.Contains(entry.item.Code))
+            .Select(entry => new SysDictItem { Id = ids.NewId(), OwnerTenantId = platform, DictId = dictId, Code = entry.item.Code, Name = entry.item.Name, Value = entry.item.Value, IsDefault = entry.item.IsDefault, Status = entry.item.Status, Order = (entry.index + 1) * 10 })
+            .ToList();
+        if (rows.Count == 0)
+        {
+            return Result.Success();
+        }
+
+        foreach (var outcome in await items.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false))
+        {
+            if (outcome.IsFailure)
+            {
+                return outcome;
+            }
+        }
+
+        await sets.InvalidateAsync(platform, code, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 }
