@@ -4,7 +4,7 @@
 -->
 
 <script lang="ts" setup>
-import type { EditionOption, TenantDatabaseStatus, TenantIsolationMode, TenantMember, TenantMemberType, TenantQuota, TenantRow, TenantStatus, UsageCell } from './use-tenants'
+import type { EditionOption, TenantDatabaseStatus, TenantExpiryReminder, TenantExpiryReminderItem, TenantIsolationMode, TenantMember, TenantMemberType, TenantQuota, TenantRow, TenantStatus, UsageCell } from './use-tenants'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
 import type { SelectOption } from '~/types'
 import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldDescription, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSpinner, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
@@ -780,6 +780,30 @@ function formatNullableDate(value: null | string | undefined): string {
     ? formatDate(value)
     : '-'
 }
+
+/** 到期提醒一行概要：提醒点与下一次（关着、租户不在启用、没有待发的各一句） */
+function expiryReminderSummary(reminder: TenantExpiryReminder, status: TenantStatus): string {
+  if (!reminder.isEnabled)
+    return t('tenancy.tenants.expiry_reminder.disabled')
+  if (status !== 'Active')
+    return t('tenancy.tenants.expiry_reminder.inactive')
+  const points = t('tenancy.tenants.expiry_reminder.points', {
+    days: reminder.days.join(' / '),
+  })
+  const next = reminder.nextDays !== null && reminder.nextDays !== undefined && reminder.nextAt
+    ? t('tenancy.tenants.expiry_reminder.next', {
+        days: reminder.nextDays,
+        at: formatDate(reminder.nextAt),
+      })
+    : t('tenancy.tenants.expiry_reminder.none')
+  return `${points} ${next}`
+}
+
+function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
+  return item.errorCode
+    ? t('tenancy.tenants.expiry_reminder.undelivered', { reason: item.errorMessage ?? item.errorCode })
+    : t('tenancy.tenants.expiry_reminder.delivered', { count: item.recipientCount, platform: item.platformRecipientCount })
+}
 </script>
 
 <template>
@@ -906,6 +930,24 @@ function formatNullableDate(value: null | string | undefined): string {
                   <XhDescriptionsItem>
                     <XhDescriptionsLabel>{{ t('tenancy.tenants.fields.created_at') }}</XhDescriptionsLabel>
                     <XhDescriptionsValue>{{ formatDate(detail.detail.value.tenant.createdAt) }}</XhDescriptionsValue>
+                  </XhDescriptionsItem>
+                  <!-- 到期提醒（只有设了到期时间的才有）：当前到期时间下已发的提醒点与下一次；占满一行 -->
+                  <XhDescriptionsItem v-if="detail.detail.value.expiryReminder" :span="2">
+                    <XhDescriptionsLabel>{{ t('tenancy.tenants.fields.expiry_reminder') }}</XhDescriptionsLabel>
+                    <XhDescriptionsValue>
+                      <div class="tenant-expiry-reminder" data-testid="tenant-expiry-reminder">
+                        <span>{{ expiryReminderSummary(detail.detail.value.expiryReminder, detail.detail.value.tenant.status) }}</span>
+                        <ul v-if="detail.detail.value.expiryReminder.sent.length > 0" class="tenant-expiry-reminder__sent">
+                          <li v-for="item in detail.detail.value.expiryReminder.sent" :key="`${item.days}-${item.sentAt}`" class="tenant-expiry-reminder__item">
+                            <XhTagRoot variant="subtle" size="sm" :tone="item.errorCode ? 'danger' : 'success'">
+                              <XhTagLabel>{{ t('tenancy.tenants.expiry_reminder.point', { days: item.days }) }}</XhTagLabel>
+                            </XhTagRoot>
+                            <span class="text-caption text-fg-muted">{{ formatDate(item.sentAt) }}</span>
+                            <span class="text-caption" :class="item.errorCode ? 'text-fg-danger' : 'text-fg-muted'">{{ expiryReminderOutcome(item) }}</span>
+                          </li>
+                        </ul>
+                      </div>
+                    </XhDescriptionsValue>
                   </XhDescriptionsItem>
                   <!-- 前面十四个单格项两两成行；说明是长文本，独占一行 -->
                   <XhDescriptionsItem :span="2">
@@ -1310,6 +1352,28 @@ function formatNullableDate(value: null | string | undefined): string {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--xh-space-1);
+}
+
+.tenant-expiry-reminder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--xh-space-1);
+}
+
+.tenant-expiry-reminder__sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--xh-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tenant-expiry-reminder__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--xh-space-2);
 }
 
 .tenant-member-toolbar {

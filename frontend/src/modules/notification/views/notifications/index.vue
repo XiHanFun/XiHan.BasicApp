@@ -4,7 +4,7 @@
 -->
 
 <script lang="ts" setup>
-import type { NotificationDetail, NotificationForm, NotificationRow, ReadStats, RecipientRow } from './notification'
+import type { NotificationDetail, NotificationForm, NotificationRow, ReadStats, RecipientRow, TenantDeliveryFilter, TenantDeliveryRow } from './notification'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
 import type { DeliveryChannel, NotificationRecipientFilter, NotificationTargetType } from '~/contracts'
 import type { SelectOption } from '~/types'
@@ -42,15 +42,20 @@ import { computed, h, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { IconPicker, NotificationContent, renderTag, SchemaPage, XContentEditorField, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XMdEditor, XPopconfirm, XSegmented, XSelect, XTagsInput } from '~/components'
 import { dialog, toast, useFieldErrors } from '~/composables'
-import { NotificationContentFormat as CONTENT_FORMATS, DeliveryChannel as DELIVERY_CHANNELS, notifications as notificationsApi, NotificationPriority as PRIORITIES, NotificationTargetType as TARGET_TYPES, NotificationType as TYPES } from '~/contracts'
+import { NotificationContentFormat as CONTENT_FORMATS, DeliveryChannel as DELIVERY_CHANNELS, notifications as notificationsApi, NotificationPriority as PRIORITIES, NotificationTargetType as TARGET_TYPES, TenantAudience as TENANT_AUDIENCES, NotificationType as TYPES } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { downloadBlob, formatDate } from '~/utils'
-import { contentFormatLabel, deliveryChannelLabel, errorText, notificationTypeLabel, notificationTypeTone, priorityLabel, targetTypeLabel } from '../../labels'
+import { contentFormatLabel, deliveryChannelLabel, errorText, notificationTypeLabel, notificationTypeTone, priorityLabel, targetTypeLabel, tenantAudienceLabel, tenantDeliveryStatusLabel, tenantDeliveryStatusTone } from '../../labels'
 import {
+  channelsFor,
   emptyNotificationForm,
+  isTenantTarget,
   loadDepartmentOptions,
+  loadEditionOptions,
   loadRecipients,
   loadRoleOptions,
+  loadTenantDeliveries,
+  loadTenantOptions,
   loadUnreadForExport,
   needsTargets,
   normalizeChannels,
@@ -60,6 +65,8 @@ import {
   RECIPIENT_PAGE_SIZE,
   recipientFilterLabel,
   recipientFilters,
+  redeliverFailed,
+  TENANT_DELIVERY_FILTERS,
   toCreateBody,
   toNotificationForm,
   toUpdateBody,
@@ -83,6 +90,8 @@ function reload() {
 const asRow = (row: object) => row as NotificationRow
 /** 平台一侧没有部门（后端拒绝按部门投递），表单不给这一档 */
 const isPlatformCaller = () => auth.tenantId === null
+/** 投给租户只在平台一侧、另要群发权限 */
+const canBroadcast = computed(() => isPlatformCaller() && auth.can('notification.notifications.broadcast'))
 
 // ── 选项 ─────────────────────────────────────────────────────────
 const typeOptions = computed<SelectOption[]>(() => TYPES.map(type => ({
@@ -102,8 +111,17 @@ const targetTypeOptions = computed<SelectOption[]>(() => TARGET_TYPES.map(type =
   label: targetTypeLabel(t, type),
   value: type,
 })))
-/** 表单可选目标：平台一侧没有部门 */
-const formTargetTypeOptions = computed<SelectOption[]>(() => targetTypeOptions.value.filter(option => option.value !== 'Department' || !isPlatformCaller()))
+/** 表单可选目标：平台一侧没有部门；投给租户的只给有群发权限的平台用户 */
+const formTargetTypeOptions = computed<SelectOption[]>(() => targetTypeOptions.value.filter((option) => {
+  const type = option.value as NotificationTargetType
+  if (type === 'Department')
+    return !isPlatformCaller()
+  return !isTenantTarget(type) || canBroadcast.value
+}))
+const audienceOptions = computed<SelectOption[]>(() => TENANT_AUDIENCES.map(audience => ({
+  label: tenantAudienceLabel(t, audience),
+  value: audience,
+})))
 const publishedOptions = computed<SelectOption[]>(() => [
   {
     label: t('notification.notifications.published'),
@@ -337,21 +355,34 @@ function yesNo(value: boolean): string {
     : t('common.statuses.no')
 }
 
-// ── 角色 / 部门目标的候选（选到这一档时取一次） ──────────────────
-const roleOptions = ref<SelectOption[]>([])
-const departmentOptions = ref<SelectOption[]>([])
+// ── 角色 / 部门 / 套餐 / 租户目标的候选（选到这一档时取一次） ──────
+const targetOptions = reactive<Partial<Record<NotificationTargetType, SelectOption[]>>>({})
+const targetLoaders: Partial<Record<NotificationTargetType, () => Promise<SelectOption[]>>> = {
+  Role: loadRoleOptions,
+  Department: loadDepartmentOptions,
+  Editions: loadEditionOptions,
+  Tenants: loadTenantOptions,
+}
 const targetLoading = ref(false)
 const loadedTargets = new Set<NotificationTargetType>()
 
+/** 选目标对象的字段名随目标类型 */
+function targetIdsLabel(type: NotificationTargetType): string {
+  switch (type) {
+    case 'Role': return t('notification.notifications.form_role_ids')
+    case 'Editions': return t('notification.notifications.form_edition_ids')
+    case 'Tenants': return t('notification.notifications.form_tenant_ids')
+    default: return t('notification.notifications.form_department_ids')
+  }
+}
+
 async function ensureTargetOptions(type: NotificationTargetType) {
-  if ((type !== 'Role' && type !== 'Department') || loadedTargets.has(type))
+  const loader = targetLoaders[type]
+  if (!loader || loadedTargets.has(type))
     return
   targetLoading.value = true
   try {
-    if (type === 'Role')
-      roleOptions.value = await loadRoleOptions()
-    else
-      departmentOptions.value = await loadDepartmentOptions()
+    targetOptions[type] = await loader()
     loadedTargets.add(type)
   }
   catch (error) {
@@ -368,6 +399,10 @@ const submitting = ref(false)
 const form = reactive<NotificationForm>(emptyNotificationForm())
 /** 正文按 Markdown 编辑（Markdown 用 md-editor-v3，其余格式用文本框） */
 const isMarkdownContent = computed(() => form.contentFormat === 'Markdown')
+/** 投给租户的不走机器人渠道，勾选项随之禁用 */
+const formChannelOptions = computed(() => deliveryChannelOptions.value.map(option => (option.value === 'Bot' && isTenantTarget(form.targetType)
+  ? { ...option, disabled: true }
+  : option)))
 const modalTitle = computed(() => (form.id
   ? t('notification.notifications.edit_title')
   : t('notification.notifications.add_title')))
@@ -401,10 +436,11 @@ async function openEdit(row: NotificationRow) {
   }
 }
 
-/** 换目标类型即清空已选对象：角色、部门与用户的 ID 不通用 */
+/** 换目标类型即清空已选对象：角色、部门、用户、套餐与租户的 ID 不通用；投给租户的去掉机器人渠道 */
 function changeTargetType(value: unknown) {
   form.targetType = value as NotificationTargetType
   form.targetIds = []
+  form.deliveryChannels = channelsFor(form.targetType, form.deliveryChannels)
   void ensureTargetOptions(form.targetType)
 }
 
@@ -416,7 +452,7 @@ function changeTargetIds(value: unknown) {
 
 /** 勾选渠道：站内信总在内 */
 function changeChannels(value: string[]) {
-  form.deliveryChannels = normalizeChannels(value)
+  form.deliveryChannels = channelsFor(form.targetType, value)
 }
 
 async function onSubmit() {
@@ -445,9 +481,11 @@ async function onSubmit() {
 
 // ── 发布（确认对话框；目标范围沿用草稿里设定的） ─────────────────
 function confirmPublish(row: NotificationRow) {
-  const target = row.targetType === 'All'
-    ? t('notification.notifications.publish_target_all')
-    : t('notification.notifications.publish_target_user')
+  const target = isTenantTarget(row.targetType)
+    ? t('notification.notifications.publish_target_tenants')
+    : row.targetType === 'All'
+      ? t('notification.notifications.publish_target_all')
+      : t('notification.notifications.publish_target_user')
   void dialog.confirm({
     badge: 'warning',
     title: t('notification.notifications.publish_dialog_title'),
@@ -457,7 +495,9 @@ function confirmPublish(row: NotificationRow) {
     onOk: async () => {
       try {
         const result = await notificationsApi.publish({ id: row.id })
-        toast.success(t('notification.notifications.msg_publish_success', { count: result.recipientCount }))
+        toast.success(result.tenantCount === null || result.tenantCount === undefined
+          ? t('notification.notifications.msg_publish_success', { count: result.recipientCount })
+          : t('notification.notifications.msg_publish_queued', { count: result.tenantCount }))
         reload()
       }
       catch (error) {
@@ -482,7 +522,7 @@ async function removeRow(row: NotificationRow) {
 // ── 运营数据（抽屉） ─────────────────────────────────────────────
 const statsVisible = ref(false)
 const statsLoading = ref(false)
-const statsRow = ref<{ id: string, title: string } | null>(null)
+const statsRow = ref<{ id: string, title: string, broadcast: boolean } | null>(null)
 const readStats = ref<ReadStats | null>(null)
 const recipientFilter = ref<NotificationRecipientFilter>('Unread')
 const recipients = ref<RecipientRow[]>([])
@@ -490,6 +530,28 @@ const recipientTotal = ref(0)
 const recipientPage = ref(1)
 const remindLoading = ref(false)
 const exportLoading = ref(false)
+// 群发：接收人在各租户里，这里看逐租户的投递
+const deliveryFilter = ref<TenantDeliveryFilter>('All')
+const deliveries = ref<TenantDeliveryRow[]>([])
+const deliveryTotal = ref(0)
+const deliveryPage = ref(1)
+const redeliverLoading = ref(false)
+const isBroadcastStats = computed(() => statsRow.value?.broadcast ?? false)
+const tenantSummary = computed(() => readStats.value?.tenants ?? null)
+/** 有失败的租户、且有群发权限才给重投 */
+const failedTenants = computed(() => tenantSummary.value?.failed ?? 0)
+const canRedeliver = computed(() => canBroadcast.value && failedTenants.value > 0)
+const tenantStatsNote = computed(() => (tenantSummary.value?.statsAt
+  ? t('notification.notifications.stats_tenant_note', {
+      time: formatDate(tenantSummary.value.statsAt),
+    })
+  : t('notification.notifications.stats_tenant_note_pending')))
+const deliveryFilterOptions = computed(() => TENANT_DELIVERY_FILTERS.map(filter => ({
+  label: filter === 'All'
+    ? t('notification.notifications.stats_filter_all')
+    : tenantDeliveryStatusLabel(t, filter),
+  value: filter,
+})))
 
 const statsTitle = computed(() => (statsRow.value
   ? `${t('notification.notifications.stats_title')} · ${statsRow.value.title}`
@@ -547,6 +609,67 @@ const recipientColumns = computed<XDataTableColumn<RecipientRow>[]>(() => [
     : []),
 ])
 
+const deliveryColumns = computed<XDataTableColumn<TenantDeliveryRow>[]>(() => [
+  {
+    key: 'tenantName',
+    title: t('notification.notifications.col_tenant_name'),
+    minWidth: 140,
+  },
+  {
+    key: 'tenantId',
+    title: t('notification.notifications.col_tenant_id'),
+    minWidth: 110,
+  },
+  {
+    key: 'status',
+    title: t('notification.notifications.col_status'),
+    width: 90,
+    render: row => renderTag(tenantDeliveryStatusLabel(t, row.status), tenantDeliveryStatusTone(row.status)),
+  },
+  // 失败的行最要紧的是原因：紧跟状态，过长截断，悬停看全文
+  {
+    key: 'errorMessage',
+    title: t('notification.notifications.col_failure_reason'),
+    minWidth: 220,
+    ellipsis: true,
+    render: row => (row.errorMessage
+      ? h('span', { title: row.errorMessage }, row.errorMessage)
+      : '-'),
+  },
+  {
+    key: 'recipientCount',
+    title: t('notification.notifications.stats_recipient'),
+    width: 80,
+  },
+  {
+    key: 'readCount',
+    title: t('notification.notifications.stats_read'),
+    width: 80,
+  },
+  ...(readStats.value?.needConfirm
+    ? [
+        {
+          key: 'confirmedCount',
+          title: t('notification.notifications.stats_confirm'),
+          width: 80,
+        },
+      ]
+    : []),
+  {
+    key: 'deliveredAt',
+    title: t('notification.notifications.col_delivered_time'),
+    minWidth: 170,
+    render: row => formatDate(row.deliveredAt),
+  },
+])
+
+async function fetchDeliveries(id: string, page: number) {
+  const result = await loadTenantDeliveries(id, deliveryFilter.value, page)
+  deliveries.value = result.items
+  deliveryTotal.value = Number(result.total)
+  deliveryPage.value = page
+}
+
 async function fetchRecipients(id: string, page: number) {
   const result = await loadRecipients(id, recipientFilter.value, page)
   recipients.value = result.items
@@ -555,18 +678,25 @@ async function fetchRecipients(id: string, page: number) {
 }
 
 async function openStats(row: NotificationRow) {
-  statsRow.value = { id: row.id, title: row.title }
+  const broadcast = isTenantTarget(row.targetType)
+  statsRow.value = { id: row.id, title: row.title, broadcast }
   readStats.value = null
   recipientFilter.value = 'Unread'
   recipients.value = []
   recipientTotal.value = 0
   recipientPage.value = 1
+  deliveryFilter.value = 'All'
+  deliveries.value = []
+  deliveryTotal.value = 0
+  deliveryPage.value = 1
   statsVisible.value = true
   statsLoading.value = true
   try {
     const [stats] = await Promise.all([
       notificationsApi.readStats({ id: row.id }),
-      fetchRecipients(row.id, 1),
+      broadcast
+        ? fetchDeliveries(row.id, 1)
+        : fetchRecipients(row.id, 1),
     ])
     readStats.value = stats
   }
@@ -596,6 +726,46 @@ async function changeRecipients(page: number) {
 function changeRecipientFilter(value: NotificationRecipientFilter) {
   recipientFilter.value = value
   void changeRecipients(1)
+}
+
+async function changeDeliveries(page: number) {
+  if (!statsRow.value)
+    return
+  statsLoading.value = true
+  try {
+    await fetchDeliveries(statsRow.value.id, page)
+  }
+  catch (error) {
+    toast.danger(errorText(error) || t('notification.notifications.msg_load_failed'))
+  }
+  finally {
+    statsLoading.value = false
+  }
+}
+
+function changeDeliveryFilter(value: TenantDeliveryFilter) {
+  deliveryFilter.value = value
+  void changeDeliveries(1)
+}
+
+/** 重投全部失败的租户：改回排队，后台作业随即投递 */
+async function confirmRedeliver() {
+  const row = statsRow.value
+  if (!row)
+    return
+  redeliverLoading.value = true
+  try {
+    const count = await redeliverFailed(row.id)
+    toast.success(t('notification.notifications.stats_redeliver_success', { count }))
+    readStats.value = await notificationsApi.readStats({ id: row.id })
+    await fetchDeliveries(row.id, 1)
+  }
+  catch (error) {
+    toast.danger(errorText(error) || t('notification.notifications.stats_redeliver_failed'))
+  }
+  finally {
+    redeliverLoading.value = false
+  }
 }
 
 async function confirmRemind() {
@@ -703,7 +873,7 @@ async function exportUnread() {
           </XFieldLabel>
           <XhFieldControl>
             <XhCheckboxGroupRoot class="notification-channel-picker" orientation="horizontal" name="deliveryChannels" :value="form.deliveryChannels" @update:value="changeChannels">
-              <XhCheckboxGroupItem v-for="option in deliveryChannelOptions" :key="option.value" :value="option.value" :disabled="option.disabled">
+              <XhCheckboxGroupItem v-for="option in formChannelOptions" :key="option.value" :value="option.value" :disabled="option.disabled">
                 <XhCheckboxGroupIndicator />
                 <XhCheckboxGroupItemText>{{ option.label }}</XhCheckboxGroupItemText>
               </XhCheckboxGroupItem>
@@ -717,19 +887,20 @@ async function exportUnread() {
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('targetIds') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-else-if="form.targetType === 'Role'" :invalid="fieldErrors.invalid('targetIds')" class="xh-span-2" required>
-          <XhFieldLabel>{{ t('notification.notifications.form_role_ids') }}</XhFieldLabel>
+        <XhFieldRoot v-else-if="needsTargets(form.targetType)" :invalid="fieldErrors.invalid('targetIds')" class="xh-span-2" required>
+          <XhFieldLabel>{{ targetIdsLabel(form.targetType) }}</XhFieldLabel>
           <XhFieldControl>
-            <XSelect :value="form.targetIds" name="targetIds" multiple clearable :loading="targetLoading" :options="roleOptions" @update:value="changeTargetIds" />
+            <XSelect :value="form.targetIds" name="targetIds" multiple clearable :loading="targetLoading" :options="targetOptions[form.targetType] ?? []" @update:value="changeTargetIds" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('targetIds') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot v-else-if="needsTargets(form.targetType)" :invalid="fieldErrors.invalid('targetIds')" class="xh-span-2" required>
-          <XhFieldLabel>{{ t('notification.notifications.form_department_ids') }}</XhFieldLabel>
+        <XhFieldRoot v-if="isTenantTarget(form.targetType)" class="xh-span-2">
+          <XFieldLabel :help="t('notification.notifications.form_tenant_audience_hint')">
+            {{ t('notification.notifications.form_tenant_audience') }}
+          </XFieldLabel>
           <XhFieldControl>
-            <XSelect :value="form.targetIds" name="targetIds" multiple clearable :loading="targetLoading" :options="departmentOptions" @update:value="changeTargetIds" />
+            <XSelect v-model:value="form.tenantAudience" name="tenantAudience" :options="audienceOptions" />
           </XhFieldControl>
-          <XhFieldErrorText>{{ fieldErrors.error('targetIds') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.notifications.form_icon') }}</XhFieldLabel>
@@ -804,6 +975,10 @@ async function exportUnread() {
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.target_type') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>{{ targetTypeLabel(t, currentDetail.targetType) }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <XhDescriptionsItem v-if="isTenantTarget(currentDetail.targetType)">
+              <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.tenant_audience') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ tenantAudienceLabel(t, currentDetail.tenantAudience) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.delivery_channels') }}</XhDescriptionsLabel>
@@ -919,6 +1094,24 @@ async function exportUnread() {
                 <XhStatisticValue>{{ readStats.confirmedCount }}</XhStatisticValue>
               </XhStatisticRoot>
             </div>
+            <div v-if="tenantSummary" class="notification-stats__cards" data-testid="notification-tenant-summary">
+              <XhStatisticRoot>
+                <XhStatisticLabel>{{ t('notification.notifications.stats_tenant_total') }}</XhStatisticLabel>
+                <XhStatisticValue>{{ tenantSummary.total }}</XhStatisticValue>
+              </XhStatisticRoot>
+              <XhStatisticRoot>
+                <XhStatisticLabel>{{ t('notification.notifications.delivery_delivered') }}</XhStatisticLabel>
+                <XhStatisticValue>{{ tenantSummary.delivered }}</XhStatisticValue>
+              </XhStatisticRoot>
+              <XhStatisticRoot>
+                <XhStatisticLabel>{{ t('notification.notifications.delivery_failed') }}</XhStatisticLabel>
+                <XhStatisticValue>{{ tenantSummary.failed }}</XhStatisticValue>
+              </XhStatisticRoot>
+              <XhStatisticRoot>
+                <XhStatisticLabel>{{ t('notification.notifications.delivery_pending') }}</XhStatisticLabel>
+                <XhStatisticValue>{{ tenantSummary.pending }}</XhStatisticValue>
+              </XhStatisticRoot>
+            </div>
             <div class="notification-stats__rate">
               <span class="notification-stats__rate-label">{{ t('notification.notifications.stats_read_rate') }}</span>
               <XhProgress
@@ -930,8 +1123,20 @@ async function exportUnread() {
               />
               <span class="notification-stats__rate-value">{{ statsReadRate }}%</span>
             </div>
+            <p v-if="tenantSummary" class="notification-stats__note">
+              {{ tenantStatsNote }}
+            </p>
             <!-- 操作区 -->
-            <div class="notification-stats__ops">
+            <div v-if="isBroadcastStats && canRedeliver" class="notification-stats__ops">
+              <XPopconfirm :description="t('notification.notifications.stats_redeliver_confirm', { count: failedTenants })" @confirm="confirmRedeliver">
+                <template #trigger>
+                  <XhButton variant="link" size="sm" class="xh-link-button" :loading="redeliverLoading">
+                    {{ t('notification.notifications.stats_redeliver') }}
+                  </XhButton>
+                </template>
+              </XPopconfirm>
+            </div>
+            <div v-else-if="!isBroadcastStats" class="notification-stats__ops">
               <XPopconfirm v-if="canRemind" :description="t('notification.notifications.stats_remind_confirm', { count: readStats.unreadCount })" @confirm="confirmRemind">
                 <template #trigger>
                   <XhButton variant="link" size="sm" class="xh-link-button" :loading="remindLoading">
@@ -943,12 +1148,33 @@ async function exportUnread() {
                 {{ t('notification.notifications.stats_export') }}
               </XhButton>
             </div>
+            <!-- 租户投递（群发） -->
+            <template v-if="isBroadcastStats">
+              <div class="notification-stats__section">
+                <span class="notification-stats__section-title">{{ t('notification.notifications.stats_tenant_deliveries') }}</span>
+                <XSegmented :value="deliveryFilter" :options="deliveryFilterOptions" @update:value="changeDeliveryFilter" />
+              </div>
+              <XDataTable
+                :columns="deliveryColumns"
+                :data="deliveries"
+                :loading="statsLoading"
+                :row-key="(row: TenantDeliveryRow) => row.tenantId"
+                :pagination="{
+                  page: deliveryPage,
+                  pageSize: RECIPIENT_PAGE_SIZE,
+                  itemCount: deliveryTotal,
+                  onUpdatePage: changeDeliveries,
+                  compact: true,
+                }"
+              />
+            </template>
             <!-- 接收人员 -->
-            <div class="notification-stats__section">
+            <div v-if="!isBroadcastStats" class="notification-stats__section">
               <span class="notification-stats__section-title">{{ t('notification.notifications.stats_recipients') }}</span>
               <XSegmented :value="recipientFilter" :options="recipientFilterOptions" @update:value="changeRecipientFilter" />
             </div>
             <XDataTable
+              v-if="!isBroadcastStats"
               :columns="recipientColumns"
               :data="recipients"
               :loading="statsLoading"
@@ -1017,6 +1243,12 @@ async function exportUnread() {
 .notification-stats__rate-bar {
   flex: 1;
   min-width: 0;
+}
+
+.notification-stats__note {
+  margin: 0;
+  font-size: var(--xh-text-secondary-size);
+  color: var(--xh-fg-subtle);
 }
 
 .notification-stats__ops {

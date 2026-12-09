@@ -89,10 +89,13 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | `openplatform.oauth-cleanup` | `30 3 * * *` | 物理删除过期一天的授权码与过期七天的令牌 |
 | `openplatform.inbound-webhooks.cleanup` | `45 3 * * *` | 按参数 `openplatform.inbound-webhooks.retention-days`（缺省 30 天）删除更早的入站 Webhook 报文 |
 | `openplatform.webhook-deliveries.cleanup` | `15 4 * * *` | 按参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）删除更早入队、已经结束的出站 Webhook 投递记录（还在等待的不动） |
+| `notification.broadcasts.deliver` | `*/5 * * * *` | 把平台群发逐家投进租户、撤回已删的群发：每批 50 家经 `ITenantScopeRunner` 以租户身份写入或删除副本，投不进的记下原因；发布、重投与删除提交后另立即排一次，见[消息通知](./messaging#群发到租户) |
+| `notification.broadcasts.stats` | `*/10 * * * *` | 从各租户数 30 天内送达的群发的接收、已读与确认人数，写回平台的投递记录 |
 | `notification.messages.cleanup` | `30 3 * * *` | 按参数 `notification.retention-days`（缺省 180 天）删除已结束（已发送、失败、已取消）的邮件、短信与机器人消息记录和 Telegram 出站审计，再在平台与各租户删系统投递的站内通知连同收件箱条目；排队中与发送中的不动，管理员发的通知公告不删 |
 | `files.uploads.expire` | `15 * * * *` | 把过了时限的分片上传记为过期，放弃存储上的分片 |
 | `files.temporary.purge` | `45 * * * *` | 删除过了到期时间的临时文件（代码生成的产物包、导出与导入的结果）：平台与各租户逐批（每批 100 条、一侧一次至多 20 批）删记录，存储里不再被引用的对象一起删 |
 | `tenancy.tenants.expire` | `*/5 * * * *` | 把过了到期时间、仍生效的租户标为到期并停用目录记录（到期时间一过登录即被拒，不等作业） |
+| `tenancy.tenants.remind` | `0 * * * *` | 按平台参数 `tenancy.expiry-reminder` 在到期前提醒生效租户的管理员，并按参数抄送平台运营；同一个到期时间的每个提醒点只发一次，见[多租户 SaaS](./multi-tenancy#到期提醒) |
 | `chat.messages.cleanup` | `0 4 * * *` | Chat 模块开着才有：按平台参数 `chat.policy` 的保留天数（缺省 365 天）删过期消息、表情回应、通话记录与不再使用的附件；不删会话与成员 |
 | `chat.calls.sweep` | `*/5 * * * *` | Chat 模块开着才有：收尾没人管的通话（响铃过点记未接听、发起人离线的取消、人不够时以中断结束） |
 | `workflow.receipts.cleanup` | `30 4 * * *` | Workflow 模块开着才有：删 90 天前的工作流事件回执 |

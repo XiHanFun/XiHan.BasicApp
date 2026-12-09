@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "Le locataire '{tenantId}' utilise la base partagée ; il n'y a pas de base dédiée à initialiser.",
   "jobs.tenancy.tenants.expire.title": "Expiration des locataires",
   "jobs.tenancy.tenants.expire.description": "Marque comme expirés les locataires actifs dont la date d’expiration est passée et les désactive dans l’annuaire. La connexion est refusée dès l’expiration, sans attendre cette tâche.",
+  "jobs.tenancy.tenants.remind.title": "Rappeler les locataires qui expirent",
+  "jobs.tenancy.tenants.remind.description": "Rappelle aux administrateurs des locataires actifs leur prochaine expiration selon tenancy.expiry-reminder et, si c'est configuré, prévient aussi les opérateurs de la plateforme. Chaque palier de rappel n'est envoyé qu'une fois par date d'expiration.",
+  "tenancy.expiry_reminder.invalid": "La valeur du paramètre {key} n'est pas valide ; les rappels d'expiration des locataires n'ont pas été envoyés.",
+  "tenancy.expiry_reminder.no_recipients": "Le locataire '{tenantId}' n'a aucun administrateur pouvant recevoir le rappel d'expiration.",
+  "tenancy.expiry_reminder.title": "Votre locataire expire dans {days} jour(s)",
+  "tenancy.expiry_reminder.content": "L'abonnement de '{tenant}' se termine le {expiresAt}, dans {days} jour(s). Ensuite, les comptes du locataire ne pourront plus se connecter. Pensez à le renouveler à temps.",
+  "tenancy.expiry_reminder.platform_title": "Le locataire '{tenant}' expire dans {days} jour(s)",
+  "tenancy.expiry_reminder.platform_delivered": "Le locataire {tenantId} expire le {expiresAt} ; {count} de ses administrateurs ont été prévenus.",
+  "tenancy.expiry_reminder.platform_undelivered": "Le locataire {tenantId} expire le {expiresAt} ; ses administrateurs n'ont pas reçu le rappel : {reason}",
   "tenancy.public_events.tenant_created": "Locataire créé"
 }

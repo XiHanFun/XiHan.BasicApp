@@ -15,11 +15,13 @@ namespace XiHan.BasicApp.Notification.Domain.Entities;
 /// 先存草稿，发布时按目标解析出此刻正常的接收人、一次展开成收件箱行：之后组织与角色变动不影响已发出的这条，所以发布后不能再改；目标 ID 只在展开时用，存成 JSON 列，接收人数冗余记在行上
 /// 投递渠道按位组合、站内信必有：邮件、短信与机器人只是站内信之外的补充，经发件箱随发布一起提交；开了的外发渠道先核对能发，发不出即整次发布失败，不悄悄只发站内信
 /// 别的包经 Contracts 的 <c>IInboxDelivery</c> 建一条指定用户的通知并立即发布（Workflow 的待办、Identity 的账号安全通知）：复用同一套收件箱与推送，不另建表；这类记为系统投递，只进收件箱，通知公告的管理列表与按 ID 的管理操作都看不到
+/// 平台一侧可以投给租户（全部、按套餐或指定的租户）：发布只记下逐租户的投递行（<see cref="SysNotificationTenantDelivery"/>），由作业进各租户建一条副本（<see cref="SourceNotificationId"/> 指回平台这条）再按 <see cref="TenantAudience"/> 展开那个租户的收件箱；副本只在收件箱里，不进那个租户的通知公告管理
 /// 列表的数据范围按创建人套用（方案 5.9），收件箱不受影响
 /// 软删除；删除已发布的连同收件箱条目一起软删除，已入发件箱的外发照常发出；通知公告到期只是不再显示，不清理；系统投递的创建早于 <c>notification.retention-days</c> 即由保留清理连同收件箱条目物理删除
 /// </remarks>
 [SugarTable(TableName = "sys_notification", TableDescription = "通知公告（租户库实体，平台一侧租户为 platform）")]
 [SugarIndex("ix_sys_notification_tenant_id_created_at", nameof(TenantId), OrderByType.Asc, nameof(CreatedAt), OrderByType.Asc)]
+[SugarIndex("ix_sys_notification_tenant_id_source_notification_id", nameof(TenantId), OrderByType.Asc, nameof(SourceNotificationId), OrderByType.Asc)]
 public sealed class SysNotification : TenantScopedAuditedEntity
 {
     /// <summary>
@@ -90,14 +92,32 @@ public sealed class SysNotification : TenantScopedAuditedEntity
     public NotificationTargetType TargetType { get; set; } = NotificationTargetType.All;
 
     /// <summary>
-    /// 目标 ID（角色、部门或用户，JSON 数组）
+    /// 目标 ID（角色、部门、用户、套餐或租户，JSON 数组）
     /// </summary>
     /// <remarks>
-    /// <see cref="NotificationTargetType.All"/> 为空
+    /// <see cref="NotificationTargetType.All"/> 与 <see cref="NotificationTargetType.AllTenants"/> 为空
     /// </remarks>
-    [SugarColumn(ColumnName = "target_ids", IsNullable = true, ColumnDescription = "目标 ID（角色、部门或用户，JSON 数组）")]
+    [SugarColumn(ColumnName = "target_ids", IsNullable = true, ColumnDescription = "目标 ID（角色、部门、用户、套餐或租户，JSON 数组）")]
     [LongText]
     public string? TargetIds { get; set; }
+
+    /// <summary>
+    /// 投给租户时每个租户里发给谁
+    /// </summary>
+    /// <remarks>
+    /// 只对投给租户的目标有意义，其余为 <see cref="TenantAudience.AllUsers"/>
+    /// </remarks>
+    [SugarColumn(ColumnName = "tenant_audience", IsNullable = false, ColumnDescription = "投给租户时每个租户里发给谁")]
+    public TenantAudience TenantAudience { get; set; } = TenantAudience.AllUsers;
+
+    /// <summary>
+    /// 平台群发的源通知
+    /// </summary>
+    /// <remarks>
+    /// 租户里由群发建的副本指回平台那条，只进收件箱、不进通知公告管理；其余为空
+    /// </remarks>
+    [SugarColumn(ColumnName = "source_notification_id", IsNullable = true, ColumnDescription = "平台群发的源通知（租户里的副本）")]
+    public Guid? SourceNotificationId { get; set; }
 
     /// <summary>
     /// 需要收件人确认
@@ -324,4 +344,35 @@ public enum NotificationTargetType
     /// 指定用户
     /// </summary>
     User = 3,
+
+    /// <summary>
+    /// 全部生效的租户（只在平台一侧）
+    /// </summary>
+    AllTenants = 4,
+
+    /// <summary>
+    /// 这些套餐下生效的租户（只在平台一侧）
+    /// </summary>
+    Editions = 5,
+
+    /// <summary>
+    /// 指定的租户（只在平台一侧）
+    /// </summary>
+    Tenants = 6,
+}
+
+/// <summary>
+/// 投给租户时每个租户里发给谁
+/// </summary>
+public enum TenantAudience
+{
+    /// <summary>
+    /// 租户的全部正常账号
+    /// </summary>
+    AllUsers = 0,
+
+    /// <summary>
+    /// 只发租户的管理员（所有者与内建管理员角色的成员）
+    /// </summary>
+    Admins = 1,
 }

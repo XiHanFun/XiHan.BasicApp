@@ -358,4 +358,48 @@ public static class NotificationErrors
     /// 参数 <c>chat</c>（群名称，没有即 chat ID）
     /// </remarks>
     public const string TelegramChatAlreadyBound = "NOTIFICATION_CONFLICT_011";
+
+    /// <summary>
+    /// 投给租户的目标只能在平台一侧用
+    /// </summary>
+    public const string TenantTargetPlatformOnly = "NOTIFICATION_VALIDATION_019";
+
+    /// <summary>
+    /// 投给租户的通知不能走机器人渠道（群机器人是各侧自己的）
+    /// </summary>
+    public const string TenantTargetBotChannel = "NOTIFICATION_VALIDATION_020";
+
+    /// <summary>
+    /// 指定的套餐或租户不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>ids</c>
+    /// </remarks>
+    public const string TenantTargetsUnknown = "NOTIFICATION_VALIDATION_021";
+
+    /// <summary>
+    /// 不是投给租户的通知，没有逐租户的投递
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>
+    /// </remarks>
+    public const string NotTenantBroadcast = "NOTIFICATION_CONFLICT_012";
+
+    /// <summary>
+    /// 投给租户的通知不在平台这边逐人提醒、列接收人（收件箱在各租户里）
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>
+    /// </remarks>
+    public const string BroadcastPerTenant = "NOTIFICATION_CONFLICT_013";
+
+    /// <summary>
+    /// 投给租户的通知要另有群发权限
+    /// </summary>
+    public const string BroadcastDenied = "NOTIFICATION_DENIED_003";
+
+    /// <summary>
+    /// 没有租户目录（没装 Tenancy），不能投给租户
+    /// </summary>
+    public const string TenantDirectoryMissing = "NOTIFICATION_UNAVAILABLE_006";
 }

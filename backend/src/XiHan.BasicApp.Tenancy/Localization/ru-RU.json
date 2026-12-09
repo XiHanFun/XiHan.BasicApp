@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "Арендатор '{tenantId}' использует общую базу; инициализировать нечего.",
   "jobs.tenancy.tenants.expire.title": "Истечение срока арендаторов",
   "jobs.tenancy.tenants.expire.description": "Помечает активных арендаторов с истёкшим сроком как истёкших и отключает их в каталоге. Вход запрещается сразу по истечении срока, не дожидаясь этого задания.",
+  "jobs.tenancy.tenants.remind.title": "Напоминания об окончании срока арендаторов",
+  "jobs.tenancy.tenants.remind.description": "Напоминает администраторам активных арендаторов об окончании срока по настройке tenancy.expiry-reminder и, если это настроено, уведомляет операторов платформы. Каждая точка напоминания отправляется один раз для каждого срока.",
+  "tenancy.expiry_reminder.invalid": "Значение настройки {key} недопустимо; напоминания об окончании срока арендаторов не отправлены.",
+  "tenancy.expiry_reminder.no_recipients": "У арендатора '{tenantId}' нет администратора, который может получить напоминание об окончании срока.",
+  "tenancy.expiry_reminder.title": "Срок арендатора истекает через {days} дн.",
+  "tenancy.expiry_reminder.content": "Подписка '{tenant}' заканчивается {expiresAt}, осталось {days} дн. После этого учётные записи арендатора не смогут войти. Продлите её вовремя.",
+  "tenancy.expiry_reminder.platform_title": "Срок арендатора '{tenant}' истекает через {days} дн.",
+  "tenancy.expiry_reminder.platform_delivered": "Срок арендатора {tenantId} истекает {expiresAt}; напоминание получили администраторы: {count}.",
+  "tenancy.expiry_reminder.platform_undelivered": "Срок арендатора {tenantId} истекает {expiresAt}; администраторы арендатора не получили напоминание: {reason}",
   "tenancy.public_events.tenant_created": "Арендатор создан"
 }

@@ -185,4 +185,14 @@ public static class TenancyErrors
     /// 自定义域名已被别的租户绑定
     /// </summary>
     public const string DomainTaken = "TENANCY_CONFLICT_018";
+
+    /// <summary>
+    /// 到期提醒参数不是合法的 JSON、缺项或越界
+    /// </summary>
+    public const string ExpiryReminderSettingsInvalid = "TENANCY_VALIDATION_010";
+
+    /// <summary>
+    /// 租户没有可以接收到期提醒的管理员
+    /// </summary>
+    public const string ExpiryReminderNoRecipients = "TENANCY_VALIDATION_011";
 }

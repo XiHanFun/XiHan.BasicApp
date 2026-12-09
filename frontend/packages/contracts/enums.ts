@@ -271,8 +271,11 @@ export type NotificationPriority = (typeof NotificationPriority)[number]
 export const NotificationRecipientFilter = ['All', 'Unread', 'Read', 'Unconfirmed'] as const
 export type NotificationRecipientFilter = (typeof NotificationRecipientFilter)[number]
 
-export const NotificationTargetType = ['All', 'Role', 'Department', 'User'] as const
+export const NotificationTargetType = ['All', 'Role', 'Department', 'User', 'AllTenants', 'Editions', 'Tenants'] as const
 export type NotificationTargetType = (typeof NotificationTargetType)[number]
+
+export const NotificationTenantDeliveryStatus = ['Pending', 'Delivered', 'Failed', 'Withdrawing', 'Withdrawn'] as const
+export type NotificationTenantDeliveryStatus = (typeof NotificationTenantDeliveryStatus)[number]
 
 export const NotificationType = ['System', 'Security', 'Business', 'Todo', 'Emergency'] as const
 export type NotificationType = (typeof NotificationType)[number]
@@ -369,6 +372,9 @@ export type TelegramChatBindingStatus = (typeof TelegramChatBindingStatus)[numbe
 
 export const TemplateChannel = ['InApp', 'Email', 'Sms', 'Bot'] as const
 export type TemplateChannel = (typeof TemplateChannel)[number]
+
+export const TenantAudience = ['AllUsers', 'Admins'] as const
+export type TenantAudience = (typeof TenantAudience)[number]
 
 export const TenantDatabaseStatus = ['NotRequired', 'Pending', 'Ready', 'Failed'] as const
 export type TenantDatabaseStatus = (typeof TenantDatabaseStatus)[number]
@@ -536,6 +542,7 @@ export const enums = {
   NotificationPriority,
   NotificationRecipientFilter,
   NotificationTargetType,
+  NotificationTenantDeliveryStatus,
   NotificationType,
   NumberingAllocationMode,
   NumberingDateFormat,
@@ -568,6 +575,7 @@ export const enums = {
   StorageType,
   TelegramChatBindingStatus,
   TemplateChannel,
+  TenantAudience,
   TenantDatabaseStatus,
   TenantIsolationMode,
   TenantMemberType,

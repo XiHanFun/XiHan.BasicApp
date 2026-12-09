@@ -6,8 +6,8 @@
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
 import type { FieldProblems } from '~/composables'
-import type { DeliveryChannel, NotificationContentFormat, NotificationPriority, NotificationRecipientFilter, NotificationTargetType, NotificationType, PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
-import { DeliveryChannel as DELIVERY_CHANNELS, departments as departmentsApi, exportCenter, notifications as notificationsApi, roles as rolesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
+import type { DeliveryChannel, NotificationContentFormat, NotificationPriority, NotificationRecipientFilter, NotificationTargetType, NotificationTenantDeliveryStatus, NotificationType, PageQueryMapping, RequestOf, ResponseOf, TenantAudience } from '~/contracts'
+import { DeliveryChannel as DELIVERY_CHANNELS, departments as departmentsApi, editions as editionsApi, exportCenter, notifications as notificationsApi, roles as rolesApi, tenants as tenantsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { csvNeutralize } from '~/utils'
 
@@ -16,6 +16,8 @@ export type NotificationDetail = ResponseOf<'notifications.get'>
 export type ReadStats = ResponseOf<'notifications.read-stats'>
 export type RecipientRow = ResponseOf<'notifications.recipients'>['items'][number]
 export type RecipientPage = ResponseOf<'notifications.recipients'>
+export type TenantDeliveryRow = ResponseOf<'notifications.tenant-deliveries'>['items'][number]
+export type TenantDeliveryPage = ResponseOf<'notifications.tenant-deliveries'>
 type DepartmentNode = ResponseOf<'departments.tree'>['items'][number]
 
 /** 列表的后端筛选：关键字匹配标题与正文；类型多选（合成 in），是否发布按 true / false 精确匹配 */
@@ -24,7 +26,7 @@ export const NOTIFICATION_QUERY: PageQueryMapping = {
   filters: { isPublished: 'eq' },
 }
 
-/** 运营数据抽屉里接收人列表的页大小 */
+/** 运营数据抽屉里接收人列表与租户投递列表的页大小 */
 export const RECIPIENT_PAGE_SIZE = 10
 /** 导出未读至多多少人 */
 export const EXPORT_LIMIT = 1000
@@ -34,9 +36,22 @@ const PAGE_MAX_SIZE = 500
 /** 角色、部门与用户目标的 ID 是 GUID */
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** 投递目标要不要选具体对象：全员不要，角色、部门、用户至少一个 */
+/** 投递目标要不要选具体对象：全员与全部租户不要，角色、部门、用户、套餐、租户至少一个 */
 export function needsTargets(type: NotificationTargetType): boolean {
-  return type !== 'All'
+  return type !== 'All' && type !== 'AllTenants'
+}
+
+/** 投给租户的目标（只在平台一侧、另要群发权限）：全部租户、按套餐、指定租户 */
+export function isTenantTarget(type: NotificationTargetType): boolean {
+  return type === 'AllTenants' || type === 'Editions' || type === 'Tenants'
+}
+
+/** 投给租户的不走机器人渠道：群机器人是各租户自己的，后端拒绝（NOTIFICATION_VALIDATION_020） */
+export function channelsFor(type: NotificationTargetType, channels: readonly string[] | null | undefined): DeliveryChannel[] {
+  const normalized = normalizeChannels(channels)
+  return isTenantTarget(type)
+    ? normalized.filter(channel => channel !== 'Bot')
+    : normalized
 }
 
 /**
@@ -61,6 +76,8 @@ export interface NotificationForm {
   targetIds: string[]
   /** 投递渠道（站内信固定在内） */
   deliveryChannels: DeliveryChannel[]
+  /** 投给租户时每个租户里发给谁 */
+  tenantAudience: TenantAudience
   icon: string
   link: string
   startsAt: null | number
@@ -86,6 +103,7 @@ export function emptyNotificationForm(): NotificationForm {
     targetType: 'All',
     targetIds: [],
     deliveryChannels: ['InApp'],
+    tenantAudience: 'AllUsers',
     icon: '',
     link: '',
     startsAt: null,
@@ -123,6 +141,7 @@ export function toNotificationForm(detail: NotificationDetail): NotificationForm
       ? [...detail.targetIds]
       : [],
     deliveryChannels: normalizeChannels(detail.deliveryChannels),
+    tenantAudience: detail.tenantAudience,
     icon: detail.icon ?? '',
     link: detail.link ?? '',
     startsAt: toTimestamp(detail.startsAt),
@@ -160,10 +179,12 @@ function targetProblem(t: Translate, form: NotificationForm): false | string {
     switch (form.targetType) {
       case 'Role': return t('notification.notifications.msg_role_required')
       case 'Department': return t('notification.notifications.msg_department_required')
+      case 'Editions': return t('notification.notifications.msg_edition_required')
+      case 'Tenants': return t('notification.notifications.msg_tenant_required')
       default: return t('notification.notifications.msg_user_required')
     }
   }
-  // 用户 ID 是手填的才逐个核对格式；角色与部门是选出来的
+  // 用户 ID 是手填的才逐个核对格式；角色、部门、套餐与租户是选出来的
   return form.targetType === 'User' && ids.some(id => !GUID.test(id)) && t('notification.notifications.msg_user_id_invalid')
 }
 
@@ -177,7 +198,7 @@ function toIso(value: null | number): null | string {
     : new Date(value).toISOString()
 }
 
-/** 新建与修改共用的字段；目标 ID 去空白、去重，全员时为空；渠道总带站内信 */
+/** 新建与修改共用的字段；目标 ID 去空白、去重，全员与全部租户时为空；渠道总带站内信，投给租户的不带机器人 */
 function commonBody(form: NotificationForm) {
   return {
     title: form.title.trim(),
@@ -191,7 +212,10 @@ function commonBody(form: NotificationForm) {
           ...new Set(form.targetIds.map(id => id.trim()).filter(Boolean)),
         ]
       : [],
-    deliveryChannels: normalizeChannels(form.deliveryChannels),
+    deliveryChannels: channelsFor(form.targetType, form.deliveryChannels),
+    tenantAudience: isTenantTarget(form.targetType)
+      ? form.tenantAudience
+      : 'AllUsers',
     icon: blankToNull(form.icon),
     link: blankToNull(form.link),
     businessType: form.businessType,
@@ -241,6 +265,31 @@ export function readRate(stats: Pick<ReadStats, 'readCount' | 'recipientCount'>)
   return stats.recipientCount > 0
     ? Math.round((stats.readCount / stats.recipientCount) * 100)
     : 0
+}
+
+/** 租户投递的状态筛选：全部、失败、已送达、排队中（撤回的不会出现：群发已删即查不到） */
+export const TENANT_DELIVERY_FILTERS = [
+  'All',
+  'Failed',
+  'Delivered',
+  'Pending',
+] as const
+export type TenantDeliveryFilter = (typeof TENANT_DELIVERY_FILTERS)[number]
+
+/** 一页租户投递（运营数据抽屉，群发） */
+export function loadTenantDeliveries(id: string, filter: TenantDeliveryFilter, page: number): Promise<TenantDeliveryPage> {
+  return notificationsApi.tenantDeliveries({
+    id,
+    status: filter === 'All'
+      ? null
+      : filter as NotificationTenantDeliveryStatus,
+    page: { index: page, size: RECIPIENT_PAGE_SIZE },
+  })
+}
+
+/** 重投全部失败的租户，返回改回排队的家数 */
+export async function redeliverFailed(id: string): Promise<number> {
+  return (await notificationsApi.redeliver({ id, tenantIds: null })).tenantCount
 }
 
 /** 接收人筛选：要求确认的通知才有「未确认」一档 */
@@ -338,4 +387,22 @@ export function flattenDepartments(nodes: readonly DepartmentNode[]): { label: s
 /** 部门目标的候选（只在租户一侧：平台没有部门） */
 export async function loadDepartmentOptions(): Promise<{ label: string, value: string }[]> {
   return flattenDepartments((await departmentsApi.tree({})).items)
+}
+
+/** 套餐目标的候选：全部套餐（发布时只投生效的租户） */
+export async function loadEditionOptions(): Promise<{ label: string, value: string }[]> {
+  return (await editionsApi.list({})).items.map(edition => ({ label: edition.name, value: edition.id }))
+}
+
+/** 租户目标的候选：生效的租户，名称后带租户 ID */
+export async function loadTenantOptions(): Promise<{ label: string, value: string }[]> {
+  const result = await tenantsApi.list({
+    page: { index: 1, size: PAGE_MAX_SIZE },
+    filters: [
+      { field: 'status', operator: 'eq', value: 'Active' },
+    ],
+    sorts: [],
+    keyword: null,
+  })
+  return result.items.map(tenant => ({ label: `${tenant.name}（${tenant.tenantId}）`, value: tenant.id }))
 }

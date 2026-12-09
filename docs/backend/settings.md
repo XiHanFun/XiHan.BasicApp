@@ -73,6 +73,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | `openplatform.webhook-deliveries.retention-days` | OpenPlatform | 数字 | Webhook 投递记录保留天数（1–3650，缺省 30，只认平台的）：作业 `openplatform.webhook-deliveries.cleanup` 删掉更早入队、已经结束的出站 Webhook 投递记录（还在等待的不删）；写错即清理失败 |
 | `openplatform.api-credential-rate-limit` | OpenPlatform | JSON | 开放接口凭证的缺省额度（租户可覆盖）：`{"permits":0,"periodSeconds":60}`，每个凭证每 `periodSeconds` 秒（1–86400）最多调用 `permits` 次（0 即不限，至多 1000000），超出返回 429；凭证上单独设了额度的不看它，见[开放平台](./open-api) |
 | `maintenance.job-alert` | Maintenance | JSON | 作业失败告警（只认平台的）：`{"isEnabled":true,"roleCodes":["admin"],"cooldownMinutes":30,"email":true}`，最终失败与运行失联时给 `roleCodes`（1–20 个平台角色）的成员发站内信，`email` 为真且邮件通道可用时一并发邮件，同一作业 `cooldownMinutes` 分钟（0–1440）内只发一条；写错即告警失败，见[定时任务](./scheduling#失败告警) |
+| `tenancy.expiry-reminder` | Tenancy | JSON | 租户到期提醒（只认平台的）：`{"isEnabled":true,"days":[30,7,1],"tenantRoleCodes":["admin"],"platformRoleCodes":["admin"],"email":true,"sms":false}`，到期前 `days`（1–10 个、1–365 天）天给租户所有者与 `tenantRoleCodes` 角色的成员发站内信，同时给 `platformRoleCodes` 平台角色的成员发一条（空数组即不发；两组角色各至多 20 个），`email`、`sms` 为真且通道可用时一并发邮件、短信；写错的值保存时即拒绝，见[多租户 SaaS](./multi-tenancy#到期提醒) |
 | `chat.policy` | Chat | JSON | 聊天策略（Chat 模块开着才有，敏感词租户可覆盖）：`retentionDays`（消息与通话记录的保留天数，1–3650，缺省 365）与 `sensitiveWords`；写错即失败，不按错误的值删数据或放过敏感词 |
 
 ## 字典

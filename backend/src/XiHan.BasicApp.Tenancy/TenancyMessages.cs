@@ -404,6 +404,72 @@ public static class TenancyMessages
     public const string ExpiryJobDescription = "jobs.tenancy.tenants.expire.description";
 
     /// <summary>
+    /// 到期提醒作业的显示名
+    /// </summary>
+    public const string ReminderJobTitle = "jobs.tenancy.tenants.remind.title";
+
+    /// <summary>
+    /// 到期提醒作业的说明
+    /// </summary>
+    public const string ReminderJobDescription = "jobs.tenancy.tenants.remind.description";
+
+    /// <summary>
+    /// 到期提醒参数不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string ExpiryReminderSettingsInvalid = "tenancy.expiry_reminder.invalid";
+
+    /// <summary>
+    /// 租户没有可以接收到期提醒的管理员
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>tenantId</c>
+    /// </remarks>
+    public const string ExpiryReminderNoRecipients = "tenancy.expiry_reminder.no_recipients";
+
+    /// <summary>
+    /// 发给租户管理员的提醒标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>days</c>（还剩几天）
+    /// </remarks>
+    public const string ExpiryReminderTitle = "tenancy.expiry_reminder.title";
+
+    /// <summary>
+    /// 发给租户管理员的提醒正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>tenant</c>（名称）、<c>expiresAt</c>（按业务时区写好的到期时间）、<c>days</c>
+    /// </remarks>
+    public const string ExpiryReminderContent = "tenancy.expiry_reminder.content";
+
+    /// <summary>
+    /// 发给平台运营的提醒标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>tenant</c>（名称）、<c>days</c>
+    /// </remarks>
+    public const string ExpiryReminderPlatformTitle = "tenancy.expiry_reminder.platform_title";
+
+    /// <summary>
+    /// 发给平台运营的提醒正文：租户管理员已收到
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>tenant</c>、<c>tenantId</c>、<c>expiresAt</c>、<c>count</c>（送达人数）
+    /// </remarks>
+    public const string ExpiryReminderPlatformDelivered = "tenancy.expiry_reminder.platform_delivered";
+
+    /// <summary>
+    /// 发给平台运营的提醒正文：租户管理员没收到
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>tenant</c>、<c>tenantId</c>、<c>expiresAt</c>、<c>reason</c>
+    /// </remarks>
+    public const string ExpiryReminderPlatformUndelivered = "tenancy.expiry_reminder.platform_undelivered";
+
+    /// <summary>
     /// 公开事件「租户已创建」的显示名
     /// </summary>
     /// <remarks>

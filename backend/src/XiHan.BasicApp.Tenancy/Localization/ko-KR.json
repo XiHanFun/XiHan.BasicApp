@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "테넌트 '{tenantId}'은(는) 공유 데이터베이스를 사용하므로 초기화할 전용 데이터베이스가 없습니다.",
   "jobs.tenancy.tenants.expire.title": "테넌트 만료 처리",
   "jobs.tenancy.tenants.expire.description": "만료 시각이 지난 활성 테넌트를 만료로 표시하고 테넌트 디렉터리에서 비활성화합니다. 만료 시각이 지나면 이 작업을 기다리지 않고 로그인이 거부됩니다.",
+  "jobs.tenancy.tenants.remind.title": "테넌트 만료 알림",
+  "jobs.tenancy.tenants.remind.description": "tenancy.expiry-reminder 설정에 따라 활성 테넌트의 관리자에게 만료 전에 알리고, 설정된 경우 플랫폼 운영자에게도 알립니다. 같은 만료 시각의 각 알림 시점은 한 번만 보냅니다.",
+  "tenancy.expiry_reminder.invalid": "설정 {key}의 값이 올바르지 않아 테넌트 만료 알림을 보내지 않았습니다.",
+  "tenancy.expiry_reminder.no_recipients": "테넌트 '{tenantId}'에 만료 알림을 받을 수 있는 관리자가 없습니다.",
+  "tenancy.expiry_reminder.title": "테넌트가 {days}일 후 만료됩니다",
+  "tenancy.expiry_reminder.content": "'{tenant}'의 사용 기간은 {expiresAt}까지이며 {days}일 남았습니다. 만료 후에는 테넌트의 계정으로 로그인할 수 없습니다. 제때 갱신하세요.",
+  "tenancy.expiry_reminder.platform_title": "테넌트 '{tenant}'이(가) {days}일 후 만료됩니다",
+  "tenancy.expiry_reminder.platform_delivered": "테넌트 {tenantId}은(는) {expiresAt}에 만료됩니다. 이 테넌트의 관리자 {count}명에게 알렸습니다.",
+  "tenancy.expiry_reminder.platform_undelivered": "테넌트 {tenantId}은(는) {expiresAt}에 만료됩니다. 이 테넌트의 관리자가 알림을 받지 못했습니다: {reason}",
   "tenancy.public_events.tenant_created": "테넌트 생성"
 }

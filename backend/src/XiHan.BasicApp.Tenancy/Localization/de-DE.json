@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "Der Mandant '{tenantId}' nutzt die gemeinsame Datenbank; es gibt keine eigene Datenbank zu initialisieren.",
   "jobs.tenancy.tenants.expire.title": "Mandanten ablaufen lassen",
   "jobs.tenancy.tenants.expire.description": "Markiert aktive Mandanten nach ihrem Ablaufzeitpunkt als abgelaufen und deaktiviert sie im Mandantenverzeichnis. Die Anmeldung wird ab dem Ablaufzeitpunkt verweigert, ohne auf diesen Job zu warten.",
+  "jobs.tenancy.tenants.remind.title": "An ablaufende Mandanten erinnern",
+  "jobs.tenancy.tenants.remind.description": "Erinnert die Administratoren aktiver Mandanten vor dem Ablauf gemäß tenancy.expiry-reminder und informiert bei entsprechender Einstellung auch die Plattformbetreiber. Jeder Erinnerungszeitpunkt wird pro Ablaufzeit nur einmal gesendet.",
+  "tenancy.expiry_reminder.invalid": "Der Wert der Einstellung {key} ist ungültig; die Ablauferinnerungen für Mandanten wurden nicht gesendet.",
+  "tenancy.expiry_reminder.no_recipients": "Der Mandant '{tenantId}' hat keinen Administrator, der die Ablauferinnerung erhalten kann.",
+  "tenancy.expiry_reminder.title": "Ihr Mandant läuft in {days} Tag(en) ab",
+  "tenancy.expiry_reminder.content": "Das Abonnement von '{tenant}' endet am {expiresAt}, in {days} Tag(en). Danach können sich die Konten des Mandanten nicht mehr anmelden. Bitte verlängern Sie rechtzeitig.",
+  "tenancy.expiry_reminder.platform_title": "Der Mandant '{tenant}' läuft in {days} Tag(en) ab",
+  "tenancy.expiry_reminder.platform_delivered": "Der Mandant {tenantId} läuft am {expiresAt} ab; {count} seiner Administratoren wurden erinnert.",
+  "tenancy.expiry_reminder.platform_undelivered": "Der Mandant {tenantId} läuft am {expiresAt} ab; seine Administratoren haben die Erinnerung nicht erhalten: {reason}",
   "tenancy.public_events.tenant_created": "Mandant angelegt"
 }

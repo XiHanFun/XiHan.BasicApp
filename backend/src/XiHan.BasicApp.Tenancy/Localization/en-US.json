@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "Tenant '{tenantId}' uses the shared database; there is no dedicated database to initialize.",
   "jobs.tenancy.tenants.expire.title": "Expire tenants",
   "jobs.tenancy.tenants.expire.description": "Mark active tenants past their expiry time as expired and disable them in the tenant directory. Sign-in is refused as soon as the expiry time passes, without waiting for this job.",
+  "jobs.tenancy.tenants.remind.title": "Remind expiring tenants",
+  "jobs.tenancy.tenants.remind.description": "Remind the administrators of active tenants before they expire, as set in tenancy.expiry-reminder, and copy platform operators if configured. Each reminder point is sent once per expiry time.",
+  "tenancy.expiry_reminder.invalid": "The value of setting {key} is invalid; tenant expiry reminders were not sent.",
+  "tenancy.expiry_reminder.no_recipients": "Tenant '{tenantId}' has no administrator who can receive the expiry reminder.",
+  "tenancy.expiry_reminder.title": "Your tenant expires in {days} day(s)",
+  "tenancy.expiry_reminder.content": "The subscription of '{tenant}' ends at {expiresAt}, {days} day(s) from now. After that, accounts in the tenant can no longer sign in. Please renew in time.",
+  "tenancy.expiry_reminder.platform_title": "Tenant '{tenant}' expires in {days} day(s)",
+  "tenancy.expiry_reminder.platform_delivered": "Tenant {tenantId} expires at {expiresAt}; {count} of its administrators have been reminded.",
+  "tenancy.expiry_reminder.platform_undelivered": "Tenant {tenantId} expires at {expiresAt}; its administrators did not receive the reminder: {reason}",
   "tenancy.public_events.tenant_created": "Tenant created"
 }
