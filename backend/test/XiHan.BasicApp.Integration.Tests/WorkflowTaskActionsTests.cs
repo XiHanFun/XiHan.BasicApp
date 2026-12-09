@@ -49,7 +49,7 @@ public sealed class WorkflowTaskActionsTests : IDisposable
           "id": "x", "name": "tests-approve-form", "displayName": "With form", "category": "Tests",
           "nodes": [
             { "id": "start", "activityType": "Start" },
-            { "id": "fill", "activityType": "UserTask", "displayName": "Fill in", "properties": { "AssigneeRules": [{ "type": "User", "values": ["FIRST"] }], "formFields": { "amount": "write", "note": "read" } } },
+            { "id": "fill", "activityType": "UserTask", "displayName": "Fill in", "properties": { "AssigneeRules": [{ "type": "User", "values": ["FIRST"] }], "FormFields": { "amount": "Write", "note": "Read" } } },
             { "id": "approved", "activityType": "End", "properties": { "Outcome": "approved" } }
           ],
           "transitions": [

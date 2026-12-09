@@ -174,7 +174,7 @@ POST /api/tasks/{taskId}:complete
 | `tasks.list` | 我的待办：关键字匹配任务标题、实例标题、定义名与关联 ID，按到达时间降序，带节点、发起人与审批业务；还发布为 MCP 与 AI 工具（`Expose.Mcp`、`Expose.Ai`） |
 | `tasks.complete` | 办理：结论（缺省 `approved` / `rejected`，节点的 `AllowedOutcomes` 另有约定时按它）与意见（至多 2000 个字符）；审批业务先过办理前校验，不过即待办保留；办理后实例故障照常返回并带上原因 |
 | `tasks.return` | 退回：把实例退回到前面的节点重新办理，不填 `targetNodeId` 即上一步；能退回到的节点在 `approvals.get` 的待办里（`returnTargets`，最近走过的在前），没有 `WORKFLOW_VALIDATION_130`、目标不在其中 `WORKFLOW_VALIDATION_131`；审批业务先过改动前校验（种类 `Return`） |
-| `tasks.approve` | 批量同意：调用方的 1–100 条待办各按结论 `approved` 与同一句意见办理，逐项返回 `BatchResult`；节点有要填写的表单字段（节点属性 `formFields` 里有 `write`）的记失败（`WORKFLOW_VALIDATION_136`，要单独办理），审批业务的办理前校验或引擎的校验不过的记失败，别人的与不存在的都是 `WORKFLOW_NOTFOUND_103`；办理后实例故障的仍算成功 |
+| `tasks.approve` | 批量同意：调用方的 1–100 条待办各按结论 `approved` 与同一句意见办理，逐项返回 `BatchResult`；节点有要填写的表单字段（节点属性 `FormFields` 里有 `Write`）的记失败（`WORKFLOW_VALIDATION_136`，要单独办理），审批业务的办理前校验或引擎的校验不过的记失败，别人的与不存在的都是 `WORKFLOW_NOTFOUND_103`；办理后实例故障的仍算成功 |
 | `tasks.transfer` / `tasks.add-assignees` | 转办、加签：目标要是当前一侧可见的在用账号（`WORKFLOW_VALIDATION_106`），加签一次至多 20 人；审批业务先过改动前校验 |
 | `approvals.list-done` / `list-cc` | 我已审批（办理、退回、转办、加签、按代理转出）、抄送我的：读审批记录，关键字匹配任务标题、实例标题与关联 ID，带实例现在的状态 |
 | `approvals.list-started` | 我发起的：只取顶层实例，关键字匹配标题与关联 ID，可按状态过滤，运行中的带等着办的节点与人 |
