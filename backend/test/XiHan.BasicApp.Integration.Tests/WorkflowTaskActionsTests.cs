@@ -1,0 +1,252 @@
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using System.Net;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Workflow;
+using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.Framework.Primitives;
+
+namespace XiHan.BasicApp.Integration.Tests;
+
+/// <summary>
+/// 待办的审批动作：退回
+/// </summary>
+/// <remarks>
+/// 退回到上一步与指定节点：可退回的节点、参与关系与分区、审批业务的改动前校验、审批记录与轨迹；并行分支里退回整段并行重来，汇合不会等不齐
+/// </remarks>
+public sealed class WorkflowTaskActionsTests : IDisposable
+{
+    private const string TwoSteps = """
+        {
+          "id": "x", "name": "tests-return", "displayName": "Two steps", "category": "Tests",
+          "nodes": [
+            { "id": "start", "activityType": "Start" },
+            { "id": "first", "activityType": "UserTask", "displayName": "First review", "properties": { "AssigneeRules": [{ "type": "User", "values": ["FIRST"] }] } },
+            { "id": "second", "activityType": "UserTask", "displayName": "Second review", "properties": { "AssigneeRules": [{ "type": "User", "values": ["SECOND"] }] } },
+            { "id": "approved", "activityType": "End", "properties": { "Outcome": "approved" } },
+            { "id": "rejected", "activityType": "End", "properties": { "Outcome": "rejected" } }
+          ],
+          "transitions": [
+            { "id": "t1", "sourceNodeId": "start", "targetNodeId": "first" },
+            { "id": "t2", "sourceNodeId": "first", "targetNodeId": "second", "condition": "outcome == 'approved'" },
+            { "id": "t3", "sourceNodeId": "first", "targetNodeId": "rejected", "isDefault": true },
+            { "id": "t4", "sourceNodeId": "second", "targetNodeId": "approved", "condition": "outcome == 'approved'" },
+            { "id": "t5", "sourceNodeId": "second", "targetNodeId": "rejected", "isDefault": true }
+          ]
+        }
+        """;
+
+    private const string Parallel = """
+        {
+          "id": "x", "name": "tests-return-parallel", "displayName": "Parallel", "category": "Tests",
+          "nodes": [
+            { "id": "start", "activityType": "Start" },
+            { "id": "fork", "activityType": "Parallel", "displayName": "Parallel review" },
+            { "id": "a", "activityType": "UserTask", "displayName": "Branch A", "properties": { "AssigneeRules": [{ "type": "User", "values": ["ALICE"] }] } },
+            { "id": "b", "activityType": "UserTask", "displayName": "Branch B", "properties": { "AssigneeRules": [{ "type": "User", "values": ["BOB"] }] } },
+            { "id": "join", "activityType": "Join", "properties": { "Mode": "WaitAll" } },
+            { "id": "final", "activityType": "UserTask", "displayName": "Final review", "properties": { "AssigneeRules": [{ "type": "User", "values": ["CAROL"] }] } },
+            { "id": "approved", "activityType": "End", "properties": { "Outcome": "approved" } },
+            { "id": "rejected", "activityType": "End", "properties": { "Outcome": "rejected" } }
+          ],
+          "transitions": [
+            { "id": "t1", "sourceNodeId": "start", "targetNodeId": "fork" },
+            { "id": "t2", "sourceNodeId": "fork", "targetNodeId": "a" },
+            { "id": "t3", "sourceNodeId": "fork", "targetNodeId": "b" },
+            { "id": "t4", "sourceNodeId": "a", "targetNodeId": "join", "condition": "outcome == 'approved'" },
+            { "id": "t5", "sourceNodeId": "a", "targetNodeId": "rejected", "isDefault": true },
+            { "id": "t6", "sourceNodeId": "b", "targetNodeId": "join", "condition": "outcome == 'approved'" },
+            { "id": "t7", "sourceNodeId": "b", "targetNodeId": "rejected", "isDefault": true },
+            { "id": "t8", "sourceNodeId": "join", "targetNodeId": "final" },
+            { "id": "t9", "sourceNodeId": "final", "targetNodeId": "approved", "condition": "outcome == 'approved'" },
+            { "id": "t10", "sourceNodeId": "final", "targetNodeId": "rejected", "isDefault": true }
+          ]
+        }
+        """;
+
+    private readonly TestDatabase _database = new();
+
+    public void Dispose() => _database.Dispose();
+
+    [Fact]
+    public async Task Return_GoesBackToAnEarlierNode_AndKeepsTheTrail()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: static builder => builder.Services.AddWorkflowBusiness<VetoingBusiness>());
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol");
+        await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        var instance = await StartAsync(server, platform, "tests-return", "doc-1");
+
+        // 第一步前面没有可退回的节点
+        var (aliceTask, aliceTargets) = await TaskAsync(server, instance, tokens["alice"]);
+        Assert.Empty(aliceTargets);
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_130"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{aliceTask}:return", "{}", tokens["alice"])));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{aliceTask}:complete", """{"outcome":"approved","comment":"ok"}""", tokens["alice"])).Status);
+
+        // 第二步能退回到第一步；只有受理人能退回，目标只能是列出的节点
+        var (bobTask, bobTargets) = await TaskAsync(server, instance, tokens["bob"]);
+        Assert.Equal([("first", "First review")], bobTargets);
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", "{}", tokens["carol"])));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", "{}", tenant)));
+        foreach (var target in new[] { "second", "start", "approved", "nope" })
+        {
+            Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_131"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", Json(new { targetNodeId = target }), tokens["bob"])));
+        }
+
+        // 退回：第二步的待办没了，第一步按规则重新找人；退回人有一条退回记录
+        var (returned, after) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", Json(new { comment = "amount is wrong" }), tokens["bob"]);
+        Assert.Equal((HttpStatusCode.OK, "Running"), (returned, after.GetProperty("instanceStatus").GetString()));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["bob"]));
+        var again = Assert.Single(await ListAsync(server, "tasks", tokens["alice"]));
+        Assert.Equal(("first", instance), (again.GetProperty("nodeId").GetString(), again.GetProperty("instanceId").GetString()));
+        var done = Assert.Single(await ListAsync(server, "approvals", tokens["bob"], suffix: "list-done"));
+        Assert.Equal(("Returned", "amount is wrong"), (done.GetProperty("action").GetString(), done.GetProperty("comment").GetString()));
+
+        // 轨迹：发起、第一步办理、第二步退回到第一步、第一步待办
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var timeline = detail.GetProperty("timeline").EnumerateArray().ToList();
+        Assert.Equal(["Started", "Completed", "Returned", "Pending"], timeline.Select(static t => t.GetProperty("kind").GetString()).ToList());
+        Assert.Equal(("Second review", "Bob", "First review", "amount is wrong"), (timeline[2].GetProperty("nodeName").GetString(), timeline[2].GetProperty("userName").GetString(), timeline[2].GetProperty("targetNodeName").GetString(), timeline[2].GetProperty("comment").GetString()));
+
+        // 重新走完照常结束
+        await CompleteAsync(server, instance, tokens["alice"]);
+        var (_, last) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{(await TaskAsync(server, instance, tokens["bob"])).TaskId}:complete", """{"outcome":"approved"}""", tokens["bob"]);
+        Assert.Equal("Completed", last.GetProperty("instanceStatus").GetString());
+
+        // 审批业务的改动前校验拒绝时待办保持不变
+        var vetoed = await StartAsync(server, platform, "tests-return", VetoingBusiness.Vetoed);
+        await CompleteAsync(server, vetoed, tokens["alice"]);
+        var (vetoedTask, _) = await TaskAsync(server, vetoed, tokens["bob"]);
+        Assert.Equal((HttpStatusCode.Conflict, "TESTS_CONFLICT_001"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{vetoedTask}:return", "{}", tokens["bob"])));
+        Assert.Single(await ListAsync(server, "tasks", tokens["bob"]));
+    }
+
+    [Fact]
+    public async Task Return_InParallelBranches_RestartsTheWholeParallelStage()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol");
+        await PublishAsync(server, platform, Parallel.Replace("ALICE", ids["alice"], StringComparison.Ordinal).Replace("BOB", ids["bob"], StringComparison.Ordinal).Replace("CAROL", ids["carol"], StringComparison.Ordinal));
+        var instance = await StartAsync(server, platform, "tests-return-parallel", null);
+        var fork = ("fork", "Parallel review");
+
+        // 两个分支同时在办：互相不能作为退回目标，只能退回到并行网关
+        Assert.Equal([fork], (await TaskAsync(server, instance, tokens["alice"])).Targets);
+        await CompleteAsync(server, instance, tokens["alice"]);
+        var (bobTask, bobTargets) = await TaskAsync(server, instance, tokens["bob"]);
+        Assert.Equal([fork], bobTargets);
+
+        // A 已经到了汇合处时 B 退回：整段并行重来，两个分支都重新办理
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", "{}", tokens["bob"])).Status);
+        Assert.Equal("a", Assert.Single(await ListAsync(server, "tasks", tokens["alice"])).GetProperty("nodeId").GetString());
+        Assert.Equal("b", Assert.Single(await ListAsync(server, "tasks", tokens["bob"])).GetProperty("nodeId").GetString());
+
+        // 汇合之后：并行里的节点不能作为目标，上一步是并行网关
+        await CompleteAsync(server, instance, tokens["alice"]);
+        await CompleteAsync(server, instance, tokens["bob"]);
+        var (carolTask, carolTargets) = await TaskAsync(server, instance, tokens["carol"]);
+        Assert.Equal([fork], carolTargets);
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_131"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{carolTask}:return", Json(new { targetNodeId = "a" }), tokens["carol"])));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{carolTask}:return", Json(new { targetNodeId = "fork" }), tokens["carol"])).Status);
+
+        // 重来一遍照常汇合、结束
+        await CompleteAsync(server, instance, tokens["alice"]);
+        await CompleteAsync(server, instance, tokens["bob"]);
+        Assert.Equal([fork], (await TaskAsync(server, instance, tokens["carol"])).Targets);
+        await CompleteAsync(server, instance, tokens["carol"]);
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        Assert.Equal(("Completed", "approved"), (detail.GetProperty("status").GetString(), detail.GetProperty("outcome").GetString()));
+        Assert.Equal(2, detail.GetProperty("timeline").EnumerateArray().Count(static t => t.GetProperty("kind").GetString() == "Returned"));
+    }
+
+    private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)
+    {
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        var tokens = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            var (created, user) = await SendAsync(server, HttpMethod.Post, "/api/users", $$"""{"userName":"{{name}}","displayName":"{{char.ToUpperInvariant(name[0]) + name[1..]}}","password":"Pass@123456"}""", platform);
+            Assert.Equal(HttpStatusCode.Created, created);
+            ids[name] = user.GetProperty("id").GetString()!;
+            tokens[name] = (await AuthFlowTests.LoginAsync(server, name, "Pass@123456")).GetProperty("accessToken").GetString()!;
+        }
+
+        return (ids, tokens);
+    }
+
+    private static async Task PublishAsync(BasicAppTestServer server, string token, string document)
+    {
+        var (drafted, draft) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions", Json(new { document }), token);
+        Assert.True(drafted == HttpStatusCode.Created, draft.ToString());
+        var (published, body) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{draft.GetProperty("id").GetString()}:publish", "{}", token);
+        Assert.True(published == HttpStatusCode.OK, body.ToString());
+    }
+
+    private static async Task<string> StartAsync(BasicAppTestServer server, string token, string name, string? correlationId)
+    {
+        var (started, instance) = await SendAsync(server, HttpMethod.Post, "/api/workflow-instances:start", Json(new { name, displayName = $"{name} {correlationId}", correlationId }), token);
+        Assert.True(started == HttpStatusCode.OK, instance.ToString());
+        return instance.GetProperty("id").GetString()!;
+    }
+
+    /// <summary>
+    /// 调用方在这个实例里的待办与可退回的节点
+    /// </summary>
+    private static async Task<(string TaskId, List<(string NodeId, string NodeName)> Targets)> TaskAsync(BasicAppTestServer server, string instance, string token)
+    {
+        var (status, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, token);
+        Assert.True(status == HttpStatusCode.OK, detail.ToString());
+        var task = detail.GetProperty("task");
+        Assert.Equal(JsonValueKind.Object, task.ValueKind);
+        return (task.GetProperty("taskId").GetString()!, task.GetProperty("returnTargets").EnumerateArray().Select(static t => (t.GetProperty("nodeId").GetString()!, t.GetProperty("nodeName").GetString()!)).ToList());
+    }
+
+    private static async Task CompleteAsync(BasicAppTestServer server, string instance, string token)
+    {
+        var (taskId, _) = await TaskAsync(server, instance, token);
+        var (status, body) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{taskId}:complete", """{"outcome":"approved"}""", token);
+        Assert.True(status == HttpStatusCode.OK, body.ToString());
+    }
+
+    private static (HttpStatusCode Status, string? Code) Code((HttpStatusCode Status, JsonElement Body) response)
+        => (response.Status, response.Body.ValueKind == JsonValueKind.Object && response.Body.TryGetProperty("code", out var code) ? code.GetString() : null);
+
+    private static string Json<T>(T value) => JsonSerializer.Serialize(value);
+
+    private static async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(BasicAppTestServer server, HttpMethod method, string path, string? body, string token)
+    {
+        var (response, json) = await server.SendAsync(BasicAppTestServer.Request(method, path, body, token));
+        return (response.StatusCode, json);
+    }
+
+    private static async Task<List<JsonElement>> ListAsync(BasicAppTestServer server, string resource, string token, string body = """{"page":{"index":1,"size":50}}""", string suffix = "list")
+    {
+        var (response, json) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/{resource}:{suffix}", body, token));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return json.GetProperty("items").EnumerateArray().ToList();
+    }
+
+    /// <summary>
+    /// 单据 <see cref="Vetoed"/> 不许退回的审批业务
+    /// </summary>
+    private sealed class VetoingBusiness : IWorkflowBusinessHandler
+    {
+        public const string Vetoed = "veto";
+
+        public WorkflowBusinessDescriptor Descriptor { get; } = new("tests-return", "tests.return.name", "tests/form/index", [], [], null);
+
+        public ValueTask<Result> OnTaskCompletingAsync(WorkflowBusinessTask task, InvocationContext context) => ValueTask.FromResult(Result.Success());
+
+        public ValueTask<Result> OnChangingAsync(WorkflowBusinessChange change, InvocationContext context)
+            => ValueTask.FromResult(change.Kind == WorkflowBusinessChangeKind.Return && change.BusinessId == Vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());
+
+        public ValueTask<Result> OnOutcomeAsync(WorkflowBusinessOutcome outcome, InvocationContext context) => ValueTask.FromResult(Result.Success());
+
+        public ValueTask<Result> OnAbortedAsync(WorkflowBusinessAborted aborted, InvocationContext context) => ValueTask.FromResult(Result.Success());
+
+        public ValueTask<Result<string>> GetFormDataAsync(string businessId, InvocationContext context) => ValueTask.FromResult(Result.Success("{}"));
+    }
+}

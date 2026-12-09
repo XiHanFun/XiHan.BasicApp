@@ -231,6 +231,11 @@ public static class WorkflowMessages
     public const string AddTaskAssigneesDescription = "tasks.add_assignees.description";
 
     /// <summary>
+    /// 退回的说明
+    /// </summary>
+    public const string ReturnTaskDescription = "tasks.return.description";
+
+    /// <summary>
     /// 我已审批的说明
     /// </summary>
     public const string ListDoneApprovalsDescription = "approvals.list_done.description";
@@ -270,6 +275,19 @@ public static class WorkflowMessages
     /// 参数 <c>id</c>（只随 details 返回，文案不显示）
     /// </remarks>
     public const string AssigneeUnavailable = "workflow.assignees.unavailable";
+
+    /// <summary>
+    /// 这条待办前面没有可以退回到的节点
+    /// </summary>
+    public const string ReturnTargetMissing = "workflow.tasks.return_none";
+
+    /// <summary>
+    /// 不能退回到所选的节点
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>（只随 details 返回，文案不显示）
+    /// </remarks>
+    public const string ReturnTargetInvalid = "workflow.tasks.return_invalid";
 
     /// <summary>
     /// 审批业务没有登记

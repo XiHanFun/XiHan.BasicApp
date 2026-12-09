@@ -864,6 +864,7 @@ export const operationPolicy: Partial<Record<OperationId, string>> = {
   'tasks.add-assignees': 'authenticated',
   'tasks.complete': 'authenticated',
   'tasks.list': 'authenticated',
+  'tasks.return': 'authenticated',
   'tasks.transfer': 'authenticated',
   'tenants.mine': 'authenticated',
   'user-settings.get': 'authenticated',

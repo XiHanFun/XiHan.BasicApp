@@ -5,7 +5,7 @@
 
 /**
  * 审批流程步骤条的步骤模型（纯函数，抽屉与测试共用）
- * 把审批轨迹归并成步骤：每次办理、转办、加签、自动处理各占一步；同一节点的待办人合成「当前步」，
+ * 把审批轨迹归并成步骤：每次办理、退回、转办、加签、自动处理各占一步；同一节点的待办人合成「当前步」，
  * 同一节点连续的抄送合成一步；流程还没结束时末尾补一个「结束」占位步，结束后末步写明结论
  */
 import type { Tone } from '@xihan-ui/core'
@@ -22,7 +22,7 @@ export interface ApprovalStep {
   /** 说明行（办理人与结果、意见等，逐行展示） */
   lines: string[]
   time?: string | null
-  /** 语气：通过绿、驳回与故障红、自动处理黄、抄送与撤回中性；未给时跟随步骤条的品牌色 */
+  /** 语气：通过绿、驳回与故障红、退回与自动处理黄、抄送与撤回中性；未给时跟随步骤条的品牌色 */
   tone?: Tone
 }
 
@@ -127,6 +127,18 @@ export function buildApprovalSteps(t: Translate, timeline: readonly ApprovalTime
           title: nodeTitle(t, item),
           lines: withComment(t('workflow.approvals.tl_transferred', { user, targets }), item.comment),
           time: item.time,
+        })
+        break
+      case 'Returned':
+        steps.push({
+          key: `returned-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_returned', {
+            user,
+            node: item.targetNodeName || t('workflow.approvals.step_node'),
+          }), item.comment),
+          time: item.time,
+          tone: 'warning',
         })
         break
       case 'AddedAssignees':

@@ -2,7 +2,7 @@
  * 审批流程步骤条（approval-steps.ts）的单元测试
  *
  * 锁定：进行中时待办那一步是当前步、末尾补「结束」占位；同一节点的多位待办人与连续抄送各合成一步；
- * 通过、驳回、撤回与终止的色调；没有待办时当前步落在「结束」上
+ * 通过、驳回、退回、撤回与终止的色调；没有待办时当前步落在「结束」上
  */
 import type { ApprovalTimelineItem } from '@/modules/workflow/views/approvals/approval-steps'
 import type { WorkflowApprovalTimelineKind } from '~/contracts'
@@ -88,6 +88,39 @@ describe('审批流程步骤条', () => {
       tone: 'neutral',
       lines: ['workflow.instances.status_canceled'],
     })
+  })
+
+  it('退回单独一步，标警示色并写明退回到的节点', () => {
+    const { steps, value } = buildApprovalSteps(t, [
+      started,
+      item('Completed', {
+        nodeId: 'leader',
+        nodeName: '主管审批',
+        userName: '张总',
+        outcome: 'approved',
+      }),
+      item('Returned', {
+        nodeId: 'gm',
+        nodeName: '总经理审批',
+        userName: '王总',
+        targetNodeName: '主管审批',
+        comment: '金额不对',
+      }),
+      item('Pending', { nodeId: 'leader', nodeName: '主管审批', userName: '张总' }),
+    ])
+
+    expect(steps.map(step => step.title)).toEqual([
+      'workflow.approvals.step_started',
+      '主管审批',
+      '总经理审批',
+      '主管审批',
+      'workflow.approvals.step_end',
+    ])
+    expect(steps[2]).toMatchObject({
+      tone: 'warning',
+      lines: ['workflow.approvals.tl_returned{"user":"王总","node":"主管审批"}', '金额不对'],
+    })
+    expect(value).toBe(3)
   })
 
   it('同一节点连续抄送合成一步', () => {

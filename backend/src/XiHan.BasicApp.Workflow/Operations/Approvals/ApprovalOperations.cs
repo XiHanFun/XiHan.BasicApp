@@ -27,7 +27,7 @@ namespace XiHan.BasicApp.Workflow.Operations.Approvals;
 /// 我已审批
 /// </summary>
 /// <remarks>
-/// <c>POST /api/approvals:list-done</c>。只要登录、主体锁定为调用方：办理、转办、加签的记录；关键字匹配任务标题、实例标题与关联 ID，按时间降序。每条带上实例现在的状态与结论
+/// <c>POST /api/approvals:list-done</c>。只要登录、主体锁定为调用方：办理、退回、转办、加签的记录；关键字匹配任务标题、实例标题与关联 ID，按时间降序。每条带上实例现在的状态与结论
 /// </remarks>
 /// <param name="queries">审批记录的分页</param>
 /// <param name="approvals">审批中心共用的补全</param>
@@ -244,7 +244,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
         var names = await lookup.NamesAsync(
             [instance.StarterId, .. history.Select(static r => WorkflowIds.ToEngineUser(r.UserId)), .. history.SelectMany(static r => WorkflowTaskRecords.TargetsOf(r)).Select(WorkflowIds.ToEngineUser), .. pending.Select(static t => t.AssigneeId)],
             context).ConfigureAwait(false);
-        var task = await TaskAsync(request.TaskId, me, pending, definition, instance, context).ConfigureAwait(false);
+        var task = await TaskAsync(request.TaskId, me, pending, definition, nodeInstances, instance, context).ConfigureAwait(false);
         var timeline = await TimelineAsync(instance, history, nodeInstances, pending, definition, names, context).ConfigureAwait(false);
         var starter = WorkflowIds.UserOf(instance.StarterId);
         return new WorkflowApprovalDetailResponse(
@@ -296,7 +296,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
     /// <remarks>
     /// 给了任务 ID 取那一条，否则取第一条（从任何列表打开都能直接办）
     /// </remarks>
-    private async Task<WorkflowApprovalTaskResponse?> TaskAsync(Guid? taskId, string? me, IReadOnlyList<UserTask> pending, Maybe<WorkflowDefinition> definition, WorkflowInstance instance, InvocationContext context)
+    private async Task<WorkflowApprovalTaskResponse?> TaskAsync(Guid? taskId, string? me, IReadOnlyList<UserTask> pending, Maybe<WorkflowDefinition> definition, IReadOnlyList<WorkflowNodeInstance> nodeInstances, WorkflowInstance instance, InvocationContext context)
     {
         if (me is null)
         {
@@ -311,15 +311,17 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
         }
 
         var nodeName = await lookup.NodeNameAsync(instance.DefinitionId, task.NodeId, context.CancellationToken).ConfigureAwait(false);
-        var allowed = definition.TryGetValue(out var used) && used.FindNode(task.NodeId).TryGetValue(out var node) ? WorkflowLookup.AllowedOutcomes(node) : [];
-        return new WorkflowApprovalTaskResponse(WorkflowIds.ToContract(task.Id), task.NodeId, nodeName, task.Title ?? nodeName, task.CreatedAt, allowed, task.FormData?.ToJsonString() ?? "{}");
+        var used = definition.TryGetValue(out var value) ? value : null;
+        var allowed = used is not null && used.FindNode(task.NodeId).TryGetValue(out var node) ? WorkflowLookup.AllowedOutcomes(node) : [];
+        IReadOnlyList<WorkflowReturnTargetResponse> returnTargets = used is null ? [] : [.. WorkflowReturnTargets.Of(used, nodeInstances, task).Select(static n => new WorkflowReturnTargetResponse(n.Id, n.Title))];
+        return new WorkflowApprovalTaskResponse(WorkflowIds.ToContract(task.Id), task.NodeId, nodeName, task.Title ?? nodeName, task.CreatedAt, allowed, task.FormData?.ToJsonString() ?? "{}", returnTargets);
     }
 
     /// <summary>
     /// 审批轨迹
     /// </summary>
     /// <remarks>
-    /// 发起 → 办理 / 转办 / 加签 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
+    /// 发起 → 办理 / 退回 / 转办 / 加签 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
     /// 找不到人时按策略自动通过或驳回：框架不给这种节点写办理历史，以「已完成、没有历史的用户任务节点」认出，结论取节点的 <c>EmptyAssigneeStrategy</c>；
     /// 超时完成的历史项没有办理人，同样算自动处理（结论 <c>timeout</c>）
     /// </remarks>
@@ -338,12 +340,19 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             new(WorkflowApprovalTimelineKind.Started, null, null, WorkflowIds.UserOf(instance.StarterId), instance.StarterId is { } starter ? names.GetValueOrDefault(starter) : null, null, null, [], null, instance.StartedAt ?? instance.CreatedAt),
         };
 
+        var targetNodes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var nodeId in history.Select(static r => r.TargetNodeId).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            targetNodes[nodeId] = await lookup.NodeNameAsync(instance.DefinitionId, nodeId, context.CancellationToken).ConfigureAwait(false);
+        }
+
         var events = history.Select(r => new WorkflowApprovalTimelineItem(
             r.Action switch
             {
                 WorkflowTaskRecordAction.Completed => WorkflowApprovalTimelineKind.Completed,
                 WorkflowTaskRecordAction.Transferred => WorkflowApprovalTimelineKind.Transferred,
                 WorkflowTaskRecordAction.AddedAssignees => WorkflowApprovalTimelineKind.AddedAssignees,
+                WorkflowTaskRecordAction.Returned => WorkflowApprovalTimelineKind.Returned,
                 _ => WorkflowApprovalTimelineKind.CarbonCopied,
             },
             r.NodeId,
@@ -354,7 +363,8 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             r.Comment,
             WorkflowTaskRecords.TargetsOf(r).Select(t => NameOf(t)!).ToList(),
             null,
-            r.CreatedAt)).ToList();
+            r.CreatedAt,
+            r.TargetNodeId is { } target ? targetNodes[target] : null)).ToList();
         foreach (var node in nodeInstances.Where(static n => n.ActivityType.Value == ActivityTypes.UserTask))
         {
             var nodeName = await lookup.NodeNameAsync(instance.DefinitionId, node.NodeId, context.CancellationToken).ConfigureAwait(false);

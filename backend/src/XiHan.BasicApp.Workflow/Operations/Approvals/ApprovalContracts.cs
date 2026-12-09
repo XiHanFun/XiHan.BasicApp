@@ -149,7 +149,15 @@ public sealed record WorkflowApprovalBusinessResponse(string Code, string NameKe
 /// <param name="CreatedAt">到达时间</param>
 /// <param name="AllowedOutcomes">节点允许的结论（没写时为空，前端按同意 / 驳回）</param>
 /// <param name="FormData">任务表单数据（JSON 对象文本）</param>
-public sealed record WorkflowApprovalTaskResponse(Guid TaskId, string NodeId, string NodeName, string Title, DateTimeOffset CreatedAt, IReadOnlyList<string> AllowedOutcomes, string FormData);
+/// <param name="ReturnTargets">可以退回到的节点，最近走过的在前（第一个即上一步；为空时不能退回）</param>
+public sealed record WorkflowApprovalTaskResponse(Guid TaskId, string NodeId, string NodeName, string Title, DateTimeOffset CreatedAt, IReadOnlyList<string> AllowedOutcomes, string FormData, IReadOnlyList<WorkflowReturnTargetResponse> ReturnTargets);
+
+/// <summary>
+/// 可以退回到的节点
+/// </summary>
+/// <param name="NodeId">节点 ID</param>
+/// <param name="NodeName">节点名</param>
+public sealed record WorkflowReturnTargetResponse(string NodeId, string NodeName);
 
 /// <summary>
 /// 审批轨迹的一项
@@ -164,6 +172,7 @@ public sealed record WorkflowApprovalTaskResponse(Guid TaskId, string NodeId, st
 /// <param name="TargetUserNames">转办与加签的目标</param>
 /// <param name="InstanceStatus">结束时实例的状态</param>
 /// <param name="Time">时间</param>
+/// <param name="TargetNodeName">退回的目标节点</param>
 public sealed record WorkflowApprovalTimelineItem(
     WorkflowApprovalTimelineKind Kind,
     string? NodeId,
@@ -174,7 +183,8 @@ public sealed record WorkflowApprovalTimelineItem(
     string? Comment,
     IReadOnlyList<string> TargetUserNames,
     WorkflowInstanceStatus? InstanceStatus,
-    DateTimeOffset? Time);
+    DateTimeOffset? Time,
+    string? TargetNodeName = null);
 
 /// <summary>
 /// 审批轨迹的种类
@@ -220,6 +230,11 @@ public enum WorkflowApprovalTimelineKind
     /// 结束
     /// </summary>
     Finished = 8,
+
+    /// <summary>
+    /// 退回到前面的节点
+    /// </summary>
+    Returned = 20,
 }
 
 /// <summary>

@@ -19,6 +19,7 @@ import WorkflowUserPicker from '../../components/WorkflowUserPicker.vue'
 import { instanceStatusTone, outcomeTone } from '../instances/instance-labels'
 import { handleOutcomes, instanceStatusLabel, outcomeLabel } from './approval-labels'
 import { buildApprovalSteps } from './approval-steps'
+import ApprovalReturnForm from './ApprovalReturnForm.vue'
 
 /**
  * 审批详情抽屉：业务单据 + 办理区 + 审批轨迹
@@ -33,7 +34,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** 办理、转办、加签或撤回之后（列表据此刷新） */
+  /** 办理、退回、转办、加签或撤回之后（列表据此刷新） */
   changed: []
 }>()
 
@@ -51,7 +52,7 @@ const formData = ref<unknown>(null)
 
 const comment = ref('')
 const submitting = ref(false)
-const mode = ref<'none' | 'transfer' | 'addSign'>('none')
+const mode = ref<'none' | 'transfer' | 'addSign' | 'return'>('none')
 const transferTarget = ref<string | null>(null)
 const addSignUsers = ref<string[]>([])
 const withdrawReason = ref('')
@@ -368,6 +369,14 @@ async function withdraw() {
             </div>
           </div>
 
+          <ApprovalReturnForm
+            v-else-if="mode === 'return'"
+            :task="detail.task"
+            :comment="comment"
+            @back="mode = 'none'"
+            @done="finish"
+          />
+
           <div v-else class="flex flex-wrap items-center gap-2">
             <XhButton
               v-for="outcome in outcomes"
@@ -381,6 +390,9 @@ async function withdraw() {
               {{ outcome === 'approved' ? t('workflow.approvals.btn_approve') : outcome === 'rejected' ? t('workflow.approvals.btn_reject') : outcome }}
             </XhButton>
             <span class="flex-1" />
+            <XhButton v-if="detail.task.returnTargets.length > 0" variant="subtle" size="sm" :disabled="submitting" @click="mode = 'return'">
+              {{ t('workflow.approvals.btn_return') }}
+            </XhButton>
             <XhButton variant="subtle" size="sm" :disabled="submitting" @click="mode = 'transfer'">
               {{ t('workflow.approvals.btn_transfer') }}
             </XhButton>

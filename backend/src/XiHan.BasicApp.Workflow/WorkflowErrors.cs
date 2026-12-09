@@ -90,6 +90,19 @@ public static class WorkflowErrors
     public const string ProgressTooMany = "WORKFLOW_VALIDATION_110";
 
     /// <summary>
+    /// 这条待办前面没有可以退回到的节点
+    /// </summary>
+    public const string ReturnTargetMissing = "WORKFLOW_VALIDATION_130";
+
+    /// <summary>
+    /// 不能退回到所选的节点
+    /// </summary>
+    /// <remarks>
+    /// 只能退回到审批详情待办里 <c>returnTargets</c> 列出的节点：走过的、在当前节点之前、执行时没有并行的别的分支
+    /// </remarks>
+    public const string ReturnTargetInvalid = "WORKFLOW_VALIDATION_131";
+
+    /// <summary>
     /// 审批发起即故障
     /// </summary>
     /// <remarks>
@@ -106,7 +119,7 @@ public static class WorkflowErrors
     /// 没有查看这条审批的权限
     /// </summary>
     /// <remarks>
-    /// 详情按参与关系鉴权：发起人、当前受理人、办理过（办理、转办、加签）或被抄送过的人，或持有 <c>workflow.workflow-instances.read</c>
+    /// 详情按参与关系鉴权：发起人、当前受理人、办理过（办理、退回、转办、加签）或被抄送过的人，或持有 <c>workflow.workflow-instances.read</c>
     /// </remarks>
     public const string ApprovalHidden = "WORKFLOW_DENIED_101";
 

@@ -39,6 +39,7 @@ export function outcomeLabel(t: Translate, outcome?: string | null): string {
 /** 审批记录动作文案 */
 export function recordActionLabel(t: Translate, action: WorkflowTaskRecordAction): string {
   switch (action) {
+    case 'Returned': return t('workflow.approvals.action_returned')
     case 'Transferred': return t('workflow.approvals.action_transferred')
     case 'AddedAssignees': return t('workflow.approvals.action_added')
     case 'CarbonCopied': return t('workflow.approvals.action_cc')

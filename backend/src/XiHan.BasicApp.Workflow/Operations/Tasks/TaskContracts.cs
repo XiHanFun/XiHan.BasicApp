@@ -65,9 +65,17 @@ public sealed record TransferTaskRequest(Guid Id, Guid TargetUserId, [property: 
 public sealed record AddTaskAssigneesRequest(Guid Id, [property: Required, MinLength(1), MaxLength(20)] IReadOnlyList<Guid> UserIds, [property: StringLength(2000)] string? Comment = null);
 
 /// <summary>
-/// 办理、转办或加签之后的实例
+/// 办理、退回、转办或加签之后的实例
 /// </summary>
 /// <param name="InstanceId">流程实例</param>
 /// <param name="InstanceStatus">实例状态</param>
 /// <param name="FaultMessage">办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试）</param>
 public sealed record WorkflowTaskActionResponse(Guid InstanceId, WorkflowInstanceStatus InstanceStatus, string? FaultMessage);
+
+/// <summary>
+/// 退回
+/// </summary>
+/// <param name="Id">任务 ID</param>
+/// <param name="TargetNodeId">退回到哪个节点（不填即上一步；可选的节点见审批详情待办里的 <c>returnTargets</c>）</param>
+/// <param name="Comment">意见</param>
+public sealed record ReturnTaskRequest(Guid Id, [property: StringLength(100)] string? TargetNodeId = null, [property: StringLength(2000)] string? Comment = null);

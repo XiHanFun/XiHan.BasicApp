@@ -164,7 +164,22 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     /// <param name="comment">意见</param>
     /// <param name="targets">转办与加签的目标</param>
     /// <param name="cancellationToken">取消令牌</param>
-    public async Task AppendAsync(string side, WorkflowTaskSnapshot task, IEnumerable<Guid> owners, WorkflowTaskRecordAction action, string? outcome, string? comment, IEnumerable<Guid>? targets, CancellationToken cancellationToken)
+    public Task AppendAsync(string side, WorkflowTaskSnapshot task, IEnumerable<Guid> owners, WorkflowTaskRecordAction action, string? outcome, string? comment, IEnumerable<Guid>? targets, CancellationToken cancellationToken)
+        => AppendAsync(side, task, owners, action, outcome, comment, targets, null, cancellationToken);
+
+    /// <summary>
+    /// 写记录，带退回与跳转的目标节点
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="task">任务快照</param>
+    /// <param name="owners">归属用户（办理人或被抄送人）</param>
+    /// <param name="action">动作</param>
+    /// <param name="outcome">办理的结论</param>
+    /// <param name="comment">意见</param>
+    /// <param name="targets">转办与加签的目标</param>
+    /// <param name="targetNodeId">退回与跳转的目标节点</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    public async Task AppendAsync(string side, WorkflowTaskSnapshot task, IEnumerable<Guid> owners, WorkflowTaskRecordAction action, string? outcome, string? comment, IEnumerable<Guid>? targets, string? targetNodeId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
         var users = owners.Distinct().ToList();
@@ -195,6 +210,7 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
                     Outcome = outcome,
                     Comment = string.IsNullOrWhiteSpace(comment) ? null : Clip(comment.Trim(), 2000),
                     TargetUserIds = string.IsNullOrEmpty(targetText) ? null : Clip(targetText, 1000),
+                    TargetNodeId = targetNodeId,
                 },
                 cancellationToken).ConfigureAwait(false);
         }

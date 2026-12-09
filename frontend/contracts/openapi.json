@@ -443,7 +443,7 @@
     {
       "name": "tasks",
       "x-displayName": "My tasks",
-      "description": "The caller\u0027s pending approval tasks: list, complete, transfer and add approvers."
+      "description": "The caller\u0027s pending approval tasks: list, complete, return, transfer and add approvers."
     },
     {
       "name": "telegram-bots",
@@ -5132,7 +5132,7 @@
           "approvals"
         ],
         "summary": "List approvals I handled",
-        "description": "Page through the tasks the caller completed, transferred or added approvers to, newest first, with the instance\u0027s current status.\n\nRequires sign-in.",
+        "description": "Page through the tasks the caller completed, returned, transferred or added approvers to, newest first, with the instance\u0027s current status.\n\nRequires sign-in.",
         "x-xihan-stability": "Preview",
         "x-xihan-policy": "authenticated",
         "parameters": [],
@@ -61855,12 +61855,12 @@
         },
         "responses": {
           "200": {
-            "description": "\u529E\u7406\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "WorkflowTaskActionResponse",
-                  "description": "\u529E\u7406\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
                   "type": "object",
                   "properties": {
                     "instanceId": {
@@ -61972,12 +61972,122 @@
         },
         "responses": {
           "200": {
-            "description": "\u529E\u7406\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "WorkflowTaskActionResponse",
-                  "description": "\u529E\u7406\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "type": "object",
+                  "properties": {
+                    "instanceId": {
+                      "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "instanceStatus": {
+                      "description": "\u5B9E\u4F8B\u72B6\u6001",
+                      "$ref": "#/components/schemas/WorkflowInstanceStatus"
+                    },
+                    "faultMessage": {
+                      "description": "\u529E\u7406\u540E\u5B9E\u4F8B\u6545\u969C\u65F6\u7684\u539F\u56E0\uFF08\u5BA1\u6279\u5DF2\u8BB0\u4E0B\uFF0C\u662F\u540E\u7EED\u8282\u70B9\u6216\u4E1A\u52A1\u56DE\u5199\u51FA\u9519\uFF0C\u8981\u7BA1\u7406\u5458\u5904\u7406\u540E\u91CD\u8BD5\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "instanceId",
+                    "instanceStatus"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}:return": {
+      "post": {
+        "operationId": "tasks.return",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Return task",
+        "description": "Send the instance of one of the caller\u0027s tasks back to an earlier node to be handled again; without a target it goes back one step. The nodes it can go back to are listed on the task in the approval detail.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4EFB\u52A1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u4EFB\u52A1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u9000\u56DE",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ReturnTaskRequest",
+                "description": "\u9000\u56DE",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u4EFB\u52A1 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "targetNodeId": {
+                    "description": "\u9000\u56DE\u5230\u54EA\u4E2A\u8282\u70B9\uFF08\u4E0D\u586B\u5373\u4E0A\u4E00\u6B65\uFF1B\u53EF\u9009\u7684\u8282\u70B9\u89C1\u5BA1\u6279\u8BE6\u60C5\u5F85\u529E\u91CC\u7684 returnTargets\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "comment": {
+                    "description": "\u610F\u89C1",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowTaskActionResponse",
+                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
                   "type": "object",
                   "properties": {
                     "instanceId": {
@@ -62080,12 +62190,12 @@
         },
         "responses": {
           "200": {
-            "description": "\u529E\u7406\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "WorkflowTaskActionResponse",
-                  "description": "\u529E\u7406\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
                   "type": "object",
                   "properties": {
                     "instanceId": {
@@ -89091,6 +89201,13 @@
           "formData": {
             "description": "\u4EFB\u52A1\u8868\u5355\u6570\u636E\uFF08JSON \u5BF9\u8C61\u6587\u672C\uFF09",
             "type": "string"
+          },
+          "returnTargets": {
+            "description": "\u53EF\u4EE5\u9000\u56DE\u5230\u7684\u8282\u70B9\uFF0C\u6700\u8FD1\u8D70\u8FC7\u7684\u5728\u524D\uFF08\u7B2C\u4E00\u4E2A\u5373\u4E0A\u4E00\u6B65\uFF1B\u4E3A\u7A7A\u65F6\u4E0D\u80FD\u9000\u56DE\uFF09",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowReturnTargetResponse"
+            }
           }
         },
         "required": [
@@ -89100,7 +89217,8 @@
           "title",
           "createdAt",
           "allowedOutcomes",
-          "formData"
+          "formData",
+          "returnTargets"
         ]
       },
       "WorkflowApprovalTimelineItem": {
@@ -89179,6 +89297,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "targetNodeName": {
+            "description": "\u9000\u56DE\u7684\u76EE\u6807\u8282\u70B9",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -89197,7 +89322,8 @@
           "CarbonCopied",
           "AutoDecided",
           "Pending",
-          "Finished"
+          "Finished",
+          "Returned"
         ]
       },
       "WorkflowBusinessStatus": {
@@ -89542,6 +89668,24 @@
           "Compensated"
         ]
       },
+      "WorkflowReturnTargetResponse": {
+        "description": "\u53EF\u4EE5\u9000\u56DE\u5230\u7684\u8282\u70B9",
+        "type": "object",
+        "properties": {
+          "nodeId": {
+            "description": "\u8282\u70B9 ID",
+            "type": "string"
+          },
+          "nodeName": {
+            "description": "\u8282\u70B9\u540D",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "nodeName"
+        ]
+      },
       "WorkflowTaskRecordAction": {
         "description": "\u5BA1\u6279\u8BB0\u5F55\u7684\u52A8\u4F5C",
         "type": "string",
@@ -89549,7 +89693,8 @@
           "Completed",
           "Transferred",
           "AddedAssignees",
-          "CarbonCopied"
+          "CarbonCopied",
+          "Returned"
         ]
       },
       "WorkflowTaskResponse": {

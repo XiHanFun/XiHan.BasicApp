@@ -581,7 +581,7 @@ export interface paths {
         put?: never;
         /**
          * List approvals I handled
-         * @description Page through the tasks the caller completed, transferred or added approvers to, newest first, with the instance's current status.
+         * @description Page through the tasks the caller completed, returned, transferred or added approvers to, newest first, with the instance's current status.
          *
          *     Requires sign-in.
          */
@@ -10098,6 +10098,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}:return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return task
+         * @description Send the instance of one of the caller's tasks back to an earlier node to be handled again; without a target it goes back one step. The nodes it can go back to are listed on the task in the approval detail.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}:transfer": {
         parameters: {
             query?: never;
@@ -19267,6 +19289,8 @@ export interface components {
             allowedOutcomes: string[];
             /** @description 任务表单数据（JSON 对象文本） */
             formData: string;
+            /** @description 可以退回到的节点，最近走过的在前（第一个即上一步；为空时不能退回） */
+            returnTargets: components["schemas"]["WorkflowReturnTargetResponse"][];
         };
         /** @description 审批轨迹的一项 */
         WorkflowApprovalTimelineItem: {
@@ -19296,12 +19320,14 @@ export interface components {
              * @description 时间
              */
             time?: string | null;
+            /** @description 退回的目标节点 */
+            targetNodeName?: string | null;
         };
         /**
          * @description 审批轨迹的种类
          * @enum {string}
          */
-        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished";
+        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned";
         /** @enum {string} */
         WorkflowBusinessStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Terminated";
         /** @description 一个审批业务 */
@@ -19457,11 +19483,18 @@ export interface components {
         };
         /** @enum {string} */
         WorkflowNodeInstanceStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Compensated";
+        /** @description 可以退回到的节点 */
+        WorkflowReturnTargetResponse: {
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 节点名 */
+            nodeName: string;
+        };
         /**
          * @description 审批记录的动作
          * @enum {string}
          */
-        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied";
+        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned";
         /** @description 一条待办 */
         WorkflowTaskResponse: {
             /**
@@ -51150,7 +51183,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 办理、转办或加签之后的实例 */
+            /** @description 办理、退回、转办或加签之后的实例 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -51209,7 +51242,64 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 办理、转办或加签之后的实例 */
+            /** @description 办理、退回、转办或加签之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "tasks.return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 退回 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 任务 ID
+                     */
+                    id: string;
+                    /** @description 退回到哪个节点（不填即上一步；可选的节点见审批详情待办里的 returnTargets） */
+                    targetNodeId?: string | null;
+                    /** @description 意见 */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 办理、退回、转办或加签之后的实例 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -51269,7 +51359,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 办理、转办或加签之后的实例 */
+            /** @description 办理、退回、转办或加签之后的实例 */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -56,6 +56,7 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(CompleteTaskRequest))]
 [JsonSerializable(typeof(TransferTaskRequest))]
 [JsonSerializable(typeof(AddTaskAssigneesRequest))]
+[JsonSerializable(typeof(ReturnTaskRequest))]
 [JsonSerializable(typeof(WorkflowTaskActionResponse))]
 [JsonSerializable(typeof(PageResult<WorkflowApprovalRecordResponse>))]
 [JsonSerializable(typeof(PageResult<WorkflowApprovalInstanceResponse>))]

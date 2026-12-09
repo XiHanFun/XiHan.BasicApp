@@ -160,6 +160,11 @@ public enum WorkflowBusinessChangeKind
     /// 管理员恢复
     /// </summary>
     Resume = 8,
+
+    /// <summary>
+    /// 审批人退回到前面的节点
+    /// </summary>
+    Return = 20,
 }
 
 /// <summary>
