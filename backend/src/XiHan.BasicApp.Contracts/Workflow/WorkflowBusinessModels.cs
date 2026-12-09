@@ -160,6 +160,36 @@ public enum WorkflowBusinessChangeKind
     /// 管理员恢复
     /// </summary>
     Resume = 8,
+
+    /// <summary>
+    /// 审批人退回到前面的节点
+    /// </summary>
+    Return = 20,
+
+    /// <summary>
+    /// 管理员把一条待办改派给另一位受理人
+    /// </summary>
+    Reassign = 21,
+
+    /// <summary>
+    /// 管理员把实例跳转到指定节点
+    /// </summary>
+    Jump = 22,
+
+    /// <summary>
+    /// 审批人减掉同一节点还没办理的受理人
+    /// </summary>
+    RemoveAssignees = 23,
+
+    /// <summary>
+    /// 审批人撤销自己的审批意见，节点重新等待办理
+    /// </summary>
+    Revoke = 24,
+
+    /// <summary>
+    /// 发起人重新提交退回给自己的流程
+    /// </summary>
+    Resubmit = 25,
 }
 
 /// <summary>

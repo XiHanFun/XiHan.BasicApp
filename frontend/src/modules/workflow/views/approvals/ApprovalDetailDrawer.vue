@@ -10,7 +10,7 @@ import type { ResponseOf } from '~/contracts'
 import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhSeparator, XhStepsDescription, XhStepsIndicator, XhStepsItem, XhStepsList, XhStepsRoot, XhStepsSeparator, XhStepsTitle, XhStepsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, defineAsyncComponent, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Icon, XInput, XJsonBlock, XPopconfirm } from '~/components'
+import { Icon, XInput, XJsonBlock, XPopconfirm, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { approvals, tasks } from '~/contracts'
 import { prepareViewSources, resolveView } from '~/router/views'
@@ -18,14 +18,18 @@ import { formatDate } from '~/utils'
 import WorkflowUserPicker from '../../components/WorkflowUserPicker.vue'
 import { instanceStatusTone, outcomeTone } from '../instances/instance-labels'
 import { handleOutcomes, instanceStatusLabel, outcomeLabel } from './approval-labels'
+import { canReturn } from './approval-return'
 import { buildApprovalSteps } from './approval-steps'
 import ApprovalFormPanel from './ApprovalFormPanel.vue'
+import ApprovalOpinionPicker from './ApprovalOpinionPicker.vue'
+import ApprovalReturnForm from './ApprovalReturnForm.vue'
 
 /**
  * 审批详情抽屉：业务单据 + 办理区 + 审批轨迹
  * 单据由审批业务登记的视图组件渲染（组件路径与菜单的组件路径同口径，按页面登记表解析；props：businessId / data / mode / nodeId）；
- * 组件若暴露 getVariables()，办理时把返回值作为附加变量一并提交（审批人补填的业务字段）；
- * 不是审批业务的流程绑了表单时，单据区按我的字段权限渲染表单（ApprovalFormPanel），办理时只提交本节点可写的字段
+ * 组件若暴露 getVariables()，办理与重新提交时把返回值作为附加变量一并提交（审批人补填、发起人改过的业务字段）；
+ * 不是审批业务的流程绑了表单时，单据区按我的字段权限渲染表单（ApprovalFormPanel），办理与重新提交时只提交本节点可写的字段；
+ * 退回给发起人的待办只能重新提交；办过的人在下一步还没人办理时可以撤销自己的意见
  */
 defineOptions({ name: 'ApprovalDetailDrawer' })
 
@@ -35,7 +39,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** 办理、转办、加签或撤回之后（列表据此刷新） */
+  /** 办理、退回、转办、加签、减签、重新提交、撤销、催办或撤回之后（列表据此刷新） */
   changed: []
 }>()
 
@@ -54,16 +58,18 @@ const formData = ref<unknown>(null)
 
 const comment = ref('')
 const submitting = ref(false)
-const mode = ref<'none' | 'transfer' | 'addSign'>('none')
+const mode = ref<'none' | 'transfer' | 'addSign' | 'removeSign' | 'return'>('none')
 const transferTarget = ref<string | null>(null)
 const addSignUsers = ref<string[]>([])
+const removeSignUsers = ref<string[]>([])
 const withdrawReason = ref('')
-/** 转办对象与加签用户的必填报在字段下方；后端返回的错误用 toast */
+/** 转办对象、加签与减签用户的必填报在字段下方；后端返回的错误用 toast */
 const handleSection = useTemplateRef<HTMLElement>('handleSection')
 const handleFieldErrors = useFieldErrors({
   validate: () => ({
     transferTarget: mode.value === 'transfer' && !transferTarget.value && t('workflow.approvals.transfer_required'),
     addSignUsers: mode.value === 'addSign' && addSignUsers.value.length === 0 && t('workflow.approvals.add_sign_required'),
+    removeSignUsers: mode.value === 'removeSign' && removeSignUsers.value.length === 0 && t('workflow.approvals.remove_sign_required'),
   }),
   root: handleSection,
 })
@@ -72,6 +78,8 @@ const handleFieldErrors = useFieldErrors({
 watch(mode, () => handleFieldErrors.clear())
 
 const outcomes = computed(() => handleOutcomes(detail.value?.task?.allowedOutcomes ?? []))
+/** 可减掉的受理人（同一节点还没办理的别人） */
+const removableOptions = computed(() => (detail.value?.task?.removableAssignees ?? []).map(user => ({ label: user.userName, value: user.userId })))
 /** 非审批业务流程：节点表单数据原文（空对象不展示） */
 const taskFormJson = computed(() => {
   const json = detail.value?.task?.formData?.trim()
@@ -111,6 +119,7 @@ async function load() {
   mode.value = 'none'
   comment.value = ''
   withdrawReason.value = ''
+  removeSignUsers.value = []
   try {
     const result = await approvals.get({ id: props.instanceId, taskId: props.taskId ?? null })
     detail.value = result
@@ -212,6 +221,101 @@ async function addSign() {
     await tasks.addAssignees({ id: task.taskId, userIds: addSignUsers.value, comment: comment.value.trim() || null })
     toast.success(t('workflow.approvals.msg_add_signed'))
     finish()
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
+  }
+  finally {
+    submitting.value = false
+  }
+}
+
+async function removeSign() {
+  const task = detail.value?.task
+  if (!task)
+    return
+  if (!handleFieldErrors.check())
+    return
+  submitting.value = true
+  try {
+    await tasks.removeAssignees({ id: task.taskId, userIds: removeSignUsers.value, comment: comment.value.trim() || null })
+    toast.success(t('workflow.approvals.msg_remove_signed'))
+    finish()
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
+  }
+  finally {
+    submitting.value = false
+  }
+}
+
+async function resubmit() {
+  const task = detail.value?.task
+  if (!task)
+    return
+  const variables = detail.value?.business
+    ? formRef.value?.getVariables?.()
+    : approvalFormRef.value?.getVariables('approved')
+  // 表单没通过校验：问题已标在字段上
+  if (variables === null)
+    return
+  submitting.value = true
+  try {
+    const result = await tasks.resubmit({
+      id: task.taskId,
+      comment: comment.value.trim() || null,
+      variables: variables && Object.keys(variables).length > 0
+        ? JSON.stringify(variables)
+        : null,
+    })
+    if (result.faultMessage)
+      toast.warning(t('workflow.approvals.warn_faulted', { message: result.faultMessage }))
+    else
+      toast.success(t('workflow.approvals.msg_resubmitted'))
+    finish()
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
+  }
+  finally {
+    submitting.value = false
+  }
+}
+
+async function revoke() {
+  if (!detail.value)
+    return
+  submitting.value = true
+  try {
+    const result = await approvals.revoke({ id: detail.value.instanceId, comment: null })
+    if (result.faultMessage)
+      toast.warning(t('workflow.approvals.warn_faulted', { message: result.faultMessage }))
+    else
+      toast.success(t('workflow.approvals.msg_revoked'))
+    finish()
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
+  }
+  finally {
+    submitting.value = false
+  }
+}
+
+async function urge() {
+  if (!detail.value)
+    return
+  const instanceId = detail.value.instanceId
+  submitting.value = true
+  try {
+    const result = await approvals.urge({ id: instanceId, comment: null })
+    toast.success(t('workflow.approvals.msg_urged', { count: result.urged }))
+    emit('changed')
+    // 只刷新轨迹，单据与办理区不动
+    const fresh = await approvals.get({ id: instanceId, taskId: props.taskId ?? null })
+    if (detail.value?.instanceId === instanceId)
+      detail.value = { ...detail.value, timeline: fresh.timeline, canUrge: fresh.canUrge }
   }
   catch (error) {
     toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
@@ -327,7 +431,10 @@ async function withdraw() {
         <section v-if="detail.task" ref="handleSection" class="flex flex-col gap-2" :aria-label="t('workflow.approvals.section_handle')">
           <XhSeparator>{{ t('workflow.approvals.section_handle') }} · {{ detail.task.nodeName }}</XhSeparator>
           <XhFieldRoot>
-            <XhFieldLabel>{{ t('workflow.approvals.comment') }}</XhFieldLabel>
+            <div class="flex items-center justify-between gap-2">
+              <XhFieldLabel>{{ t('workflow.approvals.comment') }}</XhFieldLabel>
+              <ApprovalOpinionPicker v-model:comment="comment" />
+            </div>
             <XhFieldControl>
               <XInput
                 v-model:value="comment"
@@ -383,6 +490,48 @@ async function withdraw() {
             </div>
           </div>
 
+          <div v-else-if="mode === 'removeSign'" class="flex flex-col gap-2">
+            <XhFieldRoot :invalid="handleFieldErrors.invalid('removeSignUsers')" required>
+              <XhFieldLabel>{{ t('workflow.approvals.remove_sign_users') }}</XhFieldLabel>
+              <XhFieldControl>
+                <XSelect
+                  multiple
+                  :value="removeSignUsers"
+                  :options="removableOptions"
+                  :placeholder="t('workflow.approvals.user_placeholder')"
+                  @update:value="(value: string | number | Array<string | number> | null) => removeSignUsers = Array.isArray(value) ? value.map(String) : (value ? [String(value)] : [])"
+                />
+              </XhFieldControl>
+              <XhFieldErrorText>{{ handleFieldErrors.error('removeSignUsers') }}</XhFieldErrorText>
+            </XhFieldRoot>
+            <div class="flex justify-end gap-2">
+              <XhButton variant="subtle" size="sm" :disabled="submitting" @click="mode = 'none'">
+                {{ t('workflow.approvals.btn_back') }}
+              </XhButton>
+              <XhButton tone="warning" size="sm" :loading="submitting" @click="removeSign">
+                {{ t('workflow.approvals.btn_confirm_remove_sign') }}
+              </XhButton>
+            </div>
+          </div>
+
+          <ApprovalReturnForm
+            v-else-if="mode === 'return'"
+            :task="detail.task"
+            :comment="comment"
+            @back="mode = 'none'"
+            @done="finish"
+          />
+
+          <!-- 退回给发起人的待办：改过单据后重新提交，没有别的办理方式 -->
+          <div v-else-if="detail.task.resubmit" class="flex flex-wrap items-center gap-2">
+            <p class="flex-1 text-sm text-muted-foreground">
+              {{ t('workflow.approvals.resubmit_hint') }}
+            </p>
+            <XhButton size="sm" :loading="submitting" @click="resubmit">
+              {{ t('workflow.approvals.btn_resubmit') }}
+            </XhButton>
+          </div>
+
           <div v-else class="flex flex-wrap items-center gap-2">
             <XhButton
               v-for="outcome in outcomes"
@@ -396,25 +545,46 @@ async function withdraw() {
               {{ outcome === 'approved' ? t('workflow.approvals.btn_approve') : outcome === 'rejected' ? t('workflow.approvals.btn_reject') : outcome }}
             </XhButton>
             <span class="flex-1" />
+            <XhButton v-if="canReturn(detail.task)" variant="subtle" size="sm" :disabled="submitting" @click="mode = 'return'">
+              {{ t('workflow.approvals.btn_return') }}
+            </XhButton>
             <XhButton variant="subtle" size="sm" :disabled="submitting" @click="mode = 'transfer'">
               {{ t('workflow.approvals.btn_transfer') }}
             </XhButton>
             <XhButton variant="subtle" size="sm" :disabled="submitting" @click="mode = 'addSign'">
               {{ t('workflow.approvals.btn_add_sign') }}
             </XhButton>
+            <XhButton v-if="removableOptions.length > 0" variant="subtle" size="sm" :disabled="submitting" @click="mode = 'removeSign'">
+              {{ t('workflow.approvals.btn_remove_sign') }}
+            </XhButton>
           </div>
         </section>
 
-        <!-- 撤回（发起人、流程进行中） -->
-        <section v-if="detail.canWithdraw" class="flex items-center gap-2">
+        <!-- 催办与撤回（发起人、流程进行中），撤销自己的审批意见（办过的人、下一步还没人办理） -->
+        <section v-if="detail.canWithdraw || detail.canUrge || detail.canRevoke" class="flex items-center justify-end gap-2">
           <XInput
+            v-if="detail.canWithdraw"
             v-model:value="withdrawReason"
             class="flex-1"
             size="sm"
             :aria-label="t('workflow.approvals.withdraw_reason')"
             :placeholder="t('workflow.approvals.withdraw_reason')"
           />
-          <XPopconfirm :title="t('workflow.approvals.withdraw_confirm')" @confirm="withdraw">
+          <XPopconfirm v-if="detail.canRevoke" :title="t('workflow.approvals.revoke_confirm')" @confirm="revoke">
+            <template #trigger>
+              <XhButton tone="warning" variant="outline" size="sm" :loading="submitting">
+                {{ t('workflow.approvals.btn_revoke') }}
+              </XhButton>
+            </template>
+          </XPopconfirm>
+          <XPopconfirm v-if="detail.canUrge" :title="t('workflow.approvals.urge_confirm')" @confirm="urge">
+            <template #trigger>
+              <XhButton variant="outline" size="sm" :loading="submitting">
+                {{ t('workflow.approvals.btn_urge') }}
+              </XhButton>
+            </template>
+          </XPopconfirm>
+          <XPopconfirm v-if="detail.canWithdraw" :title="t('workflow.approvals.withdraw_confirm')" @confirm="withdraw">
             <template #trigger>
               <XhButton tone="danger" variant="outline" size="sm" :loading="submitting">
                 {{ t('workflow.approvals.btn_withdraw') }}

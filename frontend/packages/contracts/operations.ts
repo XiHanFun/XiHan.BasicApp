@@ -43,6 +43,8 @@ export const routes = {
   'approvals.list-cc': { method: 'POST', template: '/api/approvals:list-cc', path: [], query: [], success: 200 },
   'approvals.list-done': { method: 'POST', template: '/api/approvals:list-done', path: [], query: [], success: 200 },
   'approvals.list-started': { method: 'POST', template: '/api/approvals:list-started', path: [], query: [], success: 200 },
+  'approvals.revoke': { method: 'POST', template: '/api/approvals/{id}:revoke', path: ['id'], query: [], success: 200 },
+  'approvals.urge': { method: 'POST', template: '/api/approvals/{id}:urge', path: ['id'], query: [], success: 200 },
   'approvals.withdraw': { method: 'POST', template: '/api/approvals/{id}:withdraw', path: ['id'], query: [], success: 200 },
   'auth.activate-roles': { method: 'POST', template: '/api/auth:activate-roles', path: [], query: [], success: 200 },
   'auth.begin-passkey-login': { method: 'POST', template: '/api/auth:begin-passkey-login', path: [], query: [], success: 200 },
@@ -356,6 +358,14 @@ export const routes = {
   'my-webhook-subscriptions.reset-secret': { method: 'POST', template: '/api/my-webhook-subscriptions/{id}:reset-secret', path: ['id'], query: [], success: 200 },
   'my-webhook-subscriptions.set-status': { method: 'POST', template: '/api/my-webhook-subscriptions/{id}:set-status', path: ['id'], query: [], success: 200 },
   'my-webhook-subscriptions.update': { method: 'PUT', template: '/api/my-webhook-subscriptions/{id}', path: ['id'], query: [], success: 200 },
+  'my-workflow-delegations.create': { method: 'POST', template: '/api/my-workflow-delegations', path: [], query: [], success: 201 },
+  'my-workflow-delegations.delete': { method: 'DELETE', template: '/api/my-workflow-delegations', path: [], query: ['ids'], success: 200 },
+  'my-workflow-delegations.list': { method: 'GET', template: '/api/my-workflow-delegations', path: [], query: [], success: 200 },
+  'my-workflow-delegations.update': { method: 'PUT', template: '/api/my-workflow-delegations/{id}', path: ['id'], query: [], success: 200 },
+  'my-workflow-opinions.create': { method: 'POST', template: '/api/my-workflow-opinions', path: [], query: [], success: 201 },
+  'my-workflow-opinions.delete': { method: 'DELETE', template: '/api/my-workflow-opinions', path: [], query: ['ids'], success: 200 },
+  'my-workflow-opinions.list': { method: 'GET', template: '/api/my-workflow-opinions', path: [], query: [], success: 200 },
+  'my-workflow-opinions.update': { method: 'PUT', template: '/api/my-workflow-opinions/{id}', path: ['id'], query: [], success: 200 },
   'notifications.create': { method: 'POST', template: '/api/notifications', path: [], query: [], success: 201 },
   'notifications.delete': { method: 'DELETE', template: '/api/notifications', path: [], query: ['ids'], success: 200 },
   'notifications.get': { method: 'GET', template: '/api/notifications/{id}', path: ['id'], query: [], success: 200 },
@@ -541,8 +551,12 @@ export const routes = {
   'storage-configs.update': { method: 'PUT', template: '/api/storage-configs/{id}', path: ['id'], query: [], success: 200 },
   'subscription.get': { method: 'GET', template: '/api/subscription', path: [], query: [], success: 200 },
   'tasks.add-assignees': { method: 'POST', template: '/api/tasks/{id}:add-assignees', path: ['id'], query: [], success: 200 },
+  'tasks.approve': { method: 'POST', template: '/api/tasks:approve', path: [], query: [], success: 200 },
   'tasks.complete': { method: 'POST', template: '/api/tasks/{id}:complete', path: ['id'], query: [], success: 200 },
   'tasks.list': { method: 'POST', template: '/api/tasks:list', path: [], query: [], success: 200 },
+  'tasks.remove-assignees': { method: 'POST', template: '/api/tasks/{id}:remove-assignees', path: ['id'], query: [], success: 200 },
+  'tasks.resubmit': { method: 'POST', template: '/api/tasks/{id}:resubmit', path: ['id'], query: [], success: 200 },
+  'tasks.return': { method: 'POST', template: '/api/tasks/{id}:return', path: ['id'], query: [], success: 200 },
   'tasks.transfer': { method: 'POST', template: '/api/tasks/{id}:transfer', path: ['id'], query: [], success: 200 },
   'telegram-bots.create': { method: 'POST', template: '/api/telegram-bots', path: [], query: [], success: 201 },
   'telegram-bots.delete': { method: 'DELETE', template: '/api/telegram-bots', path: [], query: ['ids'], success: 200 },
@@ -621,22 +635,29 @@ export const routes = {
   'workflow-definitions.activity-types': { method: 'GET', template: '/api/workflow-definitions:activity-types', path: [], query: [], success: 200 },
   'workflow-definitions.archive': { method: 'POST', template: '/api/workflow-definitions:archive', path: [], query: [], success: 200 },
   'workflow-definitions.business-types': { method: 'GET', template: '/api/workflow-definitions:business-types', path: [], query: [], success: 200 },
+  'workflow-definitions.copy': { method: 'POST', template: '/api/workflow-definitions/{id}:copy', path: ['id'], query: [], success: 200 },
   'workflow-definitions.create': { method: 'POST', template: '/api/workflow-definitions', path: [], query: [], success: 201 },
   'workflow-definitions.delete': { method: 'DELETE', template: '/api/workflow-definitions', path: [], query: ['ids'], success: 200 },
   'workflow-definitions.disable': { method: 'POST', template: '/api/workflow-definitions:disable', path: [], query: [], success: 200 },
+  'workflow-definitions.export': { method: 'GET', template: '/api/workflow-definitions:export', path: [], query: ['ids'], success: 200 },
   'workflow-definitions.get': { method: 'GET', template: '/api/workflow-definitions/{id}', path: ['id'], query: [], success: 200 },
+  'workflow-definitions.import': { method: 'POST', template: '/api/workflow-definitions:import', path: [], query: [], success: 200 },
   'workflow-definitions.list': { method: 'POST', template: '/api/workflow-definitions:list', path: [], query: [], success: 200 },
   'workflow-definitions.list-form-templates': { method: 'GET', template: '/api/workflow-definitions:list-form-templates', path: [], query: [], success: 200 },
   'workflow-definitions.new-version': { method: 'POST', template: '/api/workflow-definitions:new-version', path: [], query: [], success: 200 },
   'workflow-definitions.publish': { method: 'POST', template: '/api/workflow-definitions/{id}:publish', path: ['id'], query: [], success: 200 },
+  'workflow-definitions.simulate': { method: 'POST', template: '/api/workflow-definitions/{id}:simulate', path: ['id'], query: [], success: 200 },
   'workflow-definitions.update': { method: 'PUT', template: '/api/workflow-definitions/{id}', path: ['id'], query: [], success: 200 },
   'workflow-instances.cancel': { method: 'POST', template: '/api/workflow-instances:cancel', path: [], query: [], success: 200 },
   'workflow-instances.get': { method: 'GET', template: '/api/workflow-instances/{id}', path: ['id'], query: [], success: 200 },
+  'workflow-instances.jump': { method: 'POST', template: '/api/workflow-instances/{id}:jump', path: ['id'], query: [], success: 200 },
   'workflow-instances.list': { method: 'POST', template: '/api/workflow-instances:list', path: [], query: [], success: 200 },
+  'workflow-instances.reassign': { method: 'POST', template: '/api/workflow-instances/{id}:reassign', path: ['id'], query: [], success: 200 },
   'workflow-instances.resume': { method: 'POST', template: '/api/workflow-instances:resume', path: [], query: [], success: 200 },
   'workflow-instances.retry': { method: 'POST', template: '/api/workflow-instances:retry', path: [], query: [], success: 200 },
   'workflow-instances.signal': { method: 'POST', template: '/api/workflow-instances:signal', path: [], query: [], success: 200 },
   'workflow-instances.start': { method: 'POST', template: '/api/workflow-instances:start', path: [], query: [], success: 200 },
+  'workflow-instances.statistics': { method: 'GET', template: '/api/workflow-instances:statistics', path: [], query: ['from', 'to', 'definitionName'], success: 200 },
   'workflow-instances.suspend': { method: 'POST', template: '/api/workflow-instances:suspend', path: [], query: [], success: 200 },
   'workflow-instances.terminate': { method: 'POST', template: '/api/workflow-instances:terminate', path: [], query: [], success: 200 },
   'workflow-launches.get-form': { method: 'GET', template: '/api/workflow-launches:get-form', path: [], query: ['name'], success: 200 },
@@ -709,6 +730,8 @@ export const approvals = {
   listCc: (request: RequestOf<'approvals.list-cc'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-cc'>, ResponseOf<'approvals.list-cc'>>('approvals.list-cc', routes['approvals.list-cc'], request, options),
   listDone: (request: RequestOf<'approvals.list-done'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-done'>, ResponseOf<'approvals.list-done'>>('approvals.list-done', routes['approvals.list-done'], request, options),
   listStarted: (request: RequestOf<'approvals.list-started'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-started'>, ResponseOf<'approvals.list-started'>>('approvals.list-started', routes['approvals.list-started'], request, options),
+  revoke: (request: RequestOf<'approvals.revoke'>, options?: CallOptions) => invoke<RequestOf<'approvals.revoke'>, ResponseOf<'approvals.revoke'>>('approvals.revoke', routes['approvals.revoke'], request, options),
+  urge: (request: RequestOf<'approvals.urge'>, options?: CallOptions) => invoke<RequestOf<'approvals.urge'>, ResponseOf<'approvals.urge'>>('approvals.urge', routes['approvals.urge'], request, options),
   withdraw: (request: RequestOf<'approvals.withdraw'>, options?: CallOptions) => invoke<RequestOf<'approvals.withdraw'>, ResponseOf<'approvals.withdraw'>>('approvals.withdraw', routes['approvals.withdraw'], request, options),
 }
 
@@ -1228,6 +1251,22 @@ export const myWebhookSubscriptions = {
   update: (request: RequestOf<'my-webhook-subscriptions.update'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.update'>, ResponseOf<'my-webhook-subscriptions.update'>>('my-webhook-subscriptions.update', routes['my-webhook-subscriptions.update'], request, options),
 }
 
+/** 资源 `my-workflow-delegations` 的操作 */
+export const myWorkflowDelegations = {
+  create: (request: RequestOf<'my-workflow-delegations.create'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.create'>, ResponseOf<'my-workflow-delegations.create'>>('my-workflow-delegations.create', routes['my-workflow-delegations.create'], request, options),
+  delete: (request: RequestOf<'my-workflow-delegations.delete'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.delete'>, ResponseOf<'my-workflow-delegations.delete'>>('my-workflow-delegations.delete', routes['my-workflow-delegations.delete'], request, options),
+  list: (request: RequestOf<'my-workflow-delegations.list'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.list'>, ResponseOf<'my-workflow-delegations.list'>>('my-workflow-delegations.list', routes['my-workflow-delegations.list'], request, options),
+  update: (request: RequestOf<'my-workflow-delegations.update'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.update'>, ResponseOf<'my-workflow-delegations.update'>>('my-workflow-delegations.update', routes['my-workflow-delegations.update'], request, options),
+}
+
+/** 资源 `my-workflow-opinions` 的操作 */
+export const myWorkflowOpinions = {
+  create: (request: RequestOf<'my-workflow-opinions.create'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.create'>, ResponseOf<'my-workflow-opinions.create'>>('my-workflow-opinions.create', routes['my-workflow-opinions.create'], request, options),
+  delete: (request: RequestOf<'my-workflow-opinions.delete'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.delete'>, ResponseOf<'my-workflow-opinions.delete'>>('my-workflow-opinions.delete', routes['my-workflow-opinions.delete'], request, options),
+  list: (request: RequestOf<'my-workflow-opinions.list'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.list'>, ResponseOf<'my-workflow-opinions.list'>>('my-workflow-opinions.list', routes['my-workflow-opinions.list'], request, options),
+  update: (request: RequestOf<'my-workflow-opinions.update'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-opinions.update'>, ResponseOf<'my-workflow-opinions.update'>>('my-workflow-opinions.update', routes['my-workflow-opinions.update'], request, options),
+}
+
 /** 资源 `notifications` 的操作 */
 export const notifications = {
   create: (request: RequestOf<'notifications.create'>, options?: CallOptions) => invoke<RequestOf<'notifications.create'>, ResponseOf<'notifications.create'>>('notifications.create', routes['notifications.create'], request, options),
@@ -1551,8 +1590,12 @@ export const subscription = {
 /** 资源 `tasks` 的操作 */
 export const tasks = {
   addAssignees: (request: RequestOf<'tasks.add-assignees'>, options?: CallOptions) => invoke<RequestOf<'tasks.add-assignees'>, ResponseOf<'tasks.add-assignees'>>('tasks.add-assignees', routes['tasks.add-assignees'], request, options),
+  approve: (request: RequestOf<'tasks.approve'>, options?: CallOptions) => invoke<RequestOf<'tasks.approve'>, ResponseOf<'tasks.approve'>>('tasks.approve', routes['tasks.approve'], request, options),
   complete: (request: RequestOf<'tasks.complete'>, options?: CallOptions) => invoke<RequestOf<'tasks.complete'>, ResponseOf<'tasks.complete'>>('tasks.complete', routes['tasks.complete'], request, options),
   list: (request: RequestOf<'tasks.list'>, options?: CallOptions) => invoke<RequestOf<'tasks.list'>, ResponseOf<'tasks.list'>>('tasks.list', routes['tasks.list'], request, options),
+  removeAssignees: (request: RequestOf<'tasks.remove-assignees'>, options?: CallOptions) => invoke<RequestOf<'tasks.remove-assignees'>, ResponseOf<'tasks.remove-assignees'>>('tasks.remove-assignees', routes['tasks.remove-assignees'], request, options),
+  resubmit: (request: RequestOf<'tasks.resubmit'>, options?: CallOptions) => invoke<RequestOf<'tasks.resubmit'>, ResponseOf<'tasks.resubmit'>>('tasks.resubmit', routes['tasks.resubmit'], request, options),
+  return: (request: RequestOf<'tasks.return'>, options?: CallOptions) => invoke<RequestOf<'tasks.return'>, ResponseOf<'tasks.return'>>('tasks.return', routes['tasks.return'], request, options),
   transfer: (request: RequestOf<'tasks.transfer'>, options?: CallOptions) => invoke<RequestOf<'tasks.transfer'>, ResponseOf<'tasks.transfer'>>('tasks.transfer', routes['tasks.transfer'], request, options),
 }
 
@@ -1691,14 +1734,18 @@ export const workflowDefinitions = {
   activityTypes: (request: RequestOf<'workflow-definitions.activity-types'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.activity-types'>, ResponseOf<'workflow-definitions.activity-types'>>('workflow-definitions.activity-types', routes['workflow-definitions.activity-types'], request, options),
   archive: (request: RequestOf<'workflow-definitions.archive'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.archive'>, ResponseOf<'workflow-definitions.archive'>>('workflow-definitions.archive', routes['workflow-definitions.archive'], request, options),
   businessTypes: (request: RequestOf<'workflow-definitions.business-types'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.business-types'>, ResponseOf<'workflow-definitions.business-types'>>('workflow-definitions.business-types', routes['workflow-definitions.business-types'], request, options),
+  copy: (request: RequestOf<'workflow-definitions.copy'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.copy'>, ResponseOf<'workflow-definitions.copy'>>('workflow-definitions.copy', routes['workflow-definitions.copy'], request, options),
   create: (request: RequestOf<'workflow-definitions.create'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.create'>, ResponseOf<'workflow-definitions.create'>>('workflow-definitions.create', routes['workflow-definitions.create'], request, options),
   delete: (request: RequestOf<'workflow-definitions.delete'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.delete'>, ResponseOf<'workflow-definitions.delete'>>('workflow-definitions.delete', routes['workflow-definitions.delete'], request, options),
   disable: (request: RequestOf<'workflow-definitions.disable'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.disable'>, ResponseOf<'workflow-definitions.disable'>>('workflow-definitions.disable', routes['workflow-definitions.disable'], request, options),
+  export: (request: RequestOf<'workflow-definitions.export'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.export'>, ResponseOf<'workflow-definitions.export'>>('workflow-definitions.export', routes['workflow-definitions.export'], request, options),
   get: (request: RequestOf<'workflow-definitions.get'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.get'>, ResponseOf<'workflow-definitions.get'>>('workflow-definitions.get', routes['workflow-definitions.get'], request, options),
+  import: (request: RequestOf<'workflow-definitions.import'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.import'>, ResponseOf<'workflow-definitions.import'>>('workflow-definitions.import', routes['workflow-definitions.import'], request, options),
   list: (request: RequestOf<'workflow-definitions.list'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.list'>, ResponseOf<'workflow-definitions.list'>>('workflow-definitions.list', routes['workflow-definitions.list'], request, options),
   listFormTemplates: (request: RequestOf<'workflow-definitions.list-form-templates'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.list-form-templates'>, ResponseOf<'workflow-definitions.list-form-templates'>>('workflow-definitions.list-form-templates', routes['workflow-definitions.list-form-templates'], request, options),
   newVersion: (request: RequestOf<'workflow-definitions.new-version'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.new-version'>, ResponseOf<'workflow-definitions.new-version'>>('workflow-definitions.new-version', routes['workflow-definitions.new-version'], request, options),
   publish: (request: RequestOf<'workflow-definitions.publish'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.publish'>, ResponseOf<'workflow-definitions.publish'>>('workflow-definitions.publish', routes['workflow-definitions.publish'], request, options),
+  simulate: (request: RequestOf<'workflow-definitions.simulate'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.simulate'>, ResponseOf<'workflow-definitions.simulate'>>('workflow-definitions.simulate', routes['workflow-definitions.simulate'], request, options),
   update: (request: RequestOf<'workflow-definitions.update'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.update'>, ResponseOf<'workflow-definitions.update'>>('workflow-definitions.update', routes['workflow-definitions.update'], request, options),
 }
 
@@ -1706,11 +1753,14 @@ export const workflowDefinitions = {
 export const workflowInstances = {
   cancel: (request: RequestOf<'workflow-instances.cancel'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.cancel'>, ResponseOf<'workflow-instances.cancel'>>('workflow-instances.cancel', routes['workflow-instances.cancel'], request, options),
   get: (request: RequestOf<'workflow-instances.get'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.get'>, ResponseOf<'workflow-instances.get'>>('workflow-instances.get', routes['workflow-instances.get'], request, options),
+  jump: (request: RequestOf<'workflow-instances.jump'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.jump'>, ResponseOf<'workflow-instances.jump'>>('workflow-instances.jump', routes['workflow-instances.jump'], request, options),
   list: (request: RequestOf<'workflow-instances.list'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.list'>, ResponseOf<'workflow-instances.list'>>('workflow-instances.list', routes['workflow-instances.list'], request, options),
+  reassign: (request: RequestOf<'workflow-instances.reassign'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.reassign'>, ResponseOf<'workflow-instances.reassign'>>('workflow-instances.reassign', routes['workflow-instances.reassign'], request, options),
   resume: (request: RequestOf<'workflow-instances.resume'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.resume'>, ResponseOf<'workflow-instances.resume'>>('workflow-instances.resume', routes['workflow-instances.resume'], request, options),
   retry: (request: RequestOf<'workflow-instances.retry'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.retry'>, ResponseOf<'workflow-instances.retry'>>('workflow-instances.retry', routes['workflow-instances.retry'], request, options),
   signal: (request: RequestOf<'workflow-instances.signal'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.signal'>, ResponseOf<'workflow-instances.signal'>>('workflow-instances.signal', routes['workflow-instances.signal'], request, options),
   start: (request: RequestOf<'workflow-instances.start'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.start'>, ResponseOf<'workflow-instances.start'>>('workflow-instances.start', routes['workflow-instances.start'], request, options),
+  statistics: (request: RequestOf<'workflow-instances.statistics'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.statistics'>, ResponseOf<'workflow-instances.statistics'>>('workflow-instances.statistics', routes['workflow-instances.statistics'], request, options),
   suspend: (request: RequestOf<'workflow-instances.suspend'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.suspend'>, ResponseOf<'workflow-instances.suspend'>>('workflow-instances.suspend', routes['workflow-instances.suspend'], request, options),
   terminate: (request: RequestOf<'workflow-instances.terminate'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.terminate'>, ResponseOf<'workflow-instances.terminate'>>('workflow-instances.terminate', routes['workflow-instances.terminate'], request, options),
 }

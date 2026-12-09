@@ -1,8 +1,8 @@
 /**
  * 审批流程步骤条（approval-steps.ts）的单元测试
  *
- * 锁定：进行中时待办那一步是当前步、末尾补「结束」占位；同一节点的多位待办人与连续抄送各合成一步；
- * 通过、驳回、撤回与终止的色调；没有待办时当前步落在「结束」上
+ * 锁定：进行中时待办那一步是当前步、末尾补「结束」占位；同一节点的多位待办人、连续抄送与一次催办各合成一步；
+ * 按审批代理转出与管理员改派各单独一步，一次跳转作废的多条待办合成一步；通过、驳回、退回、撤回与终止的色调；没有待办时当前步落在「结束」上
  */
 import type { ApprovalTimelineItem } from '@/modules/workflow/views/approvals/approval-steps'
 import type { WorkflowApprovalTimelineKind } from '~/contracts'
@@ -90,6 +90,123 @@ describe('审批流程步骤条', () => {
     })
   })
 
+  it('退回单独一步，标警示色并写明退回到的节点', () => {
+    const { steps, value } = buildApprovalSteps(t, [
+      started,
+      item('Completed', {
+        nodeId: 'leader',
+        nodeName: '主管审批',
+        userName: '张总',
+        outcome: 'approved',
+      }),
+      item('Returned', {
+        nodeId: 'gm',
+        nodeName: '总经理审批',
+        userName: '王总',
+        targetNodeName: '主管审批',
+        comment: '金额不对',
+      }),
+      item('Pending', { nodeId: 'leader', nodeName: '主管审批', userName: '张总' }),
+    ])
+
+    expect(steps.map(step => step.title)).toEqual([
+      'workflow.approvals.step_started',
+      '主管审批',
+      '总经理审批',
+      '主管审批',
+      'workflow.approvals.step_end',
+    ])
+    expect(steps[2]).toMatchObject({
+      tone: 'warning',
+      lines: ['workflow.approvals.tl_returned{"user":"王总","node":"主管审批"}', '金额不对'],
+    })
+    expect(value).toBe(3)
+  })
+
+  it('一次催办的多条待办合成一步；隔了冷却时间的再催另起一步', () => {
+    const urged = (time: string, target: string) => item('Urged', {
+      nodeId: 'leader',
+      nodeName: '会签',
+      userName: '李管理',
+      targetUserNames: [target],
+      time,
+    })
+    const { steps } = buildApprovalSteps(t, [
+      started,
+      urged('2026-10-14T15:00:00.100+08:00', '张总'),
+      urged('2026-10-14T15:00:00.200+08:00', '王总'),
+      urged('2026-10-14T15:40:00+08:00', '张总'),
+      item('Pending', { nodeId: 'leader', nodeName: '会签', userName: '张总' }),
+    ])
+
+    expect(steps.slice(1, 3)).toMatchObject([
+      {
+        tone: 'neutral',
+        lines: ['workflow.approvals.tl_urged{"user":"李管理","targets":"张总、王总"}'],
+      },
+      {
+        tone: 'neutral',
+        lines: ['workflow.approvals.tl_urged{"user":"李管理","targets":"张总"}'],
+      },
+    ])
+  })
+
+  it('按审批代理转出单独一步，写明委托人与代理人，备注另起一行', () => {
+    const { steps, value } = buildApprovalSteps(t, [
+      started,
+      item('Delegated', {
+        nodeId: 'leader',
+        nodeName: '主管审批',
+        userName: '张总',
+        targetUserNames: ['王副总'],
+        comment: '休假期间',
+      }),
+      item('Pending', { nodeId: 'leader', nodeName: '主管审批', userName: '王副总' }),
+    ])
+
+    expect(steps[1]).toMatchObject({
+      title: '主管审批',
+      lines: ['workflow.approvals.tl_delegated{"user":"张总","targets":"王副总"}', '休假期间'],
+    })
+    expect(value).toBe(2)
+  })
+
+  it('管理员改派单独一步；一次跳转作废的多条待办合成一步，标警示色', () => {
+    const jumped = (userName: string) => item('Jumped', {
+      nodeId: 'gm',
+      nodeName: '会签',
+      userName,
+      targetNodeName: '主管审批',
+      comment: '重新审',
+      time: '2026-10-14T15:00:00+08:00',
+    })
+    const { steps } = buildApprovalSteps(t, [
+      started,
+      item('Reassigned', {
+        nodeId: 'gm',
+        nodeName: '会签',
+        userName: '张总',
+        targetUserNames: ['王总'],
+        comment: '出差',
+      }),
+      jumped('王总'),
+      jumped('李总'),
+      item('Pending', { nodeId: 'leader', nodeName: '主管审批', userName: '赵经理' }),
+    ])
+
+    expect(steps.slice(1, 3)).toMatchObject([
+      {
+        title: '会签',
+        lines: ['workflow.approvals.tl_reassigned{"user":"张总","targets":"王总"}', '出差'],
+      },
+      {
+        title: '会签',
+        tone: 'warning',
+        lines: ['workflow.approvals.tl_jumped{"user":"王总、李总","node":"主管审批"}', '重新审'],
+      },
+    ])
+  })
+
   it('同一节点连续抄送合成一步', () => {
     const { steps } = buildApprovalSteps(t, [
       started,
@@ -109,5 +226,43 @@ describe('审批流程步骤条', () => {
 
     expect(value).toBe(steps.length - 1)
     expect(steps.at(-1)?.key).toBe('end')
+  })
+})
+
+describe('减签、撤销与重新提交', () => {
+  it('各占一步：减签列出减掉的人，撤销带撤掉的结论、标警示色，重新提交写明是谁', () => {
+    const { steps } = buildApprovalSteps(t, [
+      started,
+      item('RemovedAssignees', {
+        nodeId: 'sign',
+        nodeName: '会签',
+        userName: '张总',
+        targetUserNames: ['王主管', '李经理'],
+        comment: '不用等了',
+      }),
+      item('Revoked', {
+        nodeId: 'sign',
+        nodeName: '会签',
+        userName: '张总',
+        outcome: 'approved',
+      }),
+      item('Resubmitted', { nodeId: 'start', nodeName: '发起人', userName: '李管理' }),
+      item('Pending', { nodeId: 'first', nodeName: '初审', userName: '张总' }),
+    ])
+
+    expect(steps.map(step => step.title)).toEqual([
+      'workflow.approvals.step_started',
+      '会签',
+      '会签',
+      '发起人',
+      '初审',
+      'workflow.approvals.step_end',
+    ])
+    expect(steps[1]?.lines).toEqual(['workflow.approvals.tl_removed{"user":"张总","targets":"王主管、李经理"}', '不用等了'])
+    expect(steps[2]).toMatchObject({
+      lines: ['workflow.approvals.tl_revoked{"user":"张总","outcome":"workflow.instances.outcome_approved"}'],
+      tone: 'warning',
+    })
+    expect(steps[3]?.lines).toEqual(['workflow.approvals.tl_resubmitted{"user":"李管理"}'])
   })
 })

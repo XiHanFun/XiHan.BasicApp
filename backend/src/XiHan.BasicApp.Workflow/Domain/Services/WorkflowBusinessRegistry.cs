@@ -72,6 +72,25 @@ public sealed class WorkflowBusinessRegistry
     public IWorkflowBusinessHandler? Find(string code) => _byCode.GetValueOrDefault(code);
 
     /// <summary>
+    /// 办理前校验
+    /// </summary>
+    /// <remarks>
+    /// 只回调登记过的业务、有单据 ID 的顶层实例（如不能审批自己的申请），其余直接通过
+    /// </remarks>
+    /// <param name="task">调用方名下的待办</param>
+    /// <param name="outcome">结论</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>业务不许办理时失败</returns>
+    public ValueTask<Result> CompletingAsync(WorkflowOwnTask task, string outcome, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        var instance = task.Instance;
+        return instance.ParentInstanceId is null && instance.CorrelationId is { Length: > 0 } businessId && Find(instance.DefinitionName.Value) is { } handler
+            ? handler.OnTaskCompletingAsync(new WorkflowBusinessTask(handler.Descriptor.Code, businessId, task.Snapshot.InstanceId, task.Snapshot.TaskId, task.Snapshot.NodeId, outcome, task.Caller.UserId!.Value), context)
+            : ValueTask.FromResult(Result.Success());
+    }
+
+    /// <summary>
     /// 业务允许的结论
     /// </summary>
     /// <param name="descriptor">业务描述</param>

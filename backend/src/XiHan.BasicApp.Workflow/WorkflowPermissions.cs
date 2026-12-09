@@ -64,7 +64,7 @@ public static class WorkflowPermissions
         new(DefinitionsUpdate, "Update workflow definitions", PermissionScope.Both, audited: true, description: "Edit drafts, publish, disable and archive workflow definitions."),
         new(DefinitionsDelete, "Delete workflow definitions", PermissionScope.Both, audited: true, description: "Delete draft workflow definitions."),
         new(InstancesRead, "Read workflow instances", PermissionScope.Both, description: "View the workflow instances of the caller's side, their history and waits, and any approval detail."),
-        new(InstancesExecute, "Execute workflow instances", PermissionScope.Both, audited: true, description: "Start, cancel, terminate and retry instances and publish signals."),
+        new(InstancesExecute, "Execute workflow instances", PermissionScope.Both, audited: true, description: "Start, cancel, terminate and retry instances, publish signals, reassign tasks and jump to a node."),
         new(InstancesUpdate, "Suspend and resume workflow instances", PermissionScope.Both, audited: true, description: "Suspend and resume running workflow instances."),
         new(AssigneesRead, "Read the assignee directory", PermissionScope.Both, description: "List roles, positions and departments when choosing assignees."),
     ];

@@ -548,6 +548,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals/{id}:revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke approval
+         * @description Revoke the caller's latest decision in a workflow while the node still waits for others or nobody has acted on the next step; the node waits again.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["approvals.revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/approvals/{id}:urge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Urge an approval
+         * @description Remind the assignee of every open task of a workflow the caller started to handle it soon; each task has a cooldown.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["approvals.urge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/{id}:withdraw": {
         parameters: {
             query?: never;
@@ -603,7 +647,7 @@ export interface paths {
         put?: never;
         /**
          * List approvals I handled
-         * @description Page through the tasks the caller completed, transferred or added approvers to, newest first, with the instance's current status.
+         * @description Page through the tasks the caller completed, returned, transferred or added approvers to, newest first, with the instance's current status.
          *
          *     Requires sign-in.
          */
@@ -6814,6 +6858,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-workflow-delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My approval delegations
+         * @description List the caller's approval delegations with the current status of each.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["my-workflow-delegations.list"];
+        put?: never;
+        /**
+         * Create an approval delegation
+         * @description Set a period and a delegate; tasks that arrive for the caller during the period go to the delegate.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["my-workflow-delegations.create"];
+        /**
+         * Delete approval delegations
+         * @description Delete the caller's approval delegations; tasks already handed over stay with the delegate.
+         *
+         *     Requires sign-in.
+         */
+        delete: operations["my-workflow-delegations.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-workflow-delegations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update an approval delegation
+         * @description Change one of the caller's approval delegations; only tasks that arrive afterwards are affected.
+         *
+         *     Requires sign-in.
+         */
+        put: operations["my-workflow-delegations.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-workflow-opinions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My common comments
+         * @description List your common comments.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["my-workflow-opinions.list"];
+        put?: never;
+        /**
+         * Create a common comment
+         * @description Save a common comment for yourself; up to 50 each, no duplicates.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["my-workflow-opinions.create"];
+        /**
+         * Delete common comments
+         * @description Delete your common comments.
+         *
+         *     Requires sign-in.
+         */
+        delete: operations["my-workflow-opinions.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-workflow-opinions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update a common comment
+         * @description Change one of your common comments.
+         *
+         *     Requires sign-in.
+         */
+        put: operations["my-workflow-opinions.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -10562,6 +10718,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}:remove-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove assignees
+         * @description Remove assignees who have not acted yet from the node of one of the caller's tasks; their tasks are withdrawn. In a sequential node only people whose turn has not come can be removed.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.remove-assignees"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}:resubmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resubmit
+         * @description The starter resubmits a workflow that was returned to them, optionally with changed variables; the workflow runs again from the start.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.resubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}:return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return task
+         * @description Send the instance of one of the caller's tasks back to an earlier node to be handled again; without a target it goes back one step. The nodes it can go back to are listed on the task in the approval detail.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}:transfer": {
         parameters: {
             query?: never;
@@ -10578,6 +10800,28 @@ export interface paths {
          *     Requires sign-in.
          */
         post: operations["tasks.transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks:approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve tasks
+         * @description Approve a batch of the caller's tasks with the same comment and report each one; a task whose node has form fields to fill in, or that the approval business refuses, fails on its own.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.approve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12110,6 +12354,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflow-definitions/{id}:copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a workflow definition
+         * @description Copy a definition in any status into a version 1 draft under another name.
+         *
+         *     Requires permission workflow.workflow-definitions.create (Create workflow definitions).
+         */
+        post: operations["workflow-definitions.copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflow-definitions/{id}:publish": {
         parameters: {
             query?: never;
@@ -12126,6 +12392,28 @@ export interface paths {
          *     Requires permission workflow.workflow-definitions.update (Update workflow definitions).
          */
         post: operations["workflow-definitions.publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-definitions/{id}:simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simulate workflow definition
+         * @description Walk a definition with starting variables and assumed decisions, listing the nodes, assignees and outcomes along the way, without starting a workflow.
+         *
+         *     Requires permission workflow.workflow-definitions.read (Read workflow definitions).
+         */
+        post: operations["workflow-definitions.simulate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12220,6 +12508,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflow-definitions:export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export workflow definitions
+         * @description Write the selected definitions into one JSON file that another environment can import.
+         *
+         *     Requires permission workflow.workflow-definitions.read (Read workflow definitions).
+         */
+        get: operations["workflow-definitions.export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-definitions:import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import workflow definitions
+         * @description Read an exported file and create a draft on the current side for each definition; a name that already exists gets its next version.
+         *
+         *     Requires permission workflow.workflow-definitions.create (Create workflow definitions).
+         */
+        post: operations["workflow-definitions.import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflow-definitions:list": {
         parameters: {
             query?: never;
@@ -12302,6 +12634,50 @@ export interface paths {
         get: operations["workflow-instances.get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-instances/{id}:jump": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Jump a workflow instance
+         * @description An administrator moves the instance to a chosen approval node or parallel gateway to run again; open tasks are dropped.
+         *
+         *     Requires permission workflow.workflow-instances.execute (Execute workflow instances).
+         */
+        post: operations["workflow-instances.jump"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-instances/{id}:reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reassign a task
+         * @description An administrator moves one open task of the instance from its current assignee to someone else, who is notified of the transfer.
+         *
+         *     Requires permission workflow.workflow-instances.execute (Execute workflow instances).
+         */
+        post: operations["workflow-instances.reassign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12434,6 +12810,28 @@ export interface paths {
          *     Requires permission workflow.workflow-instances.execute (Execute workflow instances).
          */
         post: operations["workflow-instances.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-instances:statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approval efficiency statistics
+         * @description For a period, count the workflows started on the current side and the handling count and time per node and per approver, plus the workflows in progress right now.
+         *
+         *     Requires permission workflow.workflow-instances.read (Read workflow instances).
+         */
+        get: operations["workflow-instances.statistics"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15968,6 +16366,26 @@ export interface components {
              */
             id: string;
         };
+        /** @description 建成草稿的一个定义 */
+        ImportedWorkflowDefinition: {
+            /**
+             * Format: int32
+             * @description 在文件里的序号（从 0 开始）
+             */
+            index: number;
+            /**
+             * Format: uuid
+             * @description 新草稿的 ID
+             */
+            id: string;
+            /** @description 名字 */
+            name: string;
+            /**
+             * Format: int32
+             * @description 新草稿的版本
+             */
+            version: number;
+        };
         /** @description 一个请求头 */
         InboundWebhookHeader: {
             /** @description 名字 */
@@ -16872,6 +17290,60 @@ export interface components {
             lastActiveAt: string;
             /** @description 是否当前这个会话（不能在这里下线，用退出登录） */
             isCurrent: boolean;
+        };
+        /** @description 本人的一条审批代理 */
+        MyWorkflowDelegationResponse: {
+            /**
+             * Format: uuid
+             * @description 代理设置
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description 代理人
+             */
+            delegateUserId: string;
+            /** @description 代理人的显示名（账号已删即空） */
+            delegateUserName?: string | null;
+            /**
+             * Format: date-time
+             * @description 开始时间
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description 结束时间（不含）
+             */
+            endsAt: string;
+            /** @description 备注 */
+            remark?: string | null;
+            /** @description 现在的状态 */
+            status: components["schemas"]["WorkflowDelegationStatus"];
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+        };
+        /** @description 一条常用意见 */
+        MyWorkflowOpinionResponse: {
+            /**
+             * Format: uuid
+             * @description 常用意见 ID
+             */
+            id: string;
+            /** @description 意见内容 */
+            content: string;
+            /**
+             * Format: int32
+             * @description 排序值（小的在前）
+             */
+            sort: number;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
         };
         NetworkInterfaceInfo: {
             id: string;
@@ -19958,6 +20430,16 @@ export interface components {
             /** @description 输入属性 */
             inputs: components["schemas"]["WorkflowActivityInputResponse"][];
         };
+        /** @description 节点上的一位受理人 */
+        WorkflowApprovalAssigneeResponse: {
+            /**
+             * Format: uuid
+             * @description 用户 ID
+             */
+            userId: string;
+            /** @description 显示名 */
+            userName: string;
+        };
         /** @description 审批业务的单据 */
         WorkflowApprovalBusinessResponse: {
             /** @description 业务码 */
@@ -20111,6 +20593,14 @@ export interface components {
             allowedOutcomes: string[];
             /** @description 任务表单数据（JSON 对象文本） */
             formData: string;
+            /** @description 可以退回到的节点，最近走过的在前（第一个即上一步；为空时不能退回） */
+            returnTargets: components["schemas"]["WorkflowReturnTargetResponse"][];
+            /** @description 能否退回给发起人（流程有发起人，且不是重新提交的待办） */
+            canReturnToStarter: boolean;
+            /** @description 是退回给发起人、等发起人重新提交的待办：只能重新提交，不能办理、转办、加签、减签或退回 */
+            resubmit: boolean;
+            /** @description 可以减掉的受理人：同一节点还没办理的人（依次审批只有还没轮到的），不含调用方 */
+            removableAssignees: components["schemas"]["WorkflowApprovalAssigneeResponse"][];
         };
         /** @description 审批轨迹的一项 */
         WorkflowApprovalTimelineItem: {
@@ -20122,7 +20612,7 @@ export interface components {
             nodeName?: string | null;
             /**
              * Format: uuid
-             * @description 办理人、被抄送人或待办人
+             * @description 办理人、催办的发起人、代理的委托人、被改派或跳转作废的受理人、被抄送人或待办人
              */
             userId?: string | null;
             /** @description 显示名 */
@@ -20131,7 +20621,7 @@ export interface components {
             outcome?: string | null;
             /** @description 意见、故障或取消的原因 */
             comment?: string | null;
-            /** @description 转办与加签的目标 */
+            /** @description 转办、加签、减签、催办、代理与改派的目标 */
             targetUserNames: string[];
             /** @description 结束时实例的状态 */
             instanceStatus?: components["schemas"]["WorkflowInstanceStatus"] | null;
@@ -20140,12 +20630,46 @@ export interface components {
              * @description 时间
              */
             time?: string | null;
+            /** @description 退回与跳转的目标节点（退回给发起人时是「发起人」，重新提交与等重新提交的待办的节点名也是） */
+            targetNodeName?: string | null;
         };
         /**
          * @description 审批轨迹的种类
          * @enum {string}
          */
-        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished";
+        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned" | "Urged" | "Delegated" | "Reassigned" | "Jumped" | "RemovedAssignees" | "Revoked" | "Resubmitted";
+        /** @description 一位审批人的办理情况 */
+        WorkflowApproverStatistics: {
+            /**
+             * Format: uuid
+             * @description 用户 ID
+             */
+            userId: string;
+            /** @description 用户名；账号已不在为空 */
+            userName?: string | null;
+            /** @description 显示名；账号已不在为空 */
+            displayName?: string | null;
+            /**
+             * Format: int32
+             * @description 办理次数（办理、退回、转办）
+             */
+            handled: number;
+            /**
+             * Format: int32
+             * @description 其中退回的
+             */
+            returned: number;
+            /**
+             * Format: int32
+             * @description 其中转办的
+             */
+            transferred: number;
+            /**
+             * Format: int64
+             * @description 平均办理用时（秒）
+             */
+            averageSeconds?: number | null;
+        };
         /** @enum {string} */
         WorkflowBusinessStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Terminated";
         /** @description 一个审批业务 */
@@ -20169,6 +20693,20 @@ export interface components {
             labelKey: string;
             /** @description 值类型 */
             valueType: string;
+        };
+        /** @description 没能导入的一个定义 */
+        WorkflowDefinitionImportFailure: {
+            /**
+             * Format: int32
+             * @description 在文件里的序号（从 0 开始）
+             */
+            index: number;
+            /** @description 文件里写的名字；没写或不是文本时为空 */
+            name?: string | null;
+            /** @description 错误码 */
+            code: string;
+            /** @description 按请求语言本地化的说明 */
+            message: string;
         };
         /** @description 流程定义（列表的一行） */
         WorkflowDefinitionResponse: {
@@ -20207,6 +20745,11 @@ export interface components {
         };
         /** @enum {string} */
         WorkflowDefinitionStatus: "Draft" | "Published" | "Disabled" | "Archived";
+        /**
+         * @description 审批代理的状态
+         * @enum {string}
+         */
+        WorkflowDelegationStatus: "Pending" | "Active" | "Ended";
         /** @description 字段权限 */
         WorkflowFormAccessResponse: {
             /** @description 没列出的字段的权限 */
@@ -20330,11 +20873,131 @@ export interface components {
         };
         /** @enum {string} */
         WorkflowNodeInstanceStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Compensated";
+        /** @description 一个节点的办理情况 */
+        WorkflowNodeStatistics: {
+            /** @description 定义名 */
+            definitionName: string;
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 节点显示名（最近一条记录的快照） */
+            nodeName: string;
+            /**
+             * Format: int32
+             * @description 办理次数（办理、退回、转办）
+             */
+            handled: number;
+            /**
+             * Format: int32
+             * @description 其中退回的
+             */
+            returned: number;
+            /**
+             * Format: int32
+             * @description 其中转办的
+             */
+            transferred: number;
+            /**
+             * Format: int64
+             * @description 平均办理用时（秒）
+             */
+            averageSeconds?: number | null;
+            /**
+             * Format: int64
+             * @description 最长办理用时（秒）
+             */
+            maxSeconds?: number | null;
+        };
+        /** @description 可以退回到的节点 */
+        WorkflowReturnTargetResponse: {
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 节点名 */
+            nodeName: string;
+        };
+        /** @description 推演解析出的一位受理人 */
+        WorkflowSimulationAssigneeResponse: {
+            /**
+             * Format: uuid
+             * @description 用户 ID（不是用户的标识为空）
+             */
+            userId?: string | null;
+            /** @description 显示名（没有时是原样的标识） */
+            name: string;
+        };
+        /** @enum {string} */
+        WorkflowSimulationEnd: "Completed" | "Terminated" | "Faulted" | "Looped" | "Stalled";
+        /** @description 一个审批节点假定的结论 */
+        WorkflowSimulationOutcomeRequest: {
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 结论（approved / rejected 或节点允许的其他结论） */
+            outcome: string;
+        };
+        /** @description 推演经过的一个节点 */
+        WorkflowSimulationStepResponse: {
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 节点名 */
+            nodeName: string;
+            /** @description 活动类型 */
+            activityType: string;
+            /** @description 审批节点解析出的受理人（别的节点为空） */
+            assignees: components["schemas"]["WorkflowSimulationAssigneeResponse"][];
+            /** @description 走出这个节点的结论（审批节点是假定的或无人时自动处理的结论） */
+            outcome?: string | null;
+            /** @description 是否按规则推演过；HTTP、子流程、等待信号、延时等有外部作用的节点不执行，只按出边走过 */
+            simulated: boolean;
+            /** @description 在这一步出的错（找不到受理人、条件算不出、没有可走的出边） */
+            faultMessage?: string | null;
+        };
+        /** @description 审批效率总览 */
+        WorkflowStatisticsSummary: {
+            /**
+             * Format: int64
+             * @description 范围里发起的流程（不含子流程）
+             */
+            started: number;
+            /**
+             * Format: int64
+             * @description 其中已完成的
+             */
+            completed: number;
+            /**
+             * Format: int64
+             * @description 其中还在运行或挂起的
+             */
+            running: number;
+            /**
+             * Format: int64
+             * @description 其中取消或终止的
+             */
+            canceled: number;
+            /**
+             * Format: int64
+             * @description 其中故障的
+             */
+            faulted: number;
+            /**
+             * Format: int32
+             * @description 范围里的办理次数（办理、退回、转办）
+             */
+            handled: number;
+            /**
+             * Format: int64
+             * @description 平均办理用时（秒，从待办到达算起）；没有能算的为空
+             */
+            averageSeconds?: number | null;
+            /**
+             * Format: int64
+             * @description 此刻还在运行或挂起的流程（不看范围，不含子流程）
+             */
+            inProgress: number;
+        };
         /**
          * @description 审批记录的动作
          * @enum {string}
          */
-        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied";
+        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned" | "Urged" | "Delegated" | "Reassigned" | "Jumped" | "RemovedAssignees" | "Revoked" | "Resubmitted";
         /** @description 一条待办 */
         WorkflowTaskResponse: {
             /**
@@ -20373,6 +21036,8 @@ export interface components {
             starterName?: string | null;
             /** @description 审批业务显示名的文案键（不是审批业务的顶层实例为空） */
             businessNameKey?: string | null;
+            /** @description 是退回给发起人、等发起人重新提交的待办 */
+            resubmit: boolean;
         };
         /** @description 一个待恢复的等待 */
         WorkflowWaitResponse: {
@@ -22560,12 +23225,16 @@ export interface operations {
                         cancellationReason?: string | null;
                         /** @description 调用方能否撤回（发起人，且实例运行中、挂起或故障） */
                         canWithdraw: boolean;
+                        /** @description 调用方能否催办（发起人，且实例运行中、有待办）；冷却中的照样为真，催办时再说明还要等多久 */
+                        canUrge: boolean;
                         /** @description 审批业务的单据（不是审批业务的顶层实例为空） */
                         business?: components["schemas"]["WorkflowApprovalBusinessResponse"] | null;
                         /** @description 调用方在这个实例里的待办（没有时为空） */
                         task?: components["schemas"]["WorkflowApprovalTaskResponse"] | null;
-                        /** @description 审批轨迹：发起、办理 / 转办 / 加签 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
+                        /** @description 审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 减签 / 撤销 / 重新提交 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
                         timeline: components["schemas"]["WorkflowApprovalTimelineItem"][];
+                        /** @description 调用方能否撤销自己最近的审批意见（流程运行中、那个节点还在等或下一步还没人办理）；后端办理时再按引擎的规则判定 */
+                        canRevoke: boolean;
                     };
                 };
             };
@@ -22606,6 +23275,117 @@ export interface operations {
                         enabled: boolean;
                         /** @description 实例的单据；流程没有绑定表单时为空 */
                         form?: components["schemas"]["WorkflowApprovalFormDetailResponse"] | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "approvals.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 流程实例 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 撤销自己的审批意见 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 流程实例
+                     */
+                    id: string;
+                    /** @description 撤销的原因 */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "approvals.urge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 流程实例 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 催办 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 流程实例
+                     */
+                    id: string;
+                    /** @description 催办的话（随通知发给受理人） */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 催办的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /**
+                         * Format: int32
+                         * @description 这次催办了几条待办（冷却中的不算）
+                         */
+                        urged: number;
                     };
                 };
             };
@@ -41862,6 +42642,444 @@ export interface operations {
             };
         };
     };
+    "my-workflow-delegations.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人的全部审批代理（开始时间倒序） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 代理设置 */
+                        items: components["schemas"]["MyWorkflowDelegationResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-delegations.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 新建审批代理 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 代理人（这一侧的在用账号，不能是本人）
+                     */
+                    delegateUserId: string;
+                    /**
+                     * Format: date-time
+                     * @description 开始时间（可以是过去，即刻生效）
+                     */
+                    startsAt: string;
+                    /**
+                     * Format: date-time
+                     * @description 结束时间（不含，要晚于开始时间与现在）
+                     */
+                    endsAt: string;
+                    /** @description 备注（随代理记录进审批轨迹） */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的一条审批代理 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 代理设置
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 代理人
+                         */
+                        delegateUserId: string;
+                        /** @description 代理人的显示名（账号已删即空） */
+                        delegateUserName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 开始时间
+                         */
+                        startsAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 结束时间（不含）
+                         */
+                        endsAt: string;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 现在的状态 */
+                        status: components["schemas"]["WorkflowDelegationStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-delegations.delete": {
+        parameters: {
+            query: {
+                /** @description 代理设置 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-delegations.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 代理设置 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 修改审批代理 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 代理设置
+                     */
+                    id: string;
+                    /**
+                     * Format: uuid
+                     * @description 代理人（这一侧的在用账号，不能是本人）
+                     */
+                    delegateUserId: string;
+                    /**
+                     * Format: date-time
+                     * @description 开始时间
+                     */
+                    startsAt: string;
+                    /**
+                     * Format: date-time
+                     * @description 结束时间（不含，要晚于开始时间与现在）
+                     */
+                    endsAt: string;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的一条审批代理 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 代理设置
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 代理人
+                         */
+                        delegateUserId: string;
+                        /** @description 代理人的显示名（账号已删即空） */
+                        delegateUserName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 开始时间
+                         */
+                        startsAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 结束时间（不含）
+                         */
+                        endsAt: string;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 现在的状态 */
+                        status: components["schemas"]["WorkflowDelegationStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人的常用意见 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 常用意见（排序值升序、再按创建时间） */
+                        items: components["schemas"]["MyWorkflowOpinionResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 新建常用意见 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 意见内容（不能全是空白，去掉首尾空白后保存） */
+                    content: string;
+                    /**
+                     * Format: int32
+                     * @description 排序值（小的在前）
+                     */
+                    sort?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条常用意见 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 常用意见 ID
+                         */
+                        id: string;
+                        /** @description 意见内容 */
+                        content: string;
+                        /**
+                         * Format: int32
+                         * @description 排序值（小的在前）
+                         */
+                        sort: number;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.delete": {
+        parameters: {
+            query: {
+                /** @description 常用意见 ID */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-opinions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 常用意见 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 修改常用意见 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 常用意见 ID
+                     */
+                    id: string;
+                    /** @description 意见内容（不能全是空白，去掉首尾空白后保存） */
+                    content: string;
+                    /**
+                     * Format: int32
+                     * @description 排序值（小的在前）
+                     */
+                    sort?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条常用意见 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 常用意见 ID
+                         */
+                        id: string;
+                        /** @description 意见内容 */
+                        content: string;
+                        /**
+                         * Format: int32
+                         * @description 排序值（小的在前）
+                         */
+                        sort: number;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "notifications.create": {
         parameters: {
             query?: never;
@@ -53641,7 +54859,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 办理、转办或加签之后的实例 */
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -53700,7 +54918,180 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 办理、转办或加签之后的实例 */
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "tasks.remove-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 减签 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 任务 ID
+                     */
+                    id: string;
+                    /** @description 减掉谁（同一节点还没办理的受理人，可选的人见审批详情待办里的 removableAssignees） */
+                    userIds: string[];
+                    /** @description 意见 */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "tasks.resubmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID（退回给发起人的待办） */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 重新提交 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 任务 ID（退回给发起人的待办）
+                     */
+                    id: string;
+                    /** @description 意见 */
+                    comment?: string | null;
+                    /** @description 改过的流程变量（JSON 对象文本） */
+                    variables?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "tasks.return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 退回 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 任务 ID
+                     */
+                    id: string;
+                    /** @description 退回到哪个节点（不填即上一步；可选的节点见审批详情待办里的 returnTargets） */
+                    targetNodeId?: string | null;
+                    /** @description 意见 */
+                    comment?: string | null;
+                    /** @description 退回给发起人：发起人收到一条重新提交的待办，流程不结束；与 targetNodeId 不能同时给 */
+                    toStarter?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -53760,7 +55151,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 办理、转办或加签之后的实例 */
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -53776,6 +55167,48 @@ export interface operations {
                         instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
                         /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
                         faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "tasks.approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 批量同意调用方的一批待办 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 任务 ID */
+                    ids: string[];
+                    /** @description 意见（每条都用这一句） */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
                     };
                 };
             };
@@ -58424,6 +59857,88 @@ export interface operations {
             };
         };
     };
+    "workflow-definitions.copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 被复制的定义 ID（任何状态） */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 把流程定义复制成另一个流程 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 被复制的定义 ID（任何状态）
+                     */
+                    id: string;
+                    /** @description 新流程的名字，这一侧还没有用过 */
+                    name: string;
+                    /** @description 新流程的显示名；不填沿用原来的 */
+                    displayName?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 流程定义详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 定义 ID
+                         */
+                        id: string;
+                        /** @description 名字 */
+                        name: string;
+                        /**
+                         * Format: int32
+                         * @description 版本
+                         */
+                        version: number;
+                        /** @description 显示名 */
+                        displayName?: string | null;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["WorkflowDefinitionStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 发布时间
+                         */
+                        publishedAt?: string | null;
+                        /** @description 关联的审批业务的显示名文案键 */
+                        businessNameKey?: string | null;
+                        /** @description 整份定义（WorkflowJson） */
+                        document: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "workflow-definitions.publish": {
         parameters: {
             query?: never;
@@ -58488,6 +60003,71 @@ export interface operations {
                         businessNameKey?: string | null;
                         /** @description 整份定义（WorkflowJson） */
                         document: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-definitions.simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 定义 ID（草稿或已发布的都可以） */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 推演流程定义 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 定义 ID（草稿或已发布的都可以）
+                     */
+                    id: string;
+                    /** @description 起始变量（JSON 对象文本），与发起时一样补缺省值、核对必填 */
+                    variables?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description 发起人（不填即调用方）
+                     */
+                    starterId?: string | null;
+                    /** @description 假定的审批结论（没给的审批节点按同意） */
+                    outcomes?: components["schemas"]["WorkflowSimulationOutcomeRequest"][] | null;
+                    /** @description 设计器里还没保存的整份定义（WorkflowJson）；不给即按已保存的推演 */
+                    document?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 推演结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 怎样结束：走到结束节点、终止、出错、会循环（再次到达走过的节点）或停在汇合处 */
+                        end: components["schemas"]["WorkflowSimulationEnd"];
+                        /** @description 走到的结束节点的结论 */
+                        outcome?: string | null;
+                        /** @description 停下的节点（循环时是再次到达的节点，出错时是出错的节点，停在汇合处时是那个汇合） */
+                        stoppedAtNodeId?: string | null;
+                        /** @description 停下的节点名 */
+                        stoppedAtNodeName?: string | null;
+                        /** @description 按到达先后经过的节点 */
+                        steps: components["schemas"]["WorkflowSimulationStepResponse"][];
                     };
                 };
             };
@@ -58632,6 +60212,90 @@ export interface operations {
                     "application/json": {
                         succeeded: string[];
                         failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-definitions.export": {
+        parameters: {
+            query: {
+                /** @description 定义 ID */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 导出的流程定义文件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 建议的文件名 */
+                        fileName: string;
+                        /** @description 文件内容（JSON），原样交给 workflow-definitions.import 即可导入 */
+                        content: string;
+                        /**
+                         * Format: int32
+                         * @description 文件里的定义个数
+                         */
+                        count: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-definitions.import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 导入流程定义文件 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 由 workflow-definitions.export 导出的文件内容 */
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 导入的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 建成草稿的定义 */
+                        succeeded: components["schemas"]["ImportedWorkflowDefinition"][];
+                        /** @description 没能导入的定义 */
+                        failed: components["schemas"]["WorkflowDefinitionImportFailure"][];
                     };
                 };
             };
@@ -58830,6 +60494,128 @@ export interface operations {
                         waits: components["schemas"]["WorkflowWaitResponse"][];
                         /** @description 实例所用的定义（WorkflowJson），画流程图与节点状态用 */
                         document?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-instances.jump": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 流程实例 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 跳转流程实例 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 流程实例
+                     */
+                    id: string;
+                    /** @description 目标节点（这个定义里的审批节点或并行网关） */
+                    targetNodeId: string;
+                    /** @description 原因（进审批轨迹） */
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-instances.reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 流程实例 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 改派一条待办 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 流程实例
+                     */
+                    id: string;
+                    /**
+                     * Format: uuid
+                     * @description 待办（实例详情里用户任务等待的 ID）
+                     */
+                    taskId: string;
+                    /**
+                     * Format: uuid
+                     * @description 新受理人（这一侧的在用账号）
+                     */
+                    targetUserId: string;
+                    /** @description 原因（随转办通知发给新受理人，进审批轨迹） */
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
                     };
                 };
             };
@@ -59145,6 +60931,49 @@ export interface operations {
                         outcome?: string | null;
                         /** @description 故障信息 */
                         faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-instances.statistics": {
+        parameters: {
+            query: {
+                /** @description 起（含）：实例按发起时间、办理按办理时间落在范围里 */
+                from: string;
+                /** @description 止（不含），与起至多相隔 366 天 */
+                to: string;
+                /** @description 只看这个流程（定义名）；不填看全部 */
+                definitionName?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 审批效率统计 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 总览 */
+                        summary: components["schemas"]["WorkflowStatisticsSummary"];
+                        /** @description 各节点的办理情况，平均用时长的在前 */
+                        nodes: components["schemas"]["WorkflowNodeStatistics"][];
+                        /** @description 各审批人的办理情况，办得多的在前 */
+                        approvers: components["schemas"]["WorkflowApproverStatistics"][];
                     };
                 };
             };

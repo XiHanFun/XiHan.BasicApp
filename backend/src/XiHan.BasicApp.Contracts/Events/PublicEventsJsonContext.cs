@@ -24,4 +24,5 @@ namespace XiHan.BasicApp.Contracts.Events;
 [JsonSerializable(typeof(UserStatusChanged))]
 [JsonSerializable(typeof(TenantCreated))]
 [JsonSerializable(typeof(ApprovalCompleted))]
+[JsonSerializable(typeof(WorkflowTaskChanged))]
 public sealed partial class PublicEventsJsonContext : JsonSerializerContext;

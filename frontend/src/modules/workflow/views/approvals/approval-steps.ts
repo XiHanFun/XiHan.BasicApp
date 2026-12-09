@@ -5,8 +5,8 @@
 
 /**
  * 审批流程步骤条的步骤模型（纯函数，抽屉与测试共用）
- * 把审批轨迹归并成步骤：每次办理、转办、加签、自动处理各占一步；同一节点的待办人合成「当前步」，
- * 同一节点连续的抄送合成一步；流程还没结束时末尾补一个「结束」占位步，结束后末步写明结论
+ * 把审批轨迹归并成步骤：每次办理、退回、转办、加签、减签、撤销、重新提交、催办、自动处理各占一步；同一节点的待办人合成「当前步」，
+ * 同一节点连续的抄送合成一步，一次催办的多条待办合成一步；流程还没结束时末尾补一个「结束」占位步，结束后末步写明结论
  */
 import type { Tone } from '@xihan-ui/core'
 import type { Translate } from './approval-labels'
@@ -22,7 +22,7 @@ export interface ApprovalStep {
   /** 说明行（办理人与结果、意见等，逐行展示） */
   lines: string[]
   time?: string | null
-  /** 语气：通过绿、驳回与故障红、自动处理黄、抄送与撤回中性；未给时跟随步骤条的品牌色 */
+  /** 语气：通过绿、驳回与故障红、退回与自动处理黄、抄送、催办与撤回中性；未给时跟随步骤条的品牌色 */
   tone?: Tone
 }
 
@@ -47,6 +47,11 @@ function withComment(line: string, comment?: string | null) {
   return text
     ? [line, text]
     : [line]
+}
+
+/** 两个时刻相隔不到一分钟 */
+function withinMinute(a?: string | null, b?: string | null) {
+  return !!a && !!b && Math.abs(Date.parse(b) - Date.parse(a)) < 60_000
 }
 
 function nodeTitle(t: Translate, item: ApprovalTimelineItem) {
@@ -129,11 +134,115 @@ export function buildApprovalSteps(t: Translate, timeline: readonly ApprovalTime
           time: item.time,
         })
         break
+      case 'Returned':
+        steps.push({
+          key: `returned-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_returned', {
+            user,
+            node: item.targetNodeName || t('workflow.approvals.step_node'),
+          }), item.comment),
+          time: item.time,
+          tone: 'warning',
+        })
+        break
+      case 'Urged': {
+        // 一次催办给同一节点的每条待办各记一条（会签有多条）：合成一步，被催的人逐个列出
+        // 同一条待办两次催办至少隔一分钟（冷却），所以一分钟内同人、同节点、同一句话的连续催办就是同一次
+        const group = `urged-${item.nodeId ?? ''}-${user}-${item.comment ?? ''}`
+        const last = steps.at(-1)
+        if (last?.group === group && last.users && withinMinute(last.time, item.time)) {
+          last.users.push(...item.targetUserNames)
+          last.lines = withComment(t('workflow.approvals.tl_urged', {
+            user,
+            targets: last.users.join('、'),
+          }), item.comment)
+          break
+        }
+        steps.push({
+          key: `${group}-${index}`,
+          group,
+          users: [...item.targetUserNames],
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_urged', { user, targets }), item.comment),
+          time: item.time,
+          tone: 'neutral',
+        })
+        break
+      }
+      case 'Delegated':
+        steps.push({
+          key: `delegated-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_delegated', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
+      case 'Reassigned':
+        steps.push({
+          key: `reassigned-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_reassigned', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
+      case 'Jumped': {
+        // 跳转给这个节点每条作废的待办各记一条（会签有多条）：一分钟内同节点、同目标、同一句原因的连续记录就是同一次跳转，合成一步
+        const node = item.targetNodeName || t('workflow.approvals.step_node')
+        const group = `jumped-${item.nodeId ?? ''}-${node}-${item.comment ?? ''}`
+        const last = steps.at(-1)
+        if (last?.group === group && last.users && withinMinute(last.time, item.time)) {
+          last.users.push(user)
+          last.lines = withComment(t('workflow.approvals.tl_jumped', {
+            user: last.users.join('、'),
+            node,
+          }), item.comment)
+          break
+        }
+        steps.push({
+          key: `${group}-${index}`,
+          group,
+          users: [user],
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_jumped', { user, node }), item.comment),
+          time: item.time,
+          tone: 'warning',
+        })
+        break
+      }
       case 'AddedAssignees':
         steps.push({
           key: `added-${index}`,
           title: nodeTitle(t, item),
           lines: withComment(t('workflow.approvals.tl_added', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
+      case 'RemovedAssignees':
+        steps.push({
+          key: `removed-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_removed', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
+      case 'Revoked':
+        steps.push({
+          key: `revoked-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_revoked', {
+            user,
+            outcome: outcomeLabel(t, item.outcome),
+          }), item.comment),
+          time: item.time,
+          tone: 'warning',
+        })
+        break
+      case 'Resubmitted':
+        steps.push({
+          key: `resubmitted-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_resubmitted', { user }), item.comment),
           time: item.time,
         })
         break

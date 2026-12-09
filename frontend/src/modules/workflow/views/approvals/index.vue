@@ -11,18 +11,22 @@ import { XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger }
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { renderTag, SchemaPage } from '~/components'
+import { actionConfirmText, renderTag, SchemaPage } from '~/components'
+import { toast } from '~/composables'
 import { approvals, WorkflowInstanceStatus as INSTANCE_STATUSES, tasks, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { useTabs } from '~/hooks'
 import { formatDate } from '~/utils'
 import { instanceStatusTone, outcomeTone } from '../instances/instance-labels'
 import { stashApprovalIntent, takeApprovalIntent } from './approval-intent'
 import { instanceStatusLabel, outcomeLabel, recordActionLabel } from './approval-labels'
+import ApprovalBatchApproveModal from './ApprovalBatchApproveModal.vue'
+import ApprovalDelegationsDrawer from './ApprovalDelegationsDrawer.vue'
 import ApprovalDetailDrawer from './ApprovalDetailDrawer.vue'
 
 /**
  * 审批中心：待我审批 / 我已审批 / 我发起的 / 抄送我的
- * 主体由服务端锁定为当前用户；办理、转办、加签与撤回都在详情抽屉里完成
+ * 主体由服务端锁定为当前用户；办理、退回、转办、加签、减签、重新提交、撤销与撤回都在详情抽屉里完成，催办在抽屉里与「我发起的」行上
+ * 「待我审批」的工具条上打开本人的审批代理设置
  * 路由参数 tab 选中页签，instanceId 直接打开该流程的详情（业务页「查看审批」、通知与工作台待办跳转过来），taskId 指明办哪一条待办
  */
 defineOptions({ name: 'WorkflowApprovalsView' })
@@ -47,6 +51,10 @@ const pageRefs: Partial<Record<ApprovalTab, SchemaPageInstance | null>> = {}
 const drawerOpen = ref(false)
 const drawerInstanceId = ref<string | null>(null)
 const drawerTaskId = ref<string | null>(null)
+/** 本人的审批代理设置 */
+const delegationsOpen = ref(false)
+const batchOpen = ref(false)
+const batchTaskIds = ref<string[]>([])
 
 function readTab(value: unknown): ApprovalTab {
   return TABS.includes(value as ApprovalTab)
@@ -186,6 +194,10 @@ const todoSchema = computed<PageSchema>(() => ({
       dataType: 'string',
       minWidth: 130,
       order: 12,
+      // 退回给发起人的待办在开始节点上：标出等重新提交
+      render: row => asTodo(row).resubmit
+        ? renderTag(t('workflow.approvals.tag_resubmit'), 'warning')
+        : asTodo(row).nodeName,
     },
     {
       key: 'starterName',
@@ -205,6 +217,19 @@ const todoSchema = computed<PageSchema>(() => ({
   ],
   resource: todoResource as unknown as PageSchema['resource'],
   actions: [
+    {
+      key: 'delegations',
+      title: t('workflow.approvals.btn_delegations'),
+      scope: 'page',
+      icon: 'lucide:user-round-cog',
+    },
+    {
+      key: 'approve',
+      title: t('workflow.approvals.btn_batch_approve'),
+      scope: 'batch',
+      icon: 'lucide:check-check',
+      tone: 'success',
+    },
     {
       key: 'handle',
       title: t('workflow.approvals.action_handle'),
@@ -434,10 +459,32 @@ const startedSchema = computed<PageSchema>(() => ({
     },
   ],
   resource: startedResource as unknown as PageSchema['resource'],
-  actions: [viewAction.value],
+  actions: [
+    viewAction.value,
+    {
+      key: 'urge',
+      title: t('workflow.approvals.btn_urge'),
+      scope: 'row',
+      icon: 'lucide:bell-ring',
+      confirm: true,
+      confirmText: row => actionConfirmText(t, t('workflow.approvals.btn_urge'), asStarted(row).title),
+      // 后端按实例状态与待办再判一次（发起人、运行中、有待办），冷却中的拒绝并说明还要等多久
+      visible: row => asStarted(row).status === 'Running' && asStarted(row).pendingAssigneeNames.length > 0,
+    },
+  ],
 }))
 
 function onTodoAction(payload: SchemaActionPayload) {
+  if (payload.key === 'delegations') {
+    delegationsOpen.value = true
+    return
+  }
+  if (payload.key === 'approve') {
+    batchTaskIds.value = (payload.rows ?? []).map(row => asTodo(row).id)
+    if (batchTaskIds.value.length > 0)
+      batchOpen.value = true
+    return
+  }
   if (payload.row && payload.key === 'handle') {
     const row = asTodo(payload.row)
     openDetail(row.instanceId, row.id)
@@ -449,9 +496,23 @@ function onRecordAction(payload: SchemaActionPayload) {
     openDetail(asRecord(payload.row).instanceId)
 }
 
+async function urge(row: StartedRow) {
+  try {
+    const result = await approvals.urge({ id: row.id, comment: null })
+    toast.success(t('workflow.approvals.msg_urged', { count: result.urged }))
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
+  }
+}
+
 function onStartedAction(payload: SchemaActionPayload) {
-  if (payload.row && payload.key === 'view')
+  if (!payload.row)
+    return
+  if (payload.key === 'view')
     openDetail(asStarted(payload.row).id)
+  else if (payload.key === 'urge')
+    void urge(asStarted(payload.row))
 }
 </script>
 
@@ -486,6 +547,9 @@ function onStartedAction(payload: SchemaActionPayload) {
         <SchemaPage :ref="bindPage('cc')" :schema="ccSchema" @action="onRecordAction" />
       </XhTabsContent>
     </XhTabsRoot>
+
+    <ApprovalDelegationsDrawer v-model:open="delegationsOpen" />
+    <ApprovalBatchApproveModal v-model:show="batchOpen" :task-ids="batchTaskIds" @done="reloadAll" />
 
     <ApprovalDetailDrawer
       v-model:open="drawerOpen"

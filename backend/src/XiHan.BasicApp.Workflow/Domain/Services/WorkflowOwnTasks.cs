@@ -36,12 +36,27 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
     /// <returns>待办、所属实例与快照</returns>
     public async Task<Result<WorkflowOwnTask>> FindAsync(Guid taskId, InvocationContext context)
     {
+        var found = await FindManyAsync([taskId], context).ConfigureAwait(false);
+        return found.TryGetValue(out var items) ? items[0] : found.Error!;
+    }
+
+    /// <summary>
+    /// 取调用方名下的一批待办
+    /// </summary>
+    /// <remarks>
+    /// 调用方的待办只读一次；读不出待办整体失败，其余逐项给结果
+    /// </remarks>
+    /// <param name="taskIds">任务 ID</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>与 <paramref name="taskIds"/> 逐个对应的待办</returns>
+    public async Task<Result<IReadOnlyList<Result<WorkflowOwnTask>>>> FindManyAsync(IReadOnlyList<Guid> taskIds, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(taskIds);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
-        var notFound = Error.NotFound(WorkflowErrors.TaskNotFound, WorkflowMessages.TaskNotFound, MessageArguments.Of(("id", taskId)));
         if (caller.EngineUser is not { } me)
         {
-            return notFound;
+            return taskIds.Select(NotFound).ToList();
         }
 
         var pending = await PendingTasks.OfAssigneeAsync(tasks, me, context.CancellationToken).ConfigureAwait(false);
@@ -50,26 +65,38 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
             return pending.Error!;
         }
 
-        var engineId = WorkflowIds.ToEngine(taskId);
-        if (mine.FirstOrDefault(t => string.Equals(t.Id, engineId, StringComparison.Ordinal)) is not { } task)
+        var byId = mine.DistinctBy(static t => t.Id, StringComparer.Ordinal).ToDictionary(static t => t.Id, StringComparer.Ordinal);
+        var items = new List<Result<WorkflowOwnTask>>(taskIds.Count);
+        foreach (var taskId in taskIds)
         {
-            return notFound;
+            if (!byId.TryGetValue(WorkflowIds.ToEngine(taskId), out var task))
+            {
+                items.Add(NotFound(taskId));
+                continue;
+            }
+
+            var found = await engine.FindInstanceAsync(task.InstanceId, context.CancellationToken).ConfigureAwait(false);
+            if (!found.TryGetValue(out var maybe))
+            {
+                items.Add(found.Error!);
+                continue;
+            }
+
+            if (!maybe.TryGetValue(out var instance))
+            {
+                items.Add(NotFound(taskId));
+                continue;
+            }
+
+            var snapshot = new WorkflowTaskSnapshot(taskId, WorkflowIds.ToContract(instance.Id), instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId, task.CreatedAt);
+            items.Add(new WorkflowOwnTask(caller, task, instance, snapshot));
         }
 
-        var found = await engine.FindInstanceAsync(task.InstanceId, context.CancellationToken).ConfigureAwait(false);
-        if (!found.TryGetValue(out var maybe))
-        {
-            return found.Error!;
-        }
-
-        if (!maybe.TryGetValue(out var instance))
-        {
-            return notFound;
-        }
-
-        var snapshot = new WorkflowTaskSnapshot(taskId, WorkflowIds.ToContract(instance.Id), instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId);
-        return new WorkflowOwnTask(caller, task, instance, snapshot);
+        return items;
     }
+
+    private static Result<WorkflowOwnTask> NotFound(Guid taskId)
+        => Error.NotFound(WorkflowErrors.TaskNotFound, WorkflowMessages.TaskNotFound, MessageArguments.Of(("id", taskId)));
 
     /// <summary>
     /// 转办与加签的目标都要是这一侧可见的在用账号

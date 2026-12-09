@@ -64,6 +64,31 @@ public static class WorkflowMessages
     public const string DeleteDefinitionsDescription = "workflow_definitions.delete.description";
 
     /// <summary>
+    /// 复制定义的说明
+    /// </summary>
+    public const string CopyDefinitionDescription = "workflow_definitions.copy.description";
+
+    /// <summary>
+    /// 导出定义的说明
+    /// </summary>
+    public const string ExportDefinitionsDescription = "workflow_definitions.export.description";
+
+    /// <summary>
+    /// 推演定义的说明
+    /// </summary>
+    public const string SimulateDefinitionDescription = "workflow_definitions.simulate.description";
+
+    /// <summary>
+    /// 导入定义的说明
+    /// </summary>
+    public const string ImportDefinitionsDescription = "workflow_definitions.import.description";
+
+    /// <summary>
+    /// 审批效率统计的说明
+    /// </summary>
+    public const string StatisticsDescription = "workflow_instances.statistics.description";
+
+    /// <summary>
     /// 审批业务目录的说明
     /// </summary>
     public const string BusinessTypesDescription = "workflow_definitions.business_types.description";
@@ -119,6 +144,16 @@ public static class WorkflowMessages
     public const string SignalInstancesDescription = "workflow_instances.signal.description";
 
     /// <summary>
+    /// 改派待办的说明
+    /// </summary>
+    public const string ReassignInstanceTaskDescription = "workflow_instances.reassign.description";
+
+    /// <summary>
+    /// 跳转流程实例的说明
+    /// </summary>
+    public const string JumpInstanceDescription = "workflow_instances.jump.description";
+
+    /// <summary>
     /// 选用户的说明
     /// </summary>
     public const string AssigneeUsersDescription = "workflow_assignees.users.description";
@@ -145,6 +180,43 @@ public static class WorkflowMessages
     /// 参数 <c>id</c>
     /// </remarks>
     public const string DefinitionNotFound = "workflow.definitions.not_found";
+
+    /// <summary>
+    /// 复制的目标名字已有流程定义
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string DefinitionNameTaken = "workflow.definitions.name_taken";
+
+    /// <summary>
+    /// 导入的内容不是流程定义导出文件
+    /// </summary>
+    public const string DefinitionImportInvalid = "workflow.definitions.import_invalid";
+
+    /// <summary>
+    /// 导入文件里的定义个数不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string DefinitionImportCount = "workflow.definitions.import_count";
+
+    /// <summary>
+    /// 统计的范围不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>days</c>
+    /// </remarks>
+    public const string StatisticsRangeInvalid = "workflow.statistics.range_invalid";
+
+    /// <summary>
+    /// 统计范围里的办理记录太多
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string StatisticsTooMany = "workflow.statistics.too_many";
 
     /// <summary>
     /// 流程实例不存在
@@ -231,6 +303,26 @@ public static class WorkflowMessages
     public const string AddTaskAssigneesDescription = "tasks.add_assignees.description";
 
     /// <summary>
+    /// 退回的说明
+    /// </summary>
+    public const string ReturnTaskDescription = "tasks.return.description";
+
+    /// <summary>
+    /// 减签的说明
+    /// </summary>
+    public const string RemoveTaskAssigneesDescription = "tasks.remove_assignees.description";
+
+    /// <summary>
+    /// 重新提交的说明
+    /// </summary>
+    public const string ResubmitTaskDescription = "tasks.resubmit.description";
+
+    /// <summary>
+    /// 批量同意的说明
+    /// </summary>
+    public const string ApproveTasksDescription = "tasks.approve.description";
+
+    /// <summary>
     /// 我已审批的说明
     /// </summary>
     public const string ListDoneApprovalsDescription = "approvals.list_done.description";
@@ -256,6 +348,56 @@ public static class WorkflowMessages
     public const string WithdrawApprovalDescription = "approvals.withdraw.description";
 
     /// <summary>
+    /// 催办的说明
+    /// </summary>
+    public const string UrgeApprovalDescription = "approvals.urge.description";
+
+    /// <summary>
+    /// 撤销审批意见的说明
+    /// </summary>
+    public const string RevokeApprovalDescription = "approvals.revoke.description";
+
+    /// <summary>
+    /// 列出本人审批代理的说明
+    /// </summary>
+    public const string ListMyDelegationsDescription = "my_workflow_delegations.list.description";
+
+    /// <summary>
+    /// 新建审批代理的说明
+    /// </summary>
+    public const string CreateMyDelegationDescription = "my_workflow_delegations.create.description";
+
+    /// <summary>
+    /// 修改审批代理的说明
+    /// </summary>
+    public const string UpdateMyDelegationDescription = "my_workflow_delegations.update.description";
+
+    /// <summary>
+    /// 删除审批代理的说明
+    /// </summary>
+    public const string DeleteMyDelegationsDescription = "my_workflow_delegations.delete.description";
+
+    /// <summary>
+    /// 列出本人常用意见的说明
+    /// </summary>
+    public const string ListMyOpinionsDescription = "my_workflow_opinions.list.description";
+
+    /// <summary>
+    /// 新建常用意见的说明
+    /// </summary>
+    public const string CreateMyOpinionDescription = "my_workflow_opinions.create.description";
+
+    /// <summary>
+    /// 修改常用意见的说明
+    /// </summary>
+    public const string UpdateMyOpinionDescription = "my_workflow_opinions.update.description";
+
+    /// <summary>
+    /// 删除常用意见的说明
+    /// </summary>
+    public const string DeleteMyOpinionsDescription = "my_workflow_opinions.delete.description";
+
+    /// <summary>
     /// 待办不存在、已办理或不归调用方
     /// </summary>
     /// <remarks>
@@ -270,6 +412,27 @@ public static class WorkflowMessages
     /// 参数 <c>id</c>（只随 details 返回，文案不显示）
     /// </remarks>
     public const string AssigneeUnavailable = "workflow.assignees.unavailable";
+
+    /// <summary>
+    /// 这条待办前面没有可以退回到的节点
+    /// </summary>
+    public const string ReturnTargetMissing = "workflow.tasks.return_none";
+
+    /// <summary>
+    /// 不能退回到所选的节点
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>（只随 details 返回，文案不显示）
+    /// </remarks>
+    public const string ReturnTargetInvalid = "workflow.tasks.return_invalid";
+
+    /// <summary>
+    /// 待办的节点有要填写的表单字段，不能批量同意
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（待办标题）
+    /// </remarks>
+    public const string TaskNeedsForm = "workflow.tasks.needs_form";
 
     /// <summary>
     /// 审批业务没有登记
@@ -329,6 +492,101 @@ public static class WorkflowMessages
     public const string ApprovalHidden = "workflow.approvals.hidden";
 
     /// <summary>
+    /// 只能催办自己发起的流程
+    /// </summary>
+    public const string UrgeNotStarter = "workflow.approvals.urge_not_starter";
+
+    /// <summary>
+    /// 流程没有在等人办理，没有可催办的待办
+    /// </summary>
+    public const string UrgeNotWaiting = "workflow.approvals.urge_not_waiting";
+
+    /// <summary>
+    /// 没有可以撤销的审批意见
+    /// </summary>
+    public const string RevokeNothing = "workflow.approvals.revoke_nothing";
+
+    /// <summary>
+    /// 退回给发起人时开始节点在轨迹与待办里的名字
+    /// </summary>
+    public const string ReturnStarterTarget = "workflow.approvals.starter_target";
+
+    /// <summary>
+    /// 刚催办过，冷却中
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>minutes</c>（还要等多少分钟）
+    /// </remarks>
+    public const string UrgeCoolingDown = "workflow.approvals.urge_cooling_down";
+
+    /// <summary>
+    /// 审批代理不存在或不是本人的
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string DelegationNotFound = "workflow.delegations.not_found";
+
+    /// <summary>
+    /// 代理的结束时间要晚于开始时间
+    /// </summary>
+    public const string DelegationPeriodInvalid = "workflow.delegations.period_invalid";
+
+    /// <summary>
+    /// 代理的结束时间已过
+    /// </summary>
+    public const string DelegationEnded = "workflow.delegations.ended";
+
+    /// <summary>
+    /// 不能代理给自己
+    /// </summary>
+    public const string DelegationToSelf = "workflow.delegations.to_self";
+
+    /// <summary>
+    /// 与本人别的代理时间重叠
+    /// </summary>
+    public const string DelegationOverlaps = "workflow.delegations.overlaps";
+
+    /// <summary>
+    /// 调用方不是用户，不能设置审批代理
+    /// </summary>
+    public const string DelegationNoUser = "workflow.delegations.no_user";
+
+    /// <summary>
+    /// 常用意见不存在或不是本人的
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string OpinionNotFound = "workflow.opinions.not_found";
+
+    /// <summary>
+    /// 常用意见已到上限
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string OpinionLimitReached = "workflow.opinions.limit_reached";
+
+    /// <summary>
+    /// 本人已有内容相同的常用意见
+    /// </summary>
+    public const string OpinionDuplicate = "workflow.opinions.duplicate";
+
+    /// <summary>
+    /// 调用方不是用户，不能设置常用意见
+    /// </summary>
+    public const string OpinionNoUser = "workflow.opinions.no_user";
+
+    /// <summary>
+    /// 跳转的目标不是这个定义里的审批节点或并行网关
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>
+    /// </remarks>
+    public const string JumpTargetInvalid = "workflow.instances.jump_target_invalid";
+
+    /// <summary>
     /// 待办通知的标题
     /// </summary>
     /// <remarks>
@@ -343,6 +601,22 @@ public static class WorkflowMessages
     /// 参数 <c>instance</c>（实例标题）
     /// </remarks>
     public const string NotifyTodoContent = "workflow.notify.todo_content";
+
+    /// <summary>
+    /// 退回给发起人、等重新提交的通知标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（待办标题）
+    /// </remarks>
+    public const string NotifyResubmitTitle = "workflow.notify.resubmit_title";
+
+    /// <summary>
+    /// 退回给发起人、等重新提交的通知正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>instance</c>（实例标题）
+    /// </remarks>
+    public const string NotifyResubmitContent = "workflow.notify.resubmit_content";
 
     /// <summary>
     /// 抄送通知的标题
@@ -377,6 +651,46 @@ public static class WorkflowMessages
     /// 参数 <c>comment</c>
     /// </remarks>
     public const string NotifyTransferContentWithComment = "workflow.notify.transfer_content_comment";
+
+    /// <summary>
+    /// 催办通知的标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（任务标题）
+    /// </remarks>
+    public const string NotifyUrgeTitle = "workflow.notify.urge_title";
+
+    /// <summary>
+    /// 催办通知的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>instance</c>（实例标题）
+    /// </remarks>
+    public const string NotifyUrgeContent = "workflow.notify.urge_content";
+
+    /// <summary>
+    /// 催办通知带催办的话的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>instance</c>（实例标题）、<c>comment</c>
+    /// </remarks>
+    public const string NotifyUrgeContentWithComment = "workflow.notify.urge_content_comment";
+
+    /// <summary>
+    /// 代理待办通知的标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（任务标题）
+    /// </remarks>
+    public const string NotifyDelegateTitle = "workflow.notify.delegate_title";
+
+    /// <summary>
+    /// 代理待办通知的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>user</c>（委托人）、<c>instance</c>（实例标题）
+    /// </remarks>
+    public const string NotifyDelegateContent = "workflow.notify.delegate_content";
 
     /// <summary>
     /// 故障通知的标题
@@ -528,6 +842,41 @@ public static class WorkflowMessages
     /// 办理页表单的说明
     /// </summary>
     public const string GetApprovalFormDescription = "approvals.get_form.description";
+
+    /// <summary>
+    /// 公开事件「待办到达」的显示名
+    /// </summary>
+    public const string PublicEventTaskCreated = "workflow.public_events.task_created";
+
+    /// <summary>
+    /// 公开事件「待办已办理」的显示名
+    /// </summary>
+    public const string PublicEventTaskCompleted = "workflow.public_events.task_completed";
+
+    /// <summary>
+    /// 公开事件「待办已退回」的显示名
+    /// </summary>
+    public const string PublicEventTaskReturned = "workflow.public_events.task_returned";
+
+    /// <summary>
+    /// 公开事件「待办已转办」的显示名
+    /// </summary>
+    public const string PublicEventTaskTransferred = "workflow.public_events.task_transferred";
+
+    /// <summary>
+    /// 公开事件「待办被催办」的显示名
+    /// </summary>
+    public const string PublicEventTaskUrged = "workflow.public_events.task_urged";
+
+    /// <summary>
+    /// 公开事件「待办已撤下」的显示名
+    /// </summary>
+    public const string PublicEventTaskRemoved = "workflow.public_events.task_removed";
+
+    /// <summary>
+    /// 公开事件「审批意见已撤销」的显示名
+    /// </summary>
+    public const string PublicEventTaskRevoked = "workflow.public_events.task_revoked";
 
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(WorkflowMessages)));
 

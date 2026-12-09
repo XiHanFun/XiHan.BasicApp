@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Users;
@@ -117,16 +118,18 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
 }
 
 /// <summary>
-/// 用户任务创建：通知受理人与抄送人，写抄送记录
+/// 用户任务创建：按审批代理转交，通知受理人与抄送人，写抄送记录
 /// </summary>
 /// <remarks>
 /// 订阅 <see cref="WorkflowTopics.TaskCreated"/>（竞争消费，信封带租户）
-/// 受理人收「待办审批」，被抄送人收「抄送」并写一条抄送记录。依次审批每一轮、会签每个受理人的任务都带着同一串抄送人，同一实例同一节点对同一人只记一次、也只通知一次
+/// 受理人这时有生效的审批代理即转给代理人（写一条代理记录，代理人经转办事件收通知），否则受理人收「待办审批」
+/// 被抄送人收「抄送」并写一条抄送记录。依次审批每一轮、会签每个受理人的任务都带着同一串抄送人，同一实例同一节点对同一人只记一次、也只通知一次
 /// </remarks>
 /// <param name="notifier">去重与投递</param>
 /// <param name="records">审批记录</param>
 /// <param name="texts">文案</param>
-public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRecords records, WorkflowTexts texts) : IMessageHandler
+/// <param name="delegations">审批代理</param>
+public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRecords records, WorkflowTexts texts, WorkflowDelegations delegations) : IMessageHandler
 {
     /// <inheritdoc />
     public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
@@ -145,9 +148,17 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
         }
 
         var taskId = WorkflowIds.ToContract(data.TaskId);
+        var instanceId = WorkflowIds.ToContract(data.InstanceId);
         var instanceTitle = data.Title ?? data.DefinitionName;
         var title = WorkflowPayload.Text(data.Payload, UserTaskPayloadKeys.Title) ?? instanceTitle;
-        if (WorkflowIds.UserOf(data.AssigneeId) is { } assignee)
+        var snapshot = new WorkflowTaskSnapshot(taskId, instanceId, data.DefinitionId, data.DefinitionName, instanceTitle, data.NodeId, title, data.CorrelationId, data.At);
+        // 退回给发起人的待办只能本人重新提交：不按审批代理转交，通知写明被退回
+        var resubmit = data.Payload?[UserTaskPayloadKeys.Resubmit] is JsonValue flag && flag.TryGetValue<bool>(out var value) && value;
+        if (resubmit && WorkflowIds.UserOf(data.AssigneeId) is { } starter)
+        {
+            await notifier.DeliverAsync(context, [starter], locale => (texts.Render(locale, WorkflowMessages.NotifyResubmitTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyResubmitContent, ("instance", instanceTitle))), WorkflowNotifier.TodoLink, taskId).ConfigureAwait(false);
+        }
+        else if (WorkflowIds.UserOf(data.AssigneeId) is { } assignee && !await delegations.DelegateAsync(snapshot, assignee, context).ConfigureAwait(false))
         {
             await notifier.DeliverAsync(context, [assignee], locale => (texts.Render(locale, WorkflowMessages.NotifyTodoTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyTodoContent, ("instance", instanceTitle))), WorkflowNotifier.TodoLink, taskId).ConfigureAwait(false);
         }
@@ -159,7 +170,6 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
         }
 
         var side = SideRows.SideOf(context);
-        var instanceId = WorkflowIds.ToContract(data.InstanceId);
         var copied = await records.CopiedAsync(side, instanceId, data.NodeId, context.CancellationToken).ConfigureAwait(false);
         var recipients = cc.Where(u => !copied.Contains(u)).ToList();
         if (recipients.Count == 0)
@@ -167,7 +177,6 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
             return Result.Success();
         }
 
-        var snapshot = new WorkflowTaskSnapshot(taskId, instanceId, data.DefinitionId, data.DefinitionName, instanceTitle, data.NodeId, title, data.CorrelationId);
         await records.AppendAsync(side, snapshot, recipients, WorkflowTaskRecordAction.CarbonCopied, null, null, null, context.CancellationToken).ConfigureAwait(false);
         await notifier.DeliverAsync(context, recipients, locale => (texts.Render(locale, WorkflowMessages.NotifyCcTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyCcContent, ("instance", instanceTitle))), WorkflowNotifier.CcLink, taskId).ConfigureAwait(false);
         return Result.Success();
@@ -178,11 +187,13 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
 /// 转办：通知新受理人
 /// </summary>
 /// <remarks>
-/// 订阅 <see cref="WorkflowTopics.TaskTransferred"/>，带上转办意见
+/// 订阅 <see cref="WorkflowTopics.TaskTransferred"/>，带上转办意见；按审批代理转来的（这条待办有给新受理人的代理记录）发「代理待办」，写明委托人
 /// </remarks>
 /// <param name="notifier">去重与投递</param>
 /// <param name="texts">文案</param>
-public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTexts texts) : IMessageHandler
+/// <param name="records">审批记录</param>
+/// <param name="lookup">人名</param>
+public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTexts texts, WorkflowTaskRecords records, WorkflowLookup lookup) : IMessageHandler
 {
     /// <inheritdoc />
     public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
@@ -200,6 +211,22 @@ public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTe
             return Result.Success();
         }
 
+        var taskId = WorkflowIds.ToContract(data.TaskId);
+        if (await records.DelegatedAsync(SideRows.SideOf(context), taskId, target, context.CancellationToken).ConfigureAwait(false) is { } delegated)
+        {
+            var names = await lookup.NamesAsync([WorkflowIds.ToEngineUser(delegated.UserId)], context).ConfigureAwait(false);
+            var user = names.GetValueOrDefault(WorkflowIds.ToEngineUser(delegated.UserId)) ?? delegated.UserId.ToString();
+            await notifier.DeliverAsync(
+                context,
+                [target],
+                locale => (
+                    texts.Render(locale, WorkflowMessages.NotifyDelegateTitle, ("title", delegated.Title)),
+                    texts.Render(locale, WorkflowMessages.NotifyDelegateContent, ("user", user), ("instance", delegated.InstanceTitle))),
+                $"{WorkflowNotifier.TodoLink}&instanceId={delegated.InstanceId}&taskId={taskId}",
+                taskId).ConfigureAwait(false);
+            return Result.Success();
+        }
+
         var reason = data.Reason;
         await notifier.DeliverAsync(
             context,
@@ -210,6 +237,49 @@ public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTe
                     ? texts.Render(locale, WorkflowMessages.NotifyTransferContent)
                     : texts.Render(locale, WorkflowMessages.NotifyTransferContentWithComment, ("comment", reason))),
             WorkflowNotifier.TodoLink,
+            taskId).ConfigureAwait(false);
+        return Result.Success();
+    }
+}
+
+/// <summary>
+/// 催办：通知受理人
+/// </summary>
+/// <remarks>
+/// 订阅 <see cref="WorkflowTopics.TaskUrged"/>，带上催办的话；链接到「待我审批」里这条待办
+/// </remarks>
+/// <param name="notifier">去重与投递</param>
+/// <param name="texts">文案</param>
+public sealed class TaskUrgedHandler(WorkflowNotifier notifier, WorkflowTexts texts) : IMessageHandler
+{
+    /// <inheritdoc />
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(delivery);
+        ArgumentNullException.ThrowIfNull(context);
+        if (!await notifier.FirstTimeAsync(delivery, context).ConfigureAwait(false))
+        {
+            return Result.Success();
+        }
+
+        var data = WorkflowJson.DeserializeEvent(delivery.Envelope.Data.Span);
+        if (WorkflowIds.UserOf(data.AssigneeId) is not { } assignee || data.TaskId is null)
+        {
+            return Result.Success();
+        }
+
+        var instanceTitle = data.Title ?? data.DefinitionName;
+        var title = WorkflowPayload.Text(data.Payload, UserTaskPayloadKeys.Title) ?? instanceTitle;
+        var reason = data.Reason;
+        await notifier.DeliverAsync(
+            context,
+            [assignee],
+            locale => (
+                texts.Render(locale, WorkflowMessages.NotifyUrgeTitle, ("title", title)),
+                string.IsNullOrWhiteSpace(reason)
+                    ? texts.Render(locale, WorkflowMessages.NotifyUrgeContent, ("instance", instanceTitle))
+                    : texts.Render(locale, WorkflowMessages.NotifyUrgeContentWithComment, ("instance", instanceTitle), ("comment", reason))),
+            $"{WorkflowNotifier.TodoLink}&instanceId={WorkflowIds.ToContract(data.InstanceId)}&taskId={WorkflowIds.ToContract(data.TaskId)}",
             WorkflowIds.ToContract(data.TaskId)).ConfigureAwait(false);
         return Result.Success();
     }

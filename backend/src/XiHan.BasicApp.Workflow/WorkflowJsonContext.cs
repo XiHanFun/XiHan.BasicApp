@@ -5,6 +5,8 @@ using System.Text.Json.Serialization;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Workflow.Operations.Approvals;
+using XiHan.BasicApp.Workflow.Operations.MyWorkflowDelegations;
+using XiHan.BasicApp.Workflow.Operations.MyWorkflowOpinions;
 using XiHan.BasicApp.Workflow.Operations.Tasks;
 using XiHan.BasicApp.Workflow.Operations.WorkflowAssignees;
 using XiHan.BasicApp.Workflow.Operations.WorkflowDefinitions;
@@ -26,12 +28,19 @@ namespace XiHan.BasicApp.Workflow;
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(PageRequest))]
 [JsonSerializable(typeof(BatchResult))]
+[JsonSerializable(typeof(ApproveTasksRequest))]
 [JsonSerializable(typeof(GetWorkflowDefinitionRequest))]
 [JsonSerializable(typeof(CreateWorkflowDefinitionRequest))]
 [JsonSerializable(typeof(UpdateWorkflowDefinitionRequest))]
 [JsonSerializable(typeof(PublishWorkflowDefinitionRequest))]
 [JsonSerializable(typeof(NewWorkflowDefinitionVersionRequest))]
 [JsonSerializable(typeof(WorkflowDefinitionIdsRequest))]
+[JsonSerializable(typeof(CopyWorkflowDefinitionRequest))]
+[JsonSerializable(typeof(SimulateWorkflowDefinitionRequest))]
+[JsonSerializable(typeof(WorkflowSimulationResponse))]
+[JsonSerializable(typeof(ExportWorkflowDefinitionsResponse))]
+[JsonSerializable(typeof(ImportWorkflowDefinitionsRequest))]
+[JsonSerializable(typeof(ImportWorkflowDefinitionsResponse))]
 [JsonSerializable(typeof(ListWorkflowBusinessTypesRequest))]
 [JsonSerializable(typeof(ListWorkflowActivityTypesRequest))]
 [JsonSerializable(typeof(WorkflowDefinitionResponse))]
@@ -57,12 +66,17 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(CompleteTaskRequest))]
 [JsonSerializable(typeof(TransferTaskRequest))]
 [JsonSerializable(typeof(AddTaskAssigneesRequest))]
+[JsonSerializable(typeof(ReturnTaskRequest))]
+[JsonSerializable(typeof(RemoveTaskAssigneesRequest))]
+[JsonSerializable(typeof(ResubmitTaskRequest))]
 [JsonSerializable(typeof(WorkflowTaskActionResponse))]
 [JsonSerializable(typeof(PageResult<WorkflowApprovalRecordResponse>))]
 [JsonSerializable(typeof(PageResult<WorkflowApprovalInstanceResponse>))]
 [JsonSerializable(typeof(GetApprovalRequest))]
 [JsonSerializable(typeof(WorkflowApprovalDetailResponse))]
 [JsonSerializable(typeof(WithdrawApprovalRequest))]
+[JsonSerializable(typeof(UrgeApprovalRequest))]
+[JsonSerializable(typeof(RevokeApprovalRequest))]
 [JsonSerializable(typeof(WithdrawApprovalResponse))]
 [JsonSerializable(typeof(ListWorkflowFormTemplatesRequest))]
 [JsonSerializable(typeof(WorkflowFormTemplatesResponse))]
@@ -73,4 +87,21 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(StartWorkflowLaunchRequest))]
 [JsonSerializable(typeof(GetApprovalFormRequest))]
 [JsonSerializable(typeof(WorkflowApprovalFormResponse))]
+[JsonSerializable(typeof(UrgeApprovalResponse))]
+[JsonSerializable(typeof(MyWorkflowDelegationsRequest))]
+[JsonSerializable(typeof(MyWorkflowDelegationsResponse))]
+[JsonSerializable(typeof(MyWorkflowDelegationResponse))]
+[JsonSerializable(typeof(CreateMyWorkflowDelegationRequest))]
+[JsonSerializable(typeof(UpdateMyWorkflowDelegationRequest))]
+[JsonSerializable(typeof(MyWorkflowDelegationIdsRequest))]
+[JsonSerializable(typeof(MyWorkflowOpinionsRequest))]
+[JsonSerializable(typeof(MyWorkflowOpinionsResponse))]
+[JsonSerializable(typeof(MyWorkflowOpinionResponse))]
+[JsonSerializable(typeof(CreateMyWorkflowOpinionRequest))]
+[JsonSerializable(typeof(UpdateMyWorkflowOpinionRequest))]
+[JsonSerializable(typeof(MyWorkflowOpinionIdsRequest))]
+[JsonSerializable(typeof(ReassignWorkflowInstanceTaskRequest))]
+[JsonSerializable(typeof(JumpWorkflowInstanceRequest))]
+[JsonSerializable(typeof(WorkflowStatisticsRequest))]
+[JsonSerializable(typeof(WorkflowStatisticsResponse))]
 public sealed partial class WorkflowJsonContext : JsonSerializerContext;

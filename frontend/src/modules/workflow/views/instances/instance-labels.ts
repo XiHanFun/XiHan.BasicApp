@@ -122,3 +122,39 @@ export function nodeTitles(document: string | null | undefined): Record<string, 
     return {}
   }
 }
+
+/** 能作为跳转目标的活动：审批节点，或并行网关（整段并行重来），与后端 workflow-instances.jump 的判定一致 */
+const JUMP_TARGET_TYPES = new Set(['UserTask', 'Parallel'])
+
+/**
+ * 实例所用的定义里能跳转到的节点（按定义里的顺序），节点名缺省用 id
+ * @param document 实例详情的 document（WorkflowJson）
+ */
+export function jumpTargets(document: string | null | undefined): { id: string, title: string }[] {
+  if (!document)
+    return []
+  try {
+    const raw: unknown = JSON.parse(document)
+    const nodes = typeof raw === 'object' && raw !== null && Array.isArray((raw as { nodes?: unknown }).nodes)
+      ? (raw as { nodes: unknown[] }).nodes
+      : []
+    return nodes.flatMap((node) => {
+      const { id, displayName, activityType } = (typeof node === 'object' && node !== null
+        ? node
+        : {}) as { id?: unknown, displayName?: unknown, activityType?: unknown }
+      return typeof id === 'string' && typeof activityType === 'string' && JUMP_TARGET_TYPES.has(activityType)
+        ? [
+            {
+              id,
+              title: typeof displayName === 'string' && displayName !== ''
+                ? displayName
+                : id,
+            },
+          ]
+        : []
+    })
+  }
+  catch {
+    return []
+  }
+}

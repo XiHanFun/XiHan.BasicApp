@@ -39,8 +39,16 @@ export function outcomeLabel(t: Translate, outcome?: string | null): string {
 /** 审批记录动作文案 */
 export function recordActionLabel(t: Translate, action: WorkflowTaskRecordAction): string {
   switch (action) {
+    case 'Returned': return t('workflow.approvals.action_returned')
+    case 'Urged': return t('workflow.approvals.action_urged')
+    case 'Delegated': return t('workflow.approvals.action_delegated')
+    case 'Reassigned': return t('workflow.approvals.action_reassigned')
+    case 'Jumped': return t('workflow.approvals.action_jumped')
     case 'Transferred': return t('workflow.approvals.action_transferred')
     case 'AddedAssignees': return t('workflow.approvals.action_added')
+    case 'RemovedAssignees': return t('workflow.approvals.action_removed')
+    case 'Revoked': return t('workflow.approvals.action_revoked')
+    case 'Resubmitted': return t('workflow.approvals.action_resubmitted')
     case 'CarbonCopied': return t('workflow.approvals.action_cc')
     default: return t('workflow.approvals.action_completed')
   }
@@ -62,4 +70,32 @@ export function handleOutcomes(allowedOutcomes: readonly string[]): string[] {
         ...new Set(outcomes),
       ]
     : ['approved', 'rejected']
+}
+
+/** 批量同意的逐项结果里提示用得到的部分 */
+export interface ApproveResult {
+  succeeded: readonly unknown[]
+  failed: readonly { message: string }[]
+}
+
+/**
+ * 批量同意的结果提示：全办掉是成功，有办不了的是警示，带上第一条原因
+ * @param t 文案函数
+ * @param result `tasks.approve` 的逐项结果
+ */
+export function approveSummary(t: Translate, result: ApproveResult): { tone: 'success' | 'warning', text: string } {
+  const first = result.failed[0]
+  return first
+    ? {
+        tone: 'warning',
+        text: t('workflow.approvals.msg_batch_partial', {
+          ok: result.succeeded.length,
+          failed: result.failed.length,
+          message: first.message,
+        }),
+      }
+    : {
+        tone: 'success',
+        text: t('workflow.approvals.msg_batch_approved', { count: result.succeeded.length }),
+      }
 }

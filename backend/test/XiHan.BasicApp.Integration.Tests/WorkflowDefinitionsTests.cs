@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
@@ -19,7 +20,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 工作流的定义、实例与选人（N3 第三批之三）
 /// </summary>
 /// <remarks>
-/// 定义的生命周期（建草稿、改、发布、新版本、停用、归档、删草稿）与发布前的业务校验；平台与租户两个分区互不可见；实例的发起、详情（节点历史与等待）
+/// 定义的生命周期（建草稿、改、发布、新版本、停用、归档、删草稿）与发布前的业务校验；复制、导出与导入；平台与租户两个分区互不可见；实例的发起、详情（节点历史与等待）
 /// 与控制；选人目录；组织类受理人在演示数据上的解析；四个演示流程只首写；模块开关
 /// </remarks>
 public sealed class WorkflowDefinitionsTests : IDisposable
@@ -41,6 +42,11 @@ public sealed class WorkflowDefinitionsTests : IDisposable
           ]
         }
         """;
+
+    /// <summary>
+    /// 导出文件里不该出现的字段：由目标一侧的目录分配
+    /// </summary>
+    private static readonly string[] _systemFields = ["id", "version", "status", "tenantId", "createdAt", "publishedAt"];
 
     private readonly TestDatabase _database = new();
 
@@ -127,6 +133,83 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         var (_, own) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions", Json(new { document = Doc("tests-approval", "someone", "rejected") }), tenant);
         Assert.Equal(1, own.GetProperty("version").GetInt32());
         Assert.DoesNotContain(await ListAsync(server, "workflow-definitions", platform), d => d.GetProperty("id").GetString() == own.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task Definitions_CopyExportAndImport_StayInTheCallersSide()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var (_, source) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions", Json(new { document = Doc("tests-source", "someone", "rejected") }), platform);
+        var sourceId = source.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{sourceId}:publish", "{}", platform)).Status);
+
+        // 复制：任何状态都能复制成新名字的版本 1 草稿，节点原样带过去；显示名不填沿用原来的
+        var (copied, copy) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{sourceId}:copy", Json(new { name = "tests-copy", displayName = " Copied " }), platform);
+        Assert.True(copied is HttpStatusCode.OK or HttpStatusCode.Created, copy.ToString());
+        Assert.Equal(("tests-copy", 1, "Draft", "Copied", "Tests"), (copy.GetProperty("name").GetString(), copy.GetProperty("version").GetInt32(), copy.GetProperty("status").GetString(), copy.GetProperty("displayName").GetString(), copy.GetProperty("category").GetString()));
+        Assert.Equal(["start", "approve", "approved", "rejected"], JsonElement.Parse(copy.GetProperty("document").GetString()!).GetProperty("nodes").EnumerateArray().Select(static n => n.GetProperty("id").GetString()).ToList());
+        var copyId = copy.GetProperty("id").GetString()!;
+        Assert.Equal("Approval", (await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{sourceId}:copy", Json(new { name = "tests-copy-2" }), platform)).Body.GetProperty("displayName").GetString());
+
+        // 名字已占用（任何状态）、定义不存在、名字不合文法
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_135"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{copyId}:copy", Json(new { name = "tests-source" }), platform)));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_101"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{Guid.NewGuid()}:copy", Json(new { name = "tests-ghost" }), platform)));
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{sourceId}:copy", Json(new { name = "Bad Name" }), platform)).Status);
+
+        // 导出：一个定义按名字与版本起文件名，多个按时间；文件里去掉了目录分配的字段
+        var (exportedOne, one) = await SendAsync(server, HttpMethod.Get, $"/api/workflow-definitions:export?ids={sourceId}", null, platform);
+        Assert.Equal((HttpStatusCode.OK, "tests-source-v1.json", 1), (exportedOne, one.GetProperty("fileName").GetString(), one.GetProperty("count").GetInt32()));
+        var (_, both) = await SendAsync(server, HttpMethod.Get, $"/api/workflow-definitions:export?ids={sourceId}&ids={copyId}", null, platform);
+        Assert.StartsWith("workflow-definitions-", both.GetProperty("fileName").GetString(), StringComparison.Ordinal);
+        var content = both.GetProperty("content").GetString()!;
+        var package = JsonElement.Parse(content);
+        Assert.Equal(("xihan.workflow-definitions", 1), (package.GetProperty("format").GetString(), package.GetProperty("revision").GetInt32()));
+        var exported = package.GetProperty("definitions").EnumerateArray().ToList();
+        Assert.Equal(["tests-source", "tests-copy"], exported.Select(static d => d.GetProperty("name").GetString()).ToList());
+        Assert.All(exported, static d => Assert.All(_systemFields, field => Assert.False(d.TryGetProperty(field, out _), field)));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_101"), Code(await SendAsync(server, HttpMethod.Get, $"/api/workflow-definitions:export?ids={sourceId}&ids={Guid.NewGuid()}", null, platform)));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_101"), Code(await SendAsync(server, HttpMethod.Get, $"/api/workflow-definitions:export?ids={sourceId}", null, tenant)));
+
+        // 导入到租户：建在租户一侧、都是草稿、从版本 1 起，平台一侧不受影响
+        var (imported, intoTenant) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content }), tenant);
+        Assert.Equal(HttpStatusCode.OK, imported);
+        Assert.Empty(intoTenant.GetProperty("failed").EnumerateArray());
+        Assert.Equal([(0, "tests-source", 1), (1, "tests-copy", 1)], intoTenant.GetProperty("succeeded").EnumerateArray().Select(static s => (s.GetProperty("index").GetInt32(), s.GetProperty("name").GetString(), s.GetProperty("version").GetInt32())).ToList());
+        var tenantDefinitions = await ListAsync(server, "workflow-definitions", tenant);
+        Assert.Equal(2, tenantDefinitions.Count);
+        Assert.All(tenantDefinitions, static d => Assert.Equal("Draft", d.GetProperty("status").GetString()));
+        Assert.Equal(3, (await ListAsync(server, "workflow-definitions", platform)).Count);
+
+        // 导入回平台：同名的接着编版本；文件里手写的 ID、状态与租户不认，单个不合法的只让它这一项失败
+        var mixed = JsonNode.Parse(content)!.AsObject();
+        var definitions = mixed["definitions"]!.AsArray();
+        definitions[0]!["tenantId"] = "someone-else";
+        definitions[0]!["status"] = "Published";
+        definitions[0]!["id"] = "forged";
+        definitions.Add(JsonNode.Parse(Doc("Bad Name", "someone", "rejected")));
+        var (_, intoPlatform) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content = mixed.ToJsonString() }), platform);
+        Assert.Equal([("tests-source", 2), ("tests-copy", 2)], intoPlatform.GetProperty("succeeded").EnumerateArray().Select(static s => (s.GetProperty("name").GetString(), s.GetProperty("version").GetInt32())).ToList());
+        var failure = Assert.Single(intoPlatform.GetProperty("failed").EnumerateArray());
+        Assert.Equal((2, "Bad Name", "WORKFLOW_VALIDATION_001"), (failure.GetProperty("index").GetInt32(), failure.GetProperty("name").GetString(), failure.GetProperty("code").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(failure.GetProperty("message").GetString()));
+        var reimported = (await SendAsync(server, HttpMethod.Get, $"/api/workflow-definitions/{intoPlatform.GetProperty("succeeded")[0].GetProperty("id").GetString()}", null, platform)).Body;
+        Assert.Equal(("tests-source", 2, "Draft"), (reimported.GetProperty("name").GetString(), reimported.GetProperty("version").GetInt32(), reimported.GetProperty("status").GetString()));
+
+        // 文件不认识、修订号不同、定义个数不对
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_137"), Code(await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content = "[]" }), platform)));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_137"), Code(await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content = content.Replace("\"revision\": 1", "\"revision\": 2", StringComparison.Ordinal) }), platform)));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_137"), Code(await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content = """{"format":"other","revision":1,"definitions":[]}""" }), platform)));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_138"), Code(await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content = """{"format":"xihan.workflow-definitions","revision":1,"definitions":[]}""" }), platform)));
+
+        // 权限：复制与导入归新建权限，导出归读取权限
+        var (created, user) = await SendAsync(server, HttpMethod.Post, "/api/users", """{"userName":"plain","displayName":"Plain","password":"Pass@123456"}""", platform);
+        Assert.Equal(HttpStatusCode.Created, created);
+        Assert.NotNull(user.GetProperty("id").GetString());
+        var plain = (await AuthFlowTests.LoginAsync(server, "plain", "Pass@123456")).GetProperty("accessToken").GetString()!;
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{sourceId}:copy", Json(new { name = "tests-plain" }), plain)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Get, $"/api/workflow-definitions:export?ids={sourceId}", null, plain)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content }), plain)).Status);
     }
 
     [Fact]
@@ -265,7 +348,7 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         await on.RunSeedersAsync();
         var superadmin = (await AuthFlowTests.LoginAsync(on, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
         var (_, body) = await on.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:permissions", token: superadmin));
-        Assert.Equal(["workflow.approvals", "workflow.definitions", "workflow.instances", "workflow.launch"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()!).Where(static p => p.StartsWith("workflow.", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(["workflow.approvals", "workflow.definitions", "workflow.instances", "workflow.launch", "workflow.statistics"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()!).Where(static p => p.StartsWith("workflow.", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList());
         var page = MenuTrees.Find(body.GetProperty("menus"), "workflow.definitions");
         Assert.Equal(("/workflow/definitions", "workflow/definitions/index"), (page.GetProperty("route").GetString(), page.GetProperty("component").GetString()));
     }
@@ -322,6 +405,9 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         => Approval.Replace("NAME", name, StringComparison.Ordinal).Replace("ASSIGNEE", assignee, StringComparison.Ordinal).Replace("OUTCOME", rejectedOutcome, StringComparison.Ordinal);
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value);
+
+    private static (HttpStatusCode Status, string? Code) Code((HttpStatusCode Status, JsonElement Body) response)
+        => (response.Status, response.Body.ValueKind == JsonValueKind.Object && response.Body.TryGetProperty("code", out var code) ? code.GetString() : null);
 
     private static async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(BasicAppTestServer server, HttpMethod method, string path, string? body, string token)
     {

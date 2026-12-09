@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Events;
@@ -78,16 +79,20 @@ public sealed class WorkflowFeature : IFeature
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddMessageCatalog(WorkflowMessages.Catalog);
         context.Services.AddGeneratedRepositories();
+        context.Services.AddSingleton(static services => WorkflowOptions.FromConfiguration(services.GetRequiredService<IConfiguration>()));
         context.Services.AddScoped<WorkflowBusinessRegistry>();
         context.Services.AddScoped<WorkflowTexts>();
         context.Services.AddScoped<WorkflowLookup>();
         context.Services.AddScoped<WorkflowTaskRecords>();
         context.Services.AddScoped<WorkflowOwnTasks>();
         context.Services.AddScoped<WorkflowRecordQueries>();
+        context.Services.AddScoped<WorkflowStatisticsQueries>();
         context.Services.AddScoped<WorkflowApprovals>();
         context.Services.AddScoped<WorkflowBusinessAborts>();
         context.Services.AddScoped<WorkflowBusinessChanges>();
         context.Services.AddScoped<WorkflowNotifier>();
+        context.Services.AddScoped<WorkflowDelegations>();
+        context.Services.AddScoped<WorkflowOpinions>();
 
         // 表单：表单模块经 Contracts 的 IFormRecords 接入，关掉时没有实现
         context.Services.AddScoped<WorkflowForms>();
@@ -96,20 +101,27 @@ public sealed class WorkflowFeature : IFeature
         context.Services.AddScoped<IWorkflowBusinessService, WorkflowBusinessService>();
         context.Services.AddWorkflowOutcomeHandler<WorkflowBusinessOutcomeDispatcher>();
 
-        // 通知：待办与抄送、转办、故障（竞争消费，按消息 ID 去重）
+        // 通知：待办与抄送、转办、催办、故障（竞争消费，按消息 ID 去重）
         context.Services.AddMessageHandler<TaskCreatedHandler>(WorkflowTopics.TaskCreated);
         context.Services.AddMessageHandler<TaskTransferredHandler>(WorkflowTopics.TaskTransferred);
+        context.Services.AddMessageHandler<TaskUrgedHandler>(WorkflowTopics.TaskUrged);
         context.Services.AddMessageHandler<InstanceFaultedHandler>(WorkflowTopics.InstanceFaulted);
 
         // 公开事件：审批业务的顶层实例走到结论，转发给插件等关心结果的一方；登记后 Webhook 订阅才列出，模块关掉时不登记
         context.Services.AddMessageHandler<ApprovalCompletedRelay>(WorkflowTopics.InstanceCompleted);
         context.Services.AddPublicEvent(Topics.WorkflowApprovalCompleted);
+        foreach (var (task, topic) in WorkflowTaskEventRelay.Relayed)
+        {
+            context.Services.AddMessageHandler<WorkflowTaskEventRelay>(task);
+            context.Services.AddPublicEvent(topic);
+        }
         context.Services.AddScoped<IWorkbenchWidgetProvider, WorkflowWidgets>();
 
-        // 构造一次登记表：同一业务码登记两次在启动阶段就失败
+        // 构造一次登记表：同一业务码登记两次在启动阶段就失败；配置写错的值也在启动阶段失败
         // 业务处理器依赖工作单元，作用域只能异步释放；启动核对是同步的，这里同步等释放完（没打开过连接，立即完成）
         context.AddStartupCheck(static services =>
         {
+            _ = services.GetRequiredService<WorkflowOptions>();
             var scope = services.CreateAsyncScope();
             try
             {

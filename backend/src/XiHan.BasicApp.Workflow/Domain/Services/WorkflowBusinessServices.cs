@@ -311,7 +311,7 @@ public sealed class WorkflowBusinessOutcomeDispatcher(WorkflowBusinessRegistry r
 }
 
 /// <summary>
-/// 改动前校验（转办、加签、撤回与管理员的实例控制之前问业务）
+/// 改动前校验（转办、加签、退回、撤回与管理员的实例控制之前问业务）
 /// </summary>
 /// <remarks>
 /// 只对登记过的业务、有单据 ID 的顶层实例回调 <see cref="IWorkflowBusinessHandler.OnChangingAsync"/>（如授权申请在模仿会话里一律拒绝）。批量控制先逐个校验，
