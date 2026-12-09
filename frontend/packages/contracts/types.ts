@@ -6648,6 +6648,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-workflow-delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My approval delegations
+         * @description List the caller's approval delegations with the current status of each.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["my-workflow-delegations.list"];
+        put?: never;
+        /**
+         * Create an approval delegation
+         * @description Set a period and a delegate; tasks that arrive for the caller during the period go to the delegate.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["my-workflow-delegations.create"];
+        /**
+         * Delete approval delegations
+         * @description Delete the caller's approval delegations; tasks already handed over stay with the delegate.
+         *
+         *     Requires sign-in.
+         */
+        delete: operations["my-workflow-delegations.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-workflow-delegations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update an approval delegation
+         * @description Change one of the caller's approval delegations; only tasks that arrive afterwards are affected.
+         *
+         *     Requires sign-in.
+         */
+        put: operations["my-workflow-delegations.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -16282,6 +16338,40 @@ export interface components {
             /** @description 是否当前这个会话（不能在这里下线，用退出登录） */
             isCurrent: boolean;
         };
+        /** @description 本人的一条审批代理 */
+        MyWorkflowDelegationResponse: {
+            /**
+             * Format: uuid
+             * @description 代理设置
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description 代理人
+             */
+            delegateUserId: string;
+            /** @description 代理人的显示名（账号已删即空） */
+            delegateUserName?: string | null;
+            /**
+             * Format: date-time
+             * @description 开始时间
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description 结束时间（不含）
+             */
+            endsAt: string;
+            /** @description 备注 */
+            remark?: string | null;
+            /** @description 现在的状态 */
+            status: components["schemas"]["WorkflowDelegationStatus"];
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+        };
         NetworkInterfaceInfo: {
             id: string;
             name: string;
@@ -19324,7 +19414,7 @@ export interface components {
             nodeName?: string | null;
             /**
              * Format: uuid
-             * @description 办理人、被抄送人或待办人
+             * @description 办理人、催办的发起人、代理的委托人、被抄送人或待办人
              */
             userId?: string | null;
             /** @description 显示名 */
@@ -19333,7 +19423,7 @@ export interface components {
             outcome?: string | null;
             /** @description 意见、故障或取消的原因 */
             comment?: string | null;
-            /** @description 转办与加签的目标 */
+            /** @description 转办、加签、催办与代理的目标 */
             targetUserNames: string[];
             /** @description 结束时实例的状态 */
             instanceStatus?: components["schemas"]["WorkflowInstanceStatus"] | null;
@@ -19349,7 +19439,7 @@ export interface components {
          * @description 审批轨迹的种类
          * @enum {string}
          */
-        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned" | "Urged";
+        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned" | "Urged" | "Delegated";
         /** @enum {string} */
         WorkflowBusinessStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Terminated";
         /** @description 一个审批业务 */
@@ -19411,6 +19501,11 @@ export interface components {
         };
         /** @enum {string} */
         WorkflowDefinitionStatus: "Draft" | "Published" | "Disabled" | "Archived";
+        /**
+         * @description 审批代理的状态
+         * @enum {string}
+         */
+        WorkflowDelegationStatus: "Pending" | "Active" | "Ended";
         /** @description 流程实例（列表的一行） */
         WorkflowInstanceResponse: {
             /**
@@ -19516,7 +19611,7 @@ export interface components {
          * @description 审批记录的动作
          * @enum {string}
          */
-        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned" | "Urged";
+        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned" | "Urged" | "Delegated";
         /** @description 一条待办 */
         WorkflowTaskResponse: {
             /**
@@ -21748,7 +21843,7 @@ export interface operations {
                         business?: components["schemas"]["WorkflowApprovalBusinessResponse"] | null;
                         /** @description 调用方在这个实例里的待办（没有时为空） */
                         task?: components["schemas"]["WorkflowApprovalTaskResponse"] | null;
-                        /** @description 审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
+                        /** @description 审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 代理 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
                         timeline: components["schemas"]["WorkflowApprovalTimelineItem"][];
                     };
                 };
@@ -40442,6 +40537,249 @@ export interface operations {
                          * @description 修改时间
                          */
                         modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-delegations.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人的全部审批代理（开始时间倒序） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 代理设置 */
+                        items: components["schemas"]["MyWorkflowDelegationResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-delegations.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 新建审批代理 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 代理人（这一侧的在用账号，不能是本人）
+                     */
+                    delegateUserId: string;
+                    /**
+                     * Format: date-time
+                     * @description 开始时间（可以是过去，即刻生效）
+                     */
+                    startsAt: string;
+                    /**
+                     * Format: date-time
+                     * @description 结束时间（不含，要晚于开始时间与现在）
+                     */
+                    endsAt: string;
+                    /** @description 备注（随代理记录进审批轨迹） */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的一条审批代理 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 代理设置
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 代理人
+                         */
+                        delegateUserId: string;
+                        /** @description 代理人的显示名（账号已删即空） */
+                        delegateUserName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 开始时间
+                         */
+                        startsAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 结束时间（不含）
+                         */
+                        endsAt: string;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 现在的状态 */
+                        status: components["schemas"]["WorkflowDelegationStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-delegations.delete": {
+        parameters: {
+            query: {
+                /** @description 代理设置 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-workflow-delegations.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 代理设置 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 修改审批代理 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 代理设置
+                     */
+                    id: string;
+                    /**
+                     * Format: uuid
+                     * @description 代理人（这一侧的在用账号，不能是本人）
+                     */
+                    delegateUserId: string;
+                    /**
+                     * Format: date-time
+                     * @description 开始时间
+                     */
+                    startsAt: string;
+                    /**
+                     * Format: date-time
+                     * @description 结束时间（不含，要晚于开始时间与现在）
+                     */
+                    endsAt: string;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的一条审批代理 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 代理设置
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 代理人
+                         */
+                        delegateUserId: string;
+                        /** @description 代理人的显示名（账号已删即空） */
+                        delegateUserName?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 开始时间
+                         */
+                        startsAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 结束时间（不含）
+                         */
+                        endsAt: string;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 现在的状态 */
+                        status: components["schemas"]["WorkflowDelegationStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
                     };
                 };
             };

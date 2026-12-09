@@ -158,11 +158,11 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     /// </summary>
     /// <param name="side">侧</param>
     /// <param name="task">任务快照</param>
-    /// <param name="owners">归属用户（办理人、催办的发起人或被抄送人）</param>
+    /// <param name="owners">归属用户（办理人、催办的发起人、代理的委托人或被抄送人）</param>
     /// <param name="action">动作</param>
     /// <param name="outcome">办理的结论</param>
     /// <param name="comment">意见</param>
-    /// <param name="targets">转办、加签与催办的目标</param>
+    /// <param name="targets">转办、加签、催办与代理的目标</param>
     /// <param name="cancellationToken">取消令牌</param>
     public Task AppendAsync(string side, WorkflowTaskSnapshot task, IEnumerable<Guid> owners, WorkflowTaskRecordAction action, string? outcome, string? comment, IEnumerable<Guid>? targets, CancellationToken cancellationToken)
         => AppendAsync(side, task, owners, action, outcome, comment, targets, null, cancellationToken);
@@ -176,7 +176,7 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     /// <param name="action">动作</param>
     /// <param name="outcome">办理的结论</param>
     /// <param name="comment">意见</param>
-    /// <param name="targets">转办、加签与催办的目标</param>
+    /// <param name="targets">转办、加签、催办与代理的目标</param>
     /// <param name="targetNodeId">退回与跳转的目标节点</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async Task AppendAsync(string side, WorkflowTaskSnapshot task, IEnumerable<Guid> owners, WorkflowTaskRecordAction action, string? outcome, string? comment, IEnumerable<Guid>? targets, string? targetNodeId, CancellationToken cancellationToken)
@@ -242,6 +242,22 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
             .Select(static r => new { r.TaskId, r.CreatedAt })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return urged.GroupBy(static r => r.TaskId).ToDictionary(static g => g.Key, static g => g.Max(static r => r.CreatedAt));
+    }
+
+    /// <summary>
+    /// 一条待办按审批代理转给某人的记录
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="taskId">任务</param>
+    /// <param name="delegateUserId">代理人</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>代理记录（归委托人），没有即空</returns>
+    public async Task<SysWorkflowTaskRecord?> DelegatedAsync(string side, Guid taskId, Guid delegateUserId, CancellationToken cancellationToken)
+    {
+        var delegated = await rows.Records<SysWorkflowTaskRecord>(side)
+            .Where(r => r.TaskId == taskId && r.Action == WorkflowTaskRecordAction.Delegated)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return delegated.FirstOrDefault(r => TargetsOf(r).Contains(delegateUserId));
     }
 
     /// <summary>

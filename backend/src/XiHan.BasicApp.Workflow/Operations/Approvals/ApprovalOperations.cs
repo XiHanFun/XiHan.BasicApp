@@ -322,7 +322,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
     /// 审批轨迹
     /// </summary>
     /// <remarks>
-    /// 发起 → 办理 / 退回 / 转办 / 加签 / 催办 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
+    /// 发起 → 办理 / 退回 / 转办 / 加签 / 催办 / 代理 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
     /// 找不到人时按策略自动通过或驳回：框架不给这种节点写办理历史，以「已完成、没有历史的用户任务节点」认出，结论取节点的 <c>EmptyAssigneeStrategy</c>；
     /// 超时完成的历史项没有办理人，同样算自动处理（结论 <c>timeout</c>）
     /// </remarks>
@@ -355,6 +355,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
                 WorkflowTaskRecordAction.AddedAssignees => WorkflowApprovalTimelineKind.AddedAssignees,
                 WorkflowTaskRecordAction.Returned => WorkflowApprovalTimelineKind.Returned,
                 WorkflowTaskRecordAction.Urged => WorkflowApprovalTimelineKind.Urged,
+                WorkflowTaskRecordAction.Delegated => WorkflowApprovalTimelineKind.Delegated,
                 _ => WorkflowApprovalTimelineKind.CarbonCopied,
             },
             r.NodeId,

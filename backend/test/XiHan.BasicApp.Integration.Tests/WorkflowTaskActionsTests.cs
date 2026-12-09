@@ -13,10 +13,11 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 待办的审批动作：退回
+/// 待办的审批动作：退回、催办与审批代理
 /// </summary>
 /// <remarks>
 /// 退回到上一步与指定节点：可退回的节点、参与关系与分区、审批业务的改动前校验、审批记录与轨迹；并行分支里退回整段并行重来，汇合不会等不齐
+/// 催办的冷却与通知；审批代理的校验、只管本人与分区，生效期间新到的待办转给代理人、代理不接力、业务不许转办时留在原处
 /// </remarks>
 public sealed class WorkflowTaskActionsTests : IDisposable
 {
@@ -208,6 +209,72 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         Assert.False((await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform)).Body.GetProperty("canUrge").GetBoolean());
     }
 
+    [Fact]
+    public async Task Delegation_HandsNewTasksToTheDelegate_DuringThePeriod()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: static builder => builder.Services.AddWorkflowBusiness<VetoingBusiness>());
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol");
+        await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        var now = DateTimeOffset.UtcNow;
+        string Draft(string delegateId, int fromHours, int toHours, string? remark = null) => Json(new { delegateUserId = delegateId, startsAt = now.AddHours(fromHours), endsAt = now.AddHours(toHours), remark });
+        const string Path = "/api/my-workflow-delegations";
+
+        // 时间段与代理人的校验；租户侧找不到平台的用户；与本人别的代理重叠 409
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_132"), Code(await SendAsync(server, HttpMethod.Post, Path, Draft(ids["carol"], 2, 1), tokens["alice"])));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_133"), Code(await SendAsync(server, HttpMethod.Post, Path, Draft(ids["carol"], -3, -1), tokens["alice"])));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_134"), Code(await SendAsync(server, HttpMethod.Post, Path, Draft(ids["alice"], -1, 24), tokens["alice"])));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_106"), Code(await SendAsync(server, HttpMethod.Post, Path, Draft(ids["carol"], -1, 24), tenant)));
+        var (created, active) = await SendAsync(server, HttpMethod.Post, Path, Draft(ids["carol"], -1, 24, "on leave"), tokens["alice"]);
+        Assert.Equal((HttpStatusCode.Created, "Active", "Carol"), (created, active.GetProperty("status").GetString(), active.GetProperty("delegateUserName").GetString()));
+        var activeId = active.GetProperty("id").GetString()!;
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_132"), Code(await SendAsync(server, HttpMethod.Post, Path, Draft(ids["bob"], 12, 36), tokens["alice"])));
+        var (_, pending) = await SendAsync(server, HttpMethod.Post, Path, Draft(ids["bob"], 48, 72), tokens["alice"]);
+        Assert.Equal("Pending", pending.GetProperty("status").GetString());
+        var pendingId = pending.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(server, HttpMethod.Post, Path, Draft(ids["bob"], -1, 24), tokens["carol"])).Status);
+
+        // 只列、只改本人的（开始时间倒序）；租户侧看不到平台侧的
+        var (_, listed) = await SendAsync(server, HttpMethod.Get, Path, null, tokens["alice"]);
+        Assert.Equal([pendingId, activeId], listed.GetProperty("items").EnumerateArray().Select(static d => d.GetProperty("id").GetString()).ToList());
+        Assert.Empty((await SendAsync(server, HttpMethod.Get, Path, null, tenant)).Body.GetProperty("items").EnumerateArray());
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_130"), Code(await SendAsync(server, HttpMethod.Put, $"{Path}/{activeId}", Draft(ids["bob"], -1, 24), tokens["bob"])));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_130"), Code(await SendAsync(server, HttpMethod.Put, $"{Path}/{activeId}", Draft(ids["bob"], -1, 24), tenant)));
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_132"), Code(await SendAsync(server, HttpMethod.Put, $"{Path}/{pendingId}", Draft(ids["bob"], 20, 72), tokens["alice"])));
+        var (_, moved) = await SendAsync(server, HttpMethod.Put, $"{Path}/{pendingId}", Draft(ids["bob"], 30, 72, "trip"), tokens["alice"]);
+        Assert.Equal(("trip", "Pending"), (moved.GetProperty("remark").GetString(), moved.GetProperty("status").GetString()));
+
+        // 生效期间新到的待办转给代理人，代理人收到写明委托人的通知、委托人不收待办通知；代理人自己的代理不接力
+        var instance = await StartAsync(server, platform, "tests-return", "doc-1");
+        await EventuallyAsync(async () => (await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, tokens["carol"])).Body is { ValueKind: JsonValueKind.Object } body && body.TryGetProperty("task", out var task) && task.ValueKind == JsonValueKind.Object);
+        await EventuallyAsync(async () => (await ListAsync(server, "inbox", tokens["carol"])).Any(static i => i.GetProperty("content").GetString()!.Contains("Alice", StringComparison.Ordinal)));
+        Assert.Empty(await WorkflowInboxAsync(server, tokens["alice"]));
+
+        // 轨迹里有一步代理，带着备注；委托人的「我已审批」里有这条
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var delegated = Assert.Single(detail.GetProperty("timeline").EnumerateArray(), static t => t.GetProperty("kind").GetString() == "Delegated");
+        Assert.Equal(("Alice", "on leave", "Carol"), (delegated.GetProperty("userName").GetString(), delegated.GetProperty("comment").GetString(), Assert.Single(delegated.GetProperty("targetUserNames").EnumerateArray()).GetString()));
+        var done = Assert.Single(await ListAsync(server, "approvals", tokens["alice"], suffix: "list-done"));
+        Assert.Equal((instance, "Delegated"), (done.GetProperty("instanceId").GetString(), done.GetProperty("action").GetString()));
+        await CompleteAsync(server, instance, tokens["carol"]);
+        await CompleteAsync(server, instance, tokens["bob"]);
+
+        // 审批业务不许转办的单据留在委托人名下，照常收待办通知
+        var vetoed = await StartAsync(server, platform, "tests-return", VetoingBusiness.Vetoed);
+        await EventuallyAsync(async () => (await WorkflowInboxAsync(server, tokens["alice"])).Count == 1);
+        Assert.NotNull((await TaskAsync(server, vetoed, tokens["alice"])).TaskId);
+
+        // 别人删不了；删了即不再转交
+        var (_, denied) = await SendAsync(server, HttpMethod.Delete, $"{Path}?ids={activeId}", null, tokens["carol"]);
+        Assert.Equal("WORKFLOW_NOTFOUND_130", Assert.Single(denied.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+        var (_, removed) = await SendAsync(server, HttpMethod.Delete, $"{Path}?ids={activeId}&ids={pendingId}", null, tokens["alice"]);
+        Assert.Equal(2, removed.GetProperty("succeeded").GetArrayLength());
+        Assert.Empty((await SendAsync(server, HttpMethod.Get, Path, null, tokens["alice"])).Body.GetProperty("items").EnumerateArray());
+        var direct = await StartAsync(server, platform, "tests-return", "doc-3");
+        await EventuallyAsync(async () => (await WorkflowInboxAsync(server, tokens["alice"])).Count == 2);
+        Assert.NotNull((await TaskAsync(server, direct, tokens["alice"])).TaskId);
+    }
+
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)
     {
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -272,6 +339,12 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         Assert.Fail("The condition was not met in time.");
     }
 
+    /// <summary>
+    /// 收件箱里审批中心的通知（不含登录提醒等）
+    /// </summary>
+    private static async Task<List<JsonElement>> WorkflowInboxAsync(BasicAppTestServer server, string token)
+        => [.. (await ListAsync(server, "inbox", token)).Where(static i => i.GetProperty("link").GetString()?.StartsWith("/workflow/", StringComparison.Ordinal) == true)];
+
     private static (HttpStatusCode Status, string? Code) Code((HttpStatusCode Status, JsonElement Body) response)
         => (response.Status, response.Body.ValueKind == JsonValueKind.Object && response.Body.TryGetProperty("code", out var code) ? code.GetString() : null);
 
@@ -291,7 +364,7 @@ public sealed class WorkflowTaskActionsTests : IDisposable
     }
 
     /// <summary>
-    /// 单据 <see cref="Vetoed"/> 不许退回的审批业务
+    /// 单据 <see cref="Vetoed"/> 不许退回、不许转办的审批业务
     /// </summary>
     private sealed class VetoingBusiness : IWorkflowBusinessHandler
     {
@@ -302,7 +375,7 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         public ValueTask<Result> OnTaskCompletingAsync(WorkflowBusinessTask task, InvocationContext context) => ValueTask.FromResult(Result.Success());
 
         public ValueTask<Result> OnChangingAsync(WorkflowBusinessChange change, InvocationContext context)
-            => ValueTask.FromResult(change.Kind == WorkflowBusinessChangeKind.Return && change.BusinessId == Vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());
+            => ValueTask.FromResult(change.Kind is WorkflowBusinessChangeKind.Return or WorkflowBusinessChangeKind.Transfer && change.BusinessId == Vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());
 
         public ValueTask<Result> OnOutcomeAsync(WorkflowBusinessOutcome outcome, InvocationContext context) => ValueTask.FromResult(Result.Success());
 

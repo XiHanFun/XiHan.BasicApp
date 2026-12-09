@@ -170,6 +170,14 @@ export function buildApprovalSteps(t: Translate, timeline: readonly ApprovalTime
         })
         break
       }
+      case 'Delegated':
+        steps.push({
+          key: `delegated-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_delegated', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
       case 'AddedAssignees':
         steps.push({
           key: `added-${index}`,

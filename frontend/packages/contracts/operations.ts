@@ -347,6 +347,10 @@ export const routes = {
   'my-webhook-subscriptions.reset-secret': { method: 'POST', template: '/api/my-webhook-subscriptions/{id}:reset-secret', path: ['id'], query: [], success: 200 },
   'my-webhook-subscriptions.set-status': { method: 'POST', template: '/api/my-webhook-subscriptions/{id}:set-status', path: ['id'], query: [], success: 200 },
   'my-webhook-subscriptions.update': { method: 'PUT', template: '/api/my-webhook-subscriptions/{id}', path: ['id'], query: [], success: 200 },
+  'my-workflow-delegations.create': { method: 'POST', template: '/api/my-workflow-delegations', path: [], query: [], success: 201 },
+  'my-workflow-delegations.delete': { method: 'DELETE', template: '/api/my-workflow-delegations', path: [], query: ['ids'], success: 200 },
+  'my-workflow-delegations.list': { method: 'GET', template: '/api/my-workflow-delegations', path: [], query: [], success: 200 },
+  'my-workflow-delegations.update': { method: 'PUT', template: '/api/my-workflow-delegations/{id}', path: ['id'], query: [], success: 200 },
   'notifications.create': { method: 'POST', template: '/api/notifications', path: [], query: [], success: 201 },
   'notifications.delete': { method: 'DELETE', template: '/api/notifications', path: [], query: ['ids'], success: 200 },
   'notifications.get': { method: 'GET', template: '/api/notifications/{id}', path: ['id'], query: [], success: 200 },
@@ -1187,6 +1191,14 @@ export const myWebhookSubscriptions = {
   resetSecret: (request: RequestOf<'my-webhook-subscriptions.reset-secret'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.reset-secret'>, ResponseOf<'my-webhook-subscriptions.reset-secret'>>('my-webhook-subscriptions.reset-secret', routes['my-webhook-subscriptions.reset-secret'], request, options),
   setStatus: (request: RequestOf<'my-webhook-subscriptions.set-status'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.set-status'>, ResponseOf<'my-webhook-subscriptions.set-status'>>('my-webhook-subscriptions.set-status', routes['my-webhook-subscriptions.set-status'], request, options),
   update: (request: RequestOf<'my-webhook-subscriptions.update'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.update'>, ResponseOf<'my-webhook-subscriptions.update'>>('my-webhook-subscriptions.update', routes['my-webhook-subscriptions.update'], request, options),
+}
+
+/** 资源 `my-workflow-delegations` 的操作 */
+export const myWorkflowDelegations = {
+  create: (request: RequestOf<'my-workflow-delegations.create'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.create'>, ResponseOf<'my-workflow-delegations.create'>>('my-workflow-delegations.create', routes['my-workflow-delegations.create'], request, options),
+  delete: (request: RequestOf<'my-workflow-delegations.delete'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.delete'>, ResponseOf<'my-workflow-delegations.delete'>>('my-workflow-delegations.delete', routes['my-workflow-delegations.delete'], request, options),
+  list: (request: RequestOf<'my-workflow-delegations.list'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.list'>, ResponseOf<'my-workflow-delegations.list'>>('my-workflow-delegations.list', routes['my-workflow-delegations.list'], request, options),
+  update: (request: RequestOf<'my-workflow-delegations.update'>, options?: CallOptions) => invoke<RequestOf<'my-workflow-delegations.update'>, ResponseOf<'my-workflow-delegations.update'>>('my-workflow-delegations.update', routes['my-workflow-delegations.update'], request, options),
 }
 
 /** 资源 `notifications` 的操作 */

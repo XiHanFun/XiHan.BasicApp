@@ -2,7 +2,7 @@
  * 审批流程步骤条（approval-steps.ts）的单元测试
  *
  * 锁定：进行中时待办那一步是当前步、末尾补「结束」占位；同一节点的多位待办人、连续抄送与一次催办各合成一步；
- * 通过、驳回、退回、撤回与终止的色调；没有待办时当前步落在「结束」上
+ * 按审批代理转出单独一步；通过、驳回、退回、撤回与终止的色调；没有待办时当前步落在「结束」上
  */
 import type { ApprovalTimelineItem } from '@/modules/workflow/views/approvals/approval-steps'
 import type { WorkflowApprovalTimelineKind } from '~/contracts'
@@ -149,6 +149,26 @@ describe('审批流程步骤条', () => {
         lines: ['workflow.approvals.tl_urged{"user":"李管理","targets":"张总"}'],
       },
     ])
+  })
+
+  it('按审批代理转出单独一步，写明委托人与代理人，备注另起一行', () => {
+    const { steps, value } = buildApprovalSteps(t, [
+      started,
+      item('Delegated', {
+        nodeId: 'leader',
+        nodeName: '主管审批',
+        userName: '张总',
+        targetUserNames: ['王副总'],
+        comment: '休假期间',
+      }),
+      item('Pending', { nodeId: 'leader', nodeName: '主管审批', userName: '王副总' }),
+    ])
+
+    expect(steps[1]).toMatchObject({
+      title: '主管审批',
+      lines: ['workflow.approvals.tl_delegated{"user":"张总","targets":"王副总"}', '休假期间'],
+    })
+    expect(value).toBe(2)
   })
 
   it('同一节点连续抄送合成一步', () => {

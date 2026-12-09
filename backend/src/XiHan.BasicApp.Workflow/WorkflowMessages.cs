@@ -266,6 +266,26 @@ public static class WorkflowMessages
     public const string UrgeApprovalDescription = "approvals.urge.description";
 
     /// <summary>
+    /// 列出本人审批代理的说明
+    /// </summary>
+    public const string ListMyDelegationsDescription = "my_workflow_delegations.list.description";
+
+    /// <summary>
+    /// 新建审批代理的说明
+    /// </summary>
+    public const string CreateMyDelegationDescription = "my_workflow_delegations.create.description";
+
+    /// <summary>
+    /// 修改审批代理的说明
+    /// </summary>
+    public const string UpdateMyDelegationDescription = "my_workflow_delegations.update.description";
+
+    /// <summary>
+    /// 删除审批代理的说明
+    /// </summary>
+    public const string DeleteMyDelegationsDescription = "my_workflow_delegations.delete.description";
+
+    /// <summary>
     /// 待办不存在、已办理或不归调用方
     /// </summary>
     /// <remarks>
@@ -370,6 +390,39 @@ public static class WorkflowMessages
     public const string UrgeCoolingDown = "workflow.approvals.urge_cooling_down";
 
     /// <summary>
+    /// 审批代理不存在或不是本人的
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string DelegationNotFound = "workflow.delegations.not_found";
+
+    /// <summary>
+    /// 代理的结束时间要晚于开始时间
+    /// </summary>
+    public const string DelegationPeriodInvalid = "workflow.delegations.period_invalid";
+
+    /// <summary>
+    /// 代理的结束时间已过
+    /// </summary>
+    public const string DelegationEnded = "workflow.delegations.ended";
+
+    /// <summary>
+    /// 不能代理给自己
+    /// </summary>
+    public const string DelegationToSelf = "workflow.delegations.to_self";
+
+    /// <summary>
+    /// 与本人别的代理时间重叠
+    /// </summary>
+    public const string DelegationOverlaps = "workflow.delegations.overlaps";
+
+    /// <summary>
+    /// 调用方不是用户，不能设置审批代理
+    /// </summary>
+    public const string DelegationNoUser = "workflow.delegations.no_user";
+
+    /// <summary>
     /// 待办通知的标题
     /// </summary>
     /// <remarks>
@@ -442,6 +495,22 @@ public static class WorkflowMessages
     /// 参数 <c>instance</c>（实例标题）、<c>comment</c>
     /// </remarks>
     public const string NotifyUrgeContentWithComment = "workflow.notify.urge_content_comment";
+
+    /// <summary>
+    /// 代理待办通知的标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（任务标题）
+    /// </remarks>
+    public const string NotifyDelegateTitle = "workflow.notify.delegate_title";
+
+    /// <summary>
+    /// 代理待办通知的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>user</c>（委托人）、<c>instance</c>（实例标题）
+    /// </remarks>
+    public const string NotifyDelegateContent = "workflow.notify.delegate_content";
 
     /// <summary>
     /// 故障通知的标题

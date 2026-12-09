@@ -19,11 +19,13 @@ import { formatDate } from '~/utils'
 import { instanceStatusTone, outcomeTone } from '../instances/instance-labels'
 import { stashApprovalIntent, takeApprovalIntent } from './approval-intent'
 import { instanceStatusLabel, outcomeLabel, recordActionLabel } from './approval-labels'
+import ApprovalDelegationsDrawer from './ApprovalDelegationsDrawer.vue'
 import ApprovalDetailDrawer from './ApprovalDetailDrawer.vue'
 
 /**
  * 审批中心：待我审批 / 我已审批 / 我发起的 / 抄送我的
  * 主体由服务端锁定为当前用户；办理、退回、转办、加签与撤回都在详情抽屉里完成，催办在抽屉里与「我发起的」行上
+ * 「待我审批」的工具条上打开本人的审批代理设置
  * 路由参数 tab 选中页签，instanceId 直接打开该流程的详情（业务页「查看审批」、通知与工作台待办跳转过来），taskId 指明办哪一条待办
  */
 defineOptions({ name: 'WorkflowApprovalsView' })
@@ -48,6 +50,8 @@ const pageRefs: Partial<Record<ApprovalTab, SchemaPageInstance | null>> = {}
 const drawerOpen = ref(false)
 const drawerInstanceId = ref<string | null>(null)
 const drawerTaskId = ref<string | null>(null)
+/** 本人的审批代理设置 */
+const delegationsOpen = ref(false)
 
 function readTab(value: unknown): ApprovalTab {
   return TABS.includes(value as ApprovalTab)
@@ -206,6 +210,12 @@ const todoSchema = computed<PageSchema>(() => ({
   ],
   resource: todoResource as unknown as PageSchema['resource'],
   actions: [
+    {
+      key: 'delegations',
+      title: t('workflow.approvals.btn_delegations'),
+      scope: 'page',
+      icon: 'lucide:user-round-cog',
+    },
     {
       key: 'handle',
       title: t('workflow.approvals.action_handle'),
@@ -451,6 +461,10 @@ const startedSchema = computed<PageSchema>(() => ({
 }))
 
 function onTodoAction(payload: SchemaActionPayload) {
+  if (payload.key === 'delegations') {
+    delegationsOpen.value = true
+    return
+  }
   if (payload.row && payload.key === 'handle') {
     const row = asTodo(payload.row)
     openDetail(row.instanceId, row.id)
@@ -513,6 +527,8 @@ function onStartedAction(payload: SchemaActionPayload) {
         <SchemaPage :ref="bindPage('cc')" :schema="ccSchema" @action="onRecordAction" />
       </XhTabsContent>
     </XhTabsRoot>
+
+    <ApprovalDelegationsDrawer v-model:open="delegationsOpen" />
 
     <ApprovalDetailDrawer
       v-model:open="drawerOpen"

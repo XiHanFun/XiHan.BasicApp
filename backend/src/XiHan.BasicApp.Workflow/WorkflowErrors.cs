@@ -59,6 +59,11 @@ public static class WorkflowErrors
     public const string TaskNotFound = "WORKFLOW_NOTFOUND_103";
 
     /// <summary>
+    /// 审批代理不存在或不是本人的
+    /// </summary>
+    public const string DelegationNotFound = "WORKFLOW_NOTFOUND_130";
+
+    /// <summary>
     /// 转办或加签的目标不能作为受理人
     /// </summary>
     /// <remarks>
@@ -103,6 +108,21 @@ public static class WorkflowErrors
     public const string ReturnTargetInvalid = "WORKFLOW_VALIDATION_131";
 
     /// <summary>
+    /// 代理的结束时间要晚于开始时间
+    /// </summary>
+    public const string DelegationPeriodInvalid = "WORKFLOW_VALIDATION_132";
+
+    /// <summary>
+    /// 代理的结束时间已过
+    /// </summary>
+    public const string DelegationEnded = "WORKFLOW_VALIDATION_133";
+
+    /// <summary>
+    /// 不能代理给自己
+    /// </summary>
+    public const string DelegationToSelf = "WORKFLOW_VALIDATION_134";
+
+    /// <summary>
     /// 审批发起即故障
     /// </summary>
     /// <remarks>
@@ -129,6 +149,11 @@ public static class WorkflowErrors
     public const string UrgeNotWaiting = "WORKFLOW_CONFLICT_131";
 
     /// <summary>
+    /// 与本人别的代理时间重叠
+    /// </summary>
+    public const string DelegationOverlaps = "WORKFLOW_CONFLICT_132";
+
+    /// <summary>
     /// 没有查看这条审批的权限
     /// </summary>
     /// <remarks>
@@ -145,4 +170,9 @@ public static class WorkflowErrors
     /// 只能催办自己发起的流程
     /// </summary>
     public const string UrgeNotStarter = "WORKFLOW_DENIED_130";
+
+    /// <summary>
+    /// 调用方不是用户，不能设置审批代理
+    /// </summary>
+    public const string DelegationNoUser = "WORKFLOW_DENIED_131";
 }

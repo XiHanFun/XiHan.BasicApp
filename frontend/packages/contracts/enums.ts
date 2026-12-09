@@ -406,7 +406,7 @@ export type WebhookSubscriptionStatus = (typeof WebhookSubscriptionStatus)[numbe
 export const WorkbenchWidgetKind = ['Metric', 'Chart', 'List'] as const
 export type WorkbenchWidgetKind = (typeof WorkbenchWidgetKind)[number]
 
-export const WorkflowApprovalTimelineKind = ['Started', 'Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'AutoDecided', 'Pending', 'Finished', 'Returned', 'Urged'] as const
+export const WorkflowApprovalTimelineKind = ['Started', 'Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'AutoDecided', 'Pending', 'Finished', 'Returned', 'Urged', 'Delegated'] as const
 export type WorkflowApprovalTimelineKind = (typeof WorkflowApprovalTimelineKind)[number]
 
 export const WorkflowBusinessStatus = ['Running', 'Suspended', 'Completed', 'Canceled', 'Faulted', 'Terminated'] as const
@@ -415,13 +415,16 @@ export type WorkflowBusinessStatus = (typeof WorkflowBusinessStatus)[number]
 export const WorkflowDefinitionStatus = ['Draft', 'Published', 'Disabled', 'Archived'] as const
 export type WorkflowDefinitionStatus = (typeof WorkflowDefinitionStatus)[number]
 
+export const WorkflowDelegationStatus = ['Pending', 'Active', 'Ended'] as const
+export type WorkflowDelegationStatus = (typeof WorkflowDelegationStatus)[number]
+
 export const WorkflowInstanceStatus = ['Running', 'Suspended', 'Completed', 'Canceled', 'Faulted', 'Terminated'] as const
 export type WorkflowInstanceStatus = (typeof WorkflowInstanceStatus)[number]
 
 export const WorkflowNodeInstanceStatus = ['Running', 'Suspended', 'Completed', 'Canceled', 'Faulted', 'Compensated'] as const
 export type WorkflowNodeInstanceStatus = (typeof WorkflowNodeInstanceStatus)[number]
 
-export const WorkflowTaskRecordAction = ['Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'Returned', 'Urged'] as const
+export const WorkflowTaskRecordAction = ['Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'Returned', 'Urged', 'Delegated'] as const
 export type WorkflowTaskRecordAction = (typeof WorkflowTaskRecordAction)[number]
 
 /** 全部枚举：类型名 → 成员 */
@@ -562,6 +565,7 @@ export const enums = {
   WorkflowApprovalTimelineKind,
   WorkflowBusinessStatus,
   WorkflowDefinitionStatus,
+  WorkflowDelegationStatus,
   WorkflowInstanceStatus,
   WorkflowNodeInstanceStatus,
   WorkflowTaskRecordAction,

@@ -286,6 +286,11 @@
       "description": "Webhook subscriptions you manage in your profile."
     },
     {
+      "name": "my-workflow-delegations",
+      "x-displayName": "Approval delegation",
+      "description": "Create, change and delete the caller\u0027s approval delegations: tasks that arrive during the period go to the delegate."
+    },
+    {
       "name": "notifications",
       "x-displayName": "Announcements",
       "description": "Create, read, update and delete announcements; publish them, remind recipients and view read statistics."
@@ -4906,7 +4911,7 @@
                       ]
                     },
                     "timeline": {
-                      "description": "\u5BA1\u6279\u8F68\u8FF9\uFF1A\u53D1\u8D77\u3001\u529E\u7406 / \u9000\u56DE / \u8F6C\u529E / \u52A0\u7B7E / \u50AC\u529E / \u6284\u9001\u4E0E\u65E0\u4EBA\u65F6\u7684\u81EA\u52A8\u5904\u7406\uFF08\u6309\u65F6\u95F4\uFF09\u3001\u7ED3\u675F\u6216\u5F53\u524D\u5F85\u529E",
+                      "description": "\u5BA1\u6279\u8F68\u8FF9\uFF1A\u53D1\u8D77\u3001\u529E\u7406 / \u9000\u56DE / \u8F6C\u529E / \u52A0\u7B7E / \u50AC\u529E / \u4EE3\u7406 / \u6284\u9001\u4E0E\u65E0\u4EBA\u65F6\u7684\u81EA\u52A8\u5904\u7406\uFF08\u6309\u65F6\u95F4\uFF09\u3001\u7ED3\u675F\u6216\u5F53\u524D\u5F85\u529E",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/WorkflowApprovalTimelineItem"
@@ -40786,6 +40791,407 @@
                     "failureThreshold",
                     "consecutiveFailures",
                     "userId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-workflow-delegations": {
+      "delete": {
+        "operationId": "my-workflow-delegations.delete",
+        "tags": [
+          "my-workflow-delegations"
+        ],
+        "summary": "Delete approval delegations",
+        "description": "Delete the caller\u0027s approval delegations; tasks already handed over stay with the delegate.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u4EE3\u7406\u8BBE\u7F6E",
+            "required": true,
+            "schema": {
+              "description": "\u4EE3\u7406\u8BBE\u7F6E",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "my-workflow-delegations.list",
+        "tags": [
+          "my-workflow-delegations"
+        ],
+        "summary": "My approval delegations",
+        "description": "List the caller\u0027s approval delegations with the current status of each.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u672C\u4EBA\u7684\u5168\u90E8\u5BA1\u6279\u4EE3\u7406\uFF08\u5F00\u59CB\u65F6\u95F4\u5012\u5E8F\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyWorkflowDelegationsResponse",
+                  "description": "\u672C\u4EBA\u7684\u5168\u90E8\u5BA1\u6279\u4EE3\u7406\uFF08\u5F00\u59CB\u65F6\u95F4\u5012\u5E8F\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u4EE3\u7406\u8BBE\u7F6E",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MyWorkflowDelegationResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "my-workflow-delegations.create",
+        "tags": [
+          "my-workflow-delegations"
+        ],
+        "summary": "Create an approval delegation",
+        "description": "Set a period and a delegate; tasks that arrive for the caller during the period go to the delegate.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u65B0\u5EFA\u5BA1\u6279\u4EE3\u7406",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateMyWorkflowDelegationRequest",
+                "description": "\u65B0\u5EFA\u5BA1\u6279\u4EE3\u7406",
+                "type": "object",
+                "properties": {
+                  "delegateUserId": {
+                    "description": "\u4EE3\u7406\u4EBA\uFF08\u8FD9\u4E00\u4FA7\u7684\u5728\u7528\u8D26\u53F7\uFF0C\u4E0D\u80FD\u662F\u672C\u4EBA\uFF09",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "startsAt": {
+                    "description": "\u5F00\u59CB\u65F6\u95F4\uFF08\u53EF\u4EE5\u662F\u8FC7\u53BB\uFF0C\u5373\u523B\u751F\u6548\uFF09",
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "endsAt": {
+                    "description": "\u7ED3\u675F\u65F6\u95F4\uFF08\u4E0D\u542B\uFF0C\u8981\u665A\u4E8E\u5F00\u59CB\u65F6\u95F4\u4E0E\u73B0\u5728\uFF09",
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8\uFF08\u968F\u4EE3\u7406\u8BB0\u5F55\u8FDB\u5BA1\u6279\u8F68\u8FF9\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "delegateUserId",
+                  "startsAt",
+                  "endsAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u672C\u4EBA\u7684\u4E00\u6761\u5BA1\u6279\u4EE3\u7406",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyWorkflowDelegationResponse",
+                  "description": "\u672C\u4EBA\u7684\u4E00\u6761\u5BA1\u6279\u4EE3\u7406",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4EE3\u7406\u8BBE\u7F6E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "delegateUserId": {
+                      "description": "\u4EE3\u7406\u4EBA",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "delegateUserName": {
+                      "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u8D26\u53F7\u5DF2\u5220\u5373\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "startsAt": {
+                      "description": "\u5F00\u59CB\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "description": "\u7ED3\u675F\u65F6\u95F4\uFF08\u4E0D\u542B\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u73B0\u5728\u7684\u72B6\u6001",
+                      "$ref": "#/components/schemas/WorkflowDelegationStatus"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "delegateUserId",
+                    "startsAt",
+                    "endsAt",
+                    "status",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-workflow-delegations/{id}": {
+      "put": {
+        "operationId": "my-workflow-delegations.update",
+        "tags": [
+          "my-workflow-delegations"
+        ],
+        "summary": "Update an approval delegation",
+        "description": "Change one of the caller\u0027s approval delegations; only tasks that arrive afterwards are affected.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u4EE3\u7406\u8BBE\u7F6E",
+            "required": true,
+            "schema": {
+              "description": "\u4EE3\u7406\u8BBE\u7F6E",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u4FEE\u6539\u5BA1\u6279\u4EE3\u7406",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateMyWorkflowDelegationRequest",
+                "description": "\u4FEE\u6539\u5BA1\u6279\u4EE3\u7406",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u4EE3\u7406\u8BBE\u7F6E",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "delegateUserId": {
+                    "description": "\u4EE3\u7406\u4EBA\uFF08\u8FD9\u4E00\u4FA7\u7684\u5728\u7528\u8D26\u53F7\uFF0C\u4E0D\u80FD\u662F\u672C\u4EBA\uFF09",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "startsAt": {
+                    "description": "\u5F00\u59CB\u65F6\u95F4",
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "endsAt": {
+                    "description": "\u7ED3\u675F\u65F6\u95F4\uFF08\u4E0D\u542B\uFF0C\u8981\u665A\u4E8E\u5F00\u59CB\u65F6\u95F4\u4E0E\u73B0\u5728\uFF09",
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "delegateUserId",
+                  "startsAt",
+                  "endsAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u672C\u4EBA\u7684\u4E00\u6761\u5BA1\u6279\u4EE3\u7406",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyWorkflowDelegationResponse",
+                  "description": "\u672C\u4EBA\u7684\u4E00\u6761\u5BA1\u6279\u4EE3\u7406",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4EE3\u7406\u8BBE\u7F6E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "delegateUserId": {
+                      "description": "\u4EE3\u7406\u4EBA",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "delegateUserName": {
+                      "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u8D26\u53F7\u5DF2\u5220\u5373\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "startsAt": {
+                      "description": "\u5F00\u59CB\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "description": "\u7ED3\u675F\u65F6\u95F4\uFF08\u4E0D\u542B\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u73B0\u5728\u7684\u72B6\u6001",
+                      "$ref": "#/components/schemas/WorkflowDelegationStatus"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "delegateUserId",
+                    "startsAt",
+                    "endsAt",
+                    "status",
                     "createdAt"
                   ]
                 }
@@ -82376,6 +82782,63 @@
           "isCurrent"
         ]
       },
+      "MyWorkflowDelegationResponse": {
+        "description": "\u672C\u4EBA\u7684\u4E00\u6761\u5BA1\u6279\u4EE3\u7406",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u4EE3\u7406\u8BBE\u7F6E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "delegateUserId": {
+            "description": "\u4EE3\u7406\u4EBA",
+            "type": "string",
+            "format": "uuid"
+          },
+          "delegateUserName": {
+            "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u8D26\u53F7\u5DF2\u5220\u5373\u7A7A\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startsAt": {
+            "description": "\u5F00\u59CB\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "description": "\u7ED3\u675F\u65F6\u95F4\uFF08\u4E0D\u542B\uFF09",
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "\u73B0\u5728\u7684\u72B6\u6001",
+            "$ref": "#/components/schemas/WorkflowDelegationStatus"
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "delegateUserId",
+          "startsAt",
+          "endsAt",
+          "status",
+          "createdAt"
+        ]
+      },
       "NetworkInterfaceInfo": {
         "type": "object",
         "properties": {
@@ -89345,7 +89808,7 @@
             ]
           },
           "userId": {
-            "description": "\u529E\u7406\u4EBA\u3001\u88AB\u6284\u9001\u4EBA\u6216\u5F85\u529E\u4EBA",
+            "description": "\u529E\u7406\u4EBA\u3001\u50AC\u529E\u7684\u53D1\u8D77\u4EBA\u3001\u4EE3\u7406\u7684\u59D4\u6258\u4EBA\u3001\u88AB\u6284\u9001\u4EBA\u6216\u5F85\u529E\u4EBA",
             "type": [
               "string",
               "null"
@@ -89374,7 +89837,7 @@
             ]
           },
           "targetUserNames": {
-            "description": "\u8F6C\u529E\u4E0E\u52A0\u7B7E\u7684\u76EE\u6807",
+            "description": "\u8F6C\u529E\u3001\u52A0\u7B7E\u3001\u50AC\u529E\u4E0E\u4EE3\u7406\u7684\u76EE\u6807",
             "type": "array",
             "items": {
               "type": "string"
@@ -89425,7 +89888,8 @@
           "Pending",
           "Finished",
           "Returned",
-          "Urged"
+          "Urged",
+          "Delegated"
         ]
       },
       "WorkflowBusinessStatus": {
@@ -89580,6 +90044,15 @@
           "Published",
           "Disabled",
           "Archived"
+        ]
+      },
+      "WorkflowDelegationStatus": {
+        "description": "\u5BA1\u6279\u4EE3\u7406\u7684\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Active",
+          "Ended"
         ]
       },
       "WorkflowInstanceResponse": {
@@ -89797,7 +90270,8 @@
           "AddedAssignees",
           "CarbonCopied",
           "Returned",
-          "Urged"
+          "Urged",
+          "Delegated"
         ]
       },
       "WorkflowTaskResponse": {
@@ -91421,6 +91895,7 @@
       "name": "Workflow",
       "tags": [
         "approvals",
+        "my-workflow-delegations",
         "tasks",
         "workflow-assignees",
         "workflow-definitions",
