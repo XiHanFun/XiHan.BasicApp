@@ -36,7 +36,7 @@ public interface IExternalLoginProvider
     /// 是否用 PKCE
     /// </summary>
     /// <remarks>
-    /// 只有 Google
+    /// Google、微软与 GitLab
     /// </remarks>
     bool UsesPkce => false;
 
@@ -210,6 +210,58 @@ internal sealed class GoogleProvider : StandardProvider
         var user = await ProviderHttp.GetAsync(http, "https://www.googleapis.com/oauth2/v3/userinfo", cancellationToken, bearer: accessToken).ConfigureAwait(false);
         return new ExternalIdentity(ProviderHttp.Require(user, "sub", "google userinfo"), ProviderHttp.Text(user, "name"), ProviderHttp.Text(user, "email"), ProviderHttp.Text(user, "picture"));
     }
+}
+
+/// <summary>
+/// 微软账号登录
+/// </summary>
+/// <remarks>
+/// Microsoft 身份平台 v2，PKCE；范围按配置的 Audience（common / organizations / consumers）。资料取 Graph 的 OIDC userinfo：key sub（对每个应用固定）；头像要带令牌才能取，不记
+/// </remarks>
+internal sealed class MicrosoftProvider : StandardProvider
+{
+    public override string Type => "microsoft";
+
+    public override bool UsesPkce => true;
+
+    protected override string AuthorizeEndpoint(ExternalProviderConfig config) => $"https://login.microsoftonline.com/{config.Audience ?? "common"}/oauth2/v2.0/authorize";
+
+    protected override string TokenEndpoint(ExternalProviderConfig config) => $"https://login.microsoftonline.com/{config.Audience ?? "common"}/oauth2/v2.0/token";
+
+    protected override string DefaultScope(ExternalProviderConfig config) => ProviderHttp.Scope(config, ["openid", "profile", "email"], " ");
+
+    protected override async Task<ExternalIdentity> ProfileAsync(ExternalProviderConfig config, HttpClient http, string accessToken, CancellationToken cancellationToken)
+    {
+        var user = await ProviderHttp.GetAsync(http, "https://graph.microsoft.com/oidc/userinfo", cancellationToken, bearer: accessToken).ConfigureAwait(false);
+        return new ExternalIdentity(ProviderHttp.Require(user, "sub", "microsoft userinfo"), ProviderHttp.Text(user, "name"), ProviderHttp.Text(user, "email"), null);
+    }
+}
+
+/// <summary>
+/// GitLab 登录
+/// </summary>
+/// <remarks>
+/// gitlab.com 或自建实例（配置 BaseUrl），PKCE、read_user；key id、名称取 name 再取 username
+/// </remarks>
+internal sealed class GitLabProvider : StandardProvider
+{
+    public override string Type => "gitlab";
+
+    public override bool UsesPkce => true;
+
+    protected override string AuthorizeEndpoint(ExternalProviderConfig config) => BaseOf(config) + "/oauth/authorize";
+
+    protected override string TokenEndpoint(ExternalProviderConfig config) => BaseOf(config) + "/oauth/token";
+
+    protected override string DefaultScope(ExternalProviderConfig config) => ProviderHttp.Scope(config, ["read_user"], " ");
+
+    protected override async Task<ExternalIdentity> ProfileAsync(ExternalProviderConfig config, HttpClient http, string accessToken, CancellationToken cancellationToken)
+    {
+        var user = await ProviderHttp.GetAsync(http, BaseOf(config) + "/api/v4/user", cancellationToken, bearer: accessToken).ConfigureAwait(false);
+        return new ExternalIdentity(ProviderHttp.Require(user, "id", "gitlab user"), ProviderHttp.Text(user, "name") ?? ProviderHttp.Text(user, "username"), ProviderHttp.Text(user, "email"), ProviderHttp.Text(user, "avatar_url"));
+    }
+
+    private static string BaseOf(ExternalProviderConfig config) => config.BaseUrl ?? "https://gitlab.com";
 }
 
 /// <summary>

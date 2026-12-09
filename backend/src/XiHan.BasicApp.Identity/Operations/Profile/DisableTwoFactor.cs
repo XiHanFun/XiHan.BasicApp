@@ -33,6 +33,7 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// <param name="protector">密钥解密</param>
 /// <param name="clock">时间源</param>
 /// <param name="enforcement">强制双因素的判定</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
 public sealed class DisableTwoFactor(
     IRepository<SysUser, Guid> users,
@@ -41,7 +42,8 @@ public sealed class DisableTwoFactor(
     VerificationCodes codes,
     ISecretProtector protector,
     TimeProvider clock,
-    TwoFactorEnforcement enforcement) : IOperation<TwoFactorChangeRequest, ProfileResponse>
+    TwoFactorEnforcement enforcement,
+    SecurityNotices notices) : IOperation<TwoFactorChangeRequest, ProfileResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -119,6 +121,12 @@ public sealed class DisableTwoFactor(
         }
 
         var ended = await accounts.EndStaleSessionsAsync(security, "two-factor-disabled", context.CancellationToken, SessionQueries.CurrentSessionOf(context)).ConfigureAwait(false);
-        return ended.IsFailure ? ended.Error! : ProfileResponse.From(user, security);
+        if (ended.IsFailure)
+        {
+            return ended.Error!;
+        }
+
+        await notices.TwoFactorDisabledAsync(user, request.Method, context).ConfigureAwait(false);
+        return ProfileResponse.From(user, security);
     }
 }

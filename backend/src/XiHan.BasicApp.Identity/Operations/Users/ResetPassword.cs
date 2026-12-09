@@ -4,6 +4,7 @@
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
@@ -21,8 +22,9 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="clock">时间源</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersResetPassword, StepUpMaxAge = StepUpMaxAges.Sensitive)]
-public sealed class ResetPassword(IRepository<SysUser, Guid> users, UserAccountService accounts, TimeProvider clock) : IOperation<ResetPasswordRequest, PasswordChangedResponse>
+public sealed class ResetPassword(IRepository<SysUser, Guid> users, UserAccountService accounts, TimeProvider clock, SecurityNotices notices) : IOperation<ResetPasswordRequest, PasswordChangedResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -58,6 +60,12 @@ public sealed class ResetPassword(IRepository<SysUser, Guid> users, UserAccountS
         }
 
         var revoked = await accounts.RevokeSessionsAsync(user.Id, "password-reset", context.CancellationToken).ConfigureAwait(false);
-        return revoked.IsFailure ? revoked.Error! : new PasswordChangedResponse(user.Id, clock.GetUtcNow(), SessionsRevoked: true);
+        if (revoked.IsFailure)
+        {
+            return revoked.Error!;
+        }
+
+        await notices.AdminActionAsync(user, AdminAction.PasswordReset, context).ConfigureAwait(false);
+        return new PasswordChangedResponse(user.Id, clock.GetUtcNow(), SessionsRevoked: true);
     }
 }

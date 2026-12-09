@@ -1,9 +1,7 @@
 /**
  * packages/utils 汇总入口契约测试
  *
- * 职责边界：只验证 barrel 的转出范围——各子模块的导出必须能从 `~/utils` 取到，
- * 且 device-fingerprint 有意不在其中（登录 store 用 `import('~/utils/device-fingerprint')` 动态取用，
- * 收进 barrel 会把这段一次性的指纹采集代码拖进主包）
+ * 职责边界：只验证 barrel 的转出范围——各子模块的导出必须能从 `~/utils` 取到
  */
 import { describe, expect, it } from 'vitest'
 import * as utils from '~/utils/index'
@@ -47,9 +45,5 @@ describe('汇总入口转出范围', () => {
     expect(utils.deepClone).toBe(deepClone)
     expect(utils.listToTree).toBe(listToTree)
     expect(utils.LocalStorage).toBe(LocalStorage)
-  })
-
-  it('设备指纹刻意不在入口转出，避免被打进主包', () => {
-    expect('generateDeviceFingerprint' in utils).toBe(false)
   })
 })

@@ -34,6 +34,7 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// <param name="clock">时间源</param>
 /// <param name="sessions">会话仓储</param>
 /// <param name="gate">会话门禁（解锁之后让缓存失效）</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
 public sealed class EnableTwoFactor(
     IRepository<SysUser, Guid> users,
@@ -44,7 +45,8 @@ public sealed class EnableTwoFactor(
     ISecretProtector protector,
     TimeProvider clock,
     IRepository<SysUserSession, Guid> sessions,
-    SessionGate gate) : IOperation<TwoFactorChangeRequest, ProfileResponse>
+    SessionGate gate,
+    SecurityNotices notices) : IOperation<TwoFactorChangeRequest, ProfileResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -100,7 +102,13 @@ public sealed class EnableTwoFactor(
             }
 
             var released = await ReleaseEnrollmentLockAsync(context).ConfigureAwait(false);
-            return released.IsFailure ? released.Error! : ProfileResponse.From(user, security);
+            if (released.IsFailure)
+            {
+                return released.Error!;
+            }
+
+            await notices.TwoFactorEnabledAsync(user, request.Method, context).ConfigureAwait(false);
+            return ProfileResponse.From(user, security);
         }
 
         if (security.TwoFactorMethods.HasFlag(TwoFactorMethods.Totp))
@@ -137,7 +145,13 @@ public sealed class EnableTwoFactor(
 
         await enrollments.DiscardAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         var unlocked = await ReleaseEnrollmentLockAsync(context).ConfigureAwait(false);
-        return unlocked.IsFailure ? unlocked.Error! : ProfileResponse.From(user, security);
+        if (unlocked.IsFailure)
+        {
+            return unlocked.Error!;
+        }
+
+        await notices.TwoFactorEnabledAsync(user, request.Method, context).ConfigureAwait(false);
+        return ProfileResponse.From(user, security);
     }
 
     /// <summary>

@@ -699,7 +699,8 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `AccessTokenMinutes` | `120` | 访问令牌有效期（分钟） |
-| `RefreshTokenDays` | `7` | 刷新令牌（会话）有效期（天） |
+| `RefreshTokenDays` | `7` | 刷新令牌（会话）有效期（天），每次刷新顺延 |
+| `SessionMaxDays` | `30` | 会话从登录起算最长存活几天，刷新顺延不超过它，到了即须重新登录 |
 | `MaxFailedAccessAttempts` / `LockoutMinutes` | `5` / `15` | 连续登录失败多少次锁定账号、锁定多久 |
 | `SessionCacheSeconds` | `30` | 会话门禁的缓存秒数；吊销会话最迟在这么久后对其他实例生效 |
 | `CaptchaEnabled` / `CaptchaSeconds` | `true` / `300` | 密码登录是否要求图形验证码、验证码有效期 |
@@ -718,7 +719,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ### `BasicApp:Auth:OAuth`（第三方登录）
 
-第三方登录不分租户、不存库；启用且填了 `ClientId` 的提供方才出现在登录页。第三方账号要先在个人中心绑定本地账号才能登录，不自动建号。这一节宽松处理：停用的、没填 `ClientId` 的、类型认不出的与重名的提供方直接跳过，不报错。
+第三方登录不分租户、不存库；启用且填了 `ClientId` 的提供方才出现在登录页。第三方账号要先在个人中心绑定本地账号才能登录，不自动建号。这一节宽松处理：停用的、没填 `ClientId` 的、类型认不出的与重名的提供方直接跳过，不报错；只有微软的 `Audience` 与 GitLab 的 `BaseUrl` 写错启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -750,10 +751,12 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 字段 | 说明 |
 | --- | --- |
 | `Name` | 路由与登录页用的名称（小写） |
-| `Provider` | 类型，不写即按 `Name` 判定：`github`、`gitee`、`google`、`qq`、`wechat`（别名 `weixin`）、`wecom`（别名 `workweixin`）、`lark`（别名 `feishu`）、`dingtalk` |
+| `Provider` | 类型，不写即按 `Name` 判定：`github`、`gitee`、`gitlab`、`google`、`microsoft`（别名 `microsoftaccount`）、`qq`、`wechat`（别名 `weixin`）、`wecom`（别名 `workweixin`）、`lark`（别名 `feishu`）、`dingtalk` |
 | `ClientId` / `ClientSecret` | 应用凭据（微信为 appid / secret，企业微信为 corpid / 应用的 corpsecret） |
 | `Enabled` / `DisplayName` | 缺省 `true`；登录页上的显示名，缺省同 `Name` |
 | `Mode` | `QrCode`（扫码，缺省）或 `Account`（账号授权：微信公众号网页授权、企业微信网页授权、飞书、钉钉账号登录） |
+| `Audience` | 微软收哪类账号：`common`（缺省，工作或学校账号与个人账号）、`organizations`（只收工作或学校账号）、`consumers`（只收个人账号）；限定某一个组织的目录属于企业单点登录，不在这里配 |
+| `BaseUrl` | GitLab 实例的地址，缺省 `https://gitlab.com`；自建实例写绝对的 http(s) 地址，不带查询串 |
 | `AgentId` / `CorpId` / `LoadMemberProfile` | 企业微信的应用 AgentId；钉钉限定组织；企业微信再取成员资料（姓名通常只在这里有） |
 | `Scopes` / `AuthorizationEndpoint` | 额外的授权范围（微信、企业微信整体替换缺省，其余追加）；授权页地址覆盖 |
 

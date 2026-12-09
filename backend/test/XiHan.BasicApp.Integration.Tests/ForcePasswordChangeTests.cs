@@ -122,8 +122,9 @@ public sealed class ForcePasswordChangeTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, me.StatusCode);
             var (inbox, inboxBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbox:list", "{}", token, "en-US"));
             Assert.Equal(HttpStatusCode.OK, inbox.StatusCode);
-            var notice = Assert.Single(inboxBody.GetProperty("items").EnumerateArray(), static n => !SecurityNoticeTests.IsSignInNotice(n) && n.GetProperty("title").GetString() != "Your password was changed");
-            Assert.Equal("Security", notice.GetProperty("notificationType").GetString());
+            var titles = inboxBody.GetProperty("items").EnumerateArray().Where(static n => n.GetProperty("notificationType").GetString() == "Security").Select(static n => n.GetProperty("title").GetString()).ToList();
+            Assert.Contains("Change your password first", titles);
+            Assert.Contains("An administrator reset your password", titles);
 
             // 之后再登录不再要求
             var again = await AuthFlowTests.LoginAsync(server, "bob", "Bob@777777");

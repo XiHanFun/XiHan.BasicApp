@@ -192,6 +192,16 @@ export async function resetUserTwoFactor(id: string): Promise<void> {
 }
 
 /**
+ * 取消用户的全部可信设备，被拒时带着原因抛出
+ * 之后在那些设备上登录也要完成两步验证
+ */
+export async function revokeUserTrustedDevices(id: string): Promise<void> {
+  throwOnFailed(await usersApi.revokeTrustedDevices({
+    ids: [id],
+  }))
+}
+
+/**
  * 生成临时密码：大小写、数字、符号各至少一个，不含易混淆字符（0O1lI）
  * 须满足后端「至少 8 位、含字母与数字」的策略
  */

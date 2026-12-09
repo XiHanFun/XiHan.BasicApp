@@ -29,9 +29,15 @@
 - **新增** 作业失败告警：作业重试用完仍失败或运行随节点失联时，给平台参数 `maintenance.job-alert` 里角色的成员（缺省平台管理员）发站内信，配了邮件即一并发邮件；同一作业 30 分钟内只发一条，开关、角色、冷却与是否发邮件都在这个参数里改（见[定时任务](./backend/scheduling#失败告警)）
 - **新增** 报表与数据大屏（可选模块 `BasicApp:Modules:Reporting:Enabled`，缺省开）：「平台管理 › 报表开发」下的报表设计页用报表设计器做明细表、分组报表、交叉表与看板，草稿发布成版本、可恢复历史版本，平台的全局报表可开放给租户、租户可建同编码的报表覆盖；报表中心按分类查看已发布的报表，可下载 Excel 或把全部数据交给导出中心；数据大屏把看板铺满屏幕、可全屏，按报表的刷新间隔定时重新取数。数据只来自各包在代码里登记的数据集，按查看人的权限、租户、数据范围与字段安全取明细，首批登记用户、登录日志、操作日志、通知公告与流程实例；一次取数的行数上限是 `BasicApp:Reporting:MaxRows`。打开演示数据时写三张示例报表（见[报表与数据大屏](./backend/reporting)）
 - **新增** 后端按编码读平台字典的项：业务包注入 `IDictItemReader`，取到的项带附加值与上级编码，与下拉选项共用缓存、改动即见，用来核对存进业务数据的字典编码或取附加值（见[设置](./backend/settings#内建字典)）
+- **新增** 记住这台设备：两步验证时勾选「记住这台设备」，信任期内在这台设备上不论用哪种方式登录都免第二步，敏感操作照样要二次验证。天数在系统参数 `identity.two-factor` 的 `rememberDeviceDays`（缺省 30，0 即不提供）；改密、开关或重置双因素、被锁定或停用后信任全部作废。个人中心「登录设备」多了「可信设备」一节，可逐台取消；用户管理的行上多了「取消可信设备」，用户详情显示信任中的设备数。接口是 `auth.verify-two-factor` 的 `rememberDevice`、挑战里的 `rememberDeviceDays`、`my-trusted-devices.*` 与 `users.revoke-trusted-devices`（见[统一认证](./backend/authentication#可信设备)）
+- **新增** 更多安全提醒：账号被临时锁定、一次登录的第二步连错、二次验证连错用完、在新的地点登录、用恢复码登录、关闭双因素、重新生成恢复码、找回密码，以及管理员重置密码、重置双因素、锁定、停用、取消可信设备，都给本人发站内信；高危的一并发邮件（按本人的邮件偏好），被动触发的同一类 15 分钟内只发一条。开关邮件、冷却时长与第二步连错几次提醒在系统参数 `identity.security-alerts`（见[统一认证](./backend/authentication#安全通知)）
+- **新增** 「不是我」：登录与高危提醒里的链接打开个人中心并确认处置，下线除当前设备外的全部会话、取消所有设备的信任，之后提示本人改密。接口是 `profile.secure-account`（见[统一认证](./backend/authentication#在线用户与会话管理)）
+- **新增** 微软与 GitLab 登录：`BasicApp:Auth:OAuth:Providers` 可配 `microsoft`（`Audience` 选收工作或学校账号、个人账号或两者）与 `gitlab`（`BaseUrl` 连自建实例），绑定后即可登录（见[配置参考](./configuration#basicapp-auth-oauth-第三方登录)）
 
 ### 调整
 
+- **调整** 新设备改由服务端签发的设备 Cookie 认出（HttpOnly，前后端须同源）：登录请求不再带 `deviceId`，前端不再采集浏览器指纹（见[统一认证](./backend/authentication#可信设备)）
+- **调整** 会话最长存活 30 天：刷新令牌照常顺延，但不超过从登录起算的 `BasicApp:Auth:SessionMaxDays`（缺省 30），到了即须重新登录（见[配置参考](./configuration#basicapp-auth)）
 - **调整** 外部主体的类别改由平台在字典里维护：Identity 登记了平台内建字典「外部主体类别」（`identity.external-party-categories`），项编码即类别编码、项值是这类外部账号登录后的首页，运营在字典管理里增改、停用与排序，不用写代码；停用的类别不能再选给主体，已归此类的主体照旧。`AddExternalCategory` 与 `ExternalCategory` 已移除，代码里登记的类别改在字典里建同编码的项；打开演示数据时写客户、合作方、供应商三个示例类别；`external-parties.categories` 的项新增 `disabled`（见[统一认证](./backend/authentication#外部账号与外部主体)）
 - **调整** 配了独立库还没初始化就绪的租户，调用一律 503（`RUNTIME_UNAVAILABLE_008`），审计与访问日志也不再往这个库里写；原先这些调用落到空库上以 500 失败。平台管理员初始化独立库之后即可用（见[多租户 SaaS](./backend/multi-tenancy#开通三步)）
 

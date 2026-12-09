@@ -6,6 +6,7 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -22,8 +23,9 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="users">用户仓储</param>
 /// <param name="securities">账号安全仓储</param>
 /// <param name="accounts">账号域服务</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersResetTwoFactor, StepUpMaxAge = StepUpMaxAges.Sensitive)]
-public sealed class ResetTwoFactor(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts) : IOperation<UserIdsRequest, BatchResult>
+public sealed class ResetTwoFactor(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts, SecurityNotices notices) : IOperation<UserIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -66,6 +68,7 @@ public sealed class ResetTwoFactor(IRepository<SysUser, Guid> users, IRepository
                 return revoked.Error!;
             }
 
+            await notices.AdminActionAsync(user, AdminAction.TwoFactorReset, context).ConfigureAwait(false);
             succeeded.Add(user.Id);
             context.AddAuditLog(new LoginLogEntry(LoginEvent.TwoFactorReset) { TenantId = user.HomeTenantId, AccountTenantId = user.HomeTenantId, UserId = user.Id, UserName = user.UserName });
         }

@@ -105,7 +105,7 @@ public sealed class ActivateRoles(
         var refreshToken = RefreshTokens.Generate();
         session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
         session.LastSeenAt = now;
-        session.RefreshExpiresAt = now + options.RefreshTokenLifetime;
+        session.RefreshExpiresAt = options.RefreshExpiryOf(session.IssuedAt, now);
         var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {

@@ -13,6 +13,7 @@ using XiHan.BasicApp.Files;
 using XiHan.BasicApp.Forms;
 using XiHan.BasicApp.Host.Endpoints;
 using XiHan.BasicApp.Identity;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Infrastructure.External;
 using XiHan.BasicApp.Maintenance;
 using XiHan.BasicApp.Notification;
@@ -260,6 +261,8 @@ public static class BasicAppHost
         app.UseAuthorization();
         // 开放接口的请求体原文要在框架绑定载荷之前留下（验签要原文，加密的要先解密）
         app.UseOpenApiRequestBuffer();
+        // 登录与可信设备的操作读写设备 Cookie（HttpOnly），操作本身不碰 HTTP
+        app.UseDeviceCookie();
         app.UseXiHan();
         app.MapXiHanHealth();
         app.MapXiHanOperations();

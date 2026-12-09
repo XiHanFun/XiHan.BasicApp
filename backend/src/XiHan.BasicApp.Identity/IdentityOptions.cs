@@ -30,6 +30,14 @@ public sealed record IdentityOptions
     public TimeSpan RefreshTokenLifetime { get; init; } = TimeSpan.FromDays(7);
 
     /// <summary>
+    /// 会话从登录起算的最长存活时间（<c>SessionMaxDays</c>，缺省 30 天）
+    /// </summary>
+    /// <remarks>
+    /// 续签、二次验证、切换租户与激活角色都顺延刷新令牌，但不越过它：到点必须重新登录，活跃的会话也不能一直续下去
+    /// </remarks>
+    public TimeSpan SessionMaxLifetime { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>
     /// 连续登录失败多少次后锁定
     /// </summary>
     /// <remarks>
@@ -183,6 +191,11 @@ public sealed record IdentityOptions
             options = options with { RefreshTokenLifetime = TimeSpan.FromDays(refreshDays) };
         }
 
+        if (ReadPositive(section, "SessionMaxDays") is { } maxDays)
+        {
+            options = options with { SessionMaxLifetime = TimeSpan.FromDays(maxDays) };
+        }
+
         if (ReadPositive(section, "MaxFailedAccessAttempts") is { } attempts)
         {
             options = options with { MaxFailedAccessAttempts = (int)attempts };
@@ -274,6 +287,21 @@ public sealed record IdentityOptions
         }
 
         return options;
+    }
+
+    /// <summary>
+    /// 会话这次续用之后的过期时间
+    /// </summary>
+    /// <remarks>
+    /// 顺延一个刷新令牌有效期，但不越过登录起算的 <see cref="SessionMaxLifetime"/>
+    /// </remarks>
+    /// <param name="issuedAt">会话的签发时间</param>
+    /// <param name="now">现在</param>
+    public DateTimeOffset RefreshExpiryOf(DateTimeOffset issuedAt, DateTimeOffset now)
+    {
+        var slid = now + RefreshTokenLifetime;
+        var cap = issuedAt + SessionMaxLifetime;
+        return slid < cap ? slid : cap;
     }
 
     private static bool? ReadBoolean(IConfiguration section, string key)

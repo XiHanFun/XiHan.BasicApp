@@ -238,8 +238,9 @@ public sealed class RequestPasswordReset(UserAccountService accounts, ContactCod
 /// <param name="codes">验证码</param>
 /// <param name="tenants">框架租户目录</param>
 /// <param name="clock">时间源（租户到期）</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http)]
-public sealed class ResetPasswordWithCode(IRepository<SysUser, Guid> users, UserAccountService accounts, VerificationCodes codes, ITenantStore tenants, TimeProvider clock) : IOperation<ResetPasswordWithCodeRequest, PasswordResetResponse>
+public sealed class ResetPasswordWithCode(IRepository<SysUser, Guid> users, UserAccountService accounts, VerificationCodes codes, ITenantStore tenants, TimeProvider clock, SecurityNotices notices) : IOperation<ResetPasswordWithCodeRequest, PasswordResetResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -306,7 +307,8 @@ public sealed class ResetPasswordWithCode(IRepository<SysUser, Guid> users, User
             return securityResult.Error!;
         }
 
-        var set = await accounts.SetPasswordAsync(security, request.NewPassword, mustChange: false, context).ConfigureAwait(false);
+        // 提醒落在账号的注册地，跨侧投递另起调用，要在第一次写入之前
+        var set = await accounts.SetPasswordAsync(security, request.NewPassword, mustChange: false, context, () => notices.PasswordRecoveredAsync(user, context)).ConfigureAwait(false);
         if (set.IsFailure)
         {
             return set.Error!;

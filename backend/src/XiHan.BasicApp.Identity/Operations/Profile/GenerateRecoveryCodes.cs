@@ -5,6 +5,7 @@ using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -22,8 +23,9 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// <param name="securities">账号安全仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="clock">时间源</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class GenerateRecoveryCodes(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts, TimeProvider clock) : IOperation<ProfileRequest, RecoveryCodesResponse>
+public sealed class GenerateRecoveryCodes(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts, TimeProvider clock, SecurityNotices notices) : IOperation<ProfileRequest, RecoveryCodesResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -51,6 +53,12 @@ public sealed class GenerateRecoveryCodes(IRepository<SysUser, Guid> users, IRep
         var now = clock.GetUtcNow();
         var codes = RecoveryCodes.Regenerate(security, now);
         var saved = await securities.UpdateAsync(security, context.CancellationToken).ConfigureAwait(false);
-        return saved.IsFailure ? saved.Error! : new RecoveryCodesResponse(codes, now);
+        if (saved.IsFailure)
+        {
+            return saved.Error!;
+        }
+
+        await notices.RecoveryCodesRegeneratedAsync(found.User, context).ConfigureAwait(false);
+        return new RecoveryCodesResponse(codes, now);
     }
 }

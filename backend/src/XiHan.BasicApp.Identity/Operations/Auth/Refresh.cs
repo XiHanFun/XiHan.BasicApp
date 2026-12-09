@@ -120,13 +120,13 @@ public sealed class Refresh(
             return Error.Denied(IdentityErrors.TenantNotAccessible, IdentityMessages.TenantNotAccessible, MessageArguments.Of(("tenantId", memberTenant)));
         }
 
-        // 轮换：旧刷新令牌立即失效；会话有效期按滑动口径顺延，模仿会话不顺延
+        // 轮换：旧刷新令牌立即失效；会话有效期按滑动口径顺延（不越过会话的最长存活时间），模仿会话不顺延
         var refreshToken = RefreshTokens.Generate();
         session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
         session.LastSeenAt = now;
         if (session.ImpersonatorUserId is null)
         {
-            session.RefreshExpiresAt = now + options.RefreshTokenLifetime;
+            session.RefreshExpiresAt = options.RefreshExpiryOf(session.IssuedAt, now);
         }
 
         var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);

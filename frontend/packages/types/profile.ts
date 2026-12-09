@@ -132,6 +132,33 @@ export interface UserSessionItem {
   isCurrent: boolean
 }
 
+/** 本人信任的一台设备（后端 `my-trusted-devices.list`）：信任期内在这台设备登录免两步验证 */
+export interface TrustedDeviceItem {
+  id: string
+  deviceType: number
+  browser?: string
+  operatingSystem?: string
+  ipAddress?: string
+  location?: string
+  trustedTime: string
+  /** 信任到期时间（按系统参数现在的天数算） */
+  trustedUntil: string
+  lastSeenTime: string
+  isCurrent: boolean
+}
+
+/** 本人的可信设备与平台给的信任天数（0 即没开放「记住这台设备」） */
+export interface TrustedDeviceList {
+  items: TrustedDeviceItem[]
+  rememberDeviceDays: number
+}
+
+/** 「不是我」的处置结果（后端 `profile.secure-account`） */
+export interface SecureAccountResult {
+  sessionsRevoked: number
+  devicesUntrusted: number
+}
+
 /**
  * 新生成的一组双因素恢复码（后端 `profile.generate-recovery-codes`）：明文只给这一次，旧的一组作废
  */

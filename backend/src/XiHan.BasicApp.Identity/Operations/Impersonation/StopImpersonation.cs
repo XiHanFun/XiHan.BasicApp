@@ -98,7 +98,7 @@ public sealed class StopImpersonation(
         var refreshToken = RefreshTokens.Generate();
         origin.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
         origin.LastSeenAt = now;
-        origin.RefreshExpiresAt = now + options.RefreshTokenLifetime;
+        origin.RefreshExpiresAt = options.RefreshExpiryOf(origin.IssuedAt, now);
         var updated = await sessions.UpdateAsync(origin, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {

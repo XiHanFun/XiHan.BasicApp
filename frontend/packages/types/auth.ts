@@ -129,6 +129,8 @@ export interface LoginParams {
   twoFactorMethod?: string
   /** 两步验证票据（首段挑战响应签发；后续阶段携带即免图形验证码） */
   twoFactorTicket?: string
+  /** 过了第二步记住这台设备（期内这台设备登录免第二步） */
+  rememberDevice?: boolean
 }
 
 /** 自助注册（auth.register）：注册的是平台账号，登录用用户名 */
@@ -200,6 +202,8 @@ export interface LoginResponse {
   codeSent?: boolean
   /** 两步验证票据（仅挑战响应携带；后续阶段回传即免图形验证码，登录完成后作废） */
   twoFactorTicket?: string
+  /** 过了第二步能记住这台设备几天；0 即不提供（不出「记住这台设备」） */
+  rememberDeviceDays?: number
   token: LoginToken | null
 }
 

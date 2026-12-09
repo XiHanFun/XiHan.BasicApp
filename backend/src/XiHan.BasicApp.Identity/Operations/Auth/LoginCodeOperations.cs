@@ -34,8 +34,7 @@ public sealed record SendLoginCodeRequest(ContactChannel Channel, [Required, Str
 /// <param name="Target">收码的邮箱或手机号</param>
 /// <param name="Code">收到的验证码</param>
 /// <param name="Tenant">注册地租户；平台账号留空</param>
-/// <param name="DeviceId">设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备</param>
-public sealed record LoginByCodeRequest(ContactChannel Channel, [Required, StringLength(200, MinimumLength = 1)] string Target, [Required, StringLength(10, MinimumLength = 4)] string Code, [StringLength(64)] string? Tenant = null, [RegularExpression(SessionClient.DeviceIdPattern)] string? DeviceId = null);
+public sealed record LoginByCodeRequest(ContactChannel Channel, [Required, StringLength(200, MinimumLength = 1)] string Target, [Required, StringLength(10, MinimumLength = 4)] string Code, [StringLength(64)] string? Tenant = null);
 
 /// <summary>
 /// 发登录验证码到邮箱或手机号
@@ -109,6 +108,7 @@ public sealed class SendLoginCode(UserAccountService accounts, ContactCodes cont
 /// <param name="clock">时间源</param>
 /// <param name="tenants">框架租户目录</param>
 /// <param name="guards">登录守卫</param>
+/// <param name="devices">登录过的设备与可信设备</param>
 [Operation(Id, Expose = Expose.Http)]
 public sealed class LoginByCode(
     IRepository<SysUser, Guid> users,
@@ -119,7 +119,8 @@ public sealed class LoginByCode(
     LoginSessions logins,
     TimeProvider clock,
     ITenantStore tenants,
-    IEnumerable<ILoginGuard> guards) : IOperation<LoginByCodeRequest, LoginResponse>
+    IEnumerable<ILoginGuard> guards,
+    UserDevices devices) : IOperation<LoginByCodeRequest, LoginResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -206,24 +207,36 @@ public sealed class LoginByCode(
         }
 
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var trusted = false;
         if (security.TwoFactorEnabled)
         {
-            // 第二步换一种：邮箱收码登录的不能再用邮箱做第二步，短信同理
-            var usable = TwoFactorSettings.UsableAt(user, security);
-            var methods = usable.Where(m => m != TwoFactorSettings.MethodOf(request.Channel)).ToList();
-            if (methods.Count == 0)
+            var second = await devices.SecondStepAsync(security, context).ConfigureAwait(false);
+            if (!second.TryGetValue(out var step))
             {
-                return usable.Count == 0
-                    ? Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable)
-                    : Error.Denied(IdentityErrors.TwoFactorSameAsLogin, IdentityMessages.TwoFactorSameAsLogin, MessageArguments.Of(("method", TwoFactorSettings.MethodOf(request.Channel).ToString())));
+                return second.Error!;
             }
 
-            var (ticket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
-            log.Event = LoginEvent.TwoFactorChallenge;
-            return new LoginResponse(null, new TwoFactorChallengeResponse(ticket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt));
+            if (!step.Trusted)
+            {
+                // 第二步换一种：邮箱收码登录的不能再用邮箱做第二步，短信同理
+                var usable = TwoFactorSettings.UsableAt(user, security);
+                var methods = usable.Where(m => m != TwoFactorSettings.MethodOf(request.Channel)).ToList();
+                if (methods.Count == 0)
+                {
+                    return usable.Count == 0
+                        ? Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable)
+                        : Error.Denied(IdentityErrors.TwoFactorSameAsLogin, IdentityMessages.TwoFactorSameAsLogin, MessageArguments.Of(("method", TwoFactorSettings.MethodOf(request.Channel).ToString())));
+                }
+
+                var (ticket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
+                log.Event = LoginEvent.TwoFactorChallenge;
+                return new LoginResponse(null, new TwoFactorChallengeResponse(ticket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt, step.RememberDeviceDays));
+            }
+
+            trusted = SecondStep.MarkTrusted(log);
         }
 
-        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, request.DeviceId, log, context).ConfigureAwait(false);
+        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 }

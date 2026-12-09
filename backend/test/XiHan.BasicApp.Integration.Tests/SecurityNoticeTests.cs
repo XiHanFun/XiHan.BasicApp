@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
+using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -14,7 +16,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证发给账号本人的安全通知
 /// </summary>
 /// <remarks>
-/// 登录：别处都没登录着记一条「登录成功」，别的设备登录着就推给那些端，按设备标识分「其他设备」与「新设备」，投到那些会话各自所在的一侧；
+/// 登录：别处都没登录着记一条「登录成功」，别的设备登录着就推给那些端，按设备 Cookie 分「其他设备」与「新设备」（冷却期内只提醒一次），投到那些会话各自所在的一侧，链接到「不是我」；
 /// 退出推给账号别的端，退出的这台收不到；管理员强制下线、改密、改用户名、API 凭证的新建滚动删除都落进本人的收件箱；这些只在收件箱里，不进通知公告管理与工作台的公告
 /// </remarks>
 public sealed class SecurityNoticeTests : IDisposable
@@ -36,7 +38,7 @@ public sealed class SecurityNoticeTests : IDisposable
     /// 用例里每次登录都会留下一条（缺省区域 en-US），只核对别的通知时用它滤掉
     /// </remarks>
     internal static bool IsSignInNotice(JsonElement notice)
-        => notice.GetProperty("title").GetString() is "Signed in successfully" or "Your account signed in on another device" or "Your account signed in on a new device" or "Your account signed out on another device";
+        => notice.GetProperty("title").GetString() is "Signed in successfully" or "Your account signed in on another device" or "Your account signed in on a new device" or "Sign-in from a new location" or "Your account signed out on another device";
 
     private static HubConnection Connect(BasicAppTestServer server, string token) => new HubConnectionBuilder()
         .WithUrl("http://localhost/hubs/notification", options =>
@@ -84,13 +86,26 @@ public sealed class SecurityNoticeTests : IDisposable
         throw new TimeoutException($"Session {sessionId} did not come online.");
     }
 
-    private static async Task<JsonElement> LoginAsync(BasicAppTestServer server, string userName, string? tenant = null, string? deviceId = null)
+    private static async Task<JsonElement> LoginAsync(BasicAppTestServer server, string userName, string? tenant = null)
+        => (await LoginOnDeviceAsync(server, userName, null, tenant)).Token;
+
+    /// <summary>
+    /// 带着设备 Cookie 登录
+    /// </summary>
+    /// <returns>令牌与响应发下的设备 Cookie</returns>
+    private static async Task<(JsonElement Token, string Device)> LoginOnDeviceAsync(BasicAppTestServer server, string userName, string? device, string? tenant = null)
     {
-        var request = BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", JsonSerializer.Serialize(new { userName, password = Password, tenant, deviceId }), acceptLanguage: "en-US");
+        var request = BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", JsonSerializer.Serialize(new { userName, password = Password, tenant }), acceptLanguage: "en-US");
         request.Headers.UserAgent.ParseAdd(Chrome);
+        if (device is not null)
+        {
+            request.Headers.Add("Cookie", $"{DeviceCookie.Name}={device}");
+        }
+
         var (response, body) = await server.SendAsync(request);
         Assert.True(response.StatusCode == HttpStatusCode.OK, body.ToString());
-        return body.GetProperty("token");
+        var issued = Assert.Single(response.Headers.GetValues("Set-Cookie"), static c => c.StartsWith(DeviceCookie.Name + "=", StringComparison.Ordinal));
+        return (body.GetProperty("token"), issued.Split(';')[0][(DeviceCookie.Name.Length + 1)..]);
     }
 
     private static async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(BasicAppTestServer server, HttpMethod method, string path, string? json, string? token)
@@ -130,14 +145,14 @@ public sealed class SecurityNoticeTests : IDisposable
     }
 
     [Fact]
-    public async Task Login_TellsTheSignedInDevices_NewOrKnownDevice()
+    public async Task Login_TellsTheSignedInDevices_NewOrKnownDevice_OnceWithinTheCooldown()
     {
         var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
         await using var running = server;
         await CreateUserAsync(server, platform, "carol");
 
-        // 别处都没登录着：这一侧记一条「登录成功」，带浏览器与系统
-        var first = await LoginAsync(server, "carol", deviceId: "dfp_0a1b2c3d_4e5f6a7b");
+        // 别处都没登录着、账号第一次登记设备：这一侧记一条「登录成功」，带浏览器与系统
+        var (first, laptop) = await LoginOnDeviceAsync(server, "carol", null);
         var firstToken = first.GetProperty("accessToken").GetString()!;
         var signedIn = Assert.Single(await SecurityInboxAsync(server, firstToken));
         Assert.Equal("Signed in successfully", signedIn.Title);
@@ -148,23 +163,30 @@ public sealed class SecurityNoticeTests : IDisposable
         await hub.StartAsync();
         await WaitOnlineAsync(server, platform, first.GetProperty("sessionId").GetString()!);
 
-        // 另一台没登录过的设备登录：已登录的端实时收到「新设备登录」（安全通知是警告色调）
-        await LoginAsync(server, "carol", deviceId: "dfp_11111111_22222222");
+        // 另一台没登录过的设备登录：已登录的端实时收到「新设备登录」（安全通知是警告色调），点开是「不是我」
+        var (_, phone) = await LoginOnDeviceAsync(server, "carol", null);
+        Assert.NotEqual(laptop, phone);
         var newDevice = await NextAsync(notifications, "Your account signed in on a new device");
         Assert.Equal("Warning", newDevice.GetProperty("type").GetString());
         Assert.Contains("Chrome · Windows", newDevice.GetProperty("content").GetString(), StringComparison.Ordinal);
+        var (_, inbox) = await SendAsync(server, HttpMethod.Post, "/api/inbox:list", """{"page":{"index":1,"size":50}}""", firstToken);
+        Assert.Equal(SecurityNotices.NotMeLink, Assert.Single(inbox.GetProperty("items").EnumerateArray(), static n => n.GetProperty("title").GetString() == "Your account signed in on a new device").GetProperty("link").GetString());
 
-        // 同一台设备再登录：设备登录过，是「其他设备登录」；不报设备标识的当作新设备
-        await LoginAsync(server, "carol", deviceId: "dfp_11111111_22222222");
+        // 同一台设备再登录：登录过，是「其他设备登录」，Cookie 不变
+        Assert.Equal(phone, (await LoginOnDeviceAsync(server, "carol", phone)).Device);
         await NextAsync(notifications, "Your account signed in on another device");
-        await LoginAsync(server, "carol");
-        await NextAsync(notifications, "Your account signed in on a new device");
-        var titles = (await SecurityInboxAsync(server, firstToken)).Select(static n => n.Title).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(["Signed in successfully", "Your account signed in on a new device", "Your account signed in on a new device", "Your account signed in on another device"], titles);
 
-        // 设备标识只收字母、数字、下划线与连字符
-        var (invalid, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", JsonSerializer.Serialize(new { userName = "carol", password = Password, deviceId = "not a device id" })));
-        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        // 冷却期内又一台新设备（认不出的 Cookie 当没有，换发新的）：不再提醒新设备，只说其他设备登录
+        var (_, third) = await LoginOnDeviceAsync(server, "carol", "not-a-device-cookie");
+        Assert.NotEqual("not-a-device-cookie", third);
+        await NextAsync(notifications, "Your account signed in on another device");
+        var titles = (await SecurityInboxAsync(server, firstToken)).Select(static n => n.Title).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["Signed in successfully", "Your account signed in on a new device", "Your account signed in on another device", "Your account signed in on another device"], titles);
+
+        // 冷却期设成 0：每台新设备都提醒
+        Assert.Equal(HttpStatusCode.OK, (await SettingsTestHost.SetBuiltInConfigAsync(server, platform, SecurityAlertSettings.ConfigKey, """{"email":true,"cooldownMinutes":0,"twoFactorFailureThreshold":3}""")).Status);
+        await LoginOnDeviceAsync(server, "carol", null);
+        await NextAsync(notifications, "Your account signed in on a new device");
     }
 
     [Fact]
@@ -211,7 +233,7 @@ public sealed class SecurityNoticeTests : IDisposable
         Assert.True(added == HttpStatusCode.Created, addedBody.ToString());
 
         // 第一台设备的会话切进 contoso：它此刻在 contoso 一侧
-        var first = await LoginAsync(server, "alice", "fabrikam", "dfp_aaaaaaaa_bbbbbbbb");
+        var (first, device) = await LoginOnDeviceAsync(server, "alice", null, "fabrikam");
         var (switched, switchedBody) = await SendAsync(server, HttpMethod.Post, "/api/auth:switch-tenant", """{"tenantId":"contoso"}""", first.GetProperty("accessToken").GetString());
         Assert.True(switched == HttpStatusCode.OK, switchedBody.ToString());
         var inContoso = switchedBody.GetProperty("accessToken").GetString()!;
@@ -222,7 +244,7 @@ public sealed class SecurityNoticeTests : IDisposable
         await WaitOnlineAsync(server, contoso, first.GetProperty("sessionId").GetString()!);
 
         // 注册地 fabrikam 的新登录（匿名调用）投到那个会话所在的 contoso：实时收到，收件箱也在 contoso
-        var second = await LoginAsync(server, "alice", "fabrikam", "dfp_aaaaaaaa_bbbbbbbb");
+        var (second, _) = await LoginOnDeviceAsync(server, "alice", device, "fabrikam");
         await NextAsync(contosoNotifications, "Your account signed in on another device");
         Assert.Contains(await SecurityInboxAsync(server, inContoso), static n => n.Title == "Your account signed in on another device");
 

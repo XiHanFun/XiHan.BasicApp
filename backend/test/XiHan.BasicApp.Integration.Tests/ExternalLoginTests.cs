@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using XiHan.BasicApp.Identity.Infrastructure.External;
@@ -82,6 +83,47 @@ public sealed class ExternalLoginTests : IDisposable
     {
         var (response, payload) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, path, JsonSerializer.Serialize(body), token));
         return (response.StatusCode, payload);
+    }
+
+    [Fact]
+    public async Task MicrosoftAndGitLab_AuthorizeWithPkce_AtTheConfiguredAudienceAndInstance()
+    {
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection(
+        [
+            new("BasicApp:Auth:OAuth:Providers:0:Name", "microsoftaccount"),
+            new("BasicApp:Auth:OAuth:Providers:0:ClientId", "ms-client"),
+            new("BasicApp:Auth:OAuth:Providers:0:Audience", "Organizations"),
+            new("BasicApp:Auth:OAuth:Providers:1:Name", "corp-git"),
+            new("BasicApp:Auth:OAuth:Providers:1:Provider", "gitlab"),
+            new("BasicApp:Auth:OAuth:Providers:1:ClientId", "gl-client"),
+            new("BasicApp:Auth:OAuth:Providers:1:BaseUrl", "https://git.example.com/"),
+        ]));
+        await using var running = server;
+        foreach (var (name, endpoint, scope) in new[]
+        {
+            ("microsoftaccount", "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize", "openid profile email"),
+            ("corp-git", "https://git.example.com/oauth/authorize", "read_user"),
+        })
+        {
+            var (challenge, _) = await server.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/api/oauth/{name}/challenge"));
+            Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+            var authorize = challenge.Headers.Location!;
+            Assert.Equal(endpoint, authorize.GetLeftPart(UriPartial.Path));
+            var parameters = QueryHelpers.ParseQuery(authorize.Query);
+            Assert.Equal((scope, "S256"), (parameters["scope"].ToString(), parameters["code_challenge_method"].ToString()));
+            Assert.False(string.IsNullOrEmpty(parameters["code_challenge"].ToString()));
+        }
+
+        // 微软只认三种范围（具体组织的目录属企业单点登录），GitLab 实例要绝对的 http(s) 地址：写错即装配失败
+        static IConfiguration Provider(string type, string key, string value) => new ConfigurationBuilder().AddInMemoryCollection(
+        [
+            new("BasicApp:Auth:OAuth:Providers:0:Name", type),
+            new("BasicApp:Auth:OAuth:Providers:0:ClientId", "client"),
+            new($"BasicApp:Auth:OAuth:Providers:0:{key}", value),
+        ]).Build();
+        Assert.Throws<ArgumentException>(() => ExternalLoginOptions.FromConfiguration(Provider("microsoft", "Audience", "contoso.onmicrosoft.com")));
+        Assert.Throws<ArgumentException>(() => ExternalLoginOptions.FromConfiguration(Provider("gitlab", "BaseUrl", "git.example.com")));
+        Assert.Equal("common", Assert.Single(ExternalLoginOptions.FromConfiguration(Provider("microsoft", "DisplayName", "Microsoft")).Providers).Audience);
     }
 
     [Fact]

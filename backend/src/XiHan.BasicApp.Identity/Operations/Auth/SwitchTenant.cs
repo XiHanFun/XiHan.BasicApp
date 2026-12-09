@@ -148,7 +148,7 @@ public sealed class SwitchTenant(
         session.ActiveTenantId = target;
         session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
         session.LastSeenAt = now;
-        session.RefreshExpiresAt = now + options.RefreshTokenLifetime;
+        session.RefreshExpiresAt = options.RefreshExpiryOf(session.IssuedAt, now);
         if (enroll)
         {
             session.LockReason = SessionLockReasons.TwoFactorEnrollmentRequired;

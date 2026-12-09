@@ -913,6 +913,61 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     expect(calls[2]).toEqual({ method: 'POST', url: '/api/profile:revoke-other-sessions', body: {} })
   })
 
+  it('可信设备：my-trusted-devices.list 投影成壳层的条目并带回信任天数；取消信任按 ID 删、被拒即抛；「不是我」调 profile.secure-account', async () => {
+    const calls: Call[] = []
+    record(calls, (url) => {
+      if (url.startsWith('/api/my-trusted-devices?')) {
+        return json(200, {
+          succeeded: [],
+          failed: [
+            { id: 'd-9', code: 'IDENTITY_NOTFOUND_008', message: '可信设备不存在。' },
+          ],
+        })
+      }
+      if (url.endsWith(':secure-account'))
+        return json(200, { sessionsRevoked: 2, devicesUntrusted: 1 })
+      return json(200, {
+        items: [
+          {
+            id: 'd-1',
+            device: 'Desktop',
+            browser: 'Chrome',
+            os: 'Windows',
+            ipAddress: '10.0.0.1',
+            location: null,
+            trustedAt: '2026-12-01T00:00:00Z',
+            trustedUntil: '2026-12-31T00:00:00Z',
+            lastSeenAt: '2026-12-09T00:00:00Z',
+            isCurrent: true,
+          },
+        ],
+        rememberDeviceDays: 30,
+      })
+    })
+    const apis = useAppContext().apis
+    expect(await apis.getTrustedDevicesApi()).toEqual({
+      items: [
+        {
+          id: 'd-1',
+          deviceType: 3,
+          browser: 'Chrome',
+          operatingSystem: 'Windows',
+          ipAddress: '10.0.0.1',
+          trustedTime: '2026-12-01T00:00:00Z',
+          trustedUntil: '2026-12-31T00:00:00Z',
+          lastSeenTime: '2026-12-09T00:00:00Z',
+          isCurrent: true,
+        },
+      ],
+      rememberDeviceDays: 30,
+    })
+    expect(calls[0]).toEqual({ method: 'GET', url: '/api/my-trusted-devices', body: null })
+    await expect(apis.untrustDeviceApi('d-9')).rejects.toThrow('可信设备不存在。')
+    expect(calls[1]).toEqual({ method: 'DELETE', url: '/api/my-trusted-devices?ids=d-9', body: null })
+    expect(await apis.secureAccountApi()).toEqual({ sessionsRevoked: 2, devicesUntrusted: 1 })
+    expect(calls[2]).toEqual({ method: 'POST', url: '/api/profile:secure-account', body: {} })
+  })
+
   it('登录日志：my-login-logs.list 按页码与条数取（回请求的那一页），事件、成败与错误码推成壳层的结果，时间与 IP 换字段名、失败原因进 message，没有的字段不给', async () => {
     const calls: Call[] = []
     const events: Array<[string, boolean, null | string, string]> = [

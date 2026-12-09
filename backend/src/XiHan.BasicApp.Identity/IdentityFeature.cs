@@ -103,6 +103,9 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<LoginSessions>();
         context.Services.AddScoped<TwoFactorEnforcement>();
         context.Services.AddScoped<SecurityNotices>();
+        // 设备 Cookie：宿主在 UseXiHan() 之前装 UseDeviceCookie，按请求填进来、操作记下要写回的
+        context.Services.AddScoped<DeviceCookie>();
+        context.Services.AddScoped<UserDevices>();
         context.Services.AddScoped<UserAccountService>();
         context.Services.AddScoped<SideUsers>();
         context.Services.AddScoped<UserQueries>();
@@ -136,7 +139,7 @@ public sealed class IdentityFeature : IFeature
             client.DefaultRequestHeaders.UserAgent.ParseAdd("XiHan.BasicApp");
             client.Timeout = TimeSpan.FromSeconds(15);
         }).UseSocketsHttpHandler(static (handler, services) => services.GetRequiredService<OutboundAddressPolicy>().Apply(handler)).AddOutboundCallLog();
-        foreach (var provider in (IExternalLoginProvider[])[new GoogleProvider(), new GitHubProvider(), new GiteeProvider(), new QqProvider(), new WeChatProvider(), new WeComProvider(), new LarkProvider(), new DingTalkProvider()])
+        foreach (var provider in (IExternalLoginProvider[])[new GoogleProvider(), new MicrosoftProvider(), new GitHubProvider(), new GitLabProvider(), new GiteeProvider(), new QqProvider(), new WeChatProvider(), new WeComProvider(), new LarkProvider(), new DingTalkProvider()])
         {
             context.Services.AddSingleton(provider);
         }
@@ -151,7 +154,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddCacheNamespace("identity", CacheValueAccess.Hidden);
         context.Services.AddPageCatalog("identity", IdentityPages.All);
         // 内建参数：Settings 据此写参数种子
-        context.Services.AddConfigCatalog("identity", [LoginMethods.Config, PasswordSettings.Config, TwoFactorPolicy.Config, ImpersonationSettings.Config]);
+        context.Services.AddConfigCatalog("identity", [LoginMethods.Config, PasswordSettings.Config, TwoFactorPolicy.Config, SecurityAlertSettings.Config, ImpersonationSettings.Config]);
         // 内建字典：Settings 据此写字典种子；外部主体的类别是它的项，归运营维护
         context.Services.AddDictCatalog("identity", [ExternalCategories.Dict]);
         IdentityFieldSecurity.Register(context.Services);

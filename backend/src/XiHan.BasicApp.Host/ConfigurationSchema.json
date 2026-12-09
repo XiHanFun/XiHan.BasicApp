@@ -2256,8 +2256,13 @@
             },
             "RefreshTokenDays": {
               "type": "integer",
-              "description": "刷新令牌（会话）有效期（天）",
+              "description": "刷新令牌（会话）有效期（天）：续签、二次验证、切换租户与激活角色都顺延这么久",
               "default": 7
+            },
+            "SessionMaxDays": {
+              "type": "integer",
+              "description": "会话从登录起最长存活多少天：顺延不越过它，到点必须重新登录",
+              "default": 30
             },
             "MaxFailedAccessAttempts": {
               "type": "integer",
@@ -2381,7 +2386,10 @@
                         "enum": [
                           "github",
                           "gitee",
+                          "gitlab",
                           "google",
+                          "microsoft",
+                          "microsoftaccount",
                           "qq",
                           "wechat",
                           "weixin",
@@ -2441,6 +2449,21 @@
                       "AuthorizationEndpoint": {
                         "type": "string",
                         "description": "授权页地址覆盖"
+                      },
+                      "Audience": {
+                        "type": "string",
+                        "enum": [
+                          "common",
+                          "organizations",
+                          "consumers"
+                        ],
+                        "description": "微软账号的范围：common（缺省，工作或学校账号与个人账号）、organizations（只收工作或学校账号）、consumers（只收个人账号）",
+                        "default": "common"
+                      },
+                      "BaseUrl": {
+                        "type": "string",
+                        "description": "GitLab 实例地址：缺省 https://gitlab.com，自建的填自己的",
+                        "default": "https://gitlab.com"
                       }
                     },
                     "required": [
@@ -2449,7 +2472,7 @@
                       "ClientSecret"
                     ]
                   },
-                  "description": "提供方列表（按顺序显示，同名只取第一个）；Name：路由与登录页用的名称（小写）；Provider：类型，不写即按 Name 判定；支持 github、gitee、google、qq、wechat（别名 weixin）、wecom（别名 workweixin）、lark（别名 feishu）、dingtalk；ClientId / ClientSecret：应用凭据（微信为 appid / secret，企业微信为 corpid / 应用的 corpsecret）；不要提交真实密钥；Enabled：缺省 true；DisplayName：登录页上的显示名，缺省同 Name；Mode：QrCode（扫码，缺省）或 Account（账号授权：微信公众号网页授权、企业微信网页授权、飞书、钉钉账号登录）；AgentId：企业微信的应用 AgentId；CorpId：钉钉限定组织；LoadMemberProfile：企业微信再取成员资料（姓名通常只在这里有）；Scopes：额外的授权范围（微信 / 企业微信整体替换缺省，其余追加）；AuthorizationEndpoint：授权页地址覆盖"
+                  "description": "提供方列表（按顺序显示，同名只取第一个）；Name：路由与登录页用的名称（小写）；Provider：类型，不写即按 Name 判定；支持 github、gitee、gitlab、google、microsoft（别名 microsoftaccount）、qq、wechat（别名 weixin）、wecom（别名 workweixin）、lark（别名 feishu）、dingtalk；ClientId / ClientSecret：应用凭据（微信为 appid / secret，企业微信为 corpid / 应用的 corpsecret）；不要提交真实密钥；Enabled：缺省 true；DisplayName：登录页上的显示名，缺省同 Name；Mode：QrCode（扫码，缺省）或 Account（账号授权：微信公众号网页授权、企业微信网页授权、飞书、钉钉账号登录）；AgentId：企业微信的应用 AgentId；CorpId：钉钉限定组织；LoadMemberProfile：企业微信再取成员资料（姓名通常只在这里有）；Scopes：额外的授权范围（微信 / 企业微信整体替换缺省，其余追加）；AuthorizationEndpoint：授权页地址覆盖；Audience：微软账号的范围（common、organizations、consumers）；BaseUrl：GitLab 实例地址"
                 }
               }
             }

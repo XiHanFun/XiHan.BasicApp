@@ -696,6 +696,11 @@ public static class IdentityMessages
     public const string ResetTwoFactorDescription = "users.reset_two_factor.description";
 
     /// <summary>
+    /// 操作 <c>users.revoke-trusted-devices</c> 的说明
+    /// </summary>
+    public const string RevokeTrustedDevicesDescription = "users.revoke_trusted_devices.description";
+
+    /// <summary>
     /// 操作 <c>users.login-policy</c> 的说明
     /// </summary>
     public const string GetUserLoginPolicyDescription = "users.login_policy.description";
@@ -1096,6 +1101,11 @@ public static class IdentityMessages
     public const string RevokeMyOtherSessionsDescription = "profile.revoke_other_sessions.description";
 
     /// <summary>
+    /// 操作 <c>profile.secure-account</c> 的说明
+    /// </summary>
+    public const string SecureAccountDescription = "profile.secure_account.description";
+
+    /// <summary>
     /// 操作 <c>profile.notification-preference</c> 的说明
     /// </summary>
     public const string NotificationPreferenceDescription = "profile.notification_preference.description";
@@ -1368,6 +1378,16 @@ public static class IdentityMessages
     public const string MyPasskeysDeleteDescription = "my_passkeys.delete.description";
 
     /// <summary>
+    /// 操作 <c>my-trusted-devices.list</c> 的说明
+    /// </summary>
+    public const string MyTrustedDevicesListDescription = "my_trusted_devices.list.description";
+
+    /// <summary>
+    /// 操作 <c>my-trusted-devices.delete</c> 的说明
+    /// </summary>
+    public const string MyTrustedDevicesDeleteDescription = "my_trusted_devices.delete.description";
+
+    /// <summary>
     /// 宿主没有配通行密钥
     /// </summary>
     public const string PasskeysNotConfigured = "identity.passkey.not_configured";
@@ -1489,6 +1509,232 @@ public static class IdentityMessages
     /// 公开事件「用户状态已变更」的显示名
     /// </summary>
     public const string PublicEventUserStatusChanged = "identity.public_events.user_status_changed";
+
+    /// <summary>
+    /// 可信设备不存在或不是本人的
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string TrustedDeviceNotFound = "identity.trusted_device.not_found";
+
+    /// <summary>
+    /// 安全提醒的参数写错或超出范围
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string SecurityAlertSettingsInvalid = "identity.security_alerts.settings_invalid";
+
+    /// <summary>
+    /// 异地登录提醒的标题
+    /// </summary>
+    public const string NewLocationNoticeTitle = "identity.session.new_location_notice_title";
+
+    /// <summary>
+    /// 异地登录提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>client</c>、<c>previous</c>
+    /// </remarks>
+    public const string NewLocationNoticeContent = "identity.session.new_location_notice_content";
+
+    /// <summary>
+    /// 用恢复码登录提醒的标题
+    /// </summary>
+    public const string RecoveryCodeUsedNoticeTitle = "identity.alert.recovery_code_used_title";
+
+    /// <summary>
+    /// 用恢复码登录提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>client</c>、<c>remaining</c>
+    /// </remarks>
+    public const string RecoveryCodeUsedNoticeContent = "identity.alert.recovery_code_used_content";
+
+    /// <summary>
+    /// 账号锁定提醒的标题
+    /// </summary>
+    public const string LockedOutNoticeTitle = "identity.alert.locked_out_title";
+
+    /// <summary>
+    /// 账号锁定提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>client</c>、<c>minutes</c>
+    /// </remarks>
+    public const string LockedOutNoticeContent = "identity.alert.locked_out_content";
+
+    /// <summary>
+    /// 第二步连错提醒的标题
+    /// </summary>
+    public const string TwoFactorFailedNoticeTitle = "identity.alert.two_factor_failed_title";
+
+    /// <summary>
+    /// 第二步连错提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>client</c>、<c>count</c>
+    /// </remarks>
+    public const string TwoFactorFailedNoticeContent = "identity.alert.two_factor_failed_content";
+
+    /// <summary>
+    /// 二次验证用完提醒的标题
+    /// </summary>
+    public const string StepUpExhaustedNoticeTitle = "identity.alert.step_up_exhausted_title";
+
+    /// <summary>
+    /// 二次验证用完提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>client</c>
+    /// </remarks>
+    public const string StepUpExhaustedNoticeContent = "identity.alert.step_up_exhausted_content";
+
+    /// <summary>
+    /// 开启双因素提醒的标题
+    /// </summary>
+    public const string TwoFactorEnabledNoticeTitle = "identity.alert.two_factor_enabled_title";
+
+    /// <summary>
+    /// 开启双因素提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>method</c>
+    /// </remarks>
+    public const string TwoFactorEnabledNoticeContent = "identity.alert.two_factor_enabled_content";
+
+    /// <summary>
+    /// 关闭双因素提醒的标题
+    /// </summary>
+    public const string TwoFactorDisabledNoticeTitle = "identity.alert.two_factor_disabled_title";
+
+    /// <summary>
+    /// 关闭双因素提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>method</c>
+    /// </remarks>
+    public const string TwoFactorDisabledNoticeContent = "identity.alert.two_factor_disabled_content";
+
+    /// <summary>
+    /// 重新生成恢复码提醒的标题
+    /// </summary>
+    public const string RecoveryCodesRegeneratedNoticeTitle = "identity.alert.recovery_codes_regenerated_title";
+
+    /// <summary>
+    /// 重新生成恢复码提醒的正文
+    /// </summary>
+    public const string RecoveryCodesRegeneratedNoticeContent = "identity.alert.recovery_codes_regenerated_content";
+
+    /// <summary>
+    /// 管理员重置密码提醒的标题
+    /// </summary>
+    public const string AdminPasswordResetNoticeTitle = "identity.alert.admin_password_reset_title";
+
+    /// <summary>
+    /// 管理员重置密码提醒的正文
+    /// </summary>
+    public const string AdminPasswordResetNoticeContent = "identity.alert.admin_password_reset_content";
+
+    /// <summary>
+    /// 管理员重置双因素提醒的标题
+    /// </summary>
+    public const string AdminTwoFactorResetNoticeTitle = "identity.alert.admin_two_factor_reset_title";
+
+    /// <summary>
+    /// 管理员重置双因素提醒的正文
+    /// </summary>
+    public const string AdminTwoFactorResetNoticeContent = "identity.alert.admin_two_factor_reset_content";
+
+    /// <summary>
+    /// 管理员锁定账号提醒的标题
+    /// </summary>
+    public const string AdminLockedNoticeTitle = "identity.alert.admin_locked_title";
+
+    /// <summary>
+    /// 管理员锁定账号提醒的正文
+    /// </summary>
+    public const string AdminLockedNoticeContent = "identity.alert.admin_locked_content";
+
+    /// <summary>
+    /// 管理员停用账号提醒的标题
+    /// </summary>
+    public const string AdminDisabledNoticeTitle = "identity.alert.admin_disabled_title";
+
+    /// <summary>
+    /// 管理员停用账号提醒的正文
+    /// </summary>
+    public const string AdminDisabledNoticeContent = "identity.alert.admin_disabled_content";
+
+    /// <summary>
+    /// 管理员取消可信设备提醒的标题
+    /// </summary>
+    public const string AdminTrustedDevicesRevokedNoticeTitle = "identity.alert.admin_trusted_devices_revoked_title";
+
+    /// <summary>
+    /// 管理员取消可信设备提醒的正文
+    /// </summary>
+    public const string AdminTrustedDevicesRevokedNoticeContent = "identity.alert.admin_trusted_devices_revoked_content";
+
+    /// <summary>
+    /// 找回密码完成提醒的标题
+    /// </summary>
+    public const string PasswordRecoveredNoticeTitle = "identity.alert.password_recovered_title";
+
+    /// <summary>
+    /// 找回密码完成提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>client</c>
+    /// </remarks>
+    public const string PasswordRecoveredNoticeContent = "identity.alert.password_recovered_content";
+
+    /// <summary>
+    /// 解绑第三方账号提醒的标题
+    /// </summary>
+    public const string ExternalUnlinkedNoticeTitle = "identity.external.unlinked_notice_title";
+
+    /// <summary>
+    /// 解绑第三方账号提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>provider</c>
+    /// </remarks>
+    public const string ExternalUnlinkedNoticeContent = "identity.external.unlinked_notice_content";
+
+    /// <summary>
+    /// 删除通行密钥提醒的标题
+    /// </summary>
+    public const string PasskeyDeletedNoticeTitle = "identity.passkey.deleted_notice_title";
+
+    /// <summary>
+    /// 删除通行密钥提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string PasskeyDeletedNoticeContent = "identity.passkey.deleted_notice_content";
+
+    /// <summary>
+    /// 双因素方式名：认证器
+    /// </summary>
+    public const string TwoFactorMethodTotp = "identity.two_factor.method_name.totp";
+
+    /// <summary>
+    /// 双因素方式名：邮箱验证码
+    /// </summary>
+    public const string TwoFactorMethodEmail = "identity.two_factor.method_name.email";
+
+    /// <summary>
+    /// 双因素方式名：短信验证码
+    /// </summary>
+    public const string TwoFactorMethodPhone = "identity.two_factor.method_name.phone";
+
+    /// <summary>
+    /// 双因素方式名：恢复码
+    /// </summary>
+    public const string TwoFactorMethodRecoveryCode = "identity.two_factor.method_name.recovery_code";
 
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(IdentityMessages)));
 

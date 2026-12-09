@@ -34,6 +34,8 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// <param name="tenants">框架租户目录：租户账号登录前先确认租户存在且启用</param>
 /// <param name="guards">登录守卫（认证失败计数；签发前的判定在 <see cref="LoginSessions"/>）</param>
 /// <param name="locks">分布式锁（同一账号的核对排队，<see cref="SignInLocks"/>）</param>
+/// <param name="devices">登录过的设备与可信设备</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http)]
 public sealed class Login(
     UserAccountService accounts,
@@ -46,7 +48,9 @@ public sealed class Login(
     TimeProvider clock,
     ITenantStore tenants,
     IEnumerable<ILoginGuard> guards,
-    IDistributedLock locks) : IOperation<LoginRequest, LoginResponse>
+    IDistributedLock locks,
+    UserDevices devices,
+    SecurityNotices notices) : IOperation<LoginRequest, LoginResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -137,25 +141,43 @@ public sealed class Login(
             await throttle.RecordFailureAsync(account, address, context.CancellationToken).ConfigureAwait(false);
             await guards.RecordFailureAsync(context).ConfigureAwait(false);
             var lockedOut = await attempts.RecordFailureAsync(security.Id, context.CancellationToken).ConfigureAwait(false);
-            return lockedOut ? LockedOut(options.LockoutDuration) : Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
+            if (!lockedOut)
+            {
+                return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
+            }
+
+            await notices.LockedOutAsync(user, string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant, options.LockoutDuration, context).ConfigureAwait(false);
+            return LockedOut(options.LockoutDuration);
         }
 
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var trusted = false;
         if (security.TwoFactorEnabled)
         {
-            // 失败计数与锁定等第二步通过才清零：只知道密码的人不能靠反复登录把计数清掉
-            var methods = TwoFactorSettings.UsableAt(user, security);
-            if (methods.Count == 0)
+            var second = await devices.SecondStepAsync(security, context).ConfigureAwait(false);
+            if (!second.TryGetValue(out var step))
             {
-                return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
+                return second.Error!;
             }
 
-            var (ticket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken, byPassword: true).ConfigureAwait(false);
-            log.Event = LoginEvent.TwoFactorChallenge;
-            return new LoginResponse(null, new TwoFactorChallengeResponse(ticket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt));
+            if (!step.Trusted)
+            {
+                // 失败计数与锁定等第二步通过才清零：只知道密码的人不能靠反复登录把计数清掉
+                var methods = TwoFactorSettings.UsableAt(user, security);
+                if (methods.Count == 0)
+                {
+                    return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
+                }
+
+                var (ticket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken, byPassword: true).ConfigureAwait(false);
+                log.Event = LoginEvent.TwoFactorChallenge;
+                return new LoginResponse(null, new TwoFactorChallengeResponse(ticket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt, step.RememberDeviceDays));
+            }
+
+            trusted = SecondStep.MarkTrusted(log);
         }
 
-        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, request.DeviceId, log, context, byPassword: true).ConfigureAwait(false);
+        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, byPassword: true, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 

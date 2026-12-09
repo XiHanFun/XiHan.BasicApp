@@ -141,7 +141,12 @@ public sealed class UserAccountService
     /// <remarks>
     /// 按系统参数的密码设置校验复杂度、与最近 N 个历史密码比对、写散列与安全戳、追加历史；<paramref name="mustChange"/> 为真时要求下次登录改密
     /// </remarks>
-    public async Task<Result> SetPasswordAsync(SysUserSecurity security, string password, bool mustChange, InvocationContext context)
+    /// <param name="security">账号安全</param>
+    /// <param name="password">新密码</param>
+    /// <param name="mustChange">是否要求下次登录改密</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="beforeWrite">校验都通过、第一次写入之前要做的事（如另起一次调用的跨侧通知）</param>
+    public async Task<Result> SetPasswordAsync(SysUserSecurity security, string password, bool mustChange, InvocationContext context, Func<Task>? beforeWrite = null)
     {
         ArgumentNullException.ThrowIfNull(security);
         ArgumentNullException.ThrowIfNull(context);
@@ -167,6 +172,11 @@ public sealed class UserAccountService
             {
                 return Error.Validation(IdentityErrors.PasswordReused, IdentityMessages.PasswordReused, MessageArguments.Of(("depth", settings.HistoryDepth)));
             }
+        }
+
+        if (beforeWrite is not null)
+        {
+            await beforeWrite().ConfigureAwait(false);
         }
 
         security.PasswordHash = PasswordHasher.Hash(password);
@@ -274,26 +284,6 @@ public sealed class UserAccountService
     {
         var now = _clock.GetUtcNow();
         return await _sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.UserId == userId && !s.RevokedAt.HasValue && !s.ImpersonatorUserId.HasValue && s.RefreshExpiresAt > now)), cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// 这台设备以前登录过这个账号没有
-    /// </summary>
-    /// <remarks>
-    /// 按设备标识找账号以前的会话（已吊销、过期的也算，模仿会话不算）；新会话写入之前调用。没有设备标识即当作没登录过
-    /// </remarks>
-    /// <param name="userId">用户 ID</param>
-    /// <param name="deviceId">设备标识</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    public async Task<bool> IsKnownDeviceAsync(Guid userId, string? deviceId, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrEmpty(deviceId))
-        {
-            return false;
-        }
-
-        var seen = await _sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.UserId == userId && s.DeviceId == deviceId && !s.ImpersonatorUserId.HasValue)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return seen.Count > 0;
     }
 
     /// <summary>

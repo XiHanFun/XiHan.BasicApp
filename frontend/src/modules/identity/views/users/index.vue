@@ -28,7 +28,7 @@ import { useUserDepartments } from './use-user-departments'
 import { useUserDetail } from './use-user-detail'
 import { useUserGrants } from './use-user-grants'
 import { useUserRoles } from './use-user-roles'
-import { displayNameOf, forceSignOut, generateTempPassword, loadDepartmentOptions, loadRoleOptions, passwordResetProblems, resetUserTwoFactor, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, userFormProblems, usersResource, useUserEditor } from './use-users'
+import { displayNameOf, forceSignOut, generateTempPassword, loadDepartmentOptions, loadRoleOptions, passwordResetProblems, resetUserTwoFactor, revokeUserTrustedDevices, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, userFormProblems, usersResource, useUserEditor } from './use-users'
 
 defineOptions({ name: 'IdentityUsersView' })
 
@@ -680,6 +680,20 @@ const schema = computed<PageSchema>(() => ({
       visible: row => isHomeAccount(asRow(row)) && asRow(row).twoFactorEnabled && !isSelf(asRow(row)),
       permission: 'identity.users.reset-two-factor',
     },
+    // 可信设备免的是第二步：没开双因素的人没有可取消的
+    {
+      key: 'revokeTrustedDevices',
+      title: t('identity.users.actions.revoke_trusted_devices'),
+      scope: 'row',
+      tone: 'warning',
+      icon: 'lucide:shield-x',
+      confirm: true,
+      confirmText: row => t('identity.users.confirm_revoke_trusted_devices', {
+        name: displayNameOf(asRow(row)),
+      }),
+      visible: row => isHomeAccount(asRow(row)) && asRow(row).twoFactorEnabled && !isSelf(asRow(row)),
+      permission: 'identity.users.reset-two-factor',
+    },
     // 模仿态里不能再模仿；目标须是正常状态的他人
     {
       key: 'impersonate',
@@ -773,6 +787,10 @@ function onAction(payload: SchemaActionPayload) {
       if (row)
         void resetTwoFactor(row)
       break
+    case 'revokeTrustedDevices':
+      if (row)
+        void revokeTrustedDevices(row)
+      break
     case 'impersonate':
       if (row)
         void impersonate(row)
@@ -847,6 +865,16 @@ async function resetTwoFactor(row: UserRow) {
   try {
     await resetUserTwoFactor(row.id)
     toast.success(t('identity.users.two_factor_reset'))
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.operation_failed'))
+  }
+}
+
+async function revokeTrustedDevices(row: UserRow) {
+  try {
+    await revokeUserTrustedDevices(row.id)
+    toast.success(t('identity.users.trusted_devices_revoked'))
   }
   catch (error) {
     toast.danger((error as Error).message || t('common.messages.operation_failed'))
@@ -1019,6 +1047,13 @@ const detailBadges = computed<{ label: string, tone: Tone, icon: string }[]>(() 
         label: t('identity.users.badge.account_locked'),
         tone: 'danger',
         icon: 'lucide:lock',
+      })
+    }
+    if (security.trustedDeviceCount > 0) {
+      badges.push({
+        label: t('identity.users.badge.trusted_devices', { count: security.trustedDeviceCount }),
+        tone: 'info',
+        icon: 'lucide:shield-check',
       })
     }
     if (security.failedAccessCount > 0) {

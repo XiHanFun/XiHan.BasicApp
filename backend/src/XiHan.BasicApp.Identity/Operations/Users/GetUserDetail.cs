@@ -6,6 +6,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Queries;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Operations;
@@ -32,6 +33,7 @@ public sealed record UserDetailRequest(Guid Id, [StringLength(64)] string? TimeZ
 /// <param name="IsLocked">是否锁定：管理员锁定或登录失败锁定期内</param>
 /// <param name="LockoutEndAt">登录失败锁定的截止时间；没在锁定期为空</param>
 /// <param name="FailedAccessCount">自上次成功登录以来的连续失败次数</param>
+/// <param name="TrustedDeviceCount">信任中的设备数（这些设备登录免第二步）</param>
 public sealed record UserSecurityDetailResponse(
     bool EmailVerified,
     bool PhoneVerified,
@@ -39,7 +41,8 @@ public sealed record UserSecurityDetailResponse(
     IReadOnlyList<TwoFactorMethod> TwoFactorMethods,
     bool IsLocked,
     DateTimeOffset? LockoutEndAt,
-    int FailedAccessCount);
+    int FailedAccessCount,
+    int TrustedDeviceCount);
 
 /// <summary>
 /// 今日统计
@@ -83,8 +86,9 @@ public sealed record UserDetailResponse(UserResponse User, UserSecurityDetailRes
 /// <param name="sessions">会话查询</param>
 /// <param name="activity">今日统计（Auditing 提供）</param>
 /// <param name="clock">时钟</param>
+/// <param name="devices">登录过的设备与可信设备</param>
 [Operation(Id, ReadOnly = true, Expose = Expose.Http, Permission = IdentityPermissions.UsersRead)]
-public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers sideUsers, UserAccountService accounts, SessionQueries sessions, IEnumerable<IUserActivityReader> activity, TimeProvider clock) : IOperation<UserDetailRequest, UserDetailResponse>
+public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers sideUsers, UserAccountService accounts, SessionQueries sessions, IEnumerable<IUserActivityReader> activity, TimeProvider clock, UserDevices devices) : IOperation<UserDetailRequest, UserDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -121,6 +125,13 @@ public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers si
                 return row.Error!;
             }
 
+            var policy = await TwoFactorPolicy.ReadAsync(context).ConfigureAwait(false);
+            if (!policy.TryGetValue(out var twoFactor))
+            {
+                return policy.Error!;
+            }
+
+            var trusted = await devices.TrustedOfAsync(user.Id, account, twoFactor.RememberDeviceDays, context.CancellationToken).ConfigureAwait(false);
             var lockedUntil = account.LockoutEndAt is { } end && end > clock.GetUtcNow() ? end : (DateTimeOffset?)null;
             security = new UserSecurityDetailResponse(
                 user.EmailVerified,
@@ -129,7 +140,8 @@ public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers si
                 TwoFactorSettings.MethodsOf(account.TwoFactorMethods),
                 user.Status == UserStatus.Locked || lockedUntil is not null,
                 lockedUntil,
-                account.FailedAccessCount);
+                account.FailedAccessCount,
+                trusted.Count);
         }
 
         // 平台看租户的用户：这个人的日志与会话都在租户那一侧

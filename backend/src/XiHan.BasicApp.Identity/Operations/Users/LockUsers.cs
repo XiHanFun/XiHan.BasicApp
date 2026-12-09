@@ -5,6 +5,7 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -21,8 +22,10 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="accounts">账号域服务</param>
 /// <param name="memberships">成员关系（Tenancy 实现：租户的所有者逐项拒绝）</param>
 /// <param name="clock">时间源（事件的发生时间）</param>
+/// <param name="devices">登录过的设备与可信设备</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersLock)]
-public sealed class LockUsers(IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships, TimeProvider clock) : IOperation<UserIdsRequest, BatchResult>
+public sealed class LockUsers(IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships, TimeProvider clock, UserDevices devices, SecurityNotices notices) : IOperation<UserIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -53,6 +56,19 @@ public sealed class LockUsers(IRepository<SysUser, Guid> users, UserAccountServi
         }
 
         var outcomes = await users.UpdateRangeAsync(targets, context.CancellationToken).ConfigureAwait(false);
-        return UserBatch.Combine(targets, outcomes, failed);
+        var result = UserBatch.Combine(targets, outcomes, failed);
+        foreach (var user in targets.Where(u => result.Succeeded.Contains(u.Id)))
+        {
+            // 可信设备显式取消：账号恢复后也要重新过第二步
+            var untrusted = await devices.UntrustAsync(user.Id, null, context.CancellationToken).ConfigureAwait(false);
+            if (untrusted.IsFailure)
+            {
+                return untrusted.Error!;
+            }
+
+            await notices.AdminActionAsync(user, AdminAction.Locked, context).ConfigureAwait(false);
+        }
+
+        return result;
     }
 }
