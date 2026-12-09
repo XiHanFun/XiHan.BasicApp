@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Users;
@@ -131,14 +132,10 @@ public sealed class CompleteTask(WorkflowOwnTasks own, IWorkflowTaskService task
         }
 
         var outcome = request.Outcome.Trim();
-        var instance = task.Instance;
-        if (instance.ParentInstanceId is null && instance.CorrelationId is { Length: > 0 } businessId && registry.Find(instance.DefinitionName.Value) is { } handler)
+        var allowed = await registry.CompletingAsync(task, outcome, context).ConfigureAwait(false);
+        if (allowed.IsFailure)
         {
-            var allowed = await handler.OnTaskCompletingAsync(new WorkflowBusinessTask(handler.Descriptor.Code, businessId, task.Snapshot.InstanceId, task.Snapshot.TaskId, task.Snapshot.NodeId, outcome, task.Caller.UserId!.Value), context).ConfigureAwait(false);
-            if (allowed.IsFailure)
-            {
-                return allowed.Error!;
-            }
+            return allowed.Error!;
         }
 
         var completed = await tasks.CompleteAsync([new UserTaskCompletion(task.Task.Id, task.Caller.EngineUser!) { Outcome = outcome, Comment = request.Comment, Variables = values.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
@@ -328,5 +325,86 @@ public sealed class ReturnTask(WorkflowOwnTasks own, IWorkflowTaskService tasks,
 
         await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Returned, null, request.Comment, null, target.Id, context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(WorkflowIds.ToContract(after.Id), after.Status, after.Status == WorkflowInstanceStatus.Faulted ? after.Fault?.Localize() : null);
+    }
+}
+
+/// <summary>
+/// 批量同意
+/// </summary>
+/// <remarks>
+/// <c>POST /api/tasks:approve</c>。只要登录、只办调用方自己的待办，每条按结论 <c>approved</c> 与同一句意见办理，逐项返回 <c>BatchResult</c>
+/// 节点有要填写的表单字段的记失败（<c>WORKFLOW_VALIDATION_136</c>，请单独办理）；审批业务的办理前校验、引擎的校验（节点不许 <c>approved</c> 等）不过的那一项记失败、待办不变
+/// 办理后实例故障的仍算成功（待办已办理），故障在流程实例里处理
+/// </remarks>
+/// <param name="own">调用方名下的待办</param>
+/// <param name="tasks">任务服务</param>
+/// <param name="lookup">实例所用的定义</param>
+/// <param name="records">审批记录</param>
+/// <param name="registry">审批业务登记表</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
+public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowLookup lookup, WorkflowTaskRecords records, WorkflowBusinessRegistry registry) : IOperation<ApproveTasksRequest, BatchResult>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "tasks.approve";
+
+    /// <summary>
+    /// 批量同意用的结论
+    /// </summary>
+    private const string Approved = "approved";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<BatchResult>> HandleAsync(ApproveTasksRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var ids = request.Ids.Distinct().ToList();
+        var found = await own.FindManyAsync(ids, context).ConfigureAwait(false);
+        if (!found.TryGetValue(out var items))
+        {
+            return found.Error!;
+        }
+
+        var succeeded = new List<Guid>();
+        var failed = new List<BatchFailure>();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            Result approved = items[i].TryGetValue(out var task) ? await ApproveAsync(task, request.Comment, context).ConfigureAwait(false) : items[i].Error!;
+            if (approved.IsSuccess)
+            {
+                succeeded.Add(ids[i]);
+            }
+            else
+            {
+                failed.Add(BatchFailure.From(ids[i], approved.Error!));
+            }
+        }
+
+        return new BatchResult(succeeded, failed);
+    }
+
+    private async Task<Result> ApproveAsync(WorkflowOwnTask task, string? comment, InvocationContext context)
+    {
+        var definition = await lookup.DefinitionAsync(task.Instance.DefinitionId, context.CancellationToken).ConfigureAwait(false);
+        if (definition.TryGetValue(out var maybe) && maybe.TryGetValue(out var value) && value.FindNode(task.Task.NodeId).TryGetValue(out var node) && WorkflowLookup.HasWritableFormFields(node))
+        {
+            return Error.Validation(WorkflowErrors.TaskNeedsForm, WorkflowMessages.TaskNeedsForm, MessageArguments.Of(("title", task.Snapshot.Title)));
+        }
+
+        var allowed = await registry.CompletingAsync(task, Approved, context).ConfigureAwait(false);
+        if (allowed.IsFailure)
+        {
+            return allowed;
+        }
+
+        var completed = await tasks.CompleteAsync([new UserTaskCompletion(task.Task.Id, task.Caller.EngineUser!) { Outcome = Approved, Comment = comment }], context.CancellationToken).ConfigureAwait(false);
+        if (completed[0].IsFailure)
+        {
+            return completed[0].Error!;
+        }
+
+        await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Completed, Approved, comment, null, context.CancellationToken).ConfigureAwait(false);
+        return Result.Success();
     }
 }

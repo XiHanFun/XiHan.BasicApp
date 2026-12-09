@@ -36,6 +36,15 @@ public sealed record WorkflowTaskResponse(
     string? BusinessNameKey);
 
 /// <summary>
+/// 批量同意调用方的一批待办
+/// </summary>
+/// <param name="Ids">任务 ID</param>
+/// <param name="Comment">意见（每条都用这一句）</param>
+public sealed record ApproveTasksRequest(
+    [property: Required, MinLength(1), MaxLength(100)] IReadOnlyList<Guid> Ids,
+    [property: StringLength(2000)] string? Comment = null);
+
+/// <summary>
 /// 办理待办
 /// </summary>
 /// <param name="Id">任务 ID</param>

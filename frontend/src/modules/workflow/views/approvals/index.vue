@@ -19,6 +19,7 @@ import { formatDate } from '~/utils'
 import { instanceStatusTone, outcomeTone } from '../instances/instance-labels'
 import { stashApprovalIntent, takeApprovalIntent } from './approval-intent'
 import { instanceStatusLabel, outcomeLabel, recordActionLabel } from './approval-labels'
+import ApprovalBatchApproveModal from './ApprovalBatchApproveModal.vue'
 import ApprovalDelegationsDrawer from './ApprovalDelegationsDrawer.vue'
 import ApprovalDetailDrawer from './ApprovalDetailDrawer.vue'
 
@@ -52,6 +53,8 @@ const drawerInstanceId = ref<string | null>(null)
 const drawerTaskId = ref<string | null>(null)
 /** 本人的审批代理设置 */
 const delegationsOpen = ref(false)
+const batchOpen = ref(false)
+const batchTaskIds = ref<string[]>([])
 
 function readTab(value: unknown): ApprovalTab {
   return TABS.includes(value as ApprovalTab)
@@ -215,6 +218,13 @@ const todoSchema = computed<PageSchema>(() => ({
       title: t('workflow.approvals.btn_delegations'),
       scope: 'page',
       icon: 'lucide:user-round-cog',
+    },
+    {
+      key: 'approve',
+      title: t('workflow.approvals.btn_batch_approve'),
+      scope: 'batch',
+      icon: 'lucide:check-check',
+      tone: 'success',
     },
     {
       key: 'handle',
@@ -465,6 +475,12 @@ function onTodoAction(payload: SchemaActionPayload) {
     delegationsOpen.value = true
     return
   }
+  if (payload.key === 'approve') {
+    batchTaskIds.value = (payload.rows ?? []).map(row => asTodo(row).id)
+    if (batchTaskIds.value.length > 0)
+      batchOpen.value = true
+    return
+  }
   if (payload.row && payload.key === 'handle') {
     const row = asTodo(payload.row)
     openDetail(row.instanceId, row.id)
@@ -529,6 +545,7 @@ function onStartedAction(payload: SchemaActionPayload) {
     </XhTabsRoot>
 
     <ApprovalDelegationsDrawer v-model:open="delegationsOpen" />
+    <ApprovalBatchApproveModal v-model:show="batchOpen" :task-ids="batchTaskIds" @done="reloadAll" />
 
     <ApprovalDetailDrawer
       v-model:open="drawerOpen"

@@ -522,6 +522,7 @@ export const routes = {
   'storage-configs.update': { method: 'PUT', template: '/api/storage-configs/{id}', path: ['id'], query: [], success: 200 },
   'subscription.get': { method: 'GET', template: '/api/subscription', path: [], query: [], success: 200 },
   'tasks.add-assignees': { method: 'POST', template: '/api/tasks/{id}:add-assignees', path: ['id'], query: [], success: 200 },
+  'tasks.approve': { method: 'POST', template: '/api/tasks:approve', path: [], query: [], success: 200 },
   'tasks.complete': { method: 'POST', template: '/api/tasks/{id}:complete', path: ['id'], query: [], success: 200 },
   'tasks.list': { method: 'POST', template: '/api/tasks:list', path: [], query: [], success: 200 },
   'tasks.return': { method: 'POST', template: '/api/tasks/{id}:return', path: ['id'], query: [], success: 200 },
@@ -1500,6 +1501,7 @@ export const subscription = {
 /** 资源 `tasks` 的操作 */
 export const tasks = {
   addAssignees: (request: RequestOf<'tasks.add-assignees'>, options?: CallOptions) => invoke<RequestOf<'tasks.add-assignees'>, ResponseOf<'tasks.add-assignees'>>('tasks.add-assignees', routes['tasks.add-assignees'], request, options),
+  approve: (request: RequestOf<'tasks.approve'>, options?: CallOptions) => invoke<RequestOf<'tasks.approve'>, ResponseOf<'tasks.approve'>>('tasks.approve', routes['tasks.approve'], request, options),
   complete: (request: RequestOf<'tasks.complete'>, options?: CallOptions) => invoke<RequestOf<'tasks.complete'>, ResponseOf<'tasks.complete'>>('tasks.complete', routes['tasks.complete'], request, options),
   list: (request: RequestOf<'tasks.list'>, options?: CallOptions) => invoke<RequestOf<'tasks.list'>, ResponseOf<'tasks.list'>>('tasks.list', routes['tasks.list'], request, options),
   return: (request: RequestOf<'tasks.return'>, options?: CallOptions) => invoke<RequestOf<'tasks.return'>, ResponseOf<'tasks.return'>>('tasks.return', routes['tasks.return'], request, options),

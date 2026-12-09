@@ -246,6 +246,11 @@ public static class WorkflowMessages
     public const string ReturnTaskDescription = "tasks.return.description";
 
     /// <summary>
+    /// 批量同意的说明
+    /// </summary>
+    public const string ApproveTasksDescription = "tasks.approve.description";
+
+    /// <summary>
     /// 我已审批的说明
     /// </summary>
     public const string ListDoneApprovalsDescription = "approvals.list_done.description";
@@ -323,6 +328,14 @@ public static class WorkflowMessages
     /// 参数 <c>node</c>（只随 details 返回，文案不显示）
     /// </remarks>
     public const string ReturnTargetInvalid = "workflow.tasks.return_invalid";
+
+    /// <summary>
+    /// 待办的节点有要填写的表单字段，不能批量同意
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（待办标题）
+    /// </remarks>
+    public const string TaskNeedsForm = "workflow.tasks.needs_form";
 
     /// <summary>
     /// 审批业务没有登记

@@ -62743,6 +62743,97 @@
         }
       }
     },
+    "/api/tasks:approve": {
+      "post": {
+        "operationId": "tasks.approve",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Approve tasks",
+        "description": "Approve a batch of the caller\u0027s tasks with the same comment and report each one; a task whose node has form fields to fill in, or that the approval business refuses, fails on its own.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u6279\u91CF\u540C\u610F\u8C03\u7528\u65B9\u7684\u4E00\u6279\u5F85\u529E",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ApproveTasksRequest",
+                "description": "\u6279\u91CF\u540C\u610F\u8C03\u7528\u65B9\u7684\u4E00\u6279\u5F85\u529E",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "\u4EFB\u52A1 ID",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "comment": {
+                    "description": "\u610F\u89C1\uFF08\u6BCF\u6761\u90FD\u7528\u8FD9\u4E00\u53E5\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tasks:list": {
       "post": {
         "operationId": "tasks.list",

@@ -10220,6 +10220,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks:approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve tasks
+         * @description Approve a batch of the caller's tasks with the same comment and report each one; a task whose node has form fields to fill in, or that the approval business refuses, fails on its own.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks:list": {
         parameters: {
             query?: never;
@@ -51837,6 +51859,48 @@ export interface operations {
                         instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
                         /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
                         faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "tasks.approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 批量同意调用方的一批待办 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 任务 ID */
+                    ids: string[];
+                    /** @description 意见（每条都用这一句） */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
                     };
                 };
             };

@@ -869,6 +869,7 @@ export const operationPolicy: Partial<Record<OperationId, string>> = {
   'profile.update-notification-preference': 'authenticated',
   'profile.verify-contact': 'authenticated',
   'tasks.add-assignees': 'authenticated',
+  'tasks.approve': 'authenticated',
   'tasks.complete': 'authenticated',
   'tasks.list': 'authenticated',
   'tasks.return': 'authenticated',

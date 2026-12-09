@@ -26,6 +26,7 @@ namespace XiHan.BasicApp.Workflow;
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(PageRequest))]
 [JsonSerializable(typeof(BatchResult))]
+[JsonSerializable(typeof(ApproveTasksRequest))]
 [JsonSerializable(typeof(GetWorkflowDefinitionRequest))]
 [JsonSerializable(typeof(CreateWorkflowDefinitionRequest))]
 [JsonSerializable(typeof(UpdateWorkflowDefinitionRequest))]

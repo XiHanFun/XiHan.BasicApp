@@ -13,12 +13,13 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 待办的审批动作：退回、催办、审批代理，以及管理员的改派与跳转
+/// 待办的审批动作：退回、催办、审批代理、批量同意，以及管理员的改派与跳转
 /// </summary>
 /// <remarks>
 /// 退回到上一步与指定节点：可退回的节点、参与关系与分区、审批业务的改动前校验、审批记录与轨迹；并行分支里退回整段并行重来，汇合不会等不齐
 /// 催办的冷却与通知；审批代理的校验、只管本人与分区，生效期间新到的待办转给代理人、代理不接力、业务不许转办时留在原处
 /// 改派与跳转要实例的执行权限、只在本侧，目标的校验、审批记录与轨迹、不进「我已审批」，审批业务的改动前校验
+/// 批量同意只办调用方自己的待办，逐项给结果：要填表单的、业务不许办理的、找不到的记失败、待办不变
 /// </remarks>
 public sealed class WorkflowTaskActionsTests : IDisposable
 {
@@ -38,6 +39,21 @@ public sealed class WorkflowTaskActionsTests : IDisposable
             { "id": "t3", "sourceNodeId": "first", "targetNodeId": "rejected", "isDefault": true },
             { "id": "t4", "sourceNodeId": "second", "targetNodeId": "approved", "condition": "outcome == 'approved'" },
             { "id": "t5", "sourceNodeId": "second", "targetNodeId": "rejected", "isDefault": true }
+          ]
+        }
+        """;
+
+    private const string WithForm = """
+        {
+          "id": "x", "name": "tests-approve-form", "displayName": "With form", "category": "Tests",
+          "nodes": [
+            { "id": "start", "activityType": "Start" },
+            { "id": "fill", "activityType": "UserTask", "displayName": "Fill in", "properties": { "AssigneeRules": [{ "type": "User", "values": ["FIRST"] }], "formFields": { "amount": "write", "note": "read" } } },
+            { "id": "approved", "activityType": "End", "properties": { "Outcome": "approved" } }
+          ],
+          "transitions": [
+            { "id": "t1", "sourceNodeId": "start", "targetNodeId": "fill" },
+            { "id": "t2", "sourceNodeId": "fill", "targetNodeId": "approved" }
           ]
         }
         """;
@@ -325,6 +341,51 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         Assert.Equal((HttpStatusCode.Conflict, "TESTS_CONFLICT_001"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{vetoed}:jump", """{"targetNodeId":"second"}""", platform)));
     }
 
+    [Fact]
+    public async Task ApproveTasks_ApprovesEachOfTheCallersTasks_AndReportsTheRest()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: static builder => builder.Services.AddWorkflowBusiness<VetoingBusiness>());
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob");
+        await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        await PublishAsync(server, platform, WithForm.Replace("FIRST", ids["alice"], StringComparison.Ordinal));
+        var one = await StartAsync(server, platform, "tests-return", "doc-1");
+        var two = await StartAsync(server, platform, "tests-return", "doc-2");
+        var refused = await StartAsync(server, platform, "tests-return", VetoingBusiness.Refused);
+        var form = await StartAsync(server, platform, "tests-approve-form", null);
+        var oneTask = (await TaskAsync(server, one, tokens["alice"])).TaskId;
+        var twoTask = (await TaskAsync(server, two, tokens["alice"])).TaskId;
+        var refusedTask = (await TaskAsync(server, refused, tokens["alice"])).TaskId;
+        var formTask = (await TaskAsync(server, form, tokens["alice"])).TaskId;
+        var stranger = Guid.NewGuid().ToString();
+        string Approve(params string[] taskIds) => Json(new { ids = taskIds, comment = "batch ok" });
+
+        // 一次 1–100 条；别人的待办（另一个人、租户一侧）与不存在的一样
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Post, "/api/tasks:approve", """{"ids":[]}""", tokens["alice"])).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Post, "/api/tasks:approve", Approve([.. Enumerable.Range(0, 101).Select(static _ => Guid.NewGuid().ToString())]), tokens["alice"])).Status);
+        foreach (var other in new[] { tokens["bob"], tenant })
+        {
+            var (status, denied) = await SendAsync(server, HttpMethod.Post, "/api/tasks:approve", Approve(oneTask), other);
+            Assert.Equal(HttpStatusCode.OK, status);
+            Assert.Empty(denied.GetProperty("succeeded").EnumerateArray());
+            Assert.Equal("WORKFLOW_NOTFOUND_103", Assert.Single(denied.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+        }
+
+        // 能办的办掉、走到下一步；要填表单的、业务不许办理的、找不到的逐项失败，重复的 ID 只办一次
+        var (approved, result) = await SendAsync(server, HttpMethod.Post, "/api/tasks:approve", Approve(oneTask, twoTask, refusedTask, formTask, stranger, oneTask), tokens["alice"]);
+        Assert.Equal(HttpStatusCode.OK, approved);
+        Assert.Equal([oneTask, twoTask], result.GetProperty("succeeded").EnumerateArray().Select(static i => i.GetString()!));
+        var failures = result.GetProperty("failed").EnumerateArray().ToDictionary(static f => f.GetProperty("id").GetString()!, static f => f.GetProperty("code").GetString());
+        Assert.Equal(new Dictionary<string, string?> { [refusedTask] = "TESTS_DENIED_001", [formTask] = "WORKFLOW_VALIDATION_136", [stranger] = "WORKFLOW_NOTFOUND_103" }, failures);
+        Assert.Equal(2, (await ListAsync(server, "tasks", tokens["bob"])).Count);
+        Assert.Equal(new[] { refusedTask, formTask }.Order(StringComparer.Ordinal), (await ListAsync(server, "tasks", tokens["alice"])).Select(static t => t.GetProperty("id").GetString()!).Order(StringComparer.Ordinal));
+
+        // 每条都记一次同意，带同一句意见
+        var done = await ListAsync(server, "approvals", tokens["alice"], suffix: "list-done");
+        Assert.Equal(2, done.Count);
+        Assert.All(done, static d => Assert.Equal(("Completed", "approved", "batch ok"), (d.GetProperty("action").GetString(), d.GetProperty("outcome").GetString(), d.GetProperty("comment").GetString())));
+    }
+
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)
     {
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -414,15 +475,18 @@ public sealed class WorkflowTaskActionsTests : IDisposable
     }
 
     /// <summary>
-    /// 单据 <see cref="Vetoed"/> 不许退回、转办、改派与跳转的审批业务
+    /// 单据 <see cref="Vetoed"/> 不许退回、转办、改派与跳转，单据 <see cref="Refused"/> 不许办理的审批业务
     /// </summary>
     private sealed class VetoingBusiness : IWorkflowBusinessHandler
     {
         public const string Vetoed = "veto";
 
+        public const string Refused = "refuse";
+
         public WorkflowBusinessDescriptor Descriptor { get; } = new("tests-return", "tests.return.name", "tests/form/index", [], [], null);
 
-        public ValueTask<Result> OnTaskCompletingAsync(WorkflowBusinessTask task, InvocationContext context) => ValueTask.FromResult(Result.Success());
+        public ValueTask<Result> OnTaskCompletingAsync(WorkflowBusinessTask task, InvocationContext context)
+            => ValueTask.FromResult(task.BusinessId == Refused ? Result.Failure(Error.Denied("TESTS_DENIED_001", "tests.refused")) : Result.Success());
 
         public ValueTask<Result> OnChangingAsync(WorkflowBusinessChange change, InvocationContext context)
             => ValueTask.FromResult(change.Kind is WorkflowBusinessChangeKind.Return or WorkflowBusinessChangeKind.Transfer or WorkflowBusinessChangeKind.Reassign or WorkflowBusinessChangeKind.Jump && change.BusinessId == Vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());

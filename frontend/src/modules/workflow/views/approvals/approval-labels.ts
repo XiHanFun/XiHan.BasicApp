@@ -68,3 +68,31 @@ export function handleOutcomes(allowedOutcomes: readonly string[]): string[] {
       ]
     : ['approved', 'rejected']
 }
+
+/** 批量同意的逐项结果里提示用得到的部分 */
+export interface ApproveResult {
+  succeeded: readonly unknown[]
+  failed: readonly { message: string }[]
+}
+
+/**
+ * 批量同意的结果提示：全办掉是成功，有办不了的是警示，带上第一条原因
+ * @param t 文案函数
+ * @param result `tasks.approve` 的逐项结果
+ */
+export function approveSummary(t: Translate, result: ApproveResult): { tone: 'success' | 'warning', text: string } {
+  const first = result.failed[0]
+  return first
+    ? {
+        tone: 'warning',
+        text: t('workflow.approvals.msg_batch_partial', {
+          ok: result.succeeded.length,
+          failed: result.failed.length,
+          message: first.message,
+        }),
+      }
+    : {
+        tone: 'success',
+        text: t('workflow.approvals.msg_batch_approved', { count: result.succeeded.length }),
+      }
+}
