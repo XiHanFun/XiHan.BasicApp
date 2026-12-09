@@ -72305,6 +72305,167 @@
         }
       }
     },
+    "/api/workflow-definitions/{id}:copy": {
+      "post": {
+        "operationId": "workflow-definitions.copy",
+        "tags": [
+          "workflow-definitions"
+        ],
+        "summary": "Copy a workflow definition",
+        "description": "Copy a definition in any status into a version 1 draft under another name.\n\nRequires permission workflow.workflow-definitions.create (Create workflow definitions).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "workflow.workflow-definitions.create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u88AB\u590D\u5236\u7684\u5B9A\u4E49 ID\uFF08\u4EFB\u4F55\u72B6\u6001\uFF09",
+            "required": true,
+            "schema": {
+              "description": "\u88AB\u590D\u5236\u7684\u5B9A\u4E49 ID\uFF08\u4EFB\u4F55\u72B6\u6001\uFF09",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u628A\u6D41\u7A0B\u5B9A\u4E49\u590D\u5236\u6210\u53E6\u4E00\u4E2A\u6D41\u7A0B",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CopyWorkflowDefinitionRequest",
+                "description": "\u628A\u6D41\u7A0B\u5B9A\u4E49\u590D\u5236\u6210\u53E6\u4E00\u4E2A\u6D41\u7A0B",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u88AB\u590D\u5236\u7684\u5B9A\u4E49 ID\uFF08\u4EFB\u4F55\u72B6\u6001\uFF09",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "description": "\u65B0\u6D41\u7A0B\u7684\u540D\u5B57\uFF0C\u8FD9\u4E00\u4FA7\u8FD8\u6CA1\u6709\u7528\u8FC7",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+                  },
+                  "displayName": {
+                    "description": "\u65B0\u6D41\u7A0B\u7684\u663E\u793A\u540D\uFF1B\u4E0D\u586B\u6CBF\u7528\u539F\u6765\u7684",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u6D41\u7A0B\u5B9A\u4E49\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowDefinitionDetailResponse",
+                  "description": "\u6D41\u7A0B\u5B9A\u4E49\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u5B9A\u4E49 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "description": "\u540D\u5B57",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "\u7248\u672C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "displayName": {
+                      "description": "\u663E\u793A\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "description": "\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "category": {
+                      "description": "\u5206\u7C7B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WorkflowDefinitionStatus"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "publishedAt": {
+                      "description": "\u53D1\u5E03\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "businessNameKey": {
+                      "description": "\u5173\u8054\u7684\u5BA1\u6279\u4E1A\u52A1\u7684\u663E\u793A\u540D\u6587\u6848\u952E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "document": {
+                      "description": "\u6574\u4EFD\u5B9A\u4E49\uFF08WorkflowJson\uFF09",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "version",
+                    "status",
+                    "createdAt",
+                    "document"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workflow-definitions/{id}:publish": {
       "post": {
         "operationId": "workflow-definitions.publish",
@@ -72690,6 +72851,161 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-definitions:export": {
+      "get": {
+        "operationId": "workflow-definitions.export",
+        "tags": [
+          "workflow-definitions"
+        ],
+        "summary": "Export workflow definitions",
+        "description": "Write the selected definitions into one JSON file that another environment can import.\n\nRequires permission workflow.workflow-definitions.read (Read workflow definitions).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "workflow.workflow-definitions.read",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u5B9A\u4E49 ID",
+            "required": true,
+            "schema": {
+              "description": "\u5B9A\u4E49 ID",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u5BFC\u51FA\u7684\u6D41\u7A0B\u5B9A\u4E49\u6587\u4EF6",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ExportWorkflowDefinitionsResponse",
+                  "description": "\u5BFC\u51FA\u7684\u6D41\u7A0B\u5B9A\u4E49\u6587\u4EF6",
+                  "type": "object",
+                  "properties": {
+                    "fileName": {
+                      "description": "\u5EFA\u8BAE\u7684\u6587\u4EF6\u540D",
+                      "type": "string"
+                    },
+                    "content": {
+                      "description": "\u6587\u4EF6\u5185\u5BB9\uFF08JSON\uFF09\uFF0C\u539F\u6837\u4EA4\u7ED9 workflow-definitions.import \u5373\u53EF\u5BFC\u5165",
+                      "type": "string"
+                    },
+                    "count": {
+                      "description": "\u6587\u4EF6\u91CC\u7684\u5B9A\u4E49\u4E2A\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "fileName",
+                    "content",
+                    "count"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-definitions:import": {
+      "post": {
+        "operationId": "workflow-definitions.import",
+        "tags": [
+          "workflow-definitions"
+        ],
+        "summary": "Import workflow definitions",
+        "description": "Read an exported file and create a draft on the current side for each definition; a name that already exists gets its next version.\n\nRequires permission workflow.workflow-definitions.create (Create workflow definitions).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "workflow.workflow-definitions.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u5BFC\u5165\u6D41\u7A0B\u5B9A\u4E49\u6587\u4EF6",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ImportWorkflowDefinitionsRequest",
+                "description": "\u5BFC\u5165\u6D41\u7A0B\u5B9A\u4E49\u6587\u4EF6",
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "description": "\u7531 workflow-definitions.export \u5BFC\u51FA\u7684\u6587\u4EF6\u5185\u5BB9",
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 10000000
+                  }
+                },
+                "required": [
+                  "content"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u5BFC\u5165\u7684\u7ED3\u679C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ImportWorkflowDefinitionsResponse",
+                  "description": "\u5BFC\u5165\u7684\u7ED3\u679C",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "description": "\u5EFA\u6210\u8349\u7A3F\u7684\u5B9A\u4E49",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ImportedWorkflowDefinition"
+                      }
+                    },
+                    "failed": {
+                      "description": "\u6CA1\u80FD\u5BFC\u5165\u7684\u5B9A\u4E49",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowDefinitionImportFailure"
                       }
                     }
                   },
@@ -81437,6 +81753,37 @@
         "required": [
           "index",
           "id"
+        ]
+      },
+      "ImportedWorkflowDefinition": {
+        "description": "\u5EFA\u6210\u8349\u7A3F\u7684\u4E00\u4E2A\u5B9A\u4E49",
+        "type": "object",
+        "properties": {
+          "index": {
+            "description": "\u5728\u6587\u4EF6\u91CC\u7684\u5E8F\u53F7\uFF08\u4ECE 0 \u5F00\u59CB\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "description": "\u65B0\u8349\u7A3F\u7684 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "description": "\u540D\u5B57",
+            "type": "string"
+          },
+          "version": {
+            "description": "\u65B0\u8349\u7A3F\u7684\u7248\u672C",
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "index",
+          "id",
+          "name",
+          "version"
         ]
       },
       "InboundWebhookHeader": {
@@ -90642,6 +90989,37 @@
           "name",
           "labelKey",
           "valueType"
+        ]
+      },
+      "WorkflowDefinitionImportFailure": {
+        "description": "\u6CA1\u80FD\u5BFC\u5165\u7684\u4E00\u4E2A\u5B9A\u4E49",
+        "type": "object",
+        "properties": {
+          "index": {
+            "description": "\u5728\u6587\u4EF6\u91CC\u7684\u5E8F\u53F7\uFF08\u4ECE 0 \u5F00\u59CB\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "description": "\u6587\u4EF6\u91CC\u5199\u7684\u540D\u5B57\uFF1B\u6CA1\u5199\u6216\u4E0D\u662F\u6587\u672C\u65F6\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "description": "\u9519\u8BEF\u7801",
+            "type": "string"
+          },
+          "message": {
+            "description": "\u6309\u8BF7\u6C42\u8BED\u8A00\u672C\u5730\u5316\u7684\u8BF4\u660E",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "code",
+          "message"
         ]
       },
       "WorkflowDefinitionResponse": {

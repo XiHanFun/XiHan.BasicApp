@@ -108,6 +108,9 @@ POST /api/tasks/{taskId}:complete
 | `workflow-definitions.create` / `update` | `.create` / `.update` | 以 WorkflowJson 建草稿（版本按同名最大版本加一，文档至多 100 万个字符）、改草稿（名字与版本沿用已存的；不是草稿即框架的 `WORKFLOW_CONFLICT_002`）；建草稿不做结构校验 |
 | `workflow-definitions.publish` | `.update` | 单条：关联了审批业务的先过业务校验，再由框架做结构校验（`WORKFLOW_VALIDATION_001`）：问题按路径列在字段级 `errors`（键是定义 JSON 里的路径，如 `nodes[2].properties.Cron`、`transitions[0].condition`，定义级的问题是 `nodes`；值按调用方的语言），`detail` 是汇总；设计器按下标标出对应的节点与连线 |
 | `workflow-definitions.new-version` | `.create` | 以某个名字的最新版本为底复制出新草稿 |
+| `workflow-definitions.copy` | `.create` | 把任何状态的定义复制成另一个名字的版本 1 草稿，节点、连线与执行设置原样带过去，显示名不填沿用原来的；名字在这一侧已有定义（任何状态）即 `WORKFLOW_CONFLICT_135` |
+| `workflow-definitions.export` | `.read` | 把选中的 1–100 个定义（任何状态）写成一个 JSON 文件，返回建议的文件名、内容与个数；文件里去掉 ID、版本、状态、租户与时间这些由目录分配的字段，有一个不存在即整批 `WORKFLOW_NOTFOUND_101` |
+| `workflow-definitions.import` | `.create` | 读导出的文件，每个定义在调用方一侧建一份草稿：同名的接着最大版本编号，没有的从版本 1 起，文件里手写的 ID、状态与租户一概不认；文件不认识（格式标识或修订号不对）`WORKFLOW_VALIDATION_137`，定义个数不在 1–100 之间 `WORKFLOW_VALIDATION_138`；单个定义不合法只让它这一项失败（`failed` 带序号、名字、错误码与说明），其余照常建成 |
 | `workflow-definitions.disable` / `archive` / `delete` | `.update` / `.update` / `.delete` | 批量（1–100 个）；停用只对已发布的、存量实例照常跑完，归档任何状态都行，删除只删草稿 |
 | `workflow-definitions.business-types` | `.read` | 已登记的审批业务（含插件贡献的）：业务码、显示名文案键、单据组件、发起变量与允许的结论，设计器「关联业务」用 |
 | `workflow-definitions.activity-types` | `.read` | 设计器可放的活动，显示名与分类展示名 `categoryName` 按调用方的语言 |
@@ -255,11 +258,11 @@ POST /api/tasks/{taskId}:complete
 
 ## 前端
 
-`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`；「待我审批」的工具条上有「代理设置」，勾选多条可「批量同意」；办理与批量同意的意见框旁有「常用意见」，点一条填入、把当前意见存为常用或打开管理抽屉）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图；行上的「跳转」与详情里待办的「改派」），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
+`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`；「待我审批」的工具条上有「代理设置」，勾选多条可「批量同意」；办理与批量同意的意见框旁有「常用意见」，点一条填入、把当前意见存为常用或打开管理抽屉）、流程定义页（元数据弹窗、全屏设计器、发起弹窗；行上的「复制」「导出」，勾选多条可一起导出，工具条上的「导入」读导出的文件）与流程实例页（详情抽屉、按节点状态着色的流程图；行上的「跳转」与详情里待办的「改派」），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
 
 ## 进阶与大型项目建议
 
-- **流程定义当代码管**：定义是一份 JSON，可以从详情导出、放进仓库评审，再经 `workflow-definitions.create` + `publish` 发到各环境。受理人按编码引用，环境之间只要角色、部门、岗位编码一致即可复用。
+- **流程定义当代码管**：用 `workflow-definitions.export` 把定义导出成文件、放进仓库评审，再经 `workflow-definitions.import` 导入各环境（建成草稿）后 `publish`。受理人按编码引用，环境之间只要角色、部门、岗位编码一致即可复用。
 - **审批业务放进代码**：给业务写缺省定义（`DefaultDefinition`），每个分区第一次发起时自动建并发布；运营要调整就新建版本，不影响代码。
 - **控制波次长度**：一个波次里执行的节点数受 `XiHan:Workflow:MaxNodeExecutionsPerBurst` 限制，`ForEach` 的集合受 `MaxForEachItems` 限制，变量总大小受 `MaxVariablesBytes` 限制。大批量的工作别放进一个实例里循环，拆成子流程或交给任务调度。
 - **多节点部署**：实例锁与轮询领导权都在库里，不依赖 Redis；多个后端节点只有一个在轮询到期书签。消息代理配了 RabbitMQ 或 Redis Streams 时，通知处理器在各节点之间竞争消费（见[集群部署](../deployment/cluster)）。

@@ -11824,6 +11824,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflow-definitions/{id}:copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a workflow definition
+         * @description Copy a definition in any status into a version 1 draft under another name.
+         *
+         *     Requires permission workflow.workflow-definitions.create (Create workflow definitions).
+         */
+        post: operations["workflow-definitions.copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflow-definitions/{id}:publish": {
         parameters: {
             query?: never;
@@ -11928,6 +11950,50 @@ export interface paths {
          *     Requires permission workflow.workflow-definitions.update (Update workflow definitions).
          */
         post: operations["workflow-definitions.disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-definitions:export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export workflow definitions
+         * @description Write the selected definitions into one JSON file that another environment can import.
+         *
+         *     Requires permission workflow.workflow-definitions.read (Read workflow definitions).
+         */
+        get: operations["workflow-definitions.export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-definitions:import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import workflow definitions
+         * @description Read an exported file and create a draft on the current side for each definition; a name that already exists gets its next version.
+         *
+         *     Requires permission workflow.workflow-definitions.create (Create workflow definitions).
+         */
+        post: operations["workflow-definitions.import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15554,6 +15620,26 @@ export interface components {
              * @description 新用户的 ID
              */
             id: string;
+        };
+        /** @description 建成草稿的一个定义 */
+        ImportedWorkflowDefinition: {
+            /**
+             * Format: int32
+             * @description 在文件里的序号（从 0 开始）
+             */
+            index: number;
+            /**
+             * Format: uuid
+             * @description 新草稿的 ID
+             */
+            id: string;
+            /** @description 名字 */
+            name: string;
+            /**
+             * Format: int32
+             * @description 新草稿的版本
+             */
+            version: number;
         };
         /** @description 一个请求头 */
         InboundWebhookHeader: {
@@ -19605,6 +19691,20 @@ export interface components {
             labelKey: string;
             /** @description 值类型 */
             valueType: string;
+        };
+        /** @description 没能导入的一个定义 */
+        WorkflowDefinitionImportFailure: {
+            /**
+             * Format: int32
+             * @description 在文件里的序号（从 0 开始）
+             */
+            index: number;
+            /** @description 文件里写的名字；没写或不是文本时为空 */
+            name?: string | null;
+            /** @description 错误码 */
+            code: string;
+            /** @description 按请求语言本地化的说明 */
+            message: string;
         };
         /** @description 流程定义（列表的一行） */
         WorkflowDefinitionResponse: {
@@ -56820,6 +56920,88 @@ export interface operations {
             };
         };
     };
+    "workflow-definitions.copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 被复制的定义 ID（任何状态） */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 把流程定义复制成另一个流程 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 被复制的定义 ID（任何状态）
+                     */
+                    id: string;
+                    /** @description 新流程的名字，这一侧还没有用过 */
+                    name: string;
+                    /** @description 新流程的显示名；不填沿用原来的 */
+                    displayName?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 流程定义详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 定义 ID
+                         */
+                        id: string;
+                        /** @description 名字 */
+                        name: string;
+                        /**
+                         * Format: int32
+                         * @description 版本
+                         */
+                        version: number;
+                        /** @description 显示名 */
+                        displayName?: string | null;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["WorkflowDefinitionStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 发布时间
+                         */
+                        publishedAt?: string | null;
+                        /** @description 关联的审批业务的显示名文案键 */
+                        businessNameKey?: string | null;
+                        /** @description 整份定义（WorkflowJson） */
+                        document: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "workflow-definitions.publish": {
         parameters: {
             query?: never;
@@ -57028,6 +57210,90 @@ export interface operations {
                     "application/json": {
                         succeeded: string[];
                         failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-definitions.export": {
+        parameters: {
+            query: {
+                /** @description 定义 ID */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 导出的流程定义文件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 建议的文件名 */
+                        fileName: string;
+                        /** @description 文件内容（JSON），原样交给 workflow-definitions.import 即可导入 */
+                        content: string;
+                        /**
+                         * Format: int32
+                         * @description 文件里的定义个数
+                         */
+                        count: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-definitions.import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 导入流程定义文件 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 由 workflow-definitions.export 导出的文件内容 */
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 导入的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 建成草稿的定义 */
+                        succeeded: components["schemas"]["ImportedWorkflowDefinition"][];
+                        /** @description 没能导入的定义 */
+                        failed: components["schemas"]["WorkflowDefinitionImportFailure"][];
                     };
                 };
             };

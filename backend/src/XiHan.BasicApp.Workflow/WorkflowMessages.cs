@@ -64,6 +64,21 @@ public static class WorkflowMessages
     public const string DeleteDefinitionsDescription = "workflow_definitions.delete.description";
 
     /// <summary>
+    /// 复制定义的说明
+    /// </summary>
+    public const string CopyDefinitionDescription = "workflow_definitions.copy.description";
+
+    /// <summary>
+    /// 导出定义的说明
+    /// </summary>
+    public const string ExportDefinitionsDescription = "workflow_definitions.export.description";
+
+    /// <summary>
+    /// 导入定义的说明
+    /// </summary>
+    public const string ImportDefinitionsDescription = "workflow_definitions.import.description";
+
+    /// <summary>
     /// 审批业务目录的说明
     /// </summary>
     public const string BusinessTypesDescription = "workflow_definitions.business_types.description";
@@ -155,6 +170,27 @@ public static class WorkflowMessages
     /// 参数 <c>id</c>
     /// </remarks>
     public const string DefinitionNotFound = "workflow.definitions.not_found";
+
+    /// <summary>
+    /// 复制的目标名字已有流程定义
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string DefinitionNameTaken = "workflow.definitions.name_taken";
+
+    /// <summary>
+    /// 导入的内容不是流程定义导出文件
+    /// </summary>
+    public const string DefinitionImportInvalid = "workflow.definitions.import_invalid";
+
+    /// <summary>
+    /// 导入文件里的定义个数不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string DefinitionImportCount = "workflow.definitions.import_count";
 
     /// <summary>
     /// 流程实例不存在

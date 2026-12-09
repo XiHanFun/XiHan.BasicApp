@@ -138,6 +138,16 @@ public static class WorkflowErrors
     public const string TaskNeedsForm = "WORKFLOW_VALIDATION_136";
 
     /// <summary>
+    /// 导入的内容不是流程定义导出文件
+    /// </summary>
+    public const string DefinitionImportInvalid = "WORKFLOW_VALIDATION_137";
+
+    /// <summary>
+    /// 导入文件里的定义个数不在 1 到上限之间
+    /// </summary>
+    public const string DefinitionImportCount = "WORKFLOW_VALIDATION_138";
+
+    /// <summary>
     /// 审批发起即故障
     /// </summary>
     /// <remarks>
@@ -177,6 +187,11 @@ public static class WorkflowErrors
     /// 本人已有内容相同的常用意见
     /// </summary>
     public const string OpinionDuplicate = "WORKFLOW_CONFLICT_134";
+
+    /// <summary>
+    /// 复制的目标名字在这一侧已有流程定义
+    /// </summary>
+    public const string DefinitionNameTaken = "WORKFLOW_CONFLICT_135";
 
     /// <summary>
     /// 没有查看这条审批的权限
