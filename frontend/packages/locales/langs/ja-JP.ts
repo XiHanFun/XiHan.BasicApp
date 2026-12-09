@@ -1198,6 +1198,7 @@ export default {
     system_logs: 'システムログ',
     file_services: 'ファイルサービス',
     print_services: '印刷サービス',
+    report_development: 'レポート開発',
     online_dev: 'オンライン開発',
     plugin_apps: 'プラグインアプリ',
     message_center: 'メッセージセンター',

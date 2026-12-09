@@ -8,6 +8,7 @@ using XiHan.BasicApp.Contracts.Caching;
 using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Pages;
+using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Contracts.Users;
@@ -105,6 +106,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<UserAccountService>();
         context.Services.AddScoped<SideUsers>();
         context.Services.AddScoped<UserQueries>();
+        context.Services.AddReportDataset<UserReportDataset>(UserReportDataset.Definition);
         context.Services.AddScoped<SessionQueries>();
         context.Services.AddScoped<ApiCredentialQueries>();
         context.Services.AddScoped<ExternalPartyQueries>();

@@ -20,6 +20,7 @@ using XiHan.BasicApp.OpenPlatform.Infrastructure;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
 using XiHan.BasicApp.Plugins;
 using XiHan.BasicApp.Printing;
+using XiHan.BasicApp.Reporting;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Middleware;
 using XiHan.BasicApp.Runtime.Persistence;
@@ -174,6 +175,11 @@ public static class BasicAppHost
             if (modules.Printing)
             {
                 xihan.UseFeature<PrintingFeature>();
+            }
+
+            if (modules.Reporting)
+            {
+                xihan.UseFeature<ReportingFeature>();
             }
 
             if (modules.Chat)

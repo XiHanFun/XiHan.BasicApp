@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Pages;
+using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Contracts.Workflow;
@@ -132,6 +133,7 @@ public sealed class WorkflowFeature : IFeature
             context.AddPermission(permission.ToDefinition());
         }
 
+        context.Services.AddReportDataset<WorkflowInstanceReportDataset>(WorkflowInstanceReportDataset.Definition);
         context.Services.AddSeeder<WorkflowDemoSeeder>();
         context.Services.AddJob<ReceiptCleanupJob>(new JobName(ReceiptCleanupJob.Name), ReceiptCleanupJob.Schedule);
         context.AddGeneratedOperations();

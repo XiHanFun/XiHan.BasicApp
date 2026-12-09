@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.login-overview",
+  "title": "登录概况",
+  "description": "所选日期内的登录次数、失败次数、登录人数、每日趋势、事件占比与最近的失败记录；不选日期即最近 7 天。",
+  "parameters": [
+    { "name": "from", "type": "date", "title": "起始日期" },
+    { "name": "to", "type": "date", "title": "结束日期" }
+  ],
+  "datasets": [
+    {
+      "id": "auditing.login-logs",
+      "title": "登录日志",
+      "fields": [
+        { "name": "occurredAt", "type": "datetime", "title": "发生时间" },
+        { "name": "userName", "type": "string", "title": "登录名" },
+        { "name": "event", "type": "string", "title": "事件" },
+        { "name": "succeeded", "type": "boolean", "title": "成功" },
+        { "name": "errorCode", "type": "string", "title": "错误码" },
+        { "name": "clientIp", "type": "string", "title": "客户端地址" }
+      ],
+      "parameters": [
+        { "name": "from", "type": "date", "title": "起始日期" },
+        { "name": "to", "type": "date", "title": "结束日期" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "dashboard",
+    "grid": { "columns": 12, "rowHeight": 40 },
+    "cards": [
+      {
+        "id": "logins",
+        "kind": "metric",
+        "title": "登录次数",
+        "layout": { "x": 0, "y": 0, "w": 4, "h": 3 },
+        "dataset": "auditing.login-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "logins", "aggregate": "count", "title": "登录次数" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "login", "field": "event", "operator": "eq", "value": "Login" }] }
+        },
+        "metric": { "value": "logins", "suffix": "次" }
+      },
+      {
+        "id": "failures",
+        "kind": "metric",
+        "title": "登录失败",
+        "layout": { "x": 4, "y": 0, "w": 4, "h": 3 },
+        "dataset": "auditing.login-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "failures", "aggregate": "count", "title": "登录失败" }],
+          "filter": {
+            "logic": "and",
+            "conditions": [
+              { "id": "login", "field": "event", "operator": "eq", "value": "Login" },
+              { "id": "failed", "field": "succeeded", "operator": "eq", "value": false }
+            ]
+          }
+        },
+        "metric": { "value": "failures", "suffix": "次", "tone": "danger" }
+      },
+      {
+        "id": "users",
+        "kind": "metric",
+        "title": "登录人数",
+        "layout": { "x": 8, "y": 0, "w": 4, "h": 3 },
+        "dataset": "auditing.login-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "users", "field": "userName", "aggregate": "distinctCount", "title": "登录人数" }],
+          "filter": {
+            "logic": "and",
+            "conditions": [
+              { "id": "login", "field": "event", "operator": "eq", "value": "Login" },
+              { "id": "succeeded", "field": "succeeded", "operator": "eq", "value": true }
+            ]
+          }
+        },
+        "metric": { "value": "users", "suffix": "人" }
+      },
+      {
+        "id": "trend",
+        "kind": "chart",
+        "title": "每日登录",
+        "layout": { "x": 0, "y": 3, "w": 8, "h": 7 },
+        "dataset": "auditing.login-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [{ "id": "day", "field": "occurredAt", "bucket": "day", "title": "日期" }],
+          "measures": [{ "id": "logins", "aggregate": "count", "title": "登录次数" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "login", "field": "event", "operator": "eq", "value": "Login" }] }
+        },
+        "chart": { "type": "cartesian", "series": [{ "id": "logins", "mark": "line", "x": "day", "y": "logins", "area": true }] }
+      },
+      {
+        "id": "events",
+        "kind": "chart",
+        "title": "事件占比",
+        "layout": { "x": 8, "y": 3, "w": 4, "h": 7 },
+        "dataset": "auditing.login-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [{ "id": "event", "field": "event", "title": "事件" }],
+          "measures": [{ "id": "count", "aggregate": "count", "title": "次数" }]
+        },
+        "chart": { "type": "pie", "nameField": "event", "valueField": "count", "variant": "donut" }
+      },
+      {
+        "id": "recent-failures",
+        "kind": "table",
+        "title": "最近的登录失败",
+        "layout": { "x": 0, "y": 10, "w": 12, "h": 6 },
+        "view": {
+          "type": "table",
+          "dataset": "auditing.login-logs",
+          "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+          "columns": [
+            { "id": "occurredAt", "field": "occurredAt", "width": 180 },
+            { "id": "userName", "field": "userName" },
+            { "id": "event", "field": "event" },
+            { "id": "errorCode", "field": "errorCode" },
+            { "id": "clientIp", "field": "clientIp" }
+          ],
+          "filter": { "logic": "and", "conditions": [{ "id": "failed", "field": "succeeded", "operator": "eq", "value": false }] },
+          "sort": [{ "field": "occurredAt", "direction": "desc" }],
+          "limit": 10
+        }
+      }
+    ]
+  }
+}

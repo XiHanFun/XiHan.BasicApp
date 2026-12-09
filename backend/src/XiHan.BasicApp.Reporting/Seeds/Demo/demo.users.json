@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.users",
+  "title": "用户清单",
+  "description": "本侧用户的账号、部门、状态与最近登录，按创建时间倒序，合计行给出人数。",
+  "datasets": [
+    {
+      "id": "identity.users",
+      "title": "用户",
+      "fields": [
+        { "name": "userName", "type": "string", "title": "用户名" },
+        { "name": "displayName", "type": "string", "title": "显示名" },
+        { "name": "departmentName", "type": "string", "title": "主部门" },
+        { "name": "status", "type": "string", "title": "状态" },
+        { "name": "isLocked", "type": "boolean", "title": "已锁定" },
+        { "name": "lastLoginAt", "type": "datetime", "title": "最后登录时间" },
+        { "name": "createdAt", "type": "datetime", "title": "创建时间" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "table",
+    "dataset": "identity.users",
+    "columns": [
+      { "id": "userName", "field": "userName", "width": 160, "summary": { "aggregate": "count" } },
+      { "id": "displayName", "field": "displayName", "width": 160 },
+      { "id": "departmentName", "field": "departmentName" },
+      { "id": "status", "field": "status", "width": 100 },
+      { "id": "isLocked", "field": "isLocked", "width": 100 },
+      { "id": "lastLoginAt", "field": "lastLoginAt", "width": 180 },
+      { "id": "createdAt", "field": "createdAt", "width": 180 }
+    ],
+    "sort": [{ "field": "createdAt", "direction": "desc" }]
+  }
+}

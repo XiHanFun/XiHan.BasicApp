@@ -1198,6 +1198,7 @@ export default {
     system_logs: 'Журналы системы',
     file_services: 'Файловые службы',
     print_services: 'Службы печати',
+    report_development: 'Разработка отчётов',
     online_dev: 'Онлайн-разработка',
     plugin_apps: 'Приложения плагинов',
     message_center: 'Центр сообщений',

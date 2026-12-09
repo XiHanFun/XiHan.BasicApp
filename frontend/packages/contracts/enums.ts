@@ -325,6 +325,15 @@ export type PrintTemplateScope = (typeof PrintTemplateScope)[number]
 export const PrintTemplateStatus = ['Active', 'Disabled'] as const
 export type PrintTemplateStatus = (typeof PrintTemplateStatus)[number]
 
+export const ReportBodyType = ['Table', 'Group', 'Crosstab', 'Dashboard'] as const
+export type ReportBodyType = (typeof ReportBodyType)[number]
+
+export const ReportScope = ['Auto', 'Tenant', 'Global'] as const
+export type ReportScope = (typeof ReportScope)[number]
+
+export const ReportStatus = ['Active', 'Disabled'] as const
+export type ReportStatus = (typeof ReportStatus)[number]
+
 export const RoleStatus = ['Active', 'Disabled'] as const
 export type RoleStatus = (typeof RoleStatus)[number]
 
@@ -532,6 +541,9 @@ export const enums = {
   PluginSignatureStatus,
   PrintTemplateScope,
   PrintTemplateStatus,
+  ReportBodyType,
+  ReportScope,
+  ReportStatus,
   RoleStatus,
   SchemaVersionStatus,
   SessionRoleStatus,

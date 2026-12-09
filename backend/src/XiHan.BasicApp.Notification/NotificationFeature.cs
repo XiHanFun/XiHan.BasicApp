@@ -9,6 +9,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Caching;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Pages;
+using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -97,6 +98,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.AddScoped<NotificationService>();
         context.Services.AddScoped<InboxService>();
         context.Services.AddScoped<NotificationQueries>();
+        context.Services.AddReportDataset<NotificationReportDataset>(NotificationReportDataset.Definition);
         context.Services.AddScoped<InboxQueries>();
         context.Services.AddSingleton(static services => NotificationOptions.FromConfiguration(services.GetRequiredService<IConfiguration>()));
         context.Services.AddHttpClient();

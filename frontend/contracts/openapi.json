@@ -391,6 +391,21 @@
       "description": "Your own profile, password and username, two-factor, third-party accounts, signed-in devices and notification preferences."
     },
     {
+      "name": "report-dataset-rows",
+      "x-displayName": "Report dataset rows",
+      "description": "Paged detail rows of report datasets for the export center."
+    },
+    {
+      "name": "report-datasets",
+      "x-displayName": "Report datasets",
+      "description": "The catalog of report datasets registered by the modules, and queries on them: fields, parameters and required permissions come from the registration."
+    },
+    {
+      "name": "reports",
+      "x-displayName": "Reports",
+      "description": "Create, read, update and delete reports, drafts and published versions, enable or disable them, browse the catalog and resolve by code; the platform maintains global reports, tenants maintain their own and may view the open global ones."
+    },
+    {
       "name": "roles",
       "x-displayName": "Roles",
       "description": "Create, read, update and delete roles, assign members, grant permissions and set inheritance."
@@ -55943,6 +55958,1846 @@
         }
       }
     },
+    "/api/report-dataset-rows:list": {
+      "post": {
+        "operationId": "report-dataset-rows.list",
+        "tags": [
+          "report-dataset-rows"
+        ],
+        "summary": "Page through report dataset rows",
+        "description": "Page through the detail rows of a report dataset for the given parameters so the export center can write a workbook; permissions and parameters are checked as for a query.\n\nRequires policy reporting.dataset-query.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "reporting.dataset-query",
+        "parameters": [],
+        "requestBody": {
+          "description": "report-dataset-rows.list \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ListReportDatasetRowsRequest",
+                "description": "report-dataset-rows.list \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "datasetCode": {
+                    "description": "\u6570\u636E\u96C6\u7F16\u7801",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "page": {
+                    "description": "\u5206\u9875\uFF08\u6BCF\u9875\u6700\u591A 500 \u884C\uFF09",
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "parameters": {
+                    "description": "\u53C2\u6570\u53D6\u503C\uFF1A\u53C2\u6570\u540D\u5230\u503C\uFF0C\u591A\u9009\u53C2\u6570\u662F\u6570\u7EC4",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "datasetCode",
+                  "page"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfIReadOnlyDictionaryOfStringAndJsonElement",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/report-datasets": {
+      "get": {
+        "operationId": "report-datasets.list",
+        "tags": [
+          "report-datasets"
+        ],
+        "summary": "List report datasets",
+        "description": "List the report datasets offered on the caller\u0027s side that the caller may read, with fields, parameters, time range and row limit, for the designer.\n\nRequires policy reporting.dataset-catalog.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "reporting.dataset-catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u6570\u636E\u96C6\u76EE\u5F55",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDatasetsResponse",
+                  "description": "\u62A5\u8868\u6570\u636E\u96C6\u76EE\u5F55",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u6570\u636E\u96C6\uFF0C\u6309\u7F16\u7801\u6392\u5E8F",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportDatasetResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/report-datasets:query": {
+      "post": {
+        "operationId": "report-datasets.query",
+        "tags": [
+          "report-datasets"
+        ],
+        "summary": "Query a report dataset",
+        "description": "Read all detail rows of a report dataset for the given parameters: checks the side, the permissions the dataset requires and the parameters, applies field security, and refuses results above the row limit.\n\nRequires policy reporting.dataset-query.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "reporting.dataset-query",
+        "parameters": [],
+        "requestBody": {
+          "description": "report-datasets.query \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "QueryReportDatasetRequest",
+                "description": "report-datasets.query \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "datasetCode": {
+                    "description": "\u6570\u636E\u96C6\u7F16\u7801",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "parameters": {
+                    "description": "\u53C2\u6570\u53D6\u503C\uFF1A\u53C2\u6570\u540D\u5230\u503C\uFF0C\u591A\u9009\u53C2\u6570\u662F\u6570\u7EC4",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "datasetCode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u53D6\u6570\u7684\u7ED3\u679C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDatasetRowsResponse",
+                  "description": "\u53D6\u6570\u7684\u7ED3\u679C",
+                  "type": "object",
+                  "properties": {
+                    "rows": {
+                      "description": "\u660E\u7EC6\u884C\uFF1A\u952E\u662F\u6570\u636E\u96C6\u7684\u5B57\u6BB5\u540D",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "total": {
+                      "description": "\u884C\u6570",
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "rows",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports": {
+      "delete": {
+        "operationId": "reports.delete",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Delete reports",
+        "description": "Delete disabled reports on the caller\u0027s side in bulk; enabled ones are refused item by item.\n\nRequires permission reporting.reports.delete (Delete reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u62A5\u8868 ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868 ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "reports.create",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Create a report",
+        "description": "Create a report draft on the caller\u0027s side (the platform creates global reports and also needs global management): the code is unique on its side and cannot change, and the datasets, fields and parameters of the draft must match their registrations.\n\nRequires permission reporting.reports.create (Create reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "reports.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateReportRequest",
+                "description": "reports.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "reportCode": {
+                    "description": "\u62A5\u8868\u7F16\u7801\uFF08\u672C\u4FA7\u552F\u4E00\u3001\u521B\u5EFA\u540E\u4E0D\u53EF\u6539\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^\\S\u002B$"
+                  },
+                  "reportName": {
+                    "description": "\u62A5\u8868\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "draftJson": {
+                    "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "categoryCode": {
+                    "description": "\u5206\u7C7B\u7F16\u7801",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "refreshSeconds": {
+                    "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09\uFF0C\u4E3A\u7A7A\u5373\u4E0D\u81EA\u52A8\u5237\u65B0",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "minimum": 10,
+                    "maximum": 3600
+                  },
+                  "allowTenantUse": {
+                    "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E\uFF08\u79DF\u6237\u62A5\u8868\u5FFD\u7565\uFF09",
+                    "type": "boolean"
+                  },
+                  "status": {
+                    "description": "\u521D\u59CB\u72B6\u6001",
+                    "$ref": "#/components/schemas/ReportStatus"
+                  },
+                  "order": {
+                    "description": "\u6392\u5E8F\u53F7",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reportCode",
+                  "reportName",
+                  "draftJson"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDetailResponse",
+                  "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isGlobal": {
+                      "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+                      "type": "boolean"
+                    },
+                    "reportCode": {
+                      "description": "\u62A5\u8868\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "reportName": {
+                      "description": "\u62A5\u8868\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "categoryCode": {
+                      "description": "\u5206\u7C7B\u7F16\u7801",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyType": {
+                      "description": "\u8349\u7A3F\u7684\u4E3B\u4F53\u79CD\u7C7B",
+                      "$ref": "#/components/schemas/ReportBodyType"
+                    },
+                    "draftJson": {
+                      "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                      "type": "string"
+                    },
+                    "draftDirty": {
+                      "description": "\u8349\u7A3F\u6BD4\u6700\u65B0\u7248\u672C\u6709\u6539\u52A8",
+                      "type": "boolean"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7\uFF0C0 \u662F\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "refreshSeconds": {
+                      "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "allowTenantUse": {
+                      "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ReportStatus"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u3001\u6062\u590D\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "isGlobal",
+                    "reportCode",
+                    "reportName",
+                    "bodyType",
+                    "draftJson",
+                    "draftDirty",
+                    "publishedVersion",
+                    "allowTenantUse",
+                    "status",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{id}": {
+      "get": {
+        "operationId": "reports.get",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get report details",
+        "description": "Get a report with its draft definition JSON: reports on the caller\u0027s side are always visible; a tenant sees a global report only when it is enabled and open to tenants.\n\nRequires permission reporting.reports.read (Read reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u62A5\u8868 ID",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDetailResponse",
+                  "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isGlobal": {
+                      "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+                      "type": "boolean"
+                    },
+                    "reportCode": {
+                      "description": "\u62A5\u8868\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "reportName": {
+                      "description": "\u62A5\u8868\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "categoryCode": {
+                      "description": "\u5206\u7C7B\u7F16\u7801",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyType": {
+                      "description": "\u8349\u7A3F\u7684\u4E3B\u4F53\u79CD\u7C7B",
+                      "$ref": "#/components/schemas/ReportBodyType"
+                    },
+                    "draftJson": {
+                      "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                      "type": "string"
+                    },
+                    "draftDirty": {
+                      "description": "\u8349\u7A3F\u6BD4\u6700\u65B0\u7248\u672C\u6709\u6539\u52A8",
+                      "type": "boolean"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7\uFF0C0 \u662F\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "refreshSeconds": {
+                      "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "allowTenantUse": {
+                      "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ReportStatus"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u3001\u6062\u590D\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "isGlobal",
+                    "reportCode",
+                    "reportName",
+                    "bodyType",
+                    "draftJson",
+                    "draftDirty",
+                    "publishedVersion",
+                    "allowTenantUse",
+                    "status",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "reports.update",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Update a report",
+        "description": "Edit the name, category, draft, refresh interval, opening, order and remark of a report on the caller\u0027s side (the code cannot change); published versions stay as they are, and the concurrency stamp read earlier must be sent back.\n\nRequires permission reporting.reports.update (Update reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u62A5\u8868 ID",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "reports.update \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateReportRequest",
+                "description": "reports.update \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u62A5\u8868 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "reportName": {
+                    "description": "\u62A5\u8868\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "draftJson": {
+                    "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "categoryCode": {
+                    "description": "\u5206\u7C7B\u7F16\u7801",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "refreshSeconds": {
+                    "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09\uFF0C\u4E3A\u7A7A\u5373\u4E0D\u81EA\u52A8\u5237\u65B0",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "minimum": 10,
+                    "maximum": 3600
+                  },
+                  "allowTenantUse": {
+                    "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E\uFF08\u79DF\u6237\u62A5\u8868\u5FFD\u7565\uFF09",
+                    "type": "boolean"
+                  },
+                  "order": {
+                    "description": "\u6392\u5E8F\u53F7",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp",
+                  "reportName",
+                  "draftJson"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDetailResponse",
+                  "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isGlobal": {
+                      "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+                      "type": "boolean"
+                    },
+                    "reportCode": {
+                      "description": "\u62A5\u8868\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "reportName": {
+                      "description": "\u62A5\u8868\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "categoryCode": {
+                      "description": "\u5206\u7C7B\u7F16\u7801",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyType": {
+                      "description": "\u8349\u7A3F\u7684\u4E3B\u4F53\u79CD\u7C7B",
+                      "$ref": "#/components/schemas/ReportBodyType"
+                    },
+                    "draftJson": {
+                      "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                      "type": "string"
+                    },
+                    "draftDirty": {
+                      "description": "\u8349\u7A3F\u6BD4\u6700\u65B0\u7248\u672C\u6709\u6539\u52A8",
+                      "type": "boolean"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7\uFF0C0 \u662F\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "refreshSeconds": {
+                      "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "allowTenantUse": {
+                      "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ReportStatus"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u3001\u6062\u590D\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "isGlobal",
+                    "reportCode",
+                    "reportName",
+                    "bodyType",
+                    "draftJson",
+                    "draftDirty",
+                    "publishedVersion",
+                    "allowTenantUse",
+                    "status",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{id}:list-versions": {
+      "get": {
+        "operationId": "reports.list-versions",
+        "tags": [
+          "reports"
+        ],
+        "summary": "List report versions",
+        "description": "List the published versions of a report on the caller\u0027s side, newest first, without the definition JSON.\n\nRequires permission reporting.reports.read (Read reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u62A5\u8868 ID",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u7684\u7248\u672C\u5217\u8868",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportVersionsResponse",
+                  "description": "\u62A5\u8868\u7684\u7248\u672C\u5217\u8868",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u7248\u672C\uFF0C\u65B0\u7684\u5728\u524D",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportVersionResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{id}:publish": {
+      "post": {
+        "operationId": "reports.publish",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Publish a report",
+        "description": "Freeze the draft of a report on the caller\u0027s side into a new version that the report center, data screens and resolution by code use from then on; refused when the draft equals the latest version.\n\nRequires permission reporting.reports.publish (Publish reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.publish",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u62A5\u8868 ID",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "reports.publish \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PublishReportRequest",
+                "description": "reports.publish \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u62A5\u8868 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "note": {
+                    "description": "\u53D1\u5E03\u8BF4\u660E",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDetailResponse",
+                  "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isGlobal": {
+                      "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+                      "type": "boolean"
+                    },
+                    "reportCode": {
+                      "description": "\u62A5\u8868\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "reportName": {
+                      "description": "\u62A5\u8868\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "categoryCode": {
+                      "description": "\u5206\u7C7B\u7F16\u7801",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyType": {
+                      "description": "\u8349\u7A3F\u7684\u4E3B\u4F53\u79CD\u7C7B",
+                      "$ref": "#/components/schemas/ReportBodyType"
+                    },
+                    "draftJson": {
+                      "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                      "type": "string"
+                    },
+                    "draftDirty": {
+                      "description": "\u8349\u7A3F\u6BD4\u6700\u65B0\u7248\u672C\u6709\u6539\u52A8",
+                      "type": "boolean"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7\uFF0C0 \u662F\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "refreshSeconds": {
+                      "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "allowTenantUse": {
+                      "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ReportStatus"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u3001\u6062\u590D\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "isGlobal",
+                    "reportCode",
+                    "reportName",
+                    "bodyType",
+                    "draftJson",
+                    "draftDirty",
+                    "publishedVersion",
+                    "allowTenantUse",
+                    "status",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{id}:restore-version": {
+      "post": {
+        "operationId": "reports.restore-version",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Restore a report version",
+        "description": "Copy the definition of a published version back into the draft of a report on the caller\u0027s side; it takes effect for viewers after the next publish.\n\nRequires permission reporting.reports.update (Update reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u62A5\u8868 ID",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "reports.restore-version \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "RestoreReportVersionRequest",
+                "description": "reports.restore-version \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u62A5\u8868 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "version": {
+                    "description": "\u8981\u6284\u56DE\u8349\u7A3F\u7684\u7248\u672C\u53F7",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp",
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDetailResponse",
+                  "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isGlobal": {
+                      "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+                      "type": "boolean"
+                    },
+                    "reportCode": {
+                      "description": "\u62A5\u8868\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "reportName": {
+                      "description": "\u62A5\u8868\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "categoryCode": {
+                      "description": "\u5206\u7C7B\u7F16\u7801",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyType": {
+                      "description": "\u8349\u7A3F\u7684\u4E3B\u4F53\u79CD\u7C7B",
+                      "$ref": "#/components/schemas/ReportBodyType"
+                    },
+                    "draftJson": {
+                      "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                      "type": "string"
+                    },
+                    "draftDirty": {
+                      "description": "\u8349\u7A3F\u6BD4\u6700\u65B0\u7248\u672C\u6709\u6539\u52A8",
+                      "type": "boolean"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7\uFF0C0 \u662F\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "refreshSeconds": {
+                      "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "allowTenantUse": {
+                      "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ReportStatus"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u3001\u6062\u590D\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "isGlobal",
+                    "reportCode",
+                    "reportName",
+                    "bodyType",
+                    "draftJson",
+                    "draftDirty",
+                    "publishedVersion",
+                    "allowTenantUse",
+                    "status",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{id}:set-status": {
+      "post": {
+        "operationId": "reports.set-status",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Enable or disable a report",
+        "description": "Enable or disable a report on the caller\u0027s side; the concurrency stamp read earlier must be sent back, and a given remark replaces the current one.\n\nRequires permission reporting.reports.status (Enable or disable reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u62A5\u8868 ID",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "reports.set-status \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetReportStatusRequest",
+                "description": "reports.set-status \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u62A5\u8868 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "status": {
+                    "description": "\u76EE\u6807\u72B6\u6001",
+                    "$ref": "#/components/schemas/ReportStatus"
+                  },
+                  "remark": {
+                    "description": "\u64CD\u4F5C\u5907\u6CE8\uFF1A\u7ED9\u4E86\u5373\u66FF\u6362\u5907\u6CE8\uFF0C\u4E0D\u7ED9\u4FDD\u7559\u539F\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp",
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportDetailResponse",
+                  "description": "\u62A5\u8868\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isGlobal": {
+                      "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+                      "type": "boolean"
+                    },
+                    "reportCode": {
+                      "description": "\u62A5\u8868\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "reportName": {
+                      "description": "\u62A5\u8868\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "categoryCode": {
+                      "description": "\u5206\u7C7B\u7F16\u7801",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyType": {
+                      "description": "\u8349\u7A3F\u7684\u4E3B\u4F53\u79CD\u7C7B",
+                      "$ref": "#/components/schemas/ReportBodyType"
+                    },
+                    "draftJson": {
+                      "description": "\u8349\u7A3F\u62A5\u8868\u5B9A\u4E49 JSON",
+                      "type": "string"
+                    },
+                    "draftDirty": {
+                      "description": "\u8349\u7A3F\u6BD4\u6700\u65B0\u7248\u672C\u6709\u6539\u52A8",
+                      "type": "boolean"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7\uFF0C0 \u662F\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "refreshSeconds": {
+                      "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "allowTenantUse": {
+                      "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/ReportStatus"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u3001\u6062\u590D\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "isGlobal",
+                    "reportCode",
+                    "reportName",
+                    "bodyType",
+                    "draftJson",
+                    "draftDirty",
+                    "publishedVersion",
+                    "allowTenantUse",
+                    "status",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports:browse": {
+      "get": {
+        "operationId": "reports.browse",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Browse the report catalog",
+        "description": "List the published reports the caller can view: their own side\u0027s and the global reports open to tenants (a tenant report overrides a global one with the same code), only those whose datasets the caller can all read; filter by category and body type.\n\nRequires permission reporting.reports.view (View reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.view",
+        "parameters": [
+          {
+            "name": "categoryCode",
+            "in": "query",
+            "description": "\u53EA\u5217\u8FD9\u4E2A\u5206\u7C7B\u7684",
+            "required": false,
+            "schema": {
+              "description": "\u53EA\u5217\u8FD9\u4E2A\u5206\u7C7B\u7684",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "bodyType",
+            "in": "query",
+            "description": "\u53EA\u5217\u8FD9\u79CD\u4E3B\u4F53\u7684\uFF08\u6570\u636E\u5927\u5C4F\u4F20 Dashboard\uFF09",
+            "required": false,
+            "schema": {
+              "description": "\u53EA\u5217\u8FD9\u79CD\u4E3B\u4F53\u7684\uFF08\u6570\u636E\u5927\u5C4F\u4F20 Dashboard\uFF09",
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReportBodyType"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u62A5\u8868\u76EE\u5F55",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ReportCatalogResponse",
+                  "description": "\u62A5\u8868\u76EE\u5F55",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u62A5\u8868\uFF0C\u6309\u6392\u5E8F\u53F7\u518D\u6309\u540D\u79F0",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportCatalogItemResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports:list": {
+      "post": {
+        "operationId": "reports.list",
+        "tags": [
+          "reports"
+        ],
+        "summary": "List reports",
+        "description": "Page through reports: platform principals see every global report; tenant principals see their own reports by default, and with scope Global the enabled, published global reports open to tenants.\n\nRequires permission reporting.reports.read (Read reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfReportResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports:resolve": {
+      "get": {
+        "operationId": "reports.resolve",
+        "tags": [
+          "reports"
+        ],
+        "summary": "Resolve a report by code",
+        "description": "Get the latest published definition by report code and scope: a tenant\u0027s automatic scope tries the tenant\u0027s own report first and then an open global report; refused when the caller cannot read one of its datasets.\n\nRequires permission reporting.reports.view (View reports).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "reporting.reports.view",
+        "parameters": [
+          {
+            "name": "reportCode",
+            "in": "query",
+            "description": "\u62A5\u8868\u7F16\u7801",
+            "required": true,
+            "schema": {
+              "description": "\u62A5\u8868\u7F16\u7801",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^\\S\u002B$"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "\u4F5C\u7528\u57DF\uFF0C\u7F3A\u7701\u81EA\u52A8",
+            "required": false,
+            "schema": {
+              "description": "\u4F5C\u7528\u57DF\uFF0C\u7F3A\u7701\u81EA\u52A8",
+              "$ref": "#/components/schemas/ReportScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u6309\u7F16\u7801\u89E3\u6790\u51FA\u7684\u62A5\u8868",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ResolvedReportResponse",
+                  "description": "\u6309\u7F16\u7801\u89E3\u6790\u51FA\u7684\u62A5\u8868",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u62A5\u8868 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reportCode": {
+                      "description": "\u62A5\u8868\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "reportName": {
+                      "description": "\u62A5\u8868\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "categoryCode": {
+                      "description": "\u5206\u7C7B\u7F16\u7801",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bodyType": {
+                      "description": "\u4E3B\u4F53\u79CD\u7C7B",
+                      "$ref": "#/components/schemas/ReportBodyType"
+                    },
+                    "refreshSeconds": {
+                      "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "version": {
+                      "description": "\u53D1\u5E03\u7684\u7248\u672C\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "reportJson": {
+                      "description": "\u53D1\u5E03\u7684\u62A5\u8868\u5B9A\u4E49 JSON",
+                      "type": "string"
+                    },
+                    "requestedScope": {
+                      "description": "\u8BF7\u6C42\u7684\u4F5C\u7528\u57DF",
+                      "$ref": "#/components/schemas/ReportScope"
+                    },
+                    "resolvedScope": {
+                      "description": "\u5B9E\u9645\u547D\u4E2D\u7684\u4F5C\u7528\u57DF\uFF1ATenant \u6216 Global",
+                      "$ref": "#/components/schemas/ReportScope"
+                    },
+                    "publishedAt": {
+                      "description": "\u53D1\u5E03\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "reportCode",
+                    "reportName",
+                    "bodyType",
+                    "version",
+                    "reportJson",
+                    "requestedScope",
+                    "resolvedScope",
+                    "publishedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/roles": {
       "delete": {
         "operationId": "roles.delete",
@@ -85357,6 +87212,393 @@
           "recoveryCodesRemaining"
         ]
       },
+      "ReportBodyType": {
+        "description": "\u62A5\u8868\u4E3B\u4F53\u7684\u79CD\u7C7B",
+        "type": "string",
+        "enum": [
+          "Table",
+          "Group",
+          "Crosstab",
+          "Dashboard"
+        ]
+      },
+      "ReportCatalogItemResponse": {
+        "description": "\u62A5\u8868\u76EE\u5F55\u91CC\u7684\u4E00\u5F20\u62A5\u8868",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u62A5\u8868 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "reportCode": {
+            "description": "\u62A5\u8868\u7F16\u7801",
+            "type": "string"
+          },
+          "reportName": {
+            "description": "\u62A5\u8868\u540D\u79F0",
+            "type": "string"
+          },
+          "categoryCode": {
+            "description": "\u5206\u7C7B\u7F16\u7801",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bodyType": {
+            "description": "\u6700\u65B0\u7248\u672C\u7684\u4E3B\u4F53\u79CD\u7C7B",
+            "$ref": "#/components/schemas/ReportBodyType"
+          },
+          "refreshSeconds": {
+            "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "isGlobal": {
+            "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7",
+            "type": "integer",
+            "format": "int32"
+          },
+          "order": {
+            "description": "\u6392\u5E8F\u53F7",
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "id",
+          "reportCode",
+          "reportName",
+          "bodyType",
+          "isGlobal",
+          "version",
+          "order"
+        ]
+      },
+      "ReportDatasetFieldResponse": {
+        "description": "\u62A5\u8868\u6570\u636E\u96C6\u7684\u4E00\u4E2A\u5B57\u6BB5",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "\u5B57\u6BB5\u540D",
+            "type": "string"
+          },
+          "type": {
+            "description": "\u5B57\u6BB5\u7C7B\u578B\uFF1Astring / number / boolean / date / datetime",
+            "type": "string"
+          },
+          "title": {
+            "description": "\u6807\u9898",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "title"
+        ]
+      },
+      "ReportDatasetParameterResponse": {
+        "description": "\u62A5\u8868\u6570\u636E\u96C6\u7684\u4E00\u4E2A\u53C2\u6570",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "\u53C2\u6570\u540D",
+            "type": "string"
+          },
+          "type": {
+            "description": "\u53C2\u6570\u7C7B\u578B\uFF1Astring / number / boolean / date / datetime",
+            "type": "string"
+          },
+          "title": {
+            "description": "\u6807\u9898",
+            "type": "string"
+          },
+          "required": {
+            "description": "\u53D6\u6570\u65F6\u5FC5\u987B\u7ED9\u503C",
+            "type": "boolean"
+          },
+          "multiple": {
+            "description": "\u63A5\u53D7\u591A\u4E2A\u503C",
+            "type": "boolean"
+          },
+          "options": {
+            "description": "\u5B57\u7B26\u4E32\u53C2\u6570\u5141\u8BB8\u7684\u53D6\u503C",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "title",
+          "required",
+          "multiple"
+        ]
+      },
+      "ReportDatasetResponse": {
+        "description": "\u4E00\u4E2A\u62A5\u8868\u6570\u636E\u96C6",
+        "type": "object",
+        "properties": {
+          "code": {
+            "description": "\u7F16\u7801\uFF08\u62A5\u8868\u5B9A\u4E49\u91CC\u6570\u636E\u96C6\u7684 id\uFF09",
+            "type": "string"
+          },
+          "name": {
+            "description": "\u8BBE\u8BA1\u5668\u91CC\u663E\u793A\u7684\u540D\u79F0",
+            "type": "string"
+          },
+          "scope": {
+            "description": "\u54EA\u4E00\u4FA7\u80FD\u7528",
+            "$ref": "#/components/schemas/PermissionScope"
+          },
+          "fields": {
+            "description": "\u5B57\u6BB5",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportDatasetFieldResponse"
+            }
+          },
+          "parameters": {
+            "description": "\u53C2\u6570",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportDatasetParameterResponse"
+            }
+          },
+          "timeRange": {
+            "description": "\u65F6\u95F4\u533A\u95F4\uFF1A\u4E0D\u7ED9\u65E5\u671F\u65F6\u6309\u5B83\u53D6\u6700\u8FD1\u51E0\u5929",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportDatasetTimeRangeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxRows": {
+            "description": "\u4E00\u6B21\u53D6\u6570\u7684\u6709\u6548\u884C\u6570\u4E0A\u9650",
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "scope",
+          "fields",
+          "parameters",
+          "maxRows"
+        ]
+      },
+      "ReportDatasetTimeRangeResponse": {
+        "description": "\u62A5\u8868\u6570\u636E\u96C6\u7684\u65F6\u95F4\u533A\u95F4",
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "\u8D77\u59CB\u65E5\u671F\u7684\u53C2\u6570\u540D",
+            "type": "string"
+          },
+          "to": {
+            "description": "\u7ED3\u675F\u65E5\u671F\u7684\u53C2\u6570\u540D",
+            "type": "string"
+          },
+          "maxDays": {
+            "description": "\u6700\u5927\u8DE8\u5EA6\uFF08\u5929\uFF0C\u542B\u9996\u5C3E\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "defaultDays": {
+            "description": "\u4E0D\u7ED9\u65E5\u671F\u65F6\u53D6\u6700\u8FD1\u51E0\u5929",
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "maxDays",
+          "defaultDays"
+        ]
+      },
+      "ReportResponse": {
+        "description": "\u62A5\u8868\u7684\u5217\u8868\u9879",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "isGlobal": {
+            "description": "\u662F\u5426\u4E3A\u5E73\u53F0\u5168\u5C40\u62A5\u8868",
+            "type": "boolean"
+          },
+          "reportCode": {
+            "description": "\u62A5\u8868\u7F16\u7801",
+            "type": "string"
+          },
+          "reportName": {
+            "description": "\u62A5\u8868\u540D\u79F0",
+            "type": "string"
+          },
+          "categoryCode": {
+            "description": "\u5206\u7C7B\u7F16\u7801",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bodyType": {
+            "description": "\u8349\u7A3F\u7684\u4E3B\u4F53\u79CD\u7C7B",
+            "$ref": "#/components/schemas/ReportBodyType"
+          },
+          "draftDirty": {
+            "description": "\u8349\u7A3F\u6BD4\u6700\u65B0\u7248\u672C\u6709\u6539\u52A8",
+            "type": "boolean"
+          },
+          "publishedVersion": {
+            "description": "\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C\u53F7\uFF0C0 \u662F\u6CA1\u53D1\u5E03\u8FC7",
+            "type": "integer",
+            "format": "int32"
+          },
+          "refreshSeconds": {
+            "description": "\u6570\u636E\u5927\u5C4F\u7684\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "allowTenantUse": {
+            "description": "\u5168\u5C40\u62A5\u8868\u662F\u5426\u5411\u79DF\u6237\u5F00\u653E",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "\u72B6\u6001",
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "order": {
+            "description": "\u6392\u5E8F\u53F7",
+            "type": "integer",
+            "format": "int32"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "concurrencyStamp": {
+            "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u3001\u6062\u590D\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedAt": {
+            "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "isGlobal",
+          "reportCode",
+          "reportName",
+          "bodyType",
+          "draftDirty",
+          "publishedVersion",
+          "allowTenantUse",
+          "status",
+          "order",
+          "concurrencyStamp",
+          "createdAt"
+        ]
+      },
+      "ReportScope": {
+        "description": "\u62A5\u8868\u7684\u4F5C\u7528\u57DF",
+        "type": "string",
+        "enum": [
+          "Auto",
+          "Tenant",
+          "Global"
+        ]
+      },
+      "ReportStatus": {
+        "description": "\u62A5\u8868\u7684\u542F\u505C\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Active",
+          "Disabled"
+        ]
+      },
+      "ReportVersionResponse": {
+        "description": "\u62A5\u8868\u7684\u4E00\u4E2A\u53D1\u5E03\u7248\u672C",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u7248\u672C ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "description": "\u7248\u672C\u53F7",
+            "type": "integer",
+            "format": "int32"
+          },
+          "note": {
+            "description": "\u53D1\u5E03\u8BF4\u660E",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isCurrent": {
+            "description": "\u662F\u5426\u4E3A\u6700\u65B0\u53D1\u5E03\u7684\u7248\u672C",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "description": "\u53D1\u5E03\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "description": "\u53D1\u5E03\u4EBA\uFF08\u4E3B\u4F53 ID\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "isCurrent",
+          "createdAt"
+        ]
+      },
       "RoleMemberResponse": {
         "description": "\u4E00\u4E2A\u6210\u5458",
         "type": "object",
@@ -90786,6 +93028,46 @@
         "displayName": "Use print templates",
         "description": "Resolve templates by code to preview and print them, and read the data source catalog."
       },
+      "reporting.reports.create": {
+        "code": "reporting.reports.create",
+        "displayName": "Create reports",
+        "description": "Create reports on the caller\u0027s side; global reports also need global management."
+      },
+      "reporting.reports.delete": {
+        "code": "reporting.reports.delete",
+        "displayName": "Delete reports",
+        "description": "Delete disabled reports on the caller\u0027s side."
+      },
+      "reporting.reports.global-manage": {
+        "code": "reporting.reports.global-manage",
+        "displayName": "Manage global reports",
+        "description": "Maintain the platform\u0027s global reports, together with the matching create, update, publish, status or delete permission."
+      },
+      "reporting.reports.publish": {
+        "code": "reporting.reports.publish",
+        "displayName": "Publish reports",
+        "description": "Freeze the draft of a report on the caller\u0027s side into a new published version."
+      },
+      "reporting.reports.read": {
+        "code": "reporting.reports.read",
+        "displayName": "Read reports",
+        "description": "View the caller\u0027s own reports and the global reports open to tenants in the report designer; the platform sees every global report."
+      },
+      "reporting.reports.status": {
+        "code": "reporting.reports.status",
+        "displayName": "Enable or disable reports",
+        "description": "Enable or disable reports on the caller\u0027s side."
+      },
+      "reporting.reports.update": {
+        "code": "reporting.reports.update",
+        "displayName": "Update reports",
+        "description": "Edit the metadata and the draft of reports on the caller\u0027s side, and restore a published version into the draft."
+      },
+      "reporting.reports.view": {
+        "code": "reporting.reports.view",
+        "displayName": "View reports",
+        "description": "Open published reports in the report center and on data screens; every dataset of the report also needs its own permissions."
+      },
       "runtime.cloud-events.deliver": {
         "code": "runtime.cloud-events.deliver",
         "displayName": "Deliver CloudEvents",
@@ -91158,6 +93440,14 @@
       "tags": [
         "print-data-sources",
         "print-templates"
+      ]
+    },
+    {
+      "name": "Reporting",
+      "tags": [
+        "report-dataset-rows",
+        "report-datasets",
+        "reports"
       ]
     },
     {

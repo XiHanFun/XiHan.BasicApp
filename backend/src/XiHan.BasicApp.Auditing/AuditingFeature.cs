@@ -11,6 +11,7 @@ using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Pages;
+using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Runtime;
@@ -87,6 +88,7 @@ public sealed class AuditingFeature : IHostedFeature, IDisposable
         context.Services.AddScoped<AccessLogQueries>();
         context.Services.AddScoped<ExceptionLogQueries>();
         context.Services.AddScoped<LoginLogQueries>();
+        context.Services.AddReportDataset<LoginLogReportDataset>(LoginLogReportDataset.Definition);
         context.Services.AddScoped<DiffLogQueries>();
         context.Services.AddScoped<PermissionChangeLogQueries>();
         context.Services.AddScoped<ConditionHitQueries>();
@@ -97,6 +99,7 @@ public sealed class AuditingFeature : IHostedFeature, IDisposable
         // 用户详情的今日统计（Identity 经 Contracts 取）
         context.Services.AddScoped<IUserActivityReader, UserActivityReader>();
         context.Services.AddScoped<OperationLogQueries>();
+        context.Services.AddReportDataset<OperationLogReportDataset>(OperationLogReportDataset.Definition);
         context.Services.AddScoped<TraceQueries>();
         context.Services.AddPermissionCatalog("auditing", AuditingPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用

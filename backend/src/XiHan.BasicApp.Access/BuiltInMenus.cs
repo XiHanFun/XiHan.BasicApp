@@ -47,6 +47,7 @@ public static class BuiltInMenus
         new(MenuDirectories.SystemLogs, MenuKind.Directory, "menu.system_logs", "lucide:scroll-text", 500, MenuDirectories.SystemManagement),
         new(MenuDirectories.FileServices, MenuKind.Directory, "menu.file_services", "lucide:folder-cog", 600, MenuDirectories.SystemManagement),
         new(MenuDirectories.PrintServices, MenuKind.Directory, "menu.print_services", "lucide:printer-check", 650, MenuDirectories.SystemManagement),
+        new(MenuDirectories.ReportDevelopment, MenuKind.Directory, "menu.report_development", "lucide:chart-area", 660, MenuDirectories.SystemManagement),
         new(MenuDirectories.OnlineDev, MenuKind.Directory, "menu.online_dev", "lucide:code", 700, MenuDirectories.SystemManagement),
         new(MenuDirectories.PluginApps, MenuKind.Directory, "menu.plugin_apps", "lucide:puzzle", 1000),
         new(MenuDirectories.About, MenuKind.Directory, "menu.about", "lucide:info", 1100),

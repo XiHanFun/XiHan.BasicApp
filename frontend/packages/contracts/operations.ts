@@ -467,6 +467,20 @@ export const routes = {
   'profile.update': { method: 'PUT', template: '/api/profile', path: [], query: [], success: 200 },
   'profile.update-notification-preference': { method: 'POST', template: '/api/profile:update-notification-preference', path: [], query: [], success: 200 },
   'profile.verify-contact': { method: 'POST', template: '/api/profile:verify-contact', path: [], query: [], success: 200 },
+  'report-dataset-rows.list': { method: 'POST', template: '/api/report-dataset-rows:list', path: [], query: [], success: 200 },
+  'report-datasets.list': { method: 'GET', template: '/api/report-datasets', path: [], query: [], success: 200 },
+  'report-datasets.query': { method: 'POST', template: '/api/report-datasets:query', path: [], query: [], success: 200 },
+  'reports.browse': { method: 'GET', template: '/api/reports:browse', path: [], query: ['categoryCode', 'bodyType'], success: 200 },
+  'reports.create': { method: 'POST', template: '/api/reports', path: [], query: [], success: 201 },
+  'reports.delete': { method: 'DELETE', template: '/api/reports', path: [], query: ['ids'], success: 200 },
+  'reports.get': { method: 'GET', template: '/api/reports/{id}', path: ['id'], query: [], success: 200 },
+  'reports.list': { method: 'POST', template: '/api/reports:list', path: [], query: [], success: 200 },
+  'reports.list-versions': { method: 'GET', template: '/api/reports/{id}:list-versions', path: ['id'], query: [], success: 200 },
+  'reports.publish': { method: 'POST', template: '/api/reports/{id}:publish', path: ['id'], query: [], success: 200 },
+  'reports.resolve': { method: 'GET', template: '/api/reports:resolve', path: [], query: ['reportCode', 'scope'], success: 200 },
+  'reports.restore-version': { method: 'POST', template: '/api/reports/{id}:restore-version', path: ['id'], query: [], success: 200 },
+  'reports.set-status': { method: 'POST', template: '/api/reports/{id}:set-status', path: ['id'], query: [], success: 200 },
+  'reports.update': { method: 'PUT', template: '/api/reports/{id}', path: ['id'], query: [], success: 200 },
   'roles.assign': { method: 'POST', template: '/api/roles/{id}:assign', path: ['id'], query: [], success: 200 },
   'roles.by-user': { method: 'GET', template: '/api/roles:by-user', path: [], query: ['userId'], success: 200 },
   'roles.create': { method: 'POST', template: '/api/roles', path: [], query: [], success: 201 },
@@ -1389,6 +1403,32 @@ export const profile = {
   update: (request: RequestOf<'profile.update'>, options?: CallOptions) => invoke<RequestOf<'profile.update'>, ResponseOf<'profile.update'>>('profile.update', routes['profile.update'], request, options),
   updateNotificationPreference: (request: RequestOf<'profile.update-notification-preference'>, options?: CallOptions) => invoke<RequestOf<'profile.update-notification-preference'>, ResponseOf<'profile.update-notification-preference'>>('profile.update-notification-preference', routes['profile.update-notification-preference'], request, options),
   verifyContact: (request: RequestOf<'profile.verify-contact'>, options?: CallOptions) => invoke<RequestOf<'profile.verify-contact'>, ResponseOf<'profile.verify-contact'>>('profile.verify-contact', routes['profile.verify-contact'], request, options),
+}
+
+/** 资源 `report-dataset-rows` 的操作 */
+export const reportDatasetRows = {
+  list: (request: RequestOf<'report-dataset-rows.list'>, options?: CallOptions) => invoke<RequestOf<'report-dataset-rows.list'>, ResponseOf<'report-dataset-rows.list'>>('report-dataset-rows.list', routes['report-dataset-rows.list'], request, options),
+}
+
+/** 资源 `report-datasets` 的操作 */
+export const reportDatasets = {
+  list: (request: RequestOf<'report-datasets.list'>, options?: CallOptions) => invoke<RequestOf<'report-datasets.list'>, ResponseOf<'report-datasets.list'>>('report-datasets.list', routes['report-datasets.list'], request, options),
+  query: (request: RequestOf<'report-datasets.query'>, options?: CallOptions) => invoke<RequestOf<'report-datasets.query'>, ResponseOf<'report-datasets.query'>>('report-datasets.query', routes['report-datasets.query'], request, options),
+}
+
+/** 资源 `reports` 的操作 */
+export const reports = {
+  browse: (request: RequestOf<'reports.browse'>, options?: CallOptions) => invoke<RequestOf<'reports.browse'>, ResponseOf<'reports.browse'>>('reports.browse', routes['reports.browse'], request, options),
+  create: (request: RequestOf<'reports.create'>, options?: CallOptions) => invoke<RequestOf<'reports.create'>, ResponseOf<'reports.create'>>('reports.create', routes['reports.create'], request, options),
+  delete: (request: RequestOf<'reports.delete'>, options?: CallOptions) => invoke<RequestOf<'reports.delete'>, ResponseOf<'reports.delete'>>('reports.delete', routes['reports.delete'], request, options),
+  get: (request: RequestOf<'reports.get'>, options?: CallOptions) => invoke<RequestOf<'reports.get'>, ResponseOf<'reports.get'>>('reports.get', routes['reports.get'], request, options),
+  list: (request: RequestOf<'reports.list'>, options?: CallOptions) => invoke<RequestOf<'reports.list'>, ResponseOf<'reports.list'>>('reports.list', routes['reports.list'], request, options),
+  listVersions: (request: RequestOf<'reports.list-versions'>, options?: CallOptions) => invoke<RequestOf<'reports.list-versions'>, ResponseOf<'reports.list-versions'>>('reports.list-versions', routes['reports.list-versions'], request, options),
+  publish: (request: RequestOf<'reports.publish'>, options?: CallOptions) => invoke<RequestOf<'reports.publish'>, ResponseOf<'reports.publish'>>('reports.publish', routes['reports.publish'], request, options),
+  resolve: (request: RequestOf<'reports.resolve'>, options?: CallOptions) => invoke<RequestOf<'reports.resolve'>, ResponseOf<'reports.resolve'>>('reports.resolve', routes['reports.resolve'], request, options),
+  restoreVersion: (request: RequestOf<'reports.restore-version'>, options?: CallOptions) => invoke<RequestOf<'reports.restore-version'>, ResponseOf<'reports.restore-version'>>('reports.restore-version', routes['reports.restore-version'], request, options),
+  setStatus: (request: RequestOf<'reports.set-status'>, options?: CallOptions) => invoke<RequestOf<'reports.set-status'>, ResponseOf<'reports.set-status'>>('reports.set-status', routes['reports.set-status'], request, options),
+  update: (request: RequestOf<'reports.update'>, options?: CallOptions) => invoke<RequestOf<'reports.update'>, ResponseOf<'reports.update'>>('reports.update', routes['reports.update'], request, options),
 }
 
 /** 资源 `roles` 的操作 */
