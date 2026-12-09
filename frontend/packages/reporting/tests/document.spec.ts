@@ -2,13 +2,14 @@
  * 报表定义的读入、新建与校验（document.ts）以及主体取数（export.ts 的 bodyDatasetRequest）的单元测试
  *
  * 锁定：不是当前格式的定义明确报错、不换成空白；四种主体的起点定义都通过报表核心的校验；
- * 后端种子里的示例报表按同一套规则校验通过；主体的参数按绑定从报表参数解析
+ * 后端种子里的示例报表按同一套规则校验通过、计算字段把原值显示成中文；主体的参数按绑定从报表参数解析
  */
 import type { ReportDatasetInfo } from '~/reporting'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { applyCalculatedFields } from '@xihan-report/core'
 import { describe, expect, it } from 'vitest'
-import { bodyDatasetRequest, createReportDocument, parseReportJson, ReportFormatError, validateReport } from '~/reporting'
+import { bodyDatasetRequest, createReportDocument, parseReportJson, reportExpressionEngine, ReportFormatError, validateReport } from '~/reporting'
 
 const logins: ReportDatasetInfo = {
   code: 'auditing.login-logs',
@@ -90,6 +91,44 @@ describe('后端种子里的示例报表', () => {
     const document = parseReportJson(readFileSync(join(folder, name), 'utf8'), name)
     expect(document.id).toBe(name.replace(/\.json$/, ''))
     expect(errors(document)).toEqual([])
+  })
+
+  /** 数据集交回枚举名与布尔值，示例报表用计算字段显示成中文；没列出的取值原样显示 */
+  it.each([
+    [
+      'demo.users.json',
+      { status: 'Active', isLocked: false },
+      { statusText: '正常', lockedText: '否' },
+    ],
+    [
+      'demo.users.json',
+      { status: 'Locked', isLocked: true },
+      { statusText: '锁定', lockedText: '是' },
+    ],
+    [
+      'demo.login-overview.json',
+      { event: 'Login' },
+      { eventText: '登录' },
+    ],
+    [
+      'demo.login-overview.json',
+      { event: 'StepUp' },
+      { eventText: '二次验证' },
+    ],
+    [
+      'demo.login-overview.json',
+      { event: 'Unlisted' },
+      { eventText: 'Unlisted' },
+    ],
+    [
+      'demo.workflow-instances.json',
+      { status: 'Completed' },
+      { statusText: '已完成' },
+    ],
+  ])('%s 把 %o 显示成 %o', (name, row, expected) => {
+    const document = parseReportJson(readFileSync(join(folder, name), 'utf8'), name)
+    const [computed] = applyCalculatedFields([row], document.datasets[0]!, reportExpressionEngine())
+    expect(computed).toMatchObject(expected)
   })
 })
 

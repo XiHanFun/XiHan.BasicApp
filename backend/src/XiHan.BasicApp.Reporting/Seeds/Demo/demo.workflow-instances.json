@@ -13,8 +13,9 @@
       "title": "流程实例",
       "fields": [
         { "name": "definitionName", "type": "string", "title": "流程" },
-        { "name": "status", "type": "string", "title": "状态" },
-        { "name": "createdAt", "type": "datetime", "title": "发起时间" }
+        { "name": "status", "type": "string", "title": "状态编码" },
+        { "name": "createdAt", "type": "datetime", "title": "发起时间" },
+        { "name": "statusText", "type": "string", "title": "状态", "formula": "IF(status == 'Running', '运行中', IF(status == 'Suspended', '已挂起', IF(status == 'Completed', '已完成', IF(status == 'Canceled', '已取消', IF(status == 'Faulted', '已故障', IF(status == 'Terminated', '已终止', status))))))" }
       ],
       "parameters": [
         { "name": "from", "type": "date", "title": "起始日期" },
@@ -27,7 +28,7 @@
     "dataset": "workflow.workflow-instances",
     "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
     "rows": [{ "id": "definitionName", "field": "definitionName", "title": "流程" }],
-    "columns": [{ "id": "status", "field": "status", "title": "状态" }],
+    "columns": [{ "id": "status", "field": "statusText", "title": "状态" }],
     "measures": [{ "id": "count", "aggregate": "count", "title": "实例数" }],
     "rowTotals": { "grandTotal": true },
     "columnTotals": { "grandTotal": true }

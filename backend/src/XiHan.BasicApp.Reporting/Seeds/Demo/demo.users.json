@@ -11,10 +11,12 @@
         { "name": "userName", "type": "string", "title": "用户名" },
         { "name": "displayName", "type": "string", "title": "显示名" },
         { "name": "departmentName", "type": "string", "title": "主部门" },
-        { "name": "status", "type": "string", "title": "状态" },
-        { "name": "isLocked", "type": "boolean", "title": "已锁定" },
+        { "name": "status", "type": "string", "title": "状态编码" },
+        { "name": "isLocked", "type": "boolean", "title": "锁定标记" },
         { "name": "lastLoginAt", "type": "datetime", "title": "最后登录时间" },
-        { "name": "createdAt", "type": "datetime", "title": "创建时间" }
+        { "name": "createdAt", "type": "datetime", "title": "创建时间" },
+        { "name": "statusText", "type": "string", "title": "状态", "formula": "IF(status == 'Active', '正常', IF(status == 'Disabled', '停用', IF(status == 'Locked', '锁定', status)))" },
+        { "name": "lockedText", "type": "string", "title": "已锁定", "formula": "IF(isLocked, '是', '否')" }
       ]
     }
   ],
@@ -25,8 +27,8 @@
       { "id": "userName", "field": "userName", "width": 160, "summary": { "aggregate": "count" } },
       { "id": "displayName", "field": "displayName", "width": 160 },
       { "id": "departmentName", "field": "departmentName" },
-      { "id": "status", "field": "status", "width": 100 },
-      { "id": "isLocked", "field": "isLocked", "width": 100 },
+      { "id": "statusText", "field": "statusText", "width": 100 },
+      { "id": "lockedText", "field": "lockedText", "width": 100 },
       { "id": "lastLoginAt", "field": "lastLoginAt", "width": 180 },
       { "id": "createdAt", "field": "createdAt", "width": 180 }
     ],
