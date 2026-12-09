@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: 'La subida se interrumpió. Las partes ya enviadas se conservan: vuelva a subir el mismo archivo para continuar desde donde se detuvo.',
+    type_not_allowed: 'No se permite subir archivos {extension}.',
+    extension_missing: '{name} no tiene extensión, por lo que no se reconoce su tipo y no se puede subir.',
+    too_large: 'El archivo supera el límite de {max} y no se puede subir.',
   },
   print_service: {
     template_version_changed: 'La plantilla de impresión se ha actualizado. Cierra el formulario de datos de ejemplo y vuelve a abrirlo.',

@@ -159,6 +159,21 @@ public static class FilesMessages
     public const string FileEmpty = "files.file.empty";
 
     /// <summary>
+    /// 不允许上传这种扩展名的文件
+    /// </summary>
+    public const string FileTypeNotAllowed = "files.file.type_not_allowed";
+
+    /// <summary>
+    /// 文件没有扩展名，认不出类型
+    /// </summary>
+    public const string FileExtensionMissing = "files.file.extension_missing";
+
+    /// <summary>
+    /// 文件内容与扩展名不符
+    /// </summary>
+    public const string FileContentMismatch = "files.file.content_mismatch";
+
+    /// <summary>
     /// SHA-256 不是 64 位十六进制
     /// </summary>
     public const string HashInvalid = "files.file.hash_invalid";
@@ -347,6 +362,11 @@ public static class FilesMessages
     /// 操作 <c>files.start-upload</c> 的说明
     /// </summary>
     public const string StartUploadDescription = "files.start_upload.description";
+
+    /// <summary>
+    /// 操作 <c>files.upload-policy</c> 的说明
+    /// </summary>
+    public const string UploadPolicyDescription = "files.upload_policy.description";
 
     /// <summary>
     /// 操作 <c>files.upload-session</c> 的说明

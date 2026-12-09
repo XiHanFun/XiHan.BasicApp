@@ -260,6 +260,7 @@ export const routes = {
   'files.start-upload': { method: 'POST', template: '/api/files:start-upload', path: [], query: [], success: 200 },
   'files.storages': { method: 'GET', template: '/api/files/{id}:storages', path: ['id'], query: [], success: 200 },
   'files.update': { method: 'PUT', template: '/api/files/{id}', path: ['id'], query: [], success: 200 },
+  'files.upload-policy': { method: 'GET', template: '/api/files:upload-policy', path: [], query: [], success: 200 },
   'files.upload-session': { method: 'GET', template: '/api/files:upload-session', path: [], query: ['uploadId'], success: 200 },
   'files.verify-storage': { method: 'POST', template: '/api/files/{id}:verify-storage', path: ['id'], query: [], success: 200 },
   'form-templates.create': { method: 'POST', template: '/api/form-templates', path: [], query: [], success: 201 },
@@ -1067,6 +1068,7 @@ export const files = {
   startUpload: (request: RequestOf<'files.start-upload'>, options?: CallOptions) => invoke<RequestOf<'files.start-upload'>, ResponseOf<'files.start-upload'>>('files.start-upload', routes['files.start-upload'], request, options),
   storages: (request: RequestOf<'files.storages'>, options?: CallOptions) => invoke<RequestOf<'files.storages'>, ResponseOf<'files.storages'>>('files.storages', routes['files.storages'], request, options),
   update: (request: RequestOf<'files.update'>, options?: CallOptions) => invoke<RequestOf<'files.update'>, ResponseOf<'files.update'>>('files.update', routes['files.update'], request, options),
+  uploadPolicy: (request: RequestOf<'files.upload-policy'>, options?: CallOptions) => invoke<RequestOf<'files.upload-policy'>, ResponseOf<'files.upload-policy'>>('files.upload-policy', routes['files.upload-policy'], request, options),
   uploadSession: (request: RequestOf<'files.upload-session'>, options?: CallOptions) => invoke<RequestOf<'files.upload-session'>, ResponseOf<'files.upload-session'>>('files.upload-session', routes['files.upload-session'], request, options),
   verifyStorage: (request: RequestOf<'files.verify-storage'>, options?: CallOptions) => invoke<RequestOf<'files.verify-storage'>, ResponseOf<'files.verify-storage'>>('files.verify-storage', routes['files.verify-storage'], request, options),
 }

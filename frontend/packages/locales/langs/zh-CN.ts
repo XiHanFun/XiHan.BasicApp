@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: '上传中断了，已传的部分会保留：再次上传同一个文件即从中断处继续',
+    type_not_allowed: '不允许上传 {extension} 文件',
+    extension_missing: '「{name}」没有扩展名，认不出文件类型，不能上传',
+    too_large: '文件超过 {max} 的上限，不能上传',
   },
   print_service: {
     template_version_changed: '打印模板已被更新，请关闭模拟数据表单后重新打开。',

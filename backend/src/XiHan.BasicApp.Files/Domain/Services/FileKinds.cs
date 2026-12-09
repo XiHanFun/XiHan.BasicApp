@@ -13,6 +13,7 @@ namespace XiHan.BasicApp.Files.Domain.Services;
 /// </summary>
 /// <remarks>
 /// 先看内容类型，再看扩展名；上传方没给内容类型时按扩展名推，推不出为 <c>application/octet-stream</c>
+/// 核对过类型的上传（<see cref="FileTypeRules"/>）反过来以扩展名为准，见 <see cref="CheckedContentTypeOf"/>
 /// </remarks>
 public static class FileKinds
 {
@@ -60,6 +61,33 @@ public static class FileKinds
         }
 
         return _contentTypes.TryGetContentType(fileName, out var guessed) ? guessed : "application/octet-stream";
+    }
+
+    /// <summary>
+    /// 核对过类型的上传的内容类型：扩展名认得的按扩展名定，认不得的才用上传方给的
+    /// </summary>
+    /// <remarks>
+    /// 内容已按文件头核对过与扩展名相符，上传方给的内容类型不再可信（PDF 声明成 <c>image/png</c> 仍记 PDF）；
+    /// 只有同一容器的音频写法保留上传方给的（录音的 <c>audio/webm</c> 之于按扩展名推出的 <c>video/webm</c>）
+    /// </remarks>
+    /// <param name="declared">上传方给的内容类型</param>
+    /// <param name="fileName">文件名</param>
+    /// <returns>内容类型</returns>
+    public static string CheckedContentTypeOf(string? declared, string fileName)
+    {
+        if (!_contentTypes.TryGetContentType(fileName, out var guessed))
+        {
+            return ContentTypeOf(declared, fileName);
+        }
+
+        if (CanonicalOf(declared) is { } canonical && MediaTypeHeaderValue.TryParse(canonical, out var parsed) && parsed.MediaType is { } media
+            && media.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) && guessed.StartsWith("video/", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(media["audio/".Length..], guessed["video/".Length..], StringComparison.OrdinalIgnoreCase))
+        {
+            return canonical;
+        }
+
+        return guessed;
     }
 
     /// <summary>

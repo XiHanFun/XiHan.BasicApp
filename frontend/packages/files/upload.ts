@@ -3,11 +3,12 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
-import type { FileAccessLevel, ResponseOf } from '~/contracts'
+import type { FileAccessLevel, FileUploadPurpose, ResponseOf } from '~/contracts'
 import { files as filesOps } from '~/contracts'
 import { $t } from '~/locales'
 import { ApiError, endpointUrl, LONG_TIMEOUT_MS, parseProblem, uploadForm } from '~/request'
 import { canHashForFastUpload, LocalStorage, sha256Hex } from '~/utils'
+import { assertUploadAllowed } from './upload-policy'
 
 type FileRow = ResponseOf<'files.get'>
 type UploadSession = ResponseOf<'files.start-upload'>
@@ -20,6 +21,8 @@ export interface UploadFileOptions {
   expiresAt?: string | null
   tags?: string | null
   remark?: string | null
+  /** 用途，决定按哪套白名单核对，缺省通用；插件包只在平台一侧收 */
+  purpose?: FileUploadPurpose
   onProgress?: (percent: number) => void
   signal?: AbortSignal
 }
@@ -58,11 +61,13 @@ export class ResumableUploadError extends Error {
 
 /**
  * 上传一个文件，返回新文件
- * 先试秒传：这一侧已有内容相同的文件即直接得到新文件（见 {@link canHashForFastUpload}）
+ * 先按用途的白名单核对扩展名与大小，不合的抛 {@link UploadRejectedError}，不发请求
+ * 再试秒传：这一侧已有内容相同的文件即直接得到新文件（见 {@link canHashForFastUpload}）
  * 小文件走普通端点 `POST /api/files/upload`（multipart 字段 `file`）
  * 超过 {@link MULTIPART_THRESHOLD} 的分片直传存储，后端拼好后回读校验；中断了可以续传（{@link ResumableUploadError}）
  */
 export async function uploadFile(file: File, options: UploadFileOptions = {}): Promise<FileRow> {
+  await assertUploadAllowed(file, options.purpose ?? 'General')
   const fast = await tryFastUpload(file, options)
   if (fast) {
     options.onProgress?.(100)
@@ -81,6 +86,7 @@ function detailsOf(options: UploadFileOptions) {
     expiresAt: options.expiresAt ?? null,
     tags: options.tags?.trim() || null,
     remark: options.remark?.trim() || null,
+    purpose: options.purpose ?? 'General',
   }
 }
 
@@ -121,6 +127,8 @@ function uploadInOneRequest(file: File, options: UploadFileOptions): Promise<Fil
     form.append('tags', options.tags.trim())
   if (options.remark?.trim())
     form.append('remark', options.remark.trim())
+  if (options.purpose)
+    form.append('purpose', options.purpose)
   return uploadForm<FileRow>('/api/files/upload', form, { onProgress: options.onProgress, signal: options.signal })
 }
 

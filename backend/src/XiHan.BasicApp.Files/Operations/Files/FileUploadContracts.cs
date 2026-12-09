@@ -18,6 +18,7 @@ namespace XiHan.BasicApp.Files.Operations.Files;
 /// <param name="ExpiresAt">完成后文件的到期时间</param>
 /// <param name="Tags">完成后文件的标签（逗号分隔）</param>
 /// <param name="Remark">完成后文件的备注</param>
+/// <param name="Purpose">用途：决定按哪套白名单核对类型，插件包只在平台一侧收</param>
 public sealed record StartUploadRequest(
     [Required, StringLength(255, MinimumLength = 1)] string OriginalName,
     [Range(1, long.MaxValue)] long Size,
@@ -26,13 +27,14 @@ public sealed record StartUploadRequest(
     bool IsTemporary = false,
     DateTimeOffset? ExpiresAt = null,
     [StringLength(500)] string? Tags = null,
-    [StringLength(500)] string? Remark = null)
+    [StringLength(500)] string? Remark = null,
+    FileUploadPurpose Purpose = FileUploadPurpose.General)
 {
     /// <summary>
     /// 转成发起的内容
     /// </summary>
     /// <returns>发起的内容</returns>
-    public FileUploadDefinition ToDefinition() => new(OriginalName, Size, ContentType, new FileDetails(AccessLevel, IsTemporary, ExpiresAt, Tags, Remark));
+    public FileUploadDefinition ToDefinition() => new(OriginalName, Size, ContentType, new FileDetails(AccessLevel, IsTemporary, ExpiresAt, Tags, Remark), Purpose);
 }
 
 /// <summary>
@@ -103,3 +105,28 @@ public sealed record SignedPartResponse(int PartNumber, string Url, DateTimeOffs
 /// </summary>
 /// <param name="Parts">分片的上传地址，按编号升序</param>
 public sealed record SignUploadPartsResponse(IReadOnlyList<SignedPartResponse> Parts);
+
+/// <summary>
+/// <c>files.upload-policy</c> 的请求
+/// </summary>
+public sealed record FileUploadPolicyRequest;
+
+/// <summary>
+/// 当前一侧上传的类型规则
+/// </summary>
+/// <remarks>
+/// 扩展名小写含点；后端在上传时照样核对扩展名与文件头，这里只给前端先拦、填文件选择框的可选类型
+/// </remarks>
+/// <param name="MaxBytes">单个文件的大小上限（字节）</param>
+/// <param name="General">通用：文件库与业务表单里的文件引用</param>
+/// <param name="Plugin">插件包；租户一侧为空</param>
+/// <param name="Import">导入的源文件</param>
+/// <param name="Attachments">业务附件按来源另设的白名单；没列出的来源同通用</param>
+public sealed record FileUploadPolicyResponse(long MaxBytes, IReadOnlyList<string> General, IReadOnlyList<string> Plugin, IReadOnlyList<string> Import, IReadOnlyList<FileAttachmentTypesResponse> Attachments);
+
+/// <summary>
+/// 一种业务附件另设的白名单
+/// </summary>
+/// <param name="Source">业务附件的来源（如 <c>chat</c>）</param>
+/// <param name="Extensions">允许的扩展名</param>
+public sealed record FileAttachmentTypesResponse(string Source, IReadOnlyList<string> Extensions);

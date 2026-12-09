@@ -2531,7 +2531,7 @@
         },
         "Files": {
           "type": "object",
-          "description": "文件：上传、分片与签名下载地址（存储本身在后台「存储配置」里维护）；写错不报错：不合法或不是正数的值按缺省值处理",
+          "description": "文件：上传、分片与签名下载地址（存储本身在后台「存储配置」里维护）；数值写错不报错：不合法或不是正数的值按缺省值处理，上传白名单写错启动失败",
           "properties": {
             "LocalRootPath": {
               "type": "string",
@@ -2562,6 +2562,34 @@
               "type": "string",
               "description": "签名下载地址的最长有效期（d.hh:mm:ss）",
               "default": "7.00:00:00"
+            },
+            "Upload": {
+              "type": "object",
+              "description": "上传的类型白名单：扩展名与文件头都要合上才收；可执行文件、脚本、网页与 SVG 一律不收，写进白名单启动失败。头像、站点图片、导入与插件包的类型是固定的，不受这里影响；导出、导入结果等系统写的文件不核对",
+              "properties": {
+                "AllowedExtensions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\.[A-Za-z0-9]{1,19}$",
+                    "description": "允许的扩展名，带点（.pdf），不区分大小写"
+                  },
+                  "description": "文件库与业务表单的文件引用允许的扩展名；空列表即内置的缺省白名单（常见图片、文档、表格、压缩包与音视频，不含 SVG、HTML 与宏文档）"
+                },
+                "AttachmentExtensions": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^\\.[A-Za-z0-9]{1,19}$",
+                      "description": "允许的扩展名，带点（.pdf），不区分大小写"
+                    },
+                    "description": "这一来源的业务附件允许的扩展名"
+                  },
+                  "description": "业务附件按来源另设的白名单：键为来源（如 chat），值为扩展名列表；没设的来源按 AllowedExtensions"
+                }
+              }
             }
           }
         },

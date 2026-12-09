@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: 'The upload was interrupted. The parts already sent are kept: upload the same file again to continue from where it stopped.',
+    type_not_allowed: '{extension} files cannot be uploaded.',
+    extension_missing: '{name} has no file extension, so its type cannot be determined and it cannot be uploaded.',
+    too_large: 'The file is larger than the {max} limit and cannot be uploaded.',
   },
   print_service: {
     template_version_changed: 'The print template has been updated. Close the sample data form and open it again.',

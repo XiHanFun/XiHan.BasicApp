@@ -210,6 +210,7 @@ public sealed class PluginsTests : IDisposable
         var file = new ByteArrayContent(content);
         file.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
         form.Add(file, "file", "weather.xhplugin");
+        form.Add(new StringContent("Plugin"), "purpose");
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/upload") { Content = form };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var (uploaded, body) = await server.SendAsync(request);
@@ -328,6 +329,8 @@ public sealed class PluginsTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
     }
 
+    private static readonly byte[] _zipHead = [0x50, 0x4B, 0x03, 0x04];
+
     [Fact]
     public async Task Inspect_RejectsPackagesThatBreakTheRules()
     {
@@ -336,8 +339,9 @@ public sealed class PluginsTests : IDisposable
         var rid = RuntimeInformation.RuntimeIdentifier;
         var cases = new (string Case, byte[] Package, string Code, string? Detail)[]
         {
-            ("too large", new byte[(1024 * 1024) + 1], PluginsErrors.PackageInvalid, "max=1"),
-            ("not a zip", Encoding.UTF8.GetBytes("not a zip"), PluginsErrors.PackageInvalid, null),
+            // 上传按文件头核对插件包是 ZIP，下面两个配上 ZIP 的文件头才到得了检查
+            ("too large", [.. _zipHead, .. new byte[1024 * 1024]], PluginsErrors.PackageInvalid, "max=1"),
+            ("not a zip", [.. _zipHead, .. "not a zip"u8], PluginsErrors.PackageInvalid, null),
             ("unsafe entry", Package(files: static f => f["../escape.txt"] = [1]), PluginsErrors.PackageInvalid, "entry=../escape.txt"),
             ("no descriptor", Package(files: static f => f.Remove("basicapp.plugin.json")), PluginsErrors.PackageInvalid, "entry=basicapp.plugin.json"),
             ("unknown descriptor member", Package(descriptor: static d => d["entryPoint"] = "x"), PluginsErrors.DescriptorInvalid, "path=$.entryPoint"),

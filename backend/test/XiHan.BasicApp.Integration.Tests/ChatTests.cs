@@ -38,6 +38,17 @@ public sealed class ChatTests : IDisposable
     private const string Organizer = "organizer";
     private const string Password = "Chat@123456";
     private static readonly TimeSpan _wait = TimeSpan.FromSeconds(10);
+    private static readonly byte[] _pngHead = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary>
+    /// 合上扩展名的附件内容（上传按文件头核对）
+    /// </summary>
+    /// <remarks>
+    /// .png 配 PNG 文件头，其余按 PDF；各文件内容不同，免得共用对象
+    /// </remarks>
+    private static byte[] ContentOf(string name)
+        => [.. name.EndsWith(".png", StringComparison.Ordinal) ? _pngHead : "%PDF-1.4 "u8.ToArray(), .. Encoding.UTF8.GetBytes($"content of {name}")];
+
     private readonly TestDatabase _database = new();
 
     public void Dispose() => _database.Dispose();
@@ -447,7 +458,7 @@ public sealed class ChatTests : IDisposable
         async Task<string> UploadAsync(string user, string name)
         {
             var request = BasicAppTestServer.Request(HttpMethod.Post, "/api/chat-messages/attachments", token: Token(user));
-            var content = new ByteArrayContent(Encoding.UTF8.GetBytes($"avatar of {name}"));
+            var content = new ByteArrayContent(ContentOf(name));
             content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
             request.Content = new MultipartFormDataContent { { content, "file", name } };
             var (_, body) = await server.SendAsync(request);
@@ -612,7 +623,7 @@ public sealed class ChatTests : IDisposable
         async Task<string> UploadAsync(string name, string contentType)
         {
             var request = BasicAppTestServer.Request(HttpMethod.Post, "/api/chat-messages/attachments", token: Token(alice));
-            var content = new ByteArrayContent(Encoding.UTF8.GetBytes($"content of {name}"));
+            var content = new ByteArrayContent(ContentOf(name));
             content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
             request.Content = new MultipartFormDataContent { { content, "file", name } };
             return (await server.SendAsync(request)).Body.GetProperty("attachment").GetProperty("fileId").GetString()!;

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MULTIPART_THRESHOLD, ResumableUploadError, uploadFile } from '~/files'
+import { MULTIPART_THRESHOLD, ResumableUploadError, uploadFile, UploadRejectedError } from '~/files'
 import { $t } from '~/locales'
 import { ApiError } from '~/request'
 
 const ops = vi.hoisted(() => ({
+  uploadPolicy: vi.fn(),
   fastUpload: vi.fn(),
   startUpload: vi.fn(),
   uploadSession: vi.fn(),
@@ -115,6 +116,14 @@ beforeEach(() => {
   vi.stubGlobal('XMLHttpRequest', FakeXhr)
   hashing.canHashForFastUpload.mockReturnValue(true)
   hashing.sha256Hex.mockResolvedValue(HASH)
+  // 规则整页只取一次：各用例都用这一份，用例里的文件都叫 big.bin
+  ops.uploadPolicy.mockResolvedValue({
+    maxBytes: 64 * MiB,
+    general: ['.bin', '.pdf'],
+    plugin: ['.xhplugin'],
+    import: [],
+    attachments: [],
+  })
   ops.fastUpload.mockResolvedValue({ file: null })
   ops.startUpload.mockResolvedValue({
     id: 'u1',
@@ -144,6 +153,43 @@ describe('uploadFile', () => {
     expect(ops.fastUpload).toHaveBeenCalledOnce()
     expect(formUpload).toHaveBeenCalledOnce()
     expect(ops.startUpload).not.toHaveBeenCalled()
+  })
+
+  it('rejects files outside the whitelist of their purpose before hashing or sending anything', async () => {
+    for (const [file, purpose] of [
+      [
+        fileOf(10, 'setup.exe'),
+        undefined,
+      ],
+      [
+        fileOf(10, 'README'),
+        undefined,
+      ],
+      [
+        fileOf(10, 'big.bin'),
+        'Plugin',
+      ],
+      [
+        fileOf(65 * MiB),
+        undefined,
+      ],
+    ] as const) {
+      await expect(uploadFile(file, { purpose })).rejects.toBeInstanceOf(UploadRejectedError)
+    }
+
+    expect(hashing.sha256Hex).not.toHaveBeenCalled()
+    expect(ops.fastUpload).not.toHaveBeenCalled()
+    expect(formUpload).not.toHaveBeenCalled()
+    expect(ops.startUpload).not.toHaveBeenCalled()
+  })
+
+  it('sends the purpose with the fast upload, the form upload and the multipart start', async () => {
+    await uploadFile(fileOf(1024, 'weather.xhplugin'), { purpose: 'Plugin' })
+    expect(ops.fastUpload).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'Plugin' }), expect.anything())
+    expect((formUpload.mock.calls[0]![1] as FormData).get('purpose')).toBe('Plugin')
+
+    await uploadFile(fileOf(BIG))
+    expect(ops.startUpload).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'General' }), expect.anything())
   })
 
   it('takes the fast upload when the side already has the same content', async () => {

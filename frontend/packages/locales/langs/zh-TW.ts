@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: '上傳中斷了，已傳的部分會保留：再次上傳同一個檔案即從中斷處繼續',
+    type_not_allowed: '不允許上傳 {extension} 檔案',
+    extension_missing: '「{name}」沒有副檔名，認不出檔案類型，不能上傳',
+    too_large: '檔案超過 {max} 的上限，不能上傳',
   },
   print_service: {
     template_version_changed: '列印範本已更新，請關閉模擬資料表單後重新開啟。',

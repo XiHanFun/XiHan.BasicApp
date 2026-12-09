@@ -201,10 +201,12 @@ public sealed class PresignFile(FileService files) : IOperation<PresignFileReque
 /// </summary>
 /// <remarks>
 /// <c>POST /api/files:fast-upload</c>。同一侧已有内容相同的正常文件时直接得到一条新记录（共用存储里的内容），没命中返回空，前端再走普通上传
+/// 扩展名按用途核对，命中的文件要与新扩展名是同一种内容，否则按没命中回答（见 <see cref="FileService.FastUploadAsync"/>）
 /// </remarks>
 /// <param name="files">文件服务</param>
+/// <param name="types">上传的类型规则</param>
 [Operation(Id, Expose = Expose.Http, Permission = FilesPermissions.FilesCreate)]
-public sealed class FastUploadFile(FileService files) : IOperation<FastUploadFileRequest, FastUploadFileResponse>
+public sealed class FastUploadFile(FileService files, FileTypeRules types) : IOperation<FastUploadFileRequest, FastUploadFileResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -216,7 +218,7 @@ public sealed class FastUploadFile(FileService files) : IOperation<FastUploadFil
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var reused = await files.FastUploadAsync(context, request.Hash, request.Size, request.OriginalName, request.ContentType, request.ToDetails()).ConfigureAwait(false);
+        var reused = await files.FastUploadAsync(context, request.Hash, request.Size, request.OriginalName, request.ContentType, request.ToDetails(), types.Of(request.Purpose)).ConfigureAwait(false);
         if (!reused.TryGetValue(out var hit))
         {
             return reused.Error!;

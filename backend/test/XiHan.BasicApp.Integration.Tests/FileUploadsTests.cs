@@ -53,7 +53,17 @@ public sealed class FileUploadsTests : IDisposable
         return (response.StatusCode, body);
     }
 
-    private static async Task<JsonElement> CreateAsync(BasicAppTestServer server, string token, long size, string name = "big.bin")
+    /// <summary>
+    /// 随机内容配上 ZIP 的文件头（完成时按扩展名核对文件头）
+    /// </summary>
+    private static byte[] Archive(int length)
+    {
+        var content = RandomNumberGenerator.GetBytes(length);
+        ((ReadOnlySpan<byte>)[0x50, 0x4B, 0x03, 0x04]).CopyTo(content);
+        return content;
+    }
+
+    private static async Task<JsonElement> CreateAsync(BasicAppTestServer server, string token, long size, string name = "big.zip")
     {
         var (status, body) = await SendAsync(server, HttpMethod.Post, "/api/files:start-upload", JsonSerializer.Serialize(new { originalName = name, size, contentType = "application/octet-stream" }), token);
         Assert.Equal(HttpStatusCode.OK, status);
@@ -96,13 +106,13 @@ public sealed class FileUploadsTests : IDisposable
     {
         var (server, platform, tenant) = await StartAsync();
         await using var running = server;
-        var content = RandomNumberGenerator.GetBytes((5 * MiB) + 100);
+        var content = Archive((5 * MiB) + 100);
 
         // 发起：按配置的每片大小切成两片；超过单个文件上限照普通上传拒绝
         var upload = await CreateAsync(server, platform, content.Length);
         var uploadId = upload.GetProperty("id").GetString()!;
         Assert.Equal((5L * MiB, 2, "Uploading"), (upload.GetProperty("partSize").GetInt64(), upload.GetProperty("partCount").GetInt32(), upload.GetProperty("status").GetString()));
-        Assert.Equal("FILES_VALIDATION_005", (await SendAsync(server, HttpMethod.Post, "/api/files:start-upload", JsonSerializer.Serialize(new { originalName = "huge.bin", size = 33L * MiB }), platform)).Body.GetProperty("code").GetString());
+        Assert.Equal("FILES_VALIDATION_005", (await SendAsync(server, HttpMethod.Post, "/api/files:start-upload", JsonSerializer.Serialize(new { originalName = "huge.zip", size = 33L * MiB }), platform)).Body.GetProperty("code").GetString());
 
         // 签地址：编号超出分片数拒绝；签出的是本地存储的签名端点
         var urls = await SignAsync(server, platform, uploadId, 2, 1);
@@ -117,7 +127,7 @@ public sealed class FileUploadsTests : IDisposable
         var (completed, file) = await VerbAsync(server, "complete-upload", uploadId, platform);
         Assert.Equal(HttpStatusCode.OK, completed);
         var fileId = file.GetProperty("id").GetString()!;
-        Assert.Equal((upload.GetProperty("fileId").GetString(), "big.bin", (long)content.Length, Convert.ToHexStringLower(SHA256.HashData(content)), "upload"), (fileId, file.GetProperty("originalName").GetString(), file.GetProperty("size").GetInt64(), file.GetProperty("hash").GetString(), file.GetProperty("source").GetString()));
+        Assert.Equal((upload.GetProperty("fileId").GetString(), "big.zip", (long)content.Length, Convert.ToHexStringLower(SHA256.HashData(content)), "upload"), (fileId, file.GetProperty("originalName").GetString(), file.GetProperty("size").GetInt64(), file.GetProperty("hash").GetString(), file.GetProperty("source").GetString()));
         using (var read = new HttpRequestMessage(HttpMethod.Get, $"/api/files/{fileId}/content"))
         {
             read.Headers.Authorization = new AuthenticationHeaderValue("Bearer", platform);
@@ -132,7 +142,7 @@ public sealed class FileUploadsTests : IDisposable
         Assert.Equal("FILES_CONFLICT_008", (await VerbAsync(server, "abort-upload", uploadId, platform)).Body.GetProperty("code").GetString());
 
         // 总大小不符：补传那一片（同一编号覆盖）再完成；内容与已有的相同即共用已有的对象，刚拼好的对象删掉
-        var again = (await CreateAsync(server, platform, content.Length, "again.bin")).GetProperty("id").GetString()!;
+        var again = (await CreateAsync(server, platform, content.Length, "again.zip")).GetProperty("id").GetString()!;
         var againUrls = await SignAsync(server, platform, again, 1, 2);
         await PutAsync(server, againUrls[1], content.AsMemory(0, 5 * MiB));
         await PutAsync(server, againUrls[2], content.AsMemory(5 * MiB, 50));
@@ -146,7 +156,7 @@ public sealed class FileUploadsTests : IDisposable
         Assert.Single(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories), f => f.Contains(Path.DirectorySeparatorChar + "data" + Path.DirectorySeparatorChar, StringComparison.Ordinal));
 
         // 放弃：之后不能再完成；只有发起人看得到（另一侧按 ID 也找不到）
-        var dropped = (await CreateAsync(server, platform, content.Length, "dropped.bin")).GetProperty("id").GetString()!;
+        var dropped = (await CreateAsync(server, platform, content.Length, "dropped.zip")).GetProperty("id").GetString()!;
         await PutAsync(server, (await SignAsync(server, platform, dropped, 1))[1], content.AsMemory(0, 5 * MiB));
         var (aborted, abortedBody) = await VerbAsync(server, "abort-upload", dropped, platform);
         Assert.Equal((HttpStatusCode.OK, "Aborted"), (aborted, abortedBody.GetProperty("status").GetString()));
@@ -154,7 +164,7 @@ public sealed class FileUploadsTests : IDisposable
         Assert.Equal("FILES_NOTFOUND_006", (await SessionAsync(server, tenant, dropped)).Body.GetProperty("code").GetString());
         await SendAsync(server, HttpMethod.Post, "/api/users", JsonSerializer.Serialize(new { userName = "viewer", displayName = "viewer", password = "Pass@123456" }), platform);
         var viewer = (await AuthFlowTests.LoginAsync(server, "viewer", "Pass@123456")).GetProperty("accessToken").GetString()!;
-        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, "/api/files:start-upload", JsonSerializer.Serialize(new { originalName = "x.bin", size = 10 }), viewer)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, "/api/files:start-upload", JsonSerializer.Serialize(new { originalName = "x.zip", size = 10 }), viewer)).Status);
     }
 
     [Fact]

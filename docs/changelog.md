@@ -10,6 +10,7 @@
 
 ### 新增
 
+- **新增** 上传按类型白名单与文件头核对：文件库、业务表单的文件引用、聊天附件、导入与插件包按各自的白名单收文件，扩展名不在白名单的报 `FILES_VALIDATION_026`，内容与扩展名不符（改过扩展名）的报 `FILES_VALIDATION_027`；分片上传拼好后也核对，秒传只认同一种内容的已有文件，绕不过核对。通用白名单是 `BasicApp:Files:Upload:AllowedExtensions`，业务附件可按来源另设 `AttachmentExtensions:<来源>`；前端上传前按新操作 `files.upload-policy` 先拦并给出原因，文件选择框只列可收的类型（见[文件与存储](./backend/file#类型核对)）
 - **新增** 审批人可以退回给发起人：退回的目标里多了「发起人」，流程不结束，发起人收到一条「待重新提交」的待办与通知，改过单据后点「重新提交」（绑定了表单的按开始节点的字段权限改、照模板规则校验），流程从头再走、按规则重新找人；轨迹里记为退回到发起人与重新提交。接口是 `tasks.return` 的 `toStarter` 与 `tasks.resubmit`，待办新增 `resubmit`，审批详情的待办新增 `canReturnToStarter`，审批业务的改动前校验多了种类 `Resubmit`（见[工作流](./backend/workflow#退回给发起人)）
 - **新增** 审批人可以减签：会签、或签与依次审批的办理区多了「减签」，减掉同一节点还没办理的人（依次审批只能减还没轮到的），他们的待办撤下，轨迹里记一步减签。接口是 `tasks.remove-assignees`，审批详情的待办新增 `removableAssignees`，改动前校验多了种类 `RemoveAssignees`（见[工作流](./backend/workflow#待办与审批中心)）
 - **新增** 审批人可以撤销自己的审批意见：办过之后，节点还在等别人或下一步还没人办理时，审批详情里有「撤销审批」，只撤自己这一票，节点重新等待、自己重新拿到待办，下一步已经有人办理就不能再撤。接口是 `approvals.revoke`，审批详情新增 `canRevoke`，改动前校验多了种类 `Revoke`（见[工作流](./backend/workflow#撤销)）
@@ -32,6 +33,7 @@
 
 ### 调整
 
+- **调整** 上传不再收网页、SVG、可执行文件与脚本，也不收白名单之外与没有扩展名的文件；插件包要以用途 `Plugin` 上传（`POST /api/files/upload` 的 `purpose`、`files.start-upload` 与 `files.fast-upload` 的 `purpose`），只在平台一侧收。核对过的文件内容类型按扩展名定，不再用上传方给的
 - **调整** 外部主体的类别改由平台在字典里维护：Identity 登记了平台内建字典「外部主体类别」（`identity.external-party-categories`），项编码即类别编码、项值是这类外部账号登录后的首页，运营在字典管理里增改、停用与排序，不用写代码；停用的类别不能再选给主体，已归此类的主体照旧。`AddExternalCategory` 与 `ExternalCategory` 已移除，代码里登记的类别改在字典里建同编码的项；打开演示数据时写客户、合作方、供应商三个示例类别；`external-parties.categories` 的项新增 `disabled`（见[统一认证](./backend/authentication#外部账号与外部主体)）
 - **调整** 配了独立库还没初始化就绪的租户，调用一律 503（`RUNTIME_UNAVAILABLE_008`），审计与访问日志也不再往这个库里写；原先这些调用落到空库上以 500 失败。平台管理员初始化独立库之后即可用（见[多租户 SaaS](./backend/multi-tenancy#开通三步)）
 

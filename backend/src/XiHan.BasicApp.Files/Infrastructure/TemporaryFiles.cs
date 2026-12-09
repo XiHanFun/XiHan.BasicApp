@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Files.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 存在调用方所在的一侧，标为临时、带到期时间（同导出中心的结果文件），访问级别「需要授权」、记上业务给的来源；
-/// 读取不核对通用的文件权限，由业务按自己的权限先核对。到期的按不存在处理
+/// 读取不核对通用的文件权限，由业务按自己的权限先核对。到期的按不存在处理；内容由应用生成，不过上传的类型白名单
 /// </remarks>
 /// <param name="files">文件服务</param>
 /// <param name="clock">时钟</param>
@@ -25,7 +25,7 @@ public sealed class TemporaryFiles(FileService files, TimeProvider clock) : ITem
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         var details = new FileDetails(FileAccessLevel.Authorized, IsTemporary: true, clock.GetUtcNow().Add(lifetime), Tags: source, Remark: null);
-        var uploaded = await files.UploadAsync(context, content, fileName, contentType, details, source: source).ConfigureAwait(false);
+        var uploaded = await files.UploadAsync(context, content, fileName, contentType, details, FileTypeRule.Trusted, source: source).ConfigureAwait(false);
         return uploaded.TryGetValue(out var file) ? new AttachmentFile(file.Id, file.OriginalName, file.ContentType, file.Size, file.Source, file.CreatedBy) : uploaded.Error!;
     }
 

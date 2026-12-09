@@ -38,6 +38,7 @@ public sealed record FileDetails(FileAccessLevel AccessLevel, bool IsTemporary, 
 /// </summary>
 /// <remarks>
 /// 上传（边写临时文件边算 SHA-256，同一侧已有相同内容就共用对象）、秒传、读取、访问级别、签名地址、归档、删除与副本管理
+/// 上传与秒传按调用方给的类型规则（<see cref="FileTypeRules"/>）核对扩展名与文件头，系统自己写的文件不核对
 /// 相同内容的上传与秒传各得一条新记录、不改写已有的记录；删到最后一条引用才删对象；副本校验按 SHA-256 比对内容
 /// 下载计数：按身份读整个内容或从头读的范围记一次，签发签名地址记一次（之后经地址的读取不经应用）
 /// </remarks>
@@ -46,6 +47,7 @@ public sealed record FileDetails(FileAccessLevel AccessLevel, bool IsTemporary, 
 /// <param name="stores">存储配置对应的对象存储实例</param>
 /// <param name="permissions">权限判定（访问级别）</param>
 /// <param name="options">文件包配置</param>
+/// <param name="types">上传的类型规则</param>
 /// <param name="ids">ID 生成器</param>
 /// <param name="clock">时钟</param>
 /// <param name="scopes">作用域工厂（下载计数在独立的短事务里写）</param>
@@ -57,6 +59,7 @@ public sealed partial class FileService(
     StorageInstances stores,
     IPermissionChecker permissions,
     FilesOptions options,
+    FileTypeRules types,
     IIdGenerator<Guid> ids,
     TimeProvider clock,
     IServiceScopeFactory scopes,
@@ -96,27 +99,38 @@ public sealed partial class FileService(
     /// 上传一个文件
     /// </summary>
     /// <remarks>
-    /// 内容先写到临时文件并算 SHA-256，超过上限即停；同一侧已有相同内容的正常文件就共用它的对象，否则写进上传目标配置
+    /// 先按类型规则核对扩展名；内容先写到临时文件并算 SHA-256，超过上限即停，再按文件头核对内容与扩展名；
+    /// 同一侧已有相同内容的正常文件就共用它的对象，否则写进上传目标配置
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="content">内容</param>
     /// <param name="fileName">原始文件名</param>
-    /// <param name="contentType">上传方给的内容类型</param>
+    /// <param name="contentType">上传方给的内容类型（核对过类型的按扩展名定，见 <see cref="FileKinds.CheckedContentTypeOf"/>）</param>
     /// <param name="details">附加信息</param>
+    /// <param name="rule">类型规则；系统自己写的文件给 <see cref="FileTypeRule.Trusted"/></param>
     /// <param name="side">存到哪一侧；为空即调用方所在的一侧（头像固定存平台侧，不计入租户的存储配额）</param>
     /// <param name="source">来源；为空即 <see cref="SourceUpload"/>（聊天附件记 <c>chat</c>）</param>
     /// <returns>新文件</returns>
-    public async Task<Result<SysFile>> UploadAsync(InvocationContext context, Stream content, string? fileName, string? contentType, FileDetails details, string? side = null, string? source = null)
+    public async Task<Result<SysFile>> UploadAsync(InvocationContext context, Stream content, string? fileName, string? contentType, FileDetails details, FileTypeRule rule, string? side = null, string? source = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(details);
+        ArgumentNullException.ThrowIfNull(rule);
         var name = NameOf(fileName);
         if (name is null)
         {
             return Error.Validation(FilesErrors.FileEmpty, FilesMessages.FileEmpty);
         }
 
+        var target = side ?? SideRows.SideOf(context);
+        var named = types.CheckName(context, rule, target, name);
+        if (named.IsFailure)
+        {
+            return named.Error!;
+        }
+
+        var type = TypeOf(rule, contentType, name);
         var cancellationToken = context.CancellationToken;
         var temp = Path.Combine(Path.GetTempPath(), "xihan-upload-" + Guid.NewGuid().ToString("N"));
         try
@@ -127,20 +141,25 @@ public sealed partial class FileService(
                 return spooled.Error!;
             }
 
-            var target = side ?? SideRows.SideOf(context);
+            var matched = types.CheckContent(context, rule, target, name, await HeadOfAsync(temp, cancellationToken).ConfigureAwait(false));
+            if (matched.IsFailure)
+            {
+                return matched.Error!;
+            }
+
             var allowed = await EnsureQuotaAsync(context, target, written.Size).ConfigureAwait(false);
             if (allowed.IsFailure)
             {
                 return allowed.Error!;
             }
 
-            var reused = await ReuseAsync(target, written.Hash, written.Size, name, contentType, details, source ?? SourceUpload, cancellationToken).ConfigureAwait(false);
+            var reused = await ReuseAsync(target, written.Hash, written.Size, name, type, details, source ?? SourceUpload, sameKindAs: null, cancellationToken).ConfigureAwait(false);
             if (reused.TryGetValue(out var copy))
             {
                 return copy;
             }
 
-            return await StoreAsync(target, temp, written.Size, written.Hash, name, contentType, details, source ?? SourceUpload, cancellationToken).ConfigureAwait(false);
+            return await StoreAsync(target, temp, written.Size, written.Hash, name, type, details, source ?? SourceUpload, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -156,6 +175,8 @@ public sealed partial class FileService(
     /// </summary>
     /// <remarks>
     /// 内容相同即 SHA-256 与大小都相同，新记录共用它的对象；没有为无值，前端再走普通上传
+    /// 秒传看不到内容：扩展名照普通上传核对，命中的文件还要与新扩展名是同一种签名（<see cref="FileSignatures.SameKind"/>），
+    /// 否则按没命中回答，前端退回普通上传、在那里按文件头核对，所以秒传绕不过内容核对
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="hash">SHA-256</param>
@@ -163,12 +184,14 @@ public sealed partial class FileService(
     /// <param name="fileName">原始文件名</param>
     /// <param name="contentType">内容类型</param>
     /// <param name="details">附加信息</param>
+    /// <param name="rule">类型规则</param>
     /// <param name="source">来源；为空即 <see cref="SourceFastUpload"/>（聊天附件记 <c>chat</c>）</param>
     /// <returns>新文件；没命中为无值</returns>
-    public async Task<Result<Maybe<SysFile>>> FastUploadAsync(InvocationContext context, string hash, long size, string fileName, string? contentType, FileDetails details, string? source = null)
+    public async Task<Result<Maybe<SysFile>>> FastUploadAsync(InvocationContext context, string hash, long size, string fileName, string? contentType, FileDetails details, FileTypeRule rule, string? source = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(details);
+        ArgumentNullException.ThrowIfNull(rule);
         var normalized = hash.Trim().ToLowerInvariant();
         if (normalized.Length != 64 || !normalized.All(char.IsAsciiHexDigitLower))
         {
@@ -186,15 +209,22 @@ public sealed partial class FileService(
             return Error.Validation(FilesErrors.FileTooLarge, FilesMessages.FileTooLarge, MessageArguments.Of(("max", options.MaxUploadBytes)));
         }
 
-        // 秒传也计入存储配额：用量按记录算，共用对象的文件各自占空间
         var side = SideRows.SideOf(context);
+        var named = types.CheckName(context, rule, side, name);
+        if (named.IsFailure)
+        {
+            return named.Error!;
+        }
+
+        // 秒传也计入存储配额：用量按记录算，共用对象的文件各自占空间
         var allowed = await EnsureQuotaAsync(context, side, size).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
             return allowed.Error!;
         }
 
-        return Result.Success(await ReuseAsync(side, normalized, size, name, contentType, details, source ?? SourceFastUpload, context.CancellationToken).ConfigureAwait(false));
+        var sameKindAs = rule.Extensions is null ? null : FileKinds.ExtensionOf(name);
+        return Result.Success(await ReuseAsync(side, normalized, size, name, TypeOf(rule, contentType, name), details, source ?? SourceFastUpload, sameKindAs, context.CancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -773,7 +803,7 @@ public sealed partial class FileService(
     internal async Task<SysFile> AdoptAsync(SysFileUpload upload, IBlobStore store, string hash, CancellationToken cancellationToken)
     {
         var details = new FileDetails(upload.AccessLevel, upload.IsTemporary, upload.FileExpiresAt, upload.Tags, upload.Remark);
-        var reused = await ReuseAsync(upload.TenantId, hash, upload.Size, upload.OriginalName, upload.ContentType, details, SourceUpload, cancellationToken).ConfigureAwait(false);
+        var reused = await ReuseAsync(upload.TenantId, hash, upload.Size, upload.OriginalName, upload.ContentType, details, SourceUpload, sameKindAs: null, cancellationToken).ConfigureAwait(false);
         if (reused.TryGetValue(out var copy))
         {
             var removed = await store.DeleteAsync(new ContainerName(upload.Bucket), new BlobKey(upload.Key), cancellationToken).ConfigureAwait(false);
@@ -885,15 +915,33 @@ public sealed partial class FileService(
     /// </summary>
     internal static async Task<(string Hash, long Length)> DigestAsync(Stream content, CancellationToken cancellationToken)
     {
+        var (hash, length, _) = await DigestAsync(content, [], cancellationToken).ConfigureAwait(false);
+        return (hash, length);
+    }
+
+    /// <summary>
+    /// 读完内容，算 SHA-256 与长度，顺带把开头留在 <paramref name="head"/> 里
+    /// </summary>
+    /// <returns>SHA-256、长度与留下的开头的长度</returns>
+    internal static async Task<(string Hash, long Length, int HeadLength)> DigestAsync(Stream content, byte[] head, CancellationToken cancellationToken)
+    {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         long length = 0;
+        var kept = 0;
         try
         {
             int read;
             while ((read = await content.ReadAsync(buffer.AsMemory(0, BufferSize), cancellationToken).ConfigureAwait(false)) > 0)
             {
                 hasher.AppendData(buffer, 0, read);
+                if (kept < head.Length)
+                {
+                    var take = Math.Min(read, head.Length - kept);
+                    buffer.AsSpan(0, take).CopyTo(head.AsSpan(kept));
+                    kept += take;
+                }
+
                 length += read;
             }
         }
@@ -902,7 +950,27 @@ public sealed partial class FileService(
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
-        return (Convert.ToHexStringLower(hasher.GetHashAndReset()), length);
+        return (Convert.ToHexStringLower(hasher.GetHashAndReset()), length, kept);
+    }
+
+    /// <summary>
+    /// 核对过类型的上传按扩展名定内容类型，系统自己写的照上传方给的
+    /// </summary>
+    private static string? TypeOf(FileTypeRule rule, string? declared, string name)
+        => rule.Extensions is null ? declared : FileKinds.CheckedContentTypeOf(declared, name);
+
+    /// <summary>
+    /// 临时文件的开头（核对文件头用）
+    /// </summary>
+    private static async Task<byte[]> HeadOfAsync(string path, CancellationToken cancellationToken)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous);
+        await using (stream.ConfigureAwait(false))
+        {
+            var head = new byte[(int)Math.Min(stream.Length, FileSignatures.HeadLength)];
+            await stream.ReadExactlyAsync(head, cancellationToken).ConfigureAwait(false);
+            return head;
+        }
     }
 
     private static void Apply(SysFile file, FileDetails details)
@@ -968,12 +1036,18 @@ public sealed partial class FileService(
     /// </summary>
     /// <remarks>
     /// 同一侧有内容相同的正常文件（主副本正常）就复制出一条新记录与一个指向同一对象的主副本
+    /// 给了 <paramref name="sameKindAs"/>（秒传，看不到内容）时只认与它同一种签名的文件
     /// </remarks>
-    private async Task<Maybe<SysFile>> ReuseAsync(string side, string hash, long size, string name, string? contentType, FileDetails details, string origin, CancellationToken cancellationToken)
+    private async Task<Maybe<SysFile>> ReuseAsync(string side, string hash, long size, string name, string? contentType, FileDetails details, string origin, string? sameKindAs, CancellationToken cancellationToken)
     {
         var candidates = await rows.Query<SysFile>(side).Where(f => f.Hash == hash && f.Size == size && f.Status == FileStatus.Normal).Take(5).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var candidate in candidates)
         {
+            if (sameKindAs is not null && !FileSignatures.SameKind(candidate.Extension, sameKindAs))
+            {
+                continue;
+            }
+
             if (!(await PrimaryOfAsync(candidate, cancellationToken).ConfigureAwait(false)).TryGetValue(out var primary) || primary.Status != FileStorageStatus.Normal)
             {
                 continue;

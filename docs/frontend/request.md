@@ -177,7 +177,7 @@ catch (error) {
 | `downloadEndpoint(path)` | 下载：同样带令牌并在未认证时重放一次，返回 `{ blob, fileName }`（文件名取 `Content-Disposition`），再交给 `~/utils` 的 `downloadBlob` |
 | `endpointUrl(path)` | 普通端点或后端签发的相对地址补上接口前缀 |
 
-上传到文件库一律用 `~/files` 的 `uploadFile`（秒传、分片重试、中断续传）；文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
+上传到文件库一律用 `~/files` 的 `uploadFile`（类型预检、秒传、分片重试、中断续传；插件包传 `purpose: 'Plugin'`），别的上传入口（如聊天附件）先调 `assertUploadAllowed`，文件选择框的可选类型用 `uploadAccept`；文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
 
 ## 配置
 

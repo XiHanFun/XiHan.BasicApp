@@ -11,6 +11,8 @@ using Amazon.S3.Model;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Auditing.Domain.Services;
+using XiHan.BasicApp.Files.Domain.Entities;
+using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.Framework.Auditing.Database.Trail;
 
@@ -81,6 +83,21 @@ public sealed class FilesTests : IDisposable
         return (response.StatusCode, await response.Content.ReadAsStringAsync(), response);
     }
 
+    /// <summary>
+    /// 经系统写入的路子存一个文件（不核对类型）
+    /// </summary>
+    /// <remarks>
+    /// 上传入口按白名单与文件头拒收网页、SVG 与内容不符的文件（见 <see cref="FileTypesTests"/>）；导出、导入结果等系统写的文件不核对，下载侧照样要兜底
+    /// </remarks>
+    private static Task<string> SaveUncheckedAsync(BasicAppTestServer server, string name, string contentType, string content)
+        => SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
+            var details = new FileDetails(FileAccessLevel.Authorized, IsTemporary: false, ExpiresAt: null, Tags: null, Remark: null);
+            var saved = await ctx.Services.GetRequiredService<FileService>().UploadAsync(ctx, stream, name, contentType, details, FileTypeRule.Trusted);
+            return saved.ValueOrThrow().Id.ToString();
+        });
+
     private static async Task<string> PresignAsync(BasicAppTestServer server, string token, string fileId, bool download = false)
     {
         var (status, body) = await SendAsync(server, HttpMethod.Get, $"/api/files/{fileId}:presign{(download ? "?download=true" : string.Empty)}", null, token);
@@ -89,23 +106,16 @@ public sealed class FilesTests : IDisposable
     }
 
     [Fact]
-    public async Task SignedLinks_NeverServeUploadedScriptsInline()
+    public async Task SignedLinks_NeverServeStoredScriptsInline()
     {
         var (server, platform, _) = await StartAsync();
         await using var running = server;
 
-        // 同样的内容共用一个对象（元数据是第一次上传时的类型），所以默认每个文件内容不同
+        // 同样的内容共用一个对象（元数据是第一次存时的类型），所以默认每个文件内容不同
         async Task<HttpResponseMessage> OpenAsync(string name, string contentType, string? content = null)
         {
-            using var form = new MultipartFormDataContent();
-            var file = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(content ?? $"<script>alert('{name}')</script>"));
-            file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-            form.Add(file, "file", name);
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/upload") { Content = form };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", platform);
-            var (uploaded, body) = await server.SendAsync(request);
-            Assert.True(uploaded.StatusCode == HttpStatusCode.Created || uploaded.StatusCode == HttpStatusCode.OK, body.ToString());
-            var (status, _, response) = await GetRawAsync(server, await PresignAsync(server, platform, body.GetProperty("id").GetString()!));
+            var id = await SaveUncheckedAsync(server, name, contentType, content ?? $"<script>alert('{name}')</script>");
+            var (status, _, response) = await GetRawAsync(server, await PresignAsync(server, platform, id));
             Assert.Equal(HttpStatusCode.OK, status);
             return response;
         }
@@ -127,7 +137,7 @@ public sealed class FilesTests : IDisposable
         Assert.Null(pdf.Content.Headers.ContentDisposition);
         Assert.False(pdf.Headers.Contains("Content-Security-Policy"));
 
-        // 先传 HTML、再把同样的内容声明成图片：响应的类型来自对象，还是 HTML，这时沙箱兜底
+        // 先存 HTML、再把同样的内容声明成图片：响应的类型来自对象，还是 HTML，这时沙箱兜底
         await OpenAsync("first.html", "text/html", "<script>alert('same')</script>");
         var disguised = await OpenAsync("second.png", "image/png", "<script>alert('same')</script>");
         Assert.Equal("text/html", disguised.Content.Headers.ContentType?.MediaType);
@@ -146,22 +156,15 @@ public sealed class FilesTests : IDisposable
     }
 
     [Fact]
-    public async Task Content_NeverServesUploadedScriptsInline()
+    public async Task Content_NeverServesStoredScriptsInline()
     {
         var (server, platform, _) = await StartAsync();
         await using var running = server;
 
         async Task<HttpResponseMessage> ReadAsync(string name, string contentType, bool download = false)
         {
-            using var form = new MultipartFormDataContent();
-            var file = new ByteArrayContent(Encoding.UTF8.GetBytes($"<script>alert('{name}')</script>"));
-            file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-            form.Add(file, "file", name);
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/upload") { Content = form };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", platform);
-            var (uploaded, body) = await server.SendAsync(request);
-            Assert.True(uploaded.StatusCode == HttpStatusCode.OK, body.ToString());
-            var (status, _, response) = await GetRawAsync(server, $"/api/files/{body.GetProperty("id").GetString()}/content{(download ? "?download=true" : string.Empty)}", platform);
+            var id = await SaveUncheckedAsync(server, name, contentType, $"<script>alert('{name}')</script>");
+            var (status, _, response) = await GetRawAsync(server, $"/api/files/{id}/content{(download ? "?download=true" : string.Empty)}", platform);
             Assert.Equal(HttpStatusCode.OK, status);
             Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
             return response;
@@ -238,7 +241,7 @@ public sealed class FilesTests : IDisposable
         var firstId = first.GetProperty("id").GetString()!;
         var key = Assert.Single(await StoragesAsync(server, platform, firstId)).GetProperty("key").GetString()!;
         Assert.StartsWith("platform/", key, StringComparison.Ordinal);
-        Assert.Equal("FILES_VALIDATION_005", (await UploadAsync(server, platform, "big.bin", new byte[2048])).Body.GetProperty("code").GetString());
+        Assert.Equal("FILES_VALIDATION_005", (await UploadAsync(server, platform, "big.txt", new byte[2048])).Body.GetProperty("code").GetString());
         Assert.Equal("FILES_VALIDATION_006", (await UploadAsync(server, platform, "empty.txt", [])).Body.GetProperty("code").GetString());
 
         // 两侧隔离：租户看不到平台的文件，按 ID 也找不到
@@ -285,8 +288,8 @@ public sealed class FilesTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, fast);
         var fastId = fastBody.GetProperty("file").GetProperty("id").GetString()!;
         Assert.Equal("fast-upload", fastBody.GetProperty("file").GetProperty("source").GetString());
-        Assert.Equal(JsonValueKind.Null, (await SendAsync(server, HttpMethod.Post, "/api/files:fast-upload", JsonSerializer.Serialize(new { hash = Sha256([1, 2, 3]), size = 3, originalName = "miss.bin" }), platform)).Body.GetProperty("file").ValueKind);
-        Assert.Equal("FILES_VALIDATION_007", (await SendAsync(server, HttpMethod.Post, "/api/files:fast-upload", JsonSerializer.Serialize(new { hash = new string('z', 64), size = 3, originalName = "bad.bin" }), platform)).Body.GetProperty("code").GetString());
+        Assert.Equal(JsonValueKind.Null, (await SendAsync(server, HttpMethod.Post, "/api/files:fast-upload", JsonSerializer.Serialize(new { hash = Sha256([1, 2, 3]), size = 3, originalName = "miss.txt" }), platform)).Body.GetProperty("file").ValueKind);
+        Assert.Equal("FILES_VALIDATION_007", (await SendAsync(server, HttpMethod.Post, "/api/files:fast-upload", JsonSerializer.Serialize(new { hash = new string('z', 64), size = 3, originalName = "bad.txt" }), platform)).Body.GetProperty("code").GetString());
         var blob = BlobPathOf(key);
         Assert.Empty((await SendAsync(server, HttpMethod.Delete, $"/api/files?ids={second}&ids={fastId}", null, platform)).Body.GetProperty("failed").EnumerateArray());
         Assert.True(File.Exists(blob));

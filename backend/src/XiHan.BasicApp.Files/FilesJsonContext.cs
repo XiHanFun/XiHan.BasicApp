@@ -68,4 +68,6 @@ namespace XiHan.BasicApp.Files;
 [JsonSerializable(typeof(SignUploadPartsRequest))]
 [JsonSerializable(typeof(FileUploadResponse))]
 [JsonSerializable(typeof(SignUploadPartsResponse))]
+[JsonSerializable(typeof(FileUploadPolicyRequest))]
+[JsonSerializable(typeof(FileUploadPolicyResponse))]
 public sealed partial class FilesJsonContext : JsonSerializerContext;

@@ -366,7 +366,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 另有普通端点 `plugins.web`（`GET /api/plugins/{name}/{version}/web/{path}`，匿名）读脚本页面的模块与资源，见[脚本页面](#脚本页面)。
 
-权限码 `plugins.plugins.{read,install,update,grant,delete}` 只在平台一侧，写操作记审计；插件审批的两个码见[审批业务](#审批业务)。`plugin-views.list` 给出调用方能打开的插件页面与插件审批业务的单据组件（单据组件不按权限，能看审批详情的人才会打开它）。`fileId` 是平台一侧经 `POST /api/files/upload` 上传的包。详情含贡献、申请与已批准的授予、全部版本（新的在前）。列表可筛选 `name`、`manifestId`（`eq` / `contains`）、`isEnabled`、`isolation`，排序 `name`、`manifestId`、`version`、`createdAt`。删除是软删除，连同版本与授予，并清掉对插件权限码的引用（见[卸载](#卸载)）；删了可以重装。接口文档分组 `plugins`。
+权限码 `plugins.plugins.{read,install,update,grant,delete}` 只在平台一侧，写操作记审计；插件审批的两个码见[审批业务](#审批业务)。`plugin-views.list` 给出调用方能打开的插件页面与插件审批业务的单据组件（单据组件不按权限，能看审批详情的人才会打开它）。`fileId` 是平台一侧经 `POST /api/files/upload` 以 `purpose=Plugin` 上传的包（只收 `.xhplugin` 与 `.zip`、文件头要是 ZIP）。详情含贡献、申请与已批准的授予、全部版本（新的在前）。列表可筛选 `name`、`manifestId`（`eq` / `contains`）、`isEnabled`、`isolation`，排序 `name`、`manifestId`、`version`、`createdAt`。删除是软删除，连同版本与授予，并清掉对插件权限码的引用（见[卸载](#卸载)）；删了可以重装。接口文档分组 `plugins`。
 
 插件、版本与授予分别存 `sys_plugin`、`sys_plugin_version`（包文件、SHA-256、大小、两份清单原文与签名结论）、`sys_plugin_grant`，都在平台库。
 

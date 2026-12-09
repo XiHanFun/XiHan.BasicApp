@@ -4,6 +4,7 @@
 -->
 
 <script lang="ts" setup>
+import type { FileUploadFileRejectDetails } from '@xihan-ui/headless'
 import type { FileUploadRequest } from '@xihan-ui/vue'
 import type { FileDetailsForm, FileRow, FileStorageRow, PreviewKind } from './file-library'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
@@ -51,7 +52,7 @@ import { useI18n } from 'vue-i18n'
 import { actionConfirmText, Icon, renderTag, SchemaPage, XDataTable, XDatePicker, XIconButton, XInput, XSelect } from '~/components'
 import { confirmDanger, dialog, islandStart, toast } from '~/composables'
 import { files as filesApi, storageConfigs as storageConfigsApi } from '~/contracts'
-import { uploadFile } from '~/files'
+import { typeRejectionOf, uploadAccept, uploadFile } from '~/files'
 import { usePermission } from '~/hooks'
 import { LONG_TIMEOUT_MS, throwOnFailed } from '~/request'
 import { formatDate, formatFileSize } from '~/utils'
@@ -431,11 +432,22 @@ function changeTemporary(target: FileDetailsForm, value: boolean) {
 // ── 上传 ────────────────────────────────────────────────────────
 const uploadVisible = ref(false)
 const uploadForm = reactive<FileDetailsForm>(emptyDetailsForm())
+// 选择框按通用白名单过滤；取不到时不限制，上传前的预检照样拦下并给出原因
+const uploadAcceptTypes = ref<string>()
 
 function openUpload() {
   // 每次打开重置为缺省，避免上次的开关与备注残留
   Object.assign(uploadForm, emptyDetailsForm())
   uploadVisible.value = true
+  uploadAccept('General').then((accept) => {
+    uploadAcceptTypes.value = accept
+  }, () => undefined)
+}
+
+/** 选择框或拖入时按类型拒收的文件，逐个说明原因（只会是类型不符） */
+function handleUploadReject(details: FileUploadFileRejectDetails) {
+  for (const { file } of details.files)
+    toast.danger(typeRejectionOf(file.name))
 }
 
 async function handleUploadRequest(request: FileUploadRequest) {
@@ -961,7 +973,7 @@ async function copyPreviewText() {
         </XhDialogHeader>
         <XhDialogCloseTrigger />
         <XhDialogBody class="xh-overlay-body">
-          <XhFileUploadRoot :upload="handleUploadRequest" :max-files="Infinity">
+          <XhFileUploadRoot :upload="handleUploadRequest" :max-files="Infinity" :accept="uploadAcceptTypes" @file-reject="handleUploadReject">
             <XhFileUploadHiddenInput />
             <XhFileUploadDropzone>
               <div class="file-upload-dragger">

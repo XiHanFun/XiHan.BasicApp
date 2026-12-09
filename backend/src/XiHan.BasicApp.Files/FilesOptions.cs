@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.Framework.ObjectStorage.Abstractions.Multipart;
 
 namespace XiHan.BasicApp.Files;
@@ -54,10 +55,26 @@ public sealed class FilesOptions
     public TimeSpan MaxLinkLifetime { get; init; } = TimeSpan.FromDays(7);
 
     /// <summary>
+    /// 通用的上传白名单（小写含点）
+    /// </summary>
+    /// <remarks>
+    /// <c>BasicApp:Files:Upload:AllowedExtensions</c>，不配即 <see cref="FileTypeRules.DefaultExtensions"/>；文件库与业务表单的文件引用按它核对，业务附件没另设的也按它
+    /// </remarks>
+    public IReadOnlySet<string> AllowedExtensions { get; init; } = FileTypeRules.DefaultExtensions;
+
+    /// <summary>
+    /// 业务附件按来源另设的上传白名单
+    /// </summary>
+    /// <remarks>
+    /// <c>BasicApp:Files:Upload:AttachmentExtensions:&lt;来源&gt;</c>（如 <c>chat</c>）；没设的来源按通用白名单
+    /// </remarks>
+    public IReadOnlyDictionary<string, IReadOnlySet<string>> AttachmentExtensions { get; init; } = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+
+    /// <summary>
     /// 从配置读取文件包选项
     /// </summary>
     /// <remarks>
-    /// 本地根目录按宿主的内容根目录解析成绝对路径
+    /// 本地根目录按宿主的内容根目录解析成绝对路径；上传白名单写得不对或含禁止的类型即抛出（<see cref="FileTypeRules.Normalize"/>）
     /// </remarks>
     /// <param name="configuration">配置</param>
     /// <param name="environment">宿主环境（没有时按当前目录解析）</param>
@@ -68,6 +85,18 @@ public sealed class FilesOptions
         var section = configuration.GetSection(Section);
         var defaults = new FilesOptions();
         var root = section[nameof(LocalRootPath)] is { Length: > 0 } configured ? configured : defaults.LocalRootPath;
+        var rules = section.GetSection("Upload");
+        var allowed = ValuesOf(rules.GetSection(nameof(AllowedExtensions)));
+        var attachments = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+        foreach (var source in rules.GetSection(nameof(AttachmentExtensions)).GetChildren())
+        {
+            var values = ValuesOf(source);
+            if (values.Count > 0)
+            {
+                attachments[source.Key] = FileTypeRules.Normalize($"{Section}:Upload:{nameof(AttachmentExtensions)}:{source.Key}", values);
+            }
+        }
+
         return new FilesOptions
         {
             LocalRootPath = Path.GetFullPath(root, environment?.ContentRootPath ?? Directory.GetCurrentDirectory()),
@@ -76,6 +105,11 @@ public sealed class FilesOptions
             UploadLifetime = TimeSpan.TryParse(section[nameof(UploadLifetime)], out var upload) && upload > TimeSpan.Zero ? upload : defaults.UploadLifetime,
             LinkLifetime = TimeSpan.TryParse(section[nameof(LinkLifetime)], out var lifetime) && lifetime > TimeSpan.Zero ? lifetime : defaults.LinkLifetime,
             MaxLinkLifetime = TimeSpan.TryParse(section[nameof(MaxLinkLifetime)], out var longest) && longest > TimeSpan.Zero ? longest : defaults.MaxLinkLifetime,
+            AllowedExtensions = allowed.Count > 0 ? FileTypeRules.Normalize($"{Section}:Upload:{nameof(AllowedExtensions)}", allowed) : defaults.AllowedExtensions,
+            AttachmentExtensions = attachments,
         };
     }
+
+    private static List<string> ValuesOf(IConfigurationSection section)
+        => [.. section.GetChildren().Select(static child => child.Value).Where(static value => !string.IsNullOrWhiteSpace(value)).Select(static value => value!)];
 }

@@ -830,6 +830,7 @@ export const operationPolicy: Partial<Record<OperationId, string>> = {
   'export-tasks.list': 'authenticated',
   'export-tasks.submit': 'authenticated',
   'files.presign': 'authenticated',
+  'files.upload-policy': 'authenticated',
   'impersonation.stop': 'authenticated',
   'import-histories.create': 'authenticated',
   'import-histories.recent': 'authenticated',

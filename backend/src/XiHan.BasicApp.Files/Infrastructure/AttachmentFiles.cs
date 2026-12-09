@@ -14,9 +14,11 @@ namespace XiHan.BasicApp.Files.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 存在调用方所在的一侧，访问级别「需要授权」、记上业务给的来源；签名不核对通用的文件权限，由业务按自己的范围先核对（方案 H2）
+/// 类型按来源取白名单（<c>BasicApp:Files:Upload:AttachmentExtensions:&lt;来源&gt;</c>，没设的同通用），扩展名与文件头照普通上传核对
 /// </remarks>
 /// <param name="files">文件服务</param>
-public sealed class AttachmentFiles(FileService files) : IAttachmentFiles
+/// <param name="types">上传的类型规则</param>
+public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IAttachmentFiles
 {
     private static readonly FileDetails _details = new(FileAccessLevel.Authorized, IsTemporary: false, ExpiresAt: null, Tags: null, Remark: null);
 
@@ -24,7 +26,7 @@ public sealed class AttachmentFiles(FileService files) : IAttachmentFiles
     public async Task<Result<AttachmentFile>> UploadAsync(InvocationContext context, string source, Stream content, string? fileName, string? contentType)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
-        var uploaded = await files.UploadAsync(context, content, fileName, contentType, _details, source: source).ConfigureAwait(false);
+        var uploaded = await files.UploadAsync(context, content, fileName, contentType, _details, types.AttachmentOf(source), source: source).ConfigureAwait(false);
         return uploaded.TryGetValue(out var file) ? From(file) : uploaded.Error!;
     }
 
@@ -32,7 +34,7 @@ public sealed class AttachmentFiles(FileService files) : IAttachmentFiles
     public async Task<Result<Maybe<AttachmentFile>>> FastUploadAsync(InvocationContext context, string source, string hash, long size, string fileName, string? contentType)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
-        var reused = await files.FastUploadAsync(context, hash, size, fileName, contentType, _details, source).ConfigureAwait(false);
+        var reused = await files.FastUploadAsync(context, hash, size, fileName, contentType, _details, types.AttachmentOf(source), source).ConfigureAwait(false);
         if (!reused.TryGetValue(out var hit))
         {
             return reused.Error!;

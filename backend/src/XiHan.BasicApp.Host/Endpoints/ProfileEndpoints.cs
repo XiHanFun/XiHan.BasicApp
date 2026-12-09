@@ -31,8 +31,9 @@ internal static class ProfileEndpoints
 
     private const long FormOverhead = 64 * 1024;
 
-    private static readonly byte[] _jpeg = [0xFF, 0xD8, 0xFF];
-    private static readonly byte[] _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    private static readonly string[] _extensions = [".png", ".jpg"];
+
+    private static readonly FileTypeRule _rule = FileTypeRule.Only(_extensions);
 
     /// <summary>
     /// 映射头像端点
@@ -89,8 +90,7 @@ internal static class ProfileEndpoints
             return Fail(context, Invalid());
         }
 
-        var kind = await SniffAsync(file, http.RequestAborted).ConfigureAwait(false);
-        if (kind is not { } image)
+        if (await SniffAsync(file, http.RequestAborted).ConfigureAwait(false) is not { } extension)
         {
             return Fail(context, Invalid());
         }
@@ -99,7 +99,7 @@ internal static class ProfileEndpoints
         await using (content.ConfigureAwait(false))
         {
             var details = new FileDetails(FileAccessLevel.Public, IsTemporary: false, ExpiresAt: null, Tags: "avatar", Remark: null);
-            var uploaded = await files.UploadAsync(context, content, "avatar" + image.Extension, image.ContentType, details, TenantIds.Platform).ConfigureAwait(false);
+            var uploaded = await files.UploadAsync(context, content, "avatar" + extension, contentType: null, details, _rule, TenantIds.Platform).ConfigureAwait(false);
             if (!uploaded.TryGetValue(out var created))
             {
                 return Fail(context, uploaded.Error!);
@@ -116,21 +116,17 @@ internal static class ProfileEndpoints
     /// 按文件头认图片
     /// </summary>
     /// <remarks>
-    /// JPEG 以 <c>FF D8 FF</c> 开头，PNG 以 8 字节签名开头；别的一律不认
+    /// 只认 PNG 与 JPEG（<see cref="FileSignatures"/>），不信扩展名与上传方给的内容类型
     /// </remarks>
-    private static async Task<(string Extension, string ContentType)?> SniffAsync(IFormFile file, CancellationToken cancellationToken)
+    /// <returns>认出的扩展名；都不是为 <see langword="null"/></returns>
+    private static async Task<string?> SniffAsync(IFormFile file, CancellationToken cancellationToken)
     {
-        var head = new byte[_png.Length];
+        var head = new byte[16];
         var stream = file.OpenReadStream();
         await using (stream.ConfigureAwait(false))
         {
             var read = await stream.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
-            if (read >= _png.Length && head.AsSpan().SequenceEqual(_png))
-            {
-                return (".png", "image/png");
-            }
-
-            return read >= _jpeg.Length && head.AsSpan(0, _jpeg.Length).SequenceEqual(_jpeg) ? (".jpg", "image/jpeg") : null;
+            return FileSignatures.Identify(head.AsSpan(0, read), _extensions);
         }
     }
 

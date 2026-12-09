@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: 'Der Upload wurde unterbrochen. Bereits übertragene Teile bleiben erhalten: Laden Sie dieselbe Datei erneut hoch, um an der unterbrochenen Stelle fortzufahren.',
+    type_not_allowed: '{extension}-Dateien dürfen nicht hochgeladen werden.',
+    extension_missing: '{name} hat keine Dateiendung; der Dateityp lässt sich nicht erkennen, daher kann die Datei nicht hochgeladen werden.',
+    too_large: 'Die Datei überschreitet die Grenze von {max} und kann nicht hochgeladen werden.',
   },
   print_service: {
     template_version_changed: 'Die Druckvorlage wurde aktualisiert. Schließen Sie das Formular mit den Beispieldaten und öffnen Sie es erneut.',

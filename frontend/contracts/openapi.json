@@ -30255,6 +30255,10 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "purpose": {
+                    "description": "\u7528\u9014\uFF1A\u51B3\u5B9A\u6309\u54EA\u5957\u767D\u540D\u5355\u6838\u5BF9\u7C7B\u578B\uFF0C\u63D2\u4EF6\u5305\u53EA\u5728\u5E73\u53F0\u4E00\u4FA7\u6536",
+                    "$ref": "#/components/schemas/FileUploadPurpose"
                   }
                 },
                 "required": [
@@ -30638,6 +30642,10 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "purpose": {
+                    "description": "\u7528\u9014\uFF1A\u51B3\u5B9A\u6309\u54EA\u5957\u767D\u540D\u5355\u6838\u5BF9\u7C7B\u578B\uFF0C\u63D2\u4EF6\u5305\u53EA\u5728\u5E73\u53F0\u4E00\u4FA7\u6536",
+                    "$ref": "#/components/schemas/FileUploadPurpose"
                   }
                 },
                 "required": [
@@ -30723,6 +30731,84 @@
                     "status",
                     "expiresAt",
                     "uploadedParts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files:upload-policy": {
+      "get": {
+        "operationId": "files.upload-policy",
+        "tags": [
+          "files"
+        ],
+        "summary": "Get upload type rules",
+        "description": "Gets the upload type rules on the caller\u0027s side: the extensions allowed for general uploads, plugin packages, imports and each kind of business attachment, plus the per-file size limit. The front end checks them before uploading; the back end checks again on upload.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u5F53\u524D\u4E00\u4FA7\u4E0A\u4F20\u7684\u7C7B\u578B\u89C4\u5219",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FileUploadPolicyResponse",
+                  "description": "\u5F53\u524D\u4E00\u4FA7\u4E0A\u4F20\u7684\u7C7B\u578B\u89C4\u5219",
+                  "type": "object",
+                  "properties": {
+                    "maxBytes": {
+                      "description": "\u5355\u4E2A\u6587\u4EF6\u7684\u5927\u5C0F\u4E0A\u9650\uFF08\u5B57\u8282\uFF09",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "general": {
+                      "description": "\u901A\u7528\uFF1A\u6587\u4EF6\u5E93\u4E0E\u4E1A\u52A1\u8868\u5355\u91CC\u7684\u6587\u4EF6\u5F15\u7528",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "plugin": {
+                      "description": "\u63D2\u4EF6\u5305\uFF1B\u79DF\u6237\u4E00\u4FA7\u4E3A\u7A7A",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "import": {
+                      "description": "\u5BFC\u5165\u7684\u6E90\u6587\u4EF6",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "attachments": {
+                      "description": "\u4E1A\u52A1\u9644\u4EF6\u6309\u6765\u6E90\u53E6\u8BBE\u7684\u767D\u540D\u5355\uFF1B\u6CA1\u5217\u51FA\u7684\u6765\u6E90\u540C\u901A\u7528",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FileAttachmentTypesResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "maxBytes",
+                    "general",
+                    "plugin",
+                    "import",
+                    "attachments"
                   ]
                 }
               }
@@ -85103,6 +85189,27 @@
           "Public"
         ]
       },
+      "FileAttachmentTypesResponse": {
+        "description": "\u4E00\u79CD\u4E1A\u52A1\u9644\u4EF6\u53E6\u8BBE\u7684\u767D\u540D\u5355",
+        "type": "object",
+        "properties": {
+          "source": {
+            "description": "\u4E1A\u52A1\u9644\u4EF6\u7684\u6765\u6E90\uFF08\u5982 chat\uFF09",
+            "type": "string"
+          },
+          "extensions": {
+            "description": "\u5141\u8BB8\u7684\u6269\u5C55\u540D",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "extensions"
+        ]
+      },
       "FileKind": {
         "description": "\u6587\u4EF6\u5927\u7C7B",
         "type": "string",
@@ -85341,6 +85448,14 @@
           "Normal",
           "VerificationFailed",
           "Unavailable"
+        ]
+      },
+      "FileUploadPurpose": {
+        "description": "\u4E0A\u4F20\u7684\u7528\u9014\uFF1A\u51B3\u5B9A\u6309\u54EA\u5957\u767D\u540D\u5355\u6838\u5BF9",
+        "type": "string",
+        "enum": [
+          "General",
+          "Plugin"
         ]
       },
       "FileUploadStatus": {

@@ -47,6 +47,16 @@ public sealed class TenantQuotaTests : IDisposable
         return (response.StatusCode, body);
     }
 
+    /// <summary>
+    /// 随机内容配上 ZIP 的文件头（上传时按扩展名核对文件头）
+    /// </summary>
+    private static byte[] Archive(int length)
+    {
+        var content = RandomNumberGenerator.GetBytes(length);
+        ((ReadOnlySpan<byte>)[0x50, 0x4B, 0x03, 0x04]).CopyTo(content);
+        return content;
+    }
+
     private static async Task<JsonElement> QuotaOfAsync(BasicAppTestServer server, string platform, bool overOnly = false)
         => (await SendAsync(server, HttpMethod.Get, $"/api/tenants:quotas?overOnly={(overOnly ? "true" : "false")}", null, platform)).Body.GetProperty("items");
 
@@ -89,16 +99,16 @@ public sealed class TenantQuotaTests : IDisposable
         Assert.Equal((10, 4L), (detail.GetProperty("quota").GetProperty("userLimit").GetInt32(), detail.GetProperty("quota").GetProperty("usedSeats").GetInt64()));
 
         // 存储：1 MB 上限，600 KB 可以；秒传同样内容也计入，超额拒绝；再上传也拒绝
-        var content = RandomNumberGenerator.GetBytes(600 * 1024);
-        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(server, tenant, "a.bin", content)).Status);
-        var (fast, fastBody) = await SendAsync(server, HttpMethod.Post, "/api/files:fast-upload", JsonSerializer.Serialize(new { hash = Convert.ToHexStringLower(SHA256.HashData(content)), size = content.Length, originalName = "b.bin" }), tenant);
+        var content = Archive(600 * 1024);
+        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(server, tenant, "a.zip", content)).Status);
+        var (fast, fastBody) = await SendAsync(server, HttpMethod.Post, "/api/files:fast-upload", JsonSerializer.Serialize(new { hash = Convert.ToHexStringLower(SHA256.HashData(content)), size = content.Length, originalName = "b.zip" }), tenant);
         Assert.Equal((HttpStatusCode.Conflict, "TENANCY_CONFLICT_008"), (fast, fastBody.GetProperty("code").GetString()));
-        Assert.Equal("TENANCY_CONFLICT_008", (await UploadAsync(server, tenant, "c.bin", RandomNumberGenerator.GetBytes(600 * 1024))).Body.GetProperty("code").GetString());
+        Assert.Equal("TENANCY_CONFLICT_008", (await UploadAsync(server, tenant, "c.zip", Archive(600 * 1024))).Body.GetProperty("code").GetString());
         Assert.Equal(600L * 1024, (await SendAsync(server, HttpMethod.Get, "/api/subscription", null, tenant)).Body.GetProperty("usedStorageBytes").GetInt64());
         var usage = (await QuotaOfAsync(server, platform)).EnumerateArray().Single(q => q.GetProperty("tenantId").GetString() == "contoso");
         Assert.Equal((600L * 1024, 1L, "tiny"), (usage.GetProperty("usedStorageBytes").GetInt64(), usage.GetProperty("storageLimitMb").GetInt64(), usage.GetProperty("editionCode").GetString()));
 
         // 平台的上传不受租户配额约束
-        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(server, platform, "p.bin", RandomNumberGenerator.GetBytes(700 * 1024))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(server, platform, "p.zip", Archive(700 * 1024))).Status);
     }
 }

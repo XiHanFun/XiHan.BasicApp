@@ -140,6 +140,7 @@ public sealed record PresignFileResponse(string Url, DateTimeOffset ExpiresAt);
 /// <param name="ExpiresAt">到期时间</param>
 /// <param name="Tags">标签（逗号分隔）</param>
 /// <param name="Remark">备注</param>
+/// <param name="Purpose">用途：决定按哪套白名单核对类型，插件包只在平台一侧收</param>
 public sealed record FastUploadFileRequest(
     [Required, StringLength(64, MinimumLength = 64)] string Hash,
     [Range(1, long.MaxValue)] long Size,
@@ -149,7 +150,8 @@ public sealed record FastUploadFileRequest(
     bool IsTemporary = false,
     DateTimeOffset? ExpiresAt = null,
     [StringLength(500)] string? Tags = null,
-    [StringLength(500)] string? Remark = null)
+    [StringLength(500)] string? Remark = null,
+    FileUploadPurpose Purpose = FileUploadPurpose.General)
 {
     /// <summary>
     /// 转成附加信息

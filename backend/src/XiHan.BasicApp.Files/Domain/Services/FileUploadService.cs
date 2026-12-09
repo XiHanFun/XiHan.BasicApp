@@ -23,7 +23,8 @@ namespace XiHan.BasicApp.Files.Domain.Services;
 /// <param name="Size">大小（字节）</param>
 /// <param name="ContentType">上传方给的内容类型</param>
 /// <param name="Details">完成后文件的附加信息</param>
-public sealed record FileUploadDefinition(string OriginalName, long Size, string? ContentType, FileDetails Details);
+/// <param name="Purpose">用途</param>
+public sealed record FileUploadDefinition(string OriginalName, long Size, string? ContentType, FileDetails Details, FileUploadPurpose Purpose);
 
 /// <summary>
 /// 签出的分片上传地址
@@ -40,12 +41,14 @@ public sealed record SignedPart(int PartNumber, string Url, DateTimeOffset Expir
 /// 各分片经对象存储签出的地址直传（ADR-0049：S3 兼容存储直连存储，本地存储走宿主的 <c>/blobs</c> 端点），不经应用转发
 /// 完成时不用客户端报的分片清单，而按存储列出的分片核对编号齐全、总大小与声明的一致，拼好后回读算 SHA-256（客户端不必自己算），
 /// 再经 <see cref="FileService"/> 落文件：存储配额在发起与完成时各核对一次，内容与同一侧已有的相同即共用已有的对象
+/// 类型按发起时给的用途核对：发起时看扩展名（不在白名单的不用传完才被拒），完成时回读算哈希顺带取文件头再核对一次
 /// </remarks>
 /// <param name="rows">按侧读写</param>
 /// <param name="configs">存储配置</param>
 /// <param name="stores">存储配置对应的对象存储实例</param>
 /// <param name="files">文件服务</param>
 /// <param name="options">文件包配置</param>
+/// <param name="types">上传的类型规则</param>
 /// <param name="ids">ID 生成器</param>
 /// <param name="clock">时钟</param>
 /// <param name="scopes">作用域工厂（失败在独立的短事务里记）</param>
@@ -56,6 +59,7 @@ public sealed partial class FileUploadService(
     StorageInstances stores,
     FileService files,
     FilesOptions options,
+    FileTypeRules types,
     IIdGenerator<Guid> ids,
     TimeProvider clock,
     IServiceScopeFactory scopes,
@@ -75,7 +79,7 @@ public sealed partial class FileUploadService(
     /// 发起一次分片上传
     /// </summary>
     /// <remarks>
-    /// 大小不超过单个文件的上限、核对存储配额，选当前一侧的上传目标，在它的存储里开一次分片上传；
+    /// 按用途核对扩展名、大小不超过单个文件的上限、核对存储配额，选当前一侧的上传目标，在它的存储里开一次分片上传；
     /// 每片大小取配置（文件大到超过一万片时按文件大小放大），最后一片可以更小
     /// </remarks>
     /// <param name="context">调用上下文</param>
@@ -99,6 +103,12 @@ public sealed partial class FileUploadService(
 
         var cancellationToken = context.CancellationToken;
         var side = SideRows.SideOf(context);
+        var named = types.CheckName(context, types.Of(definition.Purpose), side, name);
+        if (named.IsFailure)
+        {
+            return named.Error!;
+        }
+
         var allowed = await files.EnsureQuotaAsync(context, side, definition.Size).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -125,9 +135,10 @@ public sealed partial class FileUploadService(
         var fileId = ids.NewId();
         var now = clock.GetUtcNow();
         var key = $"{side}/{now:yyyy}/{now:MM}/{now:dd}/{fileId:N}{FileKinds.ExtensionOf(name)}";
+        var contentType = FileKinds.CheckedContentTypeOf(definition.ContentType, name);
         var put = new BlobPutOptions
         {
-            ContentType = FileKinds.ContentTypeOf(definition.ContentType, name),
+            ContentType = contentType,
             Metadata = new Dictionary<string, string>(StringComparer.Ordinal) { ["file-id"] = fileId.ToString("N") },
             Overwrite = StorageInstances.UploadOverwrites(config),
         };
@@ -152,7 +163,7 @@ public sealed partial class FileUploadService(
             UploadId = opened.UploadId,
             Overwrite = opened.Overwrite,
             OriginalName = name,
-            ContentType = string.IsNullOrWhiteSpace(definition.ContentType) ? null : definition.ContentType.Trim(),
+            ContentType = contentType,
             Size = definition.Size,
             PartSize = partSize,
             PartCount = (int)((definition.Size + partSize - 1) / partSize),
@@ -161,6 +172,7 @@ public sealed partial class FileUploadService(
             FileExpiresAt = details.ExpiresAt,
             Tags = details.Tags,
             Remark = details.Remark,
+            Purpose = definition.Purpose,
             Status = FileUploadStatus.Uploading,
             ExpiresAt = now.Add(options.UploadLifetime),
         };
@@ -275,7 +287,7 @@ public sealed partial class FileUploadService(
     /// <remarks>
     /// 按存储列出的分片核对编号齐全（缺的片 <c>FILES_CONFLICT_009</c>）、总大小与声明的一致（<c>FILES_CONFLICT_010</c>），这两种可以补传后再完成；
     /// 再核对一次配额，拼成对象、回读算 SHA-256 与大小，经 <see cref="FileService"/> 落文件，上传记为已完成并指向得到的文件；
-    /// 拼出的大小与声明的不符时对象不留，存储里的这次上传已经结束，上传记为失败（错误码记在 <see cref="SysFileUpload.FailureCode"/>），只能重新发起
+    /// 拼出的大小与声明的不符、或内容不合用途的类型规则（扩展名或文件头）时对象不留，存储里的这次上传已经结束，上传记为失败（错误码记在 <see cref="SysFileUpload.FailureCode"/>），只能重新发起
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="upload">分片上传</param>
@@ -338,18 +350,28 @@ public sealed partial class FileUploadService(
 
         string hash;
         long length;
+        var head = new byte[(int)Math.Min(upload.Size, FileSignatures.HeadLength)];
+        int kept;
         await using (blob.ConfigureAwait(false))
         {
-            (hash, length) = await FileService.DigestAsync(blob.Content, cancellationToken).ConfigureAwait(false);
+            (hash, length, kept) = await FileService.DigestAsync(blob.Content, head, cancellationToken).ConfigureAwait(false);
         }
 
-        if (length != upload.Size)
+        // 存储报的分片长度与拼出的不一致，或内容不合类型规则：对象不留，这次上传在存储里已经结束，只能重新发起
+        var rule = types.Of(upload.Purpose);
+        var accepted = length != upload.Size
+            ? Error.Conflict(FilesErrors.UploadSizeMismatch, FilesMessages.UploadSizeMismatch, MessageArguments.Of(("actual", length), ("expected", upload.Size)))
+            : types.CheckName(context, rule, upload.TenantId, upload.OriginalName);
+        if (accepted.IsSuccess)
         {
-            // 存储报的分片长度与拼出的不一致：对象不留，这次上传在存储里已经结束，只能重新发起
+            accepted = types.CheckContent(context, rule, upload.TenantId, upload.OriginalName, head.AsSpan(0, kept));
+        }
+
+        if (accepted.IsFailure)
+        {
             await target.Store.DeleteAsync(new ContainerName(upload.Bucket), new BlobKey(upload.Key), cancellationToken).ConfigureAwait(false);
-            var mismatch = Error.Conflict(FilesErrors.UploadSizeMismatch, FilesMessages.UploadSizeMismatch, MessageArguments.Of(("actual", length), ("expected", upload.Size)));
-            await FailAsync(upload, mismatch.Code, cancellationToken).ConfigureAwait(false);
-            return mismatch;
+            await FailAsync(upload, accepted.Error!.Code, cancellationToken).ConfigureAwait(false);
+            return accepted.Error!;
         }
 
         var file = await files.AdoptAsync(upload, target.Store, hash, cancellationToken).ConfigureAwait(false);
