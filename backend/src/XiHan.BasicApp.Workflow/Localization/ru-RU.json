@@ -189,5 +189,10 @@
   "workflow.notify.fault_content": "В запущенном вами рабочем процессе «{instance}» произошёл сбой: {reason}",
   "jobs.workflow.receipts.cleanup.title": "Очистка квитанций событий процессов",
   "jobs.workflow.receipts.cleanup.description": "Удаляет квитанции событий бизнес-процессов старше 90 дней. Квитанции нужны только чтобы не обработать одно событие дважды, а повторные доставки укладываются в этот срок; платформа и каждый арендатор очищаются отдельно.",
-  "workflow.public_events.approval_completed": "Согласование завершено"
+  "workflow.public_events.approval_completed": "Согласование завершено",
+  "workflow.public_events.task_created": "Задача поступила",
+  "workflow.public_events.task_completed": "Задача обработана",
+  "workflow.public_events.task_returned": "Задача возвращена",
+  "workflow.public_events.task_transferred": "Задача передана",
+  "workflow.public_events.task_urged": "Напоминание по задаче"
 }

@@ -189,5 +189,10 @@
   "workflow.notify.fault_content": "您發起的流程「{instance}」執行故障：{reason}",
   "jobs.workflow.receipts.cleanup.title": "工作流程事件回執清理",
   "jobs.workflow.receipts.cleanup.description": "刪除 90 天前的工作流程事件回執：回執只用來防止同一事件被處理兩次，重投都在這之內；平台與每個租戶分別清理。",
-  "workflow.public_events.approval_completed": "審批已結束"
+  "workflow.public_events.approval_completed": "審批已結束",
+  "workflow.public_events.task_created": "待辦到達",
+  "workflow.public_events.task_completed": "待辦已辦理",
+  "workflow.public_events.task_returned": "待辦已退回",
+  "workflow.public_events.task_transferred": "待辦已轉辦",
+  "workflow.public_events.task_urged": "待辦被催辦"
 }

@@ -680,6 +680,31 @@ public static class WorkflowMessages
     /// </remarks>
     public const string PublicEventApprovalCompleted = "workflow.public_events.approval_completed";
 
+    /// <summary>
+    /// 公开事件「待办到达」的显示名
+    /// </summary>
+    public const string PublicEventTaskCreated = "workflow.public_events.task_created";
+
+    /// <summary>
+    /// 公开事件「待办已办理」的显示名
+    /// </summary>
+    public const string PublicEventTaskCompleted = "workflow.public_events.task_completed";
+
+    /// <summary>
+    /// 公开事件「待办已退回」的显示名
+    /// </summary>
+    public const string PublicEventTaskReturned = "workflow.public_events.task_returned";
+
+    /// <summary>
+    /// 公开事件「待办已转办」的显示名
+    /// </summary>
+    public const string PublicEventTaskTransferred = "workflow.public_events.task_transferred";
+
+    /// <summary>
+    /// 公开事件「待办被催办」的显示名
+    /// </summary>
+    public const string PublicEventTaskUrged = "workflow.public_events.task_urged";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(WorkflowMessages)));
 
     /// <summary>

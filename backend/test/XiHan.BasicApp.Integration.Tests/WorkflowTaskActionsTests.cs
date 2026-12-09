@@ -1,19 +1,24 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Workflow.Domain.Entities;
+using XiHan.Framework.Messaging.Abstractions;
+using XiHan.Framework.Messaging.Abstractions.Envelopes;
+using XiHan.Framework.Messaging.Abstractions.Handlers;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 待办的审批动作、管理员的改派与跳转，以及审批效率统计
+/// 待办的审批动作与对外事件、管理员的改派与跳转，以及审批效率统计
 /// </summary>
 /// <remarks>
 /// 退回到上一步与指定节点：可退回的节点、参与关系与分区、审批业务的改动前校验、审批记录与轨迹；并行分支里退回整段并行重来，汇合不会等不齐
@@ -22,6 +27,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 批量同意只办调用方自己的待办，逐项给结果：要填表单的、业务不许办理的、找不到的记失败、待办不变
 /// 常用意见只管本人与分区、内容去空白后不重复、每人至多 50 条
 /// 审批效率统计：实例按状态计数，办理按节点与审批人汇总次数与用时，在办的不看范围，范围校验、分区与权限
+/// 待办的到达、办理、退回、转办与催办转成公开事件，带操作人、意见与退回到的节点
 /// </remarks>
 public sealed class WorkflowTaskActionsTests : IDisposable
 {
@@ -87,6 +93,8 @@ public sealed class WorkflowTaskActionsTests : IDisposable
           ]
         }
         """;
+
+    private static readonly string[] _taskTopics = [Topics.WorkflowTaskCreated, Topics.WorkflowTaskCompleted, Topics.WorkflowTaskReturned, Topics.WorkflowTaskTransferred, Topics.WorkflowTaskUrged];
 
     private readonly TestDatabase _database = new();
 
@@ -493,6 +501,69 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{range}", null, tokens["alice"])).Status);
     }
 
+    [Fact]
+    public async Task TaskEvents_AreRelayedAsPublicEvents_WithTheActorAndComment()
+    {
+        var received = new ConcurrentQueue<MessageDelivery>();
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Services.AddSingleton(received);
+            foreach (var topic in _taskTopics)
+            {
+                builder.Services.AddMessageHandler<RecordingHandler>(topic);
+            }
+        });
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol");
+        var (_, me) = await SendAsync(server, HttpMethod.Get, "/api/auth:me", null, platform);
+        var admin = me.GetProperty("user").GetProperty("id").GetString();
+        await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        var instance = await StartAsync(server, platform, "tests-return", "doc-9");
+
+        // alice 转给 carol，carol 同意；发起人催 bob，bob 退回到第一步
+        var (aliceTask, _) = await TaskAsync(server, instance, tokens["alice"]);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{aliceTask}:transfer", Json(new { targetUserId = ids["carol"], comment = "carol please" }), tokens["alice"])).Status);
+        var (carolTask, _) = await TaskAsync(server, instance, tokens["carol"]);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{carolTask}:complete", """{"outcome":"approved","comment":"looks fine"}""", tokens["carol"])).Status);
+        var (bobTask, _) = await TaskAsync(server, instance, tokens["bob"]);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/approvals/{instance}:urge", Json(new { comment = "please hurry" }), platform)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", Json(new { comment = "fix the amount" }), tokens["bob"])).Status);
+
+        // 各主题各自一条队列，主题之间不保证先后：全部等到再断言
+        List<(string Topic, JsonElement Data, MessageEnvelope Envelope)> Of(string topic)
+            => [.. received.Where(d => d.Topic == topic).Select(static d => (d.Topic, JsonElement.Parse(d.Envelope.Data.Span), d.Envelope)).Where(e => e.Item2.GetProperty("instanceId").GetString() == instance)];
+        await EventuallyAsync(() => Task.FromResult(Of(Topics.WorkflowTaskCreated).Count == 3 && Of(Topics.WorkflowTaskTransferred).Count == 1 && Of(Topics.WorkflowTaskCompleted).Count == 1 && Of(Topics.WorkflowTaskUrged).Count == 1 && Of(Topics.WorkflowTaskReturned).Count == 1));
+
+        static string? Text(JsonElement data, string name) => data.GetProperty(name).ValueKind == JsonValueKind.Null ? null : data.GetProperty(name).GetString();
+
+        // 到达：alice 在第一步、bob 在第二步、退回后 alice 又在第一步；带定义、标题与关联 ID，没有操作人
+        var created = Of(Topics.WorkflowTaskCreated).Select(static e => e.Data).ToList();
+        Assert.Equal([("first", ids["alice"]), ("first", ids["alice"]), ("second", ids["bob"])], created.Select(d => (Text(d, "nodeId")!, Text(d, "assigneeId")!)).Order());
+        Assert.All(created, static d => Assert.Equal(("tests-return", "tests-return doc-9", "doc-9", (string?)null), (Text(d, "definitionName"), Text(d, "title"), Text(d, "correlationId"), Text(d, "actorId"))));
+        var (_, arrived, envelope) = Of(Topics.WorkflowTaskCreated).First(e => Text(e.Data, "taskId") == aliceTask);
+        Assert.Equal((Topics.WorkflowTaskCreated, aliceTask), (envelope.Type, envelope.Subject));
+        Assert.Equal("first", Text(arrived, "nodeId"));
+
+        // 转办：受理人是转给的人、操作人是转出的人
+        var transferred = Of(Topics.WorkflowTaskTransferred).Single().Data;
+        Assert.Equal((aliceTask, ids["carol"], ids["alice"], "carol please"), (Text(transferred, "taskId"), Text(transferred, "assigneeId"), Text(transferred, "actorId"), Text(transferred, "comment")));
+
+        // 办理：结论与意见
+        var completed = Of(Topics.WorkflowTaskCompleted).Single().Data;
+        Assert.Equal((carolTask, "first", ids["carol"], "approved", "looks fine"), (Text(completed, "taskId"), Text(completed, "nodeId"), Text(completed, "actorId"), Text(completed, "outcome"), Text(completed, "comment")));
+
+        // 催办：操作人是催办人，意见是催办的话
+        var urged = Of(Topics.WorkflowTaskUrged).Single().Data;
+        Assert.Equal((bobTask, ids["bob"], admin, "please hurry"), (Text(urged, "taskId"), Text(urged, "assigneeId"), Text(urged, "actorId"), Text(urged, "comment")));
+
+        // 退回：节点是退回到的那个
+        var returned = Of(Topics.WorkflowTaskReturned).Single().Data;
+        Assert.Equal((bobTask, "first", ids["bob"], "fix the amount"), (Text(returned, "taskId"), Text(returned, "nodeId"), Text(returned, "actorId"), Text(returned, "comment")));
+
+        // 平台一侧的实例：信封不带租户
+        Assert.All(received, static d => Assert.False(d.Envelope.Extensions.ContainsKey(EnvelopeExtensions.Tenant)));
+    }
+
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)
     {
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -603,5 +674,18 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         public ValueTask<Result> OnAbortedAsync(WorkflowBusinessAborted aborted, InvocationContext context) => ValueTask.FromResult(Result.Success());
 
         public ValueTask<Result<string>> GetFormDataAsync(string businessId, InvocationContext context) => ValueTask.FromResult(Result.Success("{}"));
+    }
+
+    /// <summary>
+    /// 把收到的消息记进共享队列的测试处理器
+    /// </summary>
+    private sealed class RecordingHandler(ConcurrentQueue<MessageDelivery> received) : IMessageHandler
+    {
+        /// <inheritdoc />
+        public ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
+        {
+            received.Enqueue(delivery);
+            return ValueTask.FromResult(Result.Success());
+        }
     }
 }

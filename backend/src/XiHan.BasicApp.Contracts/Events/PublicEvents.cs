@@ -23,6 +23,11 @@ public static class PublicEvents
         new(Topics.OrganizationMembershipChanged, "organization", "organization.public_events.membership_changed", PublicEventsJsonContext.Default.MembershipChanged, "A user joined or left a department."),
         new(Topics.TenancyTenantCreated, "tenancy", "tenancy.public_events.tenant_created", PublicEventsJsonContext.Default.TenantCreated, "A tenant was created on the platform side; the envelope carries no tenant."),
         new(Topics.WorkflowApprovalCompleted, "workflow", "workflow.public_events.approval_completed", PublicEventsJsonContext.Default.ApprovalCompleted, "The approval of a business document reached an outcome; only top-level instances of approval businesses."),
+        new(Topics.WorkflowTaskCreated, "workflow", "workflow.public_events.task_created", PublicEventsJsonContext.Default.WorkflowTaskChanged, "A task reached its assignee, including tasks added by add-sign; a task forwarded by a delegation shows up again as transferred."),
+        new(Topics.WorkflowTaskCompleted, "workflow", "workflow.public_events.task_completed", PublicEventsJsonContext.Default.WorkflowTaskChanged, "An assignee handled a task, with the outcome and comment."),
+        new(Topics.WorkflowTaskReturned, "workflow", "workflow.public_events.task_returned", PublicEventsJsonContext.Default.WorkflowTaskChanged, "An assignee returned a task to an earlier node; the node is the one it went back to."),
+        new(Topics.WorkflowTaskTransferred, "workflow", "workflow.public_events.task_transferred", PublicEventsJsonContext.Default.WorkflowTaskChanged, "A task moved to another assignee: transferred by its assignee, forwarded by a delegation or reassigned by an administrator."),
+        new(Topics.WorkflowTaskUrged, "workflow", "workflow.public_events.task_urged", PublicEventsJsonContext.Default.WorkflowTaskChanged, "The starter urged the assignee of a task, with the message."),
     ];
 
     /// <summary>

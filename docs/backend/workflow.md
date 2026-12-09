@@ -216,6 +216,8 @@ POST /api/tasks/{taskId}:complete
 
 审批业务的顶层实例走到结论后，Workflow 另把它转成公开事件 `basicapp.workflow.approval-completed`（载荷是业务码、单据 ID、实例 ID、结论、发起人与时间），给插件、Webhook 订阅等关心结果的一方；业务自己的回写不依赖它。
 
+每条待办的变化也转成公开事件，给要跟进办理过程的外部系统：`basicapp.workflow.task-created`（到达受理人，含加签加出的）、`task-completed`（办理，带结论与意见）、`task-returned`（退回，节点是退回到的那个）、`task-transferred`（转办、按审批代理转交与管理员改派，受理人是转给的人）与 `task-urged`（催办，带催办的话）。五个共用载荷 `WorkflowTaskChanged`：定义名、实例 ID、标题、关联 ID、节点、待办 ID、受理人、操作人、结论、意见与时间；子流程的待办也转，消息 ID 取框架原消息的，订阅方按它去重。
+
 ## 通知
 
 订阅 `workflow.task.created`、`workflow.task.transferred`、`workflow.task.urged` 与 `workflow.instance.faulted`（竞争消费），经 Notification 的站内待办投递发「待办」类站内信，链接到审批中心：
@@ -278,7 +280,7 @@ POST /api/tasks/{taskId}:complete
 | 让业务单据走审批 | 实现 `IWorkflowBusinessHandler` 并 `AddWorkflowBusiness<T>()`，见[审批业务接入](./approval#审批业务接入) |
 | 新的受理人规则（如「项目经理」） | 实现框架的 `IAssigneeProvider`（规则类型名、按参数解析出用户 ID），在包的 `Configure` 里 `services.AddAssigneeProvider<T>()`；设计器的规则编辑器要能选到它，还要在前端的设计器接线里登记规则类型 |
 | 新的活动（如调用 ERP） | 实现框架的 `IActivity`（要补偿就同时实现 `ICompensableActivity`）并登记；设计器面板只列 `activity-types` 白名单里的活动，新活动要进白名单并在前端的设计器接线里登记 |
-| 订阅流程事件 | 订阅框架的 `workflow.*` 主题（`AddMessageHandler<T>(topic)`），按消息 ID 幂等处理；只关心审批结论的订阅公开事件 `basicapp.workflow.approval-completed` |
+| 订阅流程事件 | 订阅框架的 `workflow.*` 主题（`AddMessageHandler<T>(topic)`），按消息 ID 幂等处理；只关心审批结论的订阅公开事件 `basicapp.workflow.approval-completed`，跟进每条待办的订阅 `basicapp.workflow.task-*` |
 | 插件贡献审批业务 | 旁挂清单写 `workflow.business` 扩展点，见[插件](./plugins#审批业务) |
 
 ## 常见问题

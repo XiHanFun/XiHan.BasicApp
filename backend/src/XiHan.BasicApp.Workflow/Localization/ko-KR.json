@@ -189,5 +189,10 @@
   "workflow.notify.fault_content": "당신이 기안한 워크플로 \"{instance}\"에 오류가 났습니다: {reason}",
   "jobs.workflow.receipts.cleanup.title": "워크플로 이벤트 수신 기록 정리",
   "jobs.workflow.receipts.cleanup.description": "90일이 지난 워크플로 이벤트 수신 기록을 삭제합니다. 수신 기록은 같은 이벤트의 중복 처리를 막는 용도이며 재전달은 모두 이 기간 안에 일어납니다. 플랫폼과 각 테넌트를 따로 정리합니다.",
-  "workflow.public_events.approval_completed": "결재 완료"
+  "workflow.public_events.approval_completed": "결재 완료",
+  "workflow.public_events.task_created": "할 일 도착",
+  "workflow.public_events.task_completed": "할 일 처리",
+  "workflow.public_events.task_returned": "할 일 반려",
+  "workflow.public_events.task_transferred": "할 일 전달",
+  "workflow.public_events.task_urged": "할 일 독촉"
 }

@@ -106,6 +106,11 @@ public sealed class WorkflowFeature : IFeature
         // 公开事件：审批业务的顶层实例走到结论，转发给插件等关心结果的一方；登记后 Webhook 订阅才列出，模块关掉时不登记
         context.Services.AddMessageHandler<ApprovalCompletedRelay>(WorkflowTopics.InstanceCompleted);
         context.Services.AddPublicEvent(Topics.WorkflowApprovalCompleted);
+        foreach (var (task, topic) in WorkflowTaskEventRelay.Relayed)
+        {
+            context.Services.AddMessageHandler<WorkflowTaskEventRelay>(task);
+            context.Services.AddPublicEvent(topic);
+        }
         context.Services.AddScoped<IWorkbenchWidgetProvider, WorkflowWidgets>();
 
         // 构造一次登记表：同一业务码登记两次在启动阶段就失败；配置写错的值也在启动阶段失败

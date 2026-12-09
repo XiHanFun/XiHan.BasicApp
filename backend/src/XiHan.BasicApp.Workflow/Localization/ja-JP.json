@@ -189,5 +189,10 @@
   "workflow.notify.fault_content": "あなたが起票したワークフロー「{instance}」が障害になりました：{reason}",
   "jobs.workflow.receipts.cleanup.title": "ワークフローイベント受領記録のクリーンアップ",
   "jobs.workflow.receipts.cleanup.description": "90 日より前のワークフローイベント受領記録を削除します。受領記録は同じイベントの二重処理を防ぐためだけのもので、再配信はすべてこの期間内に起こります。プラットフォームと各テナントを個別に処理します。",
-  "workflow.public_events.approval_completed": "承認の完了"
+  "workflow.public_events.approval_completed": "承認の完了",
+  "workflow.public_events.task_created": "タスクの到着",
+  "workflow.public_events.task_completed": "タスクの処理",
+  "workflow.public_events.task_returned": "タスクの差し戻し",
+  "workflow.public_events.task_transferred": "タスクの転送",
+  "workflow.public_events.task_urged": "タスクの督促"
 }

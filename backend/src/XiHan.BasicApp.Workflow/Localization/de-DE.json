@@ -189,5 +189,10 @@
   "workflow.notify.fault_content": "Der von Ihnen gestartete Workflow „{instance}“ ist fehlgeschlagen: {reason}",
   "jobs.workflow.receipts.cleanup.title": "Workflow-Ereignisbelege bereinigen",
   "jobs.workflow.receipts.cleanup.description": "Löscht Workflow-Ereignisbelege, die älter als 90 Tage sind. Belege verhindern nur die doppelte Verarbeitung desselben Ereignisses, und erneute Zustellungen liegen alle innerhalb dieses Zeitraums; Plattform und Mandanten werden getrennt bereinigt.",
-  "workflow.public_events.approval_completed": "Genehmigung abgeschlossen"
+  "workflow.public_events.approval_completed": "Genehmigung abgeschlossen",
+  "workflow.public_events.task_created": "Aufgabe eingegangen",
+  "workflow.public_events.task_completed": "Aufgabe bearbeitet",
+  "workflow.public_events.task_returned": "Aufgabe zurückgegeben",
+  "workflow.public_events.task_transferred": "Aufgabe weitergeleitet",
+  "workflow.public_events.task_urged": "Aufgabe angemahnt"
 }
