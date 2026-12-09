@@ -4,6 +4,7 @@
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Jobs;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
@@ -88,7 +89,7 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
             context.CancellationToken).ConfigureAwait(false);
         var sent = records.Where(r => TenantExpiryReminderJob.SameInstant(r.ExpiresAt, expiresAt))
             .OrderBy(static r => r.CreatedAt)
-            .Select(static r => new TenantExpiryReminderItem(r.Days, r.CreatedAt, r.RecipientCount, r.PlatformRecipientCount, r.ErrorCode, r.ErrorMessage))
+            .Select(r => new TenantExpiryReminderItem(r.Days, r.CreatedAt, r.RecipientCount, r.PlatformRecipientCount, r.ErrorCode, StoredErrors.Text(context, r.ErrorMessageKey, r.ErrorArguments, r.ErrorMessage)))
             .ToList();
         var now = clock.GetUtcNow();
         var next = settings.IsEnabled && tenant.Status == TenantStatus.Active && expiresAt > now

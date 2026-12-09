@@ -11,6 +11,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Runtime.MultiTenancy;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
 using XiHan.Framework.Domain.Specifications;
@@ -243,6 +244,8 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
             PlatformRecipientCount = platformCount,
             ErrorCode = delivered.IsFailure ? delivered.Error!.Code : null,
             ErrorMessage = delivered.IsFailure ? Truncate(delivered.Error!.Message, 1024) : null,
+            ErrorMessageKey = delivered.IsFailure ? delivered.Error!.MessageKey : null,
+            ErrorArguments = delivered.IsFailure && StoredErrors.ArgumentsOf(delivered.Error!) is { Length: <= 1024 } arguments ? arguments : null,
         };
         var added = await context.Services.GetRequiredService<IRepository<SysTenantExpiryReminder, Guid>>().AddAsync(record, context.CancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : Result.Success();

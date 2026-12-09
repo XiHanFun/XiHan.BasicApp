@@ -66,4 +66,19 @@ public sealed class SysTenantExpiryReminder : AppRecord
     /// </summary>
     [SugarColumn(ColumnName = "error_message", Length = 1024, IsNullable = true, ColumnDescription = "租户那侧没送达的原因（进程缺省区域）")]
     public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// 租户那侧没送达的消息键
+    /// </summary>
+    /// <remarks>
+    /// 读取时按查看人的区域翻译
+    /// </remarks>
+    [SugarColumn(ColumnName = "error_message_key", Length = 256, IsNullable = true, ColumnDescription = "租户那侧没送达的消息键")]
+    public string? ErrorMessageKey { get; set; }
+
+    /// <summary>
+    /// 租户那侧没送达的消息参数（JSON）
+    /// </summary>
+    [SugarColumn(ColumnName = "error_arguments", Length = 1024, IsNullable = true, ColumnDescription = "租户那侧没送达的消息参数（JSON）")]
+    public string? ErrorArguments { get; set; }
 }

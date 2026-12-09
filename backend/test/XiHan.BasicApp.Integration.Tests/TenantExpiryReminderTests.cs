@@ -124,6 +124,16 @@ public sealed class TenantExpiryReminderTests : IDisposable
         Assert.Equal((7, 1, 1, JsonValueKind.Null), (sent.GetProperty("days").GetInt32(), sent.GetProperty("recipientCount").GetInt32(), sent.GetProperty("platformRecipientCount").GetInt32(), sent.GetProperty("errorCode").ValueKind));
         Assert.Equal(1, contosoReminder.GetProperty("nextDays").GetInt32());
         Assert.Equal(RuntimeErrors.TenantDatabaseNotReady, Assert.Single((await ReminderAsync(isolated)).GetProperty("sent").EnumerateArray()).GetProperty("errorCode").GetString());
+
+        // 没送达的原因按查看人的区域翻译：作业写入时只存消息键与参数
+        using (var request = BasicAppTestServer.Request(HttpMethod.Get, $"/api/tenants/{isolated}", null, platform))
+        {
+            request.Headers.AcceptLanguage.ParseAdd("zh-CN");
+            var (_, localized) = await server.SendAsync(request);
+            var reason = Assert.Single(localized.GetProperty("expiryReminder").GetProperty("sent").EnumerateArray()).GetProperty("errorMessage").GetString();
+            Assert.Contains("独立数据库还没有初始化", reason);
+        }
+
         var emptySent = Assert.Single((await ReminderAsync(empty)).GetProperty("sent").EnumerateArray());
         Assert.Equal(("TENANCY_VALIDATION_011", 0, 1), (emptySent.GetProperty("errorCode").GetString(), emptySent.GetProperty("recipientCount").GetInt32(), emptySent.GetProperty("platformRecipientCount").GetInt32()));
         var pausedReminder = await ReminderAsync(paused);
