@@ -115,7 +115,7 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types) : 
 
         var definition = new JobDefinition(name, jobType)
         {
-            Triggers = [new JobTriggerDefinition(JobTriggerDefinition.DefaultName, schedule)],
+            Triggers = JobViews.TriggersOf(JobTriggerDefinition.DefaultName, schedule),
             Data = data,
             AllowConcurrent = request.AllowConcurrent,
             Retry = JobViews.RetryOf(request.MaxRetries, request.RetryDelaySeconds, request.RetryBackoff, request.RetryMaxDelaySeconds),

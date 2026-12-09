@@ -42,6 +42,15 @@ public sealed class MaintenanceJobRegistrationTests : IDisposable
         Assert.Equal(JsonValueKind.Null, job.GetProperty("retry").ValueKind);
         Assert.Equal(JsonValueKind.Null, job.GetProperty("timeoutSeconds").ValueKind);
 
+        // 只手动执行即没有触发器：新建与改计划都收 manual
+        var (manual, manualJob) = await SendAsync(server, HttpMethod.Post, "/api/jobs", new { name = "reports.manual", jobType, expression = "manual" }, platform);
+        Assert.True(manual == HttpStatusCode.Created, manualJob.ToString());
+        Assert.Equal(0, manualJob.GetProperty("triggers").GetArrayLength());
+        var (toManual, toManualJob) = await SendAsync(server, HttpMethod.Post, "/api/jobs/reports.manual:reschedule", new { expression = "every 01:00:00" }, platform);
+        Assert.Equal((HttpStatusCode.OK, 1), (toManual, toManualJob.GetProperty("triggers").GetArrayLength()));
+        var (backToManual, backToManualJob) = await SendAsync(server, HttpMethod.Post, "/api/jobs/reports.manual:reschedule", new { expression = "manual" }, platform);
+        Assert.Equal((HttpStatusCode.OK, 0), (backToManual, backToManualJob.GetProperty("triggers").GetArrayLength()));
+
         // 重试与执行时限：新建带上；修改计划按请求整体替换（不填即不重试、不限时），只给次数时间隔取缺省 60 秒
         var (_, retried) = await SendAsync(server, HttpMethod.Post, "/api/jobs", new { name = "reports.retried", jobType, expression = "every 01:00:00", timeoutSeconds = 120, maxRetries = 3, retryDelaySeconds = 30, retryBackoff = "Exponential", retryMaxDelaySeconds = 600 }, platform);
         Assert.Equal(120, retried.GetProperty("timeoutSeconds").GetInt64());

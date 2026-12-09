@@ -104,7 +104,7 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
         var trigger = active.Count == 1 ? active[0].Name : JobTriggerDefinition.DefaultName;
         var definition = new JobDefinition(name, jobType)
         {
-            Triggers = [new JobTriggerDefinition(trigger, schedule)],
+            Triggers = JobViews.TriggersOf(trigger, schedule),
             Data = status.Job.Data.DeepClone().AsObject(),
             AllowConcurrent = status.Job.AllowConcurrent,
             RunOnEveryInstance = status.Job.RunOnEveryInstance,

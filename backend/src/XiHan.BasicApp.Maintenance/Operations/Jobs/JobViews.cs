@@ -116,6 +116,15 @@ internal static class JobViews
             : null;
 
     /// <summary>
+    /// 计划的触发器
+    /// </summary>
+    /// <remarks>
+    /// 只手动执行（<c>manual</c>）即没有触发器：框架不收手动计划的触发器
+    /// </remarks>
+    public static IReadOnlyList<JobTriggerDefinition> TriggersOf(string name, JobSchedule schedule)
+        => schedule.Kind == JobScheduleKind.Manual ? [] : [new JobTriggerDefinition(name, schedule)];
+
+    /// <summary>
     /// 由请求的秒数拼出执行时限
     /// </summary>
     public static TimeSpan? TimeoutOf(long? seconds) => seconds is { } value ? TimeSpan.FromSeconds(value) : null;
