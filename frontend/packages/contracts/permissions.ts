@@ -272,7 +272,7 @@ export const permissionDefinitions = {
   'workflow.workflow-definitions.delete': { code: 'workflow.workflow-definitions.delete', displayName: 'Delete workflow definitions', description: 'Delete draft workflow definitions.' },
   'workflow.workflow-definitions.read': { code: 'workflow.workflow-definitions.read', displayName: 'Read workflow definitions', description: 'View the workflow definitions of the caller\'s side and their documents.' },
   'workflow.workflow-definitions.update': { code: 'workflow.workflow-definitions.update', displayName: 'Update workflow definitions', description: 'Edit drafts, publish, disable and archive workflow definitions.' },
-  'workflow.workflow-instances.execute': { code: 'workflow.workflow-instances.execute', displayName: 'Execute workflow instances', description: 'Start, cancel, terminate and retry instances and publish signals.' },
+  'workflow.workflow-instances.execute': { code: 'workflow.workflow-instances.execute', displayName: 'Execute workflow instances', description: 'Start, cancel, terminate and retry instances, publish signals, reassign tasks and jump to a node.' },
   'workflow.workflow-instances.read': { code: 'workflow.workflow-instances.read', displayName: 'Read workflow instances', description: 'View the workflow instances of the caller\'s side, their history and waits, and any approval detail.' },
   'workflow.workflow-instances.update': { code: 'workflow.workflow-instances.update', displayName: 'Suspend and resume workflow instances', description: 'Suspend and resume running workflow instances.' },
 } as const
@@ -753,7 +753,9 @@ export const operationPermission: Partial<Record<OperationId, Permission>> = {
   'workflow-definitions.update': 'workflow.workflow-definitions.update',
   'workflow-instances.cancel': 'workflow.workflow-instances.execute',
   'workflow-instances.get': 'workflow.workflow-instances.read',
+  'workflow-instances.jump': 'workflow.workflow-instances.execute',
   'workflow-instances.list': 'workflow.workflow-instances.read',
+  'workflow-instances.reassign': 'workflow.workflow-instances.execute',
   'workflow-instances.resume': 'workflow.workflow-instances.update',
   'workflow-instances.retry': 'workflow.workflow-instances.execute',
   'workflow-instances.signal': 'workflow.workflow-instances.execute',

@@ -2,7 +2,7 @@
  * 审批流程步骤条（approval-steps.ts）的单元测试
  *
  * 锁定：进行中时待办那一步是当前步、末尾补「结束」占位；同一节点的多位待办人、连续抄送与一次催办各合成一步；
- * 按审批代理转出单独一步；通过、驳回、退回、撤回与终止的色调；没有待办时当前步落在「结束」上
+ * 按审批代理转出与管理员改派各单独一步，一次跳转作废的多条待办合成一步；通过、驳回、退回、撤回与终止的色调；没有待办时当前步落在「结束」上
  */
 import type { ApprovalTimelineItem } from '@/modules/workflow/views/approvals/approval-steps'
 import type { WorkflowApprovalTimelineKind } from '~/contracts'
@@ -169,6 +169,42 @@ describe('审批流程步骤条', () => {
       lines: ['workflow.approvals.tl_delegated{"user":"张总","targets":"王副总"}', '休假期间'],
     })
     expect(value).toBe(2)
+  })
+
+  it('管理员改派单独一步；一次跳转作废的多条待办合成一步，标警示色', () => {
+    const jumped = (userName: string) => item('Jumped', {
+      nodeId: 'gm',
+      nodeName: '会签',
+      userName,
+      targetNodeName: '主管审批',
+      comment: '重新审',
+      time: '2026-10-14T15:00:00+08:00',
+    })
+    const { steps } = buildApprovalSteps(t, [
+      started,
+      item('Reassigned', {
+        nodeId: 'gm',
+        nodeName: '会签',
+        userName: '张总',
+        targetUserNames: ['王总'],
+        comment: '出差',
+      }),
+      jumped('王总'),
+      jumped('李总'),
+      item('Pending', { nodeId: 'leader', nodeName: '主管审批', userName: '赵经理' }),
+    ])
+
+    expect(steps.slice(1, 3)).toMatchObject([
+      {
+        title: '会签',
+        lines: ['workflow.approvals.tl_reassigned{"user":"张总","targets":"王总"}', '出差'],
+      },
+      {
+        title: '会签',
+        tone: 'warning',
+        lines: ['workflow.approvals.tl_jumped{"user":"王总、李总","node":"主管审批"}', '重新审'],
+      },
+    ])
   })
 
   it('同一节点连续抄送合成一步', () => {

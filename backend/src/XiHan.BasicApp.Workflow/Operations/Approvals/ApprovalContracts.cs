@@ -108,7 +108,7 @@ public sealed record GetApprovalRequest(Guid Id, Guid? TaskId = null);
 /// <param name="CanUrge">调用方能否催办（发起人，且实例运行中、有待办）；冷却中的照样为真，催办时再说明还要等多久</param>
 /// <param name="Business">审批业务的单据（不是审批业务的顶层实例为空）</param>
 /// <param name="Task">调用方在这个实例里的待办（没有时为空）</param>
-/// <param name="Timeline">审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 代理 / 抄送与无人时的自动处理（按时间）、结束或当前待办</param>
+/// <param name="Timeline">审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）、结束或当前待办</param>
 public sealed record WorkflowApprovalDetailResponse(
     Guid InstanceId,
     string Title,
@@ -167,14 +167,14 @@ public sealed record WorkflowReturnTargetResponse(string NodeId, string NodeName
 /// <param name="Kind">种类</param>
 /// <param name="NodeId">节点 ID</param>
 /// <param name="NodeName">节点名</param>
-/// <param name="UserId">办理人、催办的发起人、代理的委托人、被抄送人或待办人</param>
+/// <param name="UserId">办理人、催办的发起人、代理的委托人、被改派或跳转作废的受理人、被抄送人或待办人</param>
 /// <param name="UserName">显示名</param>
 /// <param name="Outcome">结论</param>
 /// <param name="Comment">意见、故障或取消的原因</param>
-/// <param name="TargetUserNames">转办、加签、催办与代理的目标</param>
+/// <param name="TargetUserNames">转办、加签、催办、代理与改派的目标</param>
 /// <param name="InstanceStatus">结束时实例的状态</param>
 /// <param name="Time">时间</param>
-/// <param name="TargetNodeName">退回的目标节点</param>
+/// <param name="TargetNodeName">退回与跳转的目标节点</param>
 public sealed record WorkflowApprovalTimelineItem(
     WorkflowApprovalTimelineKind Kind,
     string? NodeId,
@@ -247,6 +247,16 @@ public enum WorkflowApprovalTimelineKind
     /// 按审批代理转给代理人
     /// </summary>
     Delegated = 22,
+
+    /// <summary>
+    /// 管理员改派
+    /// </summary>
+    Reassigned = 23,
+
+    /// <summary>
+    /// 管理员跳转，在办的待办作废
+    /// </summary>
+    Jumped = 24,
 }
 
 /// <summary>

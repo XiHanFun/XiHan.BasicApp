@@ -13,11 +13,12 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 待办的审批动作：退回、催办与审批代理
+/// 待办的审批动作：退回、催办、审批代理，以及管理员的改派与跳转
 /// </summary>
 /// <remarks>
 /// 退回到上一步与指定节点：可退回的节点、参与关系与分区、审批业务的改动前校验、审批记录与轨迹；并行分支里退回整段并行重来，汇合不会等不齐
 /// 催办的冷却与通知；审批代理的校验、只管本人与分区，生效期间新到的待办转给代理人、代理不接力、业务不许转办时留在原处
+/// 改派与跳转要实例的执行权限、只在本侧，目标的校验、审批记录与轨迹、不进「我已审批」，审批业务的改动前校验
 /// </remarks>
 public sealed class WorkflowTaskActionsTests : IDisposable
 {
@@ -275,6 +276,55 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         Assert.NotNull((await TaskAsync(server, direct, tokens["alice"])).TaskId);
     }
 
+    [Fact]
+    public async Task ReassignAndJump_AreAdministratorInterventions()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: static builder => builder.Services.AddWorkflowBusiness<VetoingBusiness>());
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol");
+        await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        var instance = await StartAsync(server, platform, "tests-return", "doc-1");
+        var (aliceTask, _) = await TaskAsync(server, instance, tokens["alice"]);
+        string Reassign(string taskId, string target, string? reason = null) => Json(new { taskId, targetUserId = target, reason });
+
+        // 改派要实例的执行权限、只在本侧；待办要在这个实例里，新受理人要是在用账号
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:reassign", Reassign(aliceTask, ids["carol"]), tokens["alice"])).Status);
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_102"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:reassign", Reassign(aliceTask, ids["carol"]), tenant)));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:reassign", Reassign(Guid.NewGuid().ToString(), ids["carol"]), platform)));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_106"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:reassign", Reassign(aliceTask, Guid.NewGuid().ToString()), platform)));
+
+        // 改派：新受理人收到带原因的转办通知；原受理人的「我已审批」里没有它，轨迹里是一步改派
+        var (reassigned, result) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:reassign", Reassign(aliceTask, ids["carol"], "alice is away"), platform);
+        Assert.Equal((HttpStatusCode.OK, "Running"), (reassigned, result.GetProperty("instanceStatus").GetString()));
+        Assert.Equal(aliceTask, (await TaskAsync(server, instance, tokens["carol"])).TaskId);
+        Assert.Empty(await ListAsync(server, "tasks", tokens["alice"]));
+        await EventuallyAsync(async () => (await ListAsync(server, "inbox", tokens["carol"])).Any(static i => i.GetProperty("content").GetString()!.Contains("alice is away", StringComparison.Ordinal)));
+        Assert.Empty(await ListAsync(server, "approvals", tokens["alice"], suffix: "list-done"));
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var reassignedStep = Assert.Single(detail.GetProperty("timeline").EnumerateArray(), static t => t.GetProperty("kind").GetString() == "Reassigned");
+        Assert.Equal(("Alice", "alice is away", "Carol"), (reassignedStep.GetProperty("userName").GetString(), reassignedStep.GetProperty("comment").GetString(), Assert.Single(reassignedStep.GetProperty("targetUserNames").EnumerateArray()).GetString()));
+        await CompleteAsync(server, instance, tokens["carol"]);
+
+        // 跳转：目标只能是这个定义里的审批节点或并行网关；跳回第一步，第二步的待办作废，第一步按规则重新找人
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_135"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:jump", """{"targetNodeId":"approved"}""", platform)));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_135"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:jump", """{"targetNodeId":"nope"}""", platform)));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_102"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:jump", """{"targetNodeId":"first"}""", tenant)));
+        var (jumped, jumpedBody) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{instance}:jump", """{"targetNodeId":"first","reason":"redo first"}""", platform);
+        Assert.Equal((HttpStatusCode.OK, "Running"), (jumped, jumpedBody.GetProperty("instanceStatus").GetString()));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["bob"]));
+        Assert.NotEqual(aliceTask, (await TaskAsync(server, instance, tokens["alice"])).TaskId);
+        Assert.Empty(await ListAsync(server, "approvals", tokens["bob"], suffix: "list-done"));
+        (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var jumpedStep = Assert.Single(detail.GetProperty("timeline").EnumerateArray(), static t => t.GetProperty("kind").GetString() == "Jumped");
+        Assert.Equal(("Bob", "redo first", "First review"), (jumpedStep.GetProperty("userName").GetString(), jumpedStep.GetProperty("comment").GetString(), jumpedStep.GetProperty("targetNodeName").GetString()));
+
+        // 审批业务不许改派与跳转的单据两样都拒绝
+        var vetoed = await StartAsync(server, platform, "tests-return", VetoingBusiness.Vetoed);
+        var (vetoedTask, _) = await TaskAsync(server, vetoed, tokens["alice"]);
+        Assert.Equal((HttpStatusCode.Conflict, "TESTS_CONFLICT_001"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{vetoed}:reassign", Reassign(vetoedTask, ids["carol"]), platform)));
+        Assert.Equal((HttpStatusCode.Conflict, "TESTS_CONFLICT_001"), Code(await SendAsync(server, HttpMethod.Post, $"/api/workflow-instances/{vetoed}:jump", """{"targetNodeId":"second"}""", platform)));
+    }
+
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)
     {
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -364,7 +414,7 @@ public sealed class WorkflowTaskActionsTests : IDisposable
     }
 
     /// <summary>
-    /// 单据 <see cref="Vetoed"/> 不许退回、不许转办的审批业务
+    /// 单据 <see cref="Vetoed"/> 不许退回、转办、改派与跳转的审批业务
     /// </summary>
     private sealed class VetoingBusiness : IWorkflowBusinessHandler
     {
@@ -375,7 +425,7 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         public ValueTask<Result> OnTaskCompletingAsync(WorkflowBusinessTask task, InvocationContext context) => ValueTask.FromResult(Result.Success());
 
         public ValueTask<Result> OnChangingAsync(WorkflowBusinessChange change, InvocationContext context)
-            => ValueTask.FromResult(change.Kind is WorkflowBusinessChangeKind.Return or WorkflowBusinessChangeKind.Transfer && change.BusinessId == Vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());
+            => ValueTask.FromResult(change.Kind is WorkflowBusinessChangeKind.Return or WorkflowBusinessChangeKind.Transfer or WorkflowBusinessChangeKind.Reassign or WorkflowBusinessChangeKind.Jump && change.BusinessId == Vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());
 
         public ValueTask<Result> OnOutcomeAsync(WorkflowBusinessOutcome outcome, InvocationContext context) => ValueTask.FromResult(Result.Success());
 

@@ -178,6 +178,38 @@ export function buildApprovalSteps(t: Translate, timeline: readonly ApprovalTime
           time: item.time,
         })
         break
+      case 'Reassigned':
+        steps.push({
+          key: `reassigned-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_reassigned', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
+      case 'Jumped': {
+        // 跳转给这个节点每条作废的待办各记一条（会签有多条）：一分钟内同节点、同目标、同一句原因的连续记录就是同一次跳转，合成一步
+        const node = item.targetNodeName || t('workflow.approvals.step_node')
+        const group = `jumped-${item.nodeId ?? ''}-${node}-${item.comment ?? ''}`
+        const last = steps.at(-1)
+        if (last?.group === group && last.users && withinMinute(last.time, item.time)) {
+          last.users.push(user)
+          last.lines = withComment(t('workflow.approvals.tl_jumped', {
+            user: last.users.join('、'),
+            node,
+          }), item.comment)
+          break
+        }
+        steps.push({
+          key: `${group}-${index}`,
+          group,
+          users: [user],
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_jumped', { user, node }), item.comment),
+          time: item.time,
+          tone: 'warning',
+        })
+        break
+      }
       case 'AddedAssignees':
         steps.push({
           key: `added-${index}`,

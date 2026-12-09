@@ -406,7 +406,7 @@ export type WebhookSubscriptionStatus = (typeof WebhookSubscriptionStatus)[numbe
 export const WorkbenchWidgetKind = ['Metric', 'Chart', 'List'] as const
 export type WorkbenchWidgetKind = (typeof WorkbenchWidgetKind)[number]
 
-export const WorkflowApprovalTimelineKind = ['Started', 'Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'AutoDecided', 'Pending', 'Finished', 'Returned', 'Urged', 'Delegated'] as const
+export const WorkflowApprovalTimelineKind = ['Started', 'Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'AutoDecided', 'Pending', 'Finished', 'Returned', 'Urged', 'Delegated', 'Reassigned', 'Jumped'] as const
 export type WorkflowApprovalTimelineKind = (typeof WorkflowApprovalTimelineKind)[number]
 
 export const WorkflowBusinessStatus = ['Running', 'Suspended', 'Completed', 'Canceled', 'Faulted', 'Terminated'] as const
@@ -424,7 +424,7 @@ export type WorkflowInstanceStatus = (typeof WorkflowInstanceStatus)[number]
 export const WorkflowNodeInstanceStatus = ['Running', 'Suspended', 'Completed', 'Canceled', 'Faulted', 'Compensated'] as const
 export type WorkflowNodeInstanceStatus = (typeof WorkflowNodeInstanceStatus)[number]
 
-export const WorkflowTaskRecordAction = ['Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'Returned', 'Urged', 'Delegated'] as const
+export const WorkflowTaskRecordAction = ['Completed', 'Transferred', 'AddedAssignees', 'CarbonCopied', 'Returned', 'Urged', 'Delegated', 'Reassigned', 'Jumped'] as const
 export type WorkflowTaskRecordAction = (typeof WorkflowTaskRecordAction)[number]
 
 /** 全部枚举：类型名 → 成员 */

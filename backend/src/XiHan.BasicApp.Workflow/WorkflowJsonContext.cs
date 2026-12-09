@@ -73,4 +73,6 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(CreateMyWorkflowDelegationRequest))]
 [JsonSerializable(typeof(UpdateMyWorkflowDelegationRequest))]
 [JsonSerializable(typeof(MyWorkflowDelegationIdsRequest))]
+[JsonSerializable(typeof(ReassignWorkflowInstanceTaskRequest))]
+[JsonSerializable(typeof(JumpWorkflowInstanceRequest))]
 public sealed partial class WorkflowJsonContext : JsonSerializerContext;

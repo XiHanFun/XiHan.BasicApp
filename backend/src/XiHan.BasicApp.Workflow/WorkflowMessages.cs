@@ -119,6 +119,16 @@ public static class WorkflowMessages
     public const string SignalInstancesDescription = "workflow_instances.signal.description";
 
     /// <summary>
+    /// 改派待办的说明
+    /// </summary>
+    public const string ReassignInstanceTaskDescription = "workflow_instances.reassign.description";
+
+    /// <summary>
+    /// 跳转流程实例的说明
+    /// </summary>
+    public const string JumpInstanceDescription = "workflow_instances.jump.description";
+
+    /// <summary>
     /// 选用户的说明
     /// </summary>
     public const string AssigneeUsersDescription = "workflow_assignees.users.description";
@@ -421,6 +431,14 @@ public static class WorkflowMessages
     /// 调用方不是用户，不能设置审批代理
     /// </summary>
     public const string DelegationNoUser = "workflow.delegations.no_user";
+
+    /// <summary>
+    /// 跳转的目标不是这个定义里的审批节点或并行网关
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>
+    /// </remarks>
+    public const string JumpTargetInvalid = "workflow.instances.jump_target_invalid";
 
     /// <summary>
     /// 待办通知的标题

@@ -99,7 +99,7 @@ public sealed record PluginBusinessOperations
     /// 改动前校验：<c>{ businessId, instanceId, kind }</c>
     /// </summary>
     /// <remarks>
-    /// <c>kind</c> 是 <c>transfer</c>、<c>addAssignees</c>、<c>withdraw</c>、<c>cancel</c>、<c>terminate</c>、<c>retry</c>、<c>suspend</c> 或 <c>resume</c>；为空即不校验
+    /// <c>kind</c> 是 <c>transfer</c>、<c>addAssignees</c>、<c>withdraw</c>、<c>cancel</c>、<c>terminate</c>、<c>retry</c>、<c>suspend</c>、<c>resume</c>、<c>return</c>、<c>reassign</c> 或 <c>jump</c>；为空即不校验
     /// </remarks>
     public string? Changing { get; set; }
 

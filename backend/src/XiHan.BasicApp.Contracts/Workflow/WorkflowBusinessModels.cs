@@ -165,6 +165,16 @@ public enum WorkflowBusinessChangeKind
     /// 审批人退回到前面的节点
     /// </summary>
     Return = 20,
+
+    /// <summary>
+    /// 管理员把一条待办改派给另一位受理人
+    /// </summary>
+    Reassign = 21,
+
+    /// <summary>
+    /// 管理员把实例跳转到指定节点
+    /// </summary>
+    Jump = 22,
 }
 
 /// <summary>

@@ -528,7 +528,7 @@
     {
       "name": "workflow-instances",
       "x-displayName": "Workflow instances",
-      "description": "List and inspect workflow instances, start them, and cancel, terminate, retry, suspend, resume or signal them."
+      "description": "List and inspect workflow instances, start them, and cancel, terminate, retry, suspend, resume or signal them, reassign their tasks or jump to a node."
     }
   ],
   "paths": {
@@ -4911,7 +4911,7 @@
                       ]
                     },
                     "timeline": {
-                      "description": "\u5BA1\u6279\u8F68\u8FF9\uFF1A\u53D1\u8D77\u3001\u529E\u7406 / \u9000\u56DE / \u8F6C\u529E / \u52A0\u7B7E / \u50AC\u529E / \u4EE3\u7406 / \u6284\u9001\u4E0E\u65E0\u4EBA\u65F6\u7684\u81EA\u52A8\u5904\u7406\uFF08\u6309\u65F6\u95F4\uFF09\u3001\u7ED3\u675F\u6216\u5F53\u524D\u5F85\u529E",
+                      "description": "\u5BA1\u6279\u8F68\u8FF9\uFF1A\u53D1\u8D77\u3001\u529E\u7406 / \u9000\u56DE / \u8F6C\u529E / \u52A0\u7B7E / \u50AC\u529E / \u4EE3\u7406 / \u6539\u6D3E / \u8DF3\u8F6C / \u6284\u9001\u4E0E\u65E0\u4EBA\u65F6\u7684\u81EA\u52A8\u5904\u7406\uFF08\u6309\u65F6\u95F4\uFF09\u3001\u7ED3\u675F\u6216\u5F53\u524D\u5F85\u529E",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/WorkflowApprovalTimelineItem"
@@ -62362,12 +62362,12 @@
         },
         "responses": {
           "200": {
-            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "WorkflowTaskActionResponse",
-                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
                   "type": "object",
                   "properties": {
                     "instanceId": {
@@ -62479,12 +62479,12 @@
         },
         "responses": {
           "200": {
-            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "WorkflowTaskActionResponse",
-                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
                   "type": "object",
                   "properties": {
                     "instanceId": {
@@ -62589,12 +62589,12 @@
         },
         "responses": {
           "200": {
-            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "WorkflowTaskActionResponse",
-                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
                   "type": "object",
                   "properties": {
                     "instanceId": {
@@ -62697,12 +62697,12 @@
         },
         "responses": {
           "200": {
-            "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "WorkflowTaskActionResponse",
-                  "description": "\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\u6216\u52A0\u7B7E\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
                   "type": "object",
                   "properties": {
                     "instanceId": {
@@ -72608,6 +72608,229 @@
                     "variables",
                     "nodes",
                     "waits"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-instances/{id}:jump": {
+      "post": {
+        "operationId": "workflow-instances.jump",
+        "tags": [
+          "workflow-instances"
+        ],
+        "summary": "Jump a workflow instance",
+        "description": "An administrator moves the instance to a chosen approval node or parallel gateway to run again; open tasks are dropped.\n\nRequires permission workflow.workflow-instances.execute (Execute workflow instances).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "workflow.workflow-instances.execute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+            "required": true,
+            "schema": {
+              "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u8DF3\u8F6C\u6D41\u7A0B\u5B9E\u4F8B",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "JumpWorkflowInstanceRequest",
+                "description": "\u8DF3\u8F6C\u6D41\u7A0B\u5B9E\u4F8B",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "targetNodeId": {
+                    "description": "\u76EE\u6807\u8282\u70B9\uFF08\u8FD9\u4E2A\u5B9A\u4E49\u91CC\u7684\u5BA1\u6279\u8282\u70B9\u6216\u5E76\u884C\u7F51\u5173\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "reason": {
+                    "description": "\u539F\u56E0\uFF08\u8FDB\u5BA1\u6279\u8F68\u8FF9\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "targetNodeId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowTaskActionResponse",
+                  "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "type": "object",
+                  "properties": {
+                    "instanceId": {
+                      "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "instanceStatus": {
+                      "description": "\u5B9E\u4F8B\u72B6\u6001",
+                      "$ref": "#/components/schemas/WorkflowInstanceStatus"
+                    },
+                    "faultMessage": {
+                      "description": "\u529E\u7406\u540E\u5B9E\u4F8B\u6545\u969C\u65F6\u7684\u539F\u56E0\uFF08\u5BA1\u6279\u5DF2\u8BB0\u4E0B\uFF0C\u662F\u540E\u7EED\u8282\u70B9\u6216\u4E1A\u52A1\u56DE\u5199\u51FA\u9519\uFF0C\u8981\u7BA1\u7406\u5458\u5904\u7406\u540E\u91CD\u8BD5\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "instanceId",
+                    "instanceStatus"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-instances/{id}:reassign": {
+      "post": {
+        "operationId": "workflow-instances.reassign",
+        "tags": [
+          "workflow-instances"
+        ],
+        "summary": "Reassign a task",
+        "description": "An administrator moves one open task of the instance from its current assignee to someone else, who is notified of the transfer.\n\nRequires permission workflow.workflow-instances.execute (Execute workflow instances).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "workflow.workflow-instances.execute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+            "required": true,
+            "schema": {
+              "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u6539\u6D3E\u4E00\u6761\u5F85\u529E",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ReassignWorkflowInstanceTaskRequest",
+                "description": "\u6539\u6D3E\u4E00\u6761\u5F85\u529E",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "taskId": {
+                    "description": "\u5F85\u529E\uFF08\u5B9E\u4F8B\u8BE6\u60C5\u91CC\u7528\u6237\u4EFB\u52A1\u7B49\u5F85\u7684 ID\uFF09",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "targetUserId": {
+                    "description": "\u65B0\u53D7\u7406\u4EBA\uFF08\u8FD9\u4E00\u4FA7\u7684\u5728\u7528\u8D26\u53F7\uFF09",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "description": "\u539F\u56E0\uFF08\u968F\u8F6C\u529E\u901A\u77E5\u53D1\u7ED9\u65B0\u53D7\u7406\u4EBA\uFF0C\u8FDB\u5BA1\u6279\u8F68\u8FF9\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "taskId",
+                  "targetUserId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowTaskActionResponse",
+                  "description": "\u5BA1\u6279\u52A8\u4F5C\u6216\u7BA1\u7406\u5458\u5E72\u9884\uFF08\u6539\u6D3E\u3001\u8DF3\u8F6C\uFF09\u4E4B\u540E\u7684\u5B9E\u4F8B",
+                  "type": "object",
+                  "properties": {
+                    "instanceId": {
+                      "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "instanceStatus": {
+                      "description": "\u5B9E\u4F8B\u72B6\u6001",
+                      "$ref": "#/components/schemas/WorkflowInstanceStatus"
+                    },
+                    "faultMessage": {
+                      "description": "\u529E\u7406\u540E\u5B9E\u4F8B\u6545\u969C\u65F6\u7684\u539F\u56E0\uFF08\u5BA1\u6279\u5DF2\u8BB0\u4E0B\uFF0C\u662F\u540E\u7EED\u8282\u70B9\u6216\u4E1A\u52A1\u56DE\u5199\u51FA\u9519\uFF0C\u8981\u7BA1\u7406\u5458\u5904\u7406\u540E\u91CD\u8BD5\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "instanceId",
+                    "instanceStatus"
                   ]
                 }
               }
@@ -89808,7 +90031,7 @@
             ]
           },
           "userId": {
-            "description": "\u529E\u7406\u4EBA\u3001\u50AC\u529E\u7684\u53D1\u8D77\u4EBA\u3001\u4EE3\u7406\u7684\u59D4\u6258\u4EBA\u3001\u88AB\u6284\u9001\u4EBA\u6216\u5F85\u529E\u4EBA",
+            "description": "\u529E\u7406\u4EBA\u3001\u50AC\u529E\u7684\u53D1\u8D77\u4EBA\u3001\u4EE3\u7406\u7684\u59D4\u6258\u4EBA\u3001\u88AB\u6539\u6D3E\u6216\u8DF3\u8F6C\u4F5C\u5E9F\u7684\u53D7\u7406\u4EBA\u3001\u88AB\u6284\u9001\u4EBA\u6216\u5F85\u529E\u4EBA",
             "type": [
               "string",
               "null"
@@ -89837,7 +90060,7 @@
             ]
           },
           "targetUserNames": {
-            "description": "\u8F6C\u529E\u3001\u52A0\u7B7E\u3001\u50AC\u529E\u4E0E\u4EE3\u7406\u7684\u76EE\u6807",
+            "description": "\u8F6C\u529E\u3001\u52A0\u7B7E\u3001\u50AC\u529E\u3001\u4EE3\u7406\u4E0E\u6539\u6D3E\u7684\u76EE\u6807",
             "type": "array",
             "items": {
               "type": "string"
@@ -89863,7 +90086,7 @@
             "format": "date-time"
           },
           "targetNodeName": {
-            "description": "\u9000\u56DE\u7684\u76EE\u6807\u8282\u70B9",
+            "description": "\u9000\u56DE\u4E0E\u8DF3\u8F6C\u7684\u76EE\u6807\u8282\u70B9",
             "type": [
               "string",
               "null"
@@ -89889,7 +90112,9 @@
           "Finished",
           "Returned",
           "Urged",
-          "Delegated"
+          "Delegated",
+          "Reassigned",
+          "Jumped"
         ]
       },
       "WorkflowBusinessStatus": {
@@ -90271,7 +90496,9 @@
           "CarbonCopied",
           "Returned",
           "Urged",
-          "Delegated"
+          "Delegated",
+          "Reassigned",
+          "Jumped"
         ]
       },
       "WorkflowTaskResponse": {
@@ -91726,7 +91953,7 @@
       "workflow.workflow-instances.execute": {
         "code": "workflow.workflow-instances.execute",
         "displayName": "Execute workflow instances",
-        "description": "Start, cancel, terminate and retry instances and publish signals."
+        "description": "Start, cancel, terminate and retry instances, publish signals, reassign tasks and jump to a node."
       },
       "workflow.workflow-instances.read": {
         "code": "workflow.workflow-instances.read",

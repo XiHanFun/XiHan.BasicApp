@@ -13,7 +13,7 @@
 | 节点实例 | 实例里某个节点的一次执行：开始与结束时间、结果、错误 | 引擎的节点实例表，详情里的「执行历史」 |
 | 等待点（书签） | 节点停下来等外部的东西：用户任务等人办理、延时等时间到、等待信号等外部事件、子流程等子实例结束 | 引擎的书签表，详情里的「待恢复」 |
 | 任务 | 用户任务给每个受理人的一个书签，就是「待办」 | 同上，经框架的任务服务读写 |
-| 审批记录 | 谁办理、退回、转办、加签、催办、按代理转出、被抄送了什么 | BasicApp 的 `sys_workflow_task_record` |
+| 审批记录 | 谁办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、被抄送了什么 | BasicApp 的 `sys_workflow_task_record` |
 
 引擎每次推进是一个「波次」：从当前节点往下执行，直到所有分支都停在等待点或走到结束。用户办理一个待办、定时到期或收到信号，引擎就消费对应的书签、恢复那个节点，再执行下一个波次。整个波次在调用方的事务里执行：办理待办与写业务单据要么一起提交，要么一起回滚。
 
@@ -140,8 +140,10 @@ POST /api/tasks/{taskId}:complete
 | `workflow-instances.start` | `.execute` | 发起人是调用方；按名字取最新已发布的版本，给了 `version` 取那个版本；变量是 JSON 对象（不是即 `WORKFLOW_VALIDATION_103`） |
 | `workflow-instances.cancel` / `terminate` / `retry` / `signal` | `.execute` | 取消（定义启用补偿时逆序补偿）、终止（不补偿）、故障重试、发信号；审批业务的实例先过改动前校验（发信号除外），不过的那一项记失败、不交给引擎 |
 | `workflow-instances.suspend` / `resume` | `.update` | 挂起与恢复；挂起期间书签保留，到期的不恢复 |
+| `workflow-instances.reassign` | `.execute` | 改派：把实例的一条待办（详情里用户任务等待的 ID）从当前受理人改给另一位，走框架的转办（操作者记为原受理人），新受理人收转办通知、带上原因；待办不在这个实例里 `WORKFLOW_NOTFOUND_103`，新受理人要是这一侧的在用账号（`WORKFLOW_VALIDATION_106`）、不能已是这个节点的受理人；审批业务先过改动前校验（种类 `Reassign`） |
+| `workflow-instances.jump` | `.execute` | 跳转：把运行中、挂起或故障的实例跳到指定节点，取消在办的节点与待办、清掉汇合处的等待，从目标节点重新执行、按受理人规则重新找人；目标只能是这个定义里的审批节点或并行网关（`WORKFLOW_VALIDATION_135`），并行之中跳转请选并行网关（跳到分支里的节点汇合会等不齐）；审批业务先过改动前校验（种类 `Jump`） |
 
-控制类都是批量（1–100 个），逐项返回 `BatchResult`。BasicApp 自己的错误码在 `WORKFLOW_` 前缀下从 101 起编（`WORKFLOW_NOTFOUND_101` 定义不存在、`102` 实例不存在），引擎、目录与任务服务的失败（001 段）原样返回。
+除改派与跳转一次一个实例外，控制类都是批量（1–100 个），逐项返回 `BatchResult`。改派与跳转写审批记录（改派归原受理人，跳转给每条作废的待办各写一条、归它的受理人），只进审批轨迹，不进「我已审批」；改派之后不再按新受理人的审批代理接着转。BasicApp 自己的错误码在 `WORKFLOW_` 前缀下从 101 起编（`WORKFLOW_NOTFOUND_101` 定义不存在、`102` 实例不存在），引擎、目录与任务服务的失败（001 段）原样返回。
 
 ## 受理人
 
@@ -251,7 +253,7 @@ POST /api/tasks/{taskId}:complete
 
 ## 前端
 
-`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`；「待我审批」的工具条上有「代理设置」）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
+`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`；「待我审批」的工具条上有「代理设置」）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图；行上的「跳转」与详情里待办的「改派」），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
 
 ## 进阶与大型项目建议
 

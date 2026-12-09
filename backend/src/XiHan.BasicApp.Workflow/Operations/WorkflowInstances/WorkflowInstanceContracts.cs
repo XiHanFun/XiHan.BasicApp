@@ -194,3 +194,20 @@ public sealed record SignalWorkflowInstancesRequest(
 /// </summary>
 /// <param name="Resumed">被它恢复的等待数</param>
 public sealed record SignalWorkflowInstancesResponse(int Resumed);
+
+/// <summary>
+/// 改派一条待办
+/// </summary>
+/// <param name="Id">流程实例</param>
+/// <param name="TaskId">待办（实例详情里用户任务等待的 ID）</param>
+/// <param name="TargetUserId">新受理人（这一侧的在用账号）</param>
+/// <param name="Reason">原因（随转办通知发给新受理人，进审批轨迹）</param>
+public sealed record ReassignWorkflowInstanceTaskRequest(Guid Id, Guid TaskId, Guid TargetUserId, [property: StringLength(500)] string? Reason = null);
+
+/// <summary>
+/// 跳转流程实例
+/// </summary>
+/// <param name="Id">流程实例</param>
+/// <param name="TargetNodeId">目标节点（这个定义里的审批节点或并行网关）</param>
+/// <param name="Reason">原因（进审批轨迹）</param>
+public sealed record JumpWorkflowInstanceRequest(Guid Id, [property: Required, StringLength(100)] string TargetNodeId, [property: StringLength(500)] string? Reason = null);

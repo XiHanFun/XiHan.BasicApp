@@ -7,16 +7,19 @@
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, SchemaResource } from '~/components'
 import type { ResponseOf, WorkflowInstanceStatus } from '~/contracts'
 import type { FlowNodeStatus } from '~/designers/flow'
-import { XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormFieldGroup, XhFormRoot, XhSeparator, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormFieldGroup, XhFormRoot, XhSeparator, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, renderTag, SchemaPage, XEditModal, XInput, XJsonBlock } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { toPageRequest, toSchemaPageResult, workflowInstances } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import WorkflowGraphView from '../definitions/designer/WorkflowGraphView.vue'
 import { graphStatuses, instanceStatusTone, nodeStatusTone, nodeTitles, outcomeTone, standardOutcome } from './instance-labels'
+import InstanceJumpModal from './InstanceJumpModal.vue'
+import InstanceReassignModal from './InstanceReassignModal.vue'
 
 defineOptions({ name: 'WorkflowInstancesView' })
 
@@ -24,6 +27,7 @@ type WorkflowInstanceRow = ResponseOf<'workflow-instances.list'>['items'][number
 type WorkflowInstanceDetail = ResponseOf<'workflow-instances.get'>
 
 const { t } = useI18n()
+const auth = useAuthStore()
 
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 function reload() {
@@ -260,6 +264,20 @@ const schema = computed<PageSchema>(() => ({
       visible: row => asRow(row).status === 'Faulted',
     },
     {
+      key: 'jump',
+      title: t('workflow.instances.action_jump'),
+      scope: 'row',
+      icon: 'lucide:route',
+      tone: 'warning',
+      permission: 'workflow.workflow-instances.execute',
+      // 后端按实例状态再判一次（引擎只许运行中、挂起与故障的跳转）
+      visible: row => [
+        'Running',
+        'Suspended',
+        'Faulted',
+      ].includes(asRow(row).status),
+    },
+    {
       key: 'cancel',
       title: t('workflow.instances.action_cancel'),
       scope: 'row',
@@ -301,12 +319,19 @@ const nodeStatuses = computed<Record<string, FlowNodeStatus | null>>(() => {
 /** 执行历史只带节点 id，节点名从实例所用的定义里取 */
 const titles = computed(() => nodeTitles(detailData.value?.document))
 
+/** 等待里的用户任务能改派（要实例的执行权限，后端再判一次） */
+const canExecute = computed(() => auth.can('workflow.workflow-instances.execute'))
+
 async function handleDetail(row: WorkflowInstanceRow) {
   detailVisible.value = true
+  await loadDetail(row.id)
+}
+
+async function loadDetail(id: string) {
   detailLoading.value = true
   detailData.value = null
   try {
-    detailData.value = await workflowInstances.get({ id: row.id })
+    detailData.value = await workflowInstances.get({ id })
   }
   catch (error) {
     toast.danger((error as Error)?.message || t('workflow.instances.err_load_detail'))
@@ -391,6 +416,29 @@ async function handleSimple(action: 'retry' | 'resume', row: WorkflowInstanceRow
   }
 }
 
+// ── 管理员干预：跳转与改派 ─────────────────────────────────────
+const jumpVisible = ref(false)
+const jumpInstanceId = ref<string | null>(null)
+const reassignVisible = ref(false)
+const reassignInstanceId = ref<string | null>(null)
+const reassignTaskId = ref<string | null>(null)
+const reassignNodeTitle = ref<string | undefined>(undefined)
+
+function openReassign(taskId: string, nodeId: string) {
+  if (!detailData.value)
+    return
+  reassignInstanceId.value = detailData.value.instance.id
+  reassignTaskId.value = taskId
+  reassignNodeTitle.value = titles.value[nodeId] ?? nodeId
+  reassignVisible.value = true
+}
+
+function onReassigned() {
+  reload()
+  if (reassignInstanceId.value)
+    void loadDetail(reassignInstanceId.value)
+}
+
 // ── 发布信号 ───────────────────────────────────────────────────
 /** 弹窗底部的发布钮靠这个 id 关联到表单，点它走表单提交 */
 const signalFormId = useId()
@@ -451,6 +499,12 @@ function onAction(payload: SchemaActionPayload) {
     case 'resume':
       if (row)
         void handleSimple(payload.key, row)
+      break
+    case 'jump':
+      if (row) {
+        jumpInstanceId.value = row.id
+        jumpVisible.value = true
+      }
       break
   }
 }
@@ -615,6 +669,16 @@ function onAction(payload: SchemaActionPayload) {
                 <template v-if="wait.dueAt">
                   / {{ t('workflow.instances.bookmark_due') }}: {{ formatDate(wait.dueAt) }}
                 </template>
+                <XhButton
+                  v-if="canExecute && wait.kind === 'UserTask'"
+                  variant="ghost"
+                  size="sm"
+                  class="ms-2"
+                  :data-testid="`reassign-${wait.id}`"
+                  @click="openReassign(wait.id, wait.nodeId)"
+                >
+                  <XhButtonLabel>{{ t('workflow.instances.btn_reassign') }}</XhButtonLabel>
+                </XhButton>
               </div>
             </XhFlex>
           </template>
@@ -655,6 +719,15 @@ function onAction(payload: SchemaActionPayload) {
         </XhFormFieldGroup>
       </XhFormRoot>
     </XEditModal>
+
+    <InstanceJumpModal v-model:show="jumpVisible" :instance-id="jumpInstanceId" @done="reload" />
+    <InstanceReassignModal
+      v-model:show="reassignVisible"
+      :instance-id="reassignInstanceId"
+      :task-id="reassignTaskId"
+      :node-title="reassignNodeTitle"
+      @done="onReassigned"
+    />
 
     <!-- 发布信号 -->
     <XEditModal

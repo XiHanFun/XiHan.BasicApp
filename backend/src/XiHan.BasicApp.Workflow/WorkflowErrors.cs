@@ -123,6 +123,11 @@ public static class WorkflowErrors
     public const string DelegationToSelf = "WORKFLOW_VALIDATION_134";
 
     /// <summary>
+    /// 跳转的目标不是这个定义里的审批节点或并行网关
+    /// </summary>
+    public const string JumpTargetInvalid = "WORKFLOW_VALIDATION_135";
+
+    /// <summary>
     /// 审批发起即故障
     /// </summary>
     /// <remarks>

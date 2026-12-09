@@ -65,7 +65,7 @@ public sealed record TransferTaskRequest(Guid Id, Guid TargetUserId, [property: 
 public sealed record AddTaskAssigneesRequest(Guid Id, [property: Required, MinLength(1), MaxLength(20)] IReadOnlyList<Guid> UserIds, [property: StringLength(2000)] string? Comment = null);
 
 /// <summary>
-/// 办理、退回、转办或加签之后的实例
+/// 审批动作或管理员干预（改派、跳转）之后的实例
 /// </summary>
 /// <param name="InstanceId">流程实例</param>
 /// <param name="InstanceStatus">实例状态</param>
