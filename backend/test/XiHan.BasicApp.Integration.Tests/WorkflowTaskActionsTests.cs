@@ -55,16 +55,17 @@ public sealed class WorkflowTaskActionsTests : IDisposable
 
     private const string WithForm = """
         {
-          "id": "x", "name": "tests-approve-form", "displayName": "With form", "category": "Tests",
+          "id": "x", "name": "NAME", "displayName": "With form", "category": "Tests",
           "nodes": [
-            { "id": "start", "activityType": "Start" },
-            { "id": "fill", "activityType": "UserTask", "displayName": "Fill in", "properties": { "AssigneeRules": [{ "type": "User", "values": ["FIRST"] }], "FormFields": { "amount": "Write", "note": "Read" } } },
+            { "id": "start", "activityType": "Start", "properties": { "FormFields": START_FIELDS } },
+            { "id": "fill", "activityType": "UserTask", "displayName": "Fill in", "properties": { "AssigneeRules": [{ "type": "User", "values": ["FIRST"] }], "FormFields": { "reason": "Write" } } },
             { "id": "approved", "activityType": "End", "properties": { "Outcome": "approved" } }
           ],
           "transitions": [
             { "id": "t1", "sourceNodeId": "start", "targetNodeId": "fill" },
             { "id": "t2", "sourceNodeId": "fill", "targetNodeId": "approved" }
-          ]
+          ],
+          "properties": { "form": { "template": "leave" } }
         }
         """;
 
@@ -377,15 +378,22 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         await using var running = server;
         var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob");
         await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
-        await PublishAsync(server, platform, WithForm.Replace("FIRST", ids["alice"], StringComparison.Ordinal));
+
+        // 两个绑定了表单的流程：审批人要填的事由一个在发起时隐藏（没填），一个发起时已填好
+        await WorkflowFormsTests.TemplateAsync(server, platform);
+        string FormFlow(string name, string startFields) => WithForm.Replace("NAME", name, StringComparison.Ordinal).Replace("START_FIELDS", startFields, StringComparison.Ordinal).Replace("FIRST", ids["alice"], StringComparison.Ordinal);
+        await PublishAsync(server, platform, FormFlow("tests-approve-form", """{ "reason": "Hidden" }"""));
+        await PublishAsync(server, platform, FormFlow("tests-approve-filled", "{}"));
         var one = await StartAsync(server, platform, "tests-return", "doc-1");
         var two = await StartAsync(server, platform, "tests-return", "doc-2");
         var refused = await StartAsync(server, platform, "tests-return", VetoingBusiness.Refused);
-        var form = await StartAsync(server, platform, "tests-approve-form", null);
+        var form = await LaunchAsync(server, platform, "tests-approve-form", """{"days":2}""");
+        var filled = await LaunchAsync(server, platform, "tests-approve-filled", """{"reason":"Family trip","days":2}""");
         var oneTask = (await TaskAsync(server, one, tokens["alice"])).TaskId;
         var twoTask = (await TaskAsync(server, two, tokens["alice"])).TaskId;
         var refusedTask = (await TaskAsync(server, refused, tokens["alice"])).TaskId;
         var formTask = (await TaskAsync(server, form, tokens["alice"])).TaskId;
+        var filledTask = (await TaskAsync(server, filled, tokens["alice"])).TaskId;
         var stranger = Guid.NewGuid().ToString();
         string Approve(params string[] taskIds) => Json(new { ids = taskIds, comment = "batch ok" });
 
@@ -400,18 +408,19 @@ public sealed class WorkflowTaskActionsTests : IDisposable
             Assert.Equal("WORKFLOW_NOTFOUND_103", Assert.Single(denied.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
         }
 
-        // 能办的办掉、走到下一步；要填表单的、业务不许办理的、找不到的逐项失败，重复的 ID 只办一次
-        var (approved, result) = await SendAsync(server, HttpMethod.Post, "/api/tasks:approve", Approve(oneTask, twoTask, refusedTask, formTask, stranger, oneTask), tokens["alice"]);
+        // 能办的办掉、走到下一步；表单还有没填的必填字段的、业务不许办理的、找不到的逐项失败，重复的 ID 只办一次
+        var (approved, result) = await SendAsync(server, HttpMethod.Post, "/api/tasks:approve", Approve(oneTask, twoTask, filledTask, refusedTask, formTask, stranger, oneTask), tokens["alice"]);
         Assert.Equal(HttpStatusCode.OK, approved);
-        Assert.Equal([oneTask, twoTask], result.GetProperty("succeeded").EnumerateArray().Select(static i => i.GetString()!));
+        Assert.Equal([oneTask, twoTask, filledTask], result.GetProperty("succeeded").EnumerateArray().Select(static i => i.GetString()!));
         var failures = result.GetProperty("failed").EnumerateArray().ToDictionary(static f => f.GetProperty("id").GetString()!, static f => f.GetProperty("code").GetString());
-        Assert.Equal(new Dictionary<string, string?> { [refusedTask] = "TESTS_DENIED_001", [formTask] = "WORKFLOW_VALIDATION_136", [stranger] = "WORKFLOW_NOTFOUND_103" }, failures);
+        Assert.Equal(new Dictionary<string, string?> { [refusedTask] = "TESTS_DENIED_001", [formTask] = "FORMS_VALIDATION_003", [stranger] = "WORKFLOW_NOTFOUND_103" }, failures);
+        Assert.Equal("Completed", (await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances/{filled}", null, platform)).Body.GetProperty("instance").GetProperty("status").GetString());
         Assert.Equal(2, (await ListAsync(server, "tasks", tokens["bob"])).Count);
         Assert.Equal(new[] { refusedTask, formTask }.Order(StringComparer.Ordinal), (await ListAsync(server, "tasks", tokens["alice"])).Select(static t => t.GetProperty("id").GetString()!).Order(StringComparer.Ordinal));
 
         // 每条都记一次同意，带同一句意见
         var done = await ListAsync(server, "approvals", tokens["alice"], suffix: "list-done");
-        Assert.Equal(2, done.Count);
+        Assert.Equal(3, done.Count);
         Assert.All(done, static d => Assert.Equal(("Completed", "approved", "batch ok"), (d.GetProperty("action").GetString(), d.GetProperty("outcome").GetString(), d.GetProperty("comment").GetString())));
     }
 
@@ -841,6 +850,17 @@ public sealed class WorkflowTaskActionsTests : IDisposable
     private static async Task<string> StartAsync(BasicAppTestServer server, string token, string name, string? correlationId)
     {
         var (started, instance) = await SendAsync(server, HttpMethod.Post, "/api/workflow-instances:start", Json(new { name, displayName = $"{name} {correlationId}", correlationId }), token);
+        Assert.True(started == HttpStatusCode.OK, instance.ToString());
+        return instance.GetProperty("id").GetString()!;
+    }
+
+    /// <summary>
+    /// 从发起中心填表发起绑定了表单的流程
+    /// </summary>
+    private static async Task<string> LaunchAsync(BasicAppTestServer server, string token, string name, string data)
+    {
+        var version = (await SendAsync(server, HttpMethod.Get, $"/api/workflow-launches:get-form?name={name}", null, token)).Body.GetProperty("version").GetInt32();
+        var (started, instance) = await SendAsync(server, HttpMethod.Post, "/api/workflow-launches:start", Json(new { name, version, data }), token);
         Assert.True(started == HttpStatusCode.OK, instance.ToString());
         return instance.GetProperty("id").GetString()!;
     }

@@ -133,11 +133,6 @@ public static class WorkflowErrors
     public const string JumpTargetInvalid = "WORKFLOW_VALIDATION_135";
 
     /// <summary>
-    /// 待办的节点有要填写的表单字段，不能批量同意
-    /// </summary>
-    public const string TaskNeedsForm = "WORKFLOW_VALIDATION_136";
-
-    /// <summary>
     /// 导入的内容不是流程定义导出文件
     /// </summary>
     public const string DefinitionImportInvalid = "WORKFLOW_VALIDATION_137";

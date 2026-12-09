@@ -270,7 +270,7 @@ export default {
       btn_delegations: 'Délégation',
       btn_batch_approve: 'Approuver la sélection',
       batch_title: 'Approuver {count} tâches',
-      batch_comment_help: 'Chaque tâche reçoit ce commentaire. Les tâches avec un formulaire à remplir, ou que le métier d\'approbation refuse, restent dans votre liste',
+      batch_comment_help: 'Chaque tâche reçoit ce commentaire. Les tâches dont le formulaire a encore des champs obligatoires à remplir, ou que le métier d\'approbation refuse, restent dans votre liste',
       msg_batch_approved: '{count} tâches approuvées',
       msg_batch_partial: '{ok} approuvées, {failed} non traitées : {message}',
       section_timeline: 'Historique',

@@ -270,7 +270,7 @@ export default {
       btn_delegations: '代理设置',
       btn_batch_approve: '批量同意',
       batch_title: '批量同意 {count} 条待办',
-      batch_comment_help: '每条待办都用这句意见。要填写表单的、审批业务不许办理的待办不会办理，留在待办里',
+      batch_comment_help: '每条待办都用这句意见。表单里还有必填项没填的、审批业务不许办理的待办不会办理，留在待办里',
       msg_batch_approved: '已同意 {count} 条待办',
       msg_batch_partial: '已同意 {ok} 条，{failed} 条未办理：{message}',
       section_timeline: '审批轨迹',

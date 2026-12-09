@@ -160,7 +160,6 @@
   "workflow.assignees.unavailable": "Uno de los aprobadores elegidos no existe o no está activo. Vuelve a elegir.",
   "workflow.tasks.return_none": "No hay ningún nodo anterior al que devolver esta tarea.",
   "workflow.tasks.return_invalid": "La tarea no se puede devolver al nodo elegido. Elige uno de los nodos ofrecidos.",
-  "workflow.tasks.needs_form": "\"{title}\" tiene un formulario por rellenar. Ábrala y resuélvala por separado.",
   "workflow.business.not_registered": "El proceso de aprobación '{code}' no está registrado.",
   "workflow.business.id_missing": "La instancia de flujo '{instance}' de un proceso de aprobación no tiene ID de documento donde escribir el resultado.",
   "workflow.business.progress_too_many": "Se pueden consultar como máximo {max} documentos a la vez.",

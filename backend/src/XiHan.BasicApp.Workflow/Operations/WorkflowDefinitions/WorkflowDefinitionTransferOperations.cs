@@ -22,11 +22,13 @@ namespace XiHan.BasicApp.Workflow.Operations.WorkflowDefinitions;
 /// <remarks>
 /// <c>POST /api/workflow-definitions/{id}:copy</c>。任何状态的定义都能复制成另一个名字的版本 1 草稿（节点、连线与执行设置原样带过去），
 /// 名字在这一侧已有定义（任何状态）即 <c>WORKFLOW_CONFLICT_135</c>；复制品按新名字关联审批业务，与原来的流程互不影响
+/// 绑定的表单与可发起范围按新名字重新核对（<c>WORKFLOW_VALIDATION_121</c> / <c>122</c>，如新名字是审批业务的业务码、模板已停用）
 /// </remarks>
 /// <param name="catalog">定义目录</param>
 /// <param name="business">审批业务登记表</param>
+/// <param name="forms">流程与表单的衔接（核对表单绑定）</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WorkflowPermissions.DefinitionsCreate)]
-public sealed class CopyWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business) : IOperation<CopyWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
+public sealed class CopyWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business, WorkflowForms forms) : IOperation<CopyWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -61,6 +63,12 @@ public sealed class CopyWorkflowDefinition(IWorkflowDefinitionCatalog catalog, W
             Name = name,
             DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? source.DisplayName : request.DisplayName.Trim(),
         };
+        var bound = await forms.BindAsync(copy, context).ConfigureAwait(false);
+        if (bound.IsFailure)
+        {
+            return bound.Error!;
+        }
+
         var created = await catalog.CreateAsync(copy, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var draft) ? WorkflowDefinitionDetailResponse.From(draft, business) : created.Error!;
     }
@@ -114,10 +122,12 @@ public sealed class ExportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog
 /// <remarks>
 /// <c>POST /api/workflow-definitions:import</c>。读 <c>workflow-definitions.export</c> 导出的文件，每个定义在这一侧建一份草稿：同名的接着最大版本编号，没有的从版本 1 起；
 /// 文件不认识即 <c>WORKFLOW_VALIDATION_137</c>，定义个数不在 1 到 100 之间即 <c>WORKFLOW_VALIDATION_138</c>；单个定义不合法只让它这一项失败，其余照常建成
+/// 绑定的表单与可发起范围按这一侧核对（<c>WORKFLOW_VALIDATION_121</c> / <c>122</c>，如这一侧没有那个模板或版本）
 /// </remarks>
 /// <param name="catalog">定义目录</param>
+/// <param name="forms">流程与表单的衔接（核对表单绑定）</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WorkflowPermissions.DefinitionsCreate)]
-public sealed class ImportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog) : IOperation<ImportWorkflowDefinitionsRequest, ImportWorkflowDefinitionsResponse>
+public sealed class ImportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog, WorkflowForms forms) : IOperation<ImportWorkflowDefinitionsRequest, ImportWorkflowDefinitionsResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -145,6 +155,13 @@ public sealed class ImportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog
             if (!parsed.TryGetValue(out var definition))
             {
                 failed.Add(new WorkflowDefinitionImportFailure(index, name, parsed.Error!.Code, parsed.Error.LocalizedMessage()));
+                continue;
+            }
+
+            var bound = await forms.BindAsync(definition, context).ConfigureAwait(false);
+            if (bound.IsFailure)
+            {
+                failed.Add(new WorkflowDefinitionImportFailure(index, name, bound.Error!.Code, bound.Error.LocalizedMessage()));
                 continue;
             }
 

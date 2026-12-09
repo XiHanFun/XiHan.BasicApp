@@ -256,7 +256,7 @@ async function resubmit() {
     return
   const variables = detail.value?.business
     ? formRef.value?.getVariables?.()
-    : approvalFormRef.value?.getVariables('approved')
+    : approvalFormRef.value?.getVariables('resubmitted')
   // 表单没通过校验：问题已标在字段上
   if (variables === null)
     return

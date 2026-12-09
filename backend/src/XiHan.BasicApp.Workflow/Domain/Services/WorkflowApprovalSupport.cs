@@ -127,19 +127,6 @@ public sealed class WorkflowLookup(IUserDirectory users, IWorkflowDefinitionCata
         ArgumentNullException.ThrowIfNull(node);
         return node.Properties.TryGetPropertyValue("AllowedOutcomes", out var raw) ? WorkflowValues.ToStringList(raw) : [];
     }
-
-    /// <summary>
-    /// 节点有没有办理人要填写的表单字段
-    /// </summary>
-    /// <remarks>
-    /// 节点属性 <c>FormFields</c> 是字段键到权限（<c>Write</c> / <c>Read</c> / <c>Hidden</c>）的对象，有一个 <c>Write</c> 即要填写
-    /// </remarks>
-    public static bool HasWritableFormFields(WorkflowNode node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return node.Properties.TryGetPropertyValue("FormFields", out var raw) && raw is JsonObject fields
-            && fields.Any(static field => field.Value is JsonValue value && value.TryGetValue<string>(out var access) && string.Equals(access, "Write", StringComparison.Ordinal));
-    }
 }
 
 /// <summary>

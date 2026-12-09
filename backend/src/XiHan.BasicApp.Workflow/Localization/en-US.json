@@ -160,7 +160,6 @@
   "workflow.assignees.unavailable": "One of the selected approvers does not exist or is not active. Choose again.",
   "workflow.tasks.return_none": "There is no earlier node this task can be returned to.",
   "workflow.tasks.return_invalid": "The task cannot be returned to the selected node. Choose one of the nodes offered.",
-  "workflow.tasks.needs_form": "\"{title}\" has a form to fill in. Open it and handle it on its own.",
   "workflow.business.not_registered": "The approval business '{code}' is not registered.",
   "workflow.business.id_missing": "Workflow instance '{instance}' of an approval business has no business document ID to write the outcome back to.",
   "workflow.business.progress_too_many": "At most {max} business documents can be queried at once.",

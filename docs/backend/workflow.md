@@ -108,9 +108,9 @@ POST /api/tasks/{taskId}:complete
 | `workflow-definitions.create` / `update` | `.create` / `.update` | 以 WorkflowJson 建草稿（版本按同名最大版本加一，文档至多 100 万个字符）、改草稿（名字与版本沿用已存的；不是草稿即框架的 `WORKFLOW_CONFLICT_002`）；建草稿不做结构校验 |
 | `workflow-definitions.publish` | `.update` | 单条：关联了审批业务的先过业务校验，再由框架做结构校验（`WORKFLOW_VALIDATION_001`）：问题按路径列在字段级 `errors`（键是定义 JSON 里的路径，如 `nodes[2].properties.Cron`、`transitions[0].condition`，定义级的问题是 `nodes`；值按调用方的语言），`detail` 是汇总；设计器按下标标出对应的节点与连线 |
 | `workflow-definitions.new-version` | `.create` | 以某个名字的最新版本为底复制出新草稿 |
-| `workflow-definitions.copy` | `.create` | 把任何状态的定义复制成另一个名字的版本 1 草稿，节点、连线与执行设置原样带过去，显示名不填沿用原来的；名字在这一侧已有定义（任何状态）即 `WORKFLOW_CONFLICT_135` |
+| `workflow-definitions.copy` | `.create` | 把任何状态的定义复制成另一个名字的版本 1 草稿，节点、连线与执行设置原样带过去，显示名不填沿用原来的；名字在这一侧已有定义（任何状态）即 `WORKFLOW_CONFLICT_135`；绑定的表单按新名字重新核对（`WORKFLOW_VALIDATION_121` / `122`，如新名字是审批业务的业务码、模板已停用） |
 | `workflow-definitions.export` | `.read` | 把选中的 1–100 个定义（任何状态）写成一个 JSON 文件，返回建议的文件名、内容与个数；文件里去掉 ID、版本、状态、租户与时间这些由目录分配的字段，有一个不存在即整批 `WORKFLOW_NOTFOUND_101` |
-| `workflow-definitions.import` | `.create` | 读导出的文件，每个定义在调用方一侧建一份草稿：同名的接着最大版本编号，没有的从版本 1 起，文件里手写的 ID、状态与租户一概不认；文件不认识（格式标识或修订号不对）`WORKFLOW_VALIDATION_137`，定义个数不在 1–100 之间 `WORKFLOW_VALIDATION_138`；单个定义不合法只让它这一项失败（`failed` 带序号、名字、错误码与说明），其余照常建成 |
+| `workflow-definitions.import` | `.create` | 读导出的文件，每个定义在调用方一侧建一份草稿：同名的接着最大版本编号，没有的从版本 1 起，文件里手写的 ID、状态与租户一概不认；文件不认识（格式标识或修订号不对）`WORKFLOW_VALIDATION_137`，定义个数不在 1–100 之间 `WORKFLOW_VALIDATION_138`；单个定义不合法只让它这一项失败（`failed` 带序号、名字、错误码与说明），其余照常建成；绑定的表单按调用方一侧核对，这一侧没有那个模板或版本即这一项 `WORKFLOW_VALIDATION_121` |
 | `workflow-definitions.simulate` | `.read` | 推演：按起始变量、发起人（不填即调用方）与每个审批节点假定的结论（没给的按同意）把定义走一遍，返回经过的节点、每个审批节点解析出的受理人与结论，以及怎样结束（走到结束、终止、出错、会循环或停在汇合处）；不发起流程、不写数据，HTTP、子流程、等待信号、延时等有外部作用的节点不执行、只按出边走过。给了 `document` 推演设计器里还没保存的内容；定义不合法 `WORKFLOW_VALIDATION_001`，缺必填变量、假定的结论不在节点允许的范围 `WORKFLOW_VALIDATION_002`，找不到受理人、条件算不出记在那一步上 |
 | `workflow-definitions.disable` / `archive` / `delete` | `.update` / `.update` / `.delete` | 批量（1–100 个）；停用只对已发布的、存量实例照常跑完，归档任何状态都行，删除只删草稿 |
 | `workflow-definitions.business-types` | `.read` | 已登记的审批业务（含插件贡献的）：业务码、显示名文案键、单据组件、发起变量与允许的结论，设计器「关联业务」用 |
@@ -176,8 +176,8 @@ POST /api/tasks/{taskId}:complete
 | `tasks.list` | 我的待办：关键字匹配任务标题、实例标题、定义名与关联 ID，按到达时间降序，带节点、发起人与审批业务；还发布为 MCP 与 AI 工具（`Expose.Mcp`、`Expose.Ai`） |
 | `tasks.complete` | 办理：结论（缺省 `approved` / `rejected`，节点的 `AllowedOutcomes` 另有约定时按它）与意见（至多 2000 个字符）；审批业务先过办理前校验，不过即待办保留；办理后实例故障照常返回并带上原因 |
 | `tasks.return` | 退回：把实例退回到前面的节点重新办理，不填 `targetNodeId` 即上一步；能退回到的节点在 `approvals.get` 的待办里（`returnTargets`，最近走过的在前），没有 `WORKFLOW_VALIDATION_130`、目标不在其中 `WORKFLOW_VALIDATION_131`。`toStarter` 退回给发起人，见下面「退回给发起人」；与 `targetNodeId` 同时给或流程没有发起人 `WORKFLOW_VALIDATION_002`。审批业务先过改动前校验（种类 `Return`） |
-| `tasks.resubmit` | 重新提交：发起人办理退回给自己的待办，可带改过的变量（JSON 对象），流程从开始节点重新走；不是这种待办 `WORKFLOW_VALIDATION_002`；审批业务先过改动前校验（种类 `Resubmit`，不走办理前校验） |
-| `tasks.approve` | 批量同意：调用方的 1–100 条待办各按结论 `approved` 与同一句意见办理，逐项返回 `BatchResult`；节点有要填写的表单字段（节点属性 `FormFields` 里有 `Write`）的记失败（`WORKFLOW_VALIDATION_136`，要单独办理），审批业务的办理前校验或引擎的校验不过的记失败，别人的与不存在的都是 `WORKFLOW_NOTFOUND_103`；办理后实例故障的仍算成功 |
+| `tasks.resubmit` | 重新提交：发起人办理退回给自己的待办，可带改过的变量（JSON 对象），流程从开始节点重新走；绑定了表单的实例按开始节点的字段权限收、校验并写回单据（同 `tasks.complete`）；不是这种待办 `WORKFLOW_VALIDATION_002`；审批业务先过改动前校验（种类 `Resubmit`，不走办理前校验） |
+| `tasks.approve` | 批量同意：调用方的 1–100 条待办各按结论 `approved` 与同一句意见办理，逐项返回 `BatchResult`；不带表单数据，绑定了表单的节点还有没填的必填可写字段即记失败（`FORMS_VALIDATION_003`，要单独办理），审批业务的办理前校验或引擎的校验不过的记失败，别人的与不存在的都是 `WORKFLOW_NOTFOUND_103`；办理后实例故障的仍算成功 |
 | `tasks.transfer` / `tasks.add-assignees` | 转办、加签：目标要是当前一侧可见的在用账号（`WORKFLOW_VALIDATION_106`），加签一次至多 20 人；审批业务先过改动前校验 |
 | `tasks.remove-assignees` | 减签：减掉同一节点还没办理的受理人（一次至多 20 人，可选的人在 `approvals.get` 待办里的 `removableAssignees`），他们的待办撤下；依次审批只能减还没轮到的人，会签按剩下的人重算。减的不是这个节点还没办理的受理人、是自己、减完没人或减完会签立即有结论 `WORKFLOW_VALIDATION_002`；审批业务先过改动前校验（种类 `RemoveAssignees`） |
 | `approvals.list-done` / `list-cc` | 我已审批（办理、退回、转办、加签、减签、撤销、重新提交、按代理转出）、抄送我的：读审批记录，关键字匹配任务标题、实例标题与关联 ID，带实例现在的状态 |

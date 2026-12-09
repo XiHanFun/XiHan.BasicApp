@@ -270,7 +270,7 @@ export default {
       btn_delegations: '대리 설정',
       btn_batch_approve: '일괄 승인',
       batch_title: '작업 {count}건 일괄 승인',
-      batch_comment_help: '모든 작업에 이 의견이 붙어요. 입력할 양식이 있거나 결재 업무가 허용하지 않는 작업은 처리되지 않고 목록에 남아요',
+      batch_comment_help: '모든 작업에 이 의견이 붙어요. 양식에 아직 입력하지 않은 필수 항목이 있거나 결재 업무가 허용하지 않는 작업은 처리되지 않고 목록에 남아요',
       msg_batch_approved: '작업 {count}건을 승인했어요',
       msg_batch_partial: '{ok}건 승인, {failed}건 미처리: {message}',
       section_timeline: '결재 이력',

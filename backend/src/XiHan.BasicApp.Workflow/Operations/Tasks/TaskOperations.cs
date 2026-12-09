@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Text.Json.Nodes;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Security;
@@ -370,16 +371,17 @@ public sealed class ReturnTask(WorkflowOwnTasks own, IWorkflowTaskService tasks,
 /// </summary>
 /// <remarks>
 /// <c>POST /api/tasks:approve</c>。只要登录、只办调用方自己的待办，每条按结论 <c>approved</c> 与同一句意见办理，逐项返回 <c>BatchResult</c>
-/// 节点有要填写的表单字段的记失败（<c>WORKFLOW_VALIDATION_136</c>，请单独办理）；审批业务的办理前校验、引擎的校验（节点不许 <c>approved</c> 等）不过的那一项记失败、待办不变
-/// 办理后实例故障的仍算成功（待办已办理），故障在流程实例里处理
+/// 审批业务的办理前校验、表单校验（不带表单数据，绑定了表单的节点还有没填的必填可写字段即 <c>FORMS_VALIDATION_003</c>，请单独办理）、
+/// 引擎的校验（节点不许 <c>approved</c> 等）不过的那一项记失败、待办不变；办理后实例故障的仍算成功（待办已办理），故障在流程实例里处理
 /// </remarks>
 /// <param name="own">调用方名下的待办</param>
 /// <param name="tasks">任务服务</param>
 /// <param name="lookup">实例所用的定义</param>
 /// <param name="records">审批记录</param>
 /// <param name="registry">审批业务登记表</param>
+/// <param name="forms">流程与表单的衔接</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowLookup lookup, WorkflowTaskRecords records, WorkflowBusinessRegistry registry) : IOperation<ApproveTasksRequest, BatchResult>
+public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowLookup lookup, WorkflowTaskRecords records, WorkflowBusinessRegistry registry, WorkflowForms forms) : IOperation<ApproveTasksRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -423,19 +425,25 @@ public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService task
 
     private async Task<Result> ApproveAsync(WorkflowOwnTask task, string? comment, InvocationContext context)
     {
-        var definition = await lookup.DefinitionAsync(task.Instance.DefinitionId, context.CancellationToken).ConfigureAwait(false);
-        if (definition.TryGetValue(out var maybe) && maybe.TryGetValue(out var value) && value.FindNode(task.Task.NodeId).TryGetValue(out var node) && WorkflowLookup.HasWritableFormFields(node))
-        {
-            return Error.Validation(WorkflowErrors.TaskNeedsForm, WorkflowMessages.TaskNeedsForm, MessageArguments.Of(("title", task.Snapshot.Title)));
-        }
-
         var allowed = await registry.CompletingAsync(task, Approved, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
             return allowed;
         }
 
-        var completed = await tasks.CompleteAsync([new UserTaskCompletion(task.Task.Id, task.Caller.EngineUser!) { Outcome = Approved, Comment = comment }], context.CancellationToken).ConfigureAwait(false);
+        var definition = await lookup.DefinitionAsync(task.Instance.DefinitionId, context.CancellationToken).ConfigureAwait(false);
+        if (!definition.TryGetValue(out var used))
+        {
+            return definition.Error!;
+        }
+
+        var formed = await forms.CompletingAsync(task, used, Approved, Maybe.None<JsonObject>(), context).ConfigureAwait(false);
+        if (!formed.TryGetValue(out var submitted))
+        {
+            return formed.Error!;
+        }
+
+        var completed = await tasks.CompleteAsync([new UserTaskCompletion(task.Task.Id, task.Caller.EngineUser!) { Outcome = Approved, Comment = comment, Variables = submitted.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
         if (completed[0].IsFailure)
         {
             return completed[0].Error!;
@@ -501,14 +509,17 @@ public sealed class RemoveTaskAssignees(WorkflowOwnTasks own, IWorkflowTaskServi
 /// <remarks>
 /// <c>POST /api/tasks/{id}:resubmit</c>。只要登录、办理人锁定为调用方：发起人重新提交退回给自己的待办，可带改过的流程变量，流程从开始节点重新走；
 /// 不是退回给发起人的待办时 <c>WORKFLOW_VALIDATION_002</c>。审批业务的顶层实例先问业务的改动前校验（不走办理前校验：发起人本来就不审批自己的申请）
+/// 定义绑定了表单的实例：附加变量只能是开始节点可写的表单字段，经表单校验后写回单据（<c>FORMS_*</c>），改动的字段作为流程变量
 /// 写一条重新提交记录；之后实例故障时照常返回，带上故障原因
 /// </remarks>
 /// <param name="own">调用方名下的待办</param>
 /// <param name="tasks">任务服务</param>
 /// <param name="records">审批记录</param>
 /// <param name="changes">审批业务的改动前校验</param>
+/// <param name="lookup">实例所用的定义</param>
+/// <param name="forms">流程与表单的衔接</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class ResubmitTask(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowBusinessChanges changes) : IOperation<ResubmitTaskRequest, WorkflowTaskActionResponse>
+public sealed class ResubmitTask(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowBusinessChanges changes, WorkflowLookup lookup, WorkflowForms forms) : IOperation<ResubmitTaskRequest, WorkflowTaskActionResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -538,7 +549,20 @@ public sealed class ResubmitTask(WorkflowOwnTasks own, IWorkflowTaskService task
             return allowed.Error!;
         }
 
-        var resubmitted = await tasks.ResubmitAsync([new UserTaskResubmission(task.Task.Id, task.Caller.EngineUser!) { Comment = request.Comment, Variables = values.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
+        var definition = await lookup.DefinitionAsync(task.Instance.DefinitionId, context.CancellationToken).ConfigureAwait(false);
+        if (!definition.TryGetValue(out var used))
+        {
+            return definition.Error!;
+        }
+
+        // 不是退回给发起人的待办由引擎拒绝，不碰单据
+        var formed = task.Task.Resubmit ? await forms.CompletingAsync(task, used, UserTaskOutcomes.Resubmitted, values, context).ConfigureAwait(false) : values;
+        if (!formed.TryGetValue(out var submitted))
+        {
+            return formed.Error!;
+        }
+
+        var resubmitted = await tasks.ResubmitAsync([new UserTaskResubmission(task.Task.Id, task.Caller.EngineUser!) { Comment = request.Comment, Variables = submitted.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
         if (!resubmitted[0].TryGetValue(out var after))
         {
             return resubmitted[0].Error!;

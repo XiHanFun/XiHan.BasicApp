@@ -160,7 +160,6 @@
   "workflow.assignees.unavailable": "所选受理人里有不存在或已停用的用户，请重新选择。",
   "workflow.tasks.return_none": "这条待办前面没有可以退回到的节点。",
   "workflow.tasks.return_invalid": "不能退回到所选的节点，请从可退回的节点里选择。",
-  "workflow.tasks.needs_form": "「{title}」要填写表单，请打开单独办理。",
   "workflow.business.not_registered": "审批业务 '{code}' 没有登记。",
   "workflow.business.id_missing": "审批业务的流程实例 '{instance}' 没有单据 ID，结论回写不了。",
   "workflow.business.progress_too_many": "一次最多查 {max} 张单据。",

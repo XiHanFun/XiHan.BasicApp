@@ -270,7 +270,7 @@ export default {
       btn_delegations: 'Delegación',
       btn_batch_approve: 'Aprobar selección',
       batch_title: 'Aprobar {count} tareas',
-      batch_comment_help: 'Todas las tareas reciben este comentario. Las que tienen un formulario por rellenar o que el negocio de aprobación rechaza se quedan en su lista',
+      batch_comment_help: 'Todas las tareas reciben este comentario. Las que tienen campos obligatorios del formulario sin rellenar o que el negocio de aprobación rechaza se quedan en su lista',
       msg_batch_approved: '{count} tareas aprobadas',
       msg_batch_partial: '{ok} aprobadas, {failed} sin tramitar: {message}',
       section_timeline: 'Historial',

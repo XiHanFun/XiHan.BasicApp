@@ -427,14 +427,6 @@ public static class WorkflowMessages
     public const string ReturnTargetInvalid = "workflow.tasks.return_invalid";
 
     /// <summary>
-    /// 待办的节点有要填写的表单字段，不能批量同意
-    /// </summary>
-    /// <remarks>
-    /// 参数 <c>title</c>（待办标题）
-    /// </remarks>
-    public const string TaskNeedsForm = "workflow.tasks.needs_form";
-
-    /// <summary>
     /// 审批业务没有登记
     /// </summary>
     /// <remarks>

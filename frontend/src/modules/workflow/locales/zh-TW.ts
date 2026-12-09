@@ -270,7 +270,7 @@ export default {
       btn_delegations: '代理設定',
       btn_batch_approve: '批次同意',
       batch_title: '批次同意 {count} 條待辦',
-      batch_comment_help: '每條待辦都用這句意見。要填寫表單的、審批業務不許辦理的待辦不會辦理，留在待辦裡',
+      batch_comment_help: '每條待辦都用這句意見。表單裡還有必填項沒填的、審批業務不許辦理的待辦不會辦理，留在待辦裡',
       msg_batch_approved: '已同意 {count} 條待辦',
       msg_batch_partial: '已同意 {ok} 條，{failed} 條未辦理：{message}',
       section_timeline: '審批軌跡',

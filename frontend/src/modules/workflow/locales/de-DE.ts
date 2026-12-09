@@ -270,7 +270,7 @@ export default {
       btn_delegations: 'Vertretung',
       btn_batch_approve: 'Auswahl genehmigen',
       batch_title: '{count} Aufgaben genehmigen',
-      batch_comment_help: 'Jede Aufgabe erhält diesen Kommentar. Aufgaben mit auszufüllendem Formular oder solche, die das Genehmigungsverfahren ablehnt, bleiben in Ihrer Liste',
+      batch_comment_help: 'Jede Aufgabe erhält diesen Kommentar. Aufgaben, deren Formular noch unausgefüllte Pflichtfelder hat, oder solche, die das Genehmigungsverfahren ablehnt, bleiben in Ihrer Liste',
       msg_batch_approved: '{count} Aufgaben genehmigt',
       msg_batch_partial: '{ok} genehmigt, {failed} nicht bearbeitet: {message}',
       section_timeline: 'Verlauf',

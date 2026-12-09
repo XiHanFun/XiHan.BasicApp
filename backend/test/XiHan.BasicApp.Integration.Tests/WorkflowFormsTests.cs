@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 定义的表单绑定在建草稿、改草稿与发布时核对，没写版本即补成最新的已发布版本；绑定了表单的流程只能从发起中心填表发起，
 /// 可发起范围之外的人看不见、发不起；办理时只收本节点可写的字段并写回单据与流程变量；审批表单按待办节点或参与关系给字段权限；
-/// 各侧的模板与流程互不可见；表单模块关掉时设计器与发起中心为空、绑定被拒
+/// 退回给发起人后按开始节点的权限重新提交；复制与导入按自己一侧重新核对绑定；各侧的模板与流程互不可见；表单模块关掉时设计器与发起中心为空、绑定被拒
 /// </remarks>
 public sealed class WorkflowFormsTests : IDisposable
 {
@@ -58,7 +58,7 @@ public sealed class WorkflowFormsTests : IDisposable
         return (user.GetProperty("id").GetString()!, (await AuthFlowTests.LoginAsync(server, name, "Pass@123456")).GetProperty("accessToken").GetString()!);
     }
 
-    private static async Task<JsonElement> TemplateAsync(BasicAppTestServer server, string token, string code = "leave")
+    internal static async Task<JsonElement> TemplateAsync(BasicAppTestServer server, string token, string code = "leave")
     {
         var (created, template) = await SendAsync(server, HttpMethod.Post, "/api/form-templates", Json(new { templateCode = code, templateName = "Leave", draftSchema = FormValuesTests.LeaveSchema }), token);
         Assert.True(created == HttpStatusCode.Created, template.ToString());
@@ -299,6 +299,73 @@ public sealed class WorkflowFormsTests : IDisposable
         Assert.True(completed == HttpStatusCode.OK, completedBody.ToString());
         var variables = Data((await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances/{instance.GetProperty("id").GetString()}", null, platform)).Body.GetProperty("variables").GetString()!);
         Assert.Equal(("ok", 1), ((string?)variables["note"], (int?)variables["anything"]));
+    }
+
+    [Fact]
+    public async Task ReturnedToTheStarter_ResubmitsWithTheStartNodesFields()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var me = await MeAsync(server, platform);
+        var (alice, aliceToken) = await UserAsync(server, platform, "alice");
+        await TemplateAsync(server, platform);
+        await PublishAsync(server, platform, Definition.Replace("ASSIGNEE", alice, StringComparison.Ordinal).Replace("STARTER", me, StringComparison.Ordinal));
+        var version = (await SendAsync(server, HttpMethod.Get, "/api/workflow-launches:get-form?name=tests-leave", null, platform)).Body.GetProperty("version").GetInt32();
+        var (started, instance) = await SendAsync(server, HttpMethod.Post, "/api/workflow-launches:start", Json(new { name = "tests-leave", version, data = """{"reason":"Family trip","days":2}""" }), platform);
+        Assert.True(started == HttpStatusCode.OK, instance.ToString());
+        var instanceId = instance.GetProperty("id").GetString();
+        var taskId = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/tasks:list", """{"page":{"index":1,"size":50}}""", aliceToken)).Body.GetProperty("items").EnumerateArray()).GetProperty("id").GetString();
+        var (returned, returnedBody) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{taskId}:return", Json(new { toStarter = true, comment = "one day is enough" }), aliceToken);
+        Assert.True(returned == HttpStatusCode.OK, returnedBody.ToString());
+
+        // 重新提交的待办在开始节点上：发起人按开始节点的权限改单据
+        var resubmitId = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/tasks:list", """{"page":{"index":1,"size":50}}""", platform)).Body.GetProperty("items").EnumerateArray()).GetProperty("id").GetString();
+        var form = (await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instanceId}:get-form?taskId={resubmitId}", null, platform)).Body.GetProperty("form");
+        Assert.Equal((resubmitId, "Write", "Hidden"), (form.GetProperty("taskId").GetString(), form.GetProperty("access").GetProperty("default").GetString(), form.GetProperty("access").GetProperty("fields").GetProperty("items").GetString()));
+
+        // 只收开始节点可写的字段，照模板规则校验；通过后写回单据与流程变量，审批人看到改过的
+        async Task<(HttpStatusCode Status, JsonElement Body)> ResubmitAsync(string data)
+            => await SendAsync(server, HttpMethod.Post, $"/api/tasks/{resubmitId}:resubmit", Json(new { variables = data }), platform);
+        Assert.Equal("FORMS_DENIED_001", (await ResubmitAsync("""{"items":[{"item":"Hotel"}]}""")).Body.GetProperty("code").GetString());
+        Assert.Equal("FORMS_VALIDATION_003", (await ResubmitAsync("""{"days":40}""")).Body.GetProperty("code").GetString());
+        var (resubmitted, resubmittedBody) = await ResubmitAsync("""{"days":1}""");
+        Assert.True(resubmitted == HttpStatusCode.OK, resubmittedBody.ToString());
+        var variables = Data((await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances/{instanceId}", null, platform)).Body.GetProperty("variables").GetString()!);
+        Assert.Equal(1m, (decimal?)variables["days"]);
+        var review = Data((await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instanceId}:get-form", null, aliceToken)).Body.GetProperty("form").GetProperty("data").GetString()!);
+        Assert.Equal(("Family trip", 1m), ((string?)review["reason"], (decimal?)review["days"]));
+    }
+
+    [Fact]
+    public async Task CopiesAndImports_CheckTheFormBindingOnTheirSide()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var me = await MeAsync(server, platform);
+        var template = await TemplateAsync(server, platform);
+        var (drafted, draft) = await DraftAsync(server, platform, Definition.Replace("ASSIGNEE", me, StringComparison.Ordinal).Replace("STARTER", me, StringComparison.Ordinal));
+        Assert.True(drafted == HttpStatusCode.Created, draft.ToString());
+        var draftId = draft.GetProperty("id").GetString();
+
+        // 复制带着表单绑定
+        var (copied, copy) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{draftId}:copy", Json(new { name = "tests-leave-copy" }), platform);
+        Assert.True(copied is HttpStatusCode.OK or HttpStatusCode.Created, copy.ToString());
+        Assert.Equal("leave", (string?)JsonNode.Parse(copy.GetProperty("document").GetString()!)!["properties"]!["form"]!["template"]);
+
+        // 导入到租户：租户一侧没有这个模板，这一项失败；导回平台照常建成
+        var content = (await SendAsync(server, HttpMethod.Get, $"/api/workflow-definitions:export?ids={draftId}", null, platform)).Body.GetProperty("content").GetString();
+        var (_, intoTenant) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content }), tenant);
+        Assert.Empty(intoTenant.GetProperty("succeeded").EnumerateArray());
+        Assert.Equal("WORKFLOW_VALIDATION_121", Assert.Single(intoTenant.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+        var (_, intoPlatform) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions:import", Json(new { content }), platform);
+        Assert.Empty(intoPlatform.GetProperty("failed").EnumerateArray());
+        Assert.Equal(("tests-leave", 2), (intoPlatform.GetProperty("succeeded")[0].GetProperty("name").GetString(), intoPlatform.GetProperty("succeeded")[0].GetProperty("version").GetInt32()));
+
+        // 模板停用后复制不了
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/form-templates/{template.GetProperty("id").GetString()}:set-status", Json(new { concurrencyStamp = template.GetProperty("concurrencyStamp").GetString(), status = "Disabled" }), platform)).Status);
+        var (blocked, blockedBody) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{draftId}:copy", Json(new { name = "tests-leave-again" }), platform);
+        Assert.Equal(HttpStatusCode.BadRequest, blocked);
+        Assert.Equal("WORKFLOW_VALIDATION_121", blockedBody.GetProperty("code").GetString());
     }
 
     [Fact]

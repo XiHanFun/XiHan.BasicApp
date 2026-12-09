@@ -270,7 +270,7 @@ export default {
       btn_delegations: 'Delegation',
       btn_batch_approve: 'Approve selected',
       batch_title: 'Approve {count} tasks',
-      batch_comment_help: 'Every task gets this comment. Tasks with a form to fill in, or that the approval business refuses, are left in your list',
+      batch_comment_help: 'Every task gets this comment. Tasks whose form still has required fields to fill in, or that the approval business refuses, are left in your list',
       msg_batch_approved: 'Approved {count} tasks',
       msg_batch_partial: 'Approved {ok}; {failed} not handled: {message}',
       section_timeline: 'Timeline',
