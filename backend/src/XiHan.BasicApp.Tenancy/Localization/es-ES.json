@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "El inquilino '{tenantId}' usa la base compartida; no hay base propia que inicializar.",
   "jobs.tenancy.tenants.expire.title": "Vencimiento de inquilinos",
   "jobs.tenancy.tenants.expire.description": "Marca como vencidos los inquilinos activos que superaron su fecha de vencimiento y los deshabilita en el directorio. El inicio de sesión se rechaza en cuanto pasa la fecha, sin esperar a este trabajo.",
+  "jobs.tenancy.tenants.remind.title": "Avisar a inquilinos que vencen",
+  "jobs.tenancy.tenants.remind.description": "Avisa a los administradores de los inquilinos activos antes del vencimiento según tenancy.expiry-reminder y, si está configurado, también a los operadores de la plataforma. Cada punto de aviso se envía una sola vez por fecha de vencimiento.",
+  "tenancy.expiry_reminder.invalid": "El valor del ajuste {key} no es válido; no se enviaron los avisos de vencimiento de inquilinos.",
+  "tenancy.expiry_reminder.no_recipients": "El inquilino '{tenantId}' no tiene ningún administrador que pueda recibir el aviso de vencimiento.",
+  "tenancy.expiry_reminder.title": "Tu inquilino vence en {days} día(s)",
+  "tenancy.expiry_reminder.content": "La suscripción de '{tenant}' termina el {expiresAt}, dentro de {days} día(s). Después, las cuentas del inquilino ya no podrán iniciar sesión. Renueva a tiempo.",
+  "tenancy.expiry_reminder.platform_title": "El inquilino '{tenant}' vence en {days} día(s)",
+  "tenancy.expiry_reminder.platform_delivered": "El inquilino {tenantId} vence el {expiresAt}; se ha avisado a {count} de sus administradores.",
+  "tenancy.expiry_reminder.platform_undelivered": "El inquilino {tenantId} vence el {expiresAt}; sus administradores no recibieron el aviso: {reason}",
   "tenancy.public_events.tenant_created": "Inquilino creado"
 }

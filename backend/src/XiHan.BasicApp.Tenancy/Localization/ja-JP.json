@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "テナント '{tenantId}' は共有データベースを使っており、初期化する専用データベースはありません。",
   "jobs.tenancy.tenants.expire.title": "テナントの期限切れ処理",
   "jobs.tenancy.tenants.expire.description": "有効期限を過ぎた有効なテナントを期限切れにし、テナントディレクトリで無効にします。期限を過ぎた時点でサインインは拒否され、このジョブを待ちません。",
+  "jobs.tenancy.tenants.remind.title": "テナントの期限通知",
+  "jobs.tenancy.tenants.remind.description": "tenancy.expiry-reminder の設定に従い、有効なテナントの管理者に期限前に通知し、設定があればプラットフォーム運用者にも知らせます。同じ期限の各通知時点は一度だけ送信します。",
+  "tenancy.expiry_reminder.invalid": "設定 {key} の値が正しくないため、テナントの期限通知は送信されませんでした。",
+  "tenancy.expiry_reminder.no_recipients": "テナント '{tenantId}' には期限通知を受け取れる管理者がいません。",
+  "tenancy.expiry_reminder.title": "テナントの利用期限まであと {days} 日です",
+  "tenancy.expiry_reminder.content": "「{tenant}」の利用期限は {expiresAt} で、あと {days} 日です。期限後はテナントのアカウントでログインできなくなります。早めに更新してください。",
+  "tenancy.expiry_reminder.platform_title": "テナント「{tenant}」の利用期限まであと {days} 日です",
+  "tenancy.expiry_reminder.platform_delivered": "テナント {tenantId} の期限は {expiresAt} です。このテナントの管理者 {count} 人に通知しました。",
+  "tenancy.expiry_reminder.platform_undelivered": "テナント {tenantId} の期限は {expiresAt} です。このテナントの管理者に通知が届きませんでした：{reason}",
   "tenancy.public_events.tenant_created": "テナントの作成"
 }

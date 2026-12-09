@@ -16,6 +16,9 @@ import { formatSeats, quotaLevel, storageLimitBytes, usageText } from '../subscr
 
 export type TenantRow = ResponseOf<'tenants.list'>['items'][number]
 export type TenantDetail = ResponseOf<'tenants.get'>
+/** 当前到期时间的到期提醒；没有到期时间的租户没有 */
+export type TenantExpiryReminder = NonNullable<TenantDetail['expiryReminder']>
+export type TenantExpiryReminderItem = TenantExpiryReminder['sent'][number]
 export type TenantQuota = ResponseOf<'tenants.quotas'>['items'][number]
 export type EditionOption = ResponseOf<'editions.list'>['items'][number]
 export type TenantMember = ResponseOf<'tenant-members.list'>['items'][number]

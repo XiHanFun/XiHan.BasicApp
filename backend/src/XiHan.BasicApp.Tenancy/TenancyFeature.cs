@@ -8,6 +8,7 @@ using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Seeding;
@@ -86,6 +87,7 @@ public sealed class TenancyFeature : IFeature
         context.Services.AddScoped<ITenantMembershipResolver, TenantMembershipResolver>();
         context.Services.AddScoped<EditionService>();
         context.Services.AddScoped<TenantQuotas>();
+        context.Services.AddScoped<TenantAdmins>();
         context.Services.AddScoped<ITenantQuota>(static sp => sp.GetRequiredService<TenantQuotas>());
         context.Services.AddSingleton<EditionGate>();
         context.Services.AddSingleton<IEditionGate>(static sp => sp.GetRequiredService<EditionGate>());
@@ -93,6 +95,10 @@ public sealed class TenancyFeature : IFeature
         context.Services.AddSeeder<EditionSeeder>();
         context.Services.AddSeeder<DemoTenantSeeder>();
         context.Services.AddJob<TenantExpiryJob>(new JobName(TenantExpiryJob.Name), TenantExpiryJob.Schedule);
+
+        // 到期提醒：到期前按参数的提醒点发给租户管理员与平台运营，每个到期时间的每个提醒点只发一次
+        context.Services.AddConfigCatalog("tenancy", [ExpiryReminderSettings.Config]);
+        context.Services.AddJob<TenantExpiryReminderJob>(new JobName(TenantExpiryReminderJob.Name), TenantExpiryReminderJob.Schedule);
         context.Services.AddPermissionCatalog("tenancy", TenancyPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         TenancyFieldSecurity.Register(context.Services);

@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "O locatário '{tenantId}' usa o banco compartilhado; não há banco dedicado para inicializar.",
   "jobs.tenancy.tenants.expire.title": "Expirar locatários",
   "jobs.tenancy.tenants.expire.description": "Marca como expirados os locatários ativos que passaram da data de expiração e os desativa no diretório. O login é recusado assim que a data passa, sem esperar este job.",
+  "jobs.tenancy.tenants.remind.title": "Lembrar locatários a vencer",
+  "jobs.tenancy.tenants.remind.description": "Lembra os administradores dos locatários ativos antes do vencimento conforme tenancy.expiry-reminder e, se configurado, avisa também os operadores da plataforma. Cada ponto de lembrete é enviado uma única vez por data de vencimento.",
+  "tenancy.expiry_reminder.invalid": "O valor da configuração {key} é inválido; os lembretes de vencimento dos locatários não foram enviados.",
+  "tenancy.expiry_reminder.no_recipients": "O locatário '{tenantId}' não tem nenhum administrador que possa receber o lembrete de vencimento.",
+  "tenancy.expiry_reminder.title": "Seu locatário vence em {days} dia(s)",
+  "tenancy.expiry_reminder.content": "A assinatura de '{tenant}' termina em {expiresAt}, daqui a {days} dia(s). Depois disso, as contas do locatário não poderão mais entrar. Renove a tempo.",
+  "tenancy.expiry_reminder.platform_title": "O locatário '{tenant}' vence em {days} dia(s)",
+  "tenancy.expiry_reminder.platform_delivered": "O locatário {tenantId} vence em {expiresAt}; {count} de seus administradores foram lembrados.",
+  "tenancy.expiry_reminder.platform_undelivered": "O locatário {tenantId} vence em {expiresAt}; seus administradores não receberam o lembrete: {reason}",
   "tenancy.public_events.tenant_created": "Locatário criado"
 }

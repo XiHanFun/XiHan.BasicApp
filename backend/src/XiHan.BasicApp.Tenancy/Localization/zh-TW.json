@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "租戶 '{tenantId}' 是共用資料庫，沒有獨立資料庫可初始化。",
   "jobs.tenancy.tenants.expire.title": "租戶到期處理",
   "jobs.tenancy.tenants.expire.description": "把過了到期時間、仍生效的租戶標為到期並停用租戶目錄；到期時間一過登入即被拒絕，不等這個作業。",
+  "jobs.tenancy.tenants.remind.title": "租戶到期提醒",
+  "jobs.tenancy.tenants.remind.description": "依參數 tenancy.expiry-reminder 在到期前提醒生效租戶的管理員，並依設定副本給平台營運；同一個到期時間的每個提醒點只發一次。",
+  "tenancy.expiry_reminder.invalid": "參數 {key} 的值不正確，租戶到期提醒沒有發出。",
+  "tenancy.expiry_reminder.no_recipients": "租戶 '{tenantId}' 沒有可以接收到期提醒的管理員。",
+  "tenancy.expiry_reminder.title": "租戶將於 {days} 天後到期",
+  "tenancy.expiry_reminder.content": "「{tenant}」的使用期限到 {expiresAt}，還剩 {days} 天。到期後租戶內的帳號將無法登入，請及時續期。",
+  "tenancy.expiry_reminder.platform_title": "租戶「{tenant}」將於 {days} 天後到期",
+  "tenancy.expiry_reminder.platform_delivered": "租戶 {tenantId} 的到期時間是 {expiresAt}，已提醒該租戶的 {count} 位管理員。",
+  "tenancy.expiry_reminder.platform_undelivered": "租戶 {tenantId} 的到期時間是 {expiresAt}，該租戶的管理員沒有收到提醒：{reason}",
   "tenancy.public_events.tenant_created": "租戶已建立"
 }

@@ -67177,6 +67177,17 @@
                     "quota": {
                       "description": "\u6709\u6548\u914D\u989D\u4E0E\u7528\u91CF\uFF08\u5E2D\u4F4D\u3001\u5B58\u50A8\uFF09",
                       "$ref": "#/components/schemas/TenantQuotaResponse"
+                    },
+                    "expiryReminder": {
+                      "description": "\u5F53\u524D\u5230\u671F\u65F6\u95F4\u7684\u5230\u671F\u63D0\u9192\uFF1B\u6CA1\u6709\u5230\u671F\u65F6\u95F4\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/TenantExpiryReminderResponse"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -91026,6 +91037,98 @@
           "Pending",
           "Ready",
           "Failed"
+        ]
+      },
+      "TenantExpiryReminderItem": {
+        "description": "\u53D1\u8FC7\u7684\u4E00\u6B21\u5230\u671F\u63D0\u9192",
+        "type": "object",
+        "properties": {
+          "days": {
+            "description": "\u63D0\u9192\u70B9\uFF1A\u5230\u671F\u524D\u591A\u5C11\u5929",
+            "type": "integer",
+            "format": "int32"
+          },
+          "sentAt": {
+            "description": "\u53D1\u51FA\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "recipientCount": {
+            "description": "\u79DF\u6237\u90A3\u4FA7\u9001\u8FBE\u7684\u4EBA\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "platformRecipientCount": {
+            "description": "\u5E73\u53F0\u8FD0\u8425\u9001\u8FBE\u7684\u4EBA\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "errorCode": {
+            "description": "\u79DF\u6237\u90A3\u4FA7\u6CA1\u9001\u8FBE\u7684\u9519\u8BEF\u7801\uFF1B\u5DF2\u9001\u8FBE\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "description": "\u79DF\u6237\u90A3\u4FA7\u6CA1\u9001\u8FBE\u7684\u539F\u56E0",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "sentAt",
+          "recipientCount",
+          "platformRecipientCount"
+        ]
+      },
+      "TenantExpiryReminderResponse": {
+        "description": "\u79DF\u6237\u5F53\u524D\u5230\u671F\u65F6\u95F4\u7684\u5230\u671F\u63D0\u9192",
+        "type": "object",
+        "properties": {
+          "isEnabled": {
+            "description": "\u5230\u671F\u63D0\u9192\u662F\u5426\u5F00\u7740\uFF08\u53C2\u6570 tenancy.expiry-reminder\uFF09",
+            "type": "boolean"
+          },
+          "days": {
+            "description": "\u53C2\u6570\u91CC\u7684\u63D0\u9192\u70B9\uFF0C\u4ECE\u5927\u5230\u5C0F",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "sent": {
+            "description": "\u5DF2\u7ECF\u53D1\u8FC7\u7684\u63D0\u9192\u70B9\uFF0C\u4ECE\u65E9\u5230\u665A",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenantExpiryReminderItem"
+            }
+          },
+          "nextDays": {
+            "description": "\u4E0B\u4E00\u4E2A\u63D0\u9192\u70B9\uFF1B\u79DF\u6237\u4E0D\u662F\u751F\u6548\u72B6\u6001\u3001\u5DF2\u8FC7\u5230\u671F\u65F6\u95F4\u6216\u6CA1\u6709\u66F4\u665A\u7684\u70B9\u4E3A\u7A7A",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "nextAt": {
+            "description": "\u4E0B\u4E00\u4E2A\u63D0\u9192\u70B9\u5230\u6765\u7684\u65F6\u523B\uFF08\u4E4B\u540E\u7684\u90A3\u6B21\u6574\u70B9\u4F5C\u4E1A\u53D1\u51FA\uFF09",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "isEnabled",
+          "days",
+          "sent"
         ]
       },
       "TenantIsolationMode": {

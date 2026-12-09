@@ -35,6 +35,7 @@ namespace XiHan.BasicApp.Tenancy;
 [JsonSerializable(typeof(TenantResponse))]
 [JsonSerializable(typeof(TenantDetailResponse))]
 [JsonSerializable(typeof(TenantQuotaResponse))]
+[JsonSerializable(typeof(TenantExpiryReminderResponse))]
 [JsonSerializable(typeof(ListTenantQuotasRequest))]
 [JsonSerializable(typeof(TenantQuotasResponse))]
 [JsonSerializable(typeof(GetSubscriptionRequest))]

@@ -55,4 +55,5 @@ public enum InboxMessageKind
 /// <param name="BusinessId">业务 ID（如流程实例 ID）</param>
 /// <param name="Kind">类别</param>
 /// <param name="AlsoEmail">邮件通道可用（有启用的邮件配置与系统通知邮件模板）时一并发邮件，按收件人的邮件偏好筛；不可用只发站内信</param>
-public sealed record InboxMessage(IReadOnlyCollection<Guid> UserIds, string Title, string? Content, string? Link, string BusinessType, string BusinessId, InboxMessageKind Kind = InboxMessageKind.Todo, bool AlsoEmail = false);
+/// <param name="AlsoSms">短信通道可用（有启用的短信配置与通知短信模板）时一并发短信（只带标题），按收件人的短信偏好筛；不可用不发</param>
+public sealed record InboxMessage(IReadOnlyCollection<Guid> UserIds, string Title, string? Content, string? Link, string BusinessType, string BusinessId, InboxMessageKind Kind = InboxMessageKind.Todo, bool AlsoEmail = false, bool AlsoSms = false);

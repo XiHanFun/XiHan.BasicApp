@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Identity.Domain.Entities;
+using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
+using XiHan.BasicApp.Tenancy.Jobs;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -15,13 +17,15 @@ namespace XiHan.BasicApp.Tenancy.Operations.Tenants;
 /// 租户详情
 /// </summary>
 /// <remarks>
-/// <c>GET /api/tenants/{id}</c>，带管理员登录名、用户数与配额用量
+/// <c>GET /api/tenants/{id}</c>，带管理员登录名、用户数、配额用量与当前到期时间的到期提醒
 /// </remarks>
 /// <param name="service">租户域服务</param>
 /// <param name="users">用户仓储</param>
 /// <param name="quotas">租户配额（有效上限与用量）</param>
+/// <param name="reminders">到期提醒记录</param>
+/// <param name="clock">时间源（下一个提醒点）</param>
 [Operation(Id, Expose = Expose.Http, Permission = TenancyPermissions.TenantsRead)]
-public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> users, TenantQuotas quotas) : IOperation<GetTenantRequest, TenantDetailResponse>
+public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> users, TenantQuotas quotas, IRepository<SysTenantExpiryReminder, Guid> reminders, TimeProvider clock) : IOperation<GetTenantRequest, TenantDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -52,6 +56,44 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
         }
 
         var quota = (await quotas.ViewsAsync([tenant], context.CancellationToken).ConfigureAwait(false))[0];
-        return new TenantDetailResponse(TenantResponse.From(tenant), adminUserName, count, TenantQuotaResponse.From(quota));
+        var expiry = await ExpiryReminderOfAsync(tenant, context).ConfigureAwait(false);
+        if (!expiry.TryGetValue(out var reminder))
+        {
+            return expiry.Error!;
+        }
+
+        return new TenantDetailResponse(TenantResponse.From(tenant), adminUserName, count, TenantQuotaResponse.From(quota), reminder.TryGetValue(out var found) ? found : null);
+    }
+
+    /// <summary>
+    /// 当前到期时间的到期提醒
+    /// </summary>
+    /// <returns>没有到期时间为空；参数读不出即失败</returns>
+    private async Task<Result<Maybe<TenantExpiryReminderResponse>>> ExpiryReminderOfAsync(SysTenant tenant, InvocationContext context)
+    {
+        if (tenant.ExpiresAt is not { } expiresAt)
+        {
+            return Maybe.None<TenantExpiryReminderResponse>();
+        }
+
+        var read = await ExpiryReminderSettings.ReadAsync(context).ConfigureAwait(false);
+        if (!read.TryGetValue(out var settings))
+        {
+            return read.Error!;
+        }
+
+        var tenantId = tenant.TenantId;
+        var records = await reminders.ListAsync(
+            EntityQuery.All<SysTenantExpiryReminder>().Where(new Specification<SysTenantExpiryReminder>(r => r.TenantId == tenantId)),
+            context.CancellationToken).ConfigureAwait(false);
+        var sent = records.Where(r => TenantExpiryReminderJob.SameInstant(r.ExpiresAt, expiresAt))
+            .OrderBy(static r => r.CreatedAt)
+            .Select(static r => new TenantExpiryReminderItem(r.Days, r.CreatedAt, r.RecipientCount, r.PlatformRecipientCount, r.ErrorCode, r.ErrorMessage))
+            .ToList();
+        var now = clock.GetUtcNow();
+        var next = settings.IsEnabled && tenant.Status == TenantStatus.Active && expiresAt > now
+            ? settings.NextOf(expiresAt, [.. sent.Select(static s => s.Days)], now)
+            : null;
+        return Maybe.Some(new TenantExpiryReminderResponse(settings.IsEnabled, settings.Days, sent, next?.Days, next?.At));
     }
 }

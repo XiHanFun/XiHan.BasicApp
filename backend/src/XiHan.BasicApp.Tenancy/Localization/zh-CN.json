@@ -128,5 +128,14 @@
   "tenancy.database.not_isolated": "租户 '{tenantId}' 是共库，没有独立库可初始化。",
   "jobs.tenancy.tenants.expire.title": "租户到期处理",
   "jobs.tenancy.tenants.expire.description": "把过了到期时间、仍生效的租户标为到期并停用租户目录；到期时间一过登录即被拒绝，不等这个作业。",
+  "jobs.tenancy.tenants.remind.title": "租户到期提醒",
+  "jobs.tenancy.tenants.remind.description": "按参数 tenancy.expiry-reminder 在到期前提醒生效租户的管理员，并按设置抄送平台运营；同一个到期时间的每个提醒点只发一次。",
+  "tenancy.expiry_reminder.invalid": "参数 {key} 的值不对，租户到期提醒没有发出。",
+  "tenancy.expiry_reminder.no_recipients": "租户 '{tenantId}' 没有可以接收到期提醒的管理员。",
+  "tenancy.expiry_reminder.title": "租户将于 {days} 天后到期",
+  "tenancy.expiry_reminder.content": "「{tenant}」的使用期限到 {expiresAt}，还剩 {days} 天。到期后租户内的账号将无法登录，请及时续期。",
+  "tenancy.expiry_reminder.platform_title": "租户「{tenant}」将于 {days} 天后到期",
+  "tenancy.expiry_reminder.platform_delivered": "租户 {tenantId} 的到期时间是 {expiresAt}，已提醒该租户的 {count} 位管理员。",
+  "tenancy.expiry_reminder.platform_undelivered": "租户 {tenantId} 的到期时间是 {expiresAt}，该租户的管理员没有收到提醒：{reason}",
   "tenancy.public_events.tenant_created": "租户已创建"
 }

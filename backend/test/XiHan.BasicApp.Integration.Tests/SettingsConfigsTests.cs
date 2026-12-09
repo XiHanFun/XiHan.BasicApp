@@ -17,6 +17,7 @@ using XiHan.BasicApp.Notification.Jobs;
 using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
+using XiHan.BasicApp.Tenancy.Domain.Services;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -185,7 +186,7 @@ public sealed class SettingsConfigsTests : IDisposable
         // 每个代码读取的参数都登记了，种子建成内建参数、值留空
         var registered = server.Services.GetServices<ConfigCatalogSection>().SelectMany(static s => s.Configs).ToList();
         Assert.Equal(
-            ["access.security.login-auto-ban", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.two-factor", "maintenance.job-alert", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "openplatform.webhook-deliveries.retention-days", "settings.business-time-zone", "settings.site"],
+            ["access.security.login-auto-ban", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.two-factor", "maintenance.job-alert", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "openplatform.webhook-deliveries.retention-days", "settings.business-time-zone", "settings.site", "tenancy.expiry-reminder"],
             registered.Select(static c => c.Key).Order(StringComparer.Ordinal));
         foreach (var descriptor in registered)
         {
@@ -205,6 +206,7 @@ public sealed class SettingsConfigsTests : IDisposable
             Telegram: (await TelegramSettings.LoadAsync(ctx)).ValueOrThrow(),
             Chat: (await ctx.Services.GetRequiredService<ChatPolicy>().ReadAsync(ctx)).ValueOrThrow(),
             JobAlert: (await JobAlertSettings.ReadAsync(ctx)).ValueOrThrow(),
+            ExpiryReminder: (await ExpiryReminderSettings.ReadAsync(ctx)).ValueOrThrow(),
             Retention: (await ctx.Services.GetRequiredService<IConfigValueReader>().GetAsync(AuditLogOptions.RetentionDaysConfigKey, ctx)).ValueOrThrow(),
             MessageRetention: (await ctx.Services.GetRequiredService<IConfigValueReader>().GetAsync(MessageRetentionJob.RetentionDaysConfigKey, ctx)).ValueOrThrow(),
             Site: (await ctx.Services.GetRequiredService<SiteProfiles>().OwnAsync(TenantIds.Platform, ctx.CancellationToken)).ValueOrThrow()));
@@ -218,6 +220,9 @@ public sealed class SettingsConfigsTests : IDisposable
         Assert.Equal((ChatPolicy.DefaultRetentionDays, 0), (read.Chat.RetentionDays, read.Chat.SensitiveWords.Count));
         Assert.Equal((JobAlertSettings.Default.IsEnabled, JobAlertSettings.Default.CooldownMinutes, JobAlertSettings.Default.Email), (read.JobAlert.IsEnabled, read.JobAlert.CooldownMinutes, read.JobAlert.Email));
         Assert.Equal(JobAlertSettings.Default.RoleCodes, read.JobAlert.RoleCodes);
+        Assert.Equal((ExpiryReminderSettings.Default.IsEnabled, ExpiryReminderSettings.Default.Email, ExpiryReminderSettings.Default.Sms), (read.ExpiryReminder.IsEnabled, read.ExpiryReminder.Email, read.ExpiryReminder.Sms));
+        Assert.Equal(ExpiryReminderSettings.Default.Days, read.ExpiryReminder.Days);
+        Assert.Equal([ExpiryReminderSettings.Default.TenantRoleCodes, ExpiryReminderSettings.Default.PlatformRoleCodes], [read.ExpiryReminder.TenantRoleCodes, read.ExpiryReminder.PlatformRoleCodes]);
         Assert.False(read.Retention.HasValue);
         Assert.True(read.MessageRetention.TryGetValue(out var days) && days == MessageRetentionJob.DefaultRetentionDays.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

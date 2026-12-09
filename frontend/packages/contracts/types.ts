@@ -19175,6 +19175,52 @@ export interface components {
          * @enum {string}
          */
         TenantDatabaseStatus: "NotRequired" | "Pending" | "Ready" | "Failed";
+        /** @description 发过的一次到期提醒 */
+        TenantExpiryReminderItem: {
+            /**
+             * Format: int32
+             * @description 提醒点：到期前多少天
+             */
+            days: number;
+            /**
+             * Format: date-time
+             * @description 发出时间
+             */
+            sentAt: string;
+            /**
+             * Format: int32
+             * @description 租户那侧送达的人数
+             */
+            recipientCount: number;
+            /**
+             * Format: int32
+             * @description 平台运营送达的人数
+             */
+            platformRecipientCount: number;
+            /** @description 租户那侧没送达的错误码；已送达为空 */
+            errorCode?: string | null;
+            /** @description 租户那侧没送达的原因 */
+            errorMessage?: string | null;
+        };
+        /** @description 租户当前到期时间的到期提醒 */
+        TenantExpiryReminderResponse: {
+            /** @description 到期提醒是否开着（参数 tenancy.expiry-reminder） */
+            isEnabled: boolean;
+            /** @description 参数里的提醒点，从大到小 */
+            days: number[];
+            /** @description 已经发过的提醒点，从早到晚 */
+            sent: components["schemas"]["TenantExpiryReminderItem"][];
+            /**
+             * Format: int32
+             * @description 下一个提醒点；租户不是生效状态、已过到期时间或没有更晚的点为空
+             */
+            nextDays?: number | null;
+            /**
+             * Format: date-time
+             * @description 下一个提醒点到来的时刻（之后的那次整点作业发出）
+             */
+            nextAt?: string | null;
+        };
         /**
          * @description 租户数据的隔离方式
          * @enum {string}
@@ -54793,6 +54839,8 @@ export interface operations {
                         userCount: number;
                         /** @description 有效配额与用量（席位、存储） */
                         quota: components["schemas"]["TenantQuotaResponse"];
+                        /** @description 当前到期时间的到期提醒；没有到期时间为空 */
+                        expiryReminder?: components["schemas"]["TenantExpiryReminderResponse"] | null;
                     };
                 };
             };
