@@ -8,10 +8,13 @@
  */
 
 export {
+  DatabaseIcon,
   FileTextIcon,
+  HistoryIcon,
   PrinterIcon,
   ReceiptIcon,
   RefreshIcon,
+  RocketIcon,
   SendIcon,
   SlidersHorizontalIcon,
 } from '@xihan-ui/icons'

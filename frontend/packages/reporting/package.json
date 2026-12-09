@@ -1,0 +1,22 @@
+{
+  "name": "@xihan/reporting",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./index.ts",
+  "dependencies": {
+    "@xihan-report/core": "catalog:",
+    "@xihan-report/designer": "catalog:",
+    "@xihan-report/runtime": "catalog:",
+    "@xihan-ui/designer-kit": "catalog:",
+    "@xihan-ui/designer-shell": "catalog:",
+    "@xihan-ui/expression": "catalog:",
+    "@xihan-ui/viz": "catalog:",
+    "@xihan-ui/web-components": "catalog:",
+    "@xihan-ui/xlsx": "catalog:",
+    "@xihan/contracts": "workspace:*",
+    "@xihan/designers": "workspace:*",
+    "@xihan/locales": "workspace:*",
+    "@xihan/utils": "workspace:*"
+  }
+}

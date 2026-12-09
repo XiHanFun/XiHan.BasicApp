@@ -250,6 +250,7 @@ export default {
         organization: '组织架构',
         printing: '打印',
         realtime: '实时通信',
+        reporting: '报表',
         settings: '系统设置',
         tenancy: '租户',
       },

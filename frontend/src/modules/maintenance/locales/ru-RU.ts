@@ -250,6 +250,7 @@ export default {
         organization: 'Организация',
         printing: 'Печать',
         realtime: 'Реальное время',
+        reporting: 'Отчёты',
         settings: 'Настройки',
         tenancy: 'Арендаторы',
       },

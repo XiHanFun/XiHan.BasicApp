@@ -250,6 +250,7 @@ export default {
         organization: '조직',
         printing: '인쇄',
         realtime: '실시간',
+        reporting: '보고서',
         settings: '시스템 설정',
         tenancy: '테넌트',
       },

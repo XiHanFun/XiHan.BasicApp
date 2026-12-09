@@ -250,6 +250,7 @@ export default {
         organization: 'Organisation',
         printing: 'Impression',
         realtime: 'Temps réel',
+        reporting: 'Rapports',
         settings: 'Paramètres',
         tenancy: 'Locataires',
       },

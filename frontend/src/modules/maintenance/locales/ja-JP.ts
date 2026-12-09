@@ -250,6 +250,7 @@ export default {
         organization: '組織',
         printing: '印刷',
         realtime: 'リアルタイム',
+        reporting: 'レポート',
         settings: 'システム設定',
         tenancy: 'テナント',
       },
