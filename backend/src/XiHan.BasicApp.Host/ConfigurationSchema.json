@@ -2859,6 +2859,18 @@
             }
           }
         },
+        "Workflow": {
+          "type": "object",
+          "description": "工作流模块：催办的冷却时间；引擎本身的配置在 XiHan:Workflow，写错的值启动即失败",
+          "properties": {
+            "UrgeCooldownMinutes": {
+              "type": "integer",
+              "description": "同一条待办两次催办之间至少隔多少分钟",
+              "minimum": 1,
+              "default": 30
+            }
+          }
+        },
         "CodeGeneration": {
           "type": "object",
           "description": "代码生成",

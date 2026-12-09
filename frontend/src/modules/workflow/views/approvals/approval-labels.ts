@@ -40,6 +40,7 @@ export function outcomeLabel(t: Translate, outcome?: string | null): string {
 export function recordActionLabel(t: Translate, action: WorkflowTaskRecordAction): string {
   switch (action) {
     case 'Returned': return t('workflow.approvals.action_returned')
+    case 'Urged': return t('workflow.approvals.action_urged')
     case 'Transferred': return t('workflow.approvals.action_transferred')
     case 'AddedAssignees': return t('workflow.approvals.action_added')
     case 'CarbonCopied': return t('workflow.approvals.action_cc')

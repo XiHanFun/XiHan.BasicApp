@@ -768,6 +768,7 @@ export const operationPolicy: Partial<Record<OperationId, string>> = {
   'approvals.list-cc': 'authenticated',
   'approvals.list-done': 'authenticated',
   'approvals.list-started': 'authenticated',
+  'approvals.urge': 'authenticated',
   'approvals.withdraw': 'authenticated',
   'auth.activate-roles': 'authenticated',
   'auth.lock': 'authenticated',

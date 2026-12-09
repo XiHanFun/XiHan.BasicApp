@@ -63,5 +63,7 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(GetApprovalRequest))]
 [JsonSerializable(typeof(WorkflowApprovalDetailResponse))]
 [JsonSerializable(typeof(WithdrawApprovalRequest))]
+[JsonSerializable(typeof(UrgeApprovalRequest))]
 [JsonSerializable(typeof(WithdrawApprovalResponse))]
+[JsonSerializable(typeof(UrgeApprovalResponse))]
 public sealed partial class WorkflowJsonContext : JsonSerializerContext;

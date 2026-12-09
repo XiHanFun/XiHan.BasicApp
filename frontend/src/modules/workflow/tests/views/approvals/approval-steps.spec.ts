@@ -1,7 +1,7 @@
 /**
  * 审批流程步骤条（approval-steps.ts）的单元测试
  *
- * 锁定：进行中时待办那一步是当前步、末尾补「结束」占位；同一节点的多位待办人与连续抄送各合成一步；
+ * 锁定：进行中时待办那一步是当前步、末尾补「结束」占位；同一节点的多位待办人、连续抄送与一次催办各合成一步；
  * 通过、驳回、退回、撤回与终止的色调；没有待办时当前步落在「结束」上
  */
 import type { ApprovalTimelineItem } from '@/modules/workflow/views/approvals/approval-steps'
@@ -121,6 +121,34 @@ describe('审批流程步骤条', () => {
       lines: ['workflow.approvals.tl_returned{"user":"王总","node":"主管审批"}', '金额不对'],
     })
     expect(value).toBe(3)
+  })
+
+  it('一次催办的多条待办合成一步；隔了冷却时间的再催另起一步', () => {
+    const urged = (time: string, target: string) => item('Urged', {
+      nodeId: 'leader',
+      nodeName: '会签',
+      userName: '李管理',
+      targetUserNames: [target],
+      time,
+    })
+    const { steps } = buildApprovalSteps(t, [
+      started,
+      urged('2026-10-14T15:00:00.100+08:00', '张总'),
+      urged('2026-10-14T15:00:00.200+08:00', '王总'),
+      urged('2026-10-14T15:40:00+08:00', '张总'),
+      item('Pending', { nodeId: 'leader', nodeName: '会签', userName: '张总' }),
+    ])
+
+    expect(steps.slice(1, 3)).toMatchObject([
+      {
+        tone: 'neutral',
+        lines: ['workflow.approvals.tl_urged{"user":"李管理","targets":"张总、王总"}'],
+      },
+      {
+        tone: 'neutral',
+        lines: ['workflow.approvals.tl_urged{"user":"李管理","targets":"张总"}'],
+      },
+    ])
   })
 
   it('同一节点连续抄送合成一步', () => {

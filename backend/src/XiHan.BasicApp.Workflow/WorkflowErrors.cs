@@ -116,6 +116,19 @@ public static class WorkflowErrors
     public const string WithdrawFinished = "WORKFLOW_CONFLICT_102";
 
     /// <summary>
+    /// 这个流程的每条待办都刚催办过，冷却中
+    /// </summary>
+    /// <remarks>
+    /// 同一条待办两次催办之间至少隔 <c>BasicApp:Workflow:UrgeCooldownMinutes</c>
+    /// </remarks>
+    public const string UrgeCoolingDown = "WORKFLOW_CONFLICT_130";
+
+    /// <summary>
+    /// 流程没有在等人办理（不在运行或没有待办），不能催办
+    /// </summary>
+    public const string UrgeNotWaiting = "WORKFLOW_CONFLICT_131";
+
+    /// <summary>
     /// 没有查看这条审批的权限
     /// </summary>
     /// <remarks>
@@ -127,4 +140,9 @@ public static class WorkflowErrors
     /// 只能撤回自己发起的流程
     /// </summary>
     public const string WithdrawNotStarter = "WORKFLOW_DENIED_102";
+
+    /// <summary>
+    /// 只能催办自己发起的流程
+    /// </summary>
+    public const string UrgeNotStarter = "WORKFLOW_DENIED_130";
 }

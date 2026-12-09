@@ -526,6 +526,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals/{id}:urge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Urge an approval
+         * @description Remind the assignee of every open task of a workflow the caller started to handle it soon; each task has a cooldown.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["approvals.urge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/{id}:withdraw": {
         parameters: {
             query?: never;
@@ -19327,7 +19349,7 @@ export interface components {
          * @description 审批轨迹的种类
          * @enum {string}
          */
-        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned";
+        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned" | "Urged";
         /** @enum {string} */
         WorkflowBusinessStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Terminated";
         /** @description 一个审批业务 */
@@ -19494,7 +19516,7 @@ export interface components {
          * @description 审批记录的动作
          * @enum {string}
          */
-        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned";
+        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned" | "Urged";
         /** @description 一条待办 */
         WorkflowTaskResponse: {
             /**
@@ -21720,12 +21742,70 @@ export interface operations {
                         cancellationReason?: string | null;
                         /** @description 调用方能否撤回（发起人，且实例运行中、挂起或故障） */
                         canWithdraw: boolean;
+                        /** @description 调用方能否催办（发起人，且实例运行中、有待办）；冷却中的照样为真，催办时再说明还要等多久 */
+                        canUrge: boolean;
                         /** @description 审批业务的单据（不是审批业务的顶层实例为空） */
                         business?: components["schemas"]["WorkflowApprovalBusinessResponse"] | null;
                         /** @description 调用方在这个实例里的待办（没有时为空） */
                         task?: components["schemas"]["WorkflowApprovalTaskResponse"] | null;
-                        /** @description 审批轨迹：发起、办理 / 转办 / 加签 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
+                        /** @description 审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
                         timeline: components["schemas"]["WorkflowApprovalTimelineItem"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "approvals.urge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 流程实例 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 催办 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 流程实例
+                     */
+                    id: string;
+                    /** @description 催办的话（随通知发给受理人） */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 催办的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /**
+                         * Format: int32
+                         * @description 这次催办了几条待办（冷却中的不算）
+                         */
+                        urged: number;
                     };
                 };
             };

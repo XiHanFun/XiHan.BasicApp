@@ -105,9 +105,10 @@ public sealed record GetApprovalRequest(Guid Id, Guid? TaskId = null);
 /// <param name="FaultMessage">故障原因</param>
 /// <param name="CancellationReason">取消或终止的原因</param>
 /// <param name="CanWithdraw">调用方能否撤回（发起人，且实例运行中、挂起或故障）</param>
+/// <param name="CanUrge">调用方能否催办（发起人，且实例运行中、有待办）；冷却中的照样为真，催办时再说明还要等多久</param>
 /// <param name="Business">审批业务的单据（不是审批业务的顶层实例为空）</param>
 /// <param name="Task">调用方在这个实例里的待办（没有时为空）</param>
-/// <param name="Timeline">审批轨迹：发起、办理 / 转办 / 加签 / 抄送与无人时的自动处理（按时间）、结束或当前待办</param>
+/// <param name="Timeline">审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 抄送与无人时的自动处理（按时间）、结束或当前待办</param>
 public sealed record WorkflowApprovalDetailResponse(
     Guid InstanceId,
     string Title,
@@ -125,6 +126,7 @@ public sealed record WorkflowApprovalDetailResponse(
     string? FaultMessage,
     string? CancellationReason,
     bool CanWithdraw,
+    bool CanUrge,
     WorkflowApprovalBusinessResponse? Business,
     WorkflowApprovalTaskResponse? Task,
     IReadOnlyList<WorkflowApprovalTimelineItem> Timeline);
@@ -235,6 +237,11 @@ public enum WorkflowApprovalTimelineKind
     /// 退回到前面的节点
     /// </summary>
     Returned = 20,
+
+    /// <summary>
+    /// 发起人催办
+    /// </summary>
+    Urged = 21,
 }
 
 /// <summary>
@@ -243,3 +250,17 @@ public enum WorkflowApprovalTimelineKind
 /// <param name="Id">流程实例</param>
 /// <param name="Reason">原因（不写即「发起人撤回」）</param>
 public sealed record WithdrawApprovalRequest(Guid Id, [property: StringLength(500)] string? Reason = null);
+
+/// <summary>
+/// 催办
+/// </summary>
+/// <param name="Id">流程实例</param>
+/// <param name="Comment">催办的话（随通知发给受理人）</param>
+public sealed record UrgeApprovalRequest(Guid Id, [property: StringLength(500)] string? Comment = null);
+
+/// <summary>
+/// 催办的结果
+/// </summary>
+/// <param name="InstanceId">流程实例</param>
+/// <param name="Urged">这次催办了几条待办（冷却中的不算）</param>
+public sealed record UrgeApprovalResponse(Guid InstanceId, int Urged);

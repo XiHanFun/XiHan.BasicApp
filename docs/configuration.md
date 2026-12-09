@@ -868,6 +868,14 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `Webhooks:RetryDelaySeconds` | `60,300,1800,7200,21600` | 失败后的重试间隔，逗号分隔的秒数（每项 1–604800，至多 20 项）：第 n 次尝试失败后隔第 n 项再试，用完即放弃；空串即不重试 |
 | `Webhooks:TimeoutSeconds` | `10` | 一次推送请求的超时（1–120） |
 
+## `BasicApp:Workflow`
+
+工作流模块自己的配置，启动时读取，写错的值启动即失败；引擎的配置见 [`XiHan:Workflow`](#xihan-workflow)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `UrgeCooldownMinutes` | `30` | 同一条待办两次催办之间至少隔多少分钟（≥ 1）；冷却中的待办这次不催，全部在冷却中时催办被拒并说明还要等多久 |
+
 ## `BasicApp:CodeGeneration`
 
 在第一次用到代码生成时读取；开关写了必须是 `true` / `false`。

@@ -13,7 +13,7 @@
 | 节点实例 | 实例里某个节点的一次执行：开始与结束时间、结果、错误 | 引擎的节点实例表，详情里的「执行历史」 |
 | 等待点（书签） | 节点停下来等外部的东西：用户任务等人办理、延时等时间到、等待信号等外部事件、子流程等子实例结束 | 引擎的书签表，详情里的「待恢复」 |
 | 任务 | 用户任务给每个受理人的一个书签，就是「待办」 | 同上，经框架的任务服务读写 |
-| 审批记录 | 谁办理、退回、转办、加签、被抄送了什么 | BasicApp 的 `sys_workflow_task_record` |
+| 审批记录 | 谁办理、退回、转办、加签、催办、被抄送了什么 | BasicApp 的 `sys_workflow_task_record` |
 
 引擎每次推进是一个「波次」：从当前节点往下执行，直到所有分支都停在等待点或走到结束。用户办理一个待办、定时到期或收到信号，引擎就消费对应的书签、恢复那个节点，再执行下一个波次。整个波次在调用方的事务里执行：办理待办与写业务单据要么一起提交，要么一起回滚。
 
@@ -172,10 +172,11 @@ POST /api/tasks/{taskId}:complete
 | `tasks.transfer` / `tasks.add-assignees` | 转办、加签：目标要是当前一侧可见的在用账号（`WORKFLOW_VALIDATION_106`），加签一次至多 20 人；审批业务先过改动前校验 |
 | `approvals.list-done` / `list-cc` | 我已审批（办理、退回、转办、加签）、抄送我的：读审批记录，关键字匹配任务标题、实例标题与关联 ID，带实例现在的状态 |
 | `approvals.list-started` | 我发起的：只取顶层实例，关键字匹配标题与关联 ID，可按状态过滤，运行中的带等着办的节点与人 |
-| `approvals.get` | 详情按参与关系鉴权：发起人、当前受理人、办理过或被抄送过的人，或持有 `workflow.workflow-instances.read`，其余 403 `WORKFLOW_DENIED_101`；带审批业务的单据、调用方的待办与审批轨迹 |
+| `approvals.get` | 详情按参与关系鉴权：发起人、当前受理人、办理过或被抄送过的人，或持有 `workflow.workflow-instances.read`，其余 403 `WORKFLOW_DENIED_101`；带审批业务的单据、调用方的待办与审批轨迹，以及调用方能否撤回、能否催办（`canWithdraw`、`canUrge`） |
 | `approvals.withdraw` | 发起人撤回自己运行中、挂起或故障的顶层实例（即取消）：不是发起人 `WORKFLOW_DENIED_102`，已结束 `WORKFLOW_CONFLICT_102`，子流程不能单独撤回 `WORKFLOW_VALIDATION_108`；审批业务先过改动前校验，之后回调中止回写 |
+| `approvals.urge` | 发起人催办：给实例当前每条待办的受理人发一条催办通知（可带一句话 `comment`），返回这次催了几条；同一条待办两次催办至少隔 `BasicApp:Workflow:UrgeCooldownMinutes`（缺省 30 分钟），冷却中的这次跳过，全部在冷却中 `WORKFLOW_CONFLICT_130`（提示还要等几分钟）；不是发起人 `WORKFLOW_DENIED_130`，实例不在运行或没有待办 `WORKFLOW_CONFLICT_131` |
 
-办理、退回、转办、加签、抄送各写一条审批记录（`sys_workflow_task_record`，租户库、只追加，平台一侧租户为 `platform`）；「我已审批」「抄送我的」与审批轨迹都读它。找不到人按策略自动通过或驳回的节点在轨迹里记为自动处理。
+办理、退回、转办、加签、抄送各写一条审批记录（`sys_workflow_task_record`，租户库、只追加，平台一侧租户为 `platform`）；催办给每条催到的待办写一条，归发起人，冷却按它算。「我已审批」「抄送我的」与审批轨迹都读它，催办只进轨迹（一次催办的多条待办合成一步），不进两个列表。找不到人按策略自动通过或驳回的节点在轨迹里记为自动处理。
 
 ### 退回到哪里
 
@@ -197,9 +198,9 @@ POST /api/tasks/{taskId}:complete
 
 ## 通知
 
-订阅 `workflow.task.created`、`workflow.task.transferred` 与 `workflow.instance.faulted`（竞争消费），经 Notification 的站内待办投递发「待办」类站内信，链接到审批中心：
+订阅 `workflow.task.created`、`workflow.task.transferred`、`workflow.task.urged` 与 `workflow.instance.faulted`（竞争消费），经 Notification 的站内待办投递发「待办」类站内信，链接到审批中心：
 
-- 受理人收待办；被抄送人收抄送并写抄送记录（同一实例同一节点对同一人只记一次、只通知一次）；转办的新受理人收转办；实例故障时发起人收故障。
+- 受理人收待办；被抄送人收抄送并写抄送记录（同一实例同一节点对同一人只记一次、只通知一次）；转办的新受理人收转办；被催办的受理人收催办，链接直接打开那条待办；实例故障时发起人收故障。
 - 投递至少一次，按消息 ID 去重：第一次处理时在同一个事务里写回执（`sys_workflow_message_receipt`），再投递时看到回执即跳过。回执留 90 天，作业 `workflow.receipts.cleanup`（每天 04:30 UTC）删掉更早的。
 - Notification 没装或投递失败只记日志，不阻断流程。
 - 文案按收件人的界面语言出（偏好里同步到后端的语言，经 Contracts 的 `IUserLocales`，Identity 实现），收件人按语言分组各投一条；没存语言的按这次调用的区域，后台恢复流程（定时、延时、超时）时没有区域，落到缺省区域。

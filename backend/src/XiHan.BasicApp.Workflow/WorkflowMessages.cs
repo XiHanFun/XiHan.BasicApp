@@ -261,6 +261,11 @@ public static class WorkflowMessages
     public const string WithdrawApprovalDescription = "approvals.withdraw.description";
 
     /// <summary>
+    /// 催办的说明
+    /// </summary>
+    public const string UrgeApprovalDescription = "approvals.urge.description";
+
+    /// <summary>
     /// 待办不存在、已办理或不归调用方
     /// </summary>
     /// <remarks>
@@ -347,6 +352,24 @@ public static class WorkflowMessages
     public const string ApprovalHidden = "workflow.approvals.hidden";
 
     /// <summary>
+    /// 只能催办自己发起的流程
+    /// </summary>
+    public const string UrgeNotStarter = "workflow.approvals.urge_not_starter";
+
+    /// <summary>
+    /// 流程没有在等人办理，没有可催办的待办
+    /// </summary>
+    public const string UrgeNotWaiting = "workflow.approvals.urge_not_waiting";
+
+    /// <summary>
+    /// 刚催办过，冷却中
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>minutes</c>（还要等多少分钟）
+    /// </remarks>
+    public const string UrgeCoolingDown = "workflow.approvals.urge_cooling_down";
+
+    /// <summary>
     /// 待办通知的标题
     /// </summary>
     /// <remarks>
@@ -395,6 +418,30 @@ public static class WorkflowMessages
     /// 参数 <c>comment</c>
     /// </remarks>
     public const string NotifyTransferContentWithComment = "workflow.notify.transfer_content_comment";
+
+    /// <summary>
+    /// 催办通知的标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（任务标题）
+    /// </remarks>
+    public const string NotifyUrgeTitle = "workflow.notify.urge_title";
+
+    /// <summary>
+    /// 催办通知的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>instance</c>（实例标题）
+    /// </remarks>
+    public const string NotifyUrgeContent = "workflow.notify.urge_content";
+
+    /// <summary>
+    /// 催办通知带催办的话的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>instance</c>（实例标题）、<c>comment</c>
+    /// </remarks>
+    public const string NotifyUrgeContentWithComment = "workflow.notify.urge_content_comment";
 
     /// <summary>
     /// 故障通知的标题

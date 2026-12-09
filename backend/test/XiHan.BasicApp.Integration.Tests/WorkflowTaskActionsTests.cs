@@ -6,6 +6,8 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Workflow.Domain.Entities;
+using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -162,6 +164,50 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         Assert.Equal(2, detail.GetProperty("timeline").EnumerateArray().Count(static t => t.GetProperty("kind").GetString() == "Returned"));
     }
 
+    [Fact]
+    public async Task Urge_NotifiesCurrentAssignees_OncePerCooldown()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob");
+        await PublishAsync(server, platform, TwoSteps.Replace("tests-return", "tests-urge", StringComparison.Ordinal).Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        var instance = await StartAsync(server, platform, "tests-urge", null);
+
+        // 只有发起人能催办；别的租户看不到这个实例；详情里发起人看到可以催办
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_102"), Code(await SendAsync(server, HttpMethod.Post, $"/api/approvals/{instance}:urge", "{}", tenant)));
+        Assert.Equal((HttpStatusCode.Forbidden, "WORKFLOW_DENIED_130"), Code(await SendAsync(server, HttpMethod.Post, $"/api/approvals/{instance}:urge", "{}", tokens["alice"])));
+        Assert.True((await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform)).Body.GetProperty("canUrge").GetBoolean());
+        Assert.False((await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, tokens["alice"])).Body.GetProperty("canUrge").GetBoolean());
+
+        // 催办：受理人收到催办通知，链接直达这条待办；记录归发起人，不进「我已审批」
+        var (urged, result) = await SendAsync(server, HttpMethod.Post, $"/api/approvals/{instance}:urge", Json(new { comment = "please hurry" }), platform);
+        Assert.Equal((HttpStatusCode.OK, 1), (urged, result.GetProperty("urged").GetInt32()));
+        await EventuallyAsync(async () => (await ListAsync(server, "inbox", tokens["alice"])).Any(static i => i.GetProperty("content").GetString()!.Contains("please hurry", StringComparison.Ordinal)));
+        Assert.Empty(await ListAsync(server, "approvals", platform, suffix: "list-done"));
+
+        // 冷却中再催 409；把上一次催办挪到冷却之前即可再催
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_130"), Code(await SendAsync(server, HttpMethod.Post, $"/api/approvals/{instance}:urge", "{}", platform)));
+        Assert.Equal(1, await SettingsTestHost.InvokeAsync(server, null, static async ctx =>
+        {
+            var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(ctx.CancellationToken);
+            var past = DateTimeOffset.UtcNow.AddHours(-1);
+            return await unitOfWork.ConnectionFor(typeof(SysWorkflowTaskRecord)).Updateable<SysWorkflowTaskRecord>().SetColumns(r => new SysWorkflowTaskRecord { CreatedAt = past }).Where(r => r.Action == WorkflowTaskRecordAction.Urged).ExecuteCommandAsync(ctx.CancellationToken);
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/approvals/{instance}:urge", "{}", platform)).Status);
+
+        // 轨迹里是两次催办；办完之后不能再催
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var urges = detail.GetProperty("timeline").EnumerateArray().Where(static t => t.GetProperty("kind").GetString() == "Urged").ToList();
+        Assert.Equal(2, urges.Count);
+        Assert.Equal(["Alice"], urges[0].GetProperty("targetUserNames").EnumerateArray().Select(static n => n.GetString()).ToList());
+        await CompleteAsync(server, instance, tokens["alice"]);
+        await CompleteAsync(server, instance, tokens["bob"]);
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_131"), Code(await SendAsync(server, HttpMethod.Post, $"/api/approvals/{instance}:urge", "{}", platform)));
+        Assert.False((await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform)).Body.GetProperty("canUrge").GetBoolean());
+    }
+
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)
     {
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -209,6 +255,21 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         var (taskId, _) = await TaskAsync(server, instance, token);
         var (status, body) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{taskId}:complete", """{"outcome":"approved"}""", token);
         Assert.True(status == HttpStatusCode.OK, body.ToString());
+    }
+
+    private static async Task EventuallyAsync(Func<Task<bool>> condition)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            if (await condition())
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        Assert.Fail("The condition was not met in time.");
     }
 
     private static (HttpStatusCode Status, string? Code) Code((HttpStatusCode Status, JsonElement Body) response)

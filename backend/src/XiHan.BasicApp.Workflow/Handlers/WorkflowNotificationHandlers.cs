@@ -216,6 +216,49 @@ public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTe
 }
 
 /// <summary>
+/// 催办：通知受理人
+/// </summary>
+/// <remarks>
+/// 订阅 <see cref="WorkflowTopics.TaskUrged"/>，带上催办的话；链接到「待我审批」里这条待办
+/// </remarks>
+/// <param name="notifier">去重与投递</param>
+/// <param name="texts">文案</param>
+public sealed class TaskUrgedHandler(WorkflowNotifier notifier, WorkflowTexts texts) : IMessageHandler
+{
+    /// <inheritdoc />
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(delivery);
+        ArgumentNullException.ThrowIfNull(context);
+        if (!await notifier.FirstTimeAsync(delivery, context).ConfigureAwait(false))
+        {
+            return Result.Success();
+        }
+
+        var data = WorkflowJson.DeserializeEvent(delivery.Envelope.Data.Span);
+        if (WorkflowIds.UserOf(data.AssigneeId) is not { } assignee || data.TaskId is null)
+        {
+            return Result.Success();
+        }
+
+        var instanceTitle = data.Title ?? data.DefinitionName;
+        var title = WorkflowPayload.Text(data.Payload, UserTaskPayloadKeys.Title) ?? instanceTitle;
+        var reason = data.Reason;
+        await notifier.DeliverAsync(
+            context,
+            [assignee],
+            locale => (
+                texts.Render(locale, WorkflowMessages.NotifyUrgeTitle, ("title", title)),
+                string.IsNullOrWhiteSpace(reason)
+                    ? texts.Render(locale, WorkflowMessages.NotifyUrgeContent, ("instance", instanceTitle))
+                    : texts.Render(locale, WorkflowMessages.NotifyUrgeContentWithComment, ("instance", instanceTitle), ("comment", reason))),
+            $"{WorkflowNotifier.TodoLink}&instanceId={WorkflowIds.ToContract(data.InstanceId)}&taskId={WorkflowIds.ToContract(data.TaskId)}",
+            WorkflowIds.ToContract(data.TaskId)).ConfigureAwait(false);
+        return Result.Success();
+    }
+}
+
+/// <summary>
 /// 实例故障：通知发起人
 /// </summary>
 /// <remarks>

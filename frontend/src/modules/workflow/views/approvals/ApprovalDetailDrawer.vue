@@ -34,7 +34,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** 办理、退回、转办、加签或撤回之后（列表据此刷新） */
+  /** 办理、退回、转办、加签、催办或撤回之后（列表据此刷新） */
   changed: []
 }>()
 
@@ -205,6 +205,28 @@ async function addSign() {
     await tasks.addAssignees({ id: task.taskId, userIds: addSignUsers.value, comment: comment.value.trim() || null })
     toast.success(t('workflow.approvals.msg_add_signed'))
     finish()
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
+  }
+  finally {
+    submitting.value = false
+  }
+}
+
+async function urge() {
+  if (!detail.value)
+    return
+  const instanceId = detail.value.instanceId
+  submitting.value = true
+  try {
+    const result = await approvals.urge({ id: instanceId, comment: null })
+    toast.success(t('workflow.approvals.msg_urged', { count: result.urged }))
+    emit('changed')
+    // 只刷新轨迹，单据与办理区不动
+    const fresh = await approvals.get({ id: instanceId, taskId: props.taskId ?? null })
+    if (detail.value?.instanceId === instanceId)
+      detail.value = { ...detail.value, timeline: fresh.timeline, canUrge: fresh.canUrge }
   }
   catch (error) {
     toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
@@ -402,16 +424,24 @@ async function withdraw() {
           </div>
         </section>
 
-        <!-- 撤回（发起人、流程进行中） -->
-        <section v-if="detail.canWithdraw" class="flex items-center gap-2">
+        <!-- 催办与撤回（发起人、流程进行中） -->
+        <section v-if="detail.canWithdraw || detail.canUrge" class="flex items-center gap-2">
           <XInput
+            v-if="detail.canWithdraw"
             v-model:value="withdrawReason"
             class="flex-1"
             size="sm"
             :aria-label="t('workflow.approvals.withdraw_reason')"
             :placeholder="t('workflow.approvals.withdraw_reason')"
           />
-          <XPopconfirm :title="t('workflow.approvals.withdraw_confirm')" @confirm="withdraw">
+          <XPopconfirm v-if="detail.canUrge" :title="t('workflow.approvals.urge_confirm')" @confirm="urge">
+            <template #trigger>
+              <XhButton variant="outline" size="sm" :loading="submitting">
+                {{ t('workflow.approvals.btn_urge') }}
+              </XhButton>
+            </template>
+          </XPopconfirm>
+          <XPopconfirm v-if="detail.canWithdraw" :title="t('workflow.approvals.withdraw_confirm')" @confirm="withdraw">
             <template #trigger>
               <XhButton tone="danger" variant="outline" size="sm" :loading="submitting">
                 {{ t('workflow.approvals.btn_withdraw') }}

@@ -33,7 +33,7 @@
     {
       "name": "approvals",
       "x-displayName": "Approval center",
-      "description": "Approvals the caller handled, was copied on or started, approval details with the business form and the trail, and withdrawing."
+      "description": "Approvals the caller handled, was copied on or started, approval details with the business form and the trail, withdrawing and urging."
     },
     {
       "name": "auth",
@@ -4879,6 +4879,10 @@
                       "description": "\u8C03\u7528\u65B9\u80FD\u5426\u64A4\u56DE\uFF08\u53D1\u8D77\u4EBA\uFF0C\u4E14\u5B9E\u4F8B\u8FD0\u884C\u4E2D\u3001\u6302\u8D77\u6216\u6545\u969C\uFF09",
                       "type": "boolean"
                     },
+                    "canUrge": {
+                      "description": "\u8C03\u7528\u65B9\u80FD\u5426\u50AC\u529E\uFF08\u53D1\u8D77\u4EBA\uFF0C\u4E14\u5B9E\u4F8B\u8FD0\u884C\u4E2D\u3001\u6709\u5F85\u529E\uFF09\uFF1B\u51B7\u5374\u4E2D\u7684\u7167\u6837\u4E3A\u771F\uFF0C\u50AC\u529E\u65F6\u518D\u8BF4\u660E\u8FD8\u8981\u7B49\u591A\u4E45",
+                      "type": "boolean"
+                    },
                     "business": {
                       "description": "\u5BA1\u6279\u4E1A\u52A1\u7684\u5355\u636E\uFF08\u4E0D\u662F\u5BA1\u6279\u4E1A\u52A1\u7684\u9876\u5C42\u5B9E\u4F8B\u4E3A\u7A7A\uFF09",
                       "anyOf": [
@@ -4902,7 +4906,7 @@
                       ]
                     },
                     "timeline": {
-                      "description": "\u5BA1\u6279\u8F68\u8FF9\uFF1A\u53D1\u8D77\u3001\u529E\u7406 / \u8F6C\u529E / \u52A0\u7B7E / \u6284\u9001\u4E0E\u65E0\u4EBA\u65F6\u7684\u81EA\u52A8\u5904\u7406\uFF08\u6309\u65F6\u95F4\uFF09\u3001\u7ED3\u675F\u6216\u5F53\u524D\u5F85\u529E",
+                      "description": "\u5BA1\u6279\u8F68\u8FF9\uFF1A\u53D1\u8D77\u3001\u529E\u7406 / \u9000\u56DE / \u8F6C\u529E / \u52A0\u7B7E / \u50AC\u529E / \u6284\u9001\u4E0E\u65E0\u4EBA\u65F6\u7684\u81EA\u52A8\u5904\u7406\uFF08\u6309\u65F6\u95F4\uFF09\u3001\u7ED3\u675F\u6216\u5F53\u524D\u5F85\u529E",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/WorkflowApprovalTimelineItem"
@@ -4918,7 +4922,104 @@
                     "status",
                     "createdAt",
                     "canWithdraw",
+                    "canUrge",
                     "timeline"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/{id}:urge": {
+      "post": {
+        "operationId": "approvals.urge",
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Urge an approval",
+        "description": "Remind the assignee of every open task of a workflow the caller started to handle it soon; each task has a cooldown.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+            "required": true,
+            "schema": {
+              "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "\u50AC\u529E",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UrgeApprovalRequest",
+                "description": "\u50AC\u529E",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "comment": {
+                    "description": "\u50AC\u529E\u7684\u8BDD\uFF08\u968F\u901A\u77E5\u53D1\u7ED9\u53D7\u7406\u4EBA\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u50AC\u529E\u7684\u7ED3\u679C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "UrgeApprovalResponse",
+                  "description": "\u50AC\u529E\u7684\u7ED3\u679C",
+                  "type": "object",
+                  "properties": {
+                    "instanceId": {
+                      "description": "\u6D41\u7A0B\u5B9E\u4F8B",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "urged": {
+                      "description": "\u8FD9\u6B21\u50AC\u529E\u4E86\u51E0\u6761\u5F85\u529E\uFF08\u51B7\u5374\u4E2D\u7684\u4E0D\u7B97\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "instanceId",
+                    "urged"
                   ]
                 }
               }
@@ -89323,7 +89424,8 @@
           "AutoDecided",
           "Pending",
           "Finished",
-          "Returned"
+          "Returned",
+          "Urged"
         ]
       },
       "WorkflowBusinessStatus": {
@@ -89694,7 +89796,8 @@
           "Transferred",
           "AddedAssignees",
           "CarbonCopied",
-          "Returned"
+          "Returned",
+          "Urged"
         ]
       },
       "WorkflowTaskResponse": {

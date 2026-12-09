@@ -265,6 +265,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             instance.CancellationReason,
             me is not null && string.Equals(instance.StarterId, me, StringComparison.Ordinal) && instance.ParentInstanceId is null
                 && instance.Status is WorkflowInstanceStatus.Running or WorkflowInstanceStatus.Suspended or WorkflowInstanceStatus.Faulted,
+            me is not null && string.Equals(instance.StarterId, me, StringComparison.Ordinal) && instance.Status == WorkflowInstanceStatus.Running && pending.Count > 0,
             form.TryGetValue(out var shown) ? shown : null,
             task,
             timeline);
@@ -321,7 +322,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
     /// 审批轨迹
     /// </summary>
     /// <remarks>
-    /// 发起 → 办理 / 退回 / 转办 / 加签 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
+    /// 发起 → 办理 / 退回 / 转办 / 加签 / 催办 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
     /// 找不到人时按策略自动通过或驳回：框架不给这种节点写办理历史，以「已完成、没有历史的用户任务节点」认出，结论取节点的 <c>EmptyAssigneeStrategy</c>；
     /// 超时完成的历史项没有办理人，同样算自动处理（结论 <c>timeout</c>）
     /// </remarks>
@@ -353,6 +354,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
                 WorkflowTaskRecordAction.Transferred => WorkflowApprovalTimelineKind.Transferred,
                 WorkflowTaskRecordAction.AddedAssignees => WorkflowApprovalTimelineKind.AddedAssignees,
                 WorkflowTaskRecordAction.Returned => WorkflowApprovalTimelineKind.Returned,
+                WorkflowTaskRecordAction.Urged => WorkflowApprovalTimelineKind.Urged,
                 _ => WorkflowApprovalTimelineKind.CarbonCopied,
             },
             r.NodeId,
@@ -476,6 +478,84 @@ public sealed class WithdrawApproval(IWorkflowEngine engine, WorkflowBusinessAbo
 /// <param name="InstanceId">流程实例</param>
 /// <param name="Status">实例状态</param>
 public sealed record WithdrawApprovalResponse(Guid InstanceId, WorkflowInstanceStatus Status);
+
+/// <summary>
+/// 催办
+/// </summary>
+/// <remarks>
+/// <c>POST /api/approvals/{id}:urge</c>。只要登录：发起人催自己的流程当前每条待办的受理人尽快办理，受理人收到一条催办通知；
+/// 同一条待办两次催办之间至少隔 <c>BasicApp:Workflow:UrgeCooldownMinutes</c>（缺省 30 分钟），冷却中的跳过，全部在冷却中时 <c>WORKFLOW_CONFLICT_130</c>；
+/// 不是发起人 <c>WORKFLOW_DENIED_130</c>，实例没有在等人办理（不在运行或没有待办）<c>WORKFLOW_CONFLICT_131</c>。每条催办的待办记一条催办记录，归发起人，不进「我已审批」
+/// </remarks>
+/// <param name="engine">引擎</param>
+/// <param name="tasks">任务服务</param>
+/// <param name="records">审批记录</param>
+/// <param name="options">工作流模块的配置</param>
+/// <param name="clock">时钟</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
+public sealed class UrgeApproval(IWorkflowEngine engine, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowOptions options, TimeProvider clock) : IOperation<UrgeApprovalRequest, UrgeApprovalResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "approvals.urge";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<UrgeApprovalResponse>> HandleAsync(UrgeApprovalRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var found = await InstanceLookup.FindAsync(engine, request.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var instance))
+        {
+            return found.Error!;
+        }
+
+        var caller = WorkflowCaller.Of(context);
+        if (caller.EngineUser is not { } me || !string.Equals(instance.StarterId, me, StringComparison.Ordinal))
+        {
+            return Error.Denied(WorkflowErrors.UrgeNotStarter, WorkflowMessages.UrgeNotStarter);
+        }
+
+        var waiting = await PendingTasks.OfInstanceAsync(tasks, instance.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!waiting.TryGetValue(out var pending))
+        {
+            return waiting.Error!;
+        }
+
+        if (instance.Status != WorkflowInstanceStatus.Running || pending.Count == 0)
+        {
+            return Error.Conflict(WorkflowErrors.UrgeNotWaiting, WorkflowMessages.UrgeNotWaiting);
+        }
+
+        var now = clock.GetUtcNow();
+        var last = await records.UrgedAsync(caller.Side, request.Id, now - options.UrgeCooldown, context.CancellationToken).ConfigureAwait(false);
+        var due = pending.Where(t => !last.ContainsKey(WorkflowIds.ToContract(t.Id))).ToList();
+        if (due.Count == 0)
+        {
+            var wait = pending.Min(t => last[WorkflowIds.ToContract(t.Id)]) + options.UrgeCooldown - now;
+            return Error.Conflict(WorkflowErrors.UrgeCoolingDown, WorkflowMessages.UrgeCoolingDown, MessageArguments.Of(("minutes", Math.Max(1, (int)Math.Ceiling(wait.TotalMinutes)))));
+        }
+
+        var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+        var urged = await tasks.UrgeAsync([.. due.Select(t => new UserTaskUrge(t.Id, me) { Comment = comment })], context.CancellationToken).ConfigureAwait(false);
+        foreach (var result in urged)
+        {
+            if (result.IsFailure)
+            {
+                return result.Error!;
+            }
+        }
+
+        foreach (var task in due)
+        {
+            var snapshot = new WorkflowTaskSnapshot(WorkflowIds.ToContract(task.Id), request.Id, instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId);
+            await records.AppendAsync(caller.Side, snapshot, [caller.UserId!.Value], WorkflowTaskRecordAction.Urged, null, comment, WorkflowIds.UserOf(task.AssigneeId) is { } assignee ? [assignee] : null, context.CancellationToken).ConfigureAwait(false);
+        }
+
+        return new UrgeApprovalResponse(request.Id, due.Count);
+    }
+}
 
 /// <summary>
 /// 审批中心的列表补全（作用域）

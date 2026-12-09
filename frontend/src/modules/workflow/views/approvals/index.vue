@@ -11,7 +11,8 @@ import { XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger }
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { renderTag, SchemaPage } from '~/components'
+import { actionConfirmText, renderTag, SchemaPage } from '~/components'
+import { toast } from '~/composables'
 import { approvals, WorkflowInstanceStatus as INSTANCE_STATUSES, tasks, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { useTabs } from '~/hooks'
 import { formatDate } from '~/utils'
@@ -22,7 +23,7 @@ import ApprovalDetailDrawer from './ApprovalDetailDrawer.vue'
 
 /**
  * 审批中心：待我审批 / 我已审批 / 我发起的 / 抄送我的
- * 主体由服务端锁定为当前用户；办理、转办、加签与撤回都在详情抽屉里完成
+ * 主体由服务端锁定为当前用户；办理、退回、转办、加签与撤回都在详情抽屉里完成，催办在抽屉里与「我发起的」行上
  * 路由参数 tab 选中页签，instanceId 直接打开该流程的详情（业务页「查看审批」、通知与工作台待办跳转过来），taskId 指明办哪一条待办
  */
 defineOptions({ name: 'WorkflowApprovalsView' })
@@ -434,7 +435,19 @@ const startedSchema = computed<PageSchema>(() => ({
     },
   ],
   resource: startedResource as unknown as PageSchema['resource'],
-  actions: [viewAction.value],
+  actions: [
+    viewAction.value,
+    {
+      key: 'urge',
+      title: t('workflow.approvals.btn_urge'),
+      scope: 'row',
+      icon: 'lucide:bell-ring',
+      confirm: true,
+      confirmText: row => actionConfirmText(t, t('workflow.approvals.btn_urge'), asStarted(row).title),
+      // 后端按实例状态与待办再判一次（发起人、运行中、有待办），冷却中的拒绝并说明还要等多久
+      visible: row => asStarted(row).status === 'Running' && asStarted(row).pendingAssigneeNames.length > 0,
+    },
+  ],
 }))
 
 function onTodoAction(payload: SchemaActionPayload) {
@@ -449,9 +462,23 @@ function onRecordAction(payload: SchemaActionPayload) {
     openDetail(asRecord(payload.row).instanceId)
 }
 
+async function urge(row: StartedRow) {
+  try {
+    const result = await approvals.urge({ id: row.id, comment: null })
+    toast.success(t('workflow.approvals.msg_urged', { count: result.urged }))
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.approvals.err_handle'))
+  }
+}
+
 function onStartedAction(payload: SchemaActionPayload) {
-  if (payload.row && payload.key === 'view')
+  if (!payload.row)
+    return
+  if (payload.key === 'view')
     openDetail(asStarted(payload.row).id)
+  else if (payload.key === 'urge')
+    void urge(asStarted(payload.row))
 }
 </script>
 
