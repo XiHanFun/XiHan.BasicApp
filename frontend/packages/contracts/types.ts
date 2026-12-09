@@ -9257,6 +9257,282 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/report-dataset-rows:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Page through report dataset rows
+         * @description Page through the detail rows of a report dataset for the given parameters so the export center can write a workbook; permissions and parameters are checked as for a query.
+         *
+         *     Requires policy reporting.dataset-query.
+         */
+        post: operations["report-dataset-rows.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/report-datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List report datasets
+         * @description List the report datasets offered on the caller's side that the caller may read, with fields, parameters, time range and row limit, for the designer.
+         *
+         *     Requires policy reporting.dataset-catalog.
+         */
+        get: operations["report-datasets.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/report-datasets:query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Query a report dataset
+         * @description Read all detail rows of a report dataset for the given parameters: checks the side, the permissions the dataset requires and the parameters, applies field security, and refuses results above the row limit.
+         *
+         *     Requires policy reporting.dataset-query.
+         */
+        post: operations["report-datasets.query"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a report
+         * @description Create a report draft on the caller's side (the platform creates global reports and also needs global management): the code is unique on its side and cannot change, and the datasets, fields and parameters of the draft must match their registrations.
+         *
+         *     Requires permission reporting.reports.create (Create reports).
+         */
+        post: operations["reports.create"];
+        /**
+         * Delete reports
+         * @description Delete disabled reports on the caller's side in bulk; enabled ones are refused item by item.
+         *
+         *     Requires permission reporting.reports.delete (Delete reports).
+         */
+        delete: operations["reports.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get report details
+         * @description Get a report with its draft definition JSON: reports on the caller's side are always visible; a tenant sees a global report only when it is enabled and open to tenants.
+         *
+         *     Requires permission reporting.reports.read (Read reports).
+         */
+        get: operations["reports.get"];
+        /**
+         * Update a report
+         * @description Edit the name, category, draft, refresh interval, opening, order and remark of a report on the caller's side (the code cannot change); published versions stay as they are, and the concurrency stamp read earlier must be sent back.
+         *
+         *     Requires permission reporting.reports.update (Update reports).
+         */
+        put: operations["reports.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/{id}:list-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List report versions
+         * @description List the published versions of a report on the caller's side, newest first, without the definition JSON.
+         *
+         *     Requires permission reporting.reports.read (Read reports).
+         */
+        get: operations["reports.list-versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/{id}:publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a report
+         * @description Freeze the draft of a report on the caller's side into a new version that the report center, data screens and resolution by code use from then on; refused when the draft equals the latest version.
+         *
+         *     Requires permission reporting.reports.publish (Publish reports).
+         */
+        post: operations["reports.publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/{id}:restore-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a report version
+         * @description Copy the definition of a published version back into the draft of a report on the caller's side; it takes effect for viewers after the next publish.
+         *
+         *     Requires permission reporting.reports.update (Update reports).
+         */
+        post: operations["reports.restore-version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/{id}:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable a report
+         * @description Enable or disable a report on the caller's side; the concurrency stamp read earlier must be sent back, and a given remark replaces the current one.
+         *
+         *     Requires permission reporting.reports.status (Enable or disable reports).
+         */
+        post: operations["reports.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports:browse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browse the report catalog
+         * @description List the published reports the caller can view: their own side's and the global reports open to tenants (a tenant report overrides a global one with the same code), only those whose datasets the caller can all read; filter by category and body type.
+         *
+         *     Requires permission reporting.reports.view (View reports).
+         */
+        get: operations["reports.browse"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List reports
+         * @description Page through reports: platform principals see every global report; tenant principals see their own reports by default, and with scope Global the enabled, published global reports open to tenants.
+         *
+         *     Requires permission reporting.reports.read (Read reports).
+         */
+        post: operations["reports.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports:resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve a report by code
+         * @description Get the latest published definition by report code and scope: a tenant's automatic scope tries the tenant's own report first and then an open global report; refused when the caller cannot read one of its datasets.
+         *
+         *     Requires permission reporting.reports.view (View reports).
+         */
+        get: operations["reports.resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/roles": {
         parameters: {
             query?: never;
@@ -17982,6 +18258,192 @@ export interface components {
              * @description 恢复码的生成时间；没生成过为空
              */
             recoveryCodesGeneratedAt?: string | null;
+        };
+        /**
+         * @description 报表主体的种类
+         * @enum {string}
+         */
+        ReportBodyType: "Table" | "Group" | "Crosstab" | "Dashboard";
+        /** @description 报表目录里的一张报表 */
+        ReportCatalogItemResponse: {
+            /**
+             * Format: uuid
+             * @description 报表 ID
+             */
+            id: string;
+            /** @description 报表编码 */
+            reportCode: string;
+            /** @description 报表名称 */
+            reportName: string;
+            /** @description 分类编码 */
+            categoryCode?: string | null;
+            /** @description 最新版本的主体种类 */
+            bodyType: components["schemas"]["ReportBodyType"];
+            /**
+             * Format: int32
+             * @description 数据大屏的刷新间隔（秒）
+             */
+            refreshSeconds?: number | null;
+            /** @description 是否为平台全局报表 */
+            isGlobal: boolean;
+            /**
+             * Format: int32
+             * @description 最新发布的版本号
+             */
+            version: number;
+            /**
+             * Format: int32
+             * @description 排序号
+             */
+            order: number;
+        };
+        /** @description 报表数据集的一个字段 */
+        ReportDatasetFieldResponse: {
+            /** @description 字段名 */
+            name: string;
+            /** @description 字段类型：string / number / boolean / date / datetime */
+            type: string;
+            /** @description 标题 */
+            title: string;
+        };
+        /** @description 报表数据集的一个参数 */
+        ReportDatasetParameterResponse: {
+            /** @description 参数名 */
+            name: string;
+            /** @description 参数类型：string / number / boolean / date / datetime */
+            type: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 取数时必须给值 */
+            required: boolean;
+            /** @description 接受多个值 */
+            multiple: boolean;
+            /** @description 字符串参数允许的取值 */
+            options?: string[] | null;
+        };
+        /** @description 一个报表数据集 */
+        ReportDatasetResponse: {
+            /** @description 编码（报表定义里数据集的 id） */
+            code: string;
+            /** @description 设计器里显示的名称 */
+            name: string;
+            /** @description 哪一侧能用 */
+            scope: components["schemas"]["PermissionScope"];
+            /** @description 字段 */
+            fields: components["schemas"]["ReportDatasetFieldResponse"][];
+            /** @description 参数 */
+            parameters: components["schemas"]["ReportDatasetParameterResponse"][];
+            /** @description 时间区间：不给日期时按它取最近几天 */
+            timeRange?: components["schemas"]["ReportDatasetTimeRangeResponse"] | null;
+            /**
+             * Format: int32
+             * @description 一次取数的有效行数上限
+             */
+            maxRows: number;
+        };
+        /** @description 报表数据集的时间区间 */
+        ReportDatasetTimeRangeResponse: {
+            /** @description 起始日期的参数名 */
+            from: string;
+            /** @description 结束日期的参数名 */
+            to: string;
+            /**
+             * Format: int32
+             * @description 最大跨度（天，含首尾）
+             */
+            maxDays: number;
+            /**
+             * Format: int32
+             * @description 不给日期时取最近几天
+             */
+            defaultDays: number;
+        };
+        /** @description 报表的列表项 */
+        ReportResponse: {
+            /**
+             * Format: uuid
+             * @description 主键
+             */
+            id: string;
+            /** @description 是否为平台全局报表 */
+            isGlobal: boolean;
+            /** @description 报表编码 */
+            reportCode: string;
+            /** @description 报表名称 */
+            reportName: string;
+            /** @description 分类编码 */
+            categoryCode?: string | null;
+            /** @description 草稿的主体种类 */
+            bodyType: components["schemas"]["ReportBodyType"];
+            /** @description 草稿比最新版本有改动 */
+            draftDirty: boolean;
+            /**
+             * Format: int32
+             * @description 最新发布的版本号，0 是没发布过
+             */
+            publishedVersion: number;
+            /**
+             * Format: int32
+             * @description 数据大屏的刷新间隔（秒）
+             */
+            refreshSeconds?: number | null;
+            /** @description 全局报表是否向租户开放 */
+            allowTenantUse: boolean;
+            /** @description 状态 */
+            status: components["schemas"]["ReportStatus"];
+            /**
+             * Format: int32
+             * @description 排序号
+             */
+            order: number;
+            /** @description 备注 */
+            remark?: string | null;
+            /** @description 并发戳：修改、发布、恢复与启停时原样交回 */
+            concurrencyStamp: string;
+            /**
+             * Format: date-time
+             * @description 创建时间（UTC）
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 修改时间（UTC）
+             */
+            modifiedAt?: string | null;
+        };
+        /**
+         * @description 报表的作用域
+         * @enum {string}
+         */
+        ReportScope: "Auto" | "Tenant" | "Global";
+        /**
+         * @description 报表的启停状态
+         * @enum {string}
+         */
+        ReportStatus: "Active" | "Disabled";
+        /** @description 报表的一个发布版本 */
+        ReportVersionResponse: {
+            /**
+             * Format: uuid
+             * @description 版本 ID
+             */
+            id: string;
+            /**
+             * Format: int32
+             * @description 版本号
+             */
+            version: number;
+            /** @description 发布说明 */
+            note?: string | null;
+            /** @description 是否为最新发布的版本 */
+            isCurrent: boolean;
+            /**
+             * Format: date-time
+             * @description 发布时间（UTC）
+             */
+            createdAt: string;
+            /** @description 发布人（主体 ID） */
+            createdBy?: string | null;
         };
         /** @description 一个成员 */
         RoleMemberResponse: {
@@ -49159,6 +49621,978 @@ export interface operations {
                          * @description 恢复码的生成时间；没生成过为空
                          */
                         recoveryCodesGeneratedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "report-dataset-rows.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description report-dataset-rows.list 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 数据集编码 */
+                    datasetCode: string;
+                    /** @description 分页（每页最多 500 行） */
+                    page: components["schemas"]["PageInfo"];
+                    /** @description 参数取值：参数名到值，多选参数是数组 */
+                    parameters?: {
+                        [key: string]: unknown;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "report-datasets.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 报表数据集目录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 数据集，按编码排序 */
+                        items: components["schemas"]["ReportDatasetResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "report-datasets.query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description report-datasets.query 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 数据集编码 */
+                    datasetCode: string;
+                    /** @description 参数取值：参数名到值，多选参数是数组 */
+                    parameters?: {
+                        [key: string]: unknown;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 取数的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 明细行：键是数据集的字段名 */
+                        rows: {
+                            [key: string]: unknown;
+                        }[];
+                        /**
+                         * Format: int64
+                         * @description 行数
+                         */
+                        total: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description reports.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 报表编码（本侧唯一、创建后不可改） */
+                    reportCode: string;
+                    /** @description 报表名称 */
+                    reportName: string;
+                    /** @description 草稿报表定义 JSON */
+                    draftJson: string;
+                    /** @description 分类编码 */
+                    categoryCode?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 数据大屏的刷新间隔（秒），为空即不自动刷新
+                     */
+                    refreshSeconds?: number | null;
+                    /** @description 全局报表是否向租户开放（租户报表忽略） */
+                    allowTenantUse?: boolean;
+                    /** @description 初始状态 */
+                    status?: components["schemas"]["ReportStatus"];
+                    /**
+                     * Format: int32
+                     * @description 排序号
+                     */
+                    order?: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 报表的详情 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 是否为平台全局报表 */
+                        isGlobal: boolean;
+                        /** @description 报表编码 */
+                        reportCode: string;
+                        /** @description 报表名称 */
+                        reportName: string;
+                        /** @description 分类编码 */
+                        categoryCode?: string | null;
+                        /** @description 草稿的主体种类 */
+                        bodyType: components["schemas"]["ReportBodyType"];
+                        /** @description 草稿报表定义 JSON */
+                        draftJson: string;
+                        /** @description 草稿比最新版本有改动 */
+                        draftDirty: boolean;
+                        /**
+                         * Format: int32
+                         * @description 最新发布的版本号，0 是没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 数据大屏的刷新间隔（秒）
+                         */
+                        refreshSeconds?: number | null;
+                        /** @description 全局报表是否向租户开放 */
+                        allowTenantUse: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["ReportStatus"];
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改、发布、恢复与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.delete": {
+        parameters: {
+            query: {
+                /** @description 报表 ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报表 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 报表的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 是否为平台全局报表 */
+                        isGlobal: boolean;
+                        /** @description 报表编码 */
+                        reportCode: string;
+                        /** @description 报表名称 */
+                        reportName: string;
+                        /** @description 分类编码 */
+                        categoryCode?: string | null;
+                        /** @description 草稿的主体种类 */
+                        bodyType: components["schemas"]["ReportBodyType"];
+                        /** @description 草稿报表定义 JSON */
+                        draftJson: string;
+                        /** @description 草稿比最新版本有改动 */
+                        draftDirty: boolean;
+                        /**
+                         * Format: int32
+                         * @description 最新发布的版本号，0 是没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 数据大屏的刷新间隔（秒）
+                         */
+                        refreshSeconds?: number | null;
+                        /** @description 全局报表是否向租户开放 */
+                        allowTenantUse: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["ReportStatus"];
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改、发布、恢复与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报表 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description reports.update 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 报表 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /** @description 报表名称 */
+                    reportName: string;
+                    /** @description 草稿报表定义 JSON */
+                    draftJson: string;
+                    /** @description 分类编码 */
+                    categoryCode?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 数据大屏的刷新间隔（秒），为空即不自动刷新
+                     */
+                    refreshSeconds?: number | null;
+                    /** @description 全局报表是否向租户开放（租户报表忽略） */
+                    allowTenantUse?: boolean;
+                    /**
+                     * Format: int32
+                     * @description 排序号
+                     */
+                    order?: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 报表的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 是否为平台全局报表 */
+                        isGlobal: boolean;
+                        /** @description 报表编码 */
+                        reportCode: string;
+                        /** @description 报表名称 */
+                        reportName: string;
+                        /** @description 分类编码 */
+                        categoryCode?: string | null;
+                        /** @description 草稿的主体种类 */
+                        bodyType: components["schemas"]["ReportBodyType"];
+                        /** @description 草稿报表定义 JSON */
+                        draftJson: string;
+                        /** @description 草稿比最新版本有改动 */
+                        draftDirty: boolean;
+                        /**
+                         * Format: int32
+                         * @description 最新发布的版本号，0 是没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 数据大屏的刷新间隔（秒）
+                         */
+                        refreshSeconds?: number | null;
+                        /** @description 全局报表是否向租户开放 */
+                        allowTenantUse: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["ReportStatus"];
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改、发布、恢复与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.list-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报表 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 报表的版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 版本，新的在前 */
+                        items: components["schemas"]["ReportVersionResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报表 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description reports.publish 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 报表 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /** @description 发布说明 */
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 报表的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 是否为平台全局报表 */
+                        isGlobal: boolean;
+                        /** @description 报表编码 */
+                        reportCode: string;
+                        /** @description 报表名称 */
+                        reportName: string;
+                        /** @description 分类编码 */
+                        categoryCode?: string | null;
+                        /** @description 草稿的主体种类 */
+                        bodyType: components["schemas"]["ReportBodyType"];
+                        /** @description 草稿报表定义 JSON */
+                        draftJson: string;
+                        /** @description 草稿比最新版本有改动 */
+                        draftDirty: boolean;
+                        /**
+                         * Format: int32
+                         * @description 最新发布的版本号，0 是没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 数据大屏的刷新间隔（秒）
+                         */
+                        refreshSeconds?: number | null;
+                        /** @description 全局报表是否向租户开放 */
+                        allowTenantUse: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["ReportStatus"];
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改、发布、恢复与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.restore-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报表 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description reports.restore-version 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 报表 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /**
+                     * Format: int32
+                     * @description 要抄回草稿的版本号
+                     */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 报表的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 是否为平台全局报表 */
+                        isGlobal: boolean;
+                        /** @description 报表编码 */
+                        reportCode: string;
+                        /** @description 报表名称 */
+                        reportName: string;
+                        /** @description 分类编码 */
+                        categoryCode?: string | null;
+                        /** @description 草稿的主体种类 */
+                        bodyType: components["schemas"]["ReportBodyType"];
+                        /** @description 草稿报表定义 JSON */
+                        draftJson: string;
+                        /** @description 草稿比最新版本有改动 */
+                        draftDirty: boolean;
+                        /**
+                         * Format: int32
+                         * @description 最新发布的版本号，0 是没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 数据大屏的刷新间隔（秒）
+                         */
+                        refreshSeconds?: number | null;
+                        /** @description 全局报表是否向租户开放 */
+                        allowTenantUse: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["ReportStatus"];
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改、发布、恢复与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报表 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description reports.set-status 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 报表 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /** @description 目标状态 */
+                    status: components["schemas"]["ReportStatus"];
+                    /** @description 操作备注：给了即替换备注，不给保留原备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 报表的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 是否为平台全局报表 */
+                        isGlobal: boolean;
+                        /** @description 报表编码 */
+                        reportCode: string;
+                        /** @description 报表名称 */
+                        reportName: string;
+                        /** @description 分类编码 */
+                        categoryCode?: string | null;
+                        /** @description 草稿的主体种类 */
+                        bodyType: components["schemas"]["ReportBodyType"];
+                        /** @description 草稿报表定义 JSON */
+                        draftJson: string;
+                        /** @description 草稿比最新版本有改动 */
+                        draftDirty: boolean;
+                        /**
+                         * Format: int32
+                         * @description 最新发布的版本号，0 是没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 数据大屏的刷新间隔（秒）
+                         */
+                        refreshSeconds?: number | null;
+                        /** @description 全局报表是否向租户开放 */
+                        allowTenantUse: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["ReportStatus"];
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改、发布、恢复与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.browse": {
+        parameters: {
+            query?: {
+                /** @description 只列这个分类的 */
+                categoryCode?: string | null;
+                /** @description 只列这种主体的（数据大屏传 Dashboard） */
+                bodyType?: components["schemas"]["ReportBodyType"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 报表目录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 报表，按排序号再按名称 */
+                        items: components["schemas"]["ReportCatalogItemResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ReportResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "reports.resolve": {
+        parameters: {
+            query: {
+                /** @description 报表编码 */
+                reportCode: string;
+                /** @description 作用域，缺省自动 */
+                scope?: components["schemas"]["ReportScope"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按编码解析出的报表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 报表 ID
+                         */
+                        id: string;
+                        /** @description 报表编码 */
+                        reportCode: string;
+                        /** @description 报表名称 */
+                        reportName: string;
+                        /** @description 分类编码 */
+                        categoryCode?: string | null;
+                        /** @description 主体种类 */
+                        bodyType: components["schemas"]["ReportBodyType"];
+                        /**
+                         * Format: int32
+                         * @description 数据大屏的刷新间隔（秒）
+                         */
+                        refreshSeconds?: number | null;
+                        /**
+                         * Format: int32
+                         * @description 发布的版本号
+                         */
+                        version: number;
+                        /** @description 发布的报表定义 JSON */
+                        reportJson: string;
+                        /** @description 请求的作用域 */
+                        requestedScope: components["schemas"]["ReportScope"];
+                        /** @description 实际命中的作用域：Tenant 或 Global */
+                        resolvedScope: components["schemas"]["ReportScope"];
+                        /**
+                         * Format: date-time
+                         * @description 发布时间（UTC）
+                         */
+                        publishedAt: string;
                     };
                 };
             };

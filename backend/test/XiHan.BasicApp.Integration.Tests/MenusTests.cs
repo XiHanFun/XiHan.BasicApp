@@ -50,6 +50,7 @@ public sealed class MenusTests : IDisposable
             + "custom.system-logs[auditing.login-logs, auditing.access-logs, auditing.operation-logs, auditing.exception-logs, auditing.diff-logs, auditing.permission-change-logs, auditing.condition-hits, auditing.outbound-call-logs, auditing.traces], "
             + "custom.file-services[files.library, files.storage-configs, files.export-center], "
             + "custom.print-services[printing.print-templates], "
+            + "custom.report-development[reporting.reports, reporting.report-center, reporting.screens], "
             + "custom.online-dev[codegeneration.code-gen]], "
             + "custom.plugin-apps, "
             + "custom.about[about.project, custom.about-docs, custom.about-github, custom.about-gitee]",

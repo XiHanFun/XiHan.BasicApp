@@ -1198,6 +1198,7 @@ export default {
     system_logs: '系统日志',
     file_services: '文件服务',
     print_services: '打印服务',
+    report_development: '报表开发',
     online_dev: '在线开发',
     plugin_apps: '插件应用',
     message_center: '消息中心',

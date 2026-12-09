@@ -23,6 +23,7 @@
     <Project Path="src/XiHan.BasicApp.Plugins/XiHan.BasicApp.Plugins.csproj" />
     <Project Path="src/XiHan.BasicApp.Printing/XiHan.BasicApp.Printing.csproj" />
     <Project Path="src/XiHan.BasicApp.Forms/XiHan.BasicApp.Forms.csproj" />
+    <Project Path="src/XiHan.BasicApp.Reporting/XiHan.BasicApp.Reporting.csproj" />
     <Project Path="src/XiHan.BasicApp.Chat/XiHan.BasicApp.Chat.csproj" />
     <Project Path="src/XiHan.BasicApp.Workflow/XiHan.BasicApp.Workflow.csproj" />
     <Project Path="src/XiHan.BasicApp.CodeGeneration/XiHan.BasicApp.CodeGeneration.csproj" />

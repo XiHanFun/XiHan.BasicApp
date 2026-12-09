@@ -53,6 +53,7 @@ export function packageLabel(t: Translate, name: string): string {
     case 'organization': return t('maintenance.caches.packages.organization')
     case 'printing': return t('maintenance.caches.packages.printing')
     case 'realtime': return t('maintenance.caches.packages.realtime')
+    case 'reporting': return t('maintenance.caches.packages.reporting')
     case 'settings': return t('maintenance.caches.packages.settings')
     case 'tenancy': return t('maintenance.caches.packages.tenancy')
     default: return name

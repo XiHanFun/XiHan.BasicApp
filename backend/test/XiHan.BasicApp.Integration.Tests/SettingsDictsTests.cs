@@ -80,7 +80,7 @@ public sealed class SettingsDictsTests : IDisposable
         Assert.Equal(["hangzhou"], searchedBody.GetProperty("items").EnumerateArray().Select(static r => r.GetProperty("code").GetString()).ToList());
         var (bothSides, bothSidesBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dict-items:list", """{"sorts":[{"field":"code"}]}""", tenant));
         Assert.Equal(HttpStatusCode.OK, bothSides.StatusCode);
-        Assert.Equal(["east", "hangzhou", "normal", "north", "shanghai", "vip"], bothSidesBody.GetProperty("items").EnumerateArray().Select(static r => r.GetProperty("code").GetString()).ToList());
+        Assert.Equal(["east", "general", "hangzhou", "normal", "north", "operations", "security", "shanghai", "vip", "workflow"], bothSidesBody.GetProperty("items").EnumerateArray().Select(static r => r.GetProperty("code").GetString()).ToList());
         var (badFilter, badFilterBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dict-items:list", """{"filters":[{"field":"metadata","operator":"eq","value":"x"}]}""", tenant));
         Assert.Equal(HttpStatusCode.BadRequest, badFilter.StatusCode);
         Assert.Equal("SETTINGS_VALIDATION_001", badFilterBody.GetProperty("code").GetString());

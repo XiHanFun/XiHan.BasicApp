@@ -609,7 +609,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `RunOnStartup` | `false`（Development 为 `true`） | 应用启动后执行一遍全部种子（种子可重复执行），失败即中断启动，跑完记一条 `Startup seeding completed.` 日志；关着时由 `seed` 命令或部署流程执行 |
-| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程与打印模板 |
+| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程、打印模板与报表 |
 | `SuperAdminPassword` | 空（Development 有开发用的值） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
 
 `RunOnStartup` 与 `EnableDemoData` 写了必须是 `true` / `false`。
@@ -622,6 +622,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | --- | --- | --- |
 | `Workbench` | 工作台 | 登录后落到第一个有权限的页面，前端把 `VITE_HOME_PATH` 留空 |
 | `Printing` | 打印模板 | 其他包登记的打印数据源没有消费方，见[打印模板](./backend/printing) |
+| `Reporting` | 报表设计、报表中心与数据大屏 | 其他包登记的报表数据集没有消费方，见[报表与数据大屏](./backend/reporting) |
 | `Chat` | 在线聊天与聊天审计 | 聊天 Hub 与附件上传端点不映射，Organization 的部门归属事件没有订阅方，见[在线聊天](./backend/chat) |
 | `Forms` | 表单模板与流程单据 | 流程不能绑定表单，已绑定的流程不能发起，发起中心显示未启用，见[表单与发起中心](./backend/forms) |
 | `Workflow` | 流程定义、流程实例与审批中心 | 引擎与它的表照旧（宿主恒装数据库工作流）；其他包登记的审批业务没有消费方，见[工作流](./backend/workflow) |
@@ -836,6 +837,12 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | `OfflineGrace` | `00:00:08` | 最后一条连接断开之后多久才算离线；宽限之内又连上（刷新页面、断线重连）不发布离线 |
 
 时长的写法同上一节。
+
+## `BasicApp:Reporting`
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `MaxRows` | `20000` | 一次取数交回的明细行上限（1–200000）：超过即 `REPORTING_VALIDATION_007`、不截断；数据集可以声明更小的上限，导出中心逐页取、不受它限制。写错启动即失败，见[报表与数据大屏](./backend/reporting) |
 
 ## `BasicApp:Chat:Calls`
 

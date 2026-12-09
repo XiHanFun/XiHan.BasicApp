@@ -79,6 +79,9 @@ catalog:
   '@xihan-print/core': ^1.1.0
   '@xihan-print/designer': ^1.1.0
   '@xihan-print/runtime': ^1.1.0
+  '@xihan-report/core': ^1.1.0
+  '@xihan-report/designer': ^1.1.0
+  '@xihan-report/runtime': ^1.1.0
   '@xihan-ui/backgrounds': ^6.1.0
   '@xihan-ui/code-highlight': ^6.1.0
   '@xihan-ui/core': ^6.1.0
@@ -96,6 +99,7 @@ catalog:
   '@xihan-ui/viz': ^6.1.0
   '@xihan-ui/vue': ^6.1.0
   '@xihan-ui/web-components': ^6.1.0
+  '@xihan-ui/xlsx': ^6.1.0
   cross-env: ^10.1.0
   dayjs: ^1.11.23
   dompurify: ^3.5.0

@@ -83,6 +83,11 @@ public static class MenuDirectories
     public const string PrintServices = "custom.print-services";
 
     /// <summary>
+    /// 平台管理 › 报表开发
+    /// </summary>
+    public const string ReportDevelopment = "custom.report-development";
+
+    /// <summary>
     /// 平台管理 › 在线开发
     /// </summary>
     public const string OnlineDev = "custom.online-dev";

@@ -271,6 +271,7 @@ export default {
         organization: '組織架構',
         printing: '列印',
         realtime: '即時通訊',
+        reporting: '報表',
         settings: '系統設定',
         tenancy: '租戶',
       },

@@ -196,6 +196,7 @@ const backendSidebar = numbered([
       ["约束规则与审批", "/backend/approval"],
       ["在线聊天", "/backend/chat"],
       ["打印模板", "/backend/printing"],
+      ["报表与数据大屏", "/backend/reporting"],
       ["AI 能力", "/backend/ai"],
       ["插件", "/backend/plugins"],
     ],

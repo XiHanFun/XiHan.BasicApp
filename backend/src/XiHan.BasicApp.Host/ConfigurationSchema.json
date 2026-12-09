@@ -1948,6 +1948,17 @@
                 }
               }
             },
+            "Reporting": {
+              "type": "object",
+              "description": "报表设计、报表中心与数据大屏；关掉后其他包登记的报表数据集没有消费方",
+              "properties": {
+                "Enabled": {
+                  "type": "boolean",
+                  "description": "是否开启；不写即开启",
+                  "default": true
+                }
+              }
+            },
             "Chat": {
               "type": "object",
               "description": "在线聊天与聊天审计；关掉后聊天 Hub 与附件上传端点不映射",
@@ -2786,6 +2797,19 @@
                   "default": "00:00:08"
                 }
               }
+            }
+          }
+        },
+        "Reporting": {
+          "type": "object",
+          "description": "报表；模块开关在 BasicApp:Modules:Reporting，报表分类在平台字典 reporting.report-categories",
+          "properties": {
+            "MaxRows": {
+              "type": "integer",
+              "description": "一次取数交回的明细行上限（1–200000）：超过即报错、不截断，请收窄参数或把明细提交到导出中心；数据集可以声明更小的上限，导出中心逐页取数不受它限制；写错即启动失败",
+              "default": 20000,
+              "minimum": 1,
+              "maximum": 200000
             }
           }
         },

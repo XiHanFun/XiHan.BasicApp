@@ -271,6 +271,7 @@ export default {
         organization: 'Organización',
         printing: 'Impresión',
         realtime: 'Tiempo real',
+        reporting: 'Informes',
         settings: 'Configuración',
         tenancy: 'Inquilinos',
       },

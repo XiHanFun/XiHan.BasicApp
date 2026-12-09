@@ -271,6 +271,7 @@ export default {
         organization: 'Organization',
         printing: 'Printing',
         realtime: 'Realtime',
+        reporting: 'Reporting',
         settings: 'Settings',
         tenancy: 'Tenancy',
       },
