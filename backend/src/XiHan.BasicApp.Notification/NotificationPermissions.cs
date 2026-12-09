@@ -39,6 +39,14 @@ public static class NotificationPermissions
     public const string NotificationsPublish = "notification.notifications.publish";
 
     /// <summary>
+    /// 把通知投给租户（全部、按套餐或指定的租户）与重投，只在平台一侧
+    /// </summary>
+    /// <remarks>
+    /// 新建、修改、发布投给租户的通知时在各自的权限之外另要它
+    /// </remarks>
+    public const string NotificationsBroadcast = "notification.notifications.broadcast";
+
+    /// <summary>
     /// 查看消息模板
     /// </summary>
     public const string TemplatesRead = "notification.message-templates.read";
@@ -198,6 +206,7 @@ public static class NotificationPermissions
         new(NotificationsUpdate, "Update notifications", PermissionScope.Both, audited: true, description: "Edit notification drafts; published notifications cannot be changed."),
         new(NotificationsDelete, "Delete notifications", PermissionScope.Both, audited: true, description: "Delete notifications; a published one also leaves its recipients' inboxes."),
         new(NotificationsPublish, "Publish notifications", PermissionScope.Both, audited: true, description: "Publish notifications to all users, roles, departments or chosen users of the caller's side and remind those who have not read them."),
+        new(NotificationsBroadcast, "Broadcast notifications to tenants", PermissionScope.Platform, audited: true, description: "Address platform notifications to all tenants, the tenants of chosen editions or chosen tenants, and redeliver failed tenant deliveries."),
         new(TemplatesRead, "Read message templates", PermissionScope.Both, description: "View the email and SMS templates of the caller's side."),
         new(TemplatesCreate, "Create message templates", PermissionScope.Both, audited: true, description: "Create email and SMS templates on the caller's side."),
         new(TemplatesUpdate, "Update message templates", PermissionScope.Both, audited: true, description: "Edit, enable and disable message templates on the caller's side."),

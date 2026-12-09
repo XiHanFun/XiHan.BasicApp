@@ -199,7 +199,7 @@ POST /api/tenants/{id}:initialize-database
 
 ## 平台扫租户库
 
-日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`。
+日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`：到期提醒与[平台群发通知](./messaging#群发到租户)都这样逐家投进租户，某家投不进只记下这一家的原因。
 
 ## 演示租户
 

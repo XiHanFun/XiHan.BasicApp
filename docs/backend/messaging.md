@@ -72,7 +72,7 @@ if (queued.IsFailure)
 
 | 维度 | 取值 |
 | --- | --- |
-| 目标 | `All`、`Role`、`Department`（含下级）、`User`；接收人经 Contracts 的 `IRecipientSource` 解析，再按接收人的通知偏好过滤 |
+| 目标 | `All`、`Role`、`Department`（含下级）、`User`；接收人经 Contracts 的 `IRecipientSource` 解析，再按接收人的通知偏好过滤。平台另有投给租户的 `AllTenants`、`Editions`（按套餐）、`Tenants`（指定租户），见[群发到租户](#群发到租户) |
 | 展示 | 普通、横幅（`IsBanner`）、弹窗（`IsPopup`） |
 | 阅读 | 需确认（`NeedConfirm`）、强制阅读（`IsMandatory`，前端路由守卫据此拦截） |
 | 渠道 | `InApp`、`Email`、`Sms`、`Bot`，可多选 |
@@ -83,8 +83,20 @@ if (queued.IsFailure)
 | `notifications.create` / `update` / `delete` | `notification.notifications.create` / `update` / `delete` | 缺省存草稿；`publishImmediately` 另要发布权限（`NOTIFICATION_DENIED_001`） |
 | `notifications.publish` | `notification.notifications.publish` | 解析接收人、写收件箱，提交后按人推 `ReceiveNotification`，并按渠道入队；重复发布 `NOTIFICATION_CONFLICT_001`，找不到接收人 `NOTIFICATION_VALIDATION_004` |
 | `notifications.remind` | `notification.notifications.publish` | 再推给未读或未确认的接收人；草稿 `NOTIFICATION_CONFLICT_002` |
+| `notifications.tenant-deliveries` | `notification.notifications.read` | 群发的逐租户投递：状态、接收 / 已读 / 确认人数、失败原因；不是群发 `NOTIFICATION_CONFLICT_012` |
+| `notifications.redeliver` | `notification.notifications.broadcast` | 把失败的租户（缺省全部，或指定租户 ID）改回排队，作业随即重投 |
 
 发布的进度经 `TaskProgress` 推给发布人：开始与失败由工作单元之外的 `PublishProgressMiddleware` 立即发出（回滚、异常都会收尾），成功随提交发出，见[实时推送](./realtime#任务进度)。
+
+### 群发到租户 {#群发到租户}
+
+平台的通知公告可以投给租户：目标选全部租户（`AllTenants`）、按套餐（`Editions`，目标 ID 是套餐 ID）或指定租户（`Tenants`，目标 ID 是租户目录的 ID），另选每个租户里发给谁（`TenantAudience`：缺省 `AllUsers` 全部正常账号，`Admins` 只发租户所有者与 `admin` 角色的成员）。
+
+- 只在平台一侧（租户一侧 `NOTIFICATION_VALIDATION_019`），新建、修改与发布另要权限 `notification.notifications.broadcast`（`NOTIFICATION_DENIED_003`）；不能选机器人渠道（`NOTIFICATION_VALIDATION_020`，群机器人是各租户自己的）；选的套餐或租户不存在 `NOTIFICATION_VALIDATION_021`。
+- 发布只在平台库按目标挑出生效的租户、每家写一条排队的投递记录（`sys_notification_tenant_delivery`），返回的 `tenantCount` 是家数；提交后立刻排一次作业 `notification.broadcasts.deliver`（另每 5 分钟兜底一次），每批 50 家逐家经 `ITenantScopeRunner` 以该租户身份写一份副本进它的通知公告与收件箱，按人推送、按渠道入队，与租户自己发布的一样。租户库里的副本记着来源，租户的通知公告列表不列出，按 ID 的查看、统计、提醒与删除都当作不存在；收件人在「我的消息」里照常阅读、确认。
+- 投不进的租户（独立库未就绪 `RUNTIME_UNAVAILABLE_008`、找不到接收人等）记为失败并留下原因，不影响其他租户；修好后在运营数据里重投（`notifications.redeliver`），已写过副本的租户不会重复投递。
+- 运营数据（`notifications.read-stats` 的 `tenants`）汇总目标、已送达、失败与排队的家数；接收、已读与确认人数由作业 `notification.broadcasts.stats` 每 10 分钟从各租户数一次写回投递记录（只数 30 天内送达的），`statsAt` 是最近一次的时刻。群发的接收人在各租户里，没有接收人名单与提醒（`NOTIFICATION_CONFLICT_013`）。
+- 删除群发即撤回：投递记录改为撤回中，作业逐家删掉副本连同收件箱条目，删完记为已撤回。
 
 ### 收件箱
 

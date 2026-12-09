@@ -5,6 +5,7 @@ using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Notification.Domain.Entities;
+using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Operations.Notifications;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
@@ -13,7 +14,7 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Notification.Queries;
 
 /// <summary>
-/// 通知公告的查询：列表（当前一侧）、阅读统计与接收人
+/// 通知公告的查询：列表（当前一侧）、阅读统计、接收人与群发的逐租户投递
 /// </summary>
 /// <param name="rows">按侧读写</param>
 /// <param name="directory">用户目录（接收人显示名；没有实现即只给 ID）</param>
@@ -33,7 +34,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     /// </summary>
     /// <remarks>
     /// 关键字匹配标题与正文；筛选接受类型、优先级、目标的 <c>eq / in</c>，是否已发布的 <c>eq</c>，创建与发布时间的 <c>ge / le</c>；
-    /// 排序接受创建时间、发布时间与优先级，缺省按创建时间倒序。数据范围（方案 5.9）按创建人套用：受限的主体只看得到自己与可见部门里的用户建的通知（收件箱不受影响）；系统投递的待办与账号安全提醒不列出
+    /// 排序接受创建时间、发布时间与优先级，缺省按创建时间倒序。数据范围（方案 5.9）按创建人套用：受限的主体只看得到自己与可见部门里的用户建的通知（收件箱不受影响）；系统投递的待办与账号安全提醒、平台群发在租户里的副本不列出
     /// </remarks>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
@@ -43,7 +44,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var query = rows.Query<SysNotification>(SideRows.SideOf(context))
-            .Where(n => !n.IsSystem)
+            .Where(n => !n.IsSystem && n.SourceNotificationId == null)
             .ApplyDataScopeByCreator(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false), static n => n.CreatedBy);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -105,6 +106,9 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     /// <summary>
     /// 阅读统计（按收件箱里还留着的那些算）
     /// </summary>
+    /// <remarks>
+    /// 投给租户的按各租户投递记录上的汇总算（统计作业定期写回）
+    /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="notification">通知</param>
     /// <returns>统计</returns>
@@ -112,12 +116,76 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(notification);
+        if (NotificationTargets.IsTenantTarget(notification.TargetType))
+        {
+            return await TenantStatsAsync(context, notification).ConfigureAwait(false);
+        }
+
         var inbox = await rows.Query<SysUserNotification>(SideRows.SideOf(context))
             .Where(u => u.NotificationId == notification.Id)
             .Select(static u => new InboxState { Status = u.Status, ConfirmedAt = u.ConfirmedAt })
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
         var read = inbox.Count(static u => u.Status == UserNotificationStatus.Read);
         return new NotificationReadStatsResponse(notification.Id, inbox.Count, read, inbox.Count - read, notification.NeedConfirm, inbox.Count(static u => u.ConfirmedAt is not null));
+    }
+
+    /// <summary>
+    /// 分页列出群发的逐租户投递（按状态失败、已送达、排队中，再按租户 ID）
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="notification">已发布、投给租户的通知</param>
+    /// <param name="request">分页与筛选</param>
+    /// <returns>一页投递</returns>
+    public async Task<PageResult<NotificationTenantDeliveryResponse>> TenantDeliveriesAsync(InvocationContext context, SysNotification notification, NotificationTenantDeliveriesRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(notification);
+        ArgumentNullException.ThrowIfNull(request);
+        var page = request.Page ?? PageInfo.Default;
+        var notificationId = notification.Id;
+        var query = rows.Query<SysNotificationTenantDelivery>(SideRows.SideOf(context)).Where(d => d.NotificationId == notificationId);
+        if (request.Status is { } status)
+        {
+            query = query.Where(d => d.Status == status);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Keyword))
+        {
+            var keyword = request.Keyword.Trim();
+            query = query.Where(d => d.TargetTenantId.Contains(keyword) || d.TargetTenantName.Contains(keyword));
+        }
+
+        var total = new RefAsync<int>();
+        var items = await query
+            .OrderBy(d => d.Status, OrderByType.Desc)
+            .OrderBy(d => d.TargetTenantId)
+            .ToPageListAsync(page.Index, page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        return new PageResult<NotificationTenantDeliveryResponse>(
+            items.Select(d => new NotificationTenantDeliveryResponse(d.TargetTenantId, d.TargetTenantName, d.Status, d.RecipientCount, d.ReadCount, d.ConfirmedCount, d.ErrorCode, StoredErrors.Text(context, d.ErrorMessageKey, d.ErrorArguments, d.ErrorMessage), d.CreatedAt, d.DeliveredAt, d.StatsAt)).ToList(),
+            total.Value,
+            page);
+    }
+
+    /// <summary>
+    /// 群发的阅读统计：各租户投递记录上的汇总
+    /// </summary>
+    private async Task<NotificationReadStatsResponse> TenantStatsAsync(InvocationContext context, SysNotification notification)
+    {
+        var notificationId = notification.Id;
+        var deliveries = await rows.Query<SysNotificationTenantDelivery>(SideRows.SideOf(context))
+            .Where(d => d.NotificationId == notificationId)
+            .Select(static d => new TenantDeliveryState { Status = d.Status, RecipientCount = d.RecipientCount, ReadCount = d.ReadCount, ConfirmedCount = d.ConfirmedCount, StatsAt = d.StatsAt })
+            .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var delivered = deliveries.Where(static d => d.Status == NotificationTenantDeliveryStatus.Delivered).ToList();
+        var recipients = delivered.Sum(static d => d.RecipientCount);
+        var read = delivered.Sum(static d => d.ReadCount);
+        var summary = new NotificationTenantSummary(
+            deliveries.Count,
+            deliveries.Count(static d => d.Status == NotificationTenantDeliveryStatus.Pending),
+            delivered.Count,
+            deliveries.Count(static d => d.Status == NotificationTenantDeliveryStatus.Failed),
+            delivered.Max(static d => d.StatsAt));
+        return new NotificationReadStatsResponse(notification.Id, recipients, read, recipients - read, notification.NeedConfirm, delivered.Sum(static d => d.ConfirmedCount), summary);
     }
 
     /// <summary>
@@ -165,5 +233,21 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
         public UserNotificationStatus Status { get; set; }
 
         public DateTimeOffset? ConfirmedAt { get; set; }
+    }
+
+    /// <summary>
+    /// 群发统计用的投影
+    /// </summary>
+    private sealed class TenantDeliveryState
+    {
+        public NotificationTenantDeliveryStatus Status { get; set; }
+
+        public int RecipientCount { get; set; }
+
+        public int ReadCount { get; set; }
+
+        public int ConfirmedCount { get; set; }
+
+        public DateTimeOffset? StatsAt { get; set; }
     }
 }

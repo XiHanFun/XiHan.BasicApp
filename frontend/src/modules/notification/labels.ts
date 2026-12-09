@@ -8,7 +8,7 @@
  * 没有枚举元数据接口，取值是契约字面量，文案键按字面量逐个静态写出，供 i18n 门禁核对
  */
 import type { Tone } from '@xihan-ui/core'
-import type { BotProvider, DeliveryChannel, MessageSendStatus, NotificationContentFormat, NotificationPriority, NotificationTargetType, NotificationType, SmsProvider, TemplateChannel } from '~/contracts'
+import type { BotProvider, DeliveryChannel, MessageSendStatus, NotificationContentFormat, NotificationPriority, NotificationTargetType, NotificationTenantDeliveryStatus, NotificationType, SmsProvider, TemplateChannel, TenantAudience } from '~/contracts'
 import { ApiError } from '~/request'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -51,7 +51,35 @@ export function targetTypeLabel(t: Translate, type: NotificationTargetType): str
     case 'Role': return t('notification.notifications.target_role')
     case 'Department': return t('notification.notifications.target_department')
     case 'User': return t('notification.notifications.target_user')
+    case 'AllTenants': return t('notification.notifications.target_all_tenants')
+    case 'Editions': return t('notification.notifications.target_editions')
+    case 'Tenants': return t('notification.notifications.target_tenants')
     default: return t('notification.notifications.target_all')
+  }
+}
+
+export function tenantAudienceLabel(t: Translate, audience: TenantAudience): string {
+  return audience === 'Admins'
+    ? t('notification.notifications.audience_admins')
+    : t('notification.notifications.audience_all_users')
+}
+
+export function tenantDeliveryStatusLabel(t: Translate, status: NotificationTenantDeliveryStatus): string {
+  switch (status) {
+    case 'Delivered': return t('notification.notifications.delivery_delivered')
+    case 'Failed': return t('notification.notifications.delivery_failed')
+    case 'Withdrawing': return t('notification.notifications.delivery_withdrawing')
+    case 'Withdrawn': return t('notification.notifications.delivery_withdrawn')
+    default: return t('notification.notifications.delivery_pending')
+  }
+}
+
+export function tenantDeliveryStatusTone(status: NotificationTenantDeliveryStatus): Tone {
+  switch (status) {
+    case 'Delivered': return 'success'
+    case 'Failed': return 'danger'
+    case 'Pending': return 'warning'
+    default: return 'neutral'
   }
 }
 

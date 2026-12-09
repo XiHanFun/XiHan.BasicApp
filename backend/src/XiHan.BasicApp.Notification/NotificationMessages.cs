@@ -61,6 +61,16 @@ public static class NotificationMessages
     public const string ListNotificationRecipientsDescription = "notifications.recipients.description";
 
     /// <summary>
+    /// 操作 <c>notifications.tenant-deliveries</c> 的说明
+    /// </summary>
+    public const string ListNotificationTenantDeliveriesDescription = "notifications.tenant_deliveries.description";
+
+    /// <summary>
+    /// 操作 <c>notifications.redeliver</c> 的说明
+    /// </summary>
+    public const string RedeliverNotificationDescription = "notifications.redeliver.description";
+
+    /// <summary>
     /// 操作 <c>inbox.list</c> 的说明
     /// </summary>
     public const string ListInboxDescription = "inbox.list.description";
@@ -668,6 +678,14 @@ public static class NotificationMessages
     public const string PublishProgressSucceededDetail = "notification.notification.publish_progress_succeeded_detail";
 
     /// <summary>
+    /// 投给租户的发布成功的进度说明
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>count</c>（排队投递的租户数）
+    /// </remarks>
+    public const string PublishProgressQueuedDetail = "notification.notification.publish_progress_queued_detail";
+
+    /// <summary>
     /// 发布进度：失败
     /// </summary>
     public const string PublishProgressFailed = "notification.notification.publish_progress_failed";
@@ -713,6 +731,70 @@ public static class NotificationMessages
     /// 作业 <c>notification.messages.cleanup</c> 的说明
     /// </summary>
     public const string RetentionJobDescription = "jobs.notification.messages.cleanup.description";
+
+    /// <summary>
+    /// 投给租户的目标只能在平台一侧用
+    /// </summary>
+    public const string TenantTargetPlatformOnly = "notification.broadcast.platform_only";
+
+    /// <summary>
+    /// 投给租户的通知不能走机器人渠道
+    /// </summary>
+    public const string TenantTargetBotChannel = "notification.broadcast.bot_channel";
+
+    /// <summary>
+    /// 指定的套餐或租户不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>ids</c>
+    /// </remarks>
+    public const string TenantTargetsUnknown = "notification.broadcast.targets_unknown";
+
+    /// <summary>
+    /// 不是投给租户的通知
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>
+    /// </remarks>
+    public const string NotTenantBroadcast = "notification.broadcast.not_broadcast";
+
+    /// <summary>
+    /// 投给租户的通知不在平台这边逐人提醒、列接收人
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>
+    /// </remarks>
+    public const string BroadcastPerTenant = "notification.broadcast.per_tenant";
+
+    /// <summary>
+    /// 投给租户的通知要另有群发权限
+    /// </summary>
+    public const string BroadcastDenied = "notification.broadcast.denied";
+
+    /// <summary>
+    /// 没有租户目录
+    /// </summary>
+    public const string TenantDirectoryMissing = "notification.broadcast.directory_missing";
+
+    /// <summary>
+    /// 投递作业 <c>notification.broadcasts.deliver</c> 的显示名
+    /// </summary>
+    public const string BroadcastDeliveryJobTitle = "jobs.notification.broadcasts.deliver.title";
+
+    /// <summary>
+    /// 投递作业 <c>notification.broadcasts.deliver</c> 的说明
+    /// </summary>
+    public const string BroadcastDeliveryJobDescription = "jobs.notification.broadcasts.deliver.description";
+
+    /// <summary>
+    /// 统计作业 <c>notification.broadcasts.stats</c> 的显示名
+    /// </summary>
+    public const string BroadcastStatsJobTitle = "jobs.notification.broadcasts.stats.title";
+
+    /// <summary>
+    /// 统计作业 <c>notification.broadcasts.stats</c> 的说明
+    /// </summary>
+    public const string BroadcastStatsJobDescription = "jobs.notification.broadcasts.stats.description";
 
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(NotificationMessages)));
 

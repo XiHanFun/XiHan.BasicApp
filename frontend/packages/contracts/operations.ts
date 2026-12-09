@@ -363,7 +363,9 @@ export const routes = {
   'notifications.publish': { method: 'POST', template: '/api/notifications/{id}:publish', path: ['id'], query: [], success: 200 },
   'notifications.read-stats': { method: 'GET', template: '/api/notifications/{id}:read-stats', path: ['id'], query: [], success: 200 },
   'notifications.recipients': { method: 'POST', template: '/api/notifications/{id}:recipients', path: ['id'], query: [], success: 200 },
+  'notifications.redeliver': { method: 'POST', template: '/api/notifications/{id}:redeliver', path: ['id'], query: [], success: 200 },
   'notifications.remind': { method: 'POST', template: '/api/notifications/{id}:remind', path: ['id'], query: [], success: 200 },
+  'notifications.tenant-deliveries': { method: 'POST', template: '/api/notifications/{id}:tenant-deliveries', path: ['id'], query: [], success: 200 },
   'notifications.update': { method: 'PUT', template: '/api/notifications/{id}', path: ['id'], query: [], success: 200 },
   'numbering-rules.allocations': { method: 'POST', template: '/api/numbering-rules/{id}:allocations', path: ['id'], query: [], success: 200 },
   'numbering-rules.create': { method: 'POST', template: '/api/numbering-rules', path: [], query: [], success: 201 },
@@ -1237,7 +1239,9 @@ export const notifications = {
   publish: (request: RequestOf<'notifications.publish'>, options?: CallOptions) => invoke<RequestOf<'notifications.publish'>, ResponseOf<'notifications.publish'>>('notifications.publish', routes['notifications.publish'], request, options),
   readStats: (request: RequestOf<'notifications.read-stats'>, options?: CallOptions) => invoke<RequestOf<'notifications.read-stats'>, ResponseOf<'notifications.read-stats'>>('notifications.read-stats', routes['notifications.read-stats'], request, options),
   recipients: (request: RequestOf<'notifications.recipients'>, options?: CallOptions) => invoke<RequestOf<'notifications.recipients'>, ResponseOf<'notifications.recipients'>>('notifications.recipients', routes['notifications.recipients'], request, options),
+  redeliver: (request: RequestOf<'notifications.redeliver'>, options?: CallOptions) => invoke<RequestOf<'notifications.redeliver'>, ResponseOf<'notifications.redeliver'>>('notifications.redeliver', routes['notifications.redeliver'], request, options),
   remind: (request: RequestOf<'notifications.remind'>, options?: CallOptions) => invoke<RequestOf<'notifications.remind'>, ResponseOf<'notifications.remind'>>('notifications.remind', routes['notifications.remind'], request, options),
+  tenantDeliveries: (request: RequestOf<'notifications.tenant-deliveries'>, options?: CallOptions) => invoke<RequestOf<'notifications.tenant-deliveries'>, ResponseOf<'notifications.tenant-deliveries'>>('notifications.tenant-deliveries', routes['notifications.tenant-deliveries'], request, options),
   update: (request: RequestOf<'notifications.update'>, options?: CallOptions) => invoke<RequestOf<'notifications.update'>, ResponseOf<'notifications.update'>>('notifications.update', routes['notifications.update'], request, options),
 }
 

@@ -3,16 +3,19 @@
 
 using System.Text.Json;
 using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
+using XiHan.BasicApp.Notification.Middleware;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Primitives;
+using XiHan.Framework.Security.Abstractions.Permissions;
 
 namespace XiHan.BasicApp.Notification.Domain.Services;
 
@@ -38,6 +41,7 @@ namespace XiHan.BasicApp.Notification.Domain.Services;
 /// <param name="ExpiresAt">到期时间</param>
 /// <param name="Remark">备注</param>
 /// <param name="Channels">投递渠道</param>
+/// <param name="TenantAudience">投给租户时每个租户里发给谁</param>
 public sealed record NotificationDraft(
     string Title,
     string? Content,
@@ -57,7 +61,8 @@ public sealed record NotificationDraft(
     DateTimeOffset? StartsAt,
     DateTimeOffset? ExpiresAt,
     string? Remark,
-    MessageChannels Channels);
+    MessageChannels Channels,
+    TenantAudience TenantAudience = TenantAudience.AllUsers);
 
 /// <summary>
 /// 投递渠道在请求与响应里按名称列出，在实体里按位组合
@@ -118,13 +123,27 @@ public static class NotificationTargets
     /// 把目标 ID 序列化成 JSON
     /// </summary>
     /// <remarks>
-    /// 全部目标或空列表存为 <see langword="null"/>
+    /// 全部（本侧或全部租户）与空列表存为 <see langword="null"/>
     /// </remarks>
     /// <param name="type">投递目标</param>
     /// <param name="ids">目标 ID</param>
     /// <returns>JSON</returns>
     public static string? Serialize(NotificationTargetType type, IReadOnlyList<Guid> ids)
-        => type == NotificationTargetType.All || ids.Count == 0 ? null : JsonSerializer.Serialize(ids.Distinct().ToList(), NotificationJsonContext.Default.ListGuid);
+        => type is NotificationTargetType.All or NotificationTargetType.AllTenants || ids.Count == 0 ? null : JsonSerializer.Serialize(ids.Distinct().ToList(), NotificationJsonContext.Default.ListGuid);
+
+    /// <summary>
+    /// 是不是投给租户的目标
+    /// </summary>
+    /// <param name="type">投递目标</param>
+    /// <returns>全部租户、按套餐或指定的租户</returns>
+    public static bool IsTenantTarget(NotificationTargetType type) => type is NotificationTargetType.AllTenants or NotificationTargetType.Editions or NotificationTargetType.Tenants;
+
+    /// <summary>
+    /// 不用指定目标 ID 的目标
+    /// </summary>
+    /// <param name="type">投递目标</param>
+    /// <returns>本侧全部或全部租户</returns>
+    public static bool IsWholeTarget(NotificationTargetType type) => type is NotificationTargetType.All or NotificationTargetType.AllTenants;
 }
 
 /// <summary>
@@ -150,6 +169,7 @@ public sealed record NotificationPushPayload(string Type, string Title, string? 
 /// <remarks>
 /// 草稿可改可删；发布时按目标解析出当前一侧此刻正常的接收人（角色、部门的候选再经 <see cref="RecipientKind.User"/> 筛一遍），
 /// 写进各自的收件箱，调用提交之后经实时连接推送；提醒只推给未读或未确认的；删除已发布的通知同时从收件箱里移除
+/// 平台一侧投给租户的通知（群发）：发布只按目标展开成逐租户的投递行，由投递作业进各租户建副本（<see cref="DeliverCopyAsync"/>）；删除即把投递转为撤回，由作业删各租户里的副本（<see cref="WithdrawCopiesAsync"/>）
 /// </remarks>
 /// <param name="rows">按侧读写</param>
 /// <param name="ids">标识生成器</param>
@@ -160,7 +180,9 @@ public sealed record NotificationPushPayload(string Type, string Title, string? 
 /// <param name="directory">用户目录（接收人的邮箱与手机号）</param>
 /// <param name="bots">机器人渠道的广播</param>
 /// <param name="preferences">用户的通知偏好（没装 Identity 即不过滤）</param>
-public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, TimeProvider clock, IEnumerable<IRecipientSource> sources, IEnumerable<IRealtimePush> pushes, IMessageSender sender, IEnumerable<IUserDirectory> directory, BotBroadcaster bots, IEnumerable<INotificationPreferences> preferences)
+/// <param name="tenants">租户目录（没装 Tenancy 即不能群发）</param>
+/// <param name="broadcasts">提交后入队投递作业</param>
+public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, TimeProvider clock, IEnumerable<IRecipientSource> sources, IEnumerable<IRealtimePush> pushes, IMessageSender sender, IEnumerable<IUserDirectory> directory, BotBroadcaster bots, IEnumerable<INotificationPreferences> preferences, IEnumerable<ITenantDirectory> tenants, BroadcastSignal broadcasts)
 {
     /// <summary>
     /// 通知邮件的模板编码
@@ -184,6 +206,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     private readonly IRealtimePush? _push = pushes.FirstOrDefault();
     private readonly IUserDirectory? _directory = directory.FirstOrDefault();
     private readonly INotificationPreferences? _preferences = preferences.FirstOrDefault();
+    private readonly ITenantDirectory? _tenants = tenants.FirstOrDefault();
 
     /// <summary>
     /// 调用方本人（访问令牌的 <c>sub</c>）
@@ -216,7 +239,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
             return Error.Validation(NotificationErrors.WindowInvalid, NotificationMessages.WindowInvalid);
         }
 
-        if (draft.TargetType != NotificationTargetType.All && draft.TargetIds.Count == 0)
+        if (!NotificationTargets.IsWholeTarget(draft.TargetType) && draft.TargetIds.Count == 0)
         {
             return Error.Validation(NotificationErrors.TargetsRequired, NotificationMessages.TargetsRequired, MessageArguments.Of(("targetType", draft.TargetType.ToString())));
         }
@@ -229,6 +252,19 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         if (draft.TargetType == NotificationTargetType.Department && context.GetSecurity().Tenant is null)
         {
             return Error.Validation(NotificationErrors.DepartmentNeedsTenant, NotificationMessages.DepartmentNeedsTenant);
+        }
+
+        if (NotificationTargets.IsTenantTarget(draft.TargetType))
+        {
+            if (context.GetSecurity().Tenant is not null)
+            {
+                return Error.Validation(NotificationErrors.TenantTargetPlatformOnly, NotificationMessages.TenantTargetPlatformOnly);
+            }
+
+            if (draft.Channels.HasFlag(MessageChannels.Bot))
+            {
+                return Error.Validation(NotificationErrors.TenantTargetBotChannel, NotificationMessages.TenantTargetBotChannel);
+            }
         }
 
         return Result.Success();
@@ -290,7 +326,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// 按 ID 取当前一侧的通知
     /// </summary>
     /// <remarks>
-    /// 系统投递不归通知公告管理，当作不存在
+    /// 系统投递与平台群发在租户里的副本不归通知公告管理，当作不存在
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="id">通知 ID</param>
@@ -299,7 +335,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     {
         ArgumentNullException.ThrowIfNull(context);
         var found = await rows.FindAsync<SysNotification>(SideRows.SideOf(context), id, context.CancellationToken).ConfigureAwait(false);
-        return found.TryGetValue(out var notification) && !notification.IsSystem
+        return found.TryGetValue(out var notification) && !notification.IsSystem && notification.SourceNotificationId is null
             ? notification
             : Error.NotFound(NotificationErrors.NotificationNotFound, NotificationMessages.NotificationNotFound, MessageArguments.Of(("id", id)));
     }
@@ -307,10 +343,13 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// <summary>
     /// 发布：解析接收人、写收件箱、提交后推送
     /// </summary>
+    /// <remarks>
+    /// 投给租户的只记下逐租户的投递，见 <see cref="QueueTenantDeliveriesAsync"/>
+    /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="notification">草稿</param>
     /// <param name="ignorePreferences">不看接收人的通知偏好（账号安全提醒）</param>
-    /// <returns>送达结果</returns>
+    /// <returns>送达的人数；投给租户的是排队投递的租户数</returns>
     public async Task<Result<int>> PublishAsync(InvocationContext context, SysNotification notification, bool ignorePreferences = false)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -318,6 +357,11 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         if (notification.IsPublished)
         {
             return Published(notification);
+        }
+
+        if (NotificationTargets.IsTenantTarget(notification.TargetType))
+        {
+            return await QueueTenantDeliveriesAsync(context, notification).ConfigureAwait(false);
         }
 
         var resolved = await RecipientsAsync(context, notification).ConfigureAwait(false);
@@ -388,9 +432,10 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// 把发布成功的进度推给发布人，随提交发出
     /// </summary>
     /// <param name="context">调用上下文</param>
-    /// <param name="recipients">接收人数</param>
+    /// <param name="recipients">接收人数；投给租户的是排队投递的租户数</param>
+    /// <param name="tenants">是投给租户的</param>
     /// <returns>记下即完成</returns>
-    public async Task PushPublishedAsync(InvocationContext context, int recipients)
+    public async Task PushPublishedAsync(InvocationContext context, int recipients, bool tenants = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (_push is null || CallerOf(context) is not { } publisher)
@@ -401,7 +446,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         var payload = TaskProgressPayload.Succeeded(
             PublishTaskIdOf(context),
             context.Localize(NotificationMessages.PublishProgressSucceeded),
-            context.Localize(NotificationMessages.PublishProgressSucceededDetail, MessageArguments.Of(("count", recipients))),
+            context.Localize(tenants ? NotificationMessages.PublishProgressQueuedDetail : NotificationMessages.PublishProgressSucceededDetail, MessageArguments.Of(("count", recipients))),
             NotificationPages.Notifications.Route);
         await _push.SendAsync(RealtimeHubs.Notification, RealtimeAudience.UsersIn(SideRows.SideOf(context), [publisher]), RealtimeMethods.TaskProgress, payload, NotificationJsonContext.Default.TaskProgressPayload, context.CancellationToken).ConfigureAwait(false);
     }
@@ -433,7 +478,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// 批量删除通知
     /// </summary>
     /// <remarks>
-    /// 已发布的连同收件箱里的那一条一起软删除；系统投递当作不存在
+    /// 已发布的连同收件箱里的那一条一起软删除；投给租户的把各租户的投递转为撤回，由投递作业删各租户里的副本；系统投递与群发的副本当作不存在
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="notificationIds">通知 ID</param>
@@ -444,7 +489,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         ArgumentNullException.ThrowIfNull(notificationIds);
         var side = SideRows.SideOf(context);
         var wanted = notificationIds.Distinct().ToList();
-        var found = (await rows.Query<SysNotification>(side).Where(n => wanted.Contains(n.Id) && !n.IsSystem).ToListAsync(context.CancellationToken).ConfigureAwait(false)).ToDictionary(static n => n.Id);
+        var found = (await rows.Query<SysNotification>(side).Where(n => wanted.Contains(n.Id) && !n.IsSystem && n.SourceNotificationId == null).ToListAsync(context.CancellationToken).ConfigureAwait(false)).ToDictionary(static n => n.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var id in wanted)
@@ -459,21 +504,257 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
             succeeded.Add(id);
         }
 
-        var published = succeeded.Where(id => found[id].IsPublished).ToList();
-        if (published.Count > 0)
+        await RemoveInboxAsync(side, [.. succeeded.Where(id => found[id].IsPublished)], context.CancellationToken).ConfigureAwait(false);
+        var broadcast = succeeded.Where(id => found[id].IsPublished && NotificationTargets.IsTenantTarget(found[id].TargetType)).ToList();
+        if (broadcast.Count > 0)
         {
-            var inbox = await rows.Query<SysUserNotification>(side).Where(u => published.Contains(u.NotificationId)).ToListAsync(context.CancellationToken).ConfigureAwait(false);
-            var now = clock.GetUtcNow();
-            foreach (var row in inbox)
+            var deliveries = await rows.Query<SysNotificationTenantDelivery>(side).Where(d => broadcast.Contains(d.NotificationId)).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+            foreach (var delivery in deliveries)
             {
-                row.IsDeleted = true;
-                row.DeletedAt = now;
+                // 送达过的要进租户删副本；还没送达、失败的租户里没有副本，直接记为已撤回
+                delivery.Status = delivery.Status == NotificationTenantDeliveryStatus.Delivered ? NotificationTenantDeliveryStatus.Withdrawing : NotificationTenantDeliveryStatus.Withdrawn;
             }
 
-            await rows.UpdateRangeAsync(inbox, context.CancellationToken).ConfigureAwait(false);
+            await rows.UpdateRangeAsync(deliveries, context.CancellationToken).ConfigureAwait(false);
+            broadcasts.Request();
         }
 
         return new BatchResult(succeeded, failed);
+    }
+
+    /// <summary>
+    /// 把平台群发投进当前租户：建一条副本并按租户内接收人展开收件箱
+    /// </summary>
+    /// <remarks>
+    /// 在目标租户的调用里执行（投递作业经 <c>ITenantScopeRunner</c> 进来），副本的读写、接收人解析、偏好与外发渠道都按这个租户来。已经有这条群发的副本即视为已送达，作业重入不会重复投
+    /// </remarks>
+    /// <param name="context">目标租户里的调用</param>
+    /// <param name="source">平台一侧那条已发布的通知（在平台一侧读出的快照）</param>
+    /// <returns>副本 ID 与接收人数；没有接收人、渠道不可用等即失败</returns>
+    public async Task<Result<(Guid CopyId, int Recipients)>> DeliverCopyAsync(InvocationContext context, SysNotification source)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(source);
+        var side = SideRows.SideOf(context);
+        var sourceId = source.Id;
+        var existing = await rows.Query<SysNotification>(side).Where(n => n.SourceNotificationId == sourceId).Take(1).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        if (existing.Count > 0)
+        {
+            return (existing[0].Id, existing[0].RecipientCount);
+        }
+
+        var targetType = NotificationTargetType.All;
+        IReadOnlyList<Guid> targets = [];
+        if (source.TenantAudience == TenantAudience.Admins)
+        {
+            targets = _tenants is null ? [] : await _tenants.AdminsAsync(context).ConfigureAwait(false);
+            if (targets.Count == 0)
+            {
+                return Error.Validation(NotificationErrors.NoRecipients, NotificationMessages.NoRecipients);
+            }
+
+            targetType = NotificationTargetType.User;
+        }
+
+        var copy = new SysNotification { Id = ids.NewId(), TenantId = side, SourceNotificationId = sourceId };
+        Apply(copy, new NotificationDraft(
+            source.Title, source.Content, source.ContentFormat, source.NotificationType, source.Priority, targetType, targets, source.Icon, source.Link, source.BusinessType, source.BusinessId,
+            source.NeedConfirm, source.IsMandatory, source.IsBanner, source.IsPopup, source.StartsAt, source.ExpiresAt, null, source.DeliveryChannels & ~MessageChannels.Bot));
+        await rows.InsertAsync(copy, context.CancellationToken).ConfigureAwait(false);
+        var published = await PublishAsync(context, copy).ConfigureAwait(false);
+        return published.TryGetValue(out var count) ? (copy.Id, count) : published.Error!;
+    }
+
+    /// <summary>
+    /// 撤回平台群发在当前租户里的副本，连同收件箱条目
+    /// </summary>
+    /// <param name="context">目标租户里的调用</param>
+    /// <param name="sourceId">平台那条通知的 ID</param>
+    /// <returns>删掉的副本数（已经没有即 0）</returns>
+    public async Task<int> WithdrawCopiesAsync(InvocationContext context, Guid sourceId)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var side = SideRows.SideOf(context);
+        var copies = await rows.Query<SysNotification>(side).Where(n => n.SourceNotificationId == sourceId).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        foreach (var copy in copies)
+        {
+            await rows.SoftDeleteAsync(copy, context.CancellationToken).ConfigureAwait(false);
+        }
+
+        await RemoveInboxAsync(side, [.. copies.Select(static c => c.Id)], context.CancellationToken).ConfigureAwait(false);
+        return copies.Count;
+    }
+
+    /// <summary>
+    /// 把失败的租户投递改回排队，提交后入队投递作业
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="notification">已发布、投给租户的通知</param>
+    /// <param name="tenantIds">只重投这些租户；为空即全部失败的</param>
+    /// <returns>改回排队的家数</returns>
+    public async Task<Result<int>> RedeliverAsync(InvocationContext context, SysNotification notification, IReadOnlyCollection<string>? tenantIds)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(notification);
+        var broadcast = EnsureBroadcast(notification);
+        if (broadcast.IsFailure)
+        {
+            return broadcast.Error!;
+        }
+
+        var notificationId = notification.Id;
+        var failed = await rows.Query<SysNotificationTenantDelivery>(SideRows.SideOf(context))
+            .Where(d => d.NotificationId == notificationId && d.Status == NotificationTenantDeliveryStatus.Failed)
+            .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var picked = tenantIds is { Count: > 0 } ? failed.Where(d => tenantIds.Contains(d.TargetTenantId, StringComparer.Ordinal)).ToList() : failed;
+        foreach (var delivery in picked)
+        {
+            delivery.Status = NotificationTenantDeliveryStatus.Pending;
+            delivery.ErrorCode = null;
+            delivery.ErrorMessage = null;
+            delivery.ErrorMessageKey = null;
+            delivery.ErrorArguments = null;
+        }
+
+        await rows.UpdateRangeAsync(picked, context.CancellationToken).ConfigureAwait(false);
+        if (picked.Count > 0)
+        {
+            broadcasts.Request();
+        }
+
+        return picked.Count;
+    }
+
+    /// <summary>
+    /// 只有已发布、投给租户的通知有逐租户的投递
+    /// </summary>
+    /// <param name="notification">通知</param>
+    /// <returns>不是即冲突</returns>
+    public static Result EnsureBroadcast(SysNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        if (!NotificationTargets.IsTenantTarget(notification.TargetType))
+        {
+            return Error.Conflict(NotificationErrors.NotTenantBroadcast, NotificationMessages.NotTenantBroadcast, MessageArguments.Of(("id", notification.Id), ("title", notification.Title)));
+        }
+
+        return notification.IsPublished
+            ? Result.Success()
+            : Error.Conflict(NotificationErrors.NotPublished, NotificationMessages.NotPublished, MessageArguments.Of(("id", notification.Id), ("title", notification.Title)));
+    }
+
+    /// <summary>
+    /// 投给租户的通知只在平台一侧、另要群发权限
+    /// </summary>
+    /// <param name="permissions">权限检查器</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>租户一侧即 <c>NOTIFICATION_VALIDATION_019</c>，没有权限即 <c>NOTIFICATION_DENIED_003</c></returns>
+    public static async Task<Result> EnsureCanBroadcastAsync(IPermissionChecker permissions, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.GetSecurity().Tenant is not null)
+        {
+            return Error.Validation(NotificationErrors.TenantTargetPlatformOnly, NotificationMessages.TenantTargetPlatformOnly);
+        }
+
+        var granted = await permissions.HasPermissionAsync(context.GetSecurity(), NotificationPermissions.NotificationsBroadcast, context.CancellationToken).ConfigureAwait(false);
+        if (!granted.TryGetValue(out var allowed))
+        {
+            return granted.Error!;
+        }
+
+        return allowed ? Result.Success() : Error.Denied(NotificationErrors.BroadcastDenied, NotificationMessages.BroadcastDenied);
+    }
+
+    /// <summary>
+    /// 投给租户的通知不在平台这边逐人提醒、列接收人
+    /// </summary>
+    /// <param name="notification">通知</param>
+    /// <returns>是群发即冲突</returns>
+    public static Result EnsureNotBroadcast(SysNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        return NotificationTargets.IsTenantTarget(notification.TargetType)
+            ? Error.Conflict(NotificationErrors.BroadcastPerTenant, NotificationMessages.BroadcastPerTenant, MessageArguments.Of(("id", notification.Id), ("title", notification.Title)))
+            : Result.Success();
+    }
+
+    /// <summary>
+    /// 发布投给租户的通知：按目标选出租户、每家记一行排队的投递，提交后入队投递作业
+    /// </summary>
+    /// <remarks>
+    /// 请求里不碰任何租户库。外发渠道按平台一侧核对能发（租户没有自己的配置即用平台的）；目标里认不出的套餐或租户即失败，一家也没选中即没有接收人
+    /// </remarks>
+    private async Task<Result<int>> QueueTenantDeliveriesAsync(InvocationContext context, SysNotification notification)
+    {
+        var valid = Validate(context, new NotificationDraft(notification.Title, null, notification.ContentFormat, notification.NotificationType, notification.Priority, notification.TargetType, NotificationTargets.Parse(notification.TargetIds), null, null, null, null, false, false, false, false, notification.StartsAt, notification.ExpiresAt, null, notification.DeliveryChannels));
+        if (valid.IsFailure)
+        {
+            return valid.Error!;
+        }
+
+        if (_tenants is null)
+        {
+            return Error.Unavailable(NotificationErrors.TenantDirectoryMissing, NotificationMessages.TenantDirectoryMissing);
+        }
+
+        foreach (var (flag, kind, template) in new[] { (MessageChannels.Email, MessageKind.Email, EmailTemplate), (MessageChannels.Sms, MessageKind.Sms, SmsTemplate) })
+        {
+            if (notification.DeliveryChannels.HasFlag(flag) && !await sender.CanSendAsync(context, kind, template).ConfigureAwait(false))
+            {
+                return Error.Unavailable(NotificationErrors.ChannelUnavailable, NotificationMessages.ChannelUnavailable, MessageArguments.Of(("kind", kind.ToString())));
+            }
+        }
+
+        var selection = notification.TargetType switch
+        {
+            NotificationTargetType.Editions => TenantSelection.Editions,
+            NotificationTargetType.Tenants => TenantSelection.Tenants,
+            _ => TenantSelection.All,
+        };
+        var selected = await _tenants.SelectAsync(context, selection, NotificationTargets.Parse(notification.TargetIds)).ConfigureAwait(false);
+        if (selected.Unknown.Count > 0)
+        {
+            return Error.Validation(NotificationErrors.TenantTargetsUnknown, NotificationMessages.TenantTargetsUnknown, MessageArguments.Of(("ids", string.Join(", ", selected.Unknown))));
+        }
+
+        if (selected.Tenants.Count == 0)
+        {
+            return Error.Validation(NotificationErrors.NoRecipients, NotificationMessages.NoRecipients);
+        }
+
+        var side = SideRows.SideOf(context);
+        var deliveries = selected.Tenants.Select(t => new SysNotificationTenantDelivery { Id = ids.NewId(), TenantId = side, NotificationId = notification.Id, TargetTenantId = t.TenantId, TargetTenantName = t.Name }).ToList();
+        await rows.InsertRangeAsync(deliveries, context.CancellationToken).ConfigureAwait(false);
+        notification.IsPublished = true;
+        notification.PublishedAt = clock.GetUtcNow();
+        notification.PublisherId = CallerOf(context);
+        notification.RecipientCount = 0;
+        await rows.UpdateAsync(notification, context.CancellationToken).ConfigureAwait(false);
+        broadcasts.Request();
+        return deliveries.Count;
+    }
+
+    /// <summary>
+    /// 软删除这些通知在收件箱里的条目
+    /// </summary>
+    private async Task RemoveInboxAsync(string side, IReadOnlyList<Guid> notificationIds, CancellationToken cancellationToken)
+    {
+        if (notificationIds.Count == 0)
+        {
+            return;
+        }
+
+        var inbox = await rows.Query<SysUserNotification>(side).Where(u => notificationIds.Contains(u.NotificationId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var now = clock.GetUtcNow();
+        foreach (var row in inbox)
+        {
+            row.IsDeleted = true;
+            row.DeletedAt = now;
+        }
+
+        await rows.UpdateRangeAsync(inbox, cancellationToken).ConfigureAwait(false);
     }
 
     private static Error Published(SysNotification notification) => Error.Conflict(NotificationErrors.AlreadyPublished, NotificationMessages.AlreadyPublished, MessageArguments.Of(("id", notification.Id), ("title", notification.Title)));
@@ -499,6 +780,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         notification.ExpiresAt = draft.ExpiresAt;
         notification.Remark = Blank(draft.Remark);
         notification.DeliveryChannels = draft.Channels;
+        notification.TenantAudience = NotificationTargets.IsTenantTarget(draft.TargetType) ? draft.TenantAudience : TenantAudience.AllUsers;
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

@@ -6936,6 +6936,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/{id}:redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeliver broadcast
+         * @description Puts the failed tenant deliveries of a notification addressed to tenants (optionally only some tenants) back in the queue; the delivery job retries them after commit.
+         *
+         *     Requires permission notification.notifications.broadcast (Broadcast notifications to tenants).
+         */
+        post: operations["notifications.redeliver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/{id}:remind": {
         parameters: {
             query?: never;
@@ -6952,6 +6974,28 @@ export interface paths {
          *     Requires permission notification.notifications.publish (Publish notifications).
          */
         post: operations["notifications.remind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{id}:tenant-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List tenant deliveries
+         * @description Lists, page by page, how a notification addressed to tenants was delivered to each tenant: status, recipient and read counts and failure reason; filter by status or search by tenant ID or name.
+         *
+         *     Requires permission notification.notifications.read (Read notifications).
+         */
+        post: operations["notifications.tenant-deliveries"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16974,8 +17018,10 @@ export interface components {
             deliveryChannels: components["schemas"]["DeliveryChannel"][];
             /** @description 投递目标 */
             targetType: components["schemas"]["NotificationTargetType"];
-            /** @description 目标 ID（角色、部门或用户） */
+            /** @description 目标 ID（角色、部门、用户、套餐或租户） */
             targetIds: string[];
+            /** @description 投给租户时每个租户里发给谁 */
+            tenantAudience: components["schemas"]["TenantAudience"];
             /** @description 需要确认 */
             needConfirm: boolean;
             /** @description 强制阅读 */
@@ -17028,7 +17074,83 @@ export interface components {
          * @description 投递目标
          * @enum {string}
          */
-        NotificationTargetType: "All" | "Role" | "Department" | "User";
+        NotificationTargetType: "All" | "Role" | "Department" | "User" | "AllTenants" | "Editions" | "Tenants";
+        /** @description 群发到一个租户的投递 */
+        NotificationTenantDeliveryResponse: {
+            /** @description 租户 ID */
+            tenantId: string;
+            /** @description 租户名称（发布时的快照） */
+            tenantName: string;
+            /** @description 投递状态 */
+            status: components["schemas"]["NotificationTenantDeliveryStatus"];
+            /**
+             * Format: int32
+             * @description 租户里的接收人数
+             */
+            recipientCount: number;
+            /**
+             * Format: int32
+             * @description 已读人数（统计时的值）
+             */
+            readCount: number;
+            /**
+             * Format: int32
+             * @description 已确认人数（统计时的值）
+             */
+            confirmedCount: number;
+            /** @description 最近一次失败的错误码 */
+            errorCode?: string | null;
+            /** @description 最近一次失败的原因 */
+            errorMessage?: string | null;
+            /**
+             * Format: date-time
+             * @description 排队时间
+             */
+            queuedAt: string;
+            /**
+             * Format: date-time
+             * @description 送达时间
+             */
+            deliveredAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 已读与确认的统计时间
+             */
+            statsAt?: string | null;
+        };
+        /**
+         * @description 群发到一个租户的投递状态
+         * @enum {string}
+         */
+        NotificationTenantDeliveryStatus: "Pending" | "Delivered" | "Failed" | "Withdrawing" | "Withdrawn";
+        /** @description 投给租户的各家投递汇总 */
+        NotificationTenantSummary: {
+            /**
+             * Format: int32
+             * @description 目标租户数
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 排队中
+             */
+            pending: number;
+            /**
+             * Format: int32
+             * @description 已送达
+             */
+            delivered: number;
+            /**
+             * Format: int32
+             * @description 失败
+             */
+            failed: number;
+            /**
+             * Format: date-time
+             * @description 已读与确认最近的统计时间
+             */
+            statsAt?: string | null;
+        };
         /**
          * @description 通知类型
          * @enum {string}
@@ -19170,6 +19292,11 @@ export interface components {
          * @enum {string}
          */
         TemplateChannel: "InApp" | "Email" | "Sms" | "Bot";
+        /**
+         * @description 投给租户时每个租户里发给谁
+         * @enum {string}
+         */
+        TenantAudience: "AllUsers" | "Admins";
         /**
          * @description 租户独立库的状态
          * @enum {string}
@@ -41929,9 +42056,9 @@ export interface operations {
                     notificationType?: components["schemas"]["NotificationType"];
                     /** @description 优先级（缺省普通） */
                     priority?: components["schemas"]["NotificationPriority"];
-                    /** @description 投递目标（缺省全部） */
+                    /** @description 投递目标（缺省全部）；投给租户的只在平台一侧，另需群发权限 */
                     targetType?: components["schemas"]["NotificationTargetType"];
-                    /** @description 目标 ID（角色、部门或用户）；全部为空即可 */
+                    /** @description 目标 ID（角色、部门、用户、套餐或租户）；全部、全部租户为空即可 */
                     targetIds?: string[] | null;
                     /** @description 图标 */
                     icon?: string | null;
@@ -41965,6 +42092,8 @@ export interface operations {
                     deliveryChannels?: components["schemas"]["DeliveryChannel"][] | null;
                     /** @description 建好即发布（另需发布权限） */
                     publishImmediately?: boolean;
+                    /** @description 投给租户时每个租户里发给谁（缺省全部正常账号） */
+                    tenantAudience?: components["schemas"]["TenantAudience"];
                 };
             };
         };
@@ -42003,8 +42132,10 @@ export interface operations {
                         deliveryChannels: components["schemas"]["DeliveryChannel"][];
                         /** @description 投递目标 */
                         targetType: components["schemas"]["NotificationTargetType"];
-                        /** @description 目标 ID（角色、部门或用户） */
+                        /** @description 目标 ID（角色、部门、用户、套餐或租户） */
                         targetIds: string[];
+                        /** @description 投给租户时每个租户里发给谁 */
+                        tenantAudience: components["schemas"]["TenantAudience"];
                         /** @description 需要确认 */
                         needConfirm: boolean;
                         /** @description 强制阅读 */
@@ -42147,8 +42278,10 @@ export interface operations {
                         deliveryChannels: components["schemas"]["DeliveryChannel"][];
                         /** @description 投递目标 */
                         targetType: components["schemas"]["NotificationTargetType"];
-                        /** @description 目标 ID（角色、部门或用户） */
+                        /** @description 目标 ID（角色、部门、用户、套餐或租户） */
                         targetIds: string[];
+                        /** @description 投给租户时每个租户里发给谁 */
+                        tenantAudience: components["schemas"]["TenantAudience"];
                         /** @description 需要确认 */
                         needConfirm: boolean;
                         /** @description 强制阅读 */
@@ -42239,9 +42372,9 @@ export interface operations {
                     notificationType?: components["schemas"]["NotificationType"];
                     /** @description 优先级（缺省普通） */
                     priority?: components["schemas"]["NotificationPriority"];
-                    /** @description 投递目标（缺省全部） */
+                    /** @description 投递目标（缺省全部）；投给租户的只在平台一侧，另需群发权限 */
                     targetType?: components["schemas"]["NotificationTargetType"];
-                    /** @description 目标 ID（角色、部门或用户）；全部为空即可 */
+                    /** @description 目标 ID（角色、部门、用户、套餐或租户）；全部、全部租户为空即可 */
                     targetIds?: string[] | null;
                     /** @description 图标 */
                     icon?: string | null;
@@ -42273,6 +42406,8 @@ export interface operations {
                     remark?: string | null;
                     /** @description 投递渠道（缺省只有站内信；须包含站内信） */
                     deliveryChannels?: components["schemas"]["DeliveryChannel"][] | null;
+                    /** @description 投给租户时每个租户里发给谁（缺省全部正常账号） */
+                    tenantAudience?: components["schemas"]["TenantAudience"];
                 };
             };
         };
@@ -42311,8 +42446,10 @@ export interface operations {
                         deliveryChannels: components["schemas"]["DeliveryChannel"][];
                         /** @description 投递目标 */
                         targetType: components["schemas"]["NotificationTargetType"];
-                        /** @description 目标 ID（角色、部门或用户） */
+                        /** @description 目标 ID（角色、部门、用户、套餐或租户） */
                         targetIds: string[];
+                        /** @description 投给租户时每个租户里发给谁 */
+                        tenantAudience: components["schemas"]["TenantAudience"];
                         /** @description 需要确认 */
                         needConfirm: boolean;
                         /** @description 强制阅读 */
@@ -42411,7 +42548,7 @@ export interface operations {
                         id: string;
                         /**
                          * Format: int32
-                         * @description 这次送达的接收人数（发布：全部接收人；提醒：未读或未确认的）
+                         * @description 这次送达的接收人数（发布：全部接收人；提醒：未读或未确认的）；投给租户的发布时为 0，由投递作业逐家送达
                          */
                         recipientCount: number;
                         /**
@@ -42419,6 +42556,11 @@ export interface operations {
                          * @description 发布时间
                          */
                         publishedAt: string;
+                        /**
+                         * Format: int32
+                         * @description 投给租户的排队投递的租户数；不是投给租户的为空
+                         */
+                        tenantCount?: number | null;
                     };
                 };
             };
@@ -42479,6 +42621,8 @@ export interface operations {
                          * @description 已确认
                          */
                         confirmedCount: number;
+                        /** @description 投给租户的各家投递汇总；不是投给租户的为空 */
+                        tenants?: components["schemas"]["NotificationTenantSummary"] | null;
                     };
                 };
             };
@@ -42545,6 +42689,62 @@ export interface operations {
             };
         };
     };
+    "notifications.redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 通知 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description notifications.redeliver 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 通知 ID
+                     */
+                    id: string;
+                    /** @description 只重投这些租户（租户 ID）；为空即全部失败的 */
+                    tenantIds?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 重投的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 通知 ID
+                         */
+                        id: string;
+                        /**
+                         * Format: int32
+                         * @description 改回排队的租户数
+                         */
+                        tenantCount: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "notifications.remind": {
         parameters: {
             query?: never;
@@ -42582,7 +42782,7 @@ export interface operations {
                         id: string;
                         /**
                          * Format: int32
-                         * @description 这次送达的接收人数（发布：全部接收人；提醒：未读或未确认的）
+                         * @description 这次送达的接收人数（发布：全部接收人；提醒：未读或未确认的）；投给租户的发布时为 0，由投递作业逐家送达
                          */
                         recipientCount: number;
                         /**
@@ -42590,6 +42790,65 @@ export interface operations {
                          * @description 发布时间
                          */
                         publishedAt: string;
+                        /**
+                         * Format: int32
+                         * @description 投给租户的排队投递的租户数；不是投给租户的为空
+                         */
+                        tenantCount?: number | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "notifications.tenant-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 通知 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description notifications.tenant-deliveries 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 通知 ID
+                     */
+                    id: string;
+                    /** @description 分页（缺省第 1 页 20 条） */
+                    page?: components["schemas"]["PageInfo"] | null;
+                    /** @description 只看这个状态的 */
+                    status?: components["schemas"]["NotificationTenantDeliveryStatus"] | null;
+                    /** @description 关键字（匹配租户 ID 与名称） */
+                    keyword?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["NotificationTenantDeliveryResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
                     };
                 };
             };

@@ -42067,11 +42067,11 @@
                     "$ref": "#/components/schemas/NotificationPriority"
                   },
                   "targetType": {
-                    "description": "\u6295\u9012\u76EE\u6807\uFF08\u7F3A\u7701\u5168\u90E8\uFF09",
+                    "description": "\u6295\u9012\u76EE\u6807\uFF08\u7F3A\u7701\u5168\u90E8\uFF09\uFF1B\u6295\u7ED9\u79DF\u6237\u7684\u53EA\u5728\u5E73\u53F0\u4E00\u4FA7\uFF0C\u53E6\u9700\u7FA4\u53D1\u6743\u9650",
                     "$ref": "#/components/schemas/NotificationTargetType"
                   },
                   "targetIds": {
-                    "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u6216\u7528\u6237\uFF09\uFF1B\u5168\u90E8\u4E3A\u7A7A\u5373\u53EF",
+                    "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u3001\u7528\u6237\u3001\u5957\u9910\u6216\u79DF\u6237\uFF09\uFF1B\u5168\u90E8\u3001\u5168\u90E8\u79DF\u6237\u4E3A\u7A7A\u5373\u53EF",
                     "type": [
                       "array",
                       "null"
@@ -42168,6 +42168,10 @@
                   "publishImmediately": {
                     "description": "\u5EFA\u597D\u5373\u53D1\u5E03\uFF08\u53E6\u9700\u53D1\u5E03\u6743\u9650\uFF09",
                     "type": "boolean"
+                  },
+                  "tenantAudience": {
+                    "description": "\u6295\u7ED9\u79DF\u6237\u65F6\u6BCF\u4E2A\u79DF\u6237\u91CC\u53D1\u7ED9\u8C01\uFF08\u7F3A\u7701\u5168\u90E8\u6B63\u5E38\u8D26\u53F7\uFF09",
+                    "$ref": "#/components/schemas/TenantAudience"
                   }
                 },
                 "required": [
@@ -42255,12 +42259,16 @@
                       "$ref": "#/components/schemas/NotificationTargetType"
                     },
                     "targetIds": {
-                      "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u6216\u7528\u6237\uFF09",
+                      "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u3001\u7528\u6237\u3001\u5957\u9910\u6216\u79DF\u6237\uFF09",
                       "type": "array",
                       "items": {
                         "type": "string",
                         "format": "uuid"
                       }
+                    },
+                    "tenantAudience": {
+                      "description": "\u6295\u7ED9\u79DF\u6237\u65F6\u6BCF\u4E2A\u79DF\u6237\u91CC\u53D1\u7ED9\u8C01",
+                      "$ref": "#/components/schemas/TenantAudience"
                     },
                     "needConfirm": {
                       "description": "\u9700\u8981\u786E\u8BA4",
@@ -42349,6 +42357,7 @@
                     "deliveryChannels",
                     "targetType",
                     "targetIds",
+                    "tenantAudience",
                     "needConfirm",
                     "isMandatory",
                     "isBanner",
@@ -42474,12 +42483,16 @@
                       "$ref": "#/components/schemas/NotificationTargetType"
                     },
                     "targetIds": {
-                      "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u6216\u7528\u6237\uFF09",
+                      "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u3001\u7528\u6237\u3001\u5957\u9910\u6216\u79DF\u6237\uFF09",
                       "type": "array",
                       "items": {
                         "type": "string",
                         "format": "uuid"
                       }
+                    },
+                    "tenantAudience": {
+                      "description": "\u6295\u7ED9\u79DF\u6237\u65F6\u6BCF\u4E2A\u79DF\u6237\u91CC\u53D1\u7ED9\u8C01",
+                      "$ref": "#/components/schemas/TenantAudience"
                     },
                     "needConfirm": {
                       "description": "\u9700\u8981\u786E\u8BA4",
@@ -42568,6 +42581,7 @@
                     "deliveryChannels",
                     "targetType",
                     "targetIds",
+                    "tenantAudience",
                     "needConfirm",
                     "isMandatory",
                     "isBanner",
@@ -42655,11 +42669,11 @@
                     "$ref": "#/components/schemas/NotificationPriority"
                   },
                   "targetType": {
-                    "description": "\u6295\u9012\u76EE\u6807\uFF08\u7F3A\u7701\u5168\u90E8\uFF09",
+                    "description": "\u6295\u9012\u76EE\u6807\uFF08\u7F3A\u7701\u5168\u90E8\uFF09\uFF1B\u6295\u7ED9\u79DF\u6237\u7684\u53EA\u5728\u5E73\u53F0\u4E00\u4FA7\uFF0C\u53E6\u9700\u7FA4\u53D1\u6743\u9650",
                     "$ref": "#/components/schemas/NotificationTargetType"
                   },
                   "targetIds": {
-                    "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u6216\u7528\u6237\uFF09\uFF1B\u5168\u90E8\u4E3A\u7A7A\u5373\u53EF",
+                    "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u3001\u7528\u6237\u3001\u5957\u9910\u6216\u79DF\u6237\uFF09\uFF1B\u5168\u90E8\u3001\u5168\u90E8\u79DF\u6237\u4E3A\u7A7A\u5373\u53EF",
                     "type": [
                       "array",
                       "null"
@@ -42752,6 +42766,10 @@
                       "$ref": "#/components/schemas/DeliveryChannel"
                     },
                     "maxItems": 3
+                  },
+                  "tenantAudience": {
+                    "description": "\u6295\u7ED9\u79DF\u6237\u65F6\u6BCF\u4E2A\u79DF\u6237\u91CC\u53D1\u7ED9\u8C01\uFF08\u7F3A\u7701\u5168\u90E8\u6B63\u5E38\u8D26\u53F7\uFF09",
+                    "$ref": "#/components/schemas/TenantAudience"
                   }
                 },
                 "required": [
@@ -42840,12 +42858,16 @@
                       "$ref": "#/components/schemas/NotificationTargetType"
                     },
                     "targetIds": {
-                      "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u6216\u7528\u6237\uFF09",
+                      "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u3001\u7528\u6237\u3001\u5957\u9910\u6216\u79DF\u6237\uFF09",
                       "type": "array",
                       "items": {
                         "type": "string",
                         "format": "uuid"
                       }
+                    },
+                    "tenantAudience": {
+                      "description": "\u6295\u7ED9\u79DF\u6237\u65F6\u6BCF\u4E2A\u79DF\u6237\u91CC\u53D1\u7ED9\u8C01",
+                      "$ref": "#/components/schemas/TenantAudience"
                     },
                     "needConfirm": {
                       "description": "\u9700\u8981\u786E\u8BA4",
@@ -42934,6 +42956,7 @@
                     "deliveryChannels",
                     "targetType",
                     "targetIds",
+                    "tenantAudience",
                     "needConfirm",
                     "isMandatory",
                     "isBanner",
@@ -43020,7 +43043,7 @@
                       "format": "uuid"
                     },
                     "recipientCount": {
-                      "description": "\u8FD9\u6B21\u9001\u8FBE\u7684\u63A5\u6536\u4EBA\u6570\uFF08\u53D1\u5E03\uFF1A\u5168\u90E8\u63A5\u6536\u4EBA\uFF1B\u63D0\u9192\uFF1A\u672A\u8BFB\u6216\u672A\u786E\u8BA4\u7684\uFF09",
+                      "description": "\u8FD9\u6B21\u9001\u8FBE\u7684\u63A5\u6536\u4EBA\u6570\uFF08\u53D1\u5E03\uFF1A\u5168\u90E8\u63A5\u6536\u4EBA\uFF1B\u63D0\u9192\uFF1A\u672A\u8BFB\u6216\u672A\u786E\u8BA4\u7684\uFF09\uFF1B\u6295\u7ED9\u79DF\u6237\u7684\u53D1\u5E03\u65F6\u4E3A 0\uFF0C\u7531\u6295\u9012\u4F5C\u4E1A\u9010\u5BB6\u9001\u8FBE",
                       "type": "integer",
                       "format": "int32"
                     },
@@ -43028,6 +43051,14 @@
                       "description": "\u53D1\u5E03\u65F6\u95F4",
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "tenantCount": {
+                      "description": "\u6295\u7ED9\u79DF\u6237\u7684\u6392\u961F\u6295\u9012\u7684\u79DF\u6237\u6570\uFF1B\u4E0D\u662F\u6295\u7ED9\u79DF\u6237\u7684\u4E3A\u7A7A",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
                     }
                   },
                   "required": [
@@ -43112,6 +43143,17 @@
                       "description": "\u5DF2\u786E\u8BA4",
                       "type": "integer",
                       "format": "int32"
+                    },
+                    "tenants": {
+                      "description": "\u6295\u7ED9\u79DF\u6237\u7684\u5404\u5BB6\u6295\u9012\u6C47\u603B\uFF1B\u4E0D\u662F\u6295\u7ED9\u79DF\u6237\u7684\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/NotificationTenantSummary"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -43244,6 +43286,104 @@
         }
       }
     },
+    "/api/notifications/{id}:redeliver": {
+      "post": {
+        "operationId": "notifications.redeliver",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Redeliver broadcast",
+        "description": "Puts the failed tenant deliveries of a notification addressed to tenants (optionally only some tenants) back in the queue; the delivery job retries them after commit.\n\nRequires permission notification.notifications.broadcast (Broadcast notifications to tenants).",
+        "x-xihan-permission": "notification.notifications.broadcast",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u901A\u77E5 ID",
+            "required": true,
+            "schema": {
+              "description": "\u901A\u77E5 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "notifications.redeliver \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "RedeliverNotificationRequest",
+                "description": "notifications.redeliver \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u901A\u77E5 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "tenantIds": {
+                    "description": "\u53EA\u91CD\u6295\u8FD9\u4E9B\u79DF\u6237\uFF08\u79DF\u6237 ID\uFF09\uFF1B\u4E3A\u7A7A\u5373\u5168\u90E8\u5931\u8D25\u7684",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u91CD\u6295\u7684\u7ED3\u679C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "NotificationRedeliverResponse",
+                  "description": "\u91CD\u6295\u7684\u7ED3\u679C",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u901A\u77E5 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "tenantCount": {
+                      "description": "\u6539\u56DE\u6392\u961F\u7684\u79DF\u6237\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "tenantCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notifications/{id}:remind": {
       "post": {
         "operationId": "notifications.remind",
@@ -43305,7 +43445,7 @@
                       "format": "uuid"
                     },
                     "recipientCount": {
-                      "description": "\u8FD9\u6B21\u9001\u8FBE\u7684\u63A5\u6536\u4EBA\u6570\uFF08\u53D1\u5E03\uFF1A\u5168\u90E8\u63A5\u6536\u4EBA\uFF1B\u63D0\u9192\uFF1A\u672A\u8BFB\u6216\u672A\u786E\u8BA4\u7684\uFF09",
+                      "description": "\u8FD9\u6B21\u9001\u8FBE\u7684\u63A5\u6536\u4EBA\u6570\uFF08\u53D1\u5E03\uFF1A\u5168\u90E8\u63A5\u6536\u4EBA\uFF1B\u63D0\u9192\uFF1A\u672A\u8BFB\u6216\u672A\u786E\u8BA4\u7684\uFF09\uFF1B\u6295\u7ED9\u79DF\u6237\u7684\u53D1\u5E03\u65F6\u4E3A 0\uFF0C\u7531\u6295\u9012\u4F5C\u4E1A\u9010\u5BB6\u9001\u8FBE",
                       "type": "integer",
                       "format": "int32"
                     },
@@ -43313,12 +43453,140 @@
                       "description": "\u53D1\u5E03\u65F6\u95F4",
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "tenantCount": {
+                      "description": "\u6295\u7ED9\u79DF\u6237\u7684\u6392\u961F\u6295\u9012\u7684\u79DF\u6237\u6570\uFF1B\u4E0D\u662F\u6295\u7ED9\u79DF\u6237\u7684\u4E3A\u7A7A",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
                     }
                   },
                   "required": [
                     "id",
                     "recipientCount",
                     "publishedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}:tenant-deliveries": {
+      "post": {
+        "operationId": "notifications.tenant-deliveries",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "List tenant deliveries",
+        "description": "Lists, page by page, how a notification addressed to tenants was delivered to each tenant: status, recipient and read counts and failure reason; filter by status or search by tenant ID or name.\n\nRequires permission notification.notifications.read (Read notifications).",
+        "x-xihan-permission": "notification.notifications.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u901A\u77E5 ID",
+            "required": true,
+            "schema": {
+              "description": "\u901A\u77E5 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "notifications.tenant-deliveries \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "NotificationTenantDeliveriesRequest",
+                "description": "notifications.tenant-deliveries \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u901A\u77E5 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "page": {
+                    "description": "\u5206\u9875\uFF08\u7F3A\u7701\u7B2C 1 \u9875 20 \u6761\uFF09",
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/PageInfo"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "description": "\u53EA\u770B\u8FD9\u4E2A\u72B6\u6001\u7684",
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NotificationTenantDeliveryStatus"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "keyword": {
+                    "description": "\u5173\u952E\u5B57\uFF08\u5339\u914D\u79DF\u6237 ID \u4E0E\u540D\u79F0\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfNotificationTenantDeliveryResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationTenantDeliveryResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
                   ]
                 }
               }
@@ -86146,12 +86414,16 @@
             "$ref": "#/components/schemas/NotificationTargetType"
           },
           "targetIds": {
-            "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u6216\u7528\u6237\uFF09",
+            "description": "\u76EE\u6807 ID\uFF08\u89D2\u8272\u3001\u90E8\u95E8\u3001\u7528\u6237\u3001\u5957\u9910\u6216\u79DF\u6237\uFF09",
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
             }
+          },
+          "tenantAudience": {
+            "description": "\u6295\u7ED9\u79DF\u6237\u65F6\u6BCF\u4E2A\u79DF\u6237\u91CC\u53D1\u7ED9\u8C01",
+            "$ref": "#/components/schemas/TenantAudience"
           },
           "needConfirm": {
             "description": "\u9700\u8981\u786E\u8BA4",
@@ -86240,6 +86512,7 @@
           "deliveryChannels",
           "targetType",
           "targetIds",
+          "tenantAudience",
           "needConfirm",
           "isMandatory",
           "isBanner",
@@ -86256,7 +86529,138 @@
           "All",
           "Role",
           "Department",
-          "User"
+          "User",
+          "AllTenants",
+          "Editions",
+          "Tenants"
+        ]
+      },
+      "NotificationTenantDeliveryResponse": {
+        "description": "\u7FA4\u53D1\u5230\u4E00\u4E2A\u79DF\u6237\u7684\u6295\u9012",
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "description": "\u79DF\u6237 ID",
+            "type": "string"
+          },
+          "tenantName": {
+            "description": "\u79DF\u6237\u540D\u79F0\uFF08\u53D1\u5E03\u65F6\u7684\u5FEB\u7167\uFF09",
+            "type": "string"
+          },
+          "status": {
+            "description": "\u6295\u9012\u72B6\u6001",
+            "$ref": "#/components/schemas/NotificationTenantDeliveryStatus"
+          },
+          "recipientCount": {
+            "description": "\u79DF\u6237\u91CC\u7684\u63A5\u6536\u4EBA\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "readCount": {
+            "description": "\u5DF2\u8BFB\u4EBA\u6570\uFF08\u7EDF\u8BA1\u65F6\u7684\u503C\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "confirmedCount": {
+            "description": "\u5DF2\u786E\u8BA4\u4EBA\u6570\uFF08\u7EDF\u8BA1\u65F6\u7684\u503C\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "errorCode": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5931\u8D25\u7684\u9519\u8BEF\u7801",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u5931\u8D25\u7684\u539F\u56E0",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queuedAt": {
+            "description": "\u6392\u961F\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "description": "\u9001\u8FBE\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "statsAt": {
+            "description": "\u5DF2\u8BFB\u4E0E\u786E\u8BA4\u7684\u7EDF\u8BA1\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "tenantId",
+          "tenantName",
+          "status",
+          "recipientCount",
+          "readCount",
+          "confirmedCount",
+          "queuedAt"
+        ]
+      },
+      "NotificationTenantDeliveryStatus": {
+        "description": "\u7FA4\u53D1\u5230\u4E00\u4E2A\u79DF\u6237\u7684\u6295\u9012\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Delivered",
+          "Failed",
+          "Withdrawing",
+          "Withdrawn"
+        ]
+      },
+      "NotificationTenantSummary": {
+        "description": "\u6295\u7ED9\u79DF\u6237\u7684\u5404\u5BB6\u6295\u9012\u6C47\u603B",
+        "type": "object",
+        "properties": {
+          "total": {
+            "description": "\u76EE\u6807\u79DF\u6237\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending": {
+            "description": "\u6392\u961F\u4E2D",
+            "type": "integer",
+            "format": "int32"
+          },
+          "delivered": {
+            "description": "\u5DF2\u9001\u8FBE",
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "description": "\u5931\u8D25",
+            "type": "integer",
+            "format": "int32"
+          },
+          "statsAt": {
+            "description": "\u5DF2\u8BFB\u4E0E\u786E\u8BA4\u6700\u8FD1\u7684\u7EDF\u8BA1\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "total",
+          "pending",
+          "delivered",
+          "failed"
         ]
       },
       "NotificationType": {
@@ -91029,6 +91433,14 @@
           "Bot"
         ]
       },
+      "TenantAudience": {
+        "description": "\u6295\u7ED9\u79DF\u6237\u65F6\u6BCF\u4E2A\u79DF\u6237\u91CC\u53D1\u7ED9\u8C01",
+        "type": "string",
+        "enum": [
+          "AllUsers",
+          "Admins"
+        ]
+      },
       "TenantDatabaseStatus": {
         "description": "\u79DF\u6237\u72EC\u7ACB\u5E93\u7684\u72B6\u6001",
         "type": "string",
@@ -94783,6 +95195,11 @@
         "code": "notification.message-templates.update",
         "displayName": "Update message templates",
         "description": "Edit, enable and disable message templates on the caller\u0027s side."
+      },
+      "notification.notifications.broadcast": {
+        "code": "notification.notifications.broadcast",
+        "displayName": "Broadcast notifications to tenants",
+        "description": "Address platform notifications to all tenants, the tenants of chosen editions or chosen tenants, and redeliver failed tenant deliveries."
       },
       "notification.notifications.create": {
         "code": "notification.notifications.create",

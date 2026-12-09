@@ -1,20 +1,27 @@
 import type { NotificationDetail, NotificationForm, RecipientRow } from '@/modules/notification/views/notifications/notification'
 import { describe, expect, it } from 'vitest'
-import { contentFormatLabel, deliveryChannelLabel, notificationTypeLabel, notificationTypeTone, priorityLabel, targetTypeLabel } from '@/modules/notification/labels'
+import { contentFormatLabel, deliveryChannelLabel, notificationTypeLabel, notificationTypeTone, priorityLabel, targetTypeLabel, tenantAudienceLabel, tenantDeliveryStatusLabel, tenantDeliveryStatusTone } from '@/modules/notification/labels'
 import {
+  channelsFor,
   emptyNotificationForm,
   EXPORT_LIMIT,
   flattenDepartments,
+  isTenantTarget,
   loadDepartmentOptions,
+  loadEditionOptions,
   loadRecipients,
   loadRoleOptions,
+  loadTenantDeliveries,
+  loadTenantOptions,
   loadUnreadForExport,
+  needsTargets,
   normalizeChannels,
   NOTIFICATION_QUERY,
   notificationProblems,
   notificationResource,
   readRate,
   recipientFilters,
+  redeliverFailed,
   toCreateBody,
   toNotificationForm,
   toUpdateBody,
@@ -161,6 +168,9 @@ describe('通知公告的表单', () => {
     }))).toEqual({ targetIds: 'notification.notifications.msg_user_required' })
     expect(problemsOf(form({ targetType: 'Role', targetIds: [] }))).toEqual({ targetIds: 'notification.notifications.msg_role_required' })
     expect(problemsOf(form({ targetType: 'Department', targetIds: [] }))).toEqual({ targetIds: 'notification.notifications.msg_department_required' })
+    expect(problemsOf(form({ targetType: 'Editions', targetIds: [] }))).toEqual({ targetIds: 'notification.notifications.msg_edition_required' })
+    expect(problemsOf(form({ targetType: 'Tenants', targetIds: [] }))).toEqual({ targetIds: 'notification.notifications.msg_tenant_required' })
+    expect(problemsOf(form({ targetType: 'AllTenants', targetIds: [] }))).toEqual({})
     // 正整数 ID 不合法
     expect(problemsOf(form({
       targetType: 'User',
@@ -196,6 +206,7 @@ describe('通知公告的表单', () => {
       targetType: 'User',
       targetIds: [USER_A, USER_B],
       deliveryChannels: ['InApp'],
+      tenantAudience: 'AllUsers',
       icon: 'lucide:megaphone',
       link: null,
       businessType: null,
@@ -228,6 +239,7 @@ describe('通知公告的表单', () => {
       businessType: 'drill',
       businessId: 'd-1',
       deliveryChannels: ['Sms', 'InApp'],
+      tenantAudience: 'AllUsers',
       targetType: 'Role',
       targetIds: ['r1', 'r2'],
       needConfirm: true,
@@ -266,6 +278,120 @@ describe('通知公告的表单', () => {
       expiresAt: '2026-12-31T16:00:00.000Z',
     })
     expect(body).not.toHaveProperty('publishImmediately')
+  })
+})
+
+describe('通知公告投给租户', () => {
+  it('全部租户不选对象，按套餐与指定租户要选；三档都算投给租户', () => {
+    expect(needsTargets('AllTenants')).toBe(false)
+    expect(needsTargets('Editions')).toBe(true)
+    expect(needsTargets('Tenants')).toBe(true)
+    expect([
+      'AllTenants',
+      'Editions',
+      'Tenants',
+      'All',
+      'User',
+    ].map(type => isTenantTarget(type as never))).toEqual([true, true, true, false, false])
+  })
+
+  it('投给租户的去掉机器人渠道、带上租户内接收人；全部租户不带目标', () => {
+    expect(channelsFor('AllTenants', ['InApp', 'Bot', 'Email'])).toEqual(['InApp', 'Email'])
+    expect(channelsFor('All', ['Bot'])).toEqual(['InApp', 'Bot'])
+    expect(toCreateBody(form({
+      targetType: 'AllTenants',
+      targetIds: ['t1'],
+      deliveryChannels: ['InApp', 'Bot'],
+      tenantAudience: 'Admins',
+    }))).toMatchObject({
+      targetType: 'AllTenants',
+      targetIds: [],
+      deliveryChannels: ['InApp'],
+      tenantAudience: 'Admins',
+    })
+    expect(toCreateBody(form({
+      targetType: 'Tenants',
+      targetIds: ['t1', ' t1 ', 't2'],
+    }))).toMatchObject({
+      targetIds: ['t1', 't2'],
+      tenantAudience: 'AllUsers',
+    })
+    // 本租户内的目标不管租户内接收人，总写缺省
+    expect(toCreateBody(form({
+      targetType: 'All',
+      tenantAudience: 'Admins',
+    })).tenantAudience).toBe('AllUsers')
+  })
+
+  it('候选：套餐全部列出；租户只取生效的、名称后带租户 ID', async () => {
+    const calls = stub(
+      {
+        items: [
+          { id: 'e1', name: '企业版', code: 'enterprise' },
+        ],
+      },
+      {
+        items: [
+          { id: 'g1', tenantId: 'contoso', name: '康托索' },
+        ],
+        total: 1,
+        page: { index: 1, size: 500 },
+      },
+    )
+    expect(await loadEditionOptions()).toEqual([
+      { label: '企业版', value: 'e1' },
+    ])
+    expect(await loadTenantOptions()).toEqual([
+      { label: '康托索（contoso）', value: 'g1' },
+    ])
+    expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/editions' })
+    expect(calls[1]).toMatchObject({
+      method: 'POST',
+      url: '/api/tenants:list',
+      body: {
+        filters: [
+          { field: 'status', operator: 'eq', value: 'Active' },
+        ],
+      },
+    })
+  })
+
+  it('租户投递按状态与页码分页取，「全部」不带状态；重投全部失败的', async () => {
+    const calls = stub(
+      {
+        items: [],
+        total: 0,
+        page: { index: 1, size: 10 },
+      },
+      {
+        items: [],
+        total: 0,
+        page: { index: 2, size: 10 },
+      },
+      { id: 'n1', tenantCount: 2 },
+    )
+    await loadTenantDeliveries('n1', 'All', 1)
+    await loadTenantDeliveries('n1', 'Failed', 2)
+    expect(await redeliverFailed('n1')).toBe(2)
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/notifications/n1:tenant-deliveries',
+      body: {
+        status: null,
+        page: { index: 1, size: 10 },
+      },
+    })
+    expect(calls[1]).toMatchObject({
+      body: {
+        status: 'Failed',
+        page: { index: 2, size: 10 },
+      },
+    })
+    expect(calls[2]).toMatchObject({
+      method: 'POST',
+      url: '/api/notifications/n1:redeliver',
+      body: { tenantIds: null },
+    })
   })
 })
 
@@ -417,6 +543,13 @@ describe('通知包的枚举文案', () => {
     expect(notificationTypeTone('Emergency')).toBe('danger')
     expect(notificationTypeTone('Todo')).toBe('neutral')
     expect(targetTypeLabel(t, 'Department')).toBe('notification.notifications.target_department')
+    expect(targetTypeLabel(t, 'AllTenants')).toBe('notification.notifications.target_all_tenants')
+    expect(targetTypeLabel(t, 'Editions')).toBe('notification.notifications.target_editions')
+    expect(targetTypeLabel(t, 'Tenants')).toBe('notification.notifications.target_tenants')
+    expect(tenantAudienceLabel(t, 'Admins')).toBe('notification.notifications.audience_admins')
+    expect(tenantDeliveryStatusLabel(t, 'Withdrawing')).toBe('notification.notifications.delivery_withdrawing')
+    expect(tenantDeliveryStatusTone('Failed')).toBe('danger')
+    expect(tenantDeliveryStatusTone('Withdrawn')).toBe('neutral')
     expect(priorityLabel(t, 'Urgent')).toBe('notification.notifications.priority_urgent')
     expect(contentFormatLabel(t, 'Html')).toBe('notification.notifications.format_html')
   })
