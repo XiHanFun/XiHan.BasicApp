@@ -74,6 +74,7 @@ public sealed class TenantSchemaWatchTests : IDisposable
         await using var app = BasicAppHost.Create([], builder =>
         {
             builder.WebHost.UseTestServer();
+            LocalHostSettings.Exclude(builder.Configuration);
             builder.Configuration.AddInMemoryCollection(BasicAppTestServer.Settings(_database.ConnectionString, DatabaseProviders.Sqlite));
             builder.Configuration.AddInMemoryCollection([.. Settings(), new("XiHan:Persistence:SqlSugar:InitTables", "false")]);
             builder.Logging.AddProvider(logs);

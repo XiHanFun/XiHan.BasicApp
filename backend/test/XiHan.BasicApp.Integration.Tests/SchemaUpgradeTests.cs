@@ -306,6 +306,7 @@ public sealed class SchemaUpgradeTests
                 builder.Services.AddBasicAppCommands();
             }
 
+            LocalHostSettings.Exclude(builder.Configuration);
             builder.Configuration.AddInMemoryCollection(BasicAppTestServer.Settings(connectionString, provider));
             builder.Configuration.AddInMemoryCollection(settings);
         });
