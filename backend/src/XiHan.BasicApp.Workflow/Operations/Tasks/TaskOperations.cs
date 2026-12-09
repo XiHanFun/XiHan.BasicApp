@@ -12,6 +12,7 @@ using XiHan.BasicApp.Workflow.Queries;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Primitives;
+using XiHan.Framework.Workflow.Abstractions.Activities;
 using XiHan.Framework.Workflow.Abstractions.Engine;
 using XiHan.Framework.Workflow.Abstractions.Instances;
 using XiHan.Framework.Workflow.Abstractions.Storage;
@@ -30,8 +31,9 @@ namespace XiHan.BasicApp.Workflow.Operations.Tasks;
 /// <param name="instanceStore">实例存储（一页的实例一次读完）</param>
 /// <param name="lookup">人名与定义</param>
 /// <param name="registry">审批业务登记表</param>
+/// <param name="texts">文案</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http | Expose.Mcp | Expose.Ai, Policy = Policies.Authenticated)]
-public sealed class ListTasks(IWorkflowTaskService tasks, IWorkflowInstanceStore instanceStore, WorkflowLookup lookup, WorkflowBusinessRegistry registry) : IOperation<PageRequest, PageResult<WorkflowTaskResponse>>
+public sealed class ListTasks(IWorkflowTaskService tasks, IWorkflowInstanceStore instanceStore, WorkflowLookup lookup, WorkflowBusinessRegistry registry, WorkflowTexts texts) : IOperation<PageRequest, PageResult<WorkflowTaskResponse>>
 {
     /// <summary>
     /// 操作 ID
@@ -74,7 +76,8 @@ public sealed class ListTasks(IWorkflowTaskService tasks, IWorkflowInstanceStore
         foreach (var task in page.Items)
         {
             var instance = instances.GetValueOrDefault(task.InstanceId);
-            var nodeName = instance is null ? task.NodeId : await lookup.NodeNameAsync(instance.DefinitionId, task.NodeId, context.CancellationToken).ConfigureAwait(false);
+            // 等重新提交的待办在开始节点上，节点名写「发起人」
+            var nodeName = task.Resubmit ? texts.Render(context, WorkflowMessages.ReturnStarterTarget) : instance is null ? task.NodeId : await lookup.NodeNameAsync(instance.DefinitionId, task.NodeId, context.CancellationToken).ConfigureAwait(false);
             var business = instance is { ParentInstanceId: null } ? registry.Find(task.DefinitionName.Value)?.Descriptor.NameKey : null;
             items.Add(new WorkflowTaskResponse(
                 WorkflowIds.ToContract(task.Id),
@@ -88,7 +91,8 @@ public sealed class ListTasks(IWorkflowTaskService tasks, IWorkflowInstanceStore
                 task.CreatedAt,
                 WorkflowIds.UserOf(task.StarterId),
                 task.StarterId is { } starter ? starters.GetValueOrDefault(starter) : null,
-                business));
+                business,
+                task.Resubmit));
         }
 
         return new PageResult<WorkflowTaskResponse>(items, page.Total, request.Page);
@@ -262,7 +266,8 @@ public sealed class AddTaskAssignees(WorkflowOwnTasks own, IWorkflowTaskService 
 /// <remarks>
 /// <c>POST /api/tasks/{id}:return</c>。只要登录、办理人锁定为调用方：把实例退回到前面的节点重新办理，不填目标即上一步；
 /// 能退回到的节点见 <see cref="WorkflowReturnTargets"/>（审批详情的待办里列出），没有时 <c>WORKFLOW_VALIDATION_130</c>、目标不在其中时 <c>WORKFLOW_VALIDATION_131</c>；
-/// 退回取消实例里所有在办的节点，目标节点按规则重新找人。审批业务的顶层实例先问业务的改动前校验。写一条退回记录；退回后实例故障时照常返回，带上故障原因
+/// 退回取消实例里所有在办的节点，目标节点按规则重新找人。<c>toStarter</c> 退回给发起人：发起人收到一条只能重新提交的待办，流程不结束；
+/// 与目标节点同时给、流程没有发起人时 <c>WORKFLOW_VALIDATION_002</c>。审批业务的顶层实例先问业务的改动前校验。写一条退回记录（退回给发起人的目标节点是开始节点）；退回后实例故障时照常返回，带上故障原因
 /// </remarks>
 /// <param name="own">调用方名下的待办</param>
 /// <param name="tasks">任务服务</param>
@@ -307,23 +312,40 @@ public sealed class ReturnTask(WorkflowOwnTasks own, IWorkflowTaskService tasks,
             return history.Error!;
         }
 
-        var candidates = maybe.TryGetValue(out var used) ? WorkflowReturnTargets.Of(used, nodeInstances, task.Task) : [];
         var wanted = request.TargetNodeId?.Trim();
-        var target = string.IsNullOrEmpty(wanted) ? (candidates.Count > 0 ? candidates[0] : null) : candidates.FirstOrDefault(n => string.Equals(n.Id, wanted, StringComparison.Ordinal));
-        if (target is null)
+        string? targetId;
+        if (request.ToStarter)
         {
-            return string.IsNullOrEmpty(wanted)
-                ? Error.Validation(WorkflowErrors.ReturnTargetMissing, WorkflowMessages.ReturnTargetMissing)
-                : Error.Validation(WorkflowErrors.ReturnTargetInvalid, WorkflowMessages.ReturnTargetInvalid, MessageArguments.Of(("node", wanted)));
+            // 退回给发起人由引擎核对（同时给了目标节点、没有发起人都是校验错误）；记录的目标是开始节点
+            targetId = maybe.TryGetValue(out var definitionUsed) ? definitionUsed.Nodes.FirstOrDefault(static n => n.ActivityType.Value == ActivityTypes.Start)?.Id : null;
+        }
+        else
+        {
+            var candidates = maybe.TryGetValue(out var used) ? WorkflowReturnTargets.Of(used, nodeInstances, task.Task) : [];
+            var target = string.IsNullOrEmpty(wanted) ? (candidates.Count > 0 ? candidates[0] : null) : candidates.FirstOrDefault(n => string.Equals(n.Id, wanted, StringComparison.Ordinal));
+            if (target is null)
+            {
+                return string.IsNullOrEmpty(wanted)
+                    ? Error.Validation(WorkflowErrors.ReturnTargetMissing, WorkflowMessages.ReturnTargetMissing)
+                    : Error.Validation(WorkflowErrors.ReturnTargetInvalid, WorkflowMessages.ReturnTargetInvalid, MessageArguments.Of(("node", wanted)));
+            }
+
+            targetId = target.Id;
         }
 
-        var returned = await tasks.ReturnAsync([new UserTaskReturn(task.Task.Id, task.Caller.EngineUser!) { TargetNodeId = target.Id, Comment = request.Comment }], context.CancellationToken).ConfigureAwait(false);
+        var returning = new UserTaskReturn(task.Task.Id, task.Caller.EngineUser!)
+        {
+            TargetNodeId = request.ToStarter ? (string.IsNullOrEmpty(wanted) ? null : wanted) : targetId,
+            ToStarter = request.ToStarter,
+            Comment = request.Comment,
+        };
+        var returned = await tasks.ReturnAsync([returning], context.CancellationToken).ConfigureAwait(false);
         if (!returned[0].TryGetValue(out var after))
         {
             return returned[0].Error!;
         }
 
-        await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Returned, null, request.Comment, null, target.Id, context.CancellationToken).ConfigureAwait(false);
+        await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Returned, null, request.Comment, null, targetId, context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(WorkflowIds.ToContract(after.Id), after.Status, after.Status == WorkflowInstanceStatus.Faulted ? after.Fault?.Localize() : null);
     }
 }
@@ -406,5 +428,108 @@ public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService task
 
         await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Completed, Approved, comment, null, context.CancellationToken).ConfigureAwait(false);
         return Result.Success();
+    }
+}
+
+/// <summary>
+/// 减签
+/// </summary>
+/// <remarks>
+/// <c>POST /api/tasks/{id}:remove-assignees</c>。只要登录、办理人锁定为调用方：减掉同一节点还没办理的受理人（可选的人见审批详情待办里的 <c>removableAssignees</c>），他们的待办撤下；
+/// 依次审批只能减还没轮到的人，会签按剩下的人数重算通过人数。减掉的人不是这个节点还没办理的受理人、是自己、减完没人，或减完会签立即有结论时 <c>WORKFLOW_VALIDATION_002</c>
+/// 审批业务的顶层实例先问业务的改动前校验。写一条减签记录，目标是减掉的人
+/// </remarks>
+/// <param name="own">调用方名下的待办</param>
+/// <param name="tasks">任务服务</param>
+/// <param name="records">审批记录</param>
+/// <param name="changes">审批业务的改动前校验</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
+public sealed class RemoveTaskAssignees(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowBusinessChanges changes) : IOperation<RemoveTaskAssigneesRequest, WorkflowTaskActionResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "tasks.remove-assignees";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<WorkflowTaskActionResponse>> HandleAsync(RemoveTaskAssigneesRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var found = await own.FindAsync(request.Id, context).ConfigureAwait(false);
+        if (!found.TryGetValue(out var task))
+        {
+            return found.Error!;
+        }
+
+        var allowed = await changes.CheckAsync(task.Instance, WorkflowBusinessChangeKind.RemoveAssignees, context).ConfigureAwait(false);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error!;
+        }
+
+        var targets = request.UserIds.Distinct().ToList();
+        var removed = await tasks.RemoveAssigneesAsync([new UserTaskRemoval(task.Task.Id, task.Caller.EngineUser!) { AssigneeIds = targets.Select(WorkflowIds.ToEngineUser).ToList(), Comment = request.Comment }], context.CancellationToken).ConfigureAwait(false);
+        if (removed[0].IsFailure)
+        {
+            return removed[0].Error!;
+        }
+
+        await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.RemovedAssignees, null, request.Comment, targets, context.CancellationToken).ConfigureAwait(false);
+        return new WorkflowTaskActionResponse(task.Snapshot.InstanceId, task.Instance.Status, null);
+    }
+}
+
+/// <summary>
+/// 重新提交
+/// </summary>
+/// <remarks>
+/// <c>POST /api/tasks/{id}:resubmit</c>。只要登录、办理人锁定为调用方：发起人重新提交退回给自己的待办，可带改过的流程变量，流程从开始节点重新走；
+/// 不是退回给发起人的待办时 <c>WORKFLOW_VALIDATION_002</c>。审批业务的顶层实例先问业务的改动前校验（不走办理前校验：发起人本来就不审批自己的申请）
+/// 写一条重新提交记录；之后实例故障时照常返回，带上故障原因
+/// </remarks>
+/// <param name="own">调用方名下的待办</param>
+/// <param name="tasks">任务服务</param>
+/// <param name="records">审批记录</param>
+/// <param name="changes">审批业务的改动前校验</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
+public sealed class ResubmitTask(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowBusinessChanges changes) : IOperation<ResubmitTaskRequest, WorkflowTaskActionResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "tasks.resubmit";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<WorkflowTaskActionResponse>> HandleAsync(ResubmitTaskRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var variables = WorkflowJsonText.ReadObject(request.Variables, "variables");
+        if (!variables.TryGetValue(out var values))
+        {
+            return variables.Error!;
+        }
+
+        var found = await own.FindAsync(request.Id, context).ConfigureAwait(false);
+        if (!found.TryGetValue(out var task))
+        {
+            return found.Error!;
+        }
+
+        var allowed = await changes.CheckAsync(task.Instance, WorkflowBusinessChangeKind.Resubmit, context).ConfigureAwait(false);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error!;
+        }
+
+        var resubmitted = await tasks.ResubmitAsync([new UserTaskResubmission(task.Task.Id, task.Caller.EngineUser!) { Comment = request.Comment, Variables = values.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
+        if (!resubmitted[0].TryGetValue(out var after))
+        {
+            return resubmitted[0].Error!;
+        }
+
+        await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Resubmitted, null, request.Comment, null, context.CancellationToken).ConfigureAwait(false);
+        return new WorkflowTaskActionResponse(WorkflowIds.ToContract(after.Id), after.Status, after.Status == WorkflowInstanceStatus.Faulted ? after.Fault?.Localize() : null);
     }
 }

@@ -11,10 +11,11 @@ import { useI18n } from 'vue-i18n'
 import { XFieldLabel, XSelect } from '~/components'
 import { toast } from '~/composables'
 import { tasks } from '~/contracts'
+import { returnOptions, STARTER_TARGET } from './approval-return'
 
 /**
- * 审批详情办理区的「退回」：选退回到哪个节点后提交，意见用办理区的同一个输入框
- * 可选的节点由后端给出、最近走过的在前，缺省选第一个（上一步）
+ * 审批详情办理区的「退回」：选退回到哪个节点或发起人后提交，意见用办理区的同一个输入框
+ * 可选的节点由后端给出、最近走过的在前，缺省选第一个（上一步）；退回给发起人时发起人改过后重新提交，流程不结束
  */
 defineOptions({ name: 'ApprovalReturnForm' })
 
@@ -35,15 +36,10 @@ const { t } = useI18n()
 const target = ref<string | null>(null)
 const submitting = ref(false)
 
-const options = computed(() => props.task.returnTargets.map((node, index) => ({
-  label: index === 0
-    ? t('workflow.approvals.return_previous', { node: node.nodeName })
-    : node.nodeName,
-  value: node.nodeId,
-})))
+const options = computed(() => returnOptions(t, props.task))
 
-watch(() => props.task, (task) => {
-  target.value = task.returnTargets[0]?.nodeId ?? null
+watch(() => props.task, () => {
+  target.value = options.value[0]?.value ?? null
 }, { immediate: true })
 
 async function submit() {
@@ -52,12 +48,17 @@ async function submit() {
     return
   submitting.value = true
   try {
-    const result = await tasks.return({ id: props.task.taskId, targetNodeId: nodeId, comment: props.comment.trim() || null })
-    const node = props.task.returnTargets.find(item => item.nodeId === nodeId)?.nodeName ?? nodeId
+    const toStarter = nodeId === STARTER_TARGET
+    const comment = props.comment.trim() || null
+    const result = toStarter
+      ? await tasks.return({ id: props.task.taskId, toStarter: true, comment })
+      : await tasks.return({ id: props.task.taskId, targetNodeId: nodeId, comment })
     if (result.faultMessage)
       toast.warning(t('workflow.approvals.warn_faulted', { message: result.faultMessage }))
+    else if (toStarter)
+      toast.success(t('workflow.approvals.msg_returned_starter'))
     else
-      toast.success(t('workflow.approvals.msg_returned', { node }))
+      toast.success(t('workflow.approvals.msg_returned', { node: options.value.find(item => item.value === nodeId)?.label ?? nodeId }))
     emit('done')
   }
   catch (error) {

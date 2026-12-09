@@ -5,7 +5,7 @@
 
 /**
  * 审批流程步骤条的步骤模型（纯函数，抽屉与测试共用）
- * 把审批轨迹归并成步骤：每次办理、退回、转办、加签、催办、自动处理各占一步；同一节点的待办人合成「当前步」，
+ * 把审批轨迹归并成步骤：每次办理、退回、转办、加签、减签、撤销、重新提交、催办、自动处理各占一步；同一节点的待办人合成「当前步」，
  * 同一节点连续的抄送合成一步，一次催办的多条待办合成一步；流程还没结束时末尾补一个「结束」占位步，结束后末步写明结论
  */
 import type { Tone } from '@xihan-ui/core'
@@ -215,6 +215,34 @@ export function buildApprovalSteps(t: Translate, timeline: readonly ApprovalTime
           key: `added-${index}`,
           title: nodeTitle(t, item),
           lines: withComment(t('workflow.approvals.tl_added', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
+      case 'RemovedAssignees':
+        steps.push({
+          key: `removed-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_removed', { user, targets }), item.comment),
+          time: item.time,
+        })
+        break
+      case 'Revoked':
+        steps.push({
+          key: `revoked-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_revoked', {
+            user,
+            outcome: outcomeLabel(t, item.outcome),
+          }), item.comment),
+          time: item.time,
+          tone: 'warning',
+        })
+        break
+      case 'Resubmitted':
+        steps.push({
+          key: `resubmitted-${index}`,
+          title: nodeTitle(t, item),
+          lines: withComment(t('workflow.approvals.tl_resubmitted', { user }), item.comment),
           time: item.time,
         })
         break

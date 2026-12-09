@@ -7,6 +7,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Workflow.Domain.Entities;
 using XiHan.BasicApp.Workflow.Domain.Services;
+using XiHan.BasicApp.Workflow.Operations.Tasks;
 using XiHan.BasicApp.Workflow.Queries;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
@@ -169,7 +170,8 @@ public sealed class ListStartedApprovals(IWorkflowEngine engine, IWorkflowTaskSe
 /// </summary>
 /// <remarks>
 /// <c>GET /api/approvals/{id}</c>。只要登录、按参与关系鉴权：发起人、当前受理人、办理过或被抄送过的人，或持有 <c>workflow.workflow-instances.read</c>，其余 403（详情带着业务单据）
-/// 返回概要、审批业务的单据（单据组件与数据）、调用方在这个实例里的待办（允许的结论取定义节点的 <c>AllowedOutcomes</c>）与审批轨迹
+/// 返回概要、审批业务的单据（单据组件与数据）、调用方在这个实例里的待办（允许的结论取定义节点的 <c>AllowedOutcomes</c>，带可退回的节点、能否退回给发起人与可减掉的受理人）、
+/// 调用方能否撤销自己最近的审批意见与审批轨迹
 /// </remarks>
 /// <param name="engine">引擎</param>
 /// <param name="tasks">任务服务</param>
@@ -177,8 +179,9 @@ public sealed class ListStartedApprovals(IWorkflowEngine engine, IWorkflowTaskSe
 /// <param name="lookup">人名与定义</param>
 /// <param name="registry">审批业务登记表</param>
 /// <param name="permissions">权限判定</param>
+/// <param name="texts">文案</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowLookup lookup, WorkflowBusinessRegistry registry, IPermissionChecker permissions) : IOperation<GetApprovalRequest, WorkflowApprovalDetailResponse>
+public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowLookup lookup, WorkflowBusinessRegistry registry, IPermissionChecker permissions, WorkflowTexts texts) : IOperation<GetApprovalRequest, WorkflowApprovalDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -268,7 +271,8 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             me is not null && string.Equals(instance.StarterId, me, StringComparison.Ordinal) && instance.Status == WorkflowInstanceStatus.Running && pending.Count > 0,
             form.TryGetValue(out var shown) ? shown : null,
             task,
-            timeline);
+            timeline,
+            me is not null && WorkflowTaskVotes.Revocable(instance, nodeInstances, me) is not null);
     }
 
     /// <summary>
@@ -313,16 +317,27 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
 
         var nodeName = await lookup.NodeNameAsync(instance.DefinitionId, task.NodeId, context.CancellationToken).ConfigureAwait(false);
         var used = definition.TryGetValue(out var value) ? value : null;
-        var allowed = used is not null && used.FindNode(task.NodeId).TryGetValue(out var node) ? WorkflowLookup.AllowedOutcomes(node) : [];
+        var declared = used is not null && used.FindNode(task.NodeId).TryGetValue(out var node) ? node : null;
+        if (task.Resubmit)
+        {
+            // 退回给发起人的待办只能重新提交：不给结论、退回目标与减签，节点名写「发起人」
+            var starter = texts.Render(context, WorkflowMessages.ReturnStarterTarget);
+            return new WorkflowApprovalTaskResponse(WorkflowIds.ToContract(task.Id), task.NodeId, starter, task.Title ?? starter, task.CreatedAt, [], task.FormData?.ToJsonString() ?? "{}", [], false, true, []);
+        }
+
+        var allowed = declared is not null ? WorkflowLookup.AllowedOutcomes(declared) : [];
         IReadOnlyList<WorkflowReturnTargetResponse> returnTargets = used is null ? [] : [.. WorkflowReturnTargets.Of(used, nodeInstances, task).Select(static n => new WorkflowReturnTargetResponse(n.Id, n.Title))];
-        return new WorkflowApprovalTaskResponse(WorkflowIds.ToContract(task.Id), task.NodeId, nodeName, task.Title ?? nodeName, task.CreatedAt, allowed, task.FormData?.ToJsonString() ?? "{}", returnTargets);
+        var removableIds = WorkflowTaskVotes.Removable(nodeInstances.FirstOrDefault(n => string.Equals(n.Id, task.NodeInstanceId, StringComparison.Ordinal)), declared, me);
+        var removableNames = await lookup.NamesAsync(removableIds, context).ConfigureAwait(false);
+        IReadOnlyList<WorkflowApprovalAssigneeResponse> removable = [.. removableIds.Select(id => WorkflowIds.UserOf(id) is { } user ? new WorkflowApprovalAssigneeResponse(user, removableNames.GetValueOrDefault(id) ?? id) : null).OfType<WorkflowApprovalAssigneeResponse>()];
+        return new WorkflowApprovalTaskResponse(WorkflowIds.ToContract(task.Id), task.NodeId, nodeName, task.Title ?? nodeName, task.CreatedAt, allowed, task.FormData?.ToJsonString() ?? "{}", returnTargets, instance.StarterId is not null, false, removable);
     }
 
     /// <summary>
     /// 审批轨迹
     /// </summary>
     /// <remarks>
-    /// 发起 → 办理 / 退回 / 转办 / 加签 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
+    /// 发起 → 办理 / 退回 / 转办 / 加签 / 减签 / 撤销 / 重新提交 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）→ 结束或当前待办
     /// 找不到人时按策略自动通过或驳回：框架不给这种节点写办理历史，以「已完成、没有历史的用户任务节点」认出，结论取节点的 <c>EmptyAssigneeStrategy</c>；
     /// 超时完成的历史项没有办理人，同样算自动处理（结论 <c>timeout</c>）
     /// </remarks>
@@ -341,10 +356,15 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             new(WorkflowApprovalTimelineKind.Started, null, null, WorkflowIds.UserOf(instance.StarterId), instance.StarterId is { } starter ? names.GetValueOrDefault(starter) : null, null, null, [], null, instance.StartedAt ?? instance.CreatedAt),
         };
 
+        // 开始节点只在退回给发起人时出现（退回的目标、重新提交与等重新提交的待办），轨迹里写「发起人」
+        var startNode = definition.TryGetValue(out var shape) ? shape.Nodes.FirstOrDefault(static n => n.ActivityType.Value == ActivityTypes.Start)?.Id : null;
+        var starterLabel = texts.Render(context, WorkflowMessages.ReturnStarterTarget);
         var targetNodes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var nodeId in history.Select(static r => r.TargetNodeId).OfType<string>().Distinct(StringComparer.Ordinal))
         {
-            targetNodes[nodeId] = await lookup.NodeNameAsync(instance.DefinitionId, nodeId, context.CancellationToken).ConfigureAwait(false);
+            targetNodes[nodeId] = string.Equals(nodeId, startNode, StringComparison.Ordinal)
+                ? starterLabel
+                : await lookup.NodeNameAsync(instance.DefinitionId, nodeId, context.CancellationToken).ConfigureAwait(false);
         }
 
         var events = history.Select(r => new WorkflowApprovalTimelineItem(
@@ -358,10 +378,13 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
                 WorkflowTaskRecordAction.Delegated => WorkflowApprovalTimelineKind.Delegated,
                 WorkflowTaskRecordAction.Reassigned => WorkflowApprovalTimelineKind.Reassigned,
                 WorkflowTaskRecordAction.Jumped => WorkflowApprovalTimelineKind.Jumped,
+                WorkflowTaskRecordAction.RemovedAssignees => WorkflowApprovalTimelineKind.RemovedAssignees,
+                WorkflowTaskRecordAction.Revoked => WorkflowApprovalTimelineKind.Revoked,
+                WorkflowTaskRecordAction.Resubmitted => WorkflowApprovalTimelineKind.Resubmitted,
                 _ => WorkflowApprovalTimelineKind.CarbonCopied,
             },
             r.NodeId,
-            r.NodeName,
+            string.Equals(r.NodeId, startNode, StringComparison.Ordinal) ? starterLabel : r.NodeName,
             r.UserId,
             NameOf(r.UserId),
             r.Outcome,
@@ -403,7 +426,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
 
         foreach (var task in pending.OrderBy(static t => t.CreatedAt))
         {
-            var nodeName = await lookup.NodeNameAsync(instance.DefinitionId, task.NodeId, context.CancellationToken).ConfigureAwait(false);
+            var nodeName = task.Resubmit ? starterLabel : await lookup.NodeNameAsync(instance.DefinitionId, task.NodeId, context.CancellationToken).ConfigureAwait(false);
             timeline.Add(new(WorkflowApprovalTimelineKind.Pending, task.NodeId, nodeName, WorkflowIds.UserOf(task.AssigneeId), names.GetValueOrDefault(task.AssigneeId) ?? task.AssigneeId, null, null, [], null, task.CreatedAt));
         }
 
@@ -557,6 +580,71 @@ public sealed class UrgeApproval(IWorkflowEngine engine, IWorkflowTaskService ta
         }
 
         return new UrgeApprovalResponse(request.Id, due.Count);
+    }
+}
+
+/// <summary>
+/// 撤销自己的审批意见
+/// </summary>
+/// <remarks>
+/// <c>POST /api/approvals/{id}:revoke</c>。只要登录：撤销调用方在这个流程里最近的一次办理，别人的意见保留。那个节点还在等别人时只收回这一票、调用方重新拿到待办；
+/// 节点已经完成时要这一票是最后一票、下一步还没人办理，下一步的待办撤下、节点重新等待。没有可撤销的 <c>WORKFLOW_CONFLICT_136</c>，
+/// 下一步已经有人办理或撤销后结论不变 <c>WORKFLOW_CONFLICT_006</c>。审批业务的顶层实例先问业务的改动前校验。写一条撤销记录，结论是撤掉的那一票
+/// </remarks>
+/// <param name="engine">引擎</param>
+/// <param name="tasks">任务服务</param>
+/// <param name="records">审批记录</param>
+/// <param name="changes">审批业务的改动前校验</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
+public sealed class RevokeApproval(IWorkflowEngine engine, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowBusinessChanges changes) : IOperation<RevokeApprovalRequest, WorkflowTaskActionResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "approvals.revoke";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<WorkflowTaskActionResponse>> HandleAsync(RevokeApprovalRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var found = await InstanceLookup.FindAsync(engine, request.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var instance))
+        {
+            return found.Error!;
+        }
+
+        var nodes = await engine.NodeInstancesAsync(instance.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!nodes.TryGetValue(out var nodeInstances))
+        {
+            return nodes.Error!;
+        }
+
+        var caller = WorkflowCaller.Of(context);
+        if (caller.EngineUser is not { } me || WorkflowTaskVotes.Revocable(instance, nodeInstances, me) is not { } revocable)
+        {
+            return Error.Conflict(WorkflowErrors.RevokeNothing, WorkflowMessages.RevokeNothing);
+        }
+
+        var allowed = await changes.CheckAsync(instance, WorkflowBusinessChangeKind.Revoke, context).ConfigureAwait(false);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error!;
+        }
+
+        var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+        var revoked = await tasks.RevokeAsync([new UserTaskRevocation(revocable.Node.Id, me) { Comment = comment }], context.CancellationToken).ConfigureAwait(false);
+        if (!revoked[0].TryGetValue(out var after))
+        {
+            return revoked[0].Error!;
+        }
+
+        // 记录挂在撤掉的那次办理的待办上（标题同那条办理记录）
+        var history = await records.OfInstanceAsync(caller.Side, request.Id, context.CancellationToken).ConfigureAwait(false);
+        var handled = history.LastOrDefault(r => r.UserId == caller.UserId && r.Action == WorkflowTaskRecordAction.Completed && string.Equals(r.NodeId, revocable.Node.NodeId, StringComparison.Ordinal));
+        var snapshot = new WorkflowTaskSnapshot(handled?.TaskId ?? WorkflowIds.ToContract(revocable.Node.Id), request.Id, instance.DefinitionId, instance.DefinitionName.Value, instance.Title, revocable.Node.NodeId, handled?.Title ?? instance.Title, instance.CorrelationId);
+        await records.AppendAsync(caller.Side, snapshot, [caller.UserId!.Value], WorkflowTaskRecordAction.Revoked, revocable.Outcome, comment, null, context.CancellationToken).ConfigureAwait(false);
+        return new WorkflowTaskActionResponse(request.Id, after.Status, after.Status == WorkflowInstanceStatus.Faulted ? after.Fault?.Localize() : null);
     }
 }
 

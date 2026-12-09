@@ -254,7 +254,7 @@ public sealed class LeaveService(LeaveStore store, IEnumerable<IWorkflowBusiness
 - **通过**：重核对象仍可用，角色经指派写入、权限经直授写入，都过约束规则（拒绝类违规即失败，需审批类由这条申请批准）；任一步失败即结束节点故障、申请保持待审批（`ACCESS_CONFLICT_015`），处理后在流程实例里重试。已经是已批准时幂等返回。直授的权限立即生效，角色在申请人下次换发令牌时生效。
 - **中止**：管理员取消、终止流程或发起人在审批中心撤回时，待审批的申请置为已撤回。
 - **状态**：`Pending` 待审批、`Approved` 已批准、`Rejected` 已驳回、`Withdrawn` 已撤回。期望失效时间已过的另带 `isExpectedExpired` 标记，不是状态。
-- **模仿会话**：对授权申请的写操作一律 409 `ACCESS_CONFLICT_016`：提交、修改重提、撤回、手工处理，以及这张审批单上的同意 / 驳回、转办、加签、发起人撤回，管理员的取消、终止、重试、挂起、恢复、改派与跳转（批量里那一项记失败、流程不动）。这是经办理前校验与改动前校验实现的，其他业务的流程不拦。
+- **模仿会话**：对授权申请的写操作一律 409 `ACCESS_CONFLICT_016`：提交、修改重提、撤回、手工处理，以及这张审批单上的同意 / 驳回、退回、转办、加签、减签、撤销、重新提交、发起人撤回，管理员的取消、终止、重试、挂起、恢复、改派与跳转（批量里那一项记失败、流程不动）。这是经办理前校验与改动前校验实现的，其他业务的流程不拦。
 - **页面**：「授权申请」页（页面码 `access.delegations`、路由 `/access/delegations`，菜单权限 `access.permission-requests.read`）：「申请」页签在前，「委托」页签按 `access.delegations.read` 显示。审批中心里的单据组件是 `access/permission-request-approval/index`。
 
 ## 模块开关

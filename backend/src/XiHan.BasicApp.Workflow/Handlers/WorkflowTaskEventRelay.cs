@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Workflow.Handlers;
 /// 待办事件的转发
 /// </summary>
 /// <remarks>
-/// 订阅框架的任务到达、办理、退回、转办与催办事件（竞争消费，信封带租户），转成同名的公开事件（载荷 <see cref="WorkflowTaskChanged"/>），在这次投递的上下文里发布（信封补上同一个租户）
+/// 订阅框架的任务到达、办理、退回、转办、催办、撤下与撤销事件（竞争消费，信封带租户），转成同名的公开事件（载荷 <see cref="WorkflowTaskChanged"/>），在这次投递的上下文里发布（信封补上同一个租户）
 /// 转发的消息 ID 取原消息的：这条投递重投时订阅方按消息 ID 去重
 /// </remarks>
 /// <param name="publisher">消息发布器</param>
@@ -37,6 +37,8 @@ public sealed class WorkflowTaskEventRelay(IMessagePublisher publisher, TimeProv
         [WorkflowTopics.TaskReturned] = Topics.WorkflowTaskReturned,
         [WorkflowTopics.TaskTransferred] = Topics.WorkflowTaskTransferred,
         [WorkflowTopics.TaskUrged] = Topics.WorkflowTaskUrged,
+        [WorkflowTopics.TaskRemoved] = Topics.WorkflowTaskRemoved,
+        [WorkflowTopics.TaskRevoked] = Topics.WorkflowTaskRevoked,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <inheritdoc />

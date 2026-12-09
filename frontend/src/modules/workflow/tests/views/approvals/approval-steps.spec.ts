@@ -228,3 +228,41 @@ describe('审批流程步骤条', () => {
     expect(steps.at(-1)?.key).toBe('end')
   })
 })
+
+describe('减签、撤销与重新提交', () => {
+  it('各占一步：减签列出减掉的人，撤销带撤掉的结论、标警示色，重新提交写明是谁', () => {
+    const { steps } = buildApprovalSteps(t, [
+      started,
+      item('RemovedAssignees', {
+        nodeId: 'sign',
+        nodeName: '会签',
+        userName: '张总',
+        targetUserNames: ['王主管', '李经理'],
+        comment: '不用等了',
+      }),
+      item('Revoked', {
+        nodeId: 'sign',
+        nodeName: '会签',
+        userName: '张总',
+        outcome: 'approved',
+      }),
+      item('Resubmitted', { nodeId: 'start', nodeName: '发起人', userName: '李管理' }),
+      item('Pending', { nodeId: 'first', nodeName: '初审', userName: '张总' }),
+    ])
+
+    expect(steps.map(step => step.title)).toEqual([
+      'workflow.approvals.step_started',
+      '会签',
+      '会签',
+      '发起人',
+      '初审',
+      'workflow.approvals.step_end',
+    ])
+    expect(steps[1]?.lines).toEqual(['workflow.approvals.tl_removed{"user":"张总","targets":"王主管、李经理"}', '不用等了'])
+    expect(steps[2]).toMatchObject({
+      lines: ['workflow.approvals.tl_revoked{"user":"张总","outcome":"workflow.instances.outcome_approved"}'],
+      tone: 'warning',
+    })
+    expect(steps[3]?.lines).toEqual(['workflow.approvals.tl_resubmitted{"user":"李管理"}'])
+  })
+})

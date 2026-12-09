@@ -25,7 +25,7 @@ import ApprovalDetailDrawer from './ApprovalDetailDrawer.vue'
 
 /**
  * 审批中心：待我审批 / 我已审批 / 我发起的 / 抄送我的
- * 主体由服务端锁定为当前用户；办理、退回、转办、加签与撤回都在详情抽屉里完成，催办在抽屉里与「我发起的」行上
+ * 主体由服务端锁定为当前用户；办理、退回、转办、加签、减签、重新提交、撤销与撤回都在详情抽屉里完成，催办在抽屉里与「我发起的」行上
  * 「待我审批」的工具条上打开本人的审批代理设置
  * 路由参数 tab 选中页签，instanceId 直接打开该流程的详情（业务页「查看审批」、通知与工作台待办跳转过来），taskId 指明办哪一条待办
  */
@@ -194,6 +194,10 @@ const todoSchema = computed<PageSchema>(() => ({
       dataType: 'string',
       minWidth: 130,
       order: 12,
+      // 退回给发起人的待办在开始节点上：标出等重新提交
+      render: row => asTodo(row).resubmit
+        ? renderTag(t('workflow.approvals.tag_resubmit'), 'warning')
+        : asTodo(row).nodeName,
     },
     {
       key: 'starterName',

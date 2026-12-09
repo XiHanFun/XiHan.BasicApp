@@ -28,6 +28,8 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 常用意见只管本人与分区、内容去空白后不重复、每人至多 50 条
 /// 审批效率统计：实例按状态计数，办理按节点与审批人汇总次数与用时，在办的不看范围，范围校验、分区与权限
 /// 待办的到达、办理、退回、转办与催办转成公开事件，带操作人、意见与退回到的节点
+/// 退回给发起人后只能重新提交、从头再走；减签只减同一节点还没办理的人；撤销只收回自己最近的一票、下一步有人办理后不能再撤，撤销与撤下也转成公开事件
+/// 推演按假定的结论走一遍定义，不发起流程，要定义的读权限、只在本侧
 /// </remarks>
 public sealed class WorkflowTaskActionsTests : IDisposable
 {
@@ -90,6 +92,23 @@ public sealed class WorkflowTaskActionsTests : IDisposable
             { "id": "t8", "sourceNodeId": "join", "targetNodeId": "final" },
             { "id": "t9", "sourceNodeId": "final", "targetNodeId": "approved", "condition": "outcome == 'approved'" },
             { "id": "t10", "sourceNodeId": "final", "targetNodeId": "rejected", "isDefault": true }
+          ]
+        }
+        """;
+
+    private const string Countersign = """
+        {
+          "id": "x", "name": "NAME", "displayName": "Countersign", "category": "Tests",
+          "nodes": [
+            { "id": "start", "activityType": "Start" },
+            { "id": "sign", "activityType": "UserTask", "displayName": "Countersign", "properties": { "CompletionPolicy": "POLICY", "AssigneeRules": [{ "type": "User", "values": ["ALICE", "BOB", "CAROL"] }] } },
+            { "id": "approved", "activityType": "End", "properties": { "Outcome": "approved" } },
+            { "id": "rejected", "activityType": "End", "properties": { "Outcome": "rejected" } }
+          ],
+          "transitions": [
+            { "id": "t1", "sourceNodeId": "start", "targetNodeId": "sign" },
+            { "id": "t2", "sourceNodeId": "sign", "targetNodeId": "approved", "condition": "outcome == 'approved'" },
+            { "id": "t3", "sourceNodeId": "sign", "targetNodeId": "rejected", "isDefault": true }
           ]
         }
         """;
@@ -564,6 +583,236 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         Assert.All(received, static d => Assert.False(d.Envelope.Extensions.ContainsKey(EnvelopeExtensions.Tenant)));
     }
 
+    [Fact]
+    public async Task ReturnToStarter_WaitsForTheStarterToResubmit()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: static builder => builder.Services.AddWorkflowBusiness<VetoingBusiness>());
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol");
+        await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        var instance = await StartAsync(server, platform, "tests-return", "doc-1");
+        await CompleteAsync(server, instance, tokens["alice"]);
+
+        // 有发起人的流程可以退回给发起人；不能同时指定节点，只有受理人能退回
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, tokens["bob"]);
+        var bobTask = detail.GetProperty("task").GetProperty("taskId").GetString()!;
+        Assert.True(detail.GetProperty("task").GetProperty("canReturnToStarter").GetBoolean());
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", Json(new { toStarter = true, targetNodeId = "first" }), tokens["bob"])));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", Json(new { toStarter = true }), tokens["carol"])));
+        var (returned, after) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", Json(new { toStarter = true, comment = "attach the invoice" }), tokens["bob"]);
+        Assert.Equal((HttpStatusCode.OK, "Running"), (returned, after.GetProperty("instanceStatus").GetString()));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["bob"]));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["alice"]));
+
+        // 发起人收到一条重新提交的待办与通知：不给结论、退回目标与减签，办理与转办都不行
+        var resubmit = Assert.Single(await ListAsync(server, "tasks", platform));
+        var resubmitTask = resubmit.GetProperty("id").GetString()!;
+        Assert.Equal((true, "Starter"), (resubmit.GetProperty("resubmit").GetBoolean(), resubmit.GetProperty("nodeName").GetString()));
+        (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var pending = detail.GetProperty("task");
+        Assert.Equal((resubmitTask, "Starter", true, false), (pending.GetProperty("taskId").GetString(), pending.GetProperty("nodeName").GetString(), pending.GetProperty("resubmit").GetBoolean(), pending.GetProperty("canReturnToStarter").GetBoolean()));
+        var waiting = detail.GetProperty("timeline").EnumerateArray().Last();
+        Assert.Equal(("Pending", "Starter"), (waiting.GetProperty("kind").GetString(), waiting.GetProperty("nodeName").GetString()));
+        Assert.Empty(pending.GetProperty("allowedOutcomes").EnumerateArray());
+        Assert.Empty(pending.GetProperty("returnTargets").EnumerateArray());
+        Assert.Empty(pending.GetProperty("removableAssignees").EnumerateArray());
+        await EventuallyAsync(async () => (await WorkflowInboxAsync(server, platform)).Any(static i => i.GetProperty("title").GetString()!.StartsWith("Returned to you", StringComparison.Ordinal)));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{resubmitTask}:complete", """{"outcome":"approved"}""", platform)));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{resubmitTask}:transfer", Json(new { targetUserId = ids["carol"] }), platform)));
+
+        // 别人（含租户一侧）不能替发起人重新提交；普通待办不能重新提交
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{resubmitTask}:resubmit", "{}", tokens["bob"])));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{resubmitTask}:resubmit", "{}", tenant)));
+
+        // 重新提交：从第一步重新走，第一步的待办不能再重新提交
+        var (resubmitted, body) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{resubmitTask}:resubmit", Json(new { comment = "invoice attached" }), platform);
+        Assert.Equal((HttpStatusCode.OK, "Running"), (resubmitted, body.GetProperty("instanceStatus").GetString()));
+        var again = Assert.Single(await ListAsync(server, "tasks", tokens["alice"]));
+        Assert.Equal(("first", false), (again.GetProperty("nodeId").GetString(), again.GetProperty("resubmit").GetBoolean()));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{again.GetProperty("id").GetString()}:resubmit", "{}", tokens["alice"])));
+
+        // 轨迹：退回的目标是发起人，之后是重新提交
+        (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var timeline = detail.GetProperty("timeline").EnumerateArray().ToList();
+        Assert.Equal(["Started", "Completed", "Returned", "Resubmitted", "Pending"], timeline.Select(static t => t.GetProperty("kind").GetString()).ToList());
+        Assert.Equal(("Bob", "Starter", "attach the invoice"), (timeline[2].GetProperty("userName").GetString(), timeline[2].GetProperty("targetNodeName").GetString(), timeline[2].GetProperty("comment").GetString()));
+        Assert.Equal(("Starter", "invoice attached"), (timeline[3].GetProperty("nodeName").GetString(), timeline[3].GetProperty("comment").GetString()));
+
+        // 审批业务不许重新提交的单据：待办留着
+        var frozen = await StartAsync(server, platform, "tests-return", VetoingBusiness.Frozen);
+        await CompleteAsync(server, frozen, tokens["alice"]);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{(await TaskAsync(server, frozen, tokens["bob"])).TaskId}:return", Json(new { toStarter = true }), tokens["bob"])).Status);
+        var frozenTask = Assert.Single(await ListAsync(server, "tasks", platform)).GetProperty("id").GetString();
+        Assert.Equal((HttpStatusCode.Conflict, "TESTS_CONFLICT_001"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{frozenTask}:resubmit", "{}", platform)));
+        Assert.Single(await ListAsync(server, "tasks", platform));
+    }
+
+    [Fact]
+    public async Task RemoveAssignees_DropsOnlyAssigneesWhoHaveNotActed()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: static builder => builder.Services.AddWorkflowBusiness<VetoingBusiness>());
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol", "dave");
+        string Sign(string name, string policy) => Countersign.Replace("NAME", name, StringComparison.Ordinal).Replace("POLICY", policy, StringComparison.Ordinal)
+            .Replace("ALICE", ids["alice"], StringComparison.Ordinal).Replace("BOB", ids["bob"], StringComparison.Ordinal).Replace("CAROL", ids["carol"], StringComparison.Ordinal);
+        await PublishAsync(server, platform, Sign("tests-return", "All"));
+        await PublishAsync(server, platform, Sign("tests-sequential", "Sequential"));
+        string Remove(params string[] userIds) => Json(new { userIds, comment = "not needed" });
+        async Task<(string TaskId, List<string> Removable)> RemovableAsync(string instance, string token)
+        {
+            var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, token);
+            var task = detail.GetProperty("task");
+            return (task.GetProperty("taskId").GetString()!, [.. task.GetProperty("removableAssignees").EnumerateArray().Select(static a => a.GetProperty("userName").GetString()!)]);
+        }
+
+        // 会签：可以减掉的是还没办理的别人；只有受理人能减签，自己与不是这个节点的人减不了
+        var all = await StartAsync(server, platform, "tests-return", "doc-1");
+        var (aliceTask, removable) = await RemovableAsync(all, tokens["alice"]);
+        Assert.Equal(["Bob", "Carol"], removable);
+        var path = $"/api/tasks/{aliceTask}:remove-assignees";
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, path, Remove(ids["bob"]), tokens["dave"])));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_103"), Code(await SendAsync(server, HttpMethod.Post, path, Remove(ids["bob"]), tenant)));
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Post, path, """{"userIds":[]}""", tokens["alice"])).Status);
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, path, Remove(ids["alice"]), tokens["alice"])));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, path, Remove(ids["dave"]), tokens["alice"])));
+
+        // carol 办理过后不能再减；减掉 bob：bob 的待办撤下，alice 同意后会签通过
+        await CompleteAsync(server, all, tokens["carol"]);
+        Assert.Equal(["Bob"], (await RemovableAsync(all, tokens["alice"])).Removable);
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, path, Remove(ids["carol"]), tokens["alice"])));
+        var (removed, result) = await SendAsync(server, HttpMethod.Post, path, Remove(ids["bob"]), tokens["alice"]);
+        Assert.Equal((HttpStatusCode.OK, "Running"), (removed, result.GetProperty("instanceStatus").GetString()));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["bob"]));
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{all}", null, platform);
+        var step = Assert.Single(detail.GetProperty("timeline").EnumerateArray(), static t => t.GetProperty("kind").GetString() == "RemovedAssignees");
+        Assert.Equal(("Alice", "not needed", "Bob"), (step.GetProperty("userName").GetString(), step.GetProperty("comment").GetString(), Assert.Single(step.GetProperty("targetUserNames").EnumerateArray()).GetString()));
+        Assert.Contains(await ListAsync(server, "approvals", tokens["alice"], suffix: "list-done"), static d => d.GetProperty("action").GetString() == "RemovedAssignees");
+        var (_, last) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{aliceTask}:complete", """{"outcome":"approved"}""", tokens["alice"]);
+        Assert.Equal("Completed", last.GetProperty("instanceStatus").GetString());
+
+        // 依次审批：只能减还没轮到的人，轮到的人前面办过的也减不了
+        var sequential = await StartAsync(server, platform, "tests-sequential", null);
+        var (first, queued) = await RemovableAsync(sequential, tokens["alice"]);
+        Assert.Equal(["Bob", "Carol"], queued);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{first}:remove-assignees", Remove(ids["carol"]), tokens["alice"])).Status);
+        await CompleteAsync(server, sequential, tokens["alice"]);
+        var (second, none) = await RemovableAsync(sequential, tokens["bob"]);
+        Assert.Empty(none);
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{second}:remove-assignees", Remove(ids["alice"]), tokens["bob"])));
+        var (_, done) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{second}:complete", """{"outcome":"approved"}""", tokens["bob"]);
+        Assert.Equal("Completed", done.GetProperty("instanceStatus").GetString());
+        Assert.Empty(await ListAsync(server, "tasks", tokens["carol"]));
+
+        // 审批业务不许减签的单据：人都还在
+        var frozen = await StartAsync(server, platform, "tests-return", VetoingBusiness.Frozen);
+        var (frozenTask, _) = await RemovableAsync(frozen, tokens["alice"]);
+        Assert.Equal((HttpStatusCode.Conflict, "TESTS_CONFLICT_001"), Code(await SendAsync(server, HttpMethod.Post, $"/api/tasks/{frozenTask}:remove-assignees", Remove(ids["bob"]), tokens["alice"])));
+        Assert.Single(await ListAsync(server, "tasks", tokens["bob"]));
+    }
+
+    [Fact]
+    public async Task Revoke_TakesBackTheLatestVote_UntilTheNextStepActs()
+    {
+        var received = new ConcurrentQueue<MessageDelivery>();
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Services.AddWorkflowBusiness<VetoingBusiness>();
+            builder.Services.AddSingleton(received);
+            builder.Services.AddMessageHandler<RecordingHandler>(Topics.WorkflowTaskRevoked);
+            builder.Services.AddMessageHandler<RecordingHandler>(Topics.WorkflowTaskRemoved);
+        });
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob", "carol");
+
+        // 第二步会签：bob 与 carol 都同意才通过
+        await PublishAsync(server, platform, TwoSteps.Replace("""["SECOND"] }] }""", """["SECOND", "THIRD"] }], "CompletionPolicy": "All" }""", StringComparison.Ordinal)
+            .Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal).Replace("THIRD", ids["carol"], StringComparison.Ordinal));
+        var instance = await StartAsync(server, platform, "tests-return", "doc-1");
+        var path = $"/api/approvals/{instance}:revoke";
+        async Task<bool> CanRevokeAsync(string token) => (await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, token)).Body.GetProperty("canRevoke").GetBoolean();
+
+        // 没办理过的没有可撤销的；租户一侧看不到这个流程
+        Assert.False(await CanRevokeAsync(tokens["alice"]));
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_136"), Code(await SendAsync(server, HttpMethod.Post, path, "{}", tokens["alice"])));
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_102"), Code(await SendAsync(server, HttpMethod.Post, path, "{}", tenant)));
+
+        // alice 同意后、第二步还没人办理：撤销后第二步的待办撤下，alice 重新拿到第一步，不能再撤
+        await CompleteAsync(server, instance, tokens["alice"]);
+        Assert.True(await CanRevokeAsync(tokens["alice"]));
+        var (revoked, result) = await SendAsync(server, HttpMethod.Post, path, Json(new { comment = "wrong amount" }), tokens["alice"]);
+        Assert.Equal((HttpStatusCode.OK, "Running"), (revoked, result.GetProperty("instanceStatus").GetString()));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["bob"]));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["carol"]));
+        Assert.Equal("first", Assert.Single(await ListAsync(server, "tasks", tokens["alice"])).GetProperty("nodeId").GetString());
+        Assert.False(await CanRevokeAsync(tokens["alice"]));
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_136"), Code(await SendAsync(server, HttpMethod.Post, path, "{}", tokens["alice"])));
+
+        // bob 在第二步同意后 alice 不能再撤；会签还在等 carol 时 bob 能收回自己这一票
+        await CompleteAsync(server, instance, tokens["alice"]);
+        await CompleteAsync(server, instance, tokens["bob"]);
+        Assert.False(await CanRevokeAsync(tokens["alice"]));
+        Assert.Equal((HttpStatusCode.Conflict, "WORKFLOW_CONFLICT_136"), Code(await SendAsync(server, HttpMethod.Post, path, "{}", tokens["alice"])));
+        Assert.True(await CanRevokeAsync(tokens["bob"]));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, path, "{}", tokens["bob"])).Status);
+        Assert.Equal("second", Assert.Single(await ListAsync(server, "tasks", tokens["bob"])).GetProperty("nodeId").GetString());
+        Assert.Single(await ListAsync(server, "tasks", tokens["carol"]));
+
+        // 轨迹与「我已审批」：撤销带撤掉的那一票
+        var (_, detail) = await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instance}", null, platform);
+        var steps = detail.GetProperty("timeline").EnumerateArray().Where(static t => t.GetProperty("kind").GetString() == "Revoked").ToList();
+        Assert.Equal([("Alice", "First review", "approved", "wrong amount"), ("Bob", "Second review", "approved", null)], steps.Select(static t => (t.GetProperty("userName").GetString(), t.GetProperty("nodeName").GetString(), t.GetProperty("outcome").GetString(), t.GetProperty("comment").GetString())).ToList());
+        Assert.Contains(await ListAsync(server, "approvals", tokens["alice"], suffix: "list-done"), static d => d.GetProperty("action").GetString() == "Revoked" && d.GetProperty("outcome").GetString() == "approved");
+
+        // 公开事件：两次撤销，撤销第一步时撤下 bob 与 carol 的待办
+        List<JsonElement> Of(string topic) => [.. received.Where(d => d.Topic == topic).Select(static d => JsonElement.Parse(d.Envelope.Data.Span))];
+        await EventuallyAsync(() => Task.FromResult(Of(Topics.WorkflowTaskRevoked).Count == 2 && Of(Topics.WorkflowTaskRemoved).Count == 2));
+        Assert.Equal([(ids["alice"], "first", "wrong amount"), (ids["bob"], "second", null)], Of(Topics.WorkflowTaskRevoked).Select(static d => (d.GetProperty("actorId").GetString()!, d.GetProperty("nodeId").GetString()!, d.GetProperty("comment").GetString())).OrderBy(static e => e.Item2, StringComparer.Ordinal).ToList());
+        Assert.Equal(new[] { ids["bob"], ids["carol"] }.Order(StringComparer.Ordinal), Of(Topics.WorkflowTaskRemoved).Select(static d => d.GetProperty("assigneeId").GetString()!).Order(StringComparer.Ordinal));
+
+        // 审批业务不许撤销的单据：下一步的待办留着
+        var frozen = await StartAsync(server, platform, "tests-return", VetoingBusiness.Frozen);
+        await CompleteAsync(server, frozen, tokens["alice"]);
+        Assert.Equal((HttpStatusCode.Conflict, "TESTS_CONFLICT_001"), Code(await SendAsync(server, HttpMethod.Post, $"/api/approvals/{frozen}:revoke", "{}", tokens["alice"])));
+        Assert.Equal(2, (await ListAsync(server, "tasks", tokens["bob"])).Count);
+    }
+
+    [Fact]
+    public async Task Simulate_WalksTheDefinition_WithoutStartingAnInstance()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob");
+        var document = TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal);
+        var path = $"/api/workflow-definitions/{await PublishAsync(server, platform, document)}:simulate";
+        static List<string> Nodes(JsonElement run) => [.. run.GetProperty("steps").EnumerateArray().Select(static s => s.GetProperty("nodeId").GetString()!)];
+
+        // 没给结论的审批节点按同意：两步各解析出受理人，走到「通过」
+        var (status, run) = await SendAsync(server, HttpMethod.Post, path, "{}", platform);
+        Assert.True(status == HttpStatusCode.OK, run.ToString());
+        Assert.Equal(("Completed", "approved"), (run.GetProperty("end").GetString(), run.GetProperty("outcome").GetString()));
+        Assert.Equal(["start", "first", "second", "approved"], Nodes(run));
+        var first = run.GetProperty("steps")[1];
+        Assert.Equal(("First review", "UserTask", "approved", true), (first.GetProperty("nodeName").GetString(), first.GetProperty("activityType").GetString(), first.GetProperty("outcome").GetString(), first.GetProperty("simulated").GetBoolean()));
+        var assignee = Assert.Single(first.GetProperty("assignees").EnumerateArray());
+        Assert.Equal((ids["alice"], "Alice"), (assignee.GetProperty("userId").GetString(), assignee.GetProperty("name").GetString()));
+
+        // 假定第一步驳回；结论要在节点允许的范围里
+        (_, run) = await SendAsync(server, HttpMethod.Post, path, Json(new { outcomes = new[] { new { nodeId = "first", outcome = "rejected" } } }), platform);
+        Assert.Equal(("Completed", "rejected"), (run.GetProperty("end").GetString(), run.GetProperty("outcome").GetString()));
+        Assert.Equal(["start", "first", "rejected"], Nodes(run));
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_002"), Code(await SendAsync(server, HttpMethod.Post, path, Json(new { outcomes = new[] { new { nodeId = "first", outcome = "maybe" } } }), platform)));
+
+        // 推演设计器里还没保存的内容
+        (_, run) = await SendAsync(server, HttpMethod.Post, path, Json(new { document = TwoSteps.Replace("FIRST", ids["bob"], StringComparison.Ordinal).Replace("SECOND", ids["alice"], StringComparison.Ordinal) }), platform);
+        Assert.Equal("Bob", Assert.Single(run.GetProperty("steps")[1].GetProperty("assignees").EnumerateArray()).GetProperty("name").GetString());
+
+        // 不发起流程；要定义的读权限，租户一侧看不到平台的定义
+        Assert.Empty(await ListAsync(server, "tasks", tokens["alice"]));
+        Assert.Empty(await ListAsync(server, "tasks", tokens["bob"]));
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, path, "{}", tokens["alice"])).Status);
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_101"), Code(await SendAsync(server, HttpMethod.Post, path, "{}", tenant)));
+    }
+
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)
     {
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -579,12 +828,14 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         return (ids, tokens);
     }
 
-    private static async Task PublishAsync(BasicAppTestServer server, string token, string document)
+    private static async Task<string> PublishAsync(BasicAppTestServer server, string token, string document)
     {
         var (drafted, draft) = await SendAsync(server, HttpMethod.Post, "/api/workflow-definitions", Json(new { document }), token);
         Assert.True(drafted == HttpStatusCode.Created, draft.ToString());
-        var (published, body) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{draft.GetProperty("id").GetString()}:publish", "{}", token);
+        var id = draft.GetProperty("id").GetString()!;
+        var (published, body) = await SendAsync(server, HttpMethod.Post, $"/api/workflow-definitions/{id}:publish", "{}", token);
         Assert.True(published == HttpStatusCode.OK, body.ToString());
+        return id;
     }
 
     private static async Task<string> StartAsync(BasicAppTestServer server, string token, string name, string? correlationId)
@@ -653,11 +904,16 @@ public sealed class WorkflowTaskActionsTests : IDisposable
     }
 
     /// <summary>
-    /// 单据 <see cref="Vetoed"/> 不许退回、转办、改派与跳转，单据 <see cref="Refused"/> 不许办理的审批业务
+    /// 按单据拒绝改动与办理的审批业务
     /// </summary>
+    /// <remarks>
+    /// 单据 <see cref="Vetoed"/> 不许退回、转办、改派与跳转，单据 <see cref="Frozen"/> 不许减签、撤销与重新提交，单据 <see cref="Refused"/> 不许办理
+    /// </remarks>
     private sealed class VetoingBusiness : IWorkflowBusinessHandler
     {
         public const string Vetoed = "veto";
+
+        public const string Frozen = "freeze";
 
         public const string Refused = "refuse";
 
@@ -667,7 +923,15 @@ public sealed class WorkflowTaskActionsTests : IDisposable
             => ValueTask.FromResult(task.BusinessId == Refused ? Result.Failure(Error.Denied("TESTS_DENIED_001", "tests.refused")) : Result.Success());
 
         public ValueTask<Result> OnChangingAsync(WorkflowBusinessChange change, InvocationContext context)
-            => ValueTask.FromResult(change.Kind is WorkflowBusinessChangeKind.Return or WorkflowBusinessChangeKind.Transfer or WorkflowBusinessChangeKind.Reassign or WorkflowBusinessChangeKind.Jump && change.BusinessId == Vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());
+        {
+            var vetoed = change.BusinessId switch
+            {
+                Vetoed => change.Kind is WorkflowBusinessChangeKind.Return or WorkflowBusinessChangeKind.Transfer or WorkflowBusinessChangeKind.Reassign or WorkflowBusinessChangeKind.Jump,
+                Frozen => change.Kind is WorkflowBusinessChangeKind.RemoveAssignees or WorkflowBusinessChangeKind.Revoke or WorkflowBusinessChangeKind.Resubmit,
+                _ => false,
+            };
+            return ValueTask.FromResult(vetoed ? Result.Failure(Error.Conflict("TESTS_CONFLICT_001", "tests.locked")) : Result.Success());
+        }
 
         public ValueTask<Result> OnOutcomeAsync(WorkflowBusinessOutcome outcome, InvocationContext context) => ValueTask.FromResult(Result.Success());
 

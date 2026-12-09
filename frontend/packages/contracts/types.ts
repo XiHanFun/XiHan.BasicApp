@@ -526,6 +526,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals/{id}:revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke approval
+         * @description Revoke the caller's latest decision in a workflow while the node still waits for others or nobody has acted on the next step; the node waits again.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["approvals.revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/{id}:urge": {
         parameters: {
             query?: never;
@@ -10232,6 +10254,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}:remove-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove assignees
+         * @description Remove assignees who have not acted yet from the node of one of the caller's tasks; their tasks are withdrawn. In a sequential node only people whose turn has not come can be removed.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.remove-assignees"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}:resubmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resubmit
+         * @description The starter resubmits a workflow that was returned to them, optionally with changed variables; the workflow runs again from the start.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["tasks.resubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}:return": {
         parameters: {
             query?: never;
@@ -11862,6 +11928,28 @@ export interface paths {
          *     Requires permission workflow.workflow-definitions.update (Update workflow definitions).
          */
         post: operations["workflow-definitions.publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-definitions/{id}:simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simulate workflow definition
+         * @description Walk a definition with starting variables and assumed decisions, listing the nodes, assignees and outcomes along the way, without starting a workflow.
+         *
+         *     Requires permission workflow.workflow-definitions.read (Read workflow definitions).
+         */
+        post: operations["workflow-definitions.simulate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19521,6 +19609,16 @@ export interface components {
             /** @description 输入属性 */
             inputs: components["schemas"]["WorkflowActivityInputResponse"][];
         };
+        /** @description 节点上的一位受理人 */
+        WorkflowApprovalAssigneeResponse: {
+            /**
+             * Format: uuid
+             * @description 用户 ID
+             */
+            userId: string;
+            /** @description 显示名 */
+            userName: string;
+        };
         /** @description 审批业务的单据 */
         WorkflowApprovalBusinessResponse: {
             /** @description 业务码 */
@@ -19653,6 +19751,12 @@ export interface components {
             formData: string;
             /** @description 可以退回到的节点，最近走过的在前（第一个即上一步；为空时不能退回） */
             returnTargets: components["schemas"]["WorkflowReturnTargetResponse"][];
+            /** @description 能否退回给发起人（流程有发起人，且不是重新提交的待办） */
+            canReturnToStarter: boolean;
+            /** @description 是退回给发起人、等发起人重新提交的待办：只能重新提交，不能办理、转办、加签、减签或退回 */
+            resubmit: boolean;
+            /** @description 可以减掉的受理人：同一节点还没办理的人（依次审批只有还没轮到的），不含调用方 */
+            removableAssignees: components["schemas"]["WorkflowApprovalAssigneeResponse"][];
         };
         /** @description 审批轨迹的一项 */
         WorkflowApprovalTimelineItem: {
@@ -19673,7 +19777,7 @@ export interface components {
             outcome?: string | null;
             /** @description 意见、故障或取消的原因 */
             comment?: string | null;
-            /** @description 转办、加签、催办、代理与改派的目标 */
+            /** @description 转办、加签、减签、催办、代理与改派的目标 */
             targetUserNames: string[];
             /** @description 结束时实例的状态 */
             instanceStatus?: components["schemas"]["WorkflowInstanceStatus"] | null;
@@ -19682,14 +19786,14 @@ export interface components {
              * @description 时间
              */
             time?: string | null;
-            /** @description 退回与跳转的目标节点 */
+            /** @description 退回与跳转的目标节点（退回给发起人时是「发起人」，重新提交与等重新提交的待办的节点名也是） */
             targetNodeName?: string | null;
         };
         /**
          * @description 审批轨迹的种类
          * @enum {string}
          */
-        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned" | "Urged" | "Delegated" | "Reassigned" | "Jumped";
+        WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned" | "Urged" | "Delegated" | "Reassigned" | "Jumped" | "RemovedAssignees" | "Revoked" | "Resubmitted";
         /** @description 一位审批人的办理情况 */
         WorkflowApproverStatistics: {
             /**
@@ -19937,6 +20041,42 @@ export interface components {
             /** @description 节点名 */
             nodeName: string;
         };
+        /** @description 推演解析出的一位受理人 */
+        WorkflowSimulationAssigneeResponse: {
+            /**
+             * Format: uuid
+             * @description 用户 ID（不是用户的标识为空）
+             */
+            userId?: string | null;
+            /** @description 显示名（没有时是原样的标识） */
+            name: string;
+        };
+        /** @enum {string} */
+        WorkflowSimulationEnd: "Completed" | "Terminated" | "Faulted" | "Looped" | "Stalled";
+        /** @description 一个审批节点假定的结论 */
+        WorkflowSimulationOutcomeRequest: {
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 结论（approved / rejected 或节点允许的其他结论） */
+            outcome: string;
+        };
+        /** @description 推演经过的一个节点 */
+        WorkflowSimulationStepResponse: {
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 节点名 */
+            nodeName: string;
+            /** @description 活动类型 */
+            activityType: string;
+            /** @description 审批节点解析出的受理人（别的节点为空） */
+            assignees: components["schemas"]["WorkflowSimulationAssigneeResponse"][];
+            /** @description 走出这个节点的结论（审批节点是假定的或无人时自动处理的结论） */
+            outcome?: string | null;
+            /** @description 是否按规则推演过；HTTP、子流程、等待信号、延时等有外部作用的节点不执行，只按出边走过 */
+            simulated: boolean;
+            /** @description 在这一步出的错（找不到受理人、条件算不出、没有可走的出边） */
+            faultMessage?: string | null;
+        };
         /** @description 审批效率总览 */
         WorkflowStatisticsSummary: {
             /**
@@ -19984,7 +20124,7 @@ export interface components {
          * @description 审批记录的动作
          * @enum {string}
          */
-        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned" | "Urged" | "Delegated" | "Reassigned" | "Jumped";
+        WorkflowTaskRecordAction: "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "Returned" | "Urged" | "Delegated" | "Reassigned" | "Jumped" | "RemovedAssignees" | "Revoked" | "Resubmitted";
         /** @description 一条待办 */
         WorkflowTaskResponse: {
             /**
@@ -20023,6 +20163,8 @@ export interface components {
             starterName?: string | null;
             /** @description 审批业务显示名的文案键（不是审批业务的顶层实例为空） */
             businessNameKey?: string | null;
+            /** @description 是退回给发起人、等发起人重新提交的待办 */
+            resubmit: boolean;
         };
         /** @description 一个待恢复的等待 */
         WorkflowWaitResponse: {
@@ -22216,8 +22358,65 @@ export interface operations {
                         business?: components["schemas"]["WorkflowApprovalBusinessResponse"] | null;
                         /** @description 调用方在这个实例里的待办（没有时为空） */
                         task?: components["schemas"]["WorkflowApprovalTaskResponse"] | null;
-                        /** @description 审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
+                        /** @description 审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 减签 / 撤销 / 重新提交 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
                         timeline: components["schemas"]["WorkflowApprovalTimelineItem"][];
+                        /** @description 调用方能否撤销自己最近的审批意见（流程运行中、那个节点还在等或下一步还没人办理）；后端办理时再按引擎的规则判定 */
+                        canRevoke: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "approvals.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 流程实例 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 撤销自己的审批意见 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 流程实例
+                     */
+                    id: string;
+                    /** @description 撤销的原因 */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
                     };
                 };
             };
@@ -52258,6 +52457,120 @@ export interface operations {
             };
         };
     };
+    "tasks.remove-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 减签 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 任务 ID
+                     */
+                    id: string;
+                    /** @description 减掉谁（同一节点还没办理的受理人，可选的人见审批详情待办里的 removableAssignees） */
+                    userIds: string[];
+                    /** @description 意见 */
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "tasks.resubmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID（退回给发起人的待办） */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 重新提交 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 任务 ID（退回给发起人的待办）
+                     */
+                    id: string;
+                    /** @description 意见 */
+                    comment?: string | null;
+                    /** @description 改过的流程变量（JSON 对象文本） */
+                    variables?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 审批动作或管理员干预（改派、跳转）之后的实例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 流程实例
+                         */
+                        instanceId: string;
+                        /** @description 实例状态 */
+                        instanceStatus: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 办理后实例故障时的原因（审批已记下，是后续节点或业务回写出错，要管理员处理后重试） */
+                        faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "tasks.return": {
         parameters: {
             query?: never;
@@ -52281,6 +52594,8 @@ export interface operations {
                     targetNodeId?: string | null;
                     /** @description 意见 */
                     comment?: string | null;
+                    /** @description 退回给发起人：发起人收到一条重新提交的待办，流程不结束；与 targetNodeId 不能同时给 */
+                    toStarter?: boolean;
                 };
             };
         };
@@ -57197,6 +57512,71 @@ export interface operations {
                         businessNameKey?: string | null;
                         /** @description 整份定义（WorkflowJson） */
                         document: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-definitions.simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 定义 ID（草稿或已发布的都可以） */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 推演流程定义 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 定义 ID（草稿或已发布的都可以）
+                     */
+                    id: string;
+                    /** @description 起始变量（JSON 对象文本），与发起时一样补缺省值、核对必填 */
+                    variables?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description 发起人（不填即调用方）
+                     */
+                    starterId?: string | null;
+                    /** @description 假定的审批结论（没给的审批节点按同意） */
+                    outcomes?: components["schemas"]["WorkflowSimulationOutcomeRequest"][] | null;
+                    /** @description 设计器里还没保存的整份定义（WorkflowJson）；不给即按已保存的推演 */
+                    document?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 推演结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 怎样结束：走到结束节点、终止、出错、会循环（再次到达走过的节点）或停在汇合处 */
+                        end: components["schemas"]["WorkflowSimulationEnd"];
+                        /** @description 走到的结束节点的结论 */
+                        outcome?: string | null;
+                        /** @description 停下的节点（循环时是再次到达的节点，出错时是出错的节点，停在汇合处时是那个汇合） */
+                        stoppedAtNodeId?: string | null;
+                        /** @description 停下的节点名 */
+                        stoppedAtNodeName?: string | null;
+                        /** @description 按到达先后经过的节点 */
+                        steps: components["schemas"]["WorkflowSimulationStepResponse"][];
                     };
                 };
             };

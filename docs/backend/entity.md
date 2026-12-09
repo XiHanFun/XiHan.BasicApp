@@ -157,7 +157,7 @@ Contracts 的 `PublicEvents` 列出可以被插件与出站 Webhook 订阅的事
 | `basicapp.organization.membership-changed` | Organization：加入或移出部门（`SysUserDepartment` 是聚合根） | Chat：同步部门群成员（见[在线聊天](./chat#部门群同步)） |
 | `basicapp.tenancy.tenant-created` | Tenancy：平台开通租户（`SysTenant` 是聚合根），信封不带租户 | — |
 | `basicapp.workflow.approval-completed` | Workflow：收到框架的实例完成事件后转发审批业务的顶层实例（不是领域事件、不经发件箱，消息 ID 取原消息的） | — |
-| `basicapp.workflow.task-created` / `task-completed` / `task-returned` / `task-transferred` / `task-urged` | Workflow：收到框架同名的任务事件后转发，载荷 `WorkflowTaskChanged`（同上，不经发件箱，消息 ID 取原消息的） | — |
+| `basicapp.workflow.task-created` / `task-completed` / `task-returned` / `task-transferred` / `task-urged` / `task-removed` / `task-revoked` | Workflow：收到框架同名的任务事件后转发，载荷 `WorkflowTaskChanged`（同上，不经发件箱，消息 ID 取原消息的） | — |
 
 另有不公开的内部主题，如 Realtime 在连接登记变化时直接发布的 `basicapp.realtime.presence-changed`（没有业务写入，不经发件箱），Chat 据此推送在线状态。
 

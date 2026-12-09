@@ -175,6 +175,21 @@ public enum WorkflowBusinessChangeKind
     /// 管理员把实例跳转到指定节点
     /// </summary>
     Jump = 22,
+
+    /// <summary>
+    /// 审批人减掉同一节点还没办理的受理人
+    /// </summary>
+    RemoveAssignees = 23,
+
+    /// <summary>
+    /// 审批人撤销自己的审批意见，节点重新等待办理
+    /// </summary>
+    Revoke = 24,
+
+    /// <summary>
+    /// 发起人重新提交退回给自己的流程
+    /// </summary>
+    Resubmit = 25,
 }
 
 /// <summary>

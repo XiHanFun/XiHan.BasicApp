@@ -7,9 +7,9 @@ namespace XiHan.BasicApp.Contracts.Workflow;
 /// 一条待办有了变化
 /// </summary>
 /// <remarks>
-/// 主题 <see cref="Topics.WorkflowTaskCreated"/>、<see cref="Topics.WorkflowTaskCompleted"/>、<see cref="Topics.WorkflowTaskReturned"/>、<see cref="Topics.WorkflowTaskTransferred"/>、<see cref="Topics.WorkflowTaskUrged"/> 共用，
+/// 主题 <see cref="Topics.WorkflowTaskCreated"/>、<see cref="Topics.WorkflowTaskCompleted"/>、<see cref="Topics.WorkflowTaskReturned"/>、<see cref="Topics.WorkflowTaskTransferred"/>、<see cref="Topics.WorkflowTaskUrged"/>、<see cref="Topics.WorkflowTaskRemoved"/>、<see cref="Topics.WorkflowTaskRevoked"/> 共用，
 /// 信封带实例所在的租户（平台一侧不带）。Workflow 收到框架的同名任务事件后转发，子流程的待办也转；各字段按事件取：
-/// 到达是新受理人，办理带结论与意见，退回的节点是退回到的那个，转办的受理人是转给的人、操作人是转出的人，催办的操作人是催办人、意见是催办的话
+/// 到达是新受理人，办理带结论与意见，退回的节点是退回到的那个，转办的受理人是转给的人、操作人是转出的人，催办的操作人是催办人、意见是催办的话，撤下的受理人是待办原来的受理人，撤销的操作人与受理人都是撤销的人、意见是撤销的原因
 /// </remarks>
 /// <param name="DefinitionName">定义名</param>
 /// <param name="InstanceId">实例 ID</param>

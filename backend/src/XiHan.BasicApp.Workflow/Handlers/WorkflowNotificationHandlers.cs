@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Users;
@@ -151,7 +152,13 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
         var instanceTitle = data.Title ?? data.DefinitionName;
         var title = WorkflowPayload.Text(data.Payload, UserTaskPayloadKeys.Title) ?? instanceTitle;
         var snapshot = new WorkflowTaskSnapshot(taskId, instanceId, data.DefinitionId, data.DefinitionName, instanceTitle, data.NodeId, title, data.CorrelationId, data.At);
-        if (WorkflowIds.UserOf(data.AssigneeId) is { } assignee && !await delegations.DelegateAsync(snapshot, assignee, context).ConfigureAwait(false))
+        // 退回给发起人的待办只能本人重新提交：不按审批代理转交，通知写明被退回
+        var resubmit = data.Payload?[UserTaskPayloadKeys.Resubmit] is JsonValue flag && flag.TryGetValue<bool>(out var value) && value;
+        if (resubmit && WorkflowIds.UserOf(data.AssigneeId) is { } starter)
+        {
+            await notifier.DeliverAsync(context, [starter], locale => (texts.Render(locale, WorkflowMessages.NotifyResubmitTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyResubmitContent, ("instance", instanceTitle))), WorkflowNotifier.TodoLink, taskId).ConfigureAwait(false);
+        }
+        else if (WorkflowIds.UserOf(data.AssigneeId) is { } assignee && !await delegations.DelegateAsync(snapshot, assignee, context).ConfigureAwait(false))
         {
             await notifier.DeliverAsync(context, [assignee], locale => (texts.Render(locale, WorkflowMessages.NotifyTodoTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyTodoContent, ("instance", instanceTitle))), WorkflowNotifier.TodoLink, taskId).ConfigureAwait(false);
         }

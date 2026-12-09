@@ -93,6 +93,22 @@ public static class Topics
     public const string WorkflowTaskUrged = "basicapp.workflow.task-urged";
 
     /// <summary>
+    /// 一条待办撤下了
+    /// </summary>
+    /// <remarks>
+    /// Workflow 收到框架的任务撤下事件（减签减掉的人，撤销让下一步重新等待时作废的待办）后转发（不经发件箱），载荷 <see cref="Workflow.WorkflowTaskChanged"/>
+    /// </remarks>
+    public const string WorkflowTaskRemoved = "basicapp.workflow.task-removed";
+
+    /// <summary>
+    /// 审批人撤销了自己的审批意见
+    /// </summary>
+    /// <remarks>
+    /// Workflow 收到框架的撤销事件后转发（不经发件箱），载荷 <see cref="Workflow.WorkflowTaskChanged"/>；节点重新等待办理，待办是撤销的人重新拿到的那条
+    /// </remarks>
+    public const string WorkflowTaskRevoked = "basicapp.workflow.task-revoked";
+
+    /// <summary>
     /// 用户的在线状态变了（在某一侧上线或离线）
     /// </summary>
     /// <remarks>

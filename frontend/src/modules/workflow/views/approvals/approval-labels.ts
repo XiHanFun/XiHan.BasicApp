@@ -46,6 +46,9 @@ export function recordActionLabel(t: Translate, action: WorkflowTaskRecordAction
     case 'Jumped': return t('workflow.approvals.action_jumped')
     case 'Transferred': return t('workflow.approvals.action_transferred')
     case 'AddedAssignees': return t('workflow.approvals.action_added')
+    case 'RemovedAssignees': return t('workflow.approvals.action_removed')
+    case 'Revoked': return t('workflow.approvals.action_revoked')
+    case 'Resubmitted': return t('workflow.approvals.action_resubmitted')
     case 'CarbonCopied': return t('workflow.approvals.action_cc')
     default: return t('workflow.approvals.action_completed')
   }

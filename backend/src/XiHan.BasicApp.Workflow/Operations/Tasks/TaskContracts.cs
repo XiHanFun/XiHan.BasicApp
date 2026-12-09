@@ -21,6 +21,7 @@ namespace XiHan.BasicApp.Workflow.Operations.Tasks;
 /// <param name="StarterId">发起人</param>
 /// <param name="StarterName">发起人显示名</param>
 /// <param name="BusinessNameKey">审批业务显示名的文案键（不是审批业务的顶层实例为空）</param>
+/// <param name="Resubmit">是退回给发起人、等发起人重新提交的待办</param>
 public sealed record WorkflowTaskResponse(
     Guid Id,
     Guid InstanceId,
@@ -33,7 +34,8 @@ public sealed record WorkflowTaskResponse(
     DateTimeOffset CreatedAt,
     Guid? StarterId,
     string? StarterName,
-    string? BusinessNameKey);
+    string? BusinessNameKey,
+    bool Resubmit);
 
 /// <summary>
 /// 批量同意调用方的一批待办
@@ -87,4 +89,21 @@ public sealed record WorkflowTaskActionResponse(Guid InstanceId, WorkflowInstanc
 /// <param name="Id">任务 ID</param>
 /// <param name="TargetNodeId">退回到哪个节点（不填即上一步；可选的节点见审批详情待办里的 <c>returnTargets</c>）</param>
 /// <param name="Comment">意见</param>
-public sealed record ReturnTaskRequest(Guid Id, [property: StringLength(100)] string? TargetNodeId = null, [property: StringLength(2000)] string? Comment = null);
+/// <param name="ToStarter">退回给发起人：发起人收到一条重新提交的待办，流程不结束；与 <c>targetNodeId</c> 不能同时给</param>
+public sealed record ReturnTaskRequest(Guid Id, [property: StringLength(100)] string? TargetNodeId = null, [property: StringLength(2000)] string? Comment = null, bool ToStarter = false);
+
+/// <summary>
+/// 减签
+/// </summary>
+/// <param name="Id">任务 ID</param>
+/// <param name="UserIds">减掉谁（同一节点还没办理的受理人，可选的人见审批详情待办里的 <c>removableAssignees</c>）</param>
+/// <param name="Comment">意见</param>
+public sealed record RemoveTaskAssigneesRequest(Guid Id, [property: Required, MinLength(1), MaxLength(20)] IReadOnlyList<Guid> UserIds, [property: StringLength(2000)] string? Comment = null);
+
+/// <summary>
+/// 重新提交
+/// </summary>
+/// <param name="Id">任务 ID（退回给发起人的待办）</param>
+/// <param name="Comment">意见</param>
+/// <param name="Variables">改过的流程变量（JSON 对象文本）</param>
+public sealed record ResubmitTaskRequest(Guid Id, [property: StringLength(2000)] string? Comment = null, [property: StringLength(65536)] string? Variables = null);

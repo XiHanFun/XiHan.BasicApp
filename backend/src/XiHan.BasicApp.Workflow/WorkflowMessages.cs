@@ -74,6 +74,11 @@ public static class WorkflowMessages
     public const string ExportDefinitionsDescription = "workflow_definitions.export.description";
 
     /// <summary>
+    /// 推演定义的说明
+    /// </summary>
+    public const string SimulateDefinitionDescription = "workflow_definitions.simulate.description";
+
+    /// <summary>
     /// 导入定义的说明
     /// </summary>
     public const string ImportDefinitionsDescription = "workflow_definitions.import.description";
@@ -303,6 +308,16 @@ public static class WorkflowMessages
     public const string ReturnTaskDescription = "tasks.return.description";
 
     /// <summary>
+    /// 减签的说明
+    /// </summary>
+    public const string RemoveTaskAssigneesDescription = "tasks.remove_assignees.description";
+
+    /// <summary>
+    /// 重新提交的说明
+    /// </summary>
+    public const string ResubmitTaskDescription = "tasks.resubmit.description";
+
+    /// <summary>
     /// 批量同意的说明
     /// </summary>
     public const string ApproveTasksDescription = "tasks.approve.description";
@@ -336,6 +351,11 @@ public static class WorkflowMessages
     /// 催办的说明
     /// </summary>
     public const string UrgeApprovalDescription = "approvals.urge.description";
+
+    /// <summary>
+    /// 撤销审批意见的说明
+    /// </summary>
+    public const string RevokeApprovalDescription = "approvals.revoke.description";
 
     /// <summary>
     /// 列出本人审批代理的说明
@@ -482,6 +502,16 @@ public static class WorkflowMessages
     public const string UrgeNotWaiting = "workflow.approvals.urge_not_waiting";
 
     /// <summary>
+    /// 没有可以撤销的审批意见
+    /// </summary>
+    public const string RevokeNothing = "workflow.approvals.revoke_nothing";
+
+    /// <summary>
+    /// 退回给发起人时开始节点在轨迹与待办里的名字
+    /// </summary>
+    public const string ReturnStarterTarget = "workflow.approvals.starter_target";
+
+    /// <summary>
     /// 刚催办过，冷却中
     /// </summary>
     /// <remarks>
@@ -571,6 +601,22 @@ public static class WorkflowMessages
     /// 参数 <c>instance</c>（实例标题）
     /// </remarks>
     public const string NotifyTodoContent = "workflow.notify.todo_content";
+
+    /// <summary>
+    /// 退回给发起人、等重新提交的通知标题
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>title</c>（待办标题）
+    /// </remarks>
+    public const string NotifyResubmitTitle = "workflow.notify.resubmit_title";
+
+    /// <summary>
+    /// 退回给发起人、等重新提交的通知正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>instance</c>（实例标题）
+    /// </remarks>
+    public const string NotifyResubmitContent = "workflow.notify.resubmit_content";
 
     /// <summary>
     /// 抄送通知的标题
@@ -704,6 +750,16 @@ public static class WorkflowMessages
     /// 公开事件「待办被催办」的显示名
     /// </summary>
     public const string PublicEventTaskUrged = "workflow.public_events.task_urged";
+
+    /// <summary>
+    /// 公开事件「待办已撤下」的显示名
+    /// </summary>
+    public const string PublicEventTaskRemoved = "workflow.public_events.task_removed";
+
+    /// <summary>
+    /// 公开事件「审批意见已撤销」的显示名
+    /// </summary>
+    public const string PublicEventTaskRevoked = "workflow.public_events.task_revoked";
 
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(WorkflowMessages)));
 

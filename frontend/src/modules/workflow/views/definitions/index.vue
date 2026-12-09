@@ -20,6 +20,7 @@ import { downloadBlob, formatDate } from '~/utils'
 import { IMPORT_ACCEPT, importSummary } from './definition-transfer'
 import DefinitionCopyModal from './DefinitionCopyModal.vue'
 import MetadataModal from './DefinitionMetadataModal.vue'
+import DefinitionSimulateDrawer from './DefinitionSimulateDrawer.vue'
 import { serverDiagnostics } from './designer/server-diagnostics'
 import WorkflowDesigner from './designer/WorkflowDesigner.vue'
 import WorkflowGraphView from './designer/WorkflowGraphView.vue'
@@ -242,6 +243,13 @@ const schema = computed<PageSchema>(() => ({
       title: t('workflow.definitions.action_view'),
       scope: 'row',
       icon: 'lucide:eye',
+    },
+    {
+      key: 'simulate',
+      title: t('workflow.definitions.action_simulate'),
+      scope: 'row',
+      icon: 'lucide:route',
+      permission: 'workflow.workflow-definitions.read',
     },
     {
       key: 'edit',
@@ -531,6 +539,15 @@ async function runLifecycle(action: 'publish' | 'newVersion' | 'disable' | 'arch
   }
 }
 
+// ── 推演 ───────────────────────────────────────────────────────
+const simulateVisible = ref(false)
+const simulateSource = ref<WorkflowDefinitionRow | null>(null)
+
+function openSimulate(row: WorkflowDefinitionRow) {
+  simulateSource.value = row
+  simulateVisible.value = true
+}
+
 // ── 复制、导出与导入 ───────────────────────────────────────────
 const copyVisible = ref(false)
 const copySource = ref<WorkflowDefinitionRow | null>(null)
@@ -596,6 +613,10 @@ function onAction(payload: SchemaActionPayload) {
       if (row)
         openCopy(row)
       break
+    case 'simulate':
+      if (row)
+        openSimulate(row)
+      break
     case 'export':
       if (row)
         void exportDefinitions([row.id])
@@ -640,6 +661,7 @@ function onAction(payload: SchemaActionPayload) {
       @change="onImportFile"
     >
     <DefinitionCopyModal v-model:show="copyVisible" :source="copySource" @copied="reload" />
+    <DefinitionSimulateDrawer v-model:open="simulateVisible" :source="simulateSource" />
     <!-- 详情抽屉 -->
     <XhDrawerRoot v-model:open="detailVisible" placement="right">
       <XhDrawerContent class="w-3xl">

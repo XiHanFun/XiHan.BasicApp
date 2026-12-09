@@ -348,10 +348,182 @@
       }
     },
     {
+      "topic": "basicapp.workflow.task-removed",
+      "type": "basicapp.workflow.task-removed",
+      "package": "workflow",
+      "description": "A task was withdrawn before it was handled: its assignee was removed from the node, or a revoked approval sent the flow back to the node before it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "definitionName": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nodeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "assigneeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "definitionName",
+          "instanceId",
+          "title",
+          "correlationId",
+          "nodeId",
+          "taskId",
+          "assigneeId",
+          "actorId",
+          "outcome",
+          "comment",
+          "occurredAt"
+        ]
+      }
+    },
+    {
       "topic": "basicapp.workflow.task-returned",
       "type": "basicapp.workflow.task-returned",
       "package": "workflow",
       "description": "An assignee returned a task to an earlier node; the node is the one it went back to.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "definitionName": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nodeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "assigneeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "definitionName",
+          "instanceId",
+          "title",
+          "correlationId",
+          "nodeId",
+          "taskId",
+          "assigneeId",
+          "actorId",
+          "outcome",
+          "comment",
+          "occurredAt"
+        ]
+      }
+    },
+    {
+      "topic": "basicapp.workflow.task-revoked",
+      "type": "basicapp.workflow.task-revoked",
+      "package": "workflow",
+      "description": "An assignee revoked their own approval; the node waits again and the task is the one handed back to them.",
       "schema": {
         "type": "object",
         "properties": {

@@ -108,7 +108,8 @@ public sealed record GetApprovalRequest(Guid Id, Guid? TaskId = null);
 /// <param name="CanUrge">调用方能否催办（发起人，且实例运行中、有待办）；冷却中的照样为真，催办时再说明还要等多久</param>
 /// <param name="Business">审批业务的单据（不是审批业务的顶层实例为空）</param>
 /// <param name="Task">调用方在这个实例里的待办（没有时为空）</param>
-/// <param name="Timeline">审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）、结束或当前待办</param>
+/// <param name="Timeline">审批轨迹：发起、办理 / 退回 / 转办 / 加签 / 减签 / 撤销 / 重新提交 / 催办 / 代理 / 改派 / 跳转 / 抄送与无人时的自动处理（按时间）、结束或当前待办</param>
+/// <param name="CanRevoke">调用方能否撤销自己最近的审批意见（流程运行中、那个节点还在等或下一步还没人办理）；后端办理时再按引擎的规则判定</param>
 public sealed record WorkflowApprovalDetailResponse(
     Guid InstanceId,
     string Title,
@@ -129,7 +130,8 @@ public sealed record WorkflowApprovalDetailResponse(
     bool CanUrge,
     WorkflowApprovalBusinessResponse? Business,
     WorkflowApprovalTaskResponse? Task,
-    IReadOnlyList<WorkflowApprovalTimelineItem> Timeline);
+    IReadOnlyList<WorkflowApprovalTimelineItem> Timeline,
+    bool CanRevoke);
 
 /// <summary>
 /// 审批业务的单据
@@ -152,7 +154,28 @@ public sealed record WorkflowApprovalBusinessResponse(string Code, string NameKe
 /// <param name="AllowedOutcomes">节点允许的结论（没写时为空，前端按同意 / 驳回）</param>
 /// <param name="FormData">任务表单数据（JSON 对象文本）</param>
 /// <param name="ReturnTargets">可以退回到的节点，最近走过的在前（第一个即上一步；为空时不能退回）</param>
-public sealed record WorkflowApprovalTaskResponse(Guid TaskId, string NodeId, string NodeName, string Title, DateTimeOffset CreatedAt, IReadOnlyList<string> AllowedOutcomes, string FormData, IReadOnlyList<WorkflowReturnTargetResponse> ReturnTargets);
+/// <param name="CanReturnToStarter">能否退回给发起人（流程有发起人，且不是重新提交的待办）</param>
+/// <param name="Resubmit">是退回给发起人、等发起人重新提交的待办：只能重新提交，不能办理、转办、加签、减签或退回</param>
+/// <param name="RemovableAssignees">可以减掉的受理人：同一节点还没办理的人（依次审批只有还没轮到的），不含调用方</param>
+public sealed record WorkflowApprovalTaskResponse(
+    Guid TaskId,
+    string NodeId,
+    string NodeName,
+    string Title,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<string> AllowedOutcomes,
+    string FormData,
+    IReadOnlyList<WorkflowReturnTargetResponse> ReturnTargets,
+    bool CanReturnToStarter,
+    bool Resubmit,
+    IReadOnlyList<WorkflowApprovalAssigneeResponse> RemovableAssignees);
+
+/// <summary>
+/// 节点上的一位受理人
+/// </summary>
+/// <param name="UserId">用户 ID</param>
+/// <param name="UserName">显示名</param>
+public sealed record WorkflowApprovalAssigneeResponse(Guid UserId, string UserName);
 
 /// <summary>
 /// 可以退回到的节点
@@ -171,10 +194,10 @@ public sealed record WorkflowReturnTargetResponse(string NodeId, string NodeName
 /// <param name="UserName">显示名</param>
 /// <param name="Outcome">结论</param>
 /// <param name="Comment">意见、故障或取消的原因</param>
-/// <param name="TargetUserNames">转办、加签、催办、代理与改派的目标</param>
+/// <param name="TargetUserNames">转办、加签、减签、催办、代理与改派的目标</param>
 /// <param name="InstanceStatus">结束时实例的状态</param>
 /// <param name="Time">时间</param>
-/// <param name="TargetNodeName">退回与跳转的目标节点</param>
+/// <param name="TargetNodeName">退回与跳转的目标节点（退回给发起人时是「发起人」，重新提交与等重新提交的待办的节点名也是）</param>
 public sealed record WorkflowApprovalTimelineItem(
     WorkflowApprovalTimelineKind Kind,
     string? NodeId,
@@ -257,6 +280,21 @@ public enum WorkflowApprovalTimelineKind
     /// 管理员跳转，在办的待办作废
     /// </summary>
     Jumped = 24,
+
+    /// <summary>
+    /// 减签
+    /// </summary>
+    RemovedAssignees = 25,
+
+    /// <summary>
+    /// 撤销自己的审批意见
+    /// </summary>
+    Revoked = 26,
+
+    /// <summary>
+    /// 发起人重新提交
+    /// </summary>
+    Resubmitted = 27,
 }
 
 /// <summary>
@@ -272,6 +310,13 @@ public sealed record WithdrawApprovalRequest(Guid Id, [property: StringLength(50
 /// <param name="Id">流程实例</param>
 /// <param name="Comment">催办的话（随通知发给受理人）</param>
 public sealed record UrgeApprovalRequest(Guid Id, [property: StringLength(500)] string? Comment = null);
+
+/// <summary>
+/// 撤销自己的审批意见
+/// </summary>
+/// <param name="Id">流程实例</param>
+/// <param name="Comment">撤销的原因</param>
+public sealed record RevokeApprovalRequest(Guid Id, [property: StringLength(500)] string? Comment = null);
 
 /// <summary>
 /// 催办的结果

@@ -204,6 +204,14 @@ public static class WorkflowErrors
     public const string DefinitionNameTaken = "WORKFLOW_CONFLICT_135";
 
     /// <summary>
+    /// 调用方在这个流程里没有可以撤销的审批意见
+    /// </summary>
+    /// <remarks>
+    /// 只能撤销自己最近的一次办理：那个节点还在等别人，或已经完成、下一步还没人办理；流程不在运行中同样没有
+    /// </remarks>
+    public const string RevokeNothing = "WORKFLOW_CONFLICT_136";
+
+    /// <summary>
     /// 没有查看这条审批的权限
     /// </summary>
     /// <remarks>
