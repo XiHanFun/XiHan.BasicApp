@@ -303,7 +303,7 @@ export default {
       edit_title: 'Editar entidad externa',
       create_title: 'Nueva entidad externa',
       help_code: 'Único en este lado; minúsculas, dígitos, puntos, guiones bajos y guiones; no se puede cambiar después.',
-      help_category: 'Las categorías las registran los paquetes de negocio y fijan la página de inicio de estas cuentas externas.',
+      help_category: 'La plataforma mantiene las categorías en el diccionario identity.external-party-categories de Diccionarios; el valor del elemento es la página de inicio de estas cuentas externas. Las categorías deshabilitadas no se pueden elegir.',
       accounts_title: 'Cuentas de {name}',
       accounts_tip: 'Las cuentas externas solo tienen códigos abiertos al exterior y las subcuentas como máximo los de la principal; las cuentas vinculadas o desvinculadas deben iniciar sesión de nuevo. Cree antes los usuarios.',
       attach_placeholder: 'Buscar usuarios de este lado',

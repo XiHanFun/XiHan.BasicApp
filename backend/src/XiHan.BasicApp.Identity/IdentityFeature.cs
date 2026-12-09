@@ -108,6 +108,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<SessionQueries>();
         context.Services.AddScoped<ApiCredentialQueries>();
         context.Services.AddScoped<ExternalPartyQueries>();
+        context.Services.AddSingleton<ExternalCategories>();
         context.Services.AddScoped<ExternalPartyService>();
         context.Services.AddScoped<ILoginGuard, ExternalPartyLoginGuard>();
         context.Services.AddDataScopeDimension<ExternalPartyDimension>();
@@ -149,6 +150,8 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddPageCatalog("identity", IdentityPages.All);
         // 内建参数：Settings 据此写参数种子
         context.Services.AddConfigCatalog("identity", [LoginMethods.Config, PasswordSettings.Config, TwoFactorPolicy.Config, ImpersonationSettings.Config]);
+        // 内建字典：Settings 据此写字典种子；外部主体的类别是它的项，归运营维护
+        context.Services.AddDictCatalog("identity", [ExternalCategories.Dict]);
         IdentityFieldSecurity.Register(context.Services);
         // 权限码先登记，操作契约才能引用；未登记的权限码在装配时报错
         foreach (var permission in IdentityPermissions.All)

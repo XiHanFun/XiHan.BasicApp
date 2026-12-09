@@ -1,6 +1,6 @@
 import type { PartyForm } from '@/modules/identity/views/external-parties/use-external-parties'
 import { describe, expect, it } from 'vitest'
-import { categoryLabel, emptyPartyForm, partyFormProblems, toPartyPayload } from '@/modules/identity/views/external-parties/use-external-parties'
+import { categoryLabel, categoryOptions, emptyPartyForm, partyFormProblems, toPartyPayload } from '@/modules/identity/views/external-parties/use-external-parties'
 
 function t(key: string, values?: Record<string, unknown>) {
   return `${key}${values
@@ -70,11 +70,38 @@ describe('外部主体的表单', () => {
     })).toEqual({})
   })
 
-  it('类别编码换成名称，没登记的原样显示', () => {
+  it('类别编码换成名称，字典里没有的原样显示', () => {
     const categories = [
-      { code: 'partner', label: '合作方', homePath: null },
+      {
+        code: 'partner',
+        label: '合作方',
+        homePath: null,
+        disabled: false,
+      },
     ]
     expect(categoryLabel(categories, 'partner')).toBe('合作方')
     expect(categoryLabel(categories, 'vendor')).toBe('vendor')
+  })
+
+  it('停用的类别在筛选里照常列出，表单里置灰', () => {
+    const categories = [
+      {
+        code: 'partner',
+        label: '合作方',
+        homePath: '/partner/home',
+        disabled: false,
+      },
+      {
+        code: 'supplier',
+        label: '供应商',
+        homePath: null,
+        disabled: true,
+      },
+    ]
+    expect(categoryOptions(categories, false).map(option => option.disabled)).toEqual([false, false])
+    expect(categoryOptions(categories, true)).toEqual([
+      { label: '合作方', value: 'partner', disabled: false },
+      { label: '供应商', value: 'supplier', disabled: true },
+    ])
   })
 })

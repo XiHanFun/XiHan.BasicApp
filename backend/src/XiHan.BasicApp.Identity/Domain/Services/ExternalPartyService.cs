@@ -3,7 +3,6 @@
 
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
-using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
@@ -23,23 +22,13 @@ namespace XiHan.BasicApp.Identity.Domain.Services;
 /// <param name="parties">主体仓储</param>
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号服务</param>
-/// <param name="categories">登记了的类别</param>
-public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> parties, IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ExternalCategory> categories)
+/// <param name="categories">外部主体的类别</param>
+public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> parties, IRepository<SysUser, Guid> users, UserAccountService accounts, ExternalCategories categories)
 {
     /// <summary>
     /// 吊销会话时记的原因
     /// </summary>
     public const string RevokeReason = "external-party-changed";
-
-    /// <summary>
-    /// 登记了的类别：编码合法且不重复，按编码排序
-    /// </summary>
-    public IReadOnlyList<ExternalCategory> Categories { get; } = [.. categories
-        .Where(static c => ExternalAccounts.IsValidCategory(c.Code))
-        .GroupBy(static c => c.Code, StringComparer.Ordinal)
-        .Where(static g => g.Count() == 1)
-        .Select(static g => g.First())
-        .OrderBy(static c => c.Code, StringComparer.Ordinal)];
 
     /// <summary>
     /// 当前调用所在的一侧
@@ -51,12 +40,25 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     }
 
     /// <summary>
-    /// 类别是否登记过
+    /// 类别能否选给主体
     /// </summary>
-    public Result CheckCategory(string category)
-        => Categories.Any(c => string.Equals(c.Code, category, StringComparison.Ordinal))
+    /// <remarks>
+    /// 要在类别字典里且没停用；修改时沿用原来的类别不核对，类别停用后主体照常能改别的字段
+    /// </remarks>
+    /// <param name="category">要选的类别</param>
+    /// <param name="current">主体原来的类别，新建时为 <see langword="null"/></param>
+    /// <param name="cancellationToken">取消令牌</param>
+    public async Task<Result> CheckCategoryAsync(string category, string? current, CancellationToken cancellationToken)
+    {
+        if (string.Equals(category, current, StringComparison.Ordinal))
+        {
+            return Result.Success();
+        }
+
+        return await categories.FindAsync(category, cancellationToken).ConfigureAwait(false) is { Disabled: false }
             ? Result.Success()
             : Error.Validation(IdentityErrors.ExternalCategoryUnknown, IdentityMessages.ExternalCategoryUnknown, MessageArguments.Of(("category", category)));
+    }
 
     /// <summary>
     /// 本侧的一个主体

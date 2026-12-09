@@ -303,7 +303,7 @@ export default {
       edit_title: 'Modifier le tiers externe',
       create_title: 'Nouveau tiers externe',
       help_code: 'Unique de ce côté ; minuscules, chiffres, points, tirets bas et tirets ; non modifiable ensuite.',
-      help_category: 'Les catégories sont enregistrées par les paquets métier et fixent la page d’accueil de ces comptes externes.',
+      help_category: 'La plateforme gère les catégories dans le dictionnaire identity.external-party-categories des Dictionnaires ; la valeur de l’élément est la page d’accueil de ces comptes externes. Les catégories désactivées ne peuvent pas être choisies.',
       accounts_title: 'Comptes de {name}',
       accounts_tip: 'Les comptes externes n’ont que des codes ouverts à l’extérieur, les sous-comptes au plus ceux du principal ; les comptes rattachés ou détachés doivent se reconnecter. Créez d’abord les utilisateurs.',
       attach_placeholder: 'Rechercher des utilisateurs de ce côté',

@@ -303,7 +303,7 @@ export default {
       edit_title: 'Externe Partei bearbeiten',
       create_title: 'Neue externe Partei',
       help_code: 'Auf dieser Seite eindeutig; Kleinbuchstaben, Ziffern, Punkt, Unterstrich und Bindestrich; später nicht änderbar.',
-      help_category: 'Kategorien registrieren Fachpakete; sie bestimmen die Startseite dieser externen Konten.',
+      help_category: 'Die Plattform pflegt die Kategorien im Wörterbuch identity.external-party-categories unter Wörterbücher; der Eintragswert ist die Startseite dieser externen Konten. Deaktivierte Kategorien sind nicht wählbar.',
       accounts_title: 'Konten von {name}',
       accounts_tip: 'Externe Konten haben nur externe Berechtigungscodes, Unterkonten höchstens die des Hauptkontos; zugeordnete oder gelöste Konten melden sich neu an. Benutzer zuerst in der Benutzerverwaltung anlegen.',
       attach_placeholder: 'Benutzer dieser Seite suchen',

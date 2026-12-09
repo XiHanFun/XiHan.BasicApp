@@ -303,7 +303,7 @@ export default {
       edit_title: '외부 주체 수정',
       create_title: '외부 주체 만들기',
       help_code: '측 안에서 유일하며 소문자, 숫자, 점, 밑줄, 하이픈으로 구성하고 만든 뒤에는 바꿀 수 없습니다.',
-      help_category: '유형은 업무 패키지가 등록하며 이 유형 외부 계정의 로그인 후 첫 화면을 정합니다.',
+      help_category: '유형은 플랫폼이 사전 관리의 사전 identity.external-party-categories에서 관리하며, 항목 값은 이 유형 외부 계정의 로그인 후 첫 화면입니다. 비활성화된 유형은 선택할 수 없습니다.',
       accounts_title: '{name}의 계정',
       accounts_tip: '외부 계정은 외부 공개 권한 코드만 가질 수 있고 하위 계정은 주 계정이 상한입니다. 연결·해제한 계정은 다시 로그인해야 합니다. 사용자는 먼저 사용자 관리에서 만드세요.',
       attach_placeholder: '이 측 사용자 검색',

@@ -7,7 +7,6 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Queries;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -71,11 +70,11 @@ public sealed class GetExternalParty(ExternalPartyService service) : IOperation<
 /// 列出外部主体的类别
 /// </summary>
 /// <remarks>
-/// <c>GET /api/external-parties:categories</c>。业务包登记的类别，给新建与修改主体时选
+/// <c>GET /api/external-parties:categories</c>。平台字典「外部主体类别」的项，按字典里的次序；停用的也列出，主体列表要显示它们的名称，新建与修改时不能再选
 /// </remarks>
-/// <param name="service">外部主体服务</param>
+/// <param name="categories">外部主体的类别</param>
 [Operation(Id, ReadOnly = true, Expose = Expose.Http, Permission = IdentityPermissions.ExternalPartiesRead)]
-public sealed class ListExternalCategories(ExternalPartyService service) : IOperation<ListExternalCategoriesRequest, ExternalCategoriesResponse>
+public sealed class ListExternalCategories(ExternalCategories categories) : IOperation<ListExternalCategoriesRequest, ExternalCategoriesResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -83,11 +82,13 @@ public sealed class ListExternalCategories(ExternalPartyService service) : IOper
     public const string Id = "external-parties.categories";
 
     /// <inheritdoc />
-    public ValueTask<Result<ExternalCategoriesResponse>> HandleAsync(ListExternalCategoriesRequest request, InvocationContext context)
+    public async ValueTask<Result<ExternalCategoriesResponse>> HandleAsync(ListExternalCategoriesRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var items = service.Categories.Select(c => new ExternalCategoryResponse(c.Code, context.Localize(c.LabelKey), c.HomePath)).ToList();
-        return ValueTask.FromResult(Result.Success(new ExternalCategoriesResponse(items)));
+        var items = (await categories.ListAsync(context.CancellationToken).ConfigureAwait(false))
+            .Select(static c => new ExternalCategoryResponse(c.Code, c.Name, ExternalCategories.HomePathOf(c), c.Disabled))
+            .ToList();
+        return new ExternalCategoriesResponse(items);
     }
 }
 
@@ -95,7 +96,7 @@ public sealed class ListExternalCategories(ExternalPartyService service) : IOper
 /// 新建外部主体
 /// </summary>
 /// <remarks>
-/// <c>POST /api/external-parties</c>。建在当前一侧，编码本侧唯一，类别必须登记过；建好是启用的、还没有账号
+/// <c>POST /api/external-parties</c>。建在当前一侧，编码本侧唯一，类别要在类别字典里且没停用；建好是启用的、还没有账号
 /// </remarks>
 /// <param name="service">外部主体服务</param>
 /// <param name="parties">主体仓储</param>
@@ -114,7 +115,7 @@ public sealed class CreateExternalParty(ExternalPartyService service, IRepositor
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var category = service.CheckCategory(request.Category.Trim());
+        var category = await service.CheckCategoryAsync(request.Category.Trim(), null, context.CancellationToken).ConfigureAwait(false);
         if (category.IsFailure)
         {
             return category.Error!;
@@ -146,7 +147,7 @@ public sealed class CreateExternalParty(ExternalPartyService service, IRepositor
 /// 修改外部主体
 /// </summary>
 /// <remarks>
-/// <c>PUT /api/external-parties/{id}</c>。改名称、类别与备注；编码不能改
+/// <c>PUT /api/external-parties/{id}</c>。改名称、类别与备注；编码不能改，换类别时新类别要在类别字典里且没停用
 /// </remarks>
 /// <param name="service">外部主体服务</param>
 /// <param name="parties">主体仓储</param>
@@ -168,7 +169,7 @@ public sealed class UpdateExternalParty(ExternalPartyService service, IRepositor
             return ExternalPartyService.NotFound(request.Id);
         }
 
-        var category = service.CheckCategory(request.Category.Trim());
+        var category = await service.CheckCategoryAsync(request.Category.Trim(), party.Category, context.CancellationToken).ConfigureAwait(false);
         if (category.IsFailure)
         {
             return category.Error!;

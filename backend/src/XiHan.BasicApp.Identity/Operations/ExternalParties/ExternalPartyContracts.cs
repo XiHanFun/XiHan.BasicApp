@@ -49,17 +49,18 @@ public sealed record ExternalPartyAccountResponse(Guid Id, string UserName, stri
 public sealed record ExternalPartyDetailResponse(ExternalPartyResponse Party, IReadOnlyList<ExternalPartyAccountResponse> Accounts);
 
 /// <summary>
-/// 一个登记了的类别
+/// 一个外部主体类别
 /// </summary>
 /// <param name="Code">类别编码</param>
-/// <param name="Label">类别名称（按当前语言）</param>
-/// <param name="HomePath">这类外部账号登录后的首页</param>
-public sealed record ExternalCategoryResponse(string Code, string Label, string? HomePath);
+/// <param name="Label">类别名称</param>
+/// <param name="HomePath">这类外部账号登录后的首页，为空即缺省首页</param>
+/// <param name="Disabled">是否停用：停用的不能再选给主体</param>
+public sealed record ExternalCategoryResponse(string Code, string Label, string? HomePath, bool Disabled);
 
 /// <summary>
-/// 登记了的类别
+/// 外部主体类别
 /// </summary>
-/// <param name="Items">类别，按编码排序</param>
+/// <param name="Items">类别，按字典里的次序</param>
 public sealed record ExternalCategoriesResponse(IReadOnlyList<ExternalCategoryResponse> Items);
 
 /// <summary>
@@ -78,7 +79,7 @@ public sealed record GetExternalPartyRequest([Required] Guid Id);
 /// </summary>
 /// <param name="Code">编码：小写字母或数字开头，由小写字母、数字、点、下划线与连字符组成，最长 64，本侧唯一</param>
 /// <param name="Name">名称</param>
-/// <param name="Category">类别编码（业务包登记的）</param>
+/// <param name="Category">类别编码：类别字典里没停用的项</param>
 /// <param name="Remark">备注</param>
 public sealed record CreateExternalPartyRequest(
     [Required, StringLength(64, MinimumLength = 1), RegularExpression("^[a-z0-9][a-z0-9._-]{0,63}$")] string Code,

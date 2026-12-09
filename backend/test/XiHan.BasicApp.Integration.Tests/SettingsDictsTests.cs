@@ -138,10 +138,10 @@ public sealed class SettingsDictsTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, closed.StatusCode);
         Assert.Equal("SETTINGS_CONFLICT_007", closedBody.GetProperty("code").GetString());
 
-        // 平台看不到租户字典
+        // 平台看不到租户字典（各包登记的内建字典除外）
         var (platformList, platformListBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", """{"page":{"index":1,"size":50}}""", platform));
         Assert.Equal(HttpStatusCode.OK, platformList.StatusCode);
-        Assert.Equal(["customer_level"], platformListBody.GetProperty("items").EnumerateArray().Select(static d => d.GetProperty("code").GetString()).ToList());
+        Assert.Equal(["customer_level"], platformListBody.GetProperty("items").EnumerateArray().Where(static d => !d.GetProperty("isBuiltIn").GetBoolean()).Select(static d => d.GetProperty("code").GetString()).ToList());
     }
 
     [Fact]

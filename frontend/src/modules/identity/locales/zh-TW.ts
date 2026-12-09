@@ -303,7 +303,7 @@ export default {
       edit_title: '修改外部主體',
       create_title: '新建外部主體',
       help_code: '本側唯一，由小寫字母、數字、點、底線與連字號組成，建好後不能改。',
-      help_category: '類別由業務包登記，決定這類外部帳號登入後的首頁。',
+      help_category: '類別由平台在字典管理的「外部主體類別」裡維護，項值是這類外部帳號登入後的首頁；停用的類別不能再選。',
       accounts_title: '{name} 的帳號',
       accounts_tip: '外部帳號只能持有對外開放的權限碼，子帳號以主帳號持有的為上限；掛入或移出的帳號要重新登入。帳號先在使用者管理裡建好。',
       attach_placeholder: '搜尋本側使用者',

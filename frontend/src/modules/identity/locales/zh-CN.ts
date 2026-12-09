@@ -303,7 +303,7 @@ export default {
       edit_title: '修改外部主体',
       create_title: '新建外部主体',
       help_code: '本侧唯一，由小写字母、数字、点、下划线与连字符组成，建好后不能改。',
-      help_category: '类别由业务包登记，决定这类外部账号登录后的首页。',
+      help_category: '类别由平台在字典管理的「外部主体类别」里维护，项值是这类外部账号登录后的首页；停用的类别不能再选。',
       accounts_title: '{name} 的账号',
       accounts_tip: '外部账号只能持有对外开放的权限码，子账号以主账号持有的为上限；挂入或移出的账号要重新登录。账号先在用户管理里建好。',
       attach_placeholder: '搜索本侧用户',

@@ -303,7 +303,7 @@ export default {
       edit_title: 'Edit external party',
       create_title: 'New external party',
       help_code: 'Unique on this side; lowercase letters, digits, dots, underscores and hyphens; cannot change later.',
-      help_category: 'Categories are registered by business packages and decide the home page of these external accounts.',
+      help_category: 'The platform maintains categories in the dictionary identity.external-party-categories under Dictionaries; the item value is the home page of these external accounts. Disabled categories cannot be chosen.',
       accounts_title: 'Accounts of {name}',
       accounts_tip: 'External accounts can only hold external permission codes, and sub-accounts at most what the master holds; attached or detached accounts must sign in again. Create the users in user management first.',
       attach_placeholder: 'Search users on this side',

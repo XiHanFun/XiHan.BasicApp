@@ -13,7 +13,7 @@ import { deleteConfirmText, renderRowActionMenu, renderTag, SchemaPage, statusCo
 import { toast, useFieldErrors } from '~/composables'
 import { externalParties } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { categoryLabel, emptyPartyForm, externalPartiesResource, firstFailure, partyFormProblems, toPartyPayload, useExternalPartyAccounts } from './use-external-parties'
+import { categoryLabel, categoryOptions, emptyPartyForm, externalPartiesResource, firstFailure, partyFormProblems, toPartyPayload, useExternalPartyAccounts } from './use-external-parties'
 
 defineOptions({ name: 'IdentityExternalPartiesView' })
 
@@ -48,7 +48,8 @@ const statusOptions = computed(() => [
     value: 'Disabled',
   },
 ])
-const categoryOptions = computed(() => categories.value.map(category => ({ label: category.label, value: category.code })))
+const filterCategoryOptions = computed(() => categoryOptions(categories.value, false))
+const formCategoryOptions = computed(() => categoryOptions(categories.value, true))
 
 const fields = computed<ListFieldSchema[]>(() => [
   {
@@ -80,7 +81,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('identity.external_parties.col_category'),
     dataType: 'enum',
     searchable: true,
-    options: categoryOptions.value,
+    options: filterCategoryOptions.value,
     minWidth: 120,
     order: 12,
     render: row => renderTag(categoryLabel(categories.value, asRow(row).category), 'info'),
@@ -435,7 +436,7 @@ const accountColumns = computed<XDataTableColumn<ExternalPartyAccount>[]>(() => 
             {{ t('identity.external_parties.col_category') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.category" name="category" :options="categoryOptions" />
+            <XSelect v-model:value="form.category" name="category" :options="formCategoryOptions" />
           </XhFieldControl>
           <XhFieldErrorText>{{ formErrors.error('category') }}</XhFieldErrorText>
         </XhFieldRoot>

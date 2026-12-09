@@ -610,7 +610,7 @@ public static class IdentityErrors
     public const string ExternalPartyHasAccounts = "IDENTITY_CONFLICT_021";
 
     /// <summary>
-    /// 外部主体的类别没有登记
+    /// 外部主体的类别不在类别字典里或已停用
     /// </summary>
     /// <remarks>
     /// 参数 <c>category</c>

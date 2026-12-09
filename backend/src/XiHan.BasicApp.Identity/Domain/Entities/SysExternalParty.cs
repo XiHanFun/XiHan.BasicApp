@@ -11,7 +11,7 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 /// 外部主体
 /// </summary>
 /// <remarks>
-/// 一个外部组织（客户、合作方、供应商等，类别由业务包登记），按侧分属平台或租户（平台库实体）
+/// 一个外部组织（客户、合作方、供应商等，类别取自平台字典「外部主体类别」、按项编码引用），按侧分属平台或租户（平台库实体）
 /// 账号经 <see cref="SysUser.ExternalPartyId"/> 挂进来，其中一个是主账号，其余是子账号：子账号的权限以主账号此刻持有的为上限；
 /// 主体停用时它的账号一律不能登录与续期，主账号停用时子账号同样失效
 /// </remarks>
@@ -36,9 +36,9 @@ public sealed class SysExternalParty : AppAuditedEntity, IOwnedByTenant
     public string Name { get; set; } = string.Empty;
 
     /// <summary>
-    /// 类别（业务包登记的编码）
+    /// 类别（外部主体类别字典的项编码）
     /// </summary>
-    [SugarColumn(ColumnName = "category", Length = 64, IsNullable = false, ColumnDescription = "类别（业务包登记的编码）")]
+    [SugarColumn(ColumnName = "category", Length = 64, IsNullable = false, ColumnDescription = "类别（外部主体类别字典的项编码）")]
     public string Category { get; set; } = string.Empty;
 
     /// <summary>

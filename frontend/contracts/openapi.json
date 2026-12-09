@@ -6346,7 +6346,7 @@
                       "type": "boolean"
                     },
                     "homePath": {
-                      "description": "\u767B\u5F55\u540E\u7684\u9996\u9875\uFF1A\u5916\u90E8\u8D26\u53F7\u53D6\u6240\u5C5E\u4E3B\u4F53\u7C7B\u522B\u767B\u8BB0\u7684\u9996\u9875\uFF0C\u5176\u4F59\u4E3A\u7A7A\uFF08\u7528\u7F3A\u7701\u9996\u9875\uFF09",
+                      "description": "\u767B\u5F55\u540E\u7684\u9996\u9875\uFF1A\u5916\u90E8\u8D26\u53F7\u53D6\u6240\u5C5E\u4E3B\u4F53\u7C7B\u522B\u5728\u7C7B\u522B\u5B57\u5178\u91CC\u7684\u9644\u52A0\u503C\uFF0C\u5176\u4F59\u4E3A\u7A7A\uFF08\u7528\u7F3A\u7701\u9996\u9875\uFF09",
                       "type": [
                         "string",
                         "null"
@@ -26549,7 +26549,7 @@
           "external-parties"
         ],
         "summary": "Create an external party",
-        "description": "Create an external party on the current side: the code is unique on this side and the category must be registered.\n\nRequires permission identity.external-parties.create (Create external parties).",
+        "description": "Create an external party on the current side: the code is unique on this side and the category must be an enabled item of the category dictionary.\n\nRequires permission identity.external-parties.create (Create external parties).",
         "x-xihan-permission": "identity.external-parties.create",
         "parameters": [],
         "requestBody": {
@@ -26576,7 +26576,7 @@
                     "maxLength": 128
                   },
                   "category": {
-                    "description": "\u7C7B\u522B\u7F16\u7801\uFF08\u4E1A\u52A1\u5305\u767B\u8BB0\u7684\uFF09",
+                    "description": "\u7C7B\u522B\u7F16\u7801\uFF1A\u7C7B\u522B\u5B57\u5178\u91CC\u6CA1\u505C\u7528\u7684\u9879",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
@@ -27163,21 +27163,21 @@
           "external-parties"
         ],
         "summary": "List external party categories",
-        "description": "List the external party categories registered by business packages and the home page of each.\n\nRequires permission identity.external-parties.read (Read external parties).",
+        "description": "List the categories in the platform dictionary of external party categories and the home page of each; disabled ones are listed and marked as disabled.\n\nRequires permission identity.external-parties.read (Read external parties).",
         "x-xihan-permission": "identity.external-parties.read",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "\u767B\u8BB0\u4E86\u7684\u7C7B\u522B",
+            "description": "\u5916\u90E8\u4E3B\u4F53\u7C7B\u522B",
             "content": {
               "application/json": {
                 "schema": {
                   "title": "ExternalCategoriesResponse",
-                  "description": "\u767B\u8BB0\u4E86\u7684\u7C7B\u522B",
+                  "description": "\u5916\u90E8\u4E3B\u4F53\u7C7B\u522B",
                   "type": "object",
                   "properties": {
                     "items": {
-                      "description": "\u7C7B\u522B\uFF0C\u6309\u7F16\u7801\u6392\u5E8F",
+                      "description": "\u7C7B\u522B\uFF0C\u6309\u5B57\u5178\u91CC\u7684\u6B21\u5E8F",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/ExternalCategoryResponse"
@@ -79080,7 +79080,7 @@
         ]
       },
       "ExternalCategoryResponse": {
-        "description": "\u4E00\u4E2A\u767B\u8BB0\u4E86\u7684\u7C7B\u522B",
+        "description": "\u4E00\u4E2A\u5916\u90E8\u4E3B\u4F53\u7C7B\u522B",
         "type": "object",
         "properties": {
           "code": {
@@ -79088,20 +79088,25 @@
             "type": "string"
           },
           "label": {
-            "description": "\u7C7B\u522B\u540D\u79F0\uFF08\u6309\u5F53\u524D\u8BED\u8A00\uFF09",
+            "description": "\u7C7B\u522B\u540D\u79F0",
             "type": "string"
           },
           "homePath": {
-            "description": "\u8FD9\u7C7B\u5916\u90E8\u8D26\u53F7\u767B\u5F55\u540E\u7684\u9996\u9875",
+            "description": "\u8FD9\u7C7B\u5916\u90E8\u8D26\u53F7\u767B\u5F55\u540E\u7684\u9996\u9875\uFF0C\u4E3A\u7A7A\u5373\u7F3A\u7701\u9996\u9875",
             "type": [
               "string",
               "null"
             ]
+          },
+          "disabled": {
+            "description": "\u662F\u5426\u505C\u7528\uFF1A\u505C\u7528\u7684\u4E0D\u80FD\u518D\u9009\u7ED9\u4E3B\u4F53",
+            "type": "boolean"
           }
         },
         "required": [
           "code",
-          "label"
+          "label",
+          "disabled"
         ]
       },
       "ExternalLoginResponse": {

@@ -14,9 +14,9 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 外部主体与外部账号
 /// </summary>
 /// <remarks>
-/// 夹具登记一个类别 <c>partner</c>（首页 <c>/partner/home</c>）与包 <c>crm</c> 的两个权限码，只有 <c>crm.orders.read</c> 对外开放：
+/// 夹具登记包 <c>crm</c> 的两个权限码，只有 <c>crm.orders.read</c> 对外开放；类别由平台运营在内建字典里加，用例加一个 <c>partner</c>（首页 <c>/partner/home</c>）：
 /// 外部账号只拿得到对外开放的码，子账号再以主账号此刻持有的为上限；直接授予不对外开放的码逐项被拒，委托它（或带着它的角色）写入即拒绝；
-/// 主体停用、主账号停用即不能登录；双因素可以只要求某个类别；首页按类别下发；用户列表标出外部账号
+/// 主体停用、主账号停用即不能登录；双因素可以只要求某个类别；首页取类别的附加值；停用的类别不能再选、已归此类的主体照旧；用户列表标出外部账号
 /// </remarks>
 public sealed class ExternalPartiesTests : IDisposable
 {
@@ -30,6 +30,22 @@ public sealed class ExternalPartiesTests : IDisposable
 
     private static string? Code(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("code", out var code) ? code.GetString() : null;
 
+    /// <summary>
+    /// 平台运营往类别字典里加一项
+    /// </summary>
+    /// <returns>字典与项的主键</returns>
+    private static async Task<(string DictId, string ItemId)> AddCategoryAsync(BasicAppTestServer server, string platform, string code, string? homePath = null)
+    {
+        var (listed, listedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", $$"""{"page":{"index":1,"size":50},"filters":[{"field":"code","operator":"eq","value":"{{ExternalAccounts.CategoryDict}}"}]}""", platform));
+        Assert.True(listed.StatusCode == HttpStatusCode.OK, listedBody.ToString());
+        var dict = Assert.Single(listedBody.GetProperty("items").EnumerateArray());
+        Assert.True(dict.GetProperty("isBuiltIn").GetBoolean());
+        var dictId = dict.GetProperty("id").GetString()!;
+        var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dict-items", JsonSerializer.Serialize(new { dictId, code, name = code.ToUpperInvariant(), value = homePath }), platform));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, createdBody.ToString());
+        return (dictId, createdBody.GetProperty("id").GetString()!);
+    }
+
     [Fact]
     public async Task ExternalAccounts_HoldOnlyExternalCodes_CappedByTheMaster_AndFollowThePartyStatus()
     {
@@ -39,14 +55,26 @@ public sealed class ExternalPartiesTests : IDisposable
                 new PermissionDescriptor(OrdersRead, "Read orders", PermissionScope.Both, external: true),
                 new PermissionDescriptor(OrdersExport, "Export orders", PermissionScope.Both),
             ]);
-            builder.Services.AddExternalCategory(new ExternalCategory("partner", "test.partner", "/partner/home"));
         });
         await using var running = server;
         async Task<string> CreateUser(string name) => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", $$"""{"userName":"{{name}}","displayName":"{{name}}","password":"User@123456"}""", admin))).Body.GetProperty("id").GetString()!;
         var alice = await CreateUser("alice");
         var bob = await CreateUser("bob");
 
-        // 主体：类别必须登记过，编码本侧唯一
+        // 类别字典开箱是空的：平台运营加了项，租户这一侧即可选，名称与首页取字典项
+        async Task<List<JsonElement>> CategoriesAsync()
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/external-parties:categories", token: admin));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.ToString());
+            return body.GetProperty("items").EnumerateArray().ToList();
+        }
+
+        Assert.Empty(await CategoriesAsync());
+        var (_, partnerItem) = await AddCategoryAsync(server, platform, "partner", "/partner/home");
+        var listedCategory = Assert.Single(await CategoriesAsync());
+        Assert.Equal(("partner", "PARTNER", "/partner/home", false), (listedCategory.GetProperty("code").GetString(), listedCategory.GetProperty("label").GetString(), listedCategory.GetProperty("homePath").GetString(), listedCategory.GetProperty("disabled").GetBoolean()));
+
+        // 主体：类别要在字典里，编码本侧唯一
         var (unknown, unknownBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", """{"code":"acme","name":"Acme","category":"vendor"}""", admin));
         Assert.Equal((HttpStatusCode.BadRequest, "IDENTITY_VALIDATION_030"), (unknown.StatusCode, Code(unknownBody)));
         var (party, partyBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", """{"code":"acme","name":"Acme","category":"partner"}""", admin));
@@ -79,6 +107,15 @@ public sealed class ExternalPartiesTests : IDisposable
         var master = await PermissionsOf("alice");
         Assert.Equal([OrdersRead], master.Permissions);
         Assert.Equal("/partner/home", master.Home);
+
+        // 类别停用：不能再选给主体，已归此类的主体照常能改、首页照旧
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/dict-items/{partnerItem}", """{"name":"PARTNER","value":"/partner/home","status":"Disabled"}""", platform))).Response.StatusCode);
+        Assert.True(Assert.Single(await CategoriesAsync()).GetProperty("disabled").GetBoolean());
+        var (closedCategory, closedCategoryBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", """{"code":"globex","name":"Globex","category":"partner"}""", admin));
+        Assert.Equal((HttpStatusCode.BadRequest, "IDENTITY_VALIDATION_030"), (closedCategory.StatusCode, Code(closedCategoryBody)));
+        var (renamed, renamedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/external-parties/{partyId}", """{"name":"Acme Corp","category":"partner"}""", admin));
+        Assert.True(renamed.StatusCode == HttpStatusCode.OK, renamedBody.ToString());
+        Assert.Equal("/partner/home", (await PermissionsOf("alice")).Home);
 
         // 直接授予：不对外开放的码逐项被拒；子账号以主账号持有的为上限
         var (granted, grantedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/user-grants:grant", $$"""{"userId":"{{bob}}","permissions":["{{OrdersRead}}","{{OrdersExport}}"]}""", admin));
@@ -135,15 +172,15 @@ public sealed class ExternalPartiesTests : IDisposable
     public async Task UserList_MarksExternalAccounts_AndTheCatalogMarksTheCodesOpenToThem()
     {
         // 委托弹窗选接收人用 users.list：外部账号带标记，权限目录给出对外开放的码，前端据此收窄可委托的码
-        var (server, _, admin) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        var (server, platform, admin) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
         {
             builder.Services.AddPermissionCatalog("crm", [
                 new PermissionDescriptor(OrdersRead, "Read orders", PermissionScope.Both, external: true),
                 new PermissionDescriptor(OrdersExport, "Export orders", PermissionScope.Both),
             ]);
-            builder.Services.AddExternalCategory(new ExternalCategory("partner", "test.partner"));
         });
         await using var running = server;
+        await AddCategoryAsync(server, platform, "partner");
         async Task<string> CreateUser(string name) => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", $$"""{"userName":"{{name}}","displayName":"{{name}}","password":"User@123456"}""", admin))).Body.GetProperty("id").GetString()!;
         var alice = await CreateUser("ext.alice");
         var carol = await CreateUser("ext.carol");
@@ -172,15 +209,15 @@ public sealed class ExternalPartiesTests : IDisposable
     [Fact]
     public async Task Delegations_ToExternalAccounts_RejectCodesNotOpenToThem_WhenWritten()
     {
-        var (server, _, admin) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        var (server, platform, admin) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
         {
             builder.Services.AddPermissionCatalog("crm", [
                 new PermissionDescriptor(OrdersRead, "Read orders", PermissionScope.Both, external: true),
                 new PermissionDescriptor(OrdersExport, "Export orders", PermissionScope.Both),
             ]);
-            builder.Services.AddExternalCategory(new ExternalCategory("partner", "test.partner"));
         });
         await using var running = server;
+        await AddCategoryAsync(server, platform, "partner");
         async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(HttpMethod method, string path, string body)
         {
             var (response, json) = await server.SendAsync(BasicAppTestServer.Request(method, path, body, admin));

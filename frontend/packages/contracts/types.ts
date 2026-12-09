@@ -4279,7 +4279,7 @@ export interface paths {
         put?: never;
         /**
          * Create an external party
-         * @description Create an external party on the current side: the code is unique on this side and the category must be registered.
+         * @description Create an external party on the current side: the code is unique on this side and the category must be an enabled item of the category dictionary.
          *
          *     Requires permission identity.external-parties.create (Create external parties).
          */
@@ -4399,7 +4399,7 @@ export interface paths {
         };
         /**
          * List external party categories
-         * @description List the external party categories registered by business packages and the home page of each.
+         * @description List the categories in the platform dictionary of external party categories and the home page of each; disabled ones are listed and marked as disabled.
          *
          *     Requires permission identity.external-parties.read (Read external parties).
          */
@@ -14845,14 +14845,16 @@ export interface components {
          * @enum {string}
          */
         ExportTaskStatus: "Pending" | "Processing" | "Success" | "Failed";
-        /** @description 一个登记了的类别 */
+        /** @description 一个外部主体类别 */
         ExternalCategoryResponse: {
             /** @description 类别编码 */
             code: string;
-            /** @description 类别名称（按当前语言） */
+            /** @description 类别名称 */
             label: string;
-            /** @description 这类外部账号登录后的首页 */
+            /** @description 这类外部账号登录后的首页，为空即缺省首页 */
             homePath?: string | null;
+            /** @description 是否停用：停用的不能再选给主体 */
+            disabled: boolean;
         };
         /** @description 本人绑定的一个第三方账号 */
         ExternalLoginResponse: {
@@ -22432,7 +22434,7 @@ export interface operations {
                         pages: string[];
                         /** @description 是否平台侧 */
                         isPlatform: boolean;
-                        /** @description 登录后的首页：外部账号取所属主体类别登记的首页，其余为空（用缺省首页） */
+                        /** @description 登录后的首页：外部账号取所属主体类别在类别字典里的附加值，其余为空（用缺省首页） */
                         homePath?: string | null;
                     };
                 };
@@ -32922,7 +32924,7 @@ export interface operations {
                     code: string;
                     /** @description 名称 */
                     name: string;
-                    /** @description 类别编码（业务包登记的） */
+                    /** @description 类别编码：类别字典里没停用的项 */
                     category: string;
                     /** @description 备注 */
                     remark?: string | null;
@@ -33267,14 +33269,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 登记了的类别 */
+            /** @description 外部主体类别 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @description 类别，按编码排序 */
+                        /** @description 类别，按字典里的次序 */
                         items: components["schemas"]["ExternalCategoryResponse"][];
                     };
                 };

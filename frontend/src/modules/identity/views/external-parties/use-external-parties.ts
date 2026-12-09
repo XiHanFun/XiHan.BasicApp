@@ -34,9 +34,21 @@ export function firstFailure(result: BatchOutcome): null | string {
     : null
 }
 
-/** 类别编码换成名称，没登记的原样显示 */
+/** 类别编码换成名称，字典里没有的原样显示 */
 export function categoryLabel(categories: readonly ExternalCategory[], code: string): string {
   return categories.find(category => category.code === code)?.label ?? code
+}
+
+/**
+ * 类别的下拉选项
+ * 列表筛选列出全部（停用的类别下仍可能有主体）；表单里停用的置灰，只回显已选着的
+ */
+export function categoryOptions(categories: readonly ExternalCategory[], forForm: boolean): { label: string, value: string, disabled: boolean }[] {
+  return categories.map(category => ({
+    label: category.label,
+    value: category.code,
+    disabled: forForm && category.disabled,
+  }))
 }
 
 export interface PartyForm {

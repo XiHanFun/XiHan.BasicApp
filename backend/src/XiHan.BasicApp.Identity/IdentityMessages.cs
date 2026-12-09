@@ -956,7 +956,7 @@ public static class IdentityMessages
     public const string ExternalPartyHasAccounts = "identity.external_party.has_accounts";
 
     /// <summary>
-    /// 外部主体的类别没有登记
+    /// 外部主体的类别不在类别字典里或已停用
     /// </summary>
     /// <remarks>
     /// 参数 <c>category</c>
