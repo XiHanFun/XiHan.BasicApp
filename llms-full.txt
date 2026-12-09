@@ -355,6 +355,7 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 
 ### 调整
 
+- **调整** 外部主体的类别改由平台在字典里维护：Identity 登记了平台内建字典「外部主体类别」（`identity.external-party-categories`），项编码即类别编码、项值是这类外部账号登录后的首页，运营在字典管理里增改、停用与排序，不用写代码；停用的类别不能再选给主体，已归此类的主体照旧。`AddExternalCategory` 与 `ExternalCategory` 已移除，代码里登记的类别改在字典里建同编码的项；打开演示数据时写客户、合作方、供应商三个示例类别；`external-parties.categories` 的项新增 `disabled`（见[统一认证](./backend/authentication#外部账号与外部主体)）
 - **调整** 配了独立库还没初始化就绪的租户，调用一律 503（`RUNTIME_UNAVAILABLE_008`），审计与访问日志也不再往这个库里写；原先这些调用落到空库上以 500 失败。平台管理员初始化独立库之后即可用（见[多租户 SaaS](./backend/multi-tenancy#开通三步)）
 
 ### 修复
@@ -1366,7 +1367,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `RunOnStartup` | `false`（Development 为 `true`） | 应用启动后执行一遍全部种子（种子可重复执行），失败即中断启动，跑完记一条 `Startup seeding completed.` 日志；关着时由 `seed` 命令或部署流程执行 |
-| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，平台与 `demo` 的草稿通知，演示流程与打印模板 |
+| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程与打印模板 |
 | `SuperAdminPassword` | 空（Development 有开发用的值） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
 
 `RunOnStartup` 与 `EnableDemoData` 写了必须是 `true` / `false`。
@@ -2439,7 +2440,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 | `settings.dicts` | 各包登记的内建字典 |
 | `access.policies` | 平台侧的六条访问策略（拒绝类停用、只记录类启用） |
 | `codegeneration.templates` | 代码生成的内置模板（每次对齐正文） |
-| `settings.demo` `tenancy.demo` `organization.demo` `access.demo` `access.demo-policies` `workflow.demo` `notification.demo` `printing.demo` | 演示数据，只在 `BasicApp:Seed:EnableDemoData` 为真时写（开发配置打开）：演示租户 `demo` 及其管理员与成员、部门与岗位、角色与访问策略、四个演示流程、草稿通知、演示打印模板与平台演示字典 |
+| `settings.demo` `tenancy.demo` `organization.demo` `access.demo` `access.demo-policies` `workflow.demo` `notification.demo` `printing.demo` | 演示数据，只在 `BasicApp:Seed:EnableDemoData` 为真时写（开发配置打开）：演示租户 `demo` 及其管理员与成员、部门与岗位、角色与访问策略、四个演示流程、草稿通知、演示打印模板、平台演示字典与示例外部主体类别 |
 
 ## 启动前端
 
@@ -8121,15 +8122,16 @@ Authorization: Bearer <accessToken>
 
 ### 外部账号与外部主体
 
-外部主体（`SysExternalParty`）是一个外部组织：客户、合作方、供应商等，类别由业务包登记。主体按侧分属平台或租户，编码本侧唯一。账号经 `SysUser.ExternalPartyId` 挂进来，有值即外部账号：其中一个是主账号（主体的 `MasterUserId`），其余是子账号。外部账号和员工走同一个登录入口，首页与菜单按类别区分。
+外部主体（`SysExternalParty`）是一个外部组织：客户、合作方、供应商等，类别由平台运营在字典里维护。主体按侧分属平台或租户，编码本侧唯一。账号经 `SysUser.ExternalPartyId` 挂进来，有值即外部账号：其中一个是主账号（主体的 `MasterUserId`），其余是子账号。外部账号和员工走同一个登录入口，首页与菜单按类别区分。
 
 为什么不另做一套「客户门户」账号：外部账号复用全部登录方式、双因素、会话与审计，差别只在三处收窄——能持有的权限码、能看到的数据、登录能进的一侧。代价是权限码要逐个声明是否对外开放。
 
-**登记类别。** 业务包在 Feature 里登记，首页可选：
+**类别。** 类别是平台内建字典 `identity.external-party-categories`（「外部主体类别」，Identity 登记、种子建出、不能删）的项，平台运营在字典管理里增改、停用与排序，不用写代码。
 
-```csharp
-context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partner.label", HomePath: "/crm/partner-home"));
-```
+- 项编码即类别编码，存进主体；名称是显示名；项值是这类外部账号登录后的首页路由，留空用缺省首页。
+- 字典开箱没有项，打开演示数据时写客户、合作方、供应商三个示例。类别全平台一份，平台与租户两侧都从这里选，租户不能自建。
+- 停用的项不能再选给主体（`IDENTITY_VALIDATION_030`）；已归此类的主体照常能改别的字段，首页照旧。
+- 业务包要按类别做事（某类专属的首页、流程）时只认编码：经 `IDictItemReader` 读 `ExternalAccounts.CategoryDict`，由运营建同编码的项。
 
 **权限。** 权限码在 `<包>Permissions.All` 里标 `external: true` 才对外开放。
 
@@ -8151,9 +8153,9 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
-| `external-parties.list` / `get` / `categories` | `identity.external-parties.read` | 列表带主账号与账号数；详情带账号，主账号在前 |
-| `external-parties.create` | `identity.external-parties.create` | 类别必须登记过（`IDENTITY_VALIDATION_030`），编码重复为 `IDENTITY_CONFLICT_020` |
-| `external-parties.update` / `set-status` | `identity.external-parties.update` | 编码不能改；启停批量 |
+| `external-parties.list` / `get` / `categories` | `identity.external-parties.read` | 列表带主账号与账号数；详情带账号，主账号在前；类别按字典里的次序，停用的也列出（`disabled`） |
+| `external-parties.create` | `identity.external-parties.create` | 类别要在类别字典里且没停用（`IDENTITY_VALIDATION_030`），编码重复为 `IDENTITY_CONFLICT_020` |
+| `external-parties.update` / `set-status` | `identity.external-parties.update` | 编码不能改，换类别时同样核对；启停批量 |
 | `external-parties.attach-accounts` / `detach-accounts` / `set-master` | `identity.external-parties.update` | 只能挂本侧注册的、不是系统账号、也没挂在别处的用户（`IDENTITY_VALIDATION_031`）；没有主账号时第一个挂入的成为主账号 |
 | `external-parties.delete` | `identity.external-parties.delete` | 还挂着账号的不能删（`IDENTITY_CONFLICT_021`） |
 
@@ -8424,7 +8426,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 | 想做的事 | 怎么做 |
 | --- | --- |
-| 接入一类外部组织（经销商、门店） | 业务包 `AddExternalCategory` 登记类别与首页，权限码标 `external: true`，实体的「所属外部主体」列登记到维度 `identity.external-party`（见[数据权限](./data-permission#业务维度)） |
+| 接入一类外部组织（经销商、门店） | 平台运营在字典 `identity.external-party-categories` 里加类别、项值填首页，业务包按类别编码认它；权限码标 `external: true`，实体的「所属外部主体」列登记到维度 `identity.external-party`（见[数据权限](./data-permission#业务维度)） |
 | 登录时加一道自己的判定 | 实现 `Contracts` 的 `ILoginGuard`（`CheckAsync` 在开会话之前判定，失败即不签发、错误原样返回给调用方；`RecordFailureAsync` 在认证失败时计数），在 Feature 里登记；各种登录方式开会话之前与切换租户之前都会调用全部登录守卫 |
 | 新增一家第三方登录 | 提供方是 Identity 内置的协议实现（`IExternalLoginProvider`），协议类型由 `ExternalProviderTypes` 认，不是配置能扩展的：要在 Identity 包里实现协议并登记类型 |
 | 让某个操作要求二次验证 | 在 `[Operation]` 上写 `StepUpMaxAge = StepUpMaxAges.Sensitive`；只想在部署里加严的，用「二次验证规则」页 |
@@ -13005,7 +13007,7 @@ POST /api/tenants/{id}:initialize-database
 - 种子 `tenancy.demo` 写演示租户 `demo`（绑定企业版）、其管理员 `admin`、平台超级管理员在 `demo` 的运维支持成员身份（演示切换租户与模仿），以及流程演示要用的成员账号 `manager`、`lead`、`hr`（密码同管理员，初始密码见 `DemoTenantSeeder`；系统参数 `identity.password` 打开时首次登录都须改密）。
 - 种子 `access.demo` 在 `demo` 里建角色 `employee`（只看本人数据，工作流的查看与发起、聊天的查看与发送，指派给三个成员）与 `hr_specialist`（自定义数据范围研发中心与市场部，指派给 `hr`），可选模块的权限码只授出已登记的。
 - 种子 `access.demo-policies` 在 `demo` 里写两条只记录的访问策略（`demo.off-hours`、`demo.overseas`，内容取同名模板），让命中记录页有数据。
-- 种子 `settings.demo` 写两个平台字典（`demo_customer_level` 带缺省项与停用项，`demo_region` 是树形）；`notification.demo` 写三条草稿通知（平台的上手指南，`demo` 里一条按部门、一条按角色定向），发布之后才展开收件人。
+- 种子 `settings.demo` 写两个平台字典（`demo_customer_level` 带缺省项与停用项，`demo_region` 是树形），并往外部主体类别字典里写客户、合作方、供应商三个示例类别；`notification.demo` 写三条草稿通知（平台的上手指南，`demo` 里一条按部门、一条按角色定向），发布之后才展开收件人。
 
 组织与流程的演示数据见[组织架构](./organization#演示数据)与[工作流](./workflow#演示流程)。这几个种子都只首写：写过一次（含已删除的）就不再碰。
 
@@ -15847,11 +15849,11 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 
 ### 内建字典 {#内建字典}
 
-业务按编码依赖某本字典的包在 `Configure` 里 `AddDictCatalog` 登记 `DictDescriptor`（编码的首段是包名，项的上级排在下级前面、缺省项至多一个），种子 `settings.dicts` 据此写成平台的内建字典：字典的名称、分类、说明与登记的项（名称、附加值、上级）每次对齐，没变不写；状态、排序号与缺省项只首写，之后归运营；运营另加的项不动，照常可删。运营先手建了同码的平台字典即收为内建；租户已有同码的字典时种子报 `SETTINGS_CONFLICT_002`、不改它，要由人处理。目前没有包登记内建字典。
+业务按编码依赖某本字典的包在 `Configure` 里 `AddDictCatalog` 登记 `DictDescriptor`（编码的首段是包名，项的上级排在下级前面、缺省项至多一个），种子 `settings.dicts` 据此写成平台的内建字典：字典的名称、分类、说明与登记的项（名称、附加值、上级）每次对齐，没变不写；状态、排序号与缺省项只首写，之后归运营；运营另加的项不动，照常可删。运营先手建了同码的平台字典即收为内建；租户已有同码的字典时种子报 `SETTINGS_CONFLICT_002`、不改它，要由人处理。Identity 登记了外部主体类别 `identity.external-party-categories`，只建字典、项归运营（见[外部账号与外部主体](./authentication#外部账号与外部主体)）。
 
 后端按字典核对编码或取附加值时注入 `IDictItemReader`：按编码读平台那一本的项（内建字典都在平台侧，租户不能建同码字典），与下拉选项同一份缓存；停用的字典没有项，停用的项照常给出并标为停用。
 
-演示字典由种子 `settings.demo` 在演示开关打开时写入，不是内建的。
+演示字典由种子 `settings.demo` 在演示开关打开时写入，不是内建的；同一个种子还往外部主体类别字典里写客户、合作方、供应商三个示例项，按项编码只首写，删了不补。
 
 ## 业务编号
 

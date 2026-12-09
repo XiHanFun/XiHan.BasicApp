@@ -121,15 +121,16 @@ Authorization: Bearer <accessToken>
 
 ### 外部账号与外部主体
 
-外部主体（`SysExternalParty`）是一个外部组织：客户、合作方、供应商等，类别由业务包登记。主体按侧分属平台或租户，编码本侧唯一。账号经 `SysUser.ExternalPartyId` 挂进来，有值即外部账号：其中一个是主账号（主体的 `MasterUserId`），其余是子账号。外部账号和员工走同一个登录入口，首页与菜单按类别区分。
+外部主体（`SysExternalParty`）是一个外部组织：客户、合作方、供应商等，类别由平台运营在字典里维护。主体按侧分属平台或租户，编码本侧唯一。账号经 `SysUser.ExternalPartyId` 挂进来，有值即外部账号：其中一个是主账号（主体的 `MasterUserId`），其余是子账号。外部账号和员工走同一个登录入口，首页与菜单按类别区分。
 
 为什么不另做一套「客户门户」账号：外部账号复用全部登录方式、双因素、会话与审计，差别只在三处收窄——能持有的权限码、能看到的数据、登录能进的一侧。代价是权限码要逐个声明是否对外开放。
 
-**登记类别。** 业务包在 Feature 里登记，首页可选：
+**类别。** 类别是平台内建字典 `identity.external-party-categories`（「外部主体类别」，Identity 登记、种子建出、不能删）的项，平台运营在字典管理里增改、停用与排序，不用写代码。
 
-```csharp
-context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partner.label", HomePath: "/crm/partner-home"));
-```
+- 项编码即类别编码，存进主体；名称是显示名；项值是这类外部账号登录后的首页路由，留空用缺省首页。
+- 字典开箱没有项，打开演示数据时写客户、合作方、供应商三个示例。类别全平台一份，平台与租户两侧都从这里选，租户不能自建。
+- 停用的项不能再选给主体（`IDENTITY_VALIDATION_030`）；已归此类的主体照常能改别的字段，首页照旧。
+- 业务包要按类别做事（某类专属的首页、流程）时只认编码：经 `IDictItemReader` 读 `ExternalAccounts.CategoryDict`，由运营建同编码的项。
 
 **权限。** 权限码在 `<包>Permissions.All` 里标 `external: true` 才对外开放。
 
@@ -151,9 +152,9 @@ context.Services.AddExternalCategory(new ExternalCategory("partner", "crm.partne
 
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
-| `external-parties.list` / `get` / `categories` | `identity.external-parties.read` | 列表带主账号与账号数；详情带账号，主账号在前 |
-| `external-parties.create` | `identity.external-parties.create` | 类别必须登记过（`IDENTITY_VALIDATION_030`），编码重复为 `IDENTITY_CONFLICT_020` |
-| `external-parties.update` / `set-status` | `identity.external-parties.update` | 编码不能改；启停批量 |
+| `external-parties.list` / `get` / `categories` | `identity.external-parties.read` | 列表带主账号与账号数；详情带账号，主账号在前；类别按字典里的次序，停用的也列出（`disabled`） |
+| `external-parties.create` | `identity.external-parties.create` | 类别要在类别字典里且没停用（`IDENTITY_VALIDATION_030`），编码重复为 `IDENTITY_CONFLICT_020` |
+| `external-parties.update` / `set-status` | `identity.external-parties.update` | 编码不能改，换类别时同样核对；启停批量 |
 | `external-parties.attach-accounts` / `detach-accounts` / `set-master` | `identity.external-parties.update` | 只能挂本侧注册的、不是系统账号、也没挂在别处的用户（`IDENTITY_VALIDATION_031`）；没有主账号时第一个挂入的成为主账号 |
 | `external-parties.delete` | `identity.external-parties.delete` | 还挂着账号的不能删（`IDENTITY_CONFLICT_021`） |
 
@@ -424,7 +425,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 | 想做的事 | 怎么做 |
 | --- | --- |
-| 接入一类外部组织（经销商、门店） | 业务包 `AddExternalCategory` 登记类别与首页，权限码标 `external: true`，实体的「所属外部主体」列登记到维度 `identity.external-party`（见[数据权限](./data-permission#业务维度)） |
+| 接入一类外部组织（经销商、门店） | 平台运营在字典 `identity.external-party-categories` 里加类别、项值填首页，业务包按类别编码认它；权限码标 `external: true`，实体的「所属外部主体」列登记到维度 `identity.external-party`（见[数据权限](./data-permission#业务维度)） |
 | 登录时加一道自己的判定 | 实现 `Contracts` 的 `ILoginGuard`（`CheckAsync` 在开会话之前判定，失败即不签发、错误原样返回给调用方；`RecordFailureAsync` 在认证失败时计数），在 Feature 里登记；各种登录方式开会话之前与切换租户之前都会调用全部登录守卫 |
 | 新增一家第三方登录 | 提供方是 Identity 内置的协议实现（`IExternalLoginProvider`），协议类型由 `ExternalProviderTypes` 认，不是配置能扩展的：要在 Identity 包里实现协议并登记类型 |
 | 让某个操作要求二次验证 | 在 `[Operation]` 上写 `StepUpMaxAge = StepUpMaxAges.Sensitive`；只想在部署里加严的，用「二次验证规则」页 |
