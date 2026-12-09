@@ -12,12 +12,14 @@ import type { WorkflowDefinitionStatus } from '~/contracts'
 import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogContent, XhDialogRoot, XhDialogTitle, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XJsonBlock, XNumberInput } from '~/components'
 import { toast } from '~/composables'
 import { toPageRequest, toSchemaPageResult, workflowDefinitions, workflowInstances } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
 import { formatDate } from '~/utils'
 import MetadataModal from './DefinitionMetadataModal.vue'
+import { readFormSettings } from './designer/form-settings'
 import { serverDiagnostics } from './designer/server-diagnostics'
 import WorkflowDesigner from './designer/WorkflowDesigner.vue'
 import WorkflowGraphView from './designer/WorkflowGraphView.vue'
@@ -25,6 +27,7 @@ import WorkflowGraphView from './designer/WorkflowGraphView.vue'
 defineOptions({ name: 'WorkflowDefinitionsView' })
 
 const { t } = useI18n()
+const router = useRouter()
 
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 function reload() {
@@ -416,7 +419,22 @@ const startForm = ref({
   variables: '{}',
 })
 
-function openStart(row: WorkflowDefinitionRow) {
+/** 绑定了表单的流程只能填表发起：转到发起中心打开那张表；别的照旧手填变量 */
+async function openStart(row: WorkflowDefinitionRow) {
+  try {
+    const detail = await workflowDefinitions.get({ id: row.id })
+    if (readFormSettings(JSON.parse(detail.document) as Record<string, unknown>).binding) {
+      void router.push({
+        path: '/workflow/launch',
+        query: { name: row.name },
+      })
+      return
+    }
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
+    return
+  }
   startForm.value = {
     name: row.name,
     version: row.version,
@@ -523,7 +541,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'start':
       if (row)
-        openStart(row)
+        void openStart(row)
       break
     case 'publish':
     case 'newVersion':

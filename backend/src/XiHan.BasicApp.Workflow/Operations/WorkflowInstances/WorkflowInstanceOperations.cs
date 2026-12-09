@@ -126,11 +126,13 @@ public sealed class GetWorkflowInstance(IWorkflowEngine engine, IWorkflowDefinit
 /// </summary>
 /// <remarks>
 /// <c>POST /api/workflow-instances:start</c>。发起人是调用方；按名字取已发布的定义（给了版本取那个版本）。缺必填变量、定义不存在或没有已发布版本由引擎报（<c>WORKFLOW_*</c>）
+/// 绑定了表单的定义要填表发起、建单据，这里 <c>WORKFLOW_VALIDATION_123</c>（改走 <c>workflow-launches.start</c>）
 /// </remarks>
 /// <param name="engine">引擎</param>
 /// <param name="users">用户目录（发起人显示名）</param>
+/// <param name="catalog">定义目录（看定义有没有绑定表单）</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WorkflowPermissions.InstancesExecute)]
-public sealed class StartWorkflowInstance(IWorkflowEngine engine, IUserDirectory users) : IOperation<StartWorkflowInstanceRequest, WorkflowInstanceResponse>
+public sealed class StartWorkflowInstance(IWorkflowEngine engine, IUserDirectory users, IWorkflowDefinitionCatalog catalog) : IOperation<StartWorkflowInstanceRequest, WorkflowInstanceResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -146,6 +148,17 @@ public sealed class StartWorkflowInstance(IWorkflowEngine engine, IUserDirectory
         if (!variables.TryGetValue(out var values))
         {
             return variables.Error!;
+        }
+
+        var target = await catalog.FindPublishedAsync(new WorkflowName(request.Name), request.Version, context.CancellationToken).ConfigureAwait(false);
+        if (!target.TryGetValue(out var maybe))
+        {
+            return target.Error!;
+        }
+
+        if (maybe.TryGetValue(out var definition) && WorkflowFormDocument.BindingOf(definition).TryGetValue(out var form) && form.HasValue)
+        {
+            return Error.Validation(WorkflowErrors.LaunchRequired, WorkflowMessages.LaunchRequired, MessageArguments.Of(("name", request.Name)));
         }
 
         var started = await engine.StartAsync(

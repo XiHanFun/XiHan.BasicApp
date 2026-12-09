@@ -205,6 +205,12 @@ export type FileStorageStatus = (typeof FileStorageStatus)[number]
 export const FileUploadStatus = ['Uploading', 'Completed', 'Aborted', 'Expired', 'Failed'] as const
 export type FileUploadStatus = (typeof FileUploadStatus)[number]
 
+export const FormFieldAccess = ['Write', 'Read', 'Hidden'] as const
+export type FormFieldAccess = (typeof FormFieldAccess)[number]
+
+export const FormTemplateStatus = ['Active', 'Disabled'] as const
+export type FormTemplateStatus = (typeof FormTemplateStatus)[number]
+
 export const GrantSubjectKind = ['Role', 'User'] as const
 export type GrantSubjectKind = (typeof GrantSubjectKind)[number]
 
@@ -492,6 +498,8 @@ export const enums = {
   FileStatus,
   FileStorageStatus,
   FileUploadStatus,
+  FormFieldAccess,
+  FormTemplateStatus,
   GrantSubjectKind,
   ImportTaskStatus,
   ImportValueType,

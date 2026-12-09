@@ -10,6 +10,7 @@ Tier 0 基座：跨包共享的契约，不含任何装配与基础设施。
 | `Security/` | `PermissionDescriptor`（码、显示名、作用侧、是否审计、说明）与三段权限码文法；字段安全的 `IFieldSecurity`（由 Access 实现）、合并后的 `FieldRules`（打码、查询门控与写入决定）、`FieldMaskStrategy` 与实体登记 `AddFieldSecurityCatalog` |
 | `Settings/` | `IConfigValueReader`（参数的生效值：租户覆盖优先、停用视为不存在、没有值回落缺省值、加密值解密后返回）、`IDictItemReader`（按编码读平台字典的项：带附加值与上级编码，字典停用即空；`DictItemValue`）与 `INumberGenerator`（按规则码发号，带幂等键；`NumberRequest` / `NumberAllocation` / `NumberingScope`），由 `Settings` 包实现；内建参数的登记 `ConfigDescriptor` / `AddConfigCatalog`（各包登记，`Settings` 的种子写入）与数据类型 `ConfigDataType`；内建字典的登记 `DictDescriptor` / `AddDictCatalog` |
 | `Printing/` | 打印数据源的定义记录（字段契约与样例 JSON）与 `AddPrintDataSource` 登记：业务包登记，`Printing` 的注册表在启动时收下并校验；只是元数据，Printing 关掉时没有消费方 |
+| `Forms/` | 表单模板与单据的 `IFormRecords`（取启用的已发布模板、按字段权限 `FormAccess` 校验并合并提交的数据、按流程实例建单据与写回），由 `Forms` 实现；Forms 关掉时没有实现，消费方以 `IEnumerable<IFormRecords>` 注入 |
 | `Webhooks/` | 出站 Webhook 的入队 `IWebhookDispatcher`，与入站 Webhook 接收方的权限码声明 `AddWebhookReceiverPermissions`（按作用侧，`OpenPlatform` 启动时核对并授给接收方的服务主体），都由 `OpenPlatform` 实现 |
 | `AppInfo` / `TenantIds` | 应用名与版本；租户 ID 文法与平台属主常量 `platform` |
 

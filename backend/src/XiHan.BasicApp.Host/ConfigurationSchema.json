@@ -1959,6 +1959,17 @@
                 }
               }
             },
+            "Forms": {
+              "type": "object",
+              "description": "表单模板与流程单据；关掉后流程不能绑定表单，已绑定表单的流程不能发起",
+              "properties": {
+                "Enabled": {
+                  "type": "boolean",
+                  "description": "是否开启；不写即开启",
+                  "default": true
+                }
+              }
+            },
             "Workflow": {
               "type": "object",
               "description": "流程定义、流程实例与审批中心；引擎与它的表照旧（宿主恒装数据库工作流），关掉只关 BasicApp 的 Workflow 包",

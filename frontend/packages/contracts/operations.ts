@@ -39,6 +39,7 @@ export const routes = {
   'api-credentials.set-rate-limit': { method: 'POST', template: '/api/api-credentials:set-rate-limit', path: [], query: [], success: 200 },
   'api-credentials.set-status': { method: 'POST', template: '/api/api-credentials:set-status', path: [], query: [], success: 200 },
   'approvals.get': { method: 'GET', template: '/api/approvals/{id}', path: ['id'], query: ['taskId'], success: 200 },
+  'approvals.get-form': { method: 'GET', template: '/api/approvals/{id}:get-form', path: ['id'], query: ['taskId'], success: 200 },
   'approvals.list-cc': { method: 'POST', template: '/api/approvals:list-cc', path: [], query: [], success: 200 },
   'approvals.list-done': { method: 'POST', template: '/api/approvals:list-done', path: [], query: [], success: 200 },
   'approvals.list-started': { method: 'POST', template: '/api/approvals:list-started', path: [], query: [], success: 200 },
@@ -259,6 +260,15 @@ export const routes = {
   'files.update': { method: 'PUT', template: '/api/files/{id}', path: ['id'], query: [], success: 200 },
   'files.upload-session': { method: 'GET', template: '/api/files:upload-session', path: [], query: ['uploadId'], success: 200 },
   'files.verify-storage': { method: 'POST', template: '/api/files/{id}:verify-storage', path: ['id'], query: [], success: 200 },
+  'form-templates.create': { method: 'POST', template: '/api/form-templates', path: [], query: [], success: 201 },
+  'form-templates.delete': { method: 'DELETE', template: '/api/form-templates', path: [], query: ['ids'], success: 200 },
+  'form-templates.get': { method: 'GET', template: '/api/form-templates/{id}', path: ['id'], query: [], success: 200 },
+  'form-templates.get-version': { method: 'GET', template: '/api/form-templates/{id}:get-version', path: ['id'], query: ['version'], success: 200 },
+  'form-templates.list': { method: 'POST', template: '/api/form-templates:list', path: [], query: [], success: 200 },
+  'form-templates.list-versions': { method: 'GET', template: '/api/form-templates/{id}:list-versions', path: ['id'], query: [], success: 200 },
+  'form-templates.publish': { method: 'POST', template: '/api/form-templates/{id}:publish', path: ['id'], query: [], success: 200 },
+  'form-templates.set-status': { method: 'POST', template: '/api/form-templates/{id}:set-status', path: ['id'], query: [], success: 200 },
+  'form-templates.update': { method: 'PUT', template: '/api/form-templates/{id}', path: ['id'], query: [], success: 200 },
   'impersonation.candidates': { method: 'GET', template: '/api/impersonation:candidates', path: [], query: ['tenantId', 'keyword', 'pageIndex', 'pageSize'], success: 200 },
   'impersonation.start': { method: 'POST', template: '/api/impersonation:start', path: [], query: [], success: 200 },
   'impersonation.stop': { method: 'POST', template: '/api/impersonation:stop', path: [], query: [], success: 200 },
@@ -602,6 +612,7 @@ export const routes = {
   'workflow-definitions.disable': { method: 'POST', template: '/api/workflow-definitions:disable', path: [], query: [], success: 200 },
   'workflow-definitions.get': { method: 'GET', template: '/api/workflow-definitions/{id}', path: ['id'], query: [], success: 200 },
   'workflow-definitions.list': { method: 'POST', template: '/api/workflow-definitions:list', path: [], query: [], success: 200 },
+  'workflow-definitions.list-form-templates': { method: 'GET', template: '/api/workflow-definitions:list-form-templates', path: [], query: [], success: 200 },
   'workflow-definitions.new-version': { method: 'POST', template: '/api/workflow-definitions:new-version', path: [], query: [], success: 200 },
   'workflow-definitions.publish': { method: 'POST', template: '/api/workflow-definitions/{id}:publish', path: ['id'], query: [], success: 200 },
   'workflow-definitions.update': { method: 'PUT', template: '/api/workflow-definitions/{id}', path: ['id'], query: [], success: 200 },
@@ -614,6 +625,9 @@ export const routes = {
   'workflow-instances.start': { method: 'POST', template: '/api/workflow-instances:start', path: [], query: [], success: 200 },
   'workflow-instances.suspend': { method: 'POST', template: '/api/workflow-instances:suspend', path: [], query: [], success: 200 },
   'workflow-instances.terminate': { method: 'POST', template: '/api/workflow-instances:terminate', path: [], query: [], success: 200 },
+  'workflow-launches.get-form': { method: 'GET', template: '/api/workflow-launches:get-form', path: [], query: ['name'], success: 200 },
+  'workflow-launches.list': { method: 'GET', template: '/api/workflow-launches', path: [], query: [], success: 200 },
+  'workflow-launches.start': { method: 'POST', template: '/api/workflow-launches:start', path: [], query: [], success: 200 },
 } as const satisfies Record<string, RouteDef>
 
 export type OperationId = keyof typeof routes
@@ -677,6 +691,7 @@ export const apiCredentials = {
 /** 资源 `approvals` 的操作 */
 export const approvals = {
   get: (request: RequestOf<'approvals.get'>, options?: CallOptions) => invoke<RequestOf<'approvals.get'>, ResponseOf<'approvals.get'>>('approvals.get', routes['approvals.get'], request, options),
+  getForm: (request: RequestOf<'approvals.get-form'>, options?: CallOptions) => invoke<RequestOf<'approvals.get-form'>, ResponseOf<'approvals.get-form'>>('approvals.get-form', routes['approvals.get-form'], request, options),
   listCc: (request: RequestOf<'approvals.list-cc'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-cc'>, ResponseOf<'approvals.list-cc'>>('approvals.list-cc', routes['approvals.list-cc'], request, options),
   listDone: (request: RequestOf<'approvals.list-done'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-done'>, ResponseOf<'approvals.list-done'>>('approvals.list-done', routes['approvals.list-done'], request, options),
   listStarted: (request: RequestOf<'approvals.list-started'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-started'>, ResponseOf<'approvals.list-started'>>('approvals.list-started', routes['approvals.list-started'], request, options),
@@ -1017,6 +1032,19 @@ export const files = {
   update: (request: RequestOf<'files.update'>, options?: CallOptions) => invoke<RequestOf<'files.update'>, ResponseOf<'files.update'>>('files.update', routes['files.update'], request, options),
   uploadSession: (request: RequestOf<'files.upload-session'>, options?: CallOptions) => invoke<RequestOf<'files.upload-session'>, ResponseOf<'files.upload-session'>>('files.upload-session', routes['files.upload-session'], request, options),
   verifyStorage: (request: RequestOf<'files.verify-storage'>, options?: CallOptions) => invoke<RequestOf<'files.verify-storage'>, ResponseOf<'files.verify-storage'>>('files.verify-storage', routes['files.verify-storage'], request, options),
+}
+
+/** 资源 `form-templates` 的操作 */
+export const formTemplates = {
+  create: (request: RequestOf<'form-templates.create'>, options?: CallOptions) => invoke<RequestOf<'form-templates.create'>, ResponseOf<'form-templates.create'>>('form-templates.create', routes['form-templates.create'], request, options),
+  delete: (request: RequestOf<'form-templates.delete'>, options?: CallOptions) => invoke<RequestOf<'form-templates.delete'>, ResponseOf<'form-templates.delete'>>('form-templates.delete', routes['form-templates.delete'], request, options),
+  get: (request: RequestOf<'form-templates.get'>, options?: CallOptions) => invoke<RequestOf<'form-templates.get'>, ResponseOf<'form-templates.get'>>('form-templates.get', routes['form-templates.get'], request, options),
+  getVersion: (request: RequestOf<'form-templates.get-version'>, options?: CallOptions) => invoke<RequestOf<'form-templates.get-version'>, ResponseOf<'form-templates.get-version'>>('form-templates.get-version', routes['form-templates.get-version'], request, options),
+  list: (request: RequestOf<'form-templates.list'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list'>, ResponseOf<'form-templates.list'>>('form-templates.list', routes['form-templates.list'], request, options),
+  listVersions: (request: RequestOf<'form-templates.list-versions'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list-versions'>, ResponseOf<'form-templates.list-versions'>>('form-templates.list-versions', routes['form-templates.list-versions'], request, options),
+  publish: (request: RequestOf<'form-templates.publish'>, options?: CallOptions) => invoke<RequestOf<'form-templates.publish'>, ResponseOf<'form-templates.publish'>>('form-templates.publish', routes['form-templates.publish'], request, options),
+  setStatus: (request: RequestOf<'form-templates.set-status'>, options?: CallOptions) => invoke<RequestOf<'form-templates.set-status'>, ResponseOf<'form-templates.set-status'>>('form-templates.set-status', routes['form-templates.set-status'], request, options),
+  update: (request: RequestOf<'form-templates.update'>, options?: CallOptions) => invoke<RequestOf<'form-templates.update'>, ResponseOf<'form-templates.update'>>('form-templates.update', routes['form-templates.update'], request, options),
 }
 
 /** 资源 `impersonation` 的操作 */
@@ -1628,6 +1656,7 @@ export const workflowDefinitions = {
   disable: (request: RequestOf<'workflow-definitions.disable'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.disable'>, ResponseOf<'workflow-definitions.disable'>>('workflow-definitions.disable', routes['workflow-definitions.disable'], request, options),
   get: (request: RequestOf<'workflow-definitions.get'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.get'>, ResponseOf<'workflow-definitions.get'>>('workflow-definitions.get', routes['workflow-definitions.get'], request, options),
   list: (request: RequestOf<'workflow-definitions.list'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.list'>, ResponseOf<'workflow-definitions.list'>>('workflow-definitions.list', routes['workflow-definitions.list'], request, options),
+  listFormTemplates: (request: RequestOf<'workflow-definitions.list-form-templates'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.list-form-templates'>, ResponseOf<'workflow-definitions.list-form-templates'>>('workflow-definitions.list-form-templates', routes['workflow-definitions.list-form-templates'], request, options),
   newVersion: (request: RequestOf<'workflow-definitions.new-version'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.new-version'>, ResponseOf<'workflow-definitions.new-version'>>('workflow-definitions.new-version', routes['workflow-definitions.new-version'], request, options),
   publish: (request: RequestOf<'workflow-definitions.publish'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.publish'>, ResponseOf<'workflow-definitions.publish'>>('workflow-definitions.publish', routes['workflow-definitions.publish'], request, options),
   update: (request: RequestOf<'workflow-definitions.update'>, options?: CallOptions) => invoke<RequestOf<'workflow-definitions.update'>, ResponseOf<'workflow-definitions.update'>>('workflow-definitions.update', routes['workflow-definitions.update'], request, options),
@@ -1644,4 +1673,11 @@ export const workflowInstances = {
   start: (request: RequestOf<'workflow-instances.start'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.start'>, ResponseOf<'workflow-instances.start'>>('workflow-instances.start', routes['workflow-instances.start'], request, options),
   suspend: (request: RequestOf<'workflow-instances.suspend'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.suspend'>, ResponseOf<'workflow-instances.suspend'>>('workflow-instances.suspend', routes['workflow-instances.suspend'], request, options),
   terminate: (request: RequestOf<'workflow-instances.terminate'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.terminate'>, ResponseOf<'workflow-instances.terminate'>>('workflow-instances.terminate', routes['workflow-instances.terminate'], request, options),
+}
+
+/** 资源 `workflow-launches` 的操作 */
+export const workflowLaunches = {
+  getForm: (request: RequestOf<'workflow-launches.get-form'>, options?: CallOptions) => invoke<RequestOf<'workflow-launches.get-form'>, ResponseOf<'workflow-launches.get-form'>>('workflow-launches.get-form', routes['workflow-launches.get-form'], request, options),
+  list: (request: RequestOf<'workflow-launches.list'>, options?: CallOptions) => invoke<RequestOf<'workflow-launches.list'>, ResponseOf<'workflow-launches.list'>>('workflow-launches.list', routes['workflow-launches.list'], request, options),
+  start: (request: RequestOf<'workflow-launches.start'>, options?: CallOptions) => invoke<RequestOf<'workflow-launches.start'>, ResponseOf<'workflow-launches.start'>>('workflow-launches.start', routes['workflow-launches.start'], request, options),
 }

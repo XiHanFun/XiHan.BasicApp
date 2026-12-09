@@ -188,7 +188,7 @@ public sealed class WorkflowDefinitionsTests : IDisposable
     }
 
     [Fact]
-    public async Task DemoData_SeedsFourDefinitionsOnce_AndOrganizationAssigneesFollowTheRules()
+    public async Task DemoData_SeedsTheDefinitionsOnce_AndOrganizationAssigneesFollowTheRules()
     {
         await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
         await server.SeedDefaultsAsync();
@@ -198,6 +198,14 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         var definitions = await ListAsync(server, "workflow-definitions", admin);
         Assert.Equal(WorkflowDemoSeeder.Names.Order(StringComparer.Ordinal), definitions.Select(static d => d.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
         Assert.All(definitions, static d => Assert.Equal(("Published", 1), (d.GetProperty("status").GetString(), d.GetProperty("version").GetInt32())));
+
+        // 发起中心：绑定表单的演示流程填演示模板「请假申请单」，主管意见在开始节点隐藏；管理员填好即可发起
+        var launch = Assert.Single((await SendAsync(server, HttpMethod.Get, "/api/workflow-launches", null, admin)).Body.GetProperty("items").EnumerateArray());
+        Assert.Equal(("demo-leave-form", "demo.leave-form"), (launch.GetProperty("name").GetString(), launch.GetProperty("templateCode").GetString()));
+        var form = (await SendAsync(server, HttpMethod.Get, "/api/workflow-launches:get-form?name=demo-leave-form", null, admin)).Body;
+        Assert.Equal("Hidden", form.GetProperty("access").GetProperty("fields").GetProperty("managerOpinion").GetString());
+        var launched = await SendAsync(server, HttpMethod.Post, "/api/workflow-launches:start", Json(new { name = "demo-leave-form", version = 1, data = """{"leaveType":"annual","startDate":"2026-12-21","days":2,"reason":"回家探亲"}""" }), admin);
+        Assert.Equal(HttpStatusCode.OK, launched.Status);
 
         // 选人：本租户的在用账号、角色、岗位与部门
         // 关键字匹配登录名或显示名：演示账号的显示名都以「演示」开头
@@ -225,10 +233,14 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-leave", "lead", """{"days":5}"""));
         Assert.Equal(["admin", "manager"], await FirstTaskAssigneesAsync("demo-procurement", "lead", "{}"));
         Assert.Equal(["hr"], await FirstTaskAssigneesAsync("demo-onboarding", "admin", """{"employeeName":"Newcomer"}"""));
+        Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-leave-form", "lead", """{"days":2,"reason":"回家探亲"}"""));
 
         // 发起人自己是负责人时往上数一级；整条链上都是自己时没有受理人，按策略自动通过（报销走到大额判断后由总经理审批）
         Assert.Equal(["admin"], await FirstTaskAssigneesAsync("demo-expense", "manager", """{"amount":20000}"""));
         Assert.Equal(["admin"], await FirstTaskAssigneesAsync("demo-expense", "admin", """{"amount":20000}"""));
+
+        // 请假（表单）由管理员自己发起时排除自己后没有上级，兜底转给管理员
+        Assert.Equal(["admin"], await FirstTaskAssigneesAsync("demo-leave-form", "admin", """{"days":2,"reason":"回家探亲"}"""));
     }
 
     [Fact]
@@ -253,7 +265,7 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         await on.RunSeedersAsync();
         var superadmin = (await AuthFlowTests.LoginAsync(on, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
         var (_, body) = await on.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:permissions", token: superadmin));
-        Assert.Equal(["workflow.approvals", "workflow.definitions", "workflow.instances"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()!).Where(static p => p.StartsWith("workflow.", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(["workflow.approvals", "workflow.definitions", "workflow.instances", "workflow.launch"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()!).Where(static p => p.StartsWith("workflow.", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList());
         var page = MenuTrees.Find(body.GetProperty("menus"), "workflow.definitions");
         Assert.Equal(("/workflow/definitions", "workflow/definitions/index"), (page.GetProperty("route").GetString(), page.GetProperty("component").GetString()));
     }

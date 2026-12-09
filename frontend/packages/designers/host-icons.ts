@@ -8,6 +8,7 @@
  */
 
 export {
+  ClipboardCheckIcon,
   FileTextIcon,
   PrinterIcon,
   ReceiptIcon,

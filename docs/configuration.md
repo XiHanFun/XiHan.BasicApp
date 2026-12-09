@@ -623,6 +623,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `Workbench` | 工作台 | 登录后落到第一个有权限的页面，前端把 `VITE_HOME_PATH` 留空 |
 | `Printing` | 打印模板 | 其他包登记的打印数据源没有消费方，见[打印模板](./backend/printing) |
 | `Chat` | 在线聊天与聊天审计 | 聊天 Hub 与附件上传端点不映射，Organization 的部门归属事件没有订阅方，见[在线聊天](./backend/chat) |
+| `Forms` | 表单模板与流程单据 | 流程不能绑定表单，已绑定的流程不能发起，发起中心显示未启用，见[表单与发起中心](./backend/forms) |
 | `Workflow` | 流程定义、流程实例与审批中心 | 引擎与它的表照旧（宿主恒装数据库工作流）；其他包登记的审批业务没有消费方，见[工作流](./backend/workflow) |
 | `CodeGeneration` | 代码生成（只在平台一侧） | 已登记的外部数据源连接不再建立，产物包下载端点不映射，见[代码生成](./backend/code-generation) |
 | `AI` | AI 提供商、提示词、知识库与助手 | 框架的工具目录与 MCP 工具照常，聊天照常、助手入口隐藏，见[AI 能力](./backend/ai) |

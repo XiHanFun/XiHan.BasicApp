@@ -1,7 +1,7 @@
 /**
  * 流程定义设计器挂进菜单栏的宿主操作（workflow-host-extension.ts）的单元测试
  *
- * 锁定：只有引擎定义 JSON 一条，进「文件」菜单，只在开发者模式开着时有，执行时交给宿主；
+ * 锁定：表单设置进「文件」菜单与工具栏；引擎定义 JSON 进「文件」菜单，只在开发者模式开着时有；执行时都交给宿主；
  * 回列表走设计器自带的关闭钮（closable），不再有「返回列表」宿主命令
  */
 import { describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import { createWorkflowHostExtension, WORKFLOW_HOST_COMMANDS } from '@/modules/w
 function setup() {
   const actions = {
     openEngineJson: vi.fn(),
+    openFormSettings: vi.fn(),
   }
   const extension = createWorkflowHostExtension({
     t: key => key,
@@ -31,10 +32,14 @@ function setup() {
 }
 
 describe('落点与文案', () => {
-  it('只有引擎定义 JSON，进文件菜单；没有返回列表', () => {
+  it('表单设置与引擎定义 JSON 两条，进文件菜单；没有返回列表', () => {
     const { extension } = setup()
 
     expect(extension.commands?.map(item => [item.id, item.placement])).toEqual([
+      [
+        WORKFLOW_HOST_COMMANDS.formSettings,
+        ['menubar:file', 'toolbar'],
+      ],
       [
         WORKFLOW_HOST_COMMANDS.engineJson,
         ['menubar:file'],
@@ -46,6 +51,7 @@ describe('落点与文案', () => {
     const { extension, label } = setup()
 
     expect(extension.commands?.every(item => item.id.startsWith(`${extension.id}.`) && item.icon !== undefined)).toBe(true)
+    expect(label(WORKFLOW_HOST_COMMANDS.formSettings)).toBe('workflow.designer.form.title')
     expect(label(WORKFLOW_HOST_COMMANDS.engineJson)).toBe('workflow.designer.engine_json')
   })
 })
@@ -62,11 +68,13 @@ describe('开发者模式', () => {
 })
 
 describe('执行', () => {
-  it('交给宿主', () => {
+  it('都交给宿主', () => {
     const { command, actions } = setup()
 
     command(WORKFLOW_HOST_COMMANDS.engineJson).run?.({} as never)
 
     expect(actions.openEngineJson).toHaveBeenCalledTimes(1)
+    command(WORKFLOW_HOST_COMMANDS.formSettings).run?.({} as never)
+    expect(actions.openFormSettings).toHaveBeenCalledTimes(1)
   })
 })

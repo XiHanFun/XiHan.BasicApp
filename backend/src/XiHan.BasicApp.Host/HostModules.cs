@@ -33,6 +33,14 @@ public sealed record HostModules
     public bool Chat { get; init; } = true;
 
     /// <summary>
+    /// 表单模块
+    /// </summary>
+    /// <remarks>
+    /// 表单模板与单据；流程经 Contracts 用它绑定表单，关掉后流程不能绑定表单
+    /// </remarks>
+    public bool Forms { get; init; } = true;
+
+    /// <summary>
     /// 工作流模块
     /// </summary>
     /// <remarks>
@@ -70,7 +78,7 @@ public sealed record HostModules
     public static HostModules FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return new HostModules { Workbench = Enabled(configuration, "Workbench"), Printing = Enabled(configuration, "Printing"), Chat = Enabled(configuration, "Chat"), Workflow = Enabled(configuration, "Workflow"), CodeGeneration = Enabled(configuration, "CodeGeneration"), AI = Enabled(configuration, "AI"), Plugins = Enabled(configuration, "Plugins") };
+        return new HostModules { Workbench = Enabled(configuration, "Workbench"), Printing = Enabled(configuration, "Printing"), Chat = Enabled(configuration, "Chat"), Forms = Enabled(configuration, "Forms"), Workflow = Enabled(configuration, "Workflow"), CodeGeneration = Enabled(configuration, "CodeGeneration"), AI = Enabled(configuration, "AI"), Plugins = Enabled(configuration, "Plugins") };
     }
 
     private static bool Enabled(IConfiguration configuration, string module)

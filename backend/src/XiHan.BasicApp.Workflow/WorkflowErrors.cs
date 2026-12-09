@@ -114,4 +114,43 @@ public static class WorkflowErrors
     /// 只能撤回自己发起的流程
     /// </summary>
     public const string WithdrawNotStarter = "WORKFLOW_DENIED_102";
+
+    /// <summary>
+    /// 表单绑定写得不对
+    /// </summary>
+    /// <remarks>
+    /// 定义的 <c>properties.form</c>、节点的 <c>FormFields</c> 写法不对，模板或版本不可用，字段不在模板里，审批业务的定义绑定了表单，或表单模块没开
+    /// </remarks>
+    public const string FormBindingInvalid = "WORKFLOW_VALIDATION_121";
+
+    /// <summary>
+    /// 可发起范围写得不对
+    /// </summary>
+    public const string StartersInvalid = "WORKFLOW_VALIDATION_122";
+
+    /// <summary>
+    /// 绑定了表单的流程要从发起中心发起
+    /// </summary>
+    public const string LaunchRequired = "WORKFLOW_VALIDATION_123";
+
+    /// <summary>
+    /// 发起中心没有这个流程
+    /// </summary>
+    /// <remarks>
+    /// 没有已发布的版本、没有绑定表单，或是审批业务的流程
+    /// </remarks>
+    public const string LaunchNotFound = "WORKFLOW_NOTFOUND_121";
+
+    /// <summary>
+    /// 调用方不在可发起范围里
+    /// </summary>
+    public const string LaunchDenied = "WORKFLOW_DENIED_121";
+
+    /// <summary>
+    /// 表单模块没有开启
+    /// </summary>
+    /// <remarks>
+    /// 绑定了表单的流程不能发起，也不能提交表单数据
+    /// </remarks>
+    public const string FormsUnavailable = "WORKFLOW_UNAVAILABLE_121";
 }

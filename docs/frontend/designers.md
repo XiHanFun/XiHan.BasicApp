@@ -1,6 +1,6 @@
 # 设计器接入
 
-本页说明 BasicApp 前端怎样接入打印设计器与流程设计器，两款设计器共用的接线，以及前后端的分工；也给出接入表单、报表设计器的思路。适用于要改设计器页面、在业务里调打印，或要再接一款设计器的前端开发者。
+本页说明 BasicApp 前端怎样接入打印、流程与表单三款设计器，它们共用的接线，以及前后端的分工；也给出接入报表设计器的思路。适用于要改设计器页面、在业务里调打印或填表，或要再接一款设计器的前端开发者。
 
 设计器本身的用法（元素属性、事件、扩展点、模板格式）见各自的文档站：
 
@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 打印设计器 | `@xihan-print/*` | 已接入：打印模板页、业务页面打印 | [print.docs.xihanfun.com](https://print.docs.xihanfun.com/) |
 | 流程设计器 | `@xihan-flow/*` | 已接入：流程定义页、流程图查看 | [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com/) |
-| 表单设计器 | `@xihan-form/*` | 尚未内置 | [form.docs.xihanfun.com](https://form.docs.xihanfun.com/) |
+| 表单设计器 | `@xihan-form/*` | 已接入：表单模板页、发起中心与审批详情的填表 | [form.docs.xihanfun.com](https://form.docs.xihanfun.com/) |
 | 报表设计器 | `@xihan-report/*` | 尚未内置 | [report.docs.xihanfun.com](https://report.docs.xihanfun.com/) |
 
 ## 设计器在这里是什么
@@ -17,10 +17,10 @@
 
 | 宿主职责 | 在 BasicApp 里 |
 | --- | --- |
-| 持久化 | 后端能力包的操作（`print-templates.*`、`workflow-definitions.*`） |
+| 持久化 | 后端能力包的操作（`print-templates.*`、`workflow-definitions.*`、`form-templates.*`） |
 | 权限 | 后端操作的权限码；前端按同一个码隐藏按钮 |
-| 取数 | 打印走数据源目录与业务页面交来的数据；流程走后端的活动类型目录 |
-| 服务端复核 | 打印模板保存时做最小结构校验；流程定义发布时做结构校验 |
+| 取数 | 打印走数据源目录与业务页面交来的数据；流程走后端的活动类型目录；填表走流程绑定的已发布模板与单据 |
+| 服务端复核 | 打印模板保存时做最小结构校验；流程定义发布时做结构校验；表单模板发布时做结构校验，提交的数据按模板与字段权限复核 |
 | 界面接线 | `packages/designers` 与 `packages/printing` |
 
 这样分的好处是设计器可以单独发版、单独测试，BasicApp 升级设计器时只动接线层；代价是要写一层接线，把语言、图标、设置这些应用里的东西接到 Web Components 上。下面讲的就是这层接线。
@@ -32,7 +32,7 @@
 模块页面不直接依赖 npm 上的设计器包，而是经应用内的两个包取：
 
 - `~/printing`（`packages/printing`）：打印的公共能力，任何模块都可以用它打印；
-- `~/designers`（`packages/designers`）：设计器共用的接线，以及流程设计器的接口与 WorkflowJson 换算。
+- `~/designers`（`packages/designers`）：设计器共用的接线，流程设计器的接口与 WorkflowJson 换算，以及表单设计器、渲染器的接口与按字段权限填表。
 
 这样设计器包的升级、换名、拆分只影响这两个包，业务模块不跟着改。
 
@@ -40,20 +40,20 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `frontend/pnpm-workspace.yaml` | catalog 里声明 `@xihan-print/*`、`@xihan-flow/*` 与 `@xihan-ui/*` 的版本范围，是唯一的版本约束 |
+| `frontend/pnpm-workspace.yaml` | catalog 里声明 `@xihan-print/*`、`@xihan-flow/*`、`@xihan-form/*` 与 `@xihan-ui/*` 的版本范围，是唯一的版本约束 |
 | `packages/printing/package.json` | `@xihan-print/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`web-components` 等，都写 `catalog:` |
-| `packages/designers/package.json` | `@xihan-flow/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`icons`、`web-components` 等 |
+| `packages/designers/package.json` | `@xihan-flow/core`、`runtime`、`designer`，`@xihan-form/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`icons`、`web-components` 等 |
 | `vite.config.ts` | `isCustomElement: tag => tag.startsWith('xh-')`，让 Vue 把 `xh-` 标签当原生元素，不去解析成组件 |
 
 设计器代码按需加载，不进首屏：
 
-- 编辑页在组件 `setup` 里调 `ensurePrintDesigner()`（`~/printing/designer`）或 `ensureFlowDesigner()`（`~/designers/flow-designer`）注册元素，可重复调用；设计器的代码与样式随这两个子路径一起引入，包入口不导出它们。
-- 只看流程图的页面用 `ensureFlowViewer()`（`~/designers/flow`），不带上设计器的代码。
+- 编辑页在组件 `setup` 里调 `ensurePrintDesigner()`（`~/printing/designer`）、`ensureFlowDesigner()`（`~/designers/flow-designer`）或 `ensureFormDesigner()`（`~/designers/form-designer`）注册元素，可重复调用；设计器的代码与样式随这几个子路径一起引入，包入口不导出它们。
+- 只看流程图的页面用 `ensureFlowViewer()`（`~/designers/flow`），填表的页面用 `ensureFormRenderer()`（`~/designers/form`），都不带上设计器的代码。
 - 打印的排版运行时与本地打印客户端的 SDK 在第一次打印时才加载（`loadPrintRuntime`），整个页面共用一个客户端连接，第一次用到时才连。
 
 ## 共用接线
 
-`packages/designers` 放每款设计器都要的接线，打印与流程两款共用，长相与行为一致：
+`packages/designers` 放每款设计器都要的接线，三款共用，长相与行为一致：
 
 | 能力 | 入口 | 做什么 |
 | --- | --- | --- |
@@ -162,30 +162,42 @@ await directPrintByCode('demo.delivery-note', data, { title: '送货单' })
 
 发布被后端拒绝时，响应的字段级错误按 JSON 路径（如 `nodes[2].properties.Cron`）落到对应的节点与连线上：页面打开草稿的设计器，把问题标在图上。
 
+## 表单设计器
+
+### 页面
+
+- 表单模板页（`src/modules/forms/views/templates`）：列表与元数据弹窗在页面里，「设计」满屏打开 `FormTemplateEditor`，它承载 `<xh-form-designer>`；保存只写草稿，「发布」（菜单栏「文件」与工具栏）把草稿定成新版本，没有修改权限时设计器只读。
+- 流程设计器的「表单设置」（`FormSettingsModal`）选模板、可发起范围与字段 × 节点的权限，写回定义文档后整份换进画布，可撤销。
+- 发起中心与审批详情用 `WorkflowFormView` 填表，它承载 `<xh-form-renderer>`。
+
+### 按字段权限填表
+
+`~/designers/form` 的 `applyFormAccess(controller, document, access)` 在渲染器就绪后按节点的字段权限对顶层字段设隐藏与只读；`pickWritable(values, document, access)` 从表单数据里只取可写的字段，提交前先过渲染器的整表校验，问题标在字段上。服务端按同一份权限再核一遍，见[表单与发起中心](../backend/forms#服务端校验什么)。
+
 ## 前后端分工
 
 | 事情 | 前端 | 后端 |
 | --- | --- | --- |
 | 画模板、画流程 | 设计器 | 不参与 |
-| 保存 | 设计器的保存命令 → 页面调操作 | 打印模板做最小结构校验后原样保存；流程定义存为草稿，不做结构校验 |
-| 校验 | 设计器内置的完整校验与 BasicApp 的规则 | 流程发布时做结构校验，失败给字段级错误 |
+| 保存 | 设计器的保存命令 → 页面调操作 | 打印模板做最小结构校验后原样保存；流程定义与表单模板存为草稿，不做结构校验 |
+| 校验 | 设计器内置的完整校验与 BasicApp 的规则 | 流程与表单发布时做结构校验，失败给字段级错误；填表提交按模板与字段权限复核 |
 | 谁能改 | 按权限码隐藏入口 | 操作权限、作用域（全局模板与租户模板） |
 | 数据 | 打印由页面交数据进来；样例只在浏览器内存 | 数据源目录、活动类型目录 |
 | 执行 | 浏览器打印与客户端直打 | 流程引擎执行实例 |
 
-前端的校验只为早点告诉用户哪里不对；保存与发布是否成立，以后端为准。见[打印服务](../backend/printing)与[工作流](../backend/workflow)。
+前端的校验只为早点告诉用户哪里不对；保存与发布是否成立，以后端为准。见[打印服务](../backend/printing)、[工作流](../backend/workflow)与[表单与发起中心](../backend/forms)。
 
-## 表单设计器与报表设计器
+## 报表设计器
 
-BasicApp 尚未内置表单设计器与报表设计器：没有对应的后端能力包、操作与页面，前端也没有声明 `@xihan-form/*`、`@xihan-report/*` 依赖。
+BasicApp 尚未内置报表设计器：没有对应的后端能力包、操作与页面，前端也没有声明 `@xihan-report/*` 依赖。
 
-以下是**二次开发时的接入思路**，按已接入两款的做法类推，不是现有功能：
+以下是**二次开发时的接入思路**，按已接入三款的做法类推，不是现有功能：
 
-1. **后端先行**：建一个能力包存表单或报表定义（操作、权限码、页面登记），保存时做服务端复核；报表另要提供取数操作，按设计器的取数回调交回明细或聚合。见[新增能力包](../backend/package)。
-2. **声明依赖**：在 `frontend/pnpm-workspace.yaml` 的 catalog 里加 `@xihan-form/*` 或 `@xihan-report/*`，在 `packages/designers`（或新建一个应用内共用包）的 `package.json` 里写 `catalog:`。
-3. **接线**：仿照 `~/designers/flow` 写注册函数（`ensureFormDesigner()` 之类），里面调 `registerXhElementsLocale` 登记语言包；设计器只在编辑页按需注册，渲染器、查看器与设计器分开引入。
-4. **页面**：模块里做列表页与满屏编辑器，挂 `<xh-form-designer>` 或 `<xh-report-designer>`，设置用 `useDesignerSettings(pageCode)`，标题与状态栏用 `DesignerMenubarTitle`、`DesignerStatusText`，宿主操作写成设计器扩展。
-5. **运行时**：业务页面用 `<xh-form-renderer>` 填表、`<xh-report-viewer>` 看报表，数据与提交仍走后端操作。
+1. **后端先行**：建一个能力包存报表定义（操作、权限码、页面登记），保存时做服务端复核，另要提供取数操作，按设计器的取数回调交回明细或聚合。见[新增能力包](../backend/package)。
+2. **声明依赖**：在 `frontend/pnpm-workspace.yaml` 的 catalog 里加 `@xihan-report/*` 与最短发布时长的豁免，在 `packages/designers`（或新建一个应用内共用包）的 `package.json` 里写 `catalog:`。
+3. **接线**：仿照 `~/designers/form-designer` 写注册函数，里面调 `registerXhElementsLocale` 登记语言包；设计器只在编辑页按需注册，查看器与设计器分开引入。
+4. **页面**：模块里做列表页与满屏编辑器，挂 `<xh-report-designer>`，设置用 `useDesignerSettings(pageCode)`，标题与状态栏用 `DesignerMenubarTitle`、`DesignerStatusText`，宿主操作写成设计器扩展。
+5. **运行时**：业务页面用 `<xh-report-viewer>` 看报表，数据仍走后端操作。
 
 设计器那一侧要怎么集成，见[表单设计器的宿主集成](https://form.docs.xihanfun.com/guide/host)与[报表设计器的宿主集成](https://report.docs.xihanfun.com/guide/host)。
 

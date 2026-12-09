@@ -10,6 +10,7 @@ using XiHan.BasicApp.Chat;
 using XiHan.BasicApp.CodeGeneration;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Files;
+using XiHan.BasicApp.Forms;
 using XiHan.BasicApp.Host.Endpoints;
 using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Identity.Infrastructure.External;
@@ -179,6 +180,11 @@ public static class BasicAppHost
             if (modules.Chat)
             {
                 xihan.UseFeature<ChatFeature>();
+            }
+
+            if (modules.Forms)
+            {
+                xihan.UseFeature<FormsFeature>();
             }
 
             if (modules.Workflow)

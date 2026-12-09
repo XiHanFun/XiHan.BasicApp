@@ -1,0 +1,224 @@
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using System.Text.Json.Nodes;
+using XiHan.BasicApp.Contracts.Forms;
+using XiHan.BasicApp.Forms;
+using XiHan.BasicApp.Forms.Domain.Services;
+
+namespace XiHan.BasicApp.Integration.Tests;
+
+/// <summary>
+/// 验证表单文档的结构校验与提交数据的合并校验
+/// </summary>
+/// <remarks>
+/// 文档：格式版本、数据键文法与作用域内唯一、容器区域；布局容器对数据透明、列表容器自成作用域
+/// 数据：不认识的字段、不可写字段改值即拒绝（同值放过）、静态锁住的字段、形状与固定选项、必填与必须勾选、长度、范围、正则（作者的提示），有联动的字段不核对必填；子表的行数与行内字段
+/// </remarks>
+public sealed class FormValuesTests
+{
+    /// <summary>
+    /// 测试用的请假单
+    /// </summary>
+    /// <remarks>
+    /// 原因必填 2 到 20 字、天数 0.5 到 30、类型固定选项、栅格里的手机号、最多 3 行的明细子表、带联动的同意勾选、只读的编号与一条分隔线
+    /// </remarks>
+    internal const string LeaveSchema = """
+        {"schemaVersion":1,"settings":{},"children":[
+          {"id":"n-reason","type":"field","kind":"textarea","key":"reason","basic":{"label":"Reason"},"validation":[{"kind":"required"},{"kind":"length","min":2,"max":20}]},
+          {"id":"n-days","type":"field","kind":"number","key":"days","basic":{"label":"Days"},"validation":[{"kind":"required"},{"kind":"range","min":0.5,"max":30}]},
+          {"id":"n-type","type":"field","kind":"select","key":"leaveType","basic":{"label":"Type","initialValue":"annual"},"data":{"options":[{"label":"Annual","value":"annual"},{"label":"Sick","value":"sick"}]}},
+          {"id":"n-grid","type":"container","kind":"grid","regions":[{"children":[
+            {"id":"n-phone","type":"field","kind":"text","key":"phone","basic":{"label":"Phone"},"validation":[{"kind":"pattern","pattern":"1\\d{10}","message":"Use an 11-digit mobile number"}]}
+          ]}]},
+          {"id":"n-items","type":"container","kind":"subtable","key":"items","basic":{"title":"Items"},"validation":[{"kind":"length","max":3}],"regions":[{"children":[
+            {"id":"n-item","type":"field","kind":"text","key":"item","basic":{"label":"Item"},"validation":[{"kind":"required"}]},
+            {"id":"n-amount","type":"field","kind":"number","key":"amount","basic":{"label":"Amount"}}
+          ]}]},
+          {"id":"n-agree","type":"field","kind":"checkbox","key":"agree","basic":{"label":"Agree"},"validation":[{"kind":"accepted"}],"linkage":[{"id":"l1"}]},
+          {"id":"n-serial","type":"field","kind":"text","key":"serial","basic":{"label":"Serial","readOnly":true,"initialValue":"AUTO"}},
+          {"id":"n-line","type":"static","kind":"divider"}
+        ]}
+        """;
+
+    private static readonly FormAccess _start = new(FormFieldAccess.Write, new Dictionary<string, FormFieldAccess>());
+
+    private static FormSchema Leave() => FormSchema.Parse(LeaveSchema).ValueOrThrow();
+
+    private static JsonObject Valid() => new()
+    {
+        ["reason"] = "Family trip",
+        ["days"] = 2.5,
+        ["leaveType"] = "sick",
+        ["phone"] = "13800000000",
+        ["items"] = new JsonArray(new JsonObject { ["item"] = "Ticket", ["amount"] = 120 }),
+    };
+
+    private static string? CodeOf(JsonObject submitted, FormAccess? access = null, JsonObject? current = null)
+    {
+        var schema = Leave();
+        var merged = FormValues.Merge(schema, access ?? _start, current ?? schema.Initial(), submitted);
+        return merged.IsSuccess ? null : merged.Error!.Code;
+    }
+
+    [Fact]
+    public void Schema_SummarizesTopLevelFields_ThroughLayoutContainers()
+    {
+        var schema = Leave();
+        Assert.Equal(["reason", "days", "leaveType", "phone", "items", "agree", "serial"], schema.Summary().Select(static f => f.Key));
+        var items = Assert.Single(schema.Summary(), static f => f.Key == "items");
+        Assert.True(items.IsList);
+        Assert.Equal("Items", items.Label);
+        Assert.Equal("subtable", items.Kind);
+        var initial = schema.Initial();
+        Assert.Equal("annual", initial["leaveType"]!.GetValue<string>());
+        Assert.Equal("AUTO", initial["serial"]!.GetValue<string>());
+        Assert.Equal(2, initial.Count);
+    }
+
+    [Theory]
+    [InlineData("not json", FormsMessages.SchemaSyntax)]
+    [InlineData("[]", FormsMessages.SchemaRoot)]
+    [InlineData("""{"schemaVersion":2,"children":[]}""", FormsMessages.SchemaVersion)]
+    [InlineData("""{"schemaVersion":"1","children":[]}""", FormsMessages.SchemaVersion)]
+    [InlineData("""{"schemaVersion":1}""", FormsMessages.SchemaChildren)]
+    [InlineData("""{"schemaVersion":1,"children":[1]}""", FormsMessages.SchemaNodeType)]
+    [InlineData("""{"schemaVersion":1,"children":[{"id":"x","type":"widget"}]}""", FormsMessages.SchemaNodeType)]
+    [InlineData("""{"schemaVersion":1,"children":[{"id":"x","type":"field","kind":"text","key":"1abc"}]}""", FormsMessages.SchemaKeyInvalid)]
+    [InlineData("""{"schemaVersion":1,"children":[{"id":"x","type":"field","kind":"text"}]}""", FormsMessages.SchemaKeyInvalid)]
+    [InlineData("""{"schemaVersion":1,"children":[{"id":"a","type":"field","kind":"text","key":"k"},{"id":"g","type":"container","kind":"grid","regions":[{"children":[{"id":"b","type":"field","kind":"text","key":"k"}]}]}]}""", FormsMessages.SchemaKeyDuplicate)]
+    [InlineData("""{"schemaVersion":1,"children":[{"id":"g","type":"container","kind":"grid"}]}""", FormsMessages.SchemaRegions)]
+    [InlineData("""{"schemaVersion":1,"children":[{"id":"g","type":"container","kind":"grid","regions":[{}]}]}""", FormsMessages.SchemaRegions)]
+    public void Schema_RejectsMalformedDocuments(string json, string message)
+    {
+        var parsed = FormSchema.Parse(json);
+        Assert.True(parsed.IsFailure);
+        Assert.Equal(FormsErrors.SchemaInvalid, parsed.Error!.Code);
+        Assert.Equal(message, parsed.Error.MessageKey);
+    }
+
+    [Fact]
+    public void Schema_ListContainers_HaveTheirOwnKeyScope()
+    {
+        var parsed = FormSchema.Parse("""{"schemaVersion":1,"children":[{"id":"a","type":"field","kind":"text","key":"name"},{"id":"t","type":"container","kind":"subform","key":"rows","regions":[{"children":[{"id":"b","type":"field","kind":"text","key":"name"}]}]}]}""");
+        Assert.True(parsed.IsSuccess);
+        Assert.Equal(["name", "rows"], parsed.ValueOrThrow().Fields.Select(static f => f.Key));
+    }
+
+    [Fact]
+    public void Merge_StartsFromInitialValues_AndKeepsLockedFields()
+    {
+        var schema = Leave();
+        var merged = FormValues.Merge(schema, _start, schema.Initial(), Valid());
+        Assert.True(merged.IsSuccess, merged.Error?.Code);
+        var result = merged.ValueOrThrow();
+        Assert.Equal("AUTO", result.Data["serial"]!.GetValue<string>());
+        Assert.Equal("sick", result.Data["leaveType"]!.GetValue<string>());
+        Assert.False(result.Changed.ContainsKey("serial"));
+
+        // 静态只读的字段：交回原值放过，改了即拒绝
+        var same = Valid();
+        same["serial"] = "AUTO";
+        Assert.Null(CodeOf(same));
+        var changed = Valid();
+        changed["serial"] = "HACKED";
+        Assert.Equal(FormsErrors.FieldNotWritable, CodeOf(changed));
+    }
+
+    [Fact]
+    public void Merge_RejectsUnknownFields_AndValuesThatBreakTheRules()
+    {
+        var unknown = Valid();
+        unknown["salary"] = 1;
+        Assert.Equal(FormsErrors.FieldUnknown, CodeOf(unknown));
+
+        var cases = new (string Key, JsonNode? Value)[]
+        {
+            ("reason", null),
+            ("reason", "   "),
+            ("reason", "x"),
+            ("reason", new string('x', 21)),
+            ("reason", 12),
+            ("days", 31),
+            ("days", 0.1),
+            ("days", "2"),
+            ("leaveType", "unpaid"),
+            ("phone", "12345"),
+            ("agree", "yes"),
+            ("items", new JsonObject()),
+            ("items", new JsonArray(new JsonObject { ["amount"] = 1 })),
+            ("items", new JsonArray(new JsonObject { ["item"] = "a" }, new JsonObject { ["item"] = "b" }, new JsonObject { ["item"] = "c" }, new JsonObject { ["item"] = "d" })),
+            ("items", new JsonArray(new JsonObject { ["item"] = "a", ["amount"] = "x" })),
+        };
+        foreach (var (key, value) in cases)
+        {
+            var submitted = Valid();
+            submitted[key] = value;
+            Assert.True(CodeOf(submitted) == FormsErrors.FieldInvalid, $"{key} = {value?.ToJsonString() ?? "null"}");
+        }
+
+        var strayRowKey = Valid();
+        strayRowKey["items"] = new JsonArray(new JsonObject { ["item"] = "a", ["extra"] = 1 });
+        Assert.Equal(FormsErrors.FieldUnknown, CodeOf(strayRowKey));
+    }
+
+    [Fact]
+    public void Merge_UsesTheAuthorsMessage_AndSkipsRequiredOnLinkedFields()
+    {
+        var schema = Leave();
+        var submitted = Valid();
+        submitted["phone"] = "12345";
+        var merged = FormValues.Merge(schema, _start, schema.Initial(), submitted);
+        Assert.Equal(FormsMessages.FieldCustom, merged.Error!.MessageKey);
+        Assert.Equal("Use an 11-digit mobile number", merged.Error.Details!["message"]);
+        Assert.Equal("Phone", merged.Error.Details["field"]);
+
+        // 有联动的「同意」不核对必须勾选（联动可能把它藏起来）；没填的非必填字段放过
+        var minimal = new JsonObject { ["reason"] = "Short", ["days"] = 1, ["agree"] = false };
+        Assert.Null(CodeOf(minimal));
+        var missing = new JsonObject { ["days"] = 1 };
+        var required = FormValues.Merge(schema, _start, schema.Initial(), missing);
+        Assert.Equal(FormsMessages.FieldRequired, required.Error!.MessageKey);
+    }
+
+    [Fact]
+    public void Merge_AtATask_OnlyAcceptsWritableFields_AndReportsWhatChanged()
+    {
+        var schema = Leave();
+        var record = FormValues.Merge(schema, _start, schema.Initial(), Valid()).ValueOrThrow().Data;
+        var approver = new FormAccess(FormFieldAccess.Read, new Dictionary<string, FormFieldAccess> { ["days"] = FormFieldAccess.Write, ["phone"] = FormFieldAccess.Hidden });
+
+        // 整份交回、只改可写字段：放过，只报改了的那一个
+        var whole = (JsonObject)record.DeepClone();
+        whole["days"] = 3;
+        var merged = FormValues.Merge(schema, approver, record, whole);
+        Assert.True(merged.IsSuccess, merged.Error?.Code);
+        Assert.Equal(["days"], merged.ValueOrThrow().Changed.Select(static p => p.Key));
+        Assert.Equal(3, merged.ValueOrThrow().Data["days"]!.GetValue<int>());
+
+        // 只读与隐藏的字段改值即拒绝；可写字段照样按规则校验
+        foreach (var key in new[] { "reason", "phone" })
+        {
+            var submitted = new JsonObject { [key] = "13900000000" };
+            Assert.Equal(FormsErrors.FieldNotWritable, CodeOf(submitted, approver, record));
+        }
+
+        Assert.Equal(FormsErrors.FieldInvalid, CodeOf(new JsonObject { ["days"] = 99 }, approver, record));
+        Assert.Equal(FormsErrors.FieldNotWritable, CodeOf(new JsonObject { ["days"] = 3 }, FormAccess.ReadOnly, record));
+
+        // 隐藏字段不给看
+        var visible = approver.Visible(record);
+        Assert.False(visible.ContainsKey("phone"));
+        Assert.True(visible.ContainsKey("reason"));
+    }
+
+    [Fact]
+    public void Same_TreatsMissingAsNull_NumbersByValue_AndIgnoresKeyOrder()
+    {
+        Assert.True(FormValues.Same(null, JsonValue.Create((string?)null)));
+        Assert.True(FormValues.Same(JsonNode.Parse("2"), JsonNode.Parse("2.0")));
+        Assert.True(FormValues.Same(JsonNode.Parse("""{"a":1,"b":[1,2]}"""), JsonNode.Parse("""{"b":[1,2],"a":1}""")));
+        Assert.False(FormValues.Same(JsonNode.Parse("[1,2]"), JsonNode.Parse("[2,1]")));
+        Assert.False(FormValues.Same(JsonNode.Parse("\"1\""), JsonNode.Parse("1")));
+    }
+}

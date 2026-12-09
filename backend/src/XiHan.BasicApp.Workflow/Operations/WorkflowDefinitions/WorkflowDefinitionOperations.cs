@@ -81,11 +81,13 @@ public sealed class GetWorkflowDefinition(IWorkflowDefinitionCatalog catalog, Wo
 /// </summary>
 /// <remarks>
 /// <c>POST /api/workflow-definitions</c>。文档按框架的 WorkflowJson 读（不合法即 <c>WORKFLOW_VALIDATION_001</c>），ID 由框架分配，版本按同名最大版本加一；建草稿不做结构校验，发布时才校验
+/// 绑定的表单、节点字段权限与可发起范围在建草稿、改草稿与发布时都核对（<c>WORKFLOW_VALIDATION_121</c> / <c>122</c>），没写模板版本即补成最新的已发布版本
 /// </remarks>
 /// <param name="catalog">定义目录</param>
 /// <param name="business">审批业务登记表</param>
+/// <param name="forms">流程与表单的衔接（核对表单绑定）</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WorkflowPermissions.DefinitionsCreate)]
-public sealed class CreateWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business) : IOperation<CreateWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
+public sealed class CreateWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business, WorkflowForms forms) : IOperation<CreateWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -103,6 +105,12 @@ public sealed class CreateWorkflowDefinition(IWorkflowDefinitionCatalog catalog,
             return parsed.Error!;
         }
 
+        var bound = await forms.BindAsync(definition, context).ConfigureAwait(false);
+        if (bound.IsFailure)
+        {
+            return bound.Error!;
+        }
+
         var created = await catalog.CreateAsync(definition, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var draft) ? WorkflowDefinitionDetailResponse.From(draft, business) : created.Error!;
     }
@@ -116,8 +124,9 @@ public sealed class CreateWorkflowDefinition(IWorkflowDefinitionCatalog catalog,
 /// </remarks>
 /// <param name="catalog">定义目录</param>
 /// <param name="business">审批业务登记表</param>
+/// <param name="forms">流程与表单的衔接（核对表单绑定）</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WorkflowPermissions.DefinitionsUpdate)]
-public sealed class UpdateWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business) : IOperation<UpdateWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
+public sealed class UpdateWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business, WorkflowForms forms) : IOperation<UpdateWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -141,6 +150,12 @@ public sealed class UpdateWorkflowDefinition(IWorkflowDefinitionCatalog catalog,
             return parsed.Error!;
         }
 
+        var bound = await forms.BindAsync(definition, context).ConfigureAwait(false);
+        if (bound.IsFailure)
+        {
+            return bound.Error!;
+        }
+
         var updated = await catalog.UpdateAsync(definition, context.CancellationToken).ConfigureAwait(false);
         return updated.TryGetValue(out var draft) ? WorkflowDefinitionDetailResponse.From(draft, business) : updated.Error!;
     }
@@ -155,8 +170,9 @@ public sealed class UpdateWorkflowDefinition(IWorkflowDefinitionCatalog catalog,
 /// </remarks>
 /// <param name="catalog">定义目录</param>
 /// <param name="business">审批业务登记表</param>
+/// <param name="forms">流程与表单的衔接（核对表单绑定）</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WorkflowPermissions.DefinitionsUpdate)]
-public sealed class PublishWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business) : IOperation<PublishWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
+public sealed class PublishWorkflowDefinition(IWorkflowDefinitionCatalog catalog, WorkflowBusinessRegistry business, WorkflowForms forms) : IOperation<PublishWorkflowDefinitionRequest, WorkflowDefinitionDetailResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -181,6 +197,12 @@ public sealed class PublishWorkflowDefinition(IWorkflowDefinitionCatalog catalog
             {
                 return guarded.Error!;
             }
+        }
+
+        var bound = await forms.BindAsync(definition, context).ConfigureAwait(false);
+        if (bound.IsFailure)
+        {
+            return bound.Error!;
         }
 
         var published = await catalog.PublishAsync(definition.Id, context.CancellationToken).ConfigureAwait(false);

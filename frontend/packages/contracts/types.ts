@@ -526,6 +526,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals/{id}:get-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get approval form
+         * @description Read the record with the field access of the node of the caller's pending task; read-only without one.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["approvals.get-form"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/{id}:withdraw": {
         parameters: {
             query?: never;
@@ -4948,6 +4970,172 @@ export interface paths {
         get: operations["files.upload-session"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a form template
+         * @description Creates a form template on the caller's side: the code is unique on the side and cannot change; without a document the form starts blank, and a new template has no published version.
+         *
+         *     Requires permission forms.form-templates.create (Create form templates).
+         */
+        post: operations["form-templates.create"];
+        /**
+         * Delete form templates
+         * @description Deletes disabled form templates of the caller's side in bulk; enabled ones are rejected item by item. Versions and records are kept.
+         *
+         *     Requires permission forms.form-templates.delete (Delete form templates).
+         */
+        delete: operations["form-templates.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a form template
+         * @description Returns a form template of the caller's side, including its draft document.
+         *
+         *     Requires permission forms.form-templates.read (Read form templates).
+         */
+        get: operations["form-templates.get"];
+        /**
+         * Update a form template
+         * @description Edits the name, category, description, order and draft document of a form template (the code cannot change); published versions stay as they are. Send back the concurrency stamp you read.
+         *
+         *     Requires permission forms.form-templates.update (Update form templates).
+         */
+        put: operations["form-templates.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates/{id}:get-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a form template version
+         * @description Returns the document and fields of a published version of a form template.
+         *
+         *     Requires permission forms.form-templates.read (Read form templates).
+         */
+        get: operations["form-templates.get-version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates/{id}:list-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List form template versions
+         * @description Lists the published versions of a form template, newest first (without documents).
+         *
+         *     Requires permission forms.form-templates.read (Read form templates).
+         */
+        get: operations["form-templates.list-versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates/{id}:publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a form template
+         * @description Publishes the draft as a new version (the version number goes up by one): the draft must be well-formed with at least one field, and is rejected when it equals the latest version. Workflows refer to forms by code and version.
+         *
+         *     Requires permission forms.form-templates.update (Update form templates).
+         */
+        post: operations["form-templates.publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates/{id}:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable a form template
+         * @description Enables or disables a form template of the caller's side; a disabled template cannot be bound by new workflows nor started from bound ones, while existing records still display.
+         *
+         *     Requires permission forms.form-templates.update (Update form templates).
+         */
+        post: operations["form-templates.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List form templates
+         * @description Pages through the caller's side's form templates (without the draft document), filtered by keyword, status and category.
+         *
+         *     Requires permission forms.form-templates.read (Read form templates).
+         */
+        post: operations["form-templates.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11778,6 +11966,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflow-definitions:list-form-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List bindable form templates
+         * @description List the enabled, published form templates on the current side with the fields of their latest version, for the designer's form settings.
+         *
+         *     Requires permission workflow.workflow-definitions.read (Read workflow definitions).
+         */
+        get: operations["workflow-definitions.list-form-templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflow-definitions:new-version": {
         parameters: {
             query?: never;
@@ -11992,6 +12202,72 @@ export interface paths {
          *     Requires permission workflow.workflow-instances.execute (Execute workflow instances).
          */
         post: operations["workflow-instances.terminate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-launches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List launchable workflows
+         * @description List the published workflows with a form that the caller may start.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["workflow-launches.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-launches:get-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get launch form
+         * @description Read the form document a workflow is bound to and the field access of its start node.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["workflow-launches.get-form"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflow-launches:start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start with a form
+         * @description Validate the form data against the start node's field access, then start the workflow and create the record.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["workflow-launches.start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15142,6 +15418,89 @@ export interface components {
          * @enum {string}
          */
         FileUploadStatus: "Uploading" | "Completed" | "Aborted" | "Expired" | "Failed";
+        /** @enum {string} */
+        FormFieldAccess: "Write" | "Read" | "Hidden";
+        FormFieldInfo: {
+            key: string;
+            kind: string;
+            label: string;
+            isList: boolean;
+        };
+        /** @description 表单模板的列表项 */
+        FormTemplateResponse: {
+            /**
+             * Format: uuid
+             * @description 主键
+             */
+            id: string;
+            /** @description 模板编码 */
+            templateCode: string;
+            /** @description 模板名称 */
+            templateName: string;
+            /** @description 分类 */
+            category?: string | null;
+            /** @description 说明 */
+            description?: string | null;
+            /** @description 状态 */
+            status: components["schemas"]["FormTemplateStatus"];
+            /**
+             * Format: int32
+             * @description 最新的已发布版本，0 即从没发布过
+             */
+            publishedVersion: number;
+            /**
+             * Format: int32
+             * @description 排序号
+             */
+            order: number;
+            /** @description 并发戳：修改、发布与启停时原样交回 */
+            concurrencyStamp: string;
+            /**
+             * Format: date-time
+             * @description 创建时间（UTC）
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 修改时间（UTC）
+             */
+            modifiedAt?: string | null;
+        };
+        /**
+         * @description 表单模板的启停状态
+         * @enum {string}
+         */
+        FormTemplateStatus: "Active" | "Disabled";
+        FormTemplateSummary: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            category?: string | null;
+            /** Format: int32 */
+            version: number;
+            fields: components["schemas"]["FormFieldInfo"][];
+        };
+        /** @description 表单模板的一个已发布版本（不带文档） */
+        FormTemplateVersionResponse: {
+            /**
+             * Format: int32
+             * @description 版本
+             */
+            version: number;
+            /**
+             * Format: int32
+             * @description 顶层字段数
+             */
+            fieldCount: number;
+            /** @description 发布人（主体 ID） */
+            createdBy?: string | null;
+            /**
+             * Format: date-time
+             * @description 发布时间（UTC）
+             */
+            createdAt: string;
+        };
         GpuInfo: {
             name?: string | null;
             vendor?: string | null;
@@ -19150,6 +19509,29 @@ export interface components {
             /** @description 单据数据（JSON 文本；单据已不存在时为空） */
             data?: string | null;
         };
+        /** @description 单据与调用方的字段权限 */
+        WorkflowApprovalFormDetailResponse: {
+            /** @description 表单模板编码 */
+            templateCode: string;
+            /** @description 表单模板名称 */
+            templateName: string;
+            /**
+             * Format: int32
+             * @description 模板版本
+             */
+            templateVersion: number;
+            /** @description 表单文档（JSON） */
+            schema: string;
+            /** @description 单据数据（JSON 对象文本），已去掉对调用方隐藏的字段 */
+            data: string;
+            /** @description 调用方的字段权限 */
+            access: components["schemas"]["WorkflowFormAccessResponse"];
+            /**
+             * Format: uuid
+             * @description 按这条待办给的权限；没有待办（只读）时为空
+             */
+            taskId?: string | null;
+        };
         /** @description 我发起的里的一条 */
         WorkflowApprovalInstanceResponse: {
             /**
@@ -19363,6 +19745,15 @@ export interface components {
         };
         /** @enum {string} */
         WorkflowDefinitionStatus: "Draft" | "Published" | "Disabled" | "Archived";
+        /** @description 字段权限 */
+        WorkflowFormAccessResponse: {
+            /** @description 没列出的字段的权限 */
+            default: components["schemas"]["FormFieldAccess"];
+            /** @description 字段键到权限 */
+            fields: {
+                [key: string]: components["schemas"]["FormFieldAccess"];
+            };
+        };
         /** @description 流程实例（列表的一行） */
         WorkflowInstanceResponse: {
             /**
@@ -19422,6 +19813,26 @@ export interface components {
         };
         /** @enum {string} */
         WorkflowInstanceStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Terminated";
+        /** @description 一个可发起的流程 */
+        WorkflowLaunchResponse: {
+            /** @description 定义名 */
+            name: string;
+            /**
+             * Format: int32
+             * @description 最新的已发布版本
+             */
+            version: number;
+            /** @description 显示名（没写即定义名） */
+            title: string;
+            /** @description 说明 */
+            description?: string | null;
+            /** @description 分类 */
+            category?: string | null;
+            /** @description 表单模板编码 */
+            templateCode: string;
+            /** @description 表单模板名称 */
+            templateName: string;
+        };
         /** @description 一次节点执行 */
         WorkflowNodeInstanceResponse: {
             /**
@@ -21693,6 +22104,46 @@ export interface operations {
                         task?: components["schemas"]["WorkflowApprovalTaskResponse"] | null;
                         /** @description 审批轨迹：发起、办理 / 转办 / 加签 / 抄送与无人时的自动处理（按时间）、结束或当前待办 */
                         timeline: components["schemas"]["WorkflowApprovalTimelineItem"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "approvals.get-form": {
+        parameters: {
+            query?: {
+                /** @description 按哪条待办的节点权限给（空即调用方在这个实例里的第一条待办） */
+                taskId?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description 实例 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 审批的表单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 表单模块是否开着 */
+                        enabled: boolean;
+                        /** @description 实例的单据；流程没有绑定表单时为空 */
+                        form?: components["schemas"]["WorkflowApprovalFormDetailResponse"] | null;
                     };
                 };
             };
@@ -35084,6 +35535,612 @@ export interface operations {
                         endedAt?: string | null;
                         /** @description 已上传的分片编号（上传中才有） */
                         uploadedParts: number[];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description form-templates.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 模板编码（本侧唯一、创建后不可改） */
+                    templateCode: string;
+                    /** @description 模板名称 */
+                    templateName: string;
+                    /** @description 分类 */
+                    category?: string | null;
+                    /** @description 说明 */
+                    description?: string | null;
+                    /** @description 草稿：表单设计器的文档 */
+                    draftSchema?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 排序号
+                     */
+                    order?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 表单模板的详情 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 模板编码 */
+                        templateCode: string;
+                        /** @description 模板名称 */
+                        templateName: string;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["FormTemplateStatus"];
+                        /** @description 草稿：表单设计器的文档 */
+                        draftSchema: string;
+                        /**
+                         * Format: int32
+                         * @description 最新的已发布版本，0 即从没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 并发戳：修改、发布与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.delete": {
+        parameters: {
+            query: {
+                /** @description 模板 ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 模板 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表单模板的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 模板编码 */
+                        templateCode: string;
+                        /** @description 模板名称 */
+                        templateName: string;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["FormTemplateStatus"];
+                        /** @description 草稿：表单设计器的文档 */
+                        draftSchema: string;
+                        /**
+                         * Format: int32
+                         * @description 最新的已发布版本，0 即从没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 并发戳：修改、发布与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 模板 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description form-templates.update 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 模板 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /** @description 模板名称 */
+                    templateName: string;
+                    /** @description 草稿：表单设计器的文档 */
+                    draftSchema: string;
+                    /** @description 分类 */
+                    category?: string | null;
+                    /** @description 说明 */
+                    description?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 排序号
+                     */
+                    order?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 表单模板的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 模板编码 */
+                        templateCode: string;
+                        /** @description 模板名称 */
+                        templateName: string;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["FormTemplateStatus"];
+                        /** @description 草稿：表单设计器的文档 */
+                        draftSchema: string;
+                        /**
+                         * Format: int32
+                         * @description 最新的已发布版本，0 即从没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 并发戳：修改、发布与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.get-version": {
+        parameters: {
+            query: {
+                /** @description 版本 */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description 模板 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表单模板的一个已发布版本 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 模板 ID
+                         */
+                        templateId: string;
+                        /** @description 模板编码 */
+                        templateCode: string;
+                        /** @description 模板名称 */
+                        templateName: string;
+                        /**
+                         * Format: int32
+                         * @description 版本
+                         */
+                        version: number;
+                        /** @description 表单设计器的文档 */
+                        schema: string;
+                        /** @description 顶层的数据字段 */
+                        fields: components["schemas"]["FormFieldInfo"][];
+                        /** @description 发布人（主体 ID） */
+                        createdBy?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 发布时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.list-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 模板 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表单模板的版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 按版本降序 */
+                        items: components["schemas"]["FormTemplateVersionResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 模板 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description form-templates.publish 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 模板 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 表单模板的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 模板编码 */
+                        templateCode: string;
+                        /** @description 模板名称 */
+                        templateName: string;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["FormTemplateStatus"];
+                        /** @description 草稿：表单设计器的文档 */
+                        draftSchema: string;
+                        /**
+                         * Format: int32
+                         * @description 最新的已发布版本，0 即从没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 并发戳：修改、发布与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 模板 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description form-templates.set-status 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 模板 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /** @description 目标状态 */
+                    status: components["schemas"]["FormTemplateStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description 表单模板的详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 模板编码 */
+                        templateCode: string;
+                        /** @description 模板名称 */
+                        templateName: string;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 状态 */
+                        status: components["schemas"]["FormTemplateStatus"];
+                        /** @description 草稿：表单设计器的文档 */
+                        draftSchema: string;
+                        /**
+                         * Format: int32
+                         * @description 最新的已发布版本，0 即从没发布过
+                         */
+                        publishedVersion: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 并发戳：修改、发布与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["FormTemplateResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
                     };
                 };
             };
@@ -56198,6 +57255,40 @@ export interface operations {
             };
         };
     };
+    "workflow-definitions.list-form-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 设计器可绑定的表单模板 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 表单模块是否开着（关掉时设计器不出绑定项） */
+                        enabled: boolean;
+                        /** @description 启用且已发布的模板，带最新版本的字段 */
+                        items: components["schemas"]["FormTemplateSummary"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "workflow-definitions.new-version": {
         parameters: {
             query?: never;
@@ -56704,6 +57795,200 @@ export interface operations {
                     "application/json": {
                         succeeded: string[];
                         failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-launches.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 发起中心 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 表单模块是否开着（关掉时没有可发起的流程） */
+                        enabled: boolean;
+                        /** @description 调用方可发起的流程，按分类、标题排 */
+                        items: components["schemas"]["WorkflowLaunchResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-launches.get-form": {
+        parameters: {
+            query: {
+                /** @description 定义名 */
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 发起表单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 定义名 */
+                        name: string;
+                        /**
+                         * Format: int32
+                         * @description 定义版本（发起时原样带回）
+                         */
+                        version: number;
+                        /** @description 显示名 */
+                        title: string;
+                        /** @description 说明 */
+                        description?: string | null;
+                        /** @description 分类 */
+                        category?: string | null;
+                        /** @description 表单模板编码 */
+                        templateCode: string;
+                        /** @description 表单模板名称 */
+                        templateName: string;
+                        /**
+                         * Format: int32
+                         * @description 绑定的模板版本
+                         */
+                        templateVersion: number;
+                        /** @description 表单文档（JSON） */
+                        schema: string;
+                        /** @description 开始节点的字段权限 */
+                        access: components["schemas"]["WorkflowFormAccessResponse"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-launches.start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 填表发起 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 定义名 */
+                    name: string;
+                    /**
+                     * Format: int32
+                     * @description 定义版本（取发起表单时给的；其间这个版本停用了即不可发起）
+                     */
+                    version: number;
+                    /** @description 实例标题，空即取定义的显示名 */
+                    displayName?: string | null;
+                    /** @description 表单数据（JSON 对象文本），空即全用缺省值 */
+                    data?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 流程实例（列表的一行） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 实例 ID
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 定义 ID
+                         */
+                        definitionId: string;
+                        /** @description 定义名 */
+                        definitionName: string;
+                        /**
+                         * Format: int32
+                         * @description 定义版本
+                         */
+                        definitionVersion: number;
+                        /** @description 标题（发起时给的显示名，没给取定义的显示名） */
+                        title: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["WorkflowInstanceStatus"];
+                        /** @description 关联 ID（审批业务的单据 ID） */
+                        correlationId?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description 发起人
+                         */
+                        starterId?: string | null;
+                        /** @description 发起人显示名 */
+                        starterName?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description 父实例（子流程）
+                         */
+                        parentInstanceId?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 子流程深度，顶层为 0
+                         */
+                        depth: number;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 结束时间
+                         */
+                        endedAt?: string | null;
+                        /** @description 结论 */
+                        outcome?: string | null;
+                        /** @description 故障信息 */
+                        faultMessage?: string | null;
                     };
                 };
             };

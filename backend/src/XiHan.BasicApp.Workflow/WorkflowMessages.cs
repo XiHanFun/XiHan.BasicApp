@@ -412,6 +412,123 @@ public static class WorkflowMessages
     /// </remarks>
     public const string PublicEventApprovalCompleted = "workflow.public_events.approval_completed";
 
+    /// <summary>
+    /// 表单绑定的写法不对
+    /// </summary>
+    public const string FormBindingInvalid = "workflow.form.binding_invalid";
+
+    /// <summary>
+    /// 节点字段权限的写法不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>
+    /// </remarks>
+    public const string FormFieldsInvalid = "workflow.form.fields_invalid";
+
+    /// <summary>
+    /// 没绑定表单的节点写了字段权限
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>
+    /// </remarks>
+    public const string FormFieldsUnbound = "workflow.form.fields_unbound";
+
+    /// <summary>
+    /// 字段不在绑定的模板里
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>、<c>field</c>、<c>template</c>、<c>version</c>
+    /// </remarks>
+    public const string FormFieldUnknown = "workflow.form.field_unknown";
+
+    /// <summary>
+    /// 表单模块没开时不能绑定
+    /// </summary>
+    public const string FormsDisabled = "workflow.form.forms_disabled";
+
+    /// <summary>
+    /// 审批业务的定义不能绑定表单
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>（定义名）
+    /// </remarks>
+    public const string FormBusinessForbidden = "workflow.form.business_forbidden";
+
+    /// <summary>
+    /// 模板没有可用的已发布版本
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>template</c>
+    /// </remarks>
+    public const string FormTemplateUnavailable = "workflow.form.template_unavailable";
+
+    /// <summary>
+    /// 模板的这个版本不可用
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>template</c>、<c>version</c>
+    /// </remarks>
+    public const string FormVersionUnavailable = "workflow.form.version_unavailable";
+
+    /// <summary>
+    /// 表单模块没开时不能发起或提交
+    /// </summary>
+    public const string FormsUnavailable = "workflow.form.unavailable";
+
+    /// <summary>
+    /// 可发起范围的写法不对
+    /// </summary>
+    public const string StartersInvalid = "workflow.launch.starters_invalid";
+
+    /// <summary>
+    /// 绑定了表单的流程要从发起中心发起
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string LaunchRequired = "workflow.launch.required";
+
+    /// <summary>
+    /// 发起中心没有这个流程
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string LaunchNotFound = "workflow.launch.not_found";
+
+    /// <summary>
+    /// 调用方不在可发起范围里
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string LaunchDenied = "workflow.launch.denied";
+
+    /// <summary>
+    /// 设计器可选表单模板的说明
+    /// </summary>
+    public const string ListFormTemplatesDescription = "workflow_definitions.list_form_templates.description";
+
+    /// <summary>
+    /// 发起中心列表的说明
+    /// </summary>
+    public const string ListLaunchesDescription = "workflow_launches.list.description";
+
+    /// <summary>
+    /// 发起表单的说明
+    /// </summary>
+    public const string GetLaunchDescription = "workflow_launches.get_form.description";
+
+    /// <summary>
+    /// 从发起中心发起的说明
+    /// </summary>
+    public const string StartLaunchDescription = "workflow_launches.start.description";
+
+    /// <summary>
+    /// 办理页表单的说明
+    /// </summary>
+    public const string GetApprovalFormDescription = "approvals.get_form.description";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(WorkflowMessages)));
 
     /// <summary>

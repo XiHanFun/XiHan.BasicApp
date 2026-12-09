@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Forms;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Users;
@@ -19,10 +20,11 @@ namespace XiHan.BasicApp.Workflow.Seeds;
 /// 演示流程种子
 /// </summary>
 /// <remarks>
-/// 号段 900 + 模块偏移 30，<c>BasicApp:Seed:EnableDemoData</c> 打开才写。在演示租户 <c>demo</c> 里建并发布四个演示流程：
+/// 号段 900 + 模块偏移 30，<c>BasicApp:Seed:EnableDemoData</c> 打开才写。在演示租户 <c>demo</c> 里建并发布五个演示流程：
 /// 费用报销（直属主管或签，超过 10000 再由总经理审批）、请假（两级主管依次审批，找不到人转管理员，抄送人事，超过 3 天再由人事部审批）、
 /// 采购（指定用户会签与总部负责人审核并行，汇聚后总经理审批，120 秒没办走超时）、入职（设置变量、人事准备抄送发起人、导师确认、等 60 秒、
-/// 逐件起采购子流程、差旅报销子流程）。定义是嵌入的 WorkflowJson，<c>$user:登录名$</c> 换成演示成员的用户 ID（缺了谁就不建那个流程）；
+/// 逐件起采购子流程、差旅报销子流程）、请假申请（绑定表单演示种子的「请假申请单」，在发起中心填表发起，直属上级审批时填主管意见，超过 3 天再由人事部审批）
+/// 定义是嵌入的 WorkflowJson，<c>$user:登录名$</c> 换成演示成员的用户 ID（缺了谁就不建那个流程）；绑定的表单取不到（表单模块关着、模板没发布）也不建；
 /// 按名字只首写（这个名字已有任何版本即跳过）。流程数据在租户分区，经 <see cref="ITenantScopeRunner"/> 以 <c>demo</c> 另起一次调用写入
 /// </remarks>
 /// <param name="runner">按租户发起调用的运行器</param>
@@ -35,9 +37,9 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
     public const string DemoTenantId = "demo";
 
     /// <summary>
-    /// 四个演示流程的名字（子流程在前，发起时按名字取已发布的版本）
+    /// 演示流程的名字（子流程在前，发起时按名字取已发布的版本）
     /// </summary>
-    public static IReadOnlyList<string> Names { get; } = ["demo-expense", "demo-leave", "demo-procurement", "demo-onboarding"];
+    public static IReadOnlyList<string> Names { get; } = ["demo-expense", "demo-leave", "demo-procurement", "demo-onboarding", "demo-leave-form"];
 
     /// <inheritdoc />
     public string Name => "workflow.demo";
@@ -89,6 +91,11 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
             }
 
             var json = (JsonObject)JsonNode.Parse(document)!;
+            if (!await FormAvailableAsync(json, context).ConfigureAwait(false))
+            {
+                continue;
+            }
+
             json["id"] = WorkflowIds.ToEngine(Guid.CreateVersion7());
             json["version"] ??= 1;
             var parsed = WorkflowJson.DeserializeDefinition(json.ToJsonString());
@@ -111,6 +118,26 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
         }
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// 定义绑定的表单能否取到：没绑表单即能
+    /// </summary>
+    private static async ValueTask<bool> FormAvailableAsync(JsonObject definition, InvocationContext context)
+    {
+        if (definition["properties"]?["form"] is not JsonObject form)
+        {
+            return true;
+        }
+
+        var records = context.Services.GetServices<IFormRecords>().SingleOrDefault();
+        if (records is null)
+        {
+            return false;
+        }
+
+        var found = await records.FindPublishedAsync(form["template"]!.GetValue<string>(), form["version"]?.GetValue<int>(), context).ConfigureAwait(false);
+        return found.IsSuccess;
     }
 
     private static bool TryResolve(string document, Dictionary<string, string> ids, out string resolved)

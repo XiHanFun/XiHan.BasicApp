@@ -90,7 +90,7 @@ public sealed class TenantsTests : IDisposable
         Assert.Equal(
             "workbench.dashboard, "
             + "custom.ai-center[ai.knowledge-documents], "
-            + "custom.workflow-center[workflow.approvals, workflow.definitions, workflow.instances], "
+            + "custom.workflow-center[workflow.launch, workflow.approvals, workflow.definitions, workflow.instances, forms.templates], "
             + "custom.integration-center[notification.email-configs, notification.sms-configs, custom.push-service[notification.bot-configs, notification.telegram-chat-bindings], custom.open-api[auditing.open-api-logs, identity.api-credentials, openplatform.webhook-subscriptions, openplatform.webhook-deliveries]], "
             + "custom.message-center[notification.inbox, notification.notifications, notification.templates, notification.messages, chat.conversations, chat.audit], "
             + "custom.tenant-management[tenancy.subscription], "

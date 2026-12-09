@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-leave-type",
+      "kind": "select",
+      "key": "leaveType",
+      "basic": { "label": "请假类型", "initialValue": "annual" },
+      "data": {
+        "options": [
+          { "label": "年假", "value": "annual" },
+          { "label": "病假", "value": "sick" },
+          { "label": "事假", "value": "personal" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-leave-type-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-start-date",
+      "kind": "date",
+      "key": "startDate",
+      "basic": { "label": "开始日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-start-date-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-days",
+      "kind": "number",
+      "key": "days",
+      "basic": { "label": "请假天数", "hint": "按半天计，最多 30 天；超过 3 天还要人事部审批" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-days-required", "kind": "required" },
+        { "id": "r-days-range", "kind": "range", "min": 0.5, "max": 30 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-reason",
+      "kind": "textarea",
+      "key": "reason",
+      "basic": { "label": "请假事由" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-reason-required", "kind": "required" },
+        { "id": "r-reason-length", "kind": "length", "min": 2, "max": 200 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-handover",
+      "kind": "text",
+      "key": "handover",
+      "basic": { "label": "工作交接人" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-manager-opinion",
+      "kind": "textarea",
+      "key": "managerOpinion",
+      "basic": { "label": "主管意见" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-manager-opinion-length", "kind": "length", "max": 200 }],
+      "linkage": []
+    }
+  ]
+}

@@ -19,11 +19,13 @@ import WorkflowUserPicker from '../../components/WorkflowUserPicker.vue'
 import { instanceStatusTone, outcomeTone } from '../instances/instance-labels'
 import { handleOutcomes, instanceStatusLabel, outcomeLabel } from './approval-labels'
 import { buildApprovalSteps } from './approval-steps'
+import ApprovalFormPanel from './ApprovalFormPanel.vue'
 
 /**
  * 审批详情抽屉：业务单据 + 办理区 + 审批轨迹
  * 单据由审批业务登记的视图组件渲染（组件路径与菜单的组件路径同口径，按页面登记表解析；props：businessId / data / mode / nodeId）；
- * 组件若暴露 getVariables()，办理时把返回值作为附加变量一并提交（审批人补填的业务字段）
+ * 组件若暴露 getVariables()，办理时把返回值作为附加变量一并提交（审批人补填的业务字段）；
+ * 不是审批业务的流程绑了表单时，单据区按我的字段权限渲染表单（ApprovalFormPanel），办理时只提交本节点可写的字段
  */
 defineOptions({ name: 'ApprovalDetailDrawer' })
 
@@ -47,6 +49,7 @@ const loading = ref(false)
 const detail = ref<ApprovalDetail | null>(null)
 const formComponent = shallowRef<Component | null>(null)
 const formRef = ref<{ getVariables?: () => Record<string, unknown> } | null>(null)
+const approvalFormRef = ref<InstanceType<typeof ApprovalFormPanel> | null>(null)
 const formData = ref<unknown>(null)
 
 const comment = ref('')
@@ -143,9 +146,14 @@ async function complete(outcome: string) {
   const task = detail.value?.task
   if (!task)
     return
+  const variables = detail.value?.business
+    ? formRef.value?.getVariables?.()
+    : approvalFormRef.value?.getVariables(outcome)
+  // 表单没通过校验：问题已标在字段上
+  if (variables === null)
+    return
   submitting.value = true
   try {
-    const variables = formRef.value?.getVariables?.()
     const result = await tasks.complete({
       id: task.taskId,
       outcome,
@@ -300,12 +308,19 @@ async function withdraw() {
               <XJsonBlock :raw="detail.business.data" :default-expanded-depth="2" max-height="16rem" />
             </template>
           </template>
-          <template v-else>
-            <p class="text-sm text-muted-foreground">
-              {{ t('workflow.approvals.no_business', { code: detail.definitionName }) }}
-            </p>
-            <XJsonBlock v-if="taskFormJson" :raw="taskFormJson" :default-expanded-depth="2" max-height="16rem" />
-          </template>
+          <ApprovalFormPanel
+            v-else
+            ref="approvalFormRef"
+            :instance-id="detail.instanceId"
+            :task-id="detail.task?.taskId ?? null"
+          >
+            <template #fallback>
+              <p class="text-sm text-muted-foreground">
+                {{ t('workflow.approvals.no_business', { code: detail.definitionName }) }}
+              </p>
+              <XJsonBlock v-if="taskFormJson" :raw="taskFormJson" :default-expanded-depth="2" max-height="16rem" />
+            </template>
+          </ApprovalFormPanel>
         </section>
 
         <!-- 办理 -->

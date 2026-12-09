@@ -16,7 +16,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 public sealed class AuthPermissionsTests : IDisposable
 {
     // 只有 identity.users.read 的主体看到的树：登录即可见的页面（工作台、审批中心、导出中心、我的消息、关于）加用户页，空了的目录不下发
-    private const string PrunedOutline = "workbench.dashboard, custom.workflow-center[workflow.approvals], custom.message-center[notification.inbox], custom.system-management[custom.system-permission[identity.users], custom.file-services[files.export-center]], custom.about[about.project, custom.about-docs, custom.about-github, custom.about-gitee]";
+    private const string PrunedOutline = "workbench.dashboard, custom.workflow-center[workflow.launch, workflow.approvals], custom.message-center[notification.inbox], custom.system-management[custom.system-permission[identity.users], custom.file-services[files.export-center]], custom.about[about.project, custom.about-docs, custom.about-github, custom.about-gitee]";
 
     private readonly TestDatabase _database = new();
 
@@ -53,7 +53,7 @@ public sealed class AuthPermissionsTests : IDisposable
         Assert.Equal(
             "workbench.dashboard, "
             + "custom.ai-center[ai.providers, ai.assistants, ai.prompts, ai.knowledge-documents], "
-            + "custom.workflow-center[workflow.approvals, workflow.definitions, workflow.instances], "
+            + "custom.workflow-center[workflow.launch, workflow.approvals, workflow.definitions, workflow.instances, forms.templates], "
             + "custom.integration-center[notification.email-configs, notification.sms-configs, custom.push-service[notification.bot-configs, notification.telegram-bots, notification.telegram-chat-bindings], custom.open-api[openplatform.oauth-apps, auditing.open-api-logs, identity.api-credentials, openplatform.inbound-webhooks, openplatform.webhook-subscriptions, openplatform.webhook-deliveries]], "
             + "custom.message-center[notification.inbox, notification.notifications, notification.templates, notification.messages, chat.conversations, chat.audit], "
             + "custom.tenant-management[tenancy.tenants, tenancy.editions], "
@@ -77,7 +77,7 @@ public sealed class AuthPermissionsTests : IDisposable
         Assert.Equal("access.roles.read", roles.GetProperty("permission").GetString());
         Assert.Equal("Directory", MenuTrees.Find(menus, "custom.system-permission").GetProperty("kind").GetString());
         // 页面码按树深度优先
-        Assert.Equal(["workbench.dashboard", "ai.providers", "ai.assistants", "ai.prompts", "ai.knowledge-documents", "workflow.approvals", "workflow.definitions", "workflow.instances", "notification.email-configs", "notification.sms-configs", "notification.bot-configs", "notification.telegram-bots", "notification.telegram-chat-bindings", "openplatform.oauth-apps", "auditing.open-api-logs", "identity.api-credentials", "openplatform.inbound-webhooks", "openplatform.webhook-subscriptions", "openplatform.webhook-deliveries", "notification.inbox", "notification.notifications", "notification.templates", "notification.messages", "chat.conversations", "chat.audit", "tenancy.tenants", "tenancy.editions", "identity.users", "identity.external-parties", "access.roles", "access.permissions", "access.delegations", "access.policies", "access.constraint-rules", "access.field-security", "access.menus", "access.step-up-rules", "settings.configs", "settings.dicts", "settings.numbering-rules", "settings.site", "maintenance.jobs", "maintenance.caches", "maintenance.versions", "maintenance.migrations", "plugins.installed", "maintenance.server", "identity.online-users", "auditing.login-logs", "auditing.access-logs", "auditing.operation-logs", "auditing.exception-logs", "auditing.diff-logs", "auditing.permission-change-logs", "auditing.condition-hits", "auditing.outbound-call-logs", "auditing.traces", "files.library", "files.storage-configs", "files.export-center", "printing.print-templates", "codegeneration.code-gen", "about.project"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()).ToList());
+        Assert.Equal(["workbench.dashboard", "ai.providers", "ai.assistants", "ai.prompts", "ai.knowledge-documents", "workflow.launch", "workflow.approvals", "workflow.definitions", "workflow.instances", "forms.templates", "notification.email-configs", "notification.sms-configs", "notification.bot-configs", "notification.telegram-bots", "notification.telegram-chat-bindings", "openplatform.oauth-apps", "auditing.open-api-logs", "identity.api-credentials", "openplatform.inbound-webhooks", "openplatform.webhook-subscriptions", "openplatform.webhook-deliveries", "notification.inbox", "notification.notifications", "notification.templates", "notification.messages", "chat.conversations", "chat.audit", "tenancy.tenants", "tenancy.editions", "identity.users", "identity.external-parties", "access.roles", "access.permissions", "access.delegations", "access.policies", "access.constraint-rules", "access.field-security", "access.menus", "access.step-up-rules", "settings.configs", "settings.dicts", "settings.numbering-rules", "settings.site", "maintenance.jobs", "maintenance.caches", "maintenance.versions", "maintenance.migrations", "plugins.installed", "maintenance.server", "identity.online-users", "auditing.login-logs", "auditing.access-logs", "auditing.operation-logs", "auditing.exception-logs", "auditing.diff-logs", "auditing.permission-change-logs", "auditing.condition-hits", "auditing.outbound-call-logs", "auditing.traces", "files.library", "files.storage-configs", "files.export-center", "printing.print-templates", "codegeneration.code-gen", "about.project"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()).ToList());
 
         var (catalog, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/permissions", token: admin));
         Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
@@ -115,7 +115,7 @@ public sealed class AuthPermissionsTests : IDisposable
         Assert.Equal(["viewer"], body.GetProperty("roles").EnumerateArray().Select(static r => r.GetProperty("code").GetString()).ToList());
         // 裁剪后空了的目录不下发：只剩装着可见页面的那几个
         Assert.Equal(PrunedOutline, MenuTrees.Outline(body.GetProperty("menus")));
-        Assert.Equal(["workbench.dashboard", "workflow.approvals", "notification.inbox", "identity.users", "files.export-center", "about.project"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()).ToList());
+        Assert.Equal(["workbench.dashboard", "workflow.launch", "workflow.approvals", "notification.inbox", "identity.users", "files.export-center", "about.project"], body.GetProperty("pages").EnumerateArray().Select(static p => p.GetString()).ToList());
 
         // 没有 access.permissions.read 的主体看不到权限目录
         var (catalog, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/permissions", token: token));

@@ -184,6 +184,10 @@ POST /api/tasks/{taskId}:complete
 
 审批业务的顶层实例走到结论后，Workflow 另把它转成公开事件 `basicapp.workflow.approval-completed`（载荷是业务码、单据 ID、实例 ID、结论、发起人与时间），给插件、Webhook 订阅等关心结果的一方；业务自己的回写不依赖它。
 
+## 表单与发起中心
+
+不写代码的流程可以绑定 Forms 模块的表单模板：流程设计器的「表单设置」里选模板、设可发起范围与每个节点的字段权限，用户在发起中心（`workflow.launch`）填表发起，表单数据存成单据并作为流程变量；审批详情按节点的字段权限渲染单据，`tasks.complete` 的附加变量只收本节点可写的字段。绑定了表单的流程不能经 `workflow-instances.start` 发起（`WORKFLOW_VALIDATION_123`），审批业务的流程不能绑定表单。操作、校验范围与错误码见[表单与发起中心](./forms)。
+
 ## 通知
 
 订阅 `workflow.task.created`、`workflow.task.transferred` 与 `workflow.instance.faulted`（竞争消费），经 Notification 的站内待办投递发「待办」类站内信，链接到审批中心：
@@ -199,7 +203,7 @@ POST /api/tasks/{taskId}:complete
 
 ## 演示流程
 
-`BasicApp:Seed:EnableDemoData` 打开时，种子 `workflow.demo` 在演示租户 `demo` 里建并发布四个流程（按名字只首写，这个名字已有任何版本即跳过）：
+`BasicApp:Seed:EnableDemoData` 打开时，种子 `workflow.demo` 在演示租户 `demo` 里建并发布五个流程（按名字只首写，这个名字已有任何版本即跳过）：
 
 | 流程 | 走向 |
 | --- | --- |
@@ -207,8 +211,9 @@ POST /api/tasks/{taskId}:complete
 | `demo-leave` 请假 | 两级主管依次审批（找不到人转管理员角色），抄送人事专员；超过 3 天再由人事部审批 |
 | `demo-procurement` 采购 | 指定用户会签与总部负责人审核并行，汇聚后总经理审批；120 秒没办以超时关闭 |
 | `demo-onboarding` 入职 | 设置变量、人事准备（抄送发起人）、导师确认、等 60 秒、逐件起采购子流程、差旅报销子流程 |
+| `demo-leave-form` 请假申请（表单） | 绑定表单演示的「请假申请单」，在发起中心填表发起；直属上级（找不到时转给管理员）审批时填主管意见，超过 3 天再由人事部审批。表单模块关着时不建 |
 
-四个流程把上面讲到的完成策略、主管链、找不到人的兜底、抄送、超时、并行汇聚、延时与子流程各用了一遍，适合对照着看定义。要用的人与组织见[组织架构](./organization)的演示数据。
+前四个流程把上面讲到的完成策略、主管链、找不到人的兜底、抄送、超时、并行汇聚、延时与子流程各用了一遍，适合对照着看定义。要用的人与组织见[组织架构](./organization)的演示数据。
 
 ## 模块开关
 
@@ -219,7 +224,7 @@ POST /api/tasks/{taskId}:complete
 | 层 | 关掉后 |
 | --- | --- |
 | 后端装配 | 不装 Workflow 包：定义、实例、待办与审批中心的操作 404，审批业务没有登记表，`IWorkflowBusinessService` 没有实现；引擎与九张表照旧（宿主恒装数据库工作流） |
-| 页面与权限码下发 | 「流程中心」下的审批中心（`workflow.approvals`，不要权限）、流程定义（`workflow.definitions`）与流程实例（`workflow.instances`）不下发，权限码不进目录 |
+| 页面与权限码下发 | 「流程中心」下的发起中心（`workflow.launch`，不要权限）、审批中心（`workflow.approvals`，不要权限）、流程定义（`workflow.definitions`）与流程实例（`workflow.instances`）不下发，权限码不进目录 |
 | 前端 | 工作流模块随菜单不再出现，工作台的「我的待办」随审批中心页隐藏 |
 | 依赖审批的业务 | 授权申请照常列出、提交返回 503；约束规则的「需审批」处理记 `ACCESS_UNAVAILABLE_002`，见[约束规则与审批](./approval#授权申请) |
 
@@ -227,7 +232,7 @@ POST /api/tasks/{taskId}:complete
 
 ## 前端
 
-`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
+`src/modules/workflow`：发起中心（按分类列出能发起的流程，填表发起，深链 `?name=`）、审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
 
 ## 进阶与大型项目建议
 

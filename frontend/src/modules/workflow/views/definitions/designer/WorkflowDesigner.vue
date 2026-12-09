@@ -5,8 +5,9 @@
 
 <script setup lang="ts">
 import type { WorkflowBusinessType } from '../definition-metadata'
+import type { FormSettings } from './form-settings'
 import type { ServerDiagnostic } from './server-diagnostics'
-import type { FlowDesignerEventMap, FlowDocument, XhFlowDesigner } from '~/designers/flow'
+import type { FlowDesignerEventMap, FlowDocument, WorkflowJsonDefinition, XhFlowDesigner } from '~/designers/flow'
 import { computed, getCurrentInstance, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XInput } from '~/components'
@@ -20,6 +21,8 @@ import { downloadBlob } from '~/utils'
 import { loadOrganizationDirectory } from '../../../components/workflow-directory'
 import { openDefinition, serializeDefinition } from './definition-codec'
 import { FLOW_DESIGNER_DEFAULT_SETTINGS } from './designer-settings'
+import { writeFormSettings } from './form-settings'
+import FormSettingsModal from './FormSettingsModal.vue'
 import { createWorkflowExtension } from './workflow-extension'
 import { createWorkflowHostExtension } from './workflow-host-extension'
 import { paletteCategoryNames, restrictActivityTypes } from './workflow-palette'
@@ -28,9 +31,9 @@ import { paletteCategoryNames, restrictActivityTypes } from './workflow-palette'
  * 流程定义设计器：XiHan 流程设计器（<xh-flow-designer>）装上工作流引擎预设与 BasicApp 的扩展
  *
  * 菜单栏、画布、节点面板、属性面板、问题列表、撤销重做、缩放、对齐分布与自动布局都由设计器提供；
- * 这里只管装载与保存、引擎定义 JSON 的弹窗，以及经扩展接入的应用语义（见 workflow-extension.ts）；
+ * 这里只管装载与保存、表单设置与引擎定义 JSON 的弹窗，以及经扩展接入的应用语义（见 workflow-extension.ts）；
  * 物料只放后端能跑的活动（见 workflow-palette.ts）。定义文档是框架 的 WorkflowJson，经 definition-codec.ts 互转
- * 保存走设计器内置的 save 命令（「文件」菜单与 Ctrl / ⌘ + S）；引擎定义 JSON 经宿主扩展挂进菜单栏
+ * 保存走设计器内置的 save 命令（「文件」菜单与 Ctrl / ⌘ + S）；表单设置与引擎定义 JSON 经宿主扩展挂进菜单栏
  * （见 workflow-host-extension.ts）；回列表用设计器自带的关闭钮（closable），保存中按了不理；
  * 流程名称与编码放在菜单栏正中，保存状态放在状态栏右端
  */
@@ -65,6 +68,9 @@ const schema = shallowRef<FlowDocument>()
 const dirty = ref(false)
 const jsonVisible = ref(false)
 const jsonText = ref('')
+const formSettingsVisible = ref(false)
+/** 打开表单设置时设计器里的定义文档：弹窗读它，应用时在它上面写回 */
+const formSettingsSource = shallowRef<WorkflowJsonDefinition | null>(null)
 
 // ── 审批业务与审批人数据源 ─────────────────────────────────────
 /** 已登记的审批业务：流程编码等于业务编码即为该业务的审批流程 */
@@ -115,10 +121,11 @@ const workflowExtension = computed(() => {
   })
 })
 
-/** 引擎定义 JSON 挂进菜单栏；建一次、引用不变 */
+/** 表单设置与引擎定义 JSON 挂进菜单栏；建一次、引用不变 */
 const hostExtension = createWorkflowHostExtension({
   t: key => t(key),
   openEngineJson,
+  openFormSettings,
 })
 
 const extensions = computed(() => [preset.value, workflowExtension.value, hostExtension])
@@ -212,6 +219,36 @@ function openEngineJson() {
   jsonVisible.value = true
 }
 
+// ── 表单设置 ───────────────────────────────────────────────────
+/** 从设计器此刻的流程定义读出表单设置再打开弹窗 */
+function openFormSettings() {
+  if (!designerRef.value)
+    return
+  formSettingsSource.value = JSON.parse(serializeDefinition(designerRef.value.schema)) as WorkflowJsonDefinition
+  formSettingsVisible.value = true
+}
+
+/** 写回定义文档后整份换进设计器：一步操作，能撤销，记为有修改 */
+function applyFormSettings(settings: FormSettings) {
+  const designer = designerRef.value
+  const source = formSettingsSource.value
+  if (!designer || !source)
+    return
+  try {
+    designer.execute([
+      {
+        type: 'replaceDocument',
+        document: openDefinition(JSON.stringify(writeFormSettings(source, settings))),
+      },
+    ])
+    schema.value = designer.schema
+    formSettingsVisible.value = false
+  }
+  catch (error) {
+    toast.danger((error as Error)?.message || t('workflow.designer.err_parse'))
+  }
+}
+
 function applyJsonToCanvas() {
   if (load(jsonText.value)) {
     jsonVisible.value = false
@@ -274,6 +311,12 @@ function handleSave() {
         :tone="saved ? undefined : 'warning'"
       />
     </xh-flow-designer>
+
+    <FormSettingsModal
+      v-model:show="formSettingsVisible"
+      :definition="formSettingsSource"
+      @apply="applyFormSettings"
+    />
 
     <XEditModal
       v-model:show="jsonVisible"

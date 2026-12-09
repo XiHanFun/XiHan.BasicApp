@@ -9,6 +9,7 @@ using XiHan.BasicApp.Workflow.Operations.Tasks;
 using XiHan.BasicApp.Workflow.Operations.WorkflowAssignees;
 using XiHan.BasicApp.Workflow.Operations.WorkflowDefinitions;
 using XiHan.BasicApp.Workflow.Operations.WorkflowInstances;
+using XiHan.BasicApp.Workflow.Operations.WorkflowLaunches;
 
 namespace XiHan.BasicApp.Workflow;
 
@@ -63,4 +64,13 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(WorkflowApprovalDetailResponse))]
 [JsonSerializable(typeof(WithdrawApprovalRequest))]
 [JsonSerializable(typeof(WithdrawApprovalResponse))]
+[JsonSerializable(typeof(ListWorkflowFormTemplatesRequest))]
+[JsonSerializable(typeof(WorkflowFormTemplatesResponse))]
+[JsonSerializable(typeof(ListWorkflowLaunchesRequest))]
+[JsonSerializable(typeof(WorkflowLaunchesResponse))]
+[JsonSerializable(typeof(GetWorkflowLaunchFormRequest))]
+[JsonSerializable(typeof(WorkflowLaunchFormResponse))]
+[JsonSerializable(typeof(StartWorkflowLaunchRequest))]
+[JsonSerializable(typeof(GetApprovalFormRequest))]
+[JsonSerializable(typeof(WorkflowApprovalFormResponse))]
 public sealed partial class WorkflowJsonContext : JsonSerializerContext;

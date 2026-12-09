@@ -99,13 +99,16 @@ public sealed class ListTasks(IWorkflowTaskService tasks, IWorkflowInstanceStore
 /// <remarks>
 /// <c>POST /api/tasks/{id}:complete</c>。只要登录、办理人锁定为调用方；审批业务的顶层实例先回调业务的办理前校验（如不能审批自己的申请），校验不过待办保持不变
 /// 办理与审批记录、走到结束节点时业务的结论回写都在同一个事务里；办理后实例故障时照常返回，带上故障原因
+/// 定义绑定了表单的实例：附加变量只能是这个节点可写的表单字段，经表单校验后写回单据（<c>FORMS_*</c>），改动的字段作为流程变量
 /// </remarks>
 /// <param name="own">调用方名下的待办</param>
 /// <param name="tasks">任务服务</param>
 /// <param name="records">审批记录</param>
 /// <param name="registry">审批业务登记表</param>
+/// <param name="lookup">人名与定义</param>
+/// <param name="forms">流程与表单的衔接</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class CompleteTask(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowBusinessRegistry registry) : IOperation<CompleteTaskRequest, WorkflowTaskActionResponse>
+public sealed class CompleteTask(WorkflowOwnTasks own, IWorkflowTaskService tasks, WorkflowTaskRecords records, WorkflowBusinessRegistry registry, WorkflowLookup lookup, WorkflowForms forms) : IOperation<CompleteTaskRequest, WorkflowTaskActionResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -140,7 +143,19 @@ public sealed class CompleteTask(WorkflowOwnTasks own, IWorkflowTaskService task
             }
         }
 
-        var completed = await tasks.CompleteAsync([new UserTaskCompletion(task.Task.Id, task.Caller.EngineUser!) { Outcome = outcome, Comment = request.Comment, Variables = values.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
+        var definition = await lookup.DefinitionAsync(instance.DefinitionId, context.CancellationToken).ConfigureAwait(false);
+        if (!definition.TryGetValue(out var used))
+        {
+            return definition.Error!;
+        }
+
+        var formed = await forms.CompletingAsync(task, used, outcome, values, context).ConfigureAwait(false);
+        if (!formed.TryGetValue(out var submitted))
+        {
+            return formed.Error!;
+        }
+
+        var completed = await tasks.CompleteAsync([new UserTaskCompletion(task.Task.Id, task.Caller.EngineUser!) { Outcome = outcome, Comment = request.Comment, Variables = submitted.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
         if (!completed[0].TryGetValue(out var after))
         {
             return completed[0].Error!;

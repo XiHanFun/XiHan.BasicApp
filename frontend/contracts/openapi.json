@@ -186,6 +186,11 @@
       "description": "Upload and download files, instant upload and signed download links, metadata, archiving and deletion, and managing and verifying stored copies."
     },
     {
+      "name": "form-templates",
+      "x-displayName": "Form templates",
+      "description": "Create, read, update and delete form templates, publish versions, enable and disable them; workflows refer to forms by code and version."
+    },
+    {
       "name": "impersonation",
       "x-displayName": "Impersonation",
       "description": "Sign in as another user, end impersonation and list the users that can be impersonated."
@@ -524,6 +529,11 @@
       "name": "workflow-instances",
       "x-displayName": "Workflow instances",
       "description": "List and inspect workflow instances, start them, and cancel, terminate, retry, suspend, resume or signal them."
+    },
+    {
+      "name": "workflow-launches",
+      "x-displayName": "Launch center",
+      "description": "Published workflows with a form that the caller may start, their launch forms, and starting by filling one in."
     }
   ],
   "paths": {
@@ -4919,6 +4929,89 @@
                     "createdAt",
                     "canWithdraw",
                     "timeline"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/{id}:get-form": {
+      "get": {
+        "operationId": "approvals.get-form",
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Get approval form",
+        "description": "Read the record with the field access of the node of the caller\u0027s pending task; read-only without one.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u5B9E\u4F8B ID",
+            "required": true,
+            "schema": {
+              "description": "\u5B9E\u4F8B ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "description": "\u6309\u54EA\u6761\u5F85\u529E\u7684\u8282\u70B9\u6743\u9650\u7ED9\uFF08\u7A7A\u5373\u8C03\u7528\u65B9\u5728\u8FD9\u4E2A\u5B9E\u4F8B\u91CC\u7684\u7B2C\u4E00\u6761\u5F85\u529E\uFF09",
+            "required": false,
+            "schema": {
+              "description": "\u6309\u54EA\u6761\u5F85\u529E\u7684\u8282\u70B9\u6743\u9650\u7ED9\uFF08\u7A7A\u5373\u8C03\u7528\u65B9\u5728\u8FD9\u4E2A\u5B9E\u4F8B\u91CC\u7684\u7B2C\u4E00\u6761\u5F85\u529E\uFF09",
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u5BA1\u6279\u7684\u8868\u5355",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowApprovalFormResponse",
+                  "description": "\u5BA1\u6279\u7684\u8868\u5355",
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "description": "\u8868\u5355\u6A21\u5757\u662F\u5426\u5F00\u7740",
+                      "type": "boolean"
+                    },
+                    "form": {
+                      "description": "\u5B9E\u4F8B\u7684\u5355\u636E\uFF1B\u6D41\u7A0B\u6CA1\u6709\u7ED1\u5B9A\u8868\u5355\u65F6\u4E3A\u7A7A",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/WorkflowApprovalFormDetailResponse"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "enabled"
                   ]
                 }
               }
@@ -30512,6 +30605,1145 @@
                     "status",
                     "expiresAt",
                     "uploadedParts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates": {
+      "delete": {
+        "operationId": "form-templates.delete",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "Delete form templates",
+        "description": "Deletes disabled form templates of the caller\u0027s side in bulk; enabled ones are rejected item by item. Versions and records are kept.\n\nRequires permission forms.form-templates.delete (Delete form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u6A21\u677F ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "\u6A21\u677F ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "form-templates.create",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "Create a form template",
+        "description": "Creates a form template on the caller\u0027s side: the code is unique on the side and cannot change; without a document the form starts blank, and a new template has no published version.\n\nRequires permission forms.form-templates.create (Create form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "form-templates.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateFormTemplateRequest",
+                "description": "form-templates.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "templateCode": {
+                    "description": "\u6A21\u677F\u7F16\u7801\uFF08\u672C\u4FA7\u552F\u4E00\u3001\u521B\u5EFA\u540E\u4E0D\u53EF\u6539\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                  },
+                  "templateName": {
+                    "description": "\u6A21\u677F\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "category": {
+                    "description": "\u5206\u7C7B",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "description": {
+                    "description": "\u8BF4\u660E",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "draftSchema": {
+                    "description": "\u8349\u7A3F\uFF1A\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000000
+                  },
+                  "order": {
+                    "description": "\u6392\u5E8F\u53F7",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "templateCode",
+                  "templateName"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormTemplateDetailResponse",
+                  "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "templateCode": {
+                      "description": "\u6A21\u677F\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "templateName": {
+                      "description": "\u6A21\u677F\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "\u5206\u7C7B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "description": "\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/FormTemplateStatus"
+                    },
+                    "draftSchema": {
+                      "description": "\u8349\u7A3F\uFF1A\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                      "type": "string"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u7684\u5DF2\u53D1\u5E03\u7248\u672C\uFF0C0 \u5373\u4ECE\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "templateCode",
+                    "templateName",
+                    "status",
+                    "draftSchema",
+                    "publishedVersion",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates/{id}": {
+      "get": {
+        "operationId": "form-templates.get",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "Get a form template",
+        "description": "Returns a form template of the caller\u0027s side, including its draft document.\n\nRequires permission forms.form-templates.read (Read form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6A21\u677F ID",
+            "required": true,
+            "schema": {
+              "description": "\u6A21\u677F ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormTemplateDetailResponse",
+                  "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "templateCode": {
+                      "description": "\u6A21\u677F\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "templateName": {
+                      "description": "\u6A21\u677F\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "\u5206\u7C7B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "description": "\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/FormTemplateStatus"
+                    },
+                    "draftSchema": {
+                      "description": "\u8349\u7A3F\uFF1A\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                      "type": "string"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u7684\u5DF2\u53D1\u5E03\u7248\u672C\uFF0C0 \u5373\u4ECE\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "templateCode",
+                    "templateName",
+                    "status",
+                    "draftSchema",
+                    "publishedVersion",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "form-templates.update",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "Update a form template",
+        "description": "Edits the name, category, description, order and draft document of a form template (the code cannot change); published versions stay as they are. Send back the concurrency stamp you read.\n\nRequires permission forms.form-templates.update (Update form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6A21\u677F ID",
+            "required": true,
+            "schema": {
+              "description": "\u6A21\u677F ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "form-templates.update \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateFormTemplateRequest",
+                "description": "form-templates.update \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u6A21\u677F ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "templateName": {
+                    "description": "\u6A21\u677F\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "draftSchema": {
+                    "description": "\u8349\u7A3F\uFF1A\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000000
+                  },
+                  "category": {
+                    "description": "\u5206\u7C7B",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "description": {
+                    "description": "\u8BF4\u660E",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "order": {
+                    "description": "\u6392\u5E8F\u53F7",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp",
+                  "templateName",
+                  "draftSchema"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormTemplateDetailResponse",
+                  "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "templateCode": {
+                      "description": "\u6A21\u677F\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "templateName": {
+                      "description": "\u6A21\u677F\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "\u5206\u7C7B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "description": "\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/FormTemplateStatus"
+                    },
+                    "draftSchema": {
+                      "description": "\u8349\u7A3F\uFF1A\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                      "type": "string"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u7684\u5DF2\u53D1\u5E03\u7248\u672C\uFF0C0 \u5373\u4ECE\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "templateCode",
+                    "templateName",
+                    "status",
+                    "draftSchema",
+                    "publishedVersion",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates/{id}:get-version": {
+      "get": {
+        "operationId": "form-templates.get-version",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "Get a form template version",
+        "description": "Returns the document and fields of a published version of a form template.\n\nRequires permission forms.form-templates.read (Read form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6A21\u677F ID",
+            "required": true,
+            "schema": {
+              "description": "\u6A21\u677F ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "\u7248\u672C",
+            "required": true,
+            "schema": {
+              "description": "\u7248\u672C",
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u8868\u5355\u6A21\u677F\u7684\u4E00\u4E2A\u5DF2\u53D1\u5E03\u7248\u672C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormTemplateVersionDetailResponse",
+                  "description": "\u8868\u5355\u6A21\u677F\u7684\u4E00\u4E2A\u5DF2\u53D1\u5E03\u7248\u672C",
+                  "type": "object",
+                  "properties": {
+                    "templateId": {
+                      "description": "\u6A21\u677F ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "templateCode": {
+                      "description": "\u6A21\u677F\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "templateName": {
+                      "description": "\u6A21\u677F\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "\u7248\u672C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "schema": {
+                      "description": "\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                      "type": "string"
+                    },
+                    "fields": {
+                      "description": "\u9876\u5C42\u7684\u6570\u636E\u5B57\u6BB5",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FormFieldInfo"
+                      }
+                    },
+                    "createdBy": {
+                      "description": "\u53D1\u5E03\u4EBA\uFF08\u4E3B\u4F53 ID\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u53D1\u5E03\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "templateId",
+                    "templateCode",
+                    "templateName",
+                    "version",
+                    "schema",
+                    "fields",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates/{id}:list-versions": {
+      "get": {
+        "operationId": "form-templates.list-versions",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "List form template versions",
+        "description": "Lists the published versions of a form template, newest first (without documents).\n\nRequires permission forms.form-templates.read (Read form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6A21\u677F ID",
+            "required": true,
+            "schema": {
+              "description": "\u6A21\u677F ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u8868\u5355\u6A21\u677F\u7684\u7248\u672C\u5217\u8868",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormTemplateVersionsResponse",
+                  "description": "\u8868\u5355\u6A21\u677F\u7684\u7248\u672C\u5217\u8868",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u6309\u7248\u672C\u964D\u5E8F",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FormTemplateVersionResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates/{id}:publish": {
+      "post": {
+        "operationId": "form-templates.publish",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "Publish a form template",
+        "description": "Publishes the draft as a new version (the version number goes up by one): the draft must be well-formed with at least one field, and is rejected when it equals the latest version. Workflows refer to forms by code and version.\n\nRequires permission forms.form-templates.update (Update form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6A21\u677F ID",
+            "required": true,
+            "schema": {
+              "description": "\u6A21\u677F ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "form-templates.publish \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PublishFormTemplateRequest",
+                "description": "form-templates.publish \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u6A21\u677F ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormTemplateDetailResponse",
+                  "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "templateCode": {
+                      "description": "\u6A21\u677F\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "templateName": {
+                      "description": "\u6A21\u677F\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "\u5206\u7C7B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "description": "\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/FormTemplateStatus"
+                    },
+                    "draftSchema": {
+                      "description": "\u8349\u7A3F\uFF1A\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                      "type": "string"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u7684\u5DF2\u53D1\u5E03\u7248\u672C\uFF0C0 \u5373\u4ECE\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "templateCode",
+                    "templateName",
+                    "status",
+                    "draftSchema",
+                    "publishedVersion",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates/{id}:set-status": {
+      "post": {
+        "operationId": "form-templates.set-status",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "Enable or disable a form template",
+        "description": "Enables or disables a form template of the caller\u0027s side; a disabled template cannot be bound by new workflows nor started from bound ones, while existing records still display.\n\nRequires permission forms.form-templates.update (Update form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u6A21\u677F ID",
+            "required": true,
+            "schema": {
+              "description": "\u6A21\u677F ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "form-templates.set-status \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetFormTemplateStatusRequest",
+                "description": "form-templates.set-status \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u6A21\u677F ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "status": {
+                    "description": "\u76EE\u6807\u72B6\u6001",
+                    "$ref": "#/components/schemas/FormTemplateStatus"
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp",
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormTemplateDetailResponse",
+                  "description": "\u8868\u5355\u6A21\u677F\u7684\u8BE6\u60C5",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "templateCode": {
+                      "description": "\u6A21\u677F\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "templateName": {
+                      "description": "\u6A21\u677F\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "\u5206\u7C7B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "description": "\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/FormTemplateStatus"
+                    },
+                    "draftSchema": {
+                      "description": "\u8349\u7A3F\uFF1A\u8868\u5355\u8BBE\u8BA1\u5668\u7684\u6587\u6863",
+                      "type": "string"
+                    },
+                    "publishedVersion": {
+                      "description": "\u6700\u65B0\u7684\u5DF2\u53D1\u5E03\u7248\u672C\uFF0C0 \u5373\u4ECE\u6CA1\u53D1\u5E03\u8FC7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "templateCode",
+                    "templateName",
+                    "status",
+                    "draftSchema",
+                    "publishedVersion",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates:list": {
+      "post": {
+        "operationId": "form-templates.list",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "List form templates",
+        "description": "Pages through the caller\u0027s side\u0027s form templates (without the draft document), filtered by keyword, status and category.\n\nRequires permission forms.form-templates.read (Read form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfFormTemplateResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FormTemplateResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
                   ]
                 }
               }
@@ -71767,6 +72999,60 @@
         }
       }
     },
+    "/api/workflow-definitions:list-form-templates": {
+      "get": {
+        "operationId": "workflow-definitions.list-form-templates",
+        "tags": [
+          "workflow-definitions"
+        ],
+        "summary": "List bindable form templates",
+        "description": "List the enabled, published form templates on the current side with the fields of their latest version, for the designer\u0027s form settings.\n\nRequires permission workflow.workflow-definitions.read (Read workflow definitions).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "workflow.workflow-definitions.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u8BBE\u8BA1\u5668\u53EF\u7ED1\u5B9A\u7684\u8868\u5355\u6A21\u677F",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowFormTemplatesResponse",
+                  "description": "\u8BBE\u8BA1\u5668\u53EF\u7ED1\u5B9A\u7684\u8868\u5355\u6A21\u677F",
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "description": "\u8868\u5355\u6A21\u5757\u662F\u5426\u5F00\u7740\uFF08\u5173\u6389\u65F6\u8BBE\u8BA1\u5668\u4E0D\u51FA\u7ED1\u5B9A\u9879\uFF09",
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "description": "\u542F\u7528\u4E14\u5DF2\u53D1\u5E03\u7684\u6A21\u677F\uFF0C\u5E26\u6700\u65B0\u7248\u672C\u7684\u5B57\u6BB5",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FormTemplateSummary"
+                      }
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workflow-definitions:new-version": {
       "post": {
         "operationId": "workflow-definitions.new-version",
@@ -72807,6 +74093,358 @@
                   "required": [
                     "succeeded",
                     "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-launches": {
+      "get": {
+        "operationId": "workflow-launches.list",
+        "tags": [
+          "workflow-launches"
+        ],
+        "summary": "List launchable workflows",
+        "description": "List the published workflows with a form that the caller may start.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u53D1\u8D77\u4E2D\u5FC3",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowLaunchesResponse",
+                  "description": "\u53D1\u8D77\u4E2D\u5FC3",
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "description": "\u8868\u5355\u6A21\u5757\u662F\u5426\u5F00\u7740\uFF08\u5173\u6389\u65F6\u6CA1\u6709\u53EF\u53D1\u8D77\u7684\u6D41\u7A0B\uFF09",
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "description": "\u8C03\u7528\u65B9\u53EF\u53D1\u8D77\u7684\u6D41\u7A0B\uFF0C\u6309\u5206\u7C7B\u3001\u6807\u9898\u6392",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowLaunchResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-launches:get-form": {
+      "get": {
+        "operationId": "workflow-launches.get-form",
+        "tags": [
+          "workflow-launches"
+        ],
+        "summary": "Get launch form",
+        "description": "Read the form document a workflow is bound to and the field access of its start node.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "\u5B9A\u4E49\u540D",
+            "required": true,
+            "schema": {
+              "description": "\u5B9A\u4E49\u540D",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u53D1\u8D77\u8868\u5355",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowLaunchFormResponse",
+                  "description": "\u53D1\u8D77\u8868\u5355",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "description": "\u5B9A\u4E49\u540D",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "\u5B9A\u4E49\u7248\u672C\uFF08\u53D1\u8D77\u65F6\u539F\u6837\u5E26\u56DE\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "title": {
+                      "description": "\u663E\u793A\u540D",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "\u8BF4\u660E",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "category": {
+                      "description": "\u5206\u7C7B",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "templateCode": {
+                      "description": "\u8868\u5355\u6A21\u677F\u7F16\u7801",
+                      "type": "string"
+                    },
+                    "templateName": {
+                      "description": "\u8868\u5355\u6A21\u677F\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "templateVersion": {
+                      "description": "\u7ED1\u5B9A\u7684\u6A21\u677F\u7248\u672C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "schema": {
+                      "description": "\u8868\u5355\u6587\u6863\uFF08JSON\uFF09",
+                      "type": "string"
+                    },
+                    "access": {
+                      "description": "\u5F00\u59CB\u8282\u70B9\u7684\u5B57\u6BB5\u6743\u9650",
+                      "$ref": "#/components/schemas/WorkflowFormAccessResponse"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version",
+                    "title",
+                    "templateCode",
+                    "templateName",
+                    "templateVersion",
+                    "schema",
+                    "access"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-launches:start": {
+      "post": {
+        "operationId": "workflow-launches.start",
+        "tags": [
+          "workflow-launches"
+        ],
+        "summary": "Start with a form",
+        "description": "Validate the form data against the start node\u0027s field access, then start the workflow and create the record.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u586B\u8868\u53D1\u8D77",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "StartWorkflowLaunchRequest",
+                "description": "\u586B\u8868\u53D1\u8D77",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "\u5B9A\u4E49\u540D",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+                  },
+                  "version": {
+                    "description": "\u5B9A\u4E49\u7248\u672C\uFF08\u53D6\u53D1\u8D77\u8868\u5355\u65F6\u7ED9\u7684\uFF1B\u5176\u95F4\u8FD9\u4E2A\u7248\u672C\u505C\u7528\u4E86\u5373\u4E0D\u53EF\u53D1\u8D77\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "displayName": {
+                    "description": "\u5B9E\u4F8B\u6807\u9898\uFF0C\u7A7A\u5373\u53D6\u5B9A\u4E49\u7684\u663E\u793A\u540D",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "data": {
+                    "description": "\u8868\u5355\u6570\u636E\uFF08JSON \u5BF9\u8C61\u6587\u672C\uFF09\uFF0C\u7A7A\u5373\u5168\u7528\u7F3A\u7701\u503C",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1000000
+                  }
+                },
+                "required": [
+                  "name",
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u6D41\u7A0B\u5B9E\u4F8B\uFF08\u5217\u8868\u7684\u4E00\u884C\uFF09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowInstanceResponse",
+                  "description": "\u6D41\u7A0B\u5B9E\u4F8B\uFF08\u5217\u8868\u7684\u4E00\u884C\uFF09",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u5B9E\u4F8B ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "definitionId": {
+                      "description": "\u5B9A\u4E49 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "definitionName": {
+                      "description": "\u5B9A\u4E49\u540D",
+                      "type": "string"
+                    },
+                    "definitionVersion": {
+                      "description": "\u5B9A\u4E49\u7248\u672C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "title": {
+                      "description": "\u6807\u9898\uFF08\u53D1\u8D77\u65F6\u7ED9\u7684\u663E\u793A\u540D\uFF0C\u6CA1\u7ED9\u53D6\u5B9A\u4E49\u7684\u663E\u793A\u540D\uFF09",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/WorkflowInstanceStatus"
+                    },
+                    "correlationId": {
+                      "description": "\u5173\u8054 ID\uFF08\u5BA1\u6279\u4E1A\u52A1\u7684\u5355\u636E ID\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "starterId": {
+                      "description": "\u53D1\u8D77\u4EBA",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "starterName": {
+                      "description": "\u53D1\u8D77\u4EBA\u663E\u793A\u540D",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "parentInstanceId": {
+                      "description": "\u7236\u5B9E\u4F8B\uFF08\u5B50\u6D41\u7A0B\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "depth": {
+                      "description": "\u5B50\u6D41\u7A0B\u6DF1\u5EA6\uFF0C\u9876\u5C42\u4E3A 0",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endedAt": {
+                      "description": "\u7ED3\u675F\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "outcome": {
+                      "description": "\u7ED3\u8BBA",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "faultMessage": {
+                      "description": "\u6545\u969C\u4FE1\u606F",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "definitionId",
+                    "definitionName",
+                    "definitionVersion",
+                    "title",
+                    "status",
+                    "depth",
+                    "createdAt"
                   ]
                 }
               }
@@ -79700,6 +81338,190 @@
           "Aborted",
           "Expired",
           "Failed"
+        ]
+      },
+      "FormFieldAccess": {
+        "type": "string",
+        "enum": [
+          "Write",
+          "Read",
+          "Hidden"
+        ]
+      },
+      "FormFieldInfo": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "isList": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "label",
+          "isList"
+        ]
+      },
+      "FormTemplateResponse": {
+        "description": "\u8868\u5355\u6A21\u677F\u7684\u5217\u8868\u9879",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "templateCode": {
+            "description": "\u6A21\u677F\u7F16\u7801",
+            "type": "string"
+          },
+          "templateName": {
+            "description": "\u6A21\u677F\u540D\u79F0",
+            "type": "string"
+          },
+          "category": {
+            "description": "\u5206\u7C7B",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "\u8BF4\u660E",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "\u72B6\u6001",
+            "$ref": "#/components/schemas/FormTemplateStatus"
+          },
+          "publishedVersion": {
+            "description": "\u6700\u65B0\u7684\u5DF2\u53D1\u5E03\u7248\u672C\uFF0C0 \u5373\u4ECE\u6CA1\u53D1\u5E03\u8FC7",
+            "type": "integer",
+            "format": "int32"
+          },
+          "order": {
+            "description": "\u6392\u5E8F\u53F7",
+            "type": "integer",
+            "format": "int32"
+          },
+          "concurrencyStamp": {
+            "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u3001\u53D1\u5E03\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedAt": {
+            "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "templateCode",
+          "templateName",
+          "status",
+          "publishedVersion",
+          "order",
+          "concurrencyStamp",
+          "createdAt"
+        ]
+      },
+      "FormTemplateStatus": {
+        "description": "\u8868\u5355\u6A21\u677F\u7684\u542F\u505C\u72B6\u6001",
+        "type": "string",
+        "enum": [
+          "Active",
+          "Disabled"
+        ]
+      },
+      "FormTemplateSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormFieldInfo"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "version",
+          "fields"
+        ]
+      },
+      "FormTemplateVersionResponse": {
+        "description": "\u8868\u5355\u6A21\u677F\u7684\u4E00\u4E2A\u5DF2\u53D1\u5E03\u7248\u672C\uFF08\u4E0D\u5E26\u6587\u6863\uFF09",
+        "type": "object",
+        "properties": {
+          "version": {
+            "description": "\u7248\u672C",
+            "type": "integer",
+            "format": "int32"
+          },
+          "fieldCount": {
+            "description": "\u9876\u5C42\u5B57\u6BB5\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdBy": {
+            "description": "\u53D1\u5E03\u4EBA\uFF08\u4E3B\u4F53 ID\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "description": "\u53D1\u5E03\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "version",
+          "fieldCount",
+          "createdAt"
         ]
       },
       "GpuInfo": {
@@ -88839,6 +90661,53 @@
           "businessId"
         ]
       },
+      "WorkflowApprovalFormDetailResponse": {
+        "description": "\u5355\u636E\u4E0E\u8C03\u7528\u65B9\u7684\u5B57\u6BB5\u6743\u9650",
+        "type": "object",
+        "properties": {
+          "templateCode": {
+            "description": "\u8868\u5355\u6A21\u677F\u7F16\u7801",
+            "type": "string"
+          },
+          "templateName": {
+            "description": "\u8868\u5355\u6A21\u677F\u540D\u79F0",
+            "type": "string"
+          },
+          "templateVersion": {
+            "description": "\u6A21\u677F\u7248\u672C",
+            "type": "integer",
+            "format": "int32"
+          },
+          "schema": {
+            "description": "\u8868\u5355\u6587\u6863\uFF08JSON\uFF09",
+            "type": "string"
+          },
+          "data": {
+            "description": "\u5355\u636E\u6570\u636E\uFF08JSON \u5BF9\u8C61\u6587\u672C\uFF09\uFF0C\u5DF2\u53BB\u6389\u5BF9\u8C03\u7528\u65B9\u9690\u85CF\u7684\u5B57\u6BB5",
+            "type": "string"
+          },
+          "access": {
+            "description": "\u8C03\u7528\u65B9\u7684\u5B57\u6BB5\u6743\u9650",
+            "$ref": "#/components/schemas/WorkflowFormAccessResponse"
+          },
+          "taskId": {
+            "description": "\u6309\u8FD9\u6761\u5F85\u529E\u7ED9\u7684\u6743\u9650\uFF1B\u6CA1\u6709\u5F85\u529E\uFF08\u53EA\u8BFB\uFF09\u65F6\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "templateCode",
+          "templateName",
+          "templateVersion",
+          "schema",
+          "data",
+          "access"
+        ]
+      },
       "WorkflowApprovalInstanceResponse": {
         "description": "\u6211\u53D1\u8D77\u7684\u91CC\u7684\u4E00\u6761",
         "type": "object",
@@ -89354,6 +91223,27 @@
           "Archived"
         ]
       },
+      "WorkflowFormAccessResponse": {
+        "description": "\u5B57\u6BB5\u6743\u9650",
+        "type": "object",
+        "properties": {
+          "default": {
+            "description": "\u6CA1\u5217\u51FA\u7684\u5B57\u6BB5\u7684\u6743\u9650",
+            "$ref": "#/components/schemas/FormFieldAccess"
+          },
+          "fields": {
+            "description": "\u5B57\u6BB5\u952E\u5230\u6743\u9650",
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FormFieldAccess"
+            }
+          }
+        },
+        "required": [
+          "default",
+          "fields"
+        ]
+      },
       "WorkflowInstanceResponse": {
         "description": "\u6D41\u7A0B\u5B9E\u4F8B\uFF08\u5217\u8868\u7684\u4E00\u884C\uFF09",
         "type": "object",
@@ -89468,6 +91358,54 @@
           "Canceled",
           "Faulted",
           "Terminated"
+        ]
+      },
+      "WorkflowLaunchResponse": {
+        "description": "\u4E00\u4E2A\u53EF\u53D1\u8D77\u7684\u6D41\u7A0B",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "\u5B9A\u4E49\u540D",
+            "type": "string"
+          },
+          "version": {
+            "description": "\u6700\u65B0\u7684\u5DF2\u53D1\u5E03\u7248\u672C",
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "description": "\u663E\u793A\u540D\uFF08\u6CA1\u5199\u5373\u5B9A\u4E49\u540D\uFF09",
+            "type": "string"
+          },
+          "description": {
+            "description": "\u8BF4\u660E",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "description": "\u5206\u7C7B",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "templateCode": {
+            "description": "\u8868\u5355\u6A21\u677F\u7F16\u7801",
+            "type": "string"
+          },
+          "templateName": {
+            "description": "\u8868\u5355\u6A21\u677F\u540D\u79F0",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "title",
+          "templateCode",
+          "templateName"
         ]
       },
       "WorkflowNodeInstanceResponse": {
@@ -90240,6 +92178,26 @@
         "code": "files.storage-configs.update",
         "displayName": "Update storage configurations",
         "description": "Edit, enable, disable and set the default storage configuration on the caller\u0027s side."
+      },
+      "forms.form-templates.create": {
+        "code": "forms.form-templates.create",
+        "displayName": "Create form templates",
+        "description": "Create form templates on the caller\u0027s side."
+      },
+      "forms.form-templates.delete": {
+        "code": "forms.form-templates.delete",
+        "displayName": "Delete form templates",
+        "description": "Delete disabled form templates of the caller\u0027s side."
+      },
+      "forms.form-templates.read": {
+        "code": "forms.form-templates.read",
+        "displayName": "Read form templates",
+        "description": "View the form templates of the caller\u0027s side, their drafts and published versions."
+      },
+      "forms.form-templates.update": {
+        "code": "forms.form-templates.update",
+        "displayName": "Update form templates",
+        "description": "Edit drafts, publish new versions, enable and disable form templates."
       },
       "identity.api-credentials.read": {
         "code": "identity.api-credentials.read",
@@ -91176,7 +93134,14 @@
         "tasks",
         "workflow-assignees",
         "workflow-definitions",
-        "workflow-instances"
+        "workflow-instances",
+        "workflow-launches"
+      ]
+    },
+    {
+      "name": "Forms",
+      "tags": [
+        "form-templates"
       ]
     },
     {

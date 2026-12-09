@@ -39,6 +39,7 @@ public static class BasicAppOpenApi
             Group("printing", 100),
             Group("chat", 110, ["chat-messages"]),
             Group("workflow", 120),
+            Group("forms", 125),
             Group("codegeneration", 130),
             Group("ai", 140),
             Group("plugins", 150),

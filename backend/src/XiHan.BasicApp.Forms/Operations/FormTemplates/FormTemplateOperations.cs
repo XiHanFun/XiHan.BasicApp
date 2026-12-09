@@ -1,0 +1,334 @@
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Forms.Domain.Entities;
+using XiHan.BasicApp.Forms.Domain.Services;
+using XiHan.BasicApp.Forms.Queries;
+using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.Framework.Kernel.Operations;
+using XiHan.Framework.Persistence.Abstractions.Identifiers;
+using XiHan.Framework.Primitives;
+
+namespace XiHan.BasicApp.Forms.Operations.FormTemplates;
+
+/// <summary>
+/// 表单模板列表
+/// </summary>
+/// <remarks>
+/// <c>POST /api/form-templates:list</c>。只看调用方一侧，不带草稿文档；筛选与排序见 <see cref="FormTemplateQueries"/>
+/// </remarks>
+/// <param name="queries">模板查询</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = FormsPermissions.TemplatesRead)]
+public sealed class ListFormTemplates(FormTemplateQueries queries) : IOperation<PageRequest, PageResult<FormTemplateResponse>>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.list";
+
+    /// <inheritdoc />
+    public ValueTask<Result<PageResult<FormTemplateResponse>>> HandleAsync(PageRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return queries.ListAsync(request, context);
+    }
+}
+
+/// <summary>
+/// 表单模板详情
+/// </summary>
+/// <remarks>
+/// <c>GET /api/form-templates/{id}</c>。带草稿文档
+/// </remarks>
+/// <param name="service">模板规则</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = FormsPermissions.TemplatesRead)]
+public sealed class GetFormTemplate(FormTemplateService service) : IOperation<FormTemplateIdRequest, FormTemplateDetailResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.get";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormTemplateDetailResponse>> HandleAsync(FormTemplateIdRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
+        return found.TryGetValue(out var template) ? FormTemplateDetailResponse.From(template) : found.Error!;
+    }
+}
+
+/// <summary>
+/// 新建表单模板
+/// </summary>
+/// <remarks>
+/// <c>POST /api/form-templates</c>。编码本侧已有 <c>FORMS_CONFLICT_001</c>（并发重复由部分唯一索引兜住）；文档不合格式 <c>FORMS_VALIDATION_001</c>；新模板没有已发布版本
+/// </remarks>
+/// <param name="service">模板规则</param>
+/// <param name="ids">标识生成器</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = FormsPermissions.TemplatesCreate)]
+public sealed class CreateFormTemplate(FormTemplateService service, IIdGenerator<Guid> ids) : IOperation<CreateFormTemplateRequest, FormTemplateDetailResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.create";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormTemplateDetailResponse>> HandleAsync(CreateFormTemplateRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var side = SideRows.SideOf(context);
+        var code = request.TemplateCode.Trim();
+        var schema = string.IsNullOrWhiteSpace(request.DraftSchema) ? FormSchema.Empty : request.DraftSchema;
+        var parsed = FormSchema.Parse(schema);
+        if (parsed.IsFailure)
+        {
+            return parsed.Error!;
+        }
+
+        if (await service.CodeTakenAsync(side, code, context.CancellationToken).ConfigureAwait(false))
+        {
+            return Error.Conflict(FormsErrors.TemplateCodeTaken, FormsMessages.TemplateCodeTaken, MessageArguments.Of(("code", code)));
+        }
+
+        var template = new SysFormTemplate
+        {
+            Id = ids.NewId(),
+            TemplateCode = code,
+            TemplateName = request.TemplateName.Trim(),
+            Category = FormTemplateService.Trimmed(request.Category),
+            Description = FormTemplateService.Trimmed(request.Description),
+            DraftSchema = schema,
+            Order = request.Order,
+        };
+        await service.InsertAsync(side, template, context.CancellationToken).ConfigureAwait(false);
+        return FormTemplateDetailResponse.From(template);
+    }
+}
+
+/// <summary>
+/// 修改表单模板
+/// </summary>
+/// <remarks>
+/// <c>PUT /api/form-templates/{id}</c>。改草稿与元数据，已发布的版本不变；文档不合格式 <c>FORMS_VALIDATION_001</c>，并发戳不对 <c>FORMS_CONFLICT_004</c>
+/// </remarks>
+/// <param name="service">模板规则</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = FormsPermissions.TemplatesUpdate)]
+public sealed class UpdateFormTemplate(FormTemplateService service) : IOperation<UpdateFormTemplateRequest, FormTemplateDetailResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.update";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormTemplateDetailResponse>> HandleAsync(UpdateFormTemplateRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var parsed = FormSchema.Parse(request.DraftSchema);
+        if (parsed.IsFailure)
+        {
+            return parsed.Error!;
+        }
+
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var template))
+        {
+            return found.Error!;
+        }
+
+        template.TemplateName = request.TemplateName.Trim();
+        template.Category = FormTemplateService.Trimmed(request.Category);
+        template.Description = FormTemplateService.Trimmed(request.Description);
+        template.DraftSchema = request.DraftSchema;
+        template.Order = request.Order;
+        var saved = await service.SaveAsync(template, request.ConcurrencyStamp, context.CancellationToken).ConfigureAwait(false);
+        return saved.IsSuccess ? FormTemplateDetailResponse.From(template) : saved.Error!;
+    }
+}
+
+/// <summary>
+/// 发布表单模板
+/// </summary>
+/// <remarks>
+/// <c>POST /api/form-templates/{id}:publish</c>。把草稿复制成新版本（版本号加一）：草稿不合格式或没有字段 <c>FORMS_VALIDATION_001</c>，
+/// 与最新版本相同 <c>FORMS_CONFLICT_003</c>，并发戳不对 <c>FORMS_CONFLICT_004</c>；停用的模板也能发布，启用后即可被流程使用
+/// </remarks>
+/// <param name="service">模板规则</param>
+/// <param name="ids">标识生成器</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = FormsPermissions.TemplatesUpdate)]
+public sealed class PublishFormTemplate(FormTemplateService service, IIdGenerator<Guid> ids) : IOperation<PublishFormTemplateRequest, FormTemplateDetailResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.publish";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormTemplateDetailResponse>> HandleAsync(PublishFormTemplateRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var template))
+        {
+            return found.Error!;
+        }
+
+        var published = await service.PublishAsync(template, request.ConcurrencyStamp, ids.NewId(), context.CancellationToken).ConfigureAwait(false);
+        return published.IsSuccess ? FormTemplateDetailResponse.From(template) : published.Error!;
+    }
+}
+
+/// <summary>
+/// 启用或停用表单模板
+/// </summary>
+/// <remarks>
+/// <c>POST /api/form-templates/{id}:set-status</c>。停用后新流程不能绑定、已绑定的流程不能发起，已有的单据照常显示；并发戳不对 <c>FORMS_CONFLICT_004</c>
+/// </remarks>
+/// <param name="service">模板规则</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = FormsPermissions.TemplatesUpdate)]
+public sealed class SetFormTemplateStatus(FormTemplateService service) : IOperation<SetFormTemplateStatusRequest, FormTemplateDetailResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.set-status";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormTemplateDetailResponse>> HandleAsync(SetFormTemplateStatusRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var template))
+        {
+            return found.Error!;
+        }
+
+        template.Status = request.Status;
+        var saved = await service.SaveAsync(template, request.ConcurrencyStamp, context.CancellationToken).ConfigureAwait(false);
+        return saved.IsSuccess ? FormTemplateDetailResponse.From(template) : saved.Error!;
+    }
+}
+
+/// <summary>
+/// 批量删除表单模板
+/// </summary>
+/// <remarks>
+/// <c>DELETE /api/form-templates?ids=...</c>。逐项：不存在 <c>FORMS_NOTFOUND_001</c>，仍在启用 <c>FORMS_CONFLICT_002</c>。软删除，版本与单据都保留，同编码可以重建
+/// </remarks>
+/// <param name="service">模板规则</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = FormsPermissions.TemplatesDelete)]
+public sealed class DeleteFormTemplates(FormTemplateService service) : IOperation<FormTemplateIdsRequest, BatchResult>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.delete";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<BatchResult>> HandleAsync(FormTemplateIdsRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var side = SideRows.SideOf(context);
+        var succeeded = new List<Guid>();
+        var failed = new List<BatchFailure>();
+        foreach (var id in request.Ids.Distinct())
+        {
+            var found = await service.FindAsync(side, id, context.CancellationToken).ConfigureAwait(false);
+            if (!found.TryGetValue(out var template))
+            {
+                failed.Add(BatchFailure.From(id, found.Error!));
+                continue;
+            }
+
+            if (template.Status == FormTemplateStatus.Active)
+            {
+                failed.Add(new BatchFailure(id, FormsErrors.TemplateEnabled, FormsMessages.TemplateEnabled.L()));
+                continue;
+            }
+
+            await service.RemoveAsync(template, context.CancellationToken).ConfigureAwait(false);
+            succeeded.Add(id);
+        }
+
+        return new BatchResult(succeeded, failed);
+    }
+}
+
+/// <summary>
+/// 表单模板的版本列表
+/// </summary>
+/// <remarks>
+/// <c>GET /api/form-templates/{id}:list-versions</c>。按版本降序，不带文档
+/// </remarks>
+/// <param name="service">模板规则</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, ReadOnly = true, Permission = FormsPermissions.TemplatesRead)]
+public sealed class ListFormTemplateVersions(FormTemplateService service) : IOperation<FormTemplateIdRequest, FormTemplateVersionsResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.list-versions";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormTemplateVersionsResponse>> HandleAsync(FormTemplateIdRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var side = SideRows.SideOf(context);
+        var found = await service.FindAsync(side, request.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var template))
+        {
+            return found.Error!;
+        }
+
+        var versions = await service.VersionsAsync(side, template.Id, context.CancellationToken).ConfigureAwait(false);
+        return new FormTemplateVersionsResponse(versions.Select(FormTemplateVersionResponse.From).ToList());
+    }
+}
+
+/// <summary>
+/// 表单模板的一个已发布版本
+/// </summary>
+/// <remarks>
+/// <c>GET /api/form-templates/{id}:get-version</c>。带文档；没有这个版本 <c>FORMS_NOTFOUND_002</c>
+/// </remarks>
+/// <param name="service">模板规则</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, ReadOnly = true, Permission = FormsPermissions.TemplatesRead)]
+public sealed class GetFormTemplateVersion(FormTemplateService service) : IOperation<GetFormTemplateVersionRequest, FormTemplateVersionDetailResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.get-version";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormTemplateVersionDetailResponse>> HandleAsync(GetFormTemplateVersionRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var side = SideRows.SideOf(context);
+        var found = await service.FindAsync(side, request.Id, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var template))
+        {
+            return found.Error!;
+        }
+
+        if (!(await service.VersionAsync(side, template.Id, request.Version, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var version))
+        {
+            return Error.NotFound(FormsErrors.VersionNotFound, FormsMessages.VersionNotFound, MessageArguments.Of(("code", template.TemplateCode), ("version", request.Version)));
+        }
+
+        return FormTemplateVersionDetailResponse.From(template, version);
+    }
+}

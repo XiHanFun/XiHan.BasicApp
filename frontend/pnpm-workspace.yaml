@@ -4,6 +4,9 @@ minimumReleaseAgeExclude:
   - '@xihan-flow/core@1.1.0'
   - '@xihan-flow/designer@1.1.0'
   - '@xihan-flow/runtime@1.1.0'
+  - '@xihan-form/core@1.1.0'
+  - '@xihan-form/designer@1.1.0'
+  - '@xihan-form/runtime@1.1.0'
   - '@xihan-print/core@1.1.0'
   - '@xihan-print/designer@1.1.0'
   - '@xihan-print/runtime@1.1.0'
@@ -70,6 +73,9 @@ catalog:
   '@xihan-flow/core': ^1.1.0
   '@xihan-flow/designer': ^1.1.0
   '@xihan-flow/runtime': ^1.1.0
+  '@xihan-form/core': ^1.1.0
+  '@xihan-form/designer': ^1.1.0
+  '@xihan-form/runtime': ^1.1.0
   '@xihan-print/core': ^1.1.0
   '@xihan-print/designer': ^1.1.0
   '@xihan-print/runtime': ^1.1.0
