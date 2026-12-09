@@ -85,6 +85,7 @@ public sealed class WorkflowFeature : IFeature
         context.Services.AddScoped<WorkflowTaskRecords>();
         context.Services.AddScoped<WorkflowOwnTasks>();
         context.Services.AddScoped<WorkflowRecordQueries>();
+        context.Services.AddScoped<WorkflowStatisticsQueries>();
         context.Services.AddScoped<WorkflowApprovals>();
         context.Services.AddScoped<WorkflowBusinessAborts>();
         context.Services.AddScoped<WorkflowBusinessChanges>();

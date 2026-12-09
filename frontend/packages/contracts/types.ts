@@ -12242,6 +12242,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflow-instances:statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approval efficiency statistics
+         * @description For a period, count the workflows started on the current side and the handling count and time per node and per approver, plus the workflows in progress right now.
+         *
+         *     Requires permission workflow.workflow-instances.read (Read workflow instances).
+         */
+        get: operations["workflow-instances.statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflow-instances:suspend": {
         parameters: {
             query?: never;
@@ -19668,6 +19690,38 @@ export interface components {
          * @enum {string}
          */
         WorkflowApprovalTimelineKind: "Started" | "Completed" | "Transferred" | "AddedAssignees" | "CarbonCopied" | "AutoDecided" | "Pending" | "Finished" | "Returned" | "Urged" | "Delegated" | "Reassigned" | "Jumped";
+        /** @description 一位审批人的办理情况 */
+        WorkflowApproverStatistics: {
+            /**
+             * Format: uuid
+             * @description 用户 ID
+             */
+            userId: string;
+            /** @description 用户名；账号已不在为空 */
+            userName?: string | null;
+            /** @description 显示名；账号已不在为空 */
+            displayName?: string | null;
+            /**
+             * Format: int32
+             * @description 办理次数（办理、退回、转办）
+             */
+            handled: number;
+            /**
+             * Format: int32
+             * @description 其中退回的
+             */
+            returned: number;
+            /**
+             * Format: int32
+             * @description 其中转办的
+             */
+            transferred: number;
+            /**
+             * Format: int64
+             * @description 平均办理用时（秒）
+             */
+            averageSeconds?: number | null;
+        };
         /** @enum {string} */
         WorkflowBusinessStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Terminated";
         /** @description 一个审批业务 */
@@ -19842,12 +19896,89 @@ export interface components {
         };
         /** @enum {string} */
         WorkflowNodeInstanceStatus: "Running" | "Suspended" | "Completed" | "Canceled" | "Faulted" | "Compensated";
+        /** @description 一个节点的办理情况 */
+        WorkflowNodeStatistics: {
+            /** @description 定义名 */
+            definitionName: string;
+            /** @description 节点 ID */
+            nodeId: string;
+            /** @description 节点显示名（最近一条记录的快照） */
+            nodeName: string;
+            /**
+             * Format: int32
+             * @description 办理次数（办理、退回、转办）
+             */
+            handled: number;
+            /**
+             * Format: int32
+             * @description 其中退回的
+             */
+            returned: number;
+            /**
+             * Format: int32
+             * @description 其中转办的
+             */
+            transferred: number;
+            /**
+             * Format: int64
+             * @description 平均办理用时（秒）
+             */
+            averageSeconds?: number | null;
+            /**
+             * Format: int64
+             * @description 最长办理用时（秒）
+             */
+            maxSeconds?: number | null;
+        };
         /** @description 可以退回到的节点 */
         WorkflowReturnTargetResponse: {
             /** @description 节点 ID */
             nodeId: string;
             /** @description 节点名 */
             nodeName: string;
+        };
+        /** @description 审批效率总览 */
+        WorkflowStatisticsSummary: {
+            /**
+             * Format: int64
+             * @description 范围里发起的流程（不含子流程）
+             */
+            started: number;
+            /**
+             * Format: int64
+             * @description 其中已完成的
+             */
+            completed: number;
+            /**
+             * Format: int64
+             * @description 其中还在运行或挂起的
+             */
+            running: number;
+            /**
+             * Format: int64
+             * @description 其中取消或终止的
+             */
+            canceled: number;
+            /**
+             * Format: int64
+             * @description 其中故障的
+             */
+            faulted: number;
+            /**
+             * Format: int32
+             * @description 范围里的办理次数（办理、退回、转办）
+             */
+            handled: number;
+            /**
+             * Format: int64
+             * @description 平均办理用时（秒，从待办到达算起）；没有能算的为空
+             */
+            averageSeconds?: number | null;
+            /**
+             * Format: int64
+             * @description 此刻还在运行或挂起的流程（不看范围，不含子流程）
+             */
+            inProgress: number;
         };
         /**
          * @description 审批记录的动作
@@ -57895,6 +58026,49 @@ export interface operations {
                         outcome?: string | null;
                         /** @description 故障信息 */
                         faultMessage?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-instances.statistics": {
+        parameters: {
+            query: {
+                /** @description 起（含）：实例按发起时间、办理按办理时间落在范围里 */
+                from: string;
+                /** @description 止（不含），与起至多相隔 366 天 */
+                to: string;
+                /** @description 只看这个流程（定义名）；不填看全部 */
+                definitionName?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 审批效率统计 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 总览 */
+                        summary: components["schemas"]["WorkflowStatisticsSummary"];
+                        /** @description 各节点的办理情况，平均用时长的在前 */
+                        nodes: components["schemas"]["WorkflowNodeStatistics"][];
+                        /** @description 各审批人的办理情况，办得多的在前 */
+                        approvers: components["schemas"]["WorkflowApproverStatistics"][];
                     };
                 };
             };

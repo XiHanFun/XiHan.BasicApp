@@ -153,7 +153,8 @@ public sealed class WorkflowLookup(IUserDirectory users, IWorkflowDefinitionCata
 /// <param name="NodeId">节点</param>
 /// <param name="Title">任务标题</param>
 /// <param name="CorrelationId">关联 ID</param>
-public sealed record WorkflowTaskSnapshot(Guid TaskId, Guid InstanceId, string DefinitionId, string DefinitionName, string InstanceTitle, string NodeId, string Title, string? CorrelationId);
+/// <param name="ArrivedAt">待办到达的时间（任务的创建时间）</param>
+public sealed record WorkflowTaskSnapshot(Guid TaskId, Guid InstanceId, string DefinitionId, string DefinitionName, string InstanceTitle, string NodeId, string Title, string? CorrelationId, DateTimeOffset? ArrivedAt = null);
 
 /// <summary>
 /// 审批记录的写入（作用域）
@@ -224,6 +225,7 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
                     Comment = string.IsNullOrWhiteSpace(comment) ? null : Clip(comment.Trim(), 2000),
                     TargetUserIds = string.IsNullOrEmpty(targetText) ? null : Clip(targetText, 1000),
                     TargetNodeId = targetNodeId,
+                    ArrivedAt = task.ArrivedAt,
                 },
                 cancellationToken).ConfigureAwait(false);
         }

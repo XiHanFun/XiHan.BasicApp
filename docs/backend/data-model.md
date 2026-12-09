@@ -121,7 +121,7 @@
 | Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入任务、导入历史 |
 | Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
 | Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，共同基类 `AuditLogRecord`，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
-| Workflow | `SysWorkflowTaskRecord`、`SysWorkflowDelegation`、`SysWorkflowOpinion`、`SysWorkflowMessageReceipt` | 审批记录（办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、抄送）、审批代理设置、常用意见与已处理的工作流事件回执 |
+| Workflow | `SysWorkflowTaskRecord`、`SysWorkflowDelegation`、`SysWorkflowOpinion`、`SysWorkflowMessageReceipt` | 审批记录（办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、抄送，办理类的记下待办到达时间供效率统计算用时）、审批代理设置、常用意见与已处理的工作流事件回执 |
 | Chat | `SysChatConversation`、`SysChatConversationMember`、`SysChatMessage`、`SysChatMessageReaction`、`SysChatCall`、`SysChatCallParticipant` | 会话、成员、消息、表情回应、通话与通话参与者 |
 | AI | `SysKnowledgeDocument` | 知识文档 |
 

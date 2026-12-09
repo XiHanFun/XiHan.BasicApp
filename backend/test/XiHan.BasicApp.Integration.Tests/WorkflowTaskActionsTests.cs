@@ -13,7 +13,7 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 待办的审批动作：退回、催办、审批代理、批量同意、常用意见，以及管理员的改派与跳转
+/// 待办的审批动作、管理员的改派与跳转，以及审批效率统计
 /// </summary>
 /// <remarks>
 /// 退回到上一步与指定节点：可退回的节点、参与关系与分区、审批业务的改动前校验、审批记录与轨迹；并行分支里退回整段并行重来，汇合不会等不齐
@@ -21,6 +21,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 改派与跳转要实例的执行权限、只在本侧，目标的校验、审批记录与轨迹、不进「我已审批」，审批业务的改动前校验
 /// 批量同意只办调用方自己的待办，逐项给结果：要填表单的、业务不许办理的、找不到的记失败、待办不变
 /// 常用意见只管本人与分区、内容去空白后不重复、每人至多 50 条
+/// 审批效率统计：实例按状态计数，办理按节点与审批人汇总次数与用时，在办的不看范围，范围校验、分区与权限
 /// </remarks>
 public sealed class WorkflowTaskActionsTests : IDisposable
 {
@@ -430,6 +431,66 @@ public sealed class WorkflowTaskActionsTests : IDisposable
         var (_, deleted) = await SendAsync(server, HttpMethod.Delete, $"/api/my-workflow-opinions?ids={agreeId}", null, alice);
         Assert.Equal(agreeId, Assert.Single(deleted.GetProperty("succeeded").EnumerateArray()).GetString());
         Assert.Equal(HttpStatusCode.Created, (await CreateAsync("One too many", alice)).Status);
+    }
+
+    [Fact]
+    public async Task Statistics_CountInstancesAndHandling_PerNodeAndApprover()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var (ids, tokens) = await UsersAsync(server, platform, "alice", "bob");
+        await PublishAsync(server, platform, TwoSteps.Replace("FIRST", ids["alice"], StringComparison.Ordinal).Replace("SECOND", ids["bob"], StringComparison.Ordinal));
+        var done = await StartAsync(server, platform, "tests-return", "doc-1");
+        var returned = await StartAsync(server, platform, "tests-return", "doc-2");
+        await StartAsync(server, platform, "tests-return", "doc-3");
+
+        // alice 办两条，bob 办完一条、退回一条；退回后 alice 又有一条待办
+        await CompleteAsync(server, done, tokens["alice"]);
+        await CompleteAsync(server, returned, tokens["alice"]);
+        await CompleteAsync(server, done, tokens["bob"]);
+        var (bobTask, _) = await TaskAsync(server, returned, tokens["bob"]);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{bobTask}:return", "{}", tokens["bob"])).Status);
+
+        var now = DateTimeOffset.UtcNow;
+        var range = $"from={Uri.EscapeDataString(now.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}";
+        var (status, stats) = await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{range}", null, platform);
+        Assert.True(status == HttpStatusCode.OK, stats.ToString());
+        var summary = stats.GetProperty("summary");
+        Assert.Equal((3, 1, 2, 0, 0, 4, 2), (summary.GetProperty("started").GetInt64(), summary.GetProperty("completed").GetInt64(), summary.GetProperty("running").GetInt64(), summary.GetProperty("canceled").GetInt64(), summary.GetProperty("faulted").GetInt64(), summary.GetProperty("handled").GetInt32(), summary.GetProperty("inProgress").GetInt64()));
+        Assert.True(summary.GetProperty("averageSeconds").GetInt64() >= 0);
+
+        // 节点：两步各办两次，第二步里有一次退回；记了到达时间的都算用时
+        var nodes = stats.GetProperty("nodes").EnumerateArray().ToDictionary(static n => n.GetProperty("nodeId").GetString()!);
+        Assert.Equal(["first", "second"], nodes.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(("tests-return", "First review", 2, 0), (nodes["first"].GetProperty("definitionName").GetString(), nodes["first"].GetProperty("nodeName").GetString(), nodes["first"].GetProperty("handled").GetInt32(), nodes["first"].GetProperty("returned").GetInt32()));
+        Assert.Equal(("Second review", 2, 1), (nodes["second"].GetProperty("nodeName").GetString(), nodes["second"].GetProperty("handled").GetInt32(), nodes["second"].GetProperty("returned").GetInt32()));
+        Assert.All(nodes.Values, static n => Assert.True(n.GetProperty("maxSeconds").GetInt64() >= n.GetProperty("averageSeconds").GetInt64()));
+
+        // 审批人：带名字，各办两次
+        var approvers = stats.GetProperty("approvers").EnumerateArray().ToDictionary(static a => a.GetProperty("userName").GetString()!);
+        Assert.Equal(["alice", "bob"], approvers.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal((ids["alice"], "Alice", 2, 0), (approvers["alice"].GetProperty("userId").GetString(), approvers["alice"].GetProperty("displayName").GetString(), approvers["alice"].GetProperty("handled").GetInt32(), approvers["alice"].GetProperty("returned").GetInt32()));
+        Assert.Equal((2, 1), (approvers["bob"].GetProperty("handled").GetInt32(), approvers["bob"].GetProperty("returned").GetInt32()));
+
+        // 只看一个流程：别的流程什么都没有；在办的也按流程过滤，且不看范围
+        var (_, other) = await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{range}&definitionName=tests-other", null, platform);
+        Assert.Equal((0, 0, 0), (other.GetProperty("summary").GetProperty("started").GetInt64(), other.GetProperty("summary").GetProperty("handled").GetInt32(), other.GetProperty("summary").GetProperty("inProgress").GetInt64()));
+        var later = $"from={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(2).ToString("O"))}&definitionName=tests-return";
+        var (_, empty) = await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{later}", null, platform);
+        Assert.Equal((0, 0, 2), (empty.GetProperty("summary").GetProperty("started").GetInt64(), empty.GetProperty("summary").GetProperty("handled").GetInt32(), empty.GetProperty("summary").GetProperty("inProgress").GetInt64()));
+        Assert.Empty(other.GetProperty("nodes").EnumerateArray());
+
+        // 范围不对：止不晚于起、超过 366 天
+        var backwards = $"from={Uri.EscapeDataString(now.ToString("O"))}&to={Uri.EscapeDataString(now.ToString("O"))}";
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_139"), Code(await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{backwards}", null, platform)));
+        var tooLong = $"from={Uri.EscapeDataString(now.AddDays(-367).ToString("O"))}&to={Uri.EscapeDataString(now.ToString("O"))}";
+        Assert.Equal((HttpStatusCode.BadRequest, "WORKFLOW_VALIDATION_139"), Code(await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{tooLong}", null, platform)));
+
+        // 分区：租户一侧看不到平台的流程与办理；没有实例读权限的用户不能看
+        var (_, tenantStats) = await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{range}", null, tenant);
+        Assert.Equal((0, 0, 0), (tenantStats.GetProperty("summary").GetProperty("started").GetInt64(), tenantStats.GetProperty("summary").GetProperty("handled").GetInt32(), tenantStats.GetProperty("summary").GetProperty("inProgress").GetInt64()));
+        Assert.Empty(tenantStats.GetProperty("approvers").EnumerateArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Get, $"/api/workflow-instances:statistics?{range}", null, tokens["alice"])).Status);
     }
 
     private static async Task<(Dictionary<string, string> Ids, Dictionary<string, string> Tokens)> UsersAsync(BasicAppTestServer server, string platform, params string[] names)

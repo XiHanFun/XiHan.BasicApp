@@ -763,6 +763,7 @@ export const operationPermission: Partial<Record<OperationId, Permission>> = {
   'workflow-instances.retry': 'workflow.workflow-instances.execute',
   'workflow-instances.signal': 'workflow.workflow-instances.execute',
   'workflow-instances.start': 'workflow.workflow-instances.execute',
+  'workflow-instances.statistics': 'workflow.workflow-instances.read',
   'workflow-instances.suspend': 'workflow.workflow-instances.update',
   'workflow-instances.terminate': 'workflow.workflow-instances.execute',
 }

@@ -628,6 +628,7 @@ export const routes = {
   'workflow-instances.retry': { method: 'POST', template: '/api/workflow-instances:retry', path: [], query: [], success: 200 },
   'workflow-instances.signal': { method: 'POST', template: '/api/workflow-instances:signal', path: [], query: [], success: 200 },
   'workflow-instances.start': { method: 'POST', template: '/api/workflow-instances:start', path: [], query: [], success: 200 },
+  'workflow-instances.statistics': { method: 'GET', template: '/api/workflow-instances:statistics', path: [], query: ['from', 'to', 'definitionName'], success: 200 },
   'workflow-instances.suspend': { method: 'POST', template: '/api/workflow-instances:suspend', path: [], query: [], success: 200 },
   'workflow-instances.terminate': { method: 'POST', template: '/api/workflow-instances:terminate', path: [], query: [], success: 200 },
 } as const satisfies Record<string, RouteDef>
@@ -1682,6 +1683,7 @@ export const workflowInstances = {
   retry: (request: RequestOf<'workflow-instances.retry'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.retry'>, ResponseOf<'workflow-instances.retry'>>('workflow-instances.retry', routes['workflow-instances.retry'], request, options),
   signal: (request: RequestOf<'workflow-instances.signal'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.signal'>, ResponseOf<'workflow-instances.signal'>>('workflow-instances.signal', routes['workflow-instances.signal'], request, options),
   start: (request: RequestOf<'workflow-instances.start'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.start'>, ResponseOf<'workflow-instances.start'>>('workflow-instances.start', routes['workflow-instances.start'], request, options),
+  statistics: (request: RequestOf<'workflow-instances.statistics'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.statistics'>, ResponseOf<'workflow-instances.statistics'>>('workflow-instances.statistics', routes['workflow-instances.statistics'], request, options),
   suspend: (request: RequestOf<'workflow-instances.suspend'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.suspend'>, ResponseOf<'workflow-instances.suspend'>>('workflow-instances.suspend', routes['workflow-instances.suspend'], request, options),
   terminate: (request: RequestOf<'workflow-instances.terminate'>, options?: CallOptions) => invoke<RequestOf<'workflow-instances.terminate'>, ResponseOf<'workflow-instances.terminate'>>('workflow-instances.terminate', routes['workflow-instances.terminate'], request, options),
 }

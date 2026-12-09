@@ -552,7 +552,7 @@ public sealed class UrgeApproval(IWorkflowEngine engine, IWorkflowTaskService ta
 
         foreach (var task in due)
         {
-            var snapshot = new WorkflowTaskSnapshot(WorkflowIds.ToContract(task.Id), request.Id, instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId);
+            var snapshot = new WorkflowTaskSnapshot(WorkflowIds.ToContract(task.Id), request.Id, instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId, task.CreatedAt);
             await records.AppendAsync(caller.Side, snapshot, [caller.UserId!.Value], WorkflowTaskRecordAction.Urged, null, comment, WorkflowIds.UserOf(task.AssigneeId) is { } assignee ? [assignee] : null, context.CancellationToken).ConfigureAwait(false);
         }
 

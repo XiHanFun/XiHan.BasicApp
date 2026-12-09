@@ -74222,6 +74222,106 @@
         }
       }
     },
+    "/api/workflow-instances:statistics": {
+      "get": {
+        "operationId": "workflow-instances.statistics",
+        "tags": [
+          "workflow-instances"
+        ],
+        "summary": "Approval efficiency statistics",
+        "description": "For a period, count the workflows started on the current side and the handling count and time per node and per approver, plus the workflows in progress right now.\n\nRequires permission workflow.workflow-instances.read (Read workflow instances).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "workflow.workflow-instances.read",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "\u8D77\uFF08\u542B\uFF09\uFF1A\u5B9E\u4F8B\u6309\u53D1\u8D77\u65F6\u95F4\u3001\u529E\u7406\u6309\u529E\u7406\u65F6\u95F4\u843D\u5728\u8303\u56F4\u91CC",
+            "required": true,
+            "schema": {
+              "description": "\u8D77\uFF08\u542B\uFF09\uFF1A\u5B9E\u4F8B\u6309\u53D1\u8D77\u65F6\u95F4\u3001\u529E\u7406\u6309\u529E\u7406\u65F6\u95F4\u843D\u5728\u8303\u56F4\u91CC",
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "\u6B62\uFF08\u4E0D\u542B\uFF09\uFF0C\u4E0E\u8D77\u81F3\u591A\u76F8\u9694 366 \u5929",
+            "required": true,
+            "schema": {
+              "description": "\u6B62\uFF08\u4E0D\u542B\uFF09\uFF0C\u4E0E\u8D77\u81F3\u591A\u76F8\u9694 366 \u5929",
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "definitionName",
+            "in": "query",
+            "description": "\u53EA\u770B\u8FD9\u4E2A\u6D41\u7A0B\uFF08\u5B9A\u4E49\u540D\uFF09\uFF1B\u4E0D\u586B\u770B\u5168\u90E8",
+            "required": false,
+            "schema": {
+              "description": "\u53EA\u770B\u8FD9\u4E2A\u6D41\u7A0B\uFF08\u5B9A\u4E49\u540D\uFF09\uFF1B\u4E0D\u586B\u770B\u5168\u90E8",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 128,
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u5BA1\u6279\u6548\u7387\u7EDF\u8BA1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "WorkflowStatisticsResponse",
+                  "description": "\u5BA1\u6279\u6548\u7387\u7EDF\u8BA1",
+                  "type": "object",
+                  "properties": {
+                    "summary": {
+                      "description": "\u603B\u89C8",
+                      "$ref": "#/components/schemas/WorkflowStatisticsSummary"
+                    },
+                    "nodes": {
+                      "description": "\u5404\u8282\u70B9\u7684\u529E\u7406\u60C5\u51B5\uFF0C\u5E73\u5747\u7528\u65F6\u957F\u7684\u5728\u524D",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowNodeStatistics"
+                      }
+                    },
+                    "approvers": {
+                      "description": "\u5404\u5BA1\u6279\u4EBA\u7684\u529E\u7406\u60C5\u51B5\uFF0C\u529E\u5F97\u591A\u7684\u5728\u524D",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowApproverStatistics"
+                      }
+                    }
+                  },
+                  "required": [
+                    "summary",
+                    "nodes",
+                    "approvers"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workflow-instances:suspend": {
       "post": {
         "operationId": "workflow-instances.suspend",
@@ -90918,6 +91018,60 @@
           "Jumped"
         ]
       },
+      "WorkflowApproverStatistics": {
+        "description": "\u4E00\u4F4D\u5BA1\u6279\u4EBA\u7684\u529E\u7406\u60C5\u51B5",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "description": "\u7528\u6237 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "description": "\u7528\u6237\u540D\uFF1B\u8D26\u53F7\u5DF2\u4E0D\u5728\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "description": "\u663E\u793A\u540D\uFF1B\u8D26\u53F7\u5DF2\u4E0D\u5728\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handled": {
+            "description": "\u529E\u7406\u6B21\u6570\uFF08\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "returned": {
+            "description": "\u5176\u4E2D\u9000\u56DE\u7684",
+            "type": "integer",
+            "format": "int32"
+          },
+          "transferred": {
+            "description": "\u5176\u4E2D\u8F6C\u529E\u7684",
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageSeconds": {
+            "description": "\u5E73\u5747\u529E\u7406\u7528\u65F6\uFF08\u79D2\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "userId",
+          "handled",
+          "returned",
+          "transferred"
+        ]
+      },
       "WorkflowBusinessStatus": {
         "type": "string",
         "enum": [
@@ -91300,6 +91454,63 @@
           "Compensated"
         ]
       },
+      "WorkflowNodeStatistics": {
+        "description": "\u4E00\u4E2A\u8282\u70B9\u7684\u529E\u7406\u60C5\u51B5",
+        "type": "object",
+        "properties": {
+          "definitionName": {
+            "description": "\u5B9A\u4E49\u540D",
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "\u8282\u70B9 ID",
+            "type": "string"
+          },
+          "nodeName": {
+            "description": "\u8282\u70B9\u663E\u793A\u540D\uFF08\u6700\u8FD1\u4E00\u6761\u8BB0\u5F55\u7684\u5FEB\u7167\uFF09",
+            "type": "string"
+          },
+          "handled": {
+            "description": "\u529E\u7406\u6B21\u6570\uFF08\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "returned": {
+            "description": "\u5176\u4E2D\u9000\u56DE\u7684",
+            "type": "integer",
+            "format": "int32"
+          },
+          "transferred": {
+            "description": "\u5176\u4E2D\u8F6C\u529E\u7684",
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageSeconds": {
+            "description": "\u5E73\u5747\u529E\u7406\u7528\u65F6\uFF08\u79D2\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "maxSeconds": {
+            "description": "\u6700\u957F\u529E\u7406\u7528\u65F6\uFF08\u79D2\uFF09",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "definitionName",
+          "nodeId",
+          "nodeName",
+          "handled",
+          "returned",
+          "transferred"
+        ]
+      },
       "WorkflowReturnTargetResponse": {
         "description": "\u53EF\u4EE5\u9000\u56DE\u5230\u7684\u8282\u70B9",
         "type": "object",
@@ -91316,6 +91527,64 @@
         "required": [
           "nodeId",
           "nodeName"
+        ]
+      },
+      "WorkflowStatisticsSummary": {
+        "description": "\u5BA1\u6279\u6548\u7387\u603B\u89C8",
+        "type": "object",
+        "properties": {
+          "started": {
+            "description": "\u8303\u56F4\u91CC\u53D1\u8D77\u7684\u6D41\u7A0B\uFF08\u4E0D\u542B\u5B50\u6D41\u7A0B\uFF09",
+            "type": "integer",
+            "format": "int64"
+          },
+          "completed": {
+            "description": "\u5176\u4E2D\u5DF2\u5B8C\u6210\u7684",
+            "type": "integer",
+            "format": "int64"
+          },
+          "running": {
+            "description": "\u5176\u4E2D\u8FD8\u5728\u8FD0\u884C\u6216\u6302\u8D77\u7684",
+            "type": "integer",
+            "format": "int64"
+          },
+          "canceled": {
+            "description": "\u5176\u4E2D\u53D6\u6D88\u6216\u7EC8\u6B62\u7684",
+            "type": "integer",
+            "format": "int64"
+          },
+          "faulted": {
+            "description": "\u5176\u4E2D\u6545\u969C\u7684",
+            "type": "integer",
+            "format": "int64"
+          },
+          "handled": {
+            "description": "\u8303\u56F4\u91CC\u7684\u529E\u7406\u6B21\u6570\uFF08\u529E\u7406\u3001\u9000\u56DE\u3001\u8F6C\u529E\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageSeconds": {
+            "description": "\u5E73\u5747\u529E\u7406\u7528\u65F6\uFF08\u79D2\uFF0C\u4ECE\u5F85\u529E\u5230\u8FBE\u7B97\u8D77\uFF09\uFF1B\u6CA1\u6709\u80FD\u7B97\u7684\u4E3A\u7A7A",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "inProgress": {
+            "description": "\u6B64\u523B\u8FD8\u5728\u8FD0\u884C\u6216\u6302\u8D77\u7684\u6D41\u7A0B\uFF08\u4E0D\u770B\u8303\u56F4\uFF0C\u4E0D\u542B\u5B50\u6D41\u7A0B\uFF09",
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "started",
+          "completed",
+          "running",
+          "canceled",
+          "faulted",
+          "handled",
+          "inProgress"
         ]
       },
       "WorkflowTaskRecordAction": {

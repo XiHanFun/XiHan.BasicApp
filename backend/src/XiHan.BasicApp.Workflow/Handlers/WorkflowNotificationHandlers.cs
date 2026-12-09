@@ -150,7 +150,7 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
         var instanceId = WorkflowIds.ToContract(data.InstanceId);
         var instanceTitle = data.Title ?? data.DefinitionName;
         var title = WorkflowPayload.Text(data.Payload, UserTaskPayloadKeys.Title) ?? instanceTitle;
-        var snapshot = new WorkflowTaskSnapshot(taskId, instanceId, data.DefinitionId, data.DefinitionName, instanceTitle, data.NodeId, title, data.CorrelationId);
+        var snapshot = new WorkflowTaskSnapshot(taskId, instanceId, data.DefinitionId, data.DefinitionName, instanceTitle, data.NodeId, title, data.CorrelationId, data.At);
         if (WorkflowIds.UserOf(data.AssigneeId) is { } assignee && !await delegations.DelegateAsync(snapshot, assignee, context).ConfigureAwait(false))
         {
             await notifier.DeliverAsync(context, [assignee], locale => (texts.Render(locale, WorkflowMessages.NotifyTodoTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyTodoContent, ("instance", instanceTitle))), WorkflowNotifier.TodoLink, taskId).ConfigureAwait(false);

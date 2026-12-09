@@ -88,7 +88,7 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
                 continue;
             }
 
-            var snapshot = new WorkflowTaskSnapshot(taskId, WorkflowIds.ToContract(instance.Id), instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId);
+            var snapshot = new WorkflowTaskSnapshot(taskId, WorkflowIds.ToContract(instance.Id), instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId, task.CreatedAt);
             items.Add(new WorkflowOwnTask(caller, task, instance, snapshot));
         }
 

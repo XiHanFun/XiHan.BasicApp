@@ -148,6 +148,16 @@ public static class WorkflowErrors
     public const string DefinitionImportCount = "WORKFLOW_VALIDATION_138";
 
     /// <summary>
+    /// 统计的范围不对：止不晚于起，或相隔超过上限
+    /// </summary>
+    public const string StatisticsRangeInvalid = "WORKFLOW_VALIDATION_139";
+
+    /// <summary>
+    /// 统计范围里的办理记录超过上限
+    /// </summary>
+    public const string StatisticsTooMany = "WORKFLOW_VALIDATION_140";
+
+    /// <summary>
     /// 审批发起即故障
     /// </summary>
     /// <remarks>

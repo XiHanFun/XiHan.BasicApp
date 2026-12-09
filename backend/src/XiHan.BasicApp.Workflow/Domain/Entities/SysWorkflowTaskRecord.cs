@@ -104,6 +104,15 @@ public sealed class SysWorkflowTaskRecord : TenantScopedRecord
     /// </summary>
     [SugarColumn(ColumnName = "target_node_id", Length = 100, IsNullable = true, ColumnDescription = "退回的目标节点")]
     public string? TargetNodeId { get; set; }
+
+    /// <summary>
+    /// 待办到达的时间
+    /// </summary>
+    /// <remarks>
+    /// 任务的创建时间，办理用时从这里算到记录时间
+    /// </remarks>
+    [SugarColumn(ColumnName = "arrived_at", IsNullable = true, ColumnDescription = "待办到达的时间（办理用时的起点）")]
+    public DateTimeOffset? ArrivedAt { get; set; }
 }
 
 /// <summary>

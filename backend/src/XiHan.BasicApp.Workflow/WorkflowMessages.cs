@@ -79,6 +79,11 @@ public static class WorkflowMessages
     public const string ImportDefinitionsDescription = "workflow_definitions.import.description";
 
     /// <summary>
+    /// 审批效率统计的说明
+    /// </summary>
+    public const string StatisticsDescription = "workflow_instances.statistics.description";
+
+    /// <summary>
     /// 审批业务目录的说明
     /// </summary>
     public const string BusinessTypesDescription = "workflow_definitions.business_types.description";
@@ -191,6 +196,22 @@ public static class WorkflowMessages
     /// 参数 <c>max</c>
     /// </remarks>
     public const string DefinitionImportCount = "workflow.definitions.import_count";
+
+    /// <summary>
+    /// 统计的范围不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>days</c>
+    /// </remarks>
+    public const string StatisticsRangeInvalid = "workflow.statistics.range_invalid";
+
+    /// <summary>
+    /// 统计范围里的办理记录太多
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string StatisticsTooMany = "workflow.statistics.too_many";
 
     /// <summary>
     /// 流程实例不存在

@@ -38,7 +38,7 @@ public sealed class MenusTests : IDisposable
         Assert.Equal(
             "workbench.dashboard, "
             + "custom.ai-center[ai.providers, ai.assistants, ai.prompts, ai.knowledge-documents], "
-            + "custom.workflow-center[workflow.approvals, workflow.definitions, workflow.instances], "
+            + "custom.workflow-center[workflow.approvals, workflow.definitions, workflow.instances, workflow.statistics], "
             + "custom.integration-center[notification.email-configs, notification.sms-configs, custom.push-service[notification.bot-configs, notification.telegram-bots, notification.telegram-chat-bindings], custom.open-api[openplatform.oauth-apps, auditing.open-api-logs, identity.api-credentials, openplatform.inbound-webhooks, openplatform.webhook-subscriptions, openplatform.webhook-deliveries]], "
             + "custom.message-center[notification.inbox, notification.notifications, notification.templates, notification.messages, chat.conversations, chat.audit], "
             + "custom.tenant-management[tenancy.tenants, tenancy.editions, tenancy.subscription], "
