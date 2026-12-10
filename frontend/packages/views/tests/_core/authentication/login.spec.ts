@@ -15,10 +15,6 @@ import { configureRequest } from '~/request'
 import { registerAppContext, useAuthStore, useSiteStore } from '~/stores'
 import LoginPage from '~/views/_core/authentication/login.vue'
 
-vi.mock('~/utils/device-fingerprint', () => ({
-  generateDeviceFingerprint: async () => 'device-1',
-}))
-
 const getLoginConfigApi = vi.fn()
 const getCaptchaApi = vi.fn()
 
@@ -70,7 +66,7 @@ beforeEach(() => {
 })
 
 describe('登录页与第三方登录', () => {
-  it('第三方登录带回的双因素挑战：直接进验证阶段，第二段凭挑战票据与回跳地址提交', async () => {
+  it('第三方登录带回的双因素挑战：直接进验证阶段，第二段凭挑战票据、回跳地址与「记住这台设备」提交', async () => {
     configureRequest({
       baseUrl: '',
       getToken: () => null,
@@ -82,6 +78,7 @@ describe('登录页与第三方登录', () => {
           method: 'Totp',
           codeSent: false,
           expiresAt: '2026-10-28T00:10:00Z',
+          rememberDeviceDays: 30,
         },
       }), {
         status: 200,
@@ -102,9 +99,14 @@ describe('登录页与第三方登录', () => {
     const login = vi.spyOn(store, 'login').mockResolvedValue(null)
     const wrapper = await open(`${LOGIN_PATH}?redirect=/settings/configs`)
     expect(wrapper.text()).toContain(t('page.auth.two_factor_title'))
+    expect(wrapper.text()).toContain('记住这台设备，30 天内免两步验证')
     const verify = wrapper.findAll('button').find(button => button.text() === t('page.auth.two_factor_verify'))
     await verify!.trigger('click')
-    expect(login).toHaveBeenCalledWith(expect.objectContaining({ twoFactorTicket: 't-1', twoFactorMethod: 'totp' }), '/settings/configs')
+    expect(login).toHaveBeenLastCalledWith(expect.objectContaining({ twoFactorTicket: 't-1', twoFactorMethod: 'totp', rememberDevice: false }), '/settings/configs')
+
+    await wrapper.find('[role="checkbox"]').trigger('click')
+    await verify!.trigger('click')
+    expect(login).toHaveBeenLastCalledWith(expect.objectContaining({ rememberDevice: true }), '/settings/configs')
   })
 
   it('没有挑战时停在账号密码阶段；第三方按钮带上租户一栏与回跳地址发起', async () => {

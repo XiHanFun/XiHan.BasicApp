@@ -236,8 +236,9 @@ public sealed class UpdateMyPasskey(IRepository<SysUser, Guid> users, UserAccoun
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="rows">通行密钥仓储</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class DeleteMyPasskeys(IRepository<SysUser, Guid> users, UserAccountService accounts, IRepository<SysUserPasskey, Guid> rows) : IOperation<MyPasskeyIdsRequest, BatchResult>
+public sealed class DeleteMyPasskeys(IRepository<SysUser, Guid> users, UserAccountService accounts, IRepository<SysUserPasskey, Guid> rows, SecurityNotices notices) : IOperation<MyPasskeyIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -270,6 +271,7 @@ public sealed class DeleteMyPasskeys(IRepository<SysUser, Guid> users, UserAccou
             }
             else
             {
+                await notices.PasskeyDeletedAsync(passkey, context).ConfigureAwait(false);
                 succeeded.Add(id);
             }
         }

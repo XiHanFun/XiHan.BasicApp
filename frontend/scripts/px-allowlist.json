@@ -33,7 +33,6 @@
   "packages/layouts/basic/composables/use-favorites-fly.ts": 2,
   "packages/layouts/basic/core/page-motion.ts": 7,
   "packages/layouts/basic/index.vue": 9,
-  "packages/utils/device-fingerprint.ts": 2,
   "packages/views/_core/authentication/AuthLayout.vue": 5,
   "packages/views/_core/authentication/LoginToolbar.vue": 6,
   "packages/views/_core/authentication/login.vue": 3,

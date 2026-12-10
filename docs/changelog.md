@@ -32,15 +32,23 @@
 - **新增** 租户到期提醒：内建作业 `tenancy.tenants.remind` 每小时检查一次，在到期前 30、7、1 天给租户所有者与管理员发站内信（配了邮件即一并发邮件），平台管理员同时收到一条、写明租户是否收到；同一个到期时间的每个提醒点只发一次，续期后按新的到期时间重新提醒。提醒点、收件角色、是否抄送平台与是否发邮件短信都在平台参数 `tenancy.expiry-reminder` 里改；租户详情显示已发的提醒、没送达的原因与下一次提醒（见[多租户 SaaS](./backend/multi-tenancy#到期提醒)）
 - **新增** 平台向租户群发通知：平台的通知公告可选投给全部租户、按套餐或指定租户，每个租户里发给全部正常账号或只发租户管理员；发布后由后台逐个租户投进各自的「我的消息」，停用或独立库未就绪的租户记下原因、可在运营数据里重投，不影响其他租户。运营数据列出每个租户的投递状态与接收、已读、确认人数（每 10 分钟汇总一次）；删除群发即从各租户撤回。需新权限「向租户群发通知」（`notification.notifications.broadcast`），见[消息通知](./backend/messaging#群发到租户)
 - **新增** 后端按编码读平台字典的项：业务包注入 `IDictItemReader`，取到的项带附加值与上级编码，与下拉选项共用缓存、改动即见，用来核对存进业务数据的字典编码或取附加值（见[设置](./backend/settings#内建字典)）
+- **新增** 记住这台设备：两步验证时勾选「记住这台设备」，信任期内在这台设备上不论用哪种方式登录都免第二步，敏感操作照样要二次验证。天数在系统参数 `identity.two-factor` 的 `rememberDeviceDays`（缺省 30，0 即不提供）；改密、开关或重置双因素、被锁定或停用后信任全部作废。个人中心「登录设备」多了「可信设备」一节，可逐台取消；用户管理的行上多了「取消可信设备」，用户详情显示信任中的设备数。接口是 `auth.verify-two-factor` 的 `rememberDevice`、挑战里的 `rememberDeviceDays`、`my-trusted-devices.*` 与 `users.revoke-trusted-devices`（见[统一认证](./backend/authentication#可信设备)）
+- **新增** 更多安全提醒：账号被临时锁定、一次登录的第二步连错、二次验证连错用完、在新的地点登录、用恢复码登录、关闭双因素、重新生成恢复码、找回密码，以及管理员重置密码、重置双因素、锁定、停用、取消可信设备，都给本人发站内信；高危的一并发邮件（按本人的邮件偏好），被动触发的同一类 15 分钟内只发一条。开关邮件、冷却时长与第二步连错几次提醒在系统参数 `identity.security-alerts`（见[统一认证](./backend/authentication#安全通知)）
+- **新增** 「不是我」：登录与高危提醒里的链接打开个人中心并确认处置，下线除当前设备外的全部会话、取消所有设备的信任，之后提示本人改密。接口是 `profile.secure-account`（见[统一认证](./backend/authentication#在线用户与会话管理)）
+- **新增** 微软与 GitLab 登录：`BasicApp:Auth:OAuth:Providers` 可配 `microsoft`（`Audience` 选收工作或学校账号、个人账号或两者）与 `gitlab`（`BaseUrl` 连自建实例），绑定后即可登录（见[配置参考](./configuration#basicapp-auth-oauth-第三方登录)）
+- **新增** 刷新令牌被复制即下线：作废的刷新令牌再被拿来用，说明它被复制过，后端吊销那个会话（手里的新令牌一起失效），登录日志记一条说明为 `RefreshTokenReused` 的失败刷新，并给本人发「登录凭证疑似被复制」的高危提醒（链接到「不是我」）。刚作废的上一枚在 `BasicApp:Auth:RefreshReuseGraceSeconds`（缺省 30 秒）内再来只拒绝。自己调接口的客户端要串行刷新同一个会话（见[统一认证](./backend/authentication#令牌与会话)）
 
 ### 调整
 
 - **调整** 上传不再收网页、SVG、可执行文件与脚本，也不收白名单之外与没有扩展名的文件；插件包要以用途 `Plugin` 上传（`POST /api/files/upload` 的 `purpose`、`files.start-upload` 与 `files.fast-upload` 的 `purpose`），只在平台一侧收。核对过的文件内容类型按扩展名定，不再用上传方给的
+- **调整** 新设备改由服务端签发的设备 Cookie 认出（HttpOnly，前后端须同源）：登录请求不再带 `deviceId`，前端不再采集浏览器指纹（见[统一认证](./backend/authentication#可信设备)）
+- **调整** 会话最长存活 30 天：刷新令牌照常顺延，但不超过从登录起算的 `BasicApp:Auth:SessionMaxDays`（缺省 30），到了即须重新登录（见[配置参考](./configuration#basicapp-auth)）
 - **调整** 外部主体的类别改由平台在字典里维护：Identity 登记了平台内建字典「外部主体类别」（`identity.external-party-categories`），项编码即类别编码、项值是这类外部账号登录后的首页，运营在字典管理里增改、停用与排序，不用写代码；停用的类别不能再选给主体，已归此类的主体照旧。`AddExternalCategory` 与 `ExternalCategory` 已移除，代码里登记的类别改在字典里建同编码的项；打开演示数据时写客户、合作方、供应商三个示例类别；`external-parties.categories` 的项新增 `disabled`（见[统一认证](./backend/authentication#外部账号与外部主体)）
 - **调整** 配了独立库还没初始化就绪的租户，调用一律 503（`RUNTIME_UNAVAILABLE_008`），审计与访问日志也不再往这个库里写；原先这些调用落到空库上以 500 失败。平台管理员初始化独立库之后即可用（见[多租户 SaaS](./backend/multi-tenancy#开通三步)）
 
 ### 修复
 
+- **修复** 开着多个标签页时一个标签页刷新令牌后，别的标签页到期再刷新会被踢回登录页、连带清掉所有标签页的登录：标签页之间的刷新经 Web Locks 排队并先接过别处换好的令牌，续签、退出与切换上下文都同步到别的标签页（见[请求与错误](./frontend/request#错误钩子)）
 - **修复** 新建作业或修改计划时把计划写成 `manual`（只手动执行）以 500 失败；现在这样的作业没有触发器，只能立即执行
 - **修复** SQLite 独立库初始化时偶尔等 30 秒后以「database is locked」失败：工作流的到期书签轮询在初始化完成之前访问这个租户，失败留下的异常日志在同一时刻写进这个还在建表的库
 - **修复** SQLite 库上启动建表或表结构升级补表补列时，恰逢同一个库里按月分表的日志首次写入当月的表，建表偶尔等 30 秒后以「database is locked」失败

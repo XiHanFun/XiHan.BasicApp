@@ -22,8 +22,7 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// <c>auth.external-login</c> 的请求
 /// </summary>
 /// <param name="Ticket">第三方登录回调发给前端的一次性票据</param>
-/// <param name="DeviceId">设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备</param>
-public sealed record ExternalLoginRequest([Required, StringLength(128)] string Ticket, [RegularExpression(SessionClient.DeviceIdPattern)] string? DeviceId = null);
+public sealed record ExternalLoginRequest([Required, StringLength(128)] string Ticket);
 
 /// <summary>
 /// 凭第三方身份票据登录
@@ -41,6 +40,7 @@ public sealed record ExternalLoginRequest([Required, StringLength(128)] string T
 /// <param name="logins">登录完成（开会话、签令牌）</param>
 /// <param name="tenants">框架租户目录</param>
 /// <param name="clock">时间源</param>
+/// <param name="devices">登录过的设备与可信设备</param>
 [Operation(Id, Expose = Expose.Http)]
 public sealed class ExternalLogin(
     ISharedCache cache,
@@ -50,7 +50,8 @@ public sealed class ExternalLogin(
     TwoFactorTickets tickets,
     LoginSessions logins,
     ITenantStore tenants,
-    TimeProvider clock) : IOperation<ExternalLoginRequest, LoginResponse>
+    TimeProvider clock,
+    UserDevices devices) : IOperation<ExternalLoginRequest, LoginResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -137,20 +138,32 @@ public sealed class ExternalLogin(
         }
 
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var trusted = false;
         if (security.TwoFactorEnabled)
         {
-            var methods = TwoFactorSettings.UsableAt(user, security);
-            if (methods.Count == 0)
+            var second = await devices.SecondStepAsync(security, context).ConfigureAwait(false);
+            if (!second.TryGetValue(out var step))
             {
-                return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
+                return second.Error!;
             }
 
-            var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
-            log.Event = LoginEvent.TwoFactorChallenge;
-            return new LoginResponse(null, new TwoFactorChallengeResponse(twoFactorTicket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt));
+            if (!step.Trusted)
+            {
+                var methods = TwoFactorSettings.UsableAt(user, security);
+                if (methods.Count == 0)
+                {
+                    return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
+                }
+
+                var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
+                log.Event = LoginEvent.TwoFactorChallenge;
+                return new LoginResponse(null, new TwoFactorChallengeResponse(twoFactorTicket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt, step.RememberDeviceDays));
+            }
+
+            trusted = SecondStep.MarkTrusted(log);
         }
 
-        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, request.DeviceId, log, context).ConfigureAwait(false);
+        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 

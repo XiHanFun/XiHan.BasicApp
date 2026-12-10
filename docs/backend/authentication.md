@@ -23,7 +23,7 @@ JWT、OAuth 2.0、OIDC 这些通用概念见[概念：JWT、OAuth 2.0 与 OIDC](
 
 - **访问令牌**是短命的自包含 JWT（缺省 120 分钟），带用户、当前租户、会话 ID 与激活的角色。框架校验签名就能认人，HTTP、gRPC、MCP 三种协议共用同一枚。
 - **会话**是平台库里的一行（`SysUserSession`），令牌里的 `sid` 指向它。会话门禁在每次调用时核对会话仍有效，结果缓存 30 秒，吊销时主动清掉缓存。
-- **刷新令牌**是不透明的随机串，库里只存散列；每用一次就换一张新的，旧的立即作废。
+- **刷新令牌**是不透明的随机串，库里只存散列；每用一次就换一张新的，旧的立即作废。作废的旧令牌再被拿来用，说明它被复制过，后端吊销那个会话并提醒本人。
 - **安全戳**记在账号上，改密等敏感变化时换新；会话签发时记下当时的戳，对不上即失效。
 
 这样做的取舍：
@@ -99,6 +99,8 @@ POST /api/auth:logout
 Authorization: Bearer <accessToken>
 ```
 
+同一个会话的刷新要串行：拿已经换过的旧刷新令牌再去换，过了宽限期（`RefreshReuseGraceSeconds`，缺省 30 秒）即被当成令牌被复制，整个会话被吊销。多个进程或线程共用一个会话时，先换的那个把新令牌存好，其余的读它，不要各拿旧令牌去换。
+
 ## 账号模型
 
 账号是平台库实体 `SysUser`（表 `sys_user`），不实现 `IMultiTenant`：账号跟着人走，以 `HomeTenantId` 记注册地租户（平台账号为 `platform`）。登录名只在注册地内唯一，同一个登录名可以在不同租户各有一个账号；登录时填的 `tenant` 即注册地租户 ID，平台账号不填。账号还可以是别的租户的成员（`SysTenantMember`，含运维支持成员），登录后经切换租户进入，见[多租户 SaaS](./multi-tenancy)。密码散列、失败计数、锁定与双因素拆在一对一的 `SysUserSecurity`（`sys_user_security`）里，用户列表与各包的读取碰不到散列与密钥。
@@ -163,11 +165,11 @@ Authorization: Bearer <accessToken>
 | 项 | 说明 |
 | --- | --- |
 | 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）。声明：`sub` 用户 ID、`name` 显示名、`preferred_username` 登录名、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色 ID（可多条）、模仿时 `act`（发起人）；外部账号另有 `account_kind` 与 `external_party`；`auth_time` 是会话最近一次认证的时刻（登录或[二次验证](#二次验证)时写入，续签、切换租户与激活角色沿用，模仿会话没有） |
-| 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、上一张立即失效，并顺延会话有效期；模仿会话的到期时间不顺延 |
-| 会话 | `SysUserSession`（`sys_user_session`）一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与客户端报的设备标识 |
+| 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、上一张立即失效，并顺延会话有效期，但不超过从登录起算的 `SessionMaxDays`（缺省 30 天），到了即须重新登录；模仿会话的到期时间不顺延。令牌形如「家族.密文」，家族随会话不变：作废的令牌再来即凭家族认出会话，吊销它（原因 `refresh-reused`）、记一条说明为 `RefreshTokenReused` 的失败刷新日志并提醒本人；刚作废的上一枚在 `RefreshReuseGraceSeconds`（缺省 30 秒）内再来只拒绝，照顾两处同时刷新与响应丢失后的重发 |
+| 会话 | `SysUserSession`（`sys_user_session`）一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与登录的设备（见[可信设备](#可信设备)） |
 | 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；模仿会话还要求发起人的原会话仍有效 |
 
-吊销会话的场景：注销、改密、管理员重置密码、找回密码、本人开关双因素、管理员重置双因素、锁定或停用用户、删除用户、本人关闭账号、登录策略超限、强制下线、结束模仿、锁屏密码连错 5 次。吊销提交之后经 Realtime 推 `ForceLogout` 并断开这些会话的连接。
+吊销会话的场景：注销、改密、管理员重置密码、找回密码、本人开关双因素、管理员重置双因素、锁定或停用用户、删除用户、本人关闭账号、登录策略超限、强制下线、结束模仿、锁屏密码连错 5 次、作废的刷新令牌被再次使用。吊销提交之后经 Realtime 推 `ForceLogout` 并断开这些会话的连接。
 
 账号的安全戳在设密码、开关或重置双因素、本人停用账号时换新。会话签发时记下当时的戳，门禁与 `auth.refresh` 对不上即 `IDENTITY_DENIED_001`：与换新并发的登录开出的会话也用不了。换新的同时吊销本人的其余会话；本人改密、开关双因素时当前会话改记新戳，照常可用。
 
@@ -233,7 +235,7 @@ Authorization: Bearer <accessToken>
 
 ### 第三方登录
 
-GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置在 `BasicApp:Auth:OAuth:Providers`，不分租户、不存库，启用且填了 `ClientId` 的才出现在登录页（见[配置参考](../configuration)）。每一项的 `Name` 是登录页与回调路径用的名字，协议类型按 `Provider` 认（不写即与 `Name` 相同），所以同一家可以配几项，例如两个企业微信应用。
+GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书、钉钉，配置在 `BasicApp:Auth:OAuth:Providers`，不分租户、不存库，启用且填了 `ClientId` 的才出现在登录页（见[配置参考](../configuration)）。每一项的 `Name` 是登录页与回调路径用的名字，协议类型按 `Provider` 认（不写即与 `Name` 相同），所以同一家可以配几项，例如两个企业微信应用。
 
 ```text
 浏览器 → GET /api/oauth/{provider}/challenge  → 提供方授权页
@@ -241,9 +243,10 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 前端回调页 → POST /api/auth:external-login（票据 + 注册地）→ 令牌
 ```
 
-- 两个端点是普通端点、不经内核管道；发起时生成 256 位随机 `state` 存进共享缓存，同时种一枚只给回调路径的 HttpOnly Cookie，回调时两者都对上才认（Google 另用 PKCE）。在第三方后台登记的回调地址是 `CallbackBaseUrl`（不配即取请求的来源）加 `/api/oauth/{名称}/callback`。
+- 两个端点是普通端点、不经内核管道；发起时生成 256 位随机 `state` 存进共享缓存，同时种一枚只给回调路径的 HttpOnly Cookie，回调时两者都对上才认（Google、微软与 GitLab 另用 PKCE）。在第三方后台登记的回调地址是 `CallbackBaseUrl`（不配即取请求的来源）加 `/api/oauth/{名称}/callback`。
 - 只认已绑定的账号，不自动建号：没绑定即 `IDENTITY_DENIED_015`。先用账号密码登录，到个人中心「第三方绑定」由本人领绑定意图（`profile.begin-external-bind`，10 分钟、用一次），回调之后再由本人确认（`profile.link-external`）；`profile.external-logins` 列出、`profile.unlink-external` 解绑。绑定时意图与确认两头都认人，别人发来的链接绑不到自己名下，也绑不到受害者名下。
 - 第三方登录同样过租户、账号状态、锁定期、登录守卫与双因素。
+- 微软走 Microsoft 身份平台（OpenID Connect），`Audience` 选收哪类账号：`common`（缺省，工作或学校账号与个人账号）、`organizations`（只收工作或学校账号）、`consumers`（只收个人账号）；限定某一个组织的目录属于企业单点登录，不在这里配。GitLab 缺省连 gitlab.com，自建实例在 `BaseUrl` 填实例地址。
 
 ### 通行密钥 {#通行密钥-auth-begin-passkey-login-→-auth-login-by-passkey}
 
@@ -266,7 +269,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 方式有认证器（`Totp`）、邮箱（`Email`）与短信（`Phone`），另有一次性恢复码（`RecoveryCode`，只在第二步用）。启用双因素的账号在第一步只得到挑战：
 
 ```json
-{ "token": null, "twoFactor": { "ticket": "…", "methods": ["Totp", "Email"], "method": null, "codeSent": false, "expiresAt": "…" } }
+{ "token": null, "twoFactor": { "ticket": "…", "methods": ["Totp", "Email"], "method": null, "codeSent": false, "expiresAt": "…", "rememberDeviceDays": 30 } }
 ```
 
 - 可用的方式要真能用：认证器要有密钥，邮箱与短信要绑定且已验证（管理员改了联系方式即复位，须本人重新验证）。
@@ -283,11 +286,20 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 系统参数 `identity.two-factor`（JSON，只认平台的）的 `requiredForAll` 要求所有账号开启，`requiredForExternal` 要求所有外部账号开启，`requiredCategories` 要求这些类别的外部主体下的账号开启；只对部分员工要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
 
+### 可信设备
+
+登录过的浏览器由设备 Cookie 认出：登录成功时服务端签发一个随机值（`xh_device`，HttpOnly、`SameSite=Strict`、HTTPS 下 `Secure`，路径 `/api/`，400 天，每次登录写回），平台库 `SysUserDevice`（`sys_user_device`）按账号记下它的 SHA-256、浏览器、系统与最近一次登录的 IP、地点。前端不报设备标识，脚本也读不到这个 Cookie；前后端要同源（开发代理与前端镜像的 nginx 都是），不经 HTTP 的调用一律当作新设备。每个账号最多留 50 台，超过即删最久没登录过的。
+
+- 第二步的挑战带 `rememberDeviceDays`：系统参数 `identity.two-factor` 的 `rememberDeviceDays`（缺省 30，0 到 365，0 即不提供）。`auth.verify-two-factor` 带 `rememberDevice: true` 即信任这台设备，期内在它上面不论用哪种方式登录都免第二步，登录日志的说明记为 `TrustedDevice`。每个账号最多信任 20 台，超过即取消最早的。
+- 免的只是登录的第二步：这样开的会话没有认证时刻，[二次验证](#二次验证)照样要做。
+- 信任连同当时的安全戳记下：改密、开关或重置双因素、本人停用账号之后全部作废；管理员锁定、停用用户也一并取消。调短天数即提前到期。
+- 个人中心「登录设备」列出可信设备（`my-trusted-devices.list`，带平台给的天数）并可逐台取消（`my-trusted-devices.delete`）；管理员用 `users.revoke-trusted-devices`（权限 `identity.users.reset-two-factor`，不能处置自己）一次取消一个人的全部，本人收到站内信。
+
 ## 刷新、注销、切换
 
 | 操作 | 说明 |
 | --- | --- |
-| `auth.refresh` | 匿名，凭刷新令牌换新令牌对，刷新令牌轮换；会话已吊销或过期即 `IDENTITY_DENIED_001`，成员租户里的成员关系被移除或到期即 `IDENTITY_DENIED_006` |
+| `auth.refresh` | 匿名，凭刷新令牌换新令牌对，刷新令牌轮换；会话已吊销或过期即 `IDENTITY_DENIED_001`，成员租户里的成员关系被移除或到期即 `IDENTITY_DENIED_006`；作废的令牌被再次使用时同样是 `IDENTITY_DENIED_001`，并吊销那个会话 |
 | `auth.logout` | 吊销当前会话；模仿会话的发起人注销时一并吊销模仿会话 |
 | `auth.switch-tenant` | 换到注册地租户、生效中的成员租户（含运维支持），平台账号还可回到平台：会话续用（同一 `sid`）、刷新令牌轮换、按新租户重算角色；先过目标一侧的登录守卫；模仿态不能切换 |
 | `auth.activate-roles` / `auth.session-roles` | 换 / 查本会话激活的角色（动态职责分离，见[约束规则与审批](./approval)）；`auth.session-roles` 在 Access 包 |
@@ -369,6 +381,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | `sessions.summary` | `identity.sessions.read` | 有效会话数、有会话的用户数（同样按数据范围收窄）与持有实时连接的用户数 |
 | `sessions.revoke` | `identity.sessions.revoke` | 批量吊销，可带给被下线用户看的原因；看不到的会话逐项 `IDENTITY_NOTFOUND_002`，调用方自己当前的会话逐项 `IDENTITY_CONFLICT_005` |
 | `profile.sessions` / `profile.revoke-session` / `profile.revoke-other-sessions` | 登录即可 | 个人中心的「登录设备」：只按本人，不分侧、不套数据范围 |
+| `profile.secure-account` | 登录即可 | 「不是我」：下线本人除当前会话外的全部会话（连同本人发起、还没结束的模仿会话），取消全部可信设备（含这一台）；返回下线与取消的数量，之后应立即改密；模仿会话不能做 |
 
 ### 用户详情
 
@@ -377,27 +390,43 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | 字段 | 内容 |
 | --- | --- |
 | `user` | 资料（字段安全同样套用） |
-| `security` | 邮箱与手机验证状态、双因素、是否锁定（管理员锁定或登录失败锁定期内）、锁定截止时间、连续失败次数；[外部成员](./multi-tenancy#外部成员)为空，账号由其注册地维护 |
+| `security` | 邮箱与手机验证状态、双因素、是否锁定（管理员锁定或登录失败锁定期内）、锁定截止时间、连续失败次数、信任中的设备数；[外部成员](./multi-tenancy#外部成员)为空，账号由其注册地维护 |
 | `today` | 今日登录次数、访问次数、在线时长，只算当前一侧；平台看租户的用户时为空 |
 | `currentSession` | 这一侧最近活动的会话（IP 遮掩，模仿会话不算）；没有有效会话时为空 |
 
 ## 安全通知
 
-账号上发生下面这些事时，Identity 经 Notification 的站内投递给本人发一条安全站内信：类型是安全（前端弹警告色卡片），不看通知偏好，按本人的界面语言（没存语言的按触发这次调用的区域），点开到个人中心；只进本人的收件箱，不出现在通知公告管理里；投递失败只记日志，不挡业务。收件箱与推送都按侧，提醒别的设备时投到那些会话各自所在的一侧、每侧一条，那一侧在线的端实时收到；运维支持成员在租户一侧不是收件人，投到那一侧的提醒落空。
+账号上发生下面这些事时，Identity 经 Notification 的站内投递给本人发一条安全站内信：类型是安全（前端弹警告色卡片），不看通知偏好，按本人的界面语言（没存语言的按触发这次调用的区域）；只进本人的收件箱，不出现在通知公告管理里；投递失败只记日志，不挡业务。收件箱与推送都按侧，提醒别的设备时投到那些会话各自所在的一侧、每侧一条，那一侧在线的端实时收到；运维支持成员在租户一侧不是收件人，投到那一侧的提醒落空。
 
 | 时机 | 通知 | 投到 |
 | --- | --- | --- |
-| 登录（五种登录方式都算），账号别的设备上还登录着 | 「账号在其他设备登录」或「账号在新设备登录」，带新登录的浏览器、系统、IP 与地点 | 别的设备会话所在的各侧 |
-| 登录，账号别处都没登录着 | 「登录成功」 | 新会话这一侧 |
+| 登录（五种登录方式都算），这台设备没登录过这个账号（账号第一次登记设备不算） | 「账号在新设备登录」（高危） | 别的设备会话所在的各侧，别处没登录着即新会话这一侧 |
+| 登录，这台设备登录过、但地点与它上次登录的不同 | 「账号在新的地点登录」 | 同上 |
+| 登录，别的设备上还登录着 | 「账号在其他设备登录」 | 别的设备会话所在的各侧 |
+| 登录，以上都不是 | 「登录成功」 | 新会话这一侧 |
+| 第二步用恢复码通过 | 「用恢复码完成了登录」，带还剩几个（高危） | 新会话这一侧 |
+| 连续登录失败、账号临时锁定 | 「账号已被临时锁定」，带锁定分钟数（高危） | 登录的这一侧 |
+| 一次登录的第二步连错到 `twoFactorFailureThreshold` 次（票据先作废的按作废时算） | 「两步验证连续失败」（高危） | 登录的这一侧 |
+| 二次验证连错用完、会话被吊销 | 「敏感操作的身份验证连续失败」（高危） | 那个会话所在的一侧 |
+| 作废的刷新令牌被再次使用、会话被吊销 | 「登录凭证疑似被复制」（高危；模仿会话不发） | 那个会话所在的一侧 |
 | `auth.logout` | 「账号在其他设备退出登录」，带退出的那台设备；退出的这台设备先断开实时连接，收不到它 | 退出的这一侧与别的设备所在的各侧 |
 | `sessions.revoke` 下线别人的会话 | 「登录会话被强制下线」，带那台设备与管理员填的原因 | 那个会话所在的一侧 |
 | `profile.change-password` / `profile.change-username` | 「密码已修改」/「用户名已修改」 | 当前一侧 |
-| `profile.link-external` 绑上新的第三方账号 | 「绑定了第三方账号」 | 当前一侧 |
+| `auth.reset-password` 找回密码 | 「通过找回密码重设了密码」（高危） | 账号的注册地 |
+| `profile.enable-two-factor` / `profile.disable-two-factor` | 「开启了双因素认证」/「关闭了双因素认证方式」（关闭是高危） | 当前一侧 |
+| `profile.generate-recovery-codes` | 「重新生成了恢复码」（高危） | 当前一侧 |
+| 管理员 `users.reset-password` / `users.reset-two-factor` / `users.lock` / `users.disable` / `users.revoke-trusted-devices` | 「管理员重置了你的密码」「账号已被管理员锁定」「可信设备已被取消」等（取消可信设备之外都是高危） | 管理员的这一侧 |
+| `profile.link-external` / `profile.unlink-external` | 「绑定了第三方账号」/「解绑了第三方账号」 | 当前一侧 |
+| `my-passkeys.create` / `my-passkeys.delete` | 「账号添加了通行密钥」/「账号删除了通行密钥」 | 当前一侧 |
 | `my-api-credentials.create` / `rotate-secret` / `delete` | 「新建了 API 凭证」/「API 凭证密钥已滚动」/「删除了 API 凭证」，带凭证名与 AppKey | 当前一侧 |
 
-另有强制改密与密码过期的提醒（见上文）、模仿登录的通知（`notifyTarget`）与添加通行密钥的通知。
+另有强制改密与密码过期的提醒（见上文）与模仿登录的通知（`notifyTarget`）。
 
-只提醒、不踢人：同时登录几端由[登录策略](#登录策略)决定，被它挤掉的会话也先收到登录提醒，再收到 `ForceLogout`。「新设备」按设备标识判断：各种登录请求都可带 `deviceId`（前端报浏览器的设备指纹，只收字母、数字、下划线与连字符，最长 64 个字符），记在会话上；这个账号此前（含已吊销、已过期的会话，模仿会话不算）有同一标识的会话即「其他设备」，没有或没报即「新设备」。指纹可被伪造、也会撞，只决定提醒的措辞，不作安全判定。
+- **点开去哪里**：登录、恢复码登录、锁定、两步验证与二次验证连续失败、登录凭证疑似被复制、关闭双因素、重新生成恢复码与找回密码这几条链接到个人中心的「不是我」（`/profile?tab=devices&notMe=1`），打开即确认处置（`profile.secure-account`）；其余链接到个人中心。
+- **邮件**：系统参数 `identity.security-alerts`（只认平台的）的 `email` 缺省打开，标了高危的一并发邮件到本人已验证的邮箱，按本人的邮件偏好筛，标题带站点名；没配邮件或没验证邮箱即只有站内信。
+- **冷却**：锁定、第二步连错、二次验证用完、登录凭证疑似被复制、新设备与异地这些被动触发的提醒，同一账号同一类在 `cooldownMinutes`（缺省 15，0 到 1440，0 即每次都发）内只发一条；本人主动做的事每次都发。
+- **失败的调用也发**：锁定、验证失败与令牌被复制发生在失败的调用里，提醒另起一次调用独立提交，不随原调用回滚。
+- 只提醒、不踢人：同时登录几端由[登录策略](#登录策略)决定，被它挤掉的会话也先收到登录提醒，再收到 `ForceLogout`。新设备按[可信设备](#可信设备)一节的设备 Cookie 判断，清掉 Cookie 或换了浏览器即新设备。
 
 ## 其他调用方怎么认证
 

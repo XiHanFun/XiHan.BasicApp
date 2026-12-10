@@ -85,6 +85,9 @@ const twoFactorCode = ref<string[]>([])
 const recoveryCode = ref('')
 const codeSent = ref(false)
 const sendingCode = ref(false)
+/** 过了第二步能记住这台设备几天（随挑战给出，0 即不提供）；勾上即第二段带 rememberDevice */
+const rememberDeviceDays = ref(0)
+const rememberDevice = ref(false)
 /**
  * 两步验证票据：三个阶段都重新提交同一个登录请求，而图形验证码一次性消费、首段过后即销毁；
  * 服务端在首段通过图形码与密码后随挑战签发票据，后续阶段改带票据免图形码，登录完成后作废
@@ -155,7 +158,9 @@ const redirect = computed(() => {
 const oauthProviderIcons: Record<string, string> = {
   github: 'mdi:github',
   gitee: 'simple-icons:gitee',
+  gitlab: 'mdi:gitlab',
   google: 'mdi:google',
+  microsoft: 'mdi:microsoft',
   qq: 'mdi:qqchat',
   wechat: 'mdi:wechat',
   dingtalk: 'tabler:brand-dingtalk',
@@ -266,6 +271,7 @@ function buildLoginParams() {
       : undefined,
     twoFactorMethod: selectedMethod.value || undefined,
     twoFactorTicket: twoFactorTicket.value || undefined,
+    rememberDevice: rememberDeviceDays.value > 0 && rememberDevice.value,
   }
 }
 
@@ -292,6 +298,8 @@ function handleTicketExpired(error: unknown) {
   availableMethods.value = []
   selectedMethod.value = ''
   codeSent.value = false
+  rememberDeviceDays.value = 0
+  rememberDevice.value = false
   toast.danger(message)
   void refreshCaptcha()
   return true
@@ -303,6 +311,7 @@ function handleTicketExpired(error: unknown) {
  */
 async function applyTwoFactorChallenge(result: LoginResponse) {
   rememberTwoFactorTicket(result)
+  rememberDeviceDays.value = result.rememberDeviceDays ?? 0
   if (result.availableTwoFactorMethods?.length) {
     availableMethods.value = result.availableTwoFactorMethods
   }
@@ -579,6 +588,10 @@ const onAuthInvalid = useAuthFormInvalid()
             {{ selectedMethod === 'totp' ? t('page.auth.two_factor_hint') : t('page.auth.two_factor_code_input_hint') }}
           </p>
         </div>
+
+        <XhCheckbox v-if="rememberDeviceDays > 0" v-model:checked="rememberDevice" class="auth-body">
+          {{ t('page.auth.two_factor_remember_device', { days: rememberDeviceDays }) }}
+        </XhCheckbox>
 
         <!-- 这一阶段没有可校验的字段，验证码输满、Enter 与这颗钮都直接走 onSubmit，
              不套 XhFormRoot：表单提交钮离开表单根会抛错、整颗钮不渲染 -->

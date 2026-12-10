@@ -7,7 +7,7 @@
 import type { Component } from 'vue'
 import type { UserProfile } from '~/types'
 import { XhSpinner } from '@xihan-ui/vue'
-import { computed, markRaw, onMounted, ref } from 'vue'
+import { computed, markRaw, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { XUserAvatar } from '~/components'
@@ -170,7 +170,9 @@ const activeComponent = computed(() => tabComponents[activeTab.value] ?? tabComp
 const currentComponentProps = computed(() =>
   activeTab.value === 'profile' || activeTab.value === 'security'
     ? { profile: profile.value }
-    : {},
+    : activeTab.value === 'devices'
+      ? { notMe: route.query.notMe === '1' }
+      : {},
 )
 
 function selectTab(key: string) {
@@ -178,6 +180,12 @@ function selectTab(key: string) {
   // 仅记入会话存储（刷新后仍停留在原子页），不写入路由，避免标签栏重复开标签
   SessionStorage.set(PROFILE_ACTIVE_TAB_KEY, key)
 }
+
+// 已在个人中心时点了带 ?tab= 的链接（如安全提醒的「不是我」）：页面不重建，跟着切页签
+watch(() => route.query.tab, (tab) => {
+  if (typeof tab === 'string' && tab in tabComponents)
+    selectTab(tab)
+})
 
 /** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
 function messageOf(error: unknown): string | undefined {

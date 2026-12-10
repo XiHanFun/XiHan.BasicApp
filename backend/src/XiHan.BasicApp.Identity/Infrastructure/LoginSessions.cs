@@ -19,10 +19,10 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 作用域服务。密码登录与两步验证的最后一步共用——清零失败计数与锁定、记最近登录、开会话、取角色并签发令牌对
-/// 会话记下客户端地址与 User-Agent，最近一次认证时间即此刻（令牌的 <c>auth_time</c>）；登录日志补上会话 ID。开会话之前先过登录守卫（<see cref="ILoginGuard"/>，Access 按登录时机的访问策略判定），被拒绝时什么都不写
+/// 会话记下客户端地址与 User-Agent，最近一次认证时间即此刻（令牌的 <c>auth_time</c>），凭可信设备免了第二步的不记（第一个敏感操作即要二次验证）；会话从登录起最多存活 <see cref="IdentityOptions.SessionMaxLifetime"/>；登录日志补上会话 ID。开会话之前先过登录守卫（<see cref="ILoginGuard"/>，Access 按登录时机的访问策略判定），被拒绝时什么都不写
 /// 用密码登录时按系统参数 <see cref="PasswordSettings.ConfigKey"/>：密码由他人设置且打开了强制改密，或密码超过有效期，会话一开即锁定到改密为止并提醒本人（验证码、通行密钥与第三方登录不走这一步）
 /// 账号被要求开启双因素（<see cref="TwoFactorEnforcement"/>）而还没开时，不论怎么登录，会话一开即锁定到开启为止；同时要先改密的先锁改密，改完再锁这一种
-/// 会话记下客户端报的设备标识。账号别的设备上还登录着时只提醒、不踢：给那些会话所在的侧各发一条安全通知，这台设备以前登录过即「其他设备登录」、否则「新设备登录」；别处都没登录着即在这一侧记一条「登录成功」
+/// 按设备 Cookie 登记这台设备（<see cref="UserDevices"/>），过完第二步时勾了记住即开始信任它。提醒只提醒、不踢：新设备、异地、其他设备或登录成功（<see cref="SecurityNotices.LoginAsync"/>），用恢复码登录的另有一条
 /// 用户的登录策略（不允许多端、限设备数）挤掉的会话也算别的设备：先收到这条提醒，再被吊销并强制下线
 /// 提醒在会失败的读取之后、第一次写入之前发出，登录提醒排在改密提醒之前：跨侧的投递另起一次那一侧的调用、独立提交，前面有本次调用的写入时 SQLite 上会等自己的写锁
 /// </remarks>
@@ -38,6 +38,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// <param name="clock">时间源</param>
 /// <param name="notices">发给本人的安全通知（登录提醒、改密提醒）</param>
 /// <param name="enforcement">强制双因素的判定</param>
+/// <param name="devices">登录过的设备与可信设备</param>
 public sealed class LoginSessions(
     UserAccountService accounts,
     IRepository<SysUser, Guid> users,
@@ -50,7 +51,8 @@ public sealed class LoginSessions(
     IIdGenerator<Guid> ids,
     TimeProvider clock,
     SecurityNotices notices,
-    TwoFactorEnforcement enforcement)
+    TwoFactorEnforcement enforcement,
+    UserDevices devices)
 {
     /// <summary>
     /// 为已通过全部验证的账号开会话
@@ -59,11 +61,13 @@ public sealed class LoginSessions(
     /// <param name="security">账号安全（本方法写回清零的计数与锁定）</param>
     /// <param name="tenantId">登录的上下文；平台为 <see langword="null"/></param>
     /// <param name="tenantName">上下文的显示名</param>
-    /// <param name="deviceId">客户端报上来的设备标识；没报为 <see langword="null"/></param>
     /// <param name="log">本次调用登记的登录日志</param>
     /// <param name="context">调用上下文</param>
     /// <param name="byPassword">这次登录是不是凭密码（验证码、第三方登录不是）</param>
-    public async Task<Result<TokenResponse>> StartAsync(SysUser user, SysUserSecurity security, string? tenantId, string? tenantName, string? deviceId, LoginLogEntry log, InvocationContext context, bool byPassword = false)
+    /// <param name="trustedDevice">开了双因素、凭可信设备免了第二步</param>
+    /// <param name="rememberDays">过完第二步、本人勾了记住这台设备时信任的天数；0 即不记住</param>
+    /// <param name="recoveryCodesLeft">第二步用了恢复码时还剩几个；没用为 <see langword="null"/></param>
+    public async Task<Result<TokenResponse>> StartAsync(SysUser user, SysUserSecurity security, string? tenantId, string? tenantName, LoginLogEntry log, InvocationContext context, bool byPassword = false, bool trustedDevice = false, int rememberDays = 0, int? recoveryCodesLeft = null)
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(security);
@@ -103,28 +107,31 @@ public sealed class LoginSessions(
         }
 
         var lockReason = locked ? SessionLockReasons.PasswordChangeRequired : enroll ? SessionLockReasons.TwoFactorEnrollmentRequired : null;
-        var refreshToken = RefreshTokens.Generate();
         var session = new SysUserSession
         {
             Id = ids.NewId(),
             UserId = user.Id,
             ActiveTenantId = tenantId,
-            RefreshTokenHash = RefreshTokens.Hash(refreshToken),
             IssuedAt = now,
-            AuthenticatedAt = now,
-            RefreshExpiresAt = now + options.RefreshTokenLifetime,
+            AuthenticatedAt = trustedDevice ? null : now,
+            RefreshExpiresAt = options.RefreshExpiryOf(now, now),
             IpAddress = SessionClient.AddressOf(context),
             ClientInfo = SessionClient.AgentOf(context),
             LockReason = lockReason,
             LockedAt = lockReason is null ? null : now,
             SecurityStamp = security.SecurityStamp,
-            DeviceId = deviceId,
         };
+        var refreshToken = RefreshTokens.Issue(session, now);
         SessionClient.Describe(session, context);
-        var devices = await accounts.DevicesOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
-        var surplus = UserAccountService.SurplusOf(security, devices);
-        var knownDevice = await accounts.IsKnownDeviceAsync(user.Id, deviceId, context.CancellationToken).ConfigureAwait(false);
-        await notices.LoginAsync(user, session, knownDevice, devices, context).ConfigureAwait(false);
+        var others = await accounts.DevicesOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
+        var surplus = UserAccountService.SurplusOf(security, others);
+        var device = await devices.LookupAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
+        await notices.LoginAsync(user, session, device, others, context).ConfigureAwait(false);
+        if (recoveryCodesLeft is { } left)
+        {
+            await notices.RecoveryCodeUsedAsync(user, session, left, context).ConfigureAwait(false);
+        }
+
         if (mustChange)
         {
             await notices.PasswordChangeRequiredAsync(user, tenantId, context).ConfigureAwait(false);
@@ -160,6 +167,12 @@ public sealed class LoginSessions(
         if (enforced.IsFailure)
         {
             return enforced.Error!;
+        }
+
+        var recorded = await devices.RecordAsync(user.Id, device, session, security, rememberDays, context.CancellationToken).ConfigureAwait(false);
+        if (recorded.IsFailure)
+        {
+            return recorded.Error!;
         }
 
         log.SessionId = session.Id;

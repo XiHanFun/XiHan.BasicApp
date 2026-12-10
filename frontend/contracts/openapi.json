@@ -286,6 +286,11 @@
       "description": "Register, rename and delete your own passkeys."
     },
     {
+      "name": "my-trusted-devices",
+      "x-displayName": "Trusted devices",
+      "description": "View and remove your trusted devices."
+    },
+    {
       "name": "my-webhook-subscriptions",
       "x-displayName": "My webhook subscriptions",
       "description": "Webhook subscriptions you manage in your profile."
@@ -403,7 +408,7 @@
     {
       "name": "profile",
       "x-displayName": "Profile",
-      "description": "Your own profile, password and username, two-factor, third-party accounts, signed-in devices and notification preferences."
+      "description": "Your own profile, password and username, two-factor, third-party accounts, signed-in devices, notification preferences and the one-step Not me response."
     },
     {
       "name": "report-dataset-rows",
@@ -518,7 +523,7 @@
     {
       "name": "users",
       "x-displayName": "Users",
-      "description": "Create, read, update and delete users, lock and unlock them, and reset passwords and two-factor."
+      "description": "Create, read, update and delete users, lock and unlock them, reset passwords and two-factor, and remove trusted devices."
     },
     {
       "name": "versions",
@@ -5927,14 +5932,6 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 128
-                  },
-                  "deviceId": {
-                    "description": "\u8BBE\u5907\u6807\u8BC6\uFF08\u524D\u7AEF\u7684\u8BBE\u5907\u6307\u7EB9\uFF09\uFF0C\u7528\u6765\u5224\u65AD\u8FD9\u53F0\u8BBE\u5907\u4EE5\u524D\u767B\u5F55\u8FC7\u6CA1\u6709\uFF1B\u4E0D\u62A5\u5373\u5F53\u4F5C\u65B0\u8BBE\u5907",
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   }
                 },
                 "required": [
@@ -6075,7 +6072,7 @@
           "auth"
         ],
         "summary": "Sign in",
-        "description": "Sign in with user name and password (tenant optional; platform accounts leave it empty; when the captcha is on, include the id and code from auth.captcha). Returns a second-step ticket when the account has two-factor on, otherwise access and refresh tokens.",
+        "description": "Sign in with user name and password (tenant optional; platform accounts leave it empty; when the captcha is on, include the id and code from auth.captcha). Returns a second-step ticket when the account has two-factor on and this device is not trusted, otherwise access and refresh tokens.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -6123,14 +6120,6 @@
                       "null"
                     ],
                     "maxLength": 16
-                  },
-                  "deviceId": {
-                    "description": "\u8BBE\u5907\u6807\u8BC6\uFF08\u524D\u7AEF\u7684\u8BBE\u5907\u6307\u7EB9\uFF09\uFF0C\u7528\u6765\u5224\u65AD\u8FD9\u53F0\u8BBE\u5907\u4EE5\u524D\u767B\u5F55\u8FC7\u6CA1\u6709\uFF1B\u4E0D\u62A5\u5373\u5F53\u4F5C\u65B0\u8BBE\u5907\u3002\u5F00\u4E86\u53CC\u56E0\u7D20\u65F6\u8FD9\u4E00\u6B65\u4E0D\u5F00\u4F1A\u8BDD\uFF0C\u7B2C\u4E8C\u6B65\u518D\u62A5",
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   }
                 },
                 "required": [
@@ -6234,14 +6223,6 @@
                       "null"
                     ],
                     "maxLength": 64
-                  },
-                  "deviceId": {
-                    "description": "\u8BBE\u5907\u6807\u8BC6\uFF08\u524D\u7AEF\u7684\u8BBE\u5907\u6307\u7EB9\uFF09\uFF0C\u7528\u6765\u5224\u65AD\u8FD9\u53F0\u8BBE\u5907\u4EE5\u524D\u767B\u5F55\u8FC7\u6CA1\u6709\uFF1B\u4E0D\u62A5\u5373\u5F53\u4F5C\u65B0\u8BBE\u5907",
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   }
                 },
                 "required": [
@@ -6332,14 +6313,6 @@
                   "credential": {
                     "description": "\u6D4F\u89C8\u5668\u7ED9\u7684\u65AD\u8A00\uFF08PublicKeyCredential.toJSON()\uFF09",
                     "$ref": "#/components/schemas/WebAuthnAuthenticationResponse"
-                  },
-                  "deviceId": {
-                    "description": "\u8BBE\u5907\u6807\u8BC6\uFF08\u524D\u7AEF\u7684\u8BBE\u5907\u6307\u7EB9\uFF09\uFF0C\u7528\u6765\u5224\u65AD\u8FD9\u53F0\u8BBE\u5907\u4EE5\u524D\u767B\u5F55\u8FC7\u6CA1\u6709\uFF1B\u4E0D\u62A5\u5373\u5F53\u4F5C\u65B0\u8BBE\u5907",
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   }
                 },
                 "required": [
@@ -7798,7 +7771,7 @@
           "auth"
         ],
         "summary": "Complete two-factor sign-in",
-        "description": "Second step of two-factor sign-in: submit the code with the ticket from auth.login; returns access and refresh tokens on success.",
+        "description": "Second step of two-factor sign-in: submit the code with the ticket from auth.login; returns access and refresh tokens on success. With remember this device, signing in on this device skips the second step during the trust period.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -7827,13 +7800,9 @@
                     "minLength": 1,
                     "maxLength": 16
                   },
-                  "deviceId": {
-                    "description": "\u8BBE\u5907\u6807\u8BC6\uFF08\u524D\u7AEF\u7684\u8BBE\u5907\u6307\u7EB9\uFF09\uFF0C\u7528\u6765\u5224\u65AD\u8FD9\u53F0\u8BBE\u5907\u4EE5\u524D\u767B\u5F55\u8FC7\u6CA1\u6709\uFF1B\u4E0D\u62A5\u5373\u5F53\u4F5C\u65B0\u8BBE\u5907",
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  "rememberDevice": {
+                    "description": "\u662F\u5426\u8BB0\u4F4F\u8FD9\u53F0\u8BBE\u5907",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -41413,6 +41382,129 @@
         }
       }
     },
+    "/api/my-trusted-devices": {
+      "delete": {
+        "operationId": "my-trusted-devices.delete",
+        "tags": [
+          "my-trusted-devices"
+        ],
+        "summary": "Remove trusted devices",
+        "description": "Remove your trusted devices; signing in on them will ask for two-step verification again. Not available in impersonation sessions.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u8BBE\u5907 ID",
+            "required": true,
+            "schema": {
+              "description": "\u8BBE\u5907 ID",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "my-trusted-devices.list",
+        "tags": [
+          "my-trusted-devices"
+        ],
+        "summary": "My trusted devices",
+        "description": "List your devices that are still trusted and the platform\u2019s trust period; signing in on a trusted device skips two-step verification, but sensitive actions still ask you to confirm your identity.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u672C\u4EBA\u4FE1\u4EFB\u7684\u5168\u90E8\u8BBE\u5907",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyTrustedDevicesResponse",
+                  "description": "\u672C\u4EBA\u4FE1\u4EFB\u7684\u5168\u90E8\u8BBE\u5907",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u8BBE\u5907\uFF0C\u6700\u8FD1\u5F00\u59CB\u4FE1\u4EFB\u7684\u5728\u524D",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MyTrustedDeviceResponse"
+                      }
+                    },
+                    "rememberDeviceDays": {
+                      "description": "\u7CFB\u7EDF\u53C2\u6570\u91CC\u8BB0\u4F4F\u8BBE\u5907\u7684\u5929\u6570\uFF1B0 \u5373\u4E0D\u63D0\u4F9B\u8BB0\u4F4F\u8BBE\u5907",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "rememberDeviceDays"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/my-webhook-subscriptions": {
       "delete": {
         "operationId": "my-webhook-subscriptions.delete",
@@ -57808,6 +57900,72 @@
         }
       }
     },
+    "/api/profile:secure-account": {
+      "post": {
+        "operationId": "profile.secure-account",
+        "tags": [
+          "profile"
+        ],
+        "summary": "Not me",
+        "description": "One-step response when your account may be compromised: sign out every session except the current one, including impersonation sessions you started, and remove all trusted devices. Not available in impersonation sessions.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "description": "\u4E2A\u4EBA\u4E2D\u5FC3\u6CA1\u6709\u8F93\u5165\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ProfileRequest",
+                "description": "\u4E2A\u4EBA\u4E2D\u5FC3\u6CA1\u6709\u8F93\u5165\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u300C\u4E0D\u662F\u6211\u300D\u7684\u5904\u7F6E\u7ED3\u679C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "SecureAccountResponse",
+                  "description": "\u300C\u4E0D\u662F\u6211\u300D\u7684\u5904\u7F6E\u7ED3\u679C",
+                  "type": "object",
+                  "properties": {
+                    "sessionsRevoked": {
+                      "description": "\u4E0B\u7EBF\u4E86\u51E0\u4E2A\u4F1A\u8BDD",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "devicesUntrusted": {
+                      "description": "\u53D6\u6D88\u4E86\u51E0\u53F0\u8BBE\u5907\u7684\u4FE1\u4EFB",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "sessionsRevoked",
+                    "devicesUntrusted"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profile:send-change-contact-code": {
       "post": {
         "operationId": "profile.send-change-contact-code",
@@ -72678,7 +72836,7 @@
           "users"
         ],
         "summary": "Disable users",
-        "description": "Disables users in bulk and revokes their sessions; disabled users cannot sign in. You cannot disable yourself, and a tenant owner must transfer ownership first.\n\nRequires permission identity.users.disable (Enable and disable users).",
+        "description": "Disables users in bulk, revokes their sessions and removes their trusted devices; disabled users cannot sign in. You cannot disable yourself, and a tenant owner must transfer ownership first.\n\nRequires permission identity.users.disable (Enable and disable users).",
         "x-xihan-permission": "identity.users.disable",
         "parameters": [],
         "requestBody": {
@@ -73024,7 +73182,7 @@
           "users"
         ],
         "summary": "Lock users",
-        "description": "Lock users in batch and revoke their sessions; you cannot lock yourself.\n\nRequires permission identity.users.lock (Lock users).",
+        "description": "Lock users in batch, revoke their sessions and remove their trusted devices; you cannot lock yourself.\n\nRequires permission identity.users.lock (Lock users).",
         "x-xihan-permission": "identity.users.lock",
         "parameters": [],
         "requestBody": {
@@ -73109,6 +73267,88 @@
         "description": "Reset two-factor for users in bulk (clears all methods and authenticator keys); you cannot reset yourself.\n\nRequires permission identity.users.reset-two-factor (Reset two-factor).\n\nRequires identity verification within the last 300 seconds.",
         "x-xihan-permission": "identity.users.reset-two-factor",
         "x-xihan-step-up-max-age": 300,
+        "parameters": [],
+        "requestBody": {
+          "description": "\u7528\u6237\u6279\u91CF\u64CD\u4F5C\u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UserIdsRequest",
+                "description": "\u7528\u6237\u6279\u91CF\u64CD\u4F5C\u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "description": "\u76EE\u6807\u7528\u6237 ID\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users:revoke-trusted-devices": {
+      "post": {
+        "operationId": "users.revoke-trusted-devices",
+        "tags": [
+          "users"
+        ],
+        "summary": "Remove users\u2019 trusted devices",
+        "description": "Remove all trusted devices of users in bulk so every sign-in asks for two-step verification again; you cannot do this to yourself.\n\nRequires permission identity.users.reset-two-factor (Reset two-factor).",
+        "x-xihan-permission": "identity.users.reset-two-factor",
         "parameters": [],
         "requestBody": {
           "description": "\u7528\u6237\u6279\u91CF\u64CD\u4F5C\u7684\u8BF7\u6C42",
@@ -88426,6 +88666,78 @@
           "isCurrent"
         ]
       },
+      "MyTrustedDeviceResponse": {
+        "description": "\u672C\u4EBA\u4FE1\u4EFB\u7684\u4E00\u53F0\u8BBE\u5907",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u8BBE\u5907 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "description": "\u8BBE\u5907\u7C7B\u578B\uFF1ADesktop\u3001Mobile\u3001Tablet\u3001Bot",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "browser": {
+            "description": "\u6D4F\u89C8\u5668",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "description": "\u64CD\u4F5C\u7CFB\u7EDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ipAddress": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u767B\u5F55\u7684 IP",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u767B\u5F55\u7684\u5730\u70B9",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trustedAt": {
+            "description": "\u5F00\u59CB\u4FE1\u4EFB\u7684\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "trustedUntil": {
+            "description": "\u4FE1\u4EFB\u5230\u671F\u65F6\u95F4\uFF08\u6309\u7CFB\u7EDF\u53C2\u6570\u73B0\u5728\u7684\u5929\u6570\u7B97\uFF0C\u8C03\u77ED\u4E86\u5373\u63D0\u524D\uFF09",
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "description": "\u6700\u8FD1\u4E00\u6B21\u767B\u5F55\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "isCurrent": {
+            "description": "\u662F\u4E0D\u662F\u6B63\u5728\u7528\u7684\u8FD9\u53F0\u8BBE\u5907",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "trustedAt",
+          "trustedUntil",
+          "lastSeenAt",
+          "isCurrent"
+        ]
+      },
       "MyWorkflowDelegationResponse": {
         "description": "\u672C\u4EBA\u7684\u4E00\u6761\u5BA1\u6279\u4EE3\u7406",
         "type": "object",
@@ -94495,13 +94807,19 @@
             "description": "\u7968\u636E\u8FC7\u671F\u65F6\u95F4\uFF08UTC\uFF09",
             "type": "string",
             "format": "date-time"
+          },
+          "rememberDeviceDays": {
+            "description": "\u8FC7\u5B8C\u7B2C\u4E8C\u6B65\u80FD\u8BB0\u4F4F\u8FD9\u53F0\u8BBE\u5907\u51E0\u5929\uFF08\u671F\u5185\u8FD9\u53F0\u8BBE\u5907\u767B\u5F55\u514D\u7B2C\u4E8C\u6B65\uFF09\uFF1B0 \u5373\u4E0D\u63D0\u4F9B\uFF0C\u4E0D\u663E\u793A\u300C\u8BB0\u4F4F\u6B64\u8BBE\u5907\u300D",
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
           "ticket",
           "methods",
           "codeSent",
-          "expiresAt"
+          "expiresAt",
+          "rememberDeviceDays"
         ]
       },
       "TwoFactorMethod": {
@@ -94907,6 +95225,11 @@
             "description": "\u81EA\u4E0A\u6B21\u6210\u529F\u767B\u5F55\u4EE5\u6765\u7684\u8FDE\u7EED\u5931\u8D25\u6B21\u6570",
             "type": "integer",
             "format": "int32"
+          },
+          "trustedDeviceCount": {
+            "description": "\u4FE1\u4EFB\u4E2D\u7684\u8BBE\u5907\u6570\uFF08\u8FD9\u4E9B\u8BBE\u5907\u767B\u5F55\u514D\u7B2C\u4E8C\u6B65\uFF09",
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
@@ -94915,7 +95238,8 @@
           "twoFactorEnabled",
           "twoFactorMethods",
           "isLocked",
-          "failedAccessCount"
+          "failedAccessCount",
+          "trustedDeviceCount"
         ]
       },
       "UserSessionDetailResponse": {
@@ -97835,7 +98159,7 @@
       "identity.users.reset-two-factor": {
         "code": "identity.users.reset-two-factor",
         "displayName": "Reset two-factor",
-        "description": "Clear a user\u0027s two-factor methods and authenticator key so they can sign in with the password and enroll again."
+        "description": "Clear a user\u0027s two-factor methods and authenticator key so they can sign in with the password and enroll again; also remove a user\u0027s trusted devices."
       },
       "identity.users.update": {
         "code": "identity.users.update",
@@ -98589,6 +98913,7 @@
         "impersonation",
         "my-api-credentials",
         "my-passkeys",
+        "my-trusted-devices",
         "profile",
         "sessions",
         "user-settings",

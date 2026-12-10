@@ -30,6 +30,14 @@ public sealed record IdentityOptions
     public TimeSpan RefreshTokenLifetime { get; init; } = TimeSpan.FromDays(7);
 
     /// <summary>
+    /// 会话从登录起算的最长存活时间（<c>SessionMaxDays</c>，缺省 30 天）
+    /// </summary>
+    /// <remarks>
+    /// 续签、二次验证、切换租户与激活角色都顺延刷新令牌，但不越过它：到点必须重新登录，活跃的会话也不能一直续下去
+    /// </remarks>
+    public TimeSpan SessionMaxLifetime { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>
     /// 连续登录失败多少次后锁定
     /// </summary>
     /// <remarks>
@@ -49,6 +57,14 @@ public sealed record IdentityOptions
     /// 配置键 <c>SessionCacheSeconds</c>，缺省 30 秒。吊销最迟在此时长后对其他实例生效
     /// </remarks>
     public TimeSpan SessionCacheTimeToLive { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// 刷新令牌轮换后的宽限期
+    /// </summary>
+    /// <remarks>
+    /// 配置键 <c>RefreshReuseGraceSeconds</c>，缺省 30 秒。刚作废的上一枚在这段时间内再来（两处同时刷新、响应丢了重发）只拒绝；过了宽限期，或者更早的令牌再来，即令牌已被复制，吊销会话
+    /// </remarks>
+    public TimeSpan RefreshReuseGrace { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// 密码登录是否要求图形验证码（<c>CaptchaEnabled</c>，缺省开）
@@ -183,6 +199,11 @@ public sealed record IdentityOptions
             options = options with { RefreshTokenLifetime = TimeSpan.FromDays(refreshDays) };
         }
 
+        if (ReadPositive(section, "SessionMaxDays") is { } maxDays)
+        {
+            options = options with { SessionMaxLifetime = TimeSpan.FromDays(maxDays) };
+        }
+
         if (ReadPositive(section, "MaxFailedAccessAttempts") is { } attempts)
         {
             options = options with { MaxFailedAccessAttempts = (int)attempts };
@@ -196,6 +217,11 @@ public sealed record IdentityOptions
         if (ReadPositive(section, "SessionCacheSeconds") is { } cacheSeconds)
         {
             options = options with { SessionCacheTimeToLive = TimeSpan.FromSeconds(cacheSeconds) };
+        }
+
+        if (ReadPositive(section, "RefreshReuseGraceSeconds") is { } graceSeconds)
+        {
+            options = options with { RefreshReuseGrace = TimeSpan.FromSeconds(graceSeconds) };
         }
 
         if (ReadBoolean(section, "CaptchaEnabled") is { } captchaEnabled)
@@ -274,6 +300,21 @@ public sealed record IdentityOptions
         }
 
         return options;
+    }
+
+    /// <summary>
+    /// 会话这次续用之后的过期时间
+    /// </summary>
+    /// <remarks>
+    /// 顺延一个刷新令牌有效期，但不越过登录起算的 <see cref="SessionMaxLifetime"/>
+    /// </remarks>
+    /// <param name="issuedAt">会话的签发时间</param>
+    /// <param name="now">现在</param>
+    public DateTimeOffset RefreshExpiryOf(DateTimeOffset issuedAt, DateTimeOffset now)
+    {
+        var slid = now + RefreshTokenLifetime;
+        var cap = issuedAt + SessionMaxLifetime;
+        return slid < cap ? slid : cap;
     }
 
     private static bool? ReadBoolean(IConfiguration section, string key)

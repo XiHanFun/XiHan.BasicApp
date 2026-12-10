@@ -221,8 +221,9 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="bindings">第三方绑定仓储</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class UnlinkExternalLogin(IRepository<SysUser, Guid> users, UserAccountService accounts, IRepository<SysUserExternalLogin, Guid> bindings) : IOperation<UnlinkExternalLoginRequest, ExternalLoginsResponse>
+public sealed class UnlinkExternalLogin(IRepository<SysUser, Guid> users, UserAccountService accounts, IRepository<SysUserExternalLogin, Guid> bindings, SecurityNotices notices) : IOperation<UnlinkExternalLoginRequest, ExternalLoginsResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -258,6 +259,7 @@ public sealed class UnlinkExternalLogin(IRepository<SysUser, Guid> users, UserAc
             }
         }
 
+        await notices.ExternalUnlinkedAsync(matched[0], provider, context).ConfigureAwait(false);
         return new ExternalLoginsResponse([.. rows.Except(matched).OrderBy(static b => b.CreatedAt).Select(static b => new ExternalLoginResponse(b.Provider, b.DisplayName, b.Email, b.AvatarUrl, b.CreatedAt, b.LastLoginAt))]);
     }
 }

@@ -11,6 +11,7 @@ using XiHan.BasicApp.Identity.Operations.ApiCredentials;
 using XiHan.BasicApp.Identity.Operations.ExternalParties;
 using XiHan.BasicApp.Identity.Operations.MyApiCredentials;
 using XiHan.BasicApp.Identity.Operations.MyPasskeys;
+using XiHan.BasicApp.Identity.Operations.MyTrustedDevices;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Operations.Profile;
 using XiHan.BasicApp.Identity.Operations.Sessions;
@@ -97,6 +98,7 @@ namespace XiHan.BasicApp.Identity;
 [JsonSerializable(typeof(ImpersonationSettings))]
 [JsonSerializable(typeof(PasswordSettings))]
 [JsonSerializable(typeof(TwoFactorPolicy))]
+[JsonSerializable(typeof(SecurityAlertSettings))]
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(StartImpersonationRequest))]
 [JsonSerializable(typeof(StopImpersonationRequest))]
@@ -153,6 +155,11 @@ namespace XiHan.BasicApp.Identity;
 [JsonSerializable(typeof(CreateMyPasskeyRequest))]
 [JsonSerializable(typeof(UpdateMyPasskeyRequest))]
 [JsonSerializable(typeof(MyPasskeyIdsRequest))]
+[JsonSerializable(typeof(MyTrustedDevicesRequest))]
+[JsonSerializable(typeof(MyTrustedDeviceResponse))]
+[JsonSerializable(typeof(MyTrustedDevicesResponse))]
+[JsonSerializable(typeof(MyTrustedDeviceIdsRequest))]
+[JsonSerializable(typeof(SecureAccountResponse))]
 [JsonSerializable(typeof(MyApiCredentialsRequest))]
 [JsonSerializable(typeof(MyApiCredentialResponse))]
 [JsonSerializable(typeof(MyApiCredentialsResponse))]

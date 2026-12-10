@@ -103,6 +103,7 @@ function providerIcon(type: string) {
   const map: Record<string, string> = {
     github: 'mdi:github',
     gitee: 'simple-icons:gitee',
+    gitlab: 'mdi:gitlab',
     google: 'mdi:google',
     microsoft: 'mdi:microsoft',
     qq: 'mdi:qqchat',

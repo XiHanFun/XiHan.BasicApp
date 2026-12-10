@@ -352,6 +352,8 @@ export const routes = {
   'my-passkeys.delete': { method: 'DELETE', template: '/api/my-passkeys', path: [], query: ['ids'], success: 200 },
   'my-passkeys.list': { method: 'GET', template: '/api/my-passkeys', path: [], query: [], success: 200 },
   'my-passkeys.update': { method: 'PUT', template: '/api/my-passkeys/{id}', path: ['id'], query: [], success: 200 },
+  'my-trusted-devices.delete': { method: 'DELETE', template: '/api/my-trusted-devices', path: [], query: ['ids'], success: 200 },
+  'my-trusted-devices.list': { method: 'GET', template: '/api/my-trusted-devices', path: [], query: [], success: 200 },
   'my-webhook-subscriptions.create': { method: 'POST', template: '/api/my-webhook-subscriptions', path: [], query: [], success: 201 },
   'my-webhook-subscriptions.delete': { method: 'DELETE', template: '/api/my-webhook-subscriptions', path: [], query: ['ids'], success: 200 },
   'my-webhook-subscriptions.get': { method: 'GET', template: '/api/my-webhook-subscriptions/{id}', path: ['id'], query: [], success: 200 },
@@ -481,6 +483,7 @@ export const routes = {
   'profile.remove-avatar': { method: 'POST', template: '/api/profile:remove-avatar', path: [], query: [], success: 200 },
   'profile.revoke-other-sessions': { method: 'POST', template: '/api/profile:revoke-other-sessions', path: [], query: [], success: 200 },
   'profile.revoke-session': { method: 'POST', template: '/api/profile:revoke-session', path: [], query: [], success: 200 },
+  'profile.secure-account': { method: 'POST', template: '/api/profile:secure-account', path: [], query: [], success: 200 },
   'profile.send-change-contact-code': { method: 'POST', template: '/api/profile:send-change-contact-code', path: [], query: [], success: 200 },
   'profile.send-two-factor-code': { method: 'POST', template: '/api/profile:send-two-factor-code', path: [], query: [], success: 200 },
   'profile.send-verification-code': { method: 'POST', template: '/api/profile:send-verification-code', path: [], query: [], success: 200 },
@@ -610,6 +613,7 @@ export const routes = {
   'users.login-policy': { method: 'GET', template: '/api/users/{id}:login-policy', path: ['id'], query: [], success: 200 },
   'users.reset-password': { method: 'POST', template: '/api/users/{id}:reset-password', path: ['id'], query: [], success: 200 },
   'users.reset-two-factor': { method: 'POST', template: '/api/users:reset-two-factor', path: [], query: [], success: 200 },
+  'users.revoke-trusted-devices': { method: 'POST', template: '/api/users:revoke-trusted-devices', path: [], query: [], success: 200 },
   'users.set-login-policy': { method: 'POST', template: '/api/users/{id}:set-login-policy', path: ['id'], query: [], success: 200 },
   'users.unlock': { method: 'POST', template: '/api/users:unlock', path: [], query: [], success: 200 },
   'users.update': { method: 'PUT', template: '/api/users/{id}', path: ['id'], query: [], success: 200 },
@@ -1244,6 +1248,12 @@ export const myPasskeys = {
   update: (request: RequestOf<'my-passkeys.update'>, options?: CallOptions) => invoke<RequestOf<'my-passkeys.update'>, ResponseOf<'my-passkeys.update'>>('my-passkeys.update', routes['my-passkeys.update'], request, options),
 }
 
+/** 资源 `my-trusted-devices` 的操作 */
+export const myTrustedDevices = {
+  delete: (request: RequestOf<'my-trusted-devices.delete'>, options?: CallOptions) => invoke<RequestOf<'my-trusted-devices.delete'>, ResponseOf<'my-trusted-devices.delete'>>('my-trusted-devices.delete', routes['my-trusted-devices.delete'], request, options),
+  list: (request: RequestOf<'my-trusted-devices.list'>, options?: CallOptions) => invoke<RequestOf<'my-trusted-devices.list'>, ResponseOf<'my-trusted-devices.list'>>('my-trusted-devices.list', routes['my-trusted-devices.list'], request, options),
+}
+
 /** 资源 `my-webhook-subscriptions` 的操作 */
 export const myWebhookSubscriptions = {
   create: (request: RequestOf<'my-webhook-subscriptions.create'>, options?: CallOptions) => invoke<RequestOf<'my-webhook-subscriptions.create'>, ResponseOf<'my-webhook-subscriptions.create'>>('my-webhook-subscriptions.create', routes['my-webhook-subscriptions.create'], request, options),
@@ -1467,6 +1477,7 @@ export const profile = {
   removeAvatar: (request: RequestOf<'profile.remove-avatar'>, options?: CallOptions) => invoke<RequestOf<'profile.remove-avatar'>, ResponseOf<'profile.remove-avatar'>>('profile.remove-avatar', routes['profile.remove-avatar'], request, options),
   revokeOtherSessions: (request: RequestOf<'profile.revoke-other-sessions'>, options?: CallOptions) => invoke<RequestOf<'profile.revoke-other-sessions'>, ResponseOf<'profile.revoke-other-sessions'>>('profile.revoke-other-sessions', routes['profile.revoke-other-sessions'], request, options),
   revokeSession: (request: RequestOf<'profile.revoke-session'>, options?: CallOptions) => invoke<RequestOf<'profile.revoke-session'>, ResponseOf<'profile.revoke-session'>>('profile.revoke-session', routes['profile.revoke-session'], request, options),
+  secureAccount: (request: RequestOf<'profile.secure-account'>, options?: CallOptions) => invoke<RequestOf<'profile.secure-account'>, ResponseOf<'profile.secure-account'>>('profile.secure-account', routes['profile.secure-account'], request, options),
   sendChangeContactCode: (request: RequestOf<'profile.send-change-contact-code'>, options?: CallOptions) => invoke<RequestOf<'profile.send-change-contact-code'>, ResponseOf<'profile.send-change-contact-code'>>('profile.send-change-contact-code', routes['profile.send-change-contact-code'], request, options),
   sendTwoFactorCode: (request: RequestOf<'profile.send-two-factor-code'>, options?: CallOptions) => invoke<RequestOf<'profile.send-two-factor-code'>, ResponseOf<'profile.send-two-factor-code'>>('profile.send-two-factor-code', routes['profile.send-two-factor-code'], request, options),
   sendVerificationCode: (request: RequestOf<'profile.send-verification-code'>, options?: CallOptions) => invoke<RequestOf<'profile.send-verification-code'>, ResponseOf<'profile.send-verification-code'>>('profile.send-verification-code', routes['profile.send-verification-code'], request, options),
@@ -1688,6 +1699,7 @@ export const users = {
   loginPolicy: (request: RequestOf<'users.login-policy'>, options?: CallOptions) => invoke<RequestOf<'users.login-policy'>, ResponseOf<'users.login-policy'>>('users.login-policy', routes['users.login-policy'], request, options),
   resetPassword: (request: RequestOf<'users.reset-password'>, options?: CallOptions) => invoke<RequestOf<'users.reset-password'>, ResponseOf<'users.reset-password'>>('users.reset-password', routes['users.reset-password'], request, options),
   resetTwoFactor: (request: RequestOf<'users.reset-two-factor'>, options?: CallOptions) => invoke<RequestOf<'users.reset-two-factor'>, ResponseOf<'users.reset-two-factor'>>('users.reset-two-factor', routes['users.reset-two-factor'], request, options),
+  revokeTrustedDevices: (request: RequestOf<'users.revoke-trusted-devices'>, options?: CallOptions) => invoke<RequestOf<'users.revoke-trusted-devices'>, ResponseOf<'users.revoke-trusted-devices'>>('users.revoke-trusted-devices', routes['users.revoke-trusted-devices'], request, options),
   setLoginPolicy: (request: RequestOf<'users.set-login-policy'>, options?: CallOptions) => invoke<RequestOf<'users.set-login-policy'>, ResponseOf<'users.set-login-policy'>>('users.set-login-policy', routes['users.set-login-policy'], request, options),
   unlock: (request: RequestOf<'users.unlock'>, options?: CallOptions) => invoke<RequestOf<'users.unlock'>, ResponseOf<'users.unlock'>>('users.unlock', routes['users.unlock'], request, options),
   update: (request: RequestOf<'users.update'>, options?: CallOptions) => invoke<RequestOf<'users.update'>, ResponseOf<'users.update'>>('users.update', routes['users.update'], request, options),

@@ -27,4 +27,5 @@ public sealed record LoginResponse(TokenResponse? Token, TwoFactorChallengeRespo
 /// <param name="Method">预先选定的方式：只有一种方式且是认证器时就是它，否则为 <see langword="null"/>，由用户选（邮箱与短信选中后发码）</param>
 /// <param name="CodeSent">是否已经发出验证码；这一步不发码，总为否</param>
 /// <param name="ExpiresAt">票据过期时间（UTC）</param>
-public sealed record TwoFactorChallengeResponse(string Ticket, IReadOnlyList<TwoFactorMethod> Methods, TwoFactorMethod? Method, bool CodeSent, DateTimeOffset ExpiresAt);
+/// <param name="RememberDeviceDays">过完第二步能记住这台设备几天（期内这台设备登录免第二步）；0 即不提供，不显示「记住此设备」</param>
+public sealed record TwoFactorChallengeResponse(string Ticket, IReadOnlyList<TwoFactorMethod> Methods, TwoFactorMethod? Method, bool CodeSent, DateTimeOffset ExpiresAt, int RememberDeviceDays);

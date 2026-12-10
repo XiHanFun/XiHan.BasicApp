@@ -56,6 +56,7 @@ public sealed class ExternalLoginOptions
     /// <summary>
     /// 从配置读取：只留启用、填了 ClientId 且类型认识的
     /// </summary>
+    /// <exception cref="ArgumentException">微软的 Audience 或 GitLab 的 BaseUrl 写得不对时抛出（装配错误）</exception>
     public static ExternalLoginOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -88,6 +89,8 @@ public sealed class ExternalLoginOptions
                 LoadMemberProfile = child.GetValue("LoadMemberProfile", false),
                 Scopes = [.. child.GetSection("Scopes").GetChildren().Select(static s => s.Value).OfType<string>().Where(static s => s.Length > 0)],
                 AuthorizationEndpoint = child["AuthorizationEndpoint"] is { Length: > 0 } endpoint ? endpoint : null,
+                Audience = type == "microsoft" ? AudienceOf(child, name) : null,
+                BaseUrl = type == "gitlab" ? BaseUrlOf(child, name) : null,
             });
         }
 
@@ -98,6 +101,35 @@ public sealed class ExternalLoginOptions
             CallbackBaseUrl = section["CallbackBaseUrl"] is { Length: > 0 } origin ? origin.TrimEnd('/') : null,
             Providers = providers,
         };
+    }
+
+    // 微软账号的范围只认三种：common、organizations、consumers；具体某个组织的目录属企业单点登录
+    private static string AudienceOf(IConfigurationSection child, string name)
+    {
+        var raw = child["Audience"];
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "common";
+        }
+
+        var audience = raw.Trim().ToLowerInvariant();
+        return audience is "common" or "organizations" or "consumers"
+            ? audience
+            : throw new ArgumentException($"'{Section}:Providers' entry '{name}': Audience must be 'common', 'organizations' or 'consumers', but was '{raw}'.");
+    }
+
+    // GitLab 缺省 gitlab.com，自建的写实例地址（http 或 https 的绝对地址，不带路径以外的部分）
+    private static string BaseUrlOf(IConfigurationSection child, string name)
+    {
+        var raw = child["BaseUrl"];
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "https://gitlab.com";
+        }
+
+        return Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment)
+            ? uri.GetLeftPart(UriPartial.Path).TrimEnd('/')
+            : throw new ArgumentException($"'{Section}:Providers' entry '{name}': BaseUrl must be an absolute http(s) URL without query or fragment, but was '{raw}'.");
     }
 }
 
@@ -160,6 +192,19 @@ public sealed class ExternalProviderConfig
     /// 授权页地址覆盖
     /// </summary>
     public string? AuthorizationEndpoint { get; init; }
+
+    /// <summary>
+    /// 微软账号收哪类账号
+    /// </summary>
+    /// <remarks>
+    /// <c>common</c>（缺省，工作或学校账号与个人账号）、<c>organizations</c>（只收工作或学校账号）、<c>consumers</c>（只收个人账号）
+    /// </remarks>
+    public string? Audience { get; init; }
+
+    /// <summary>
+    /// GitLab 实例地址（缺省 <c>https://gitlab.com</c>，自建的填自己的）
+    /// </summary>
+    public string? BaseUrl { get; init; }
 }
 
 /// <summary>
@@ -182,14 +227,14 @@ public enum ExternalLoginMode
 /// 提供商类型与别名
 /// </summary>
 /// <remarks>
-/// weixin = wechat、workweixin = wecom、feishu = lark
+/// weixin = wechat、workweixin = wecom、feishu = lark、microsoftaccount = microsoft
 /// </remarks>
 public static class ExternalProviderTypes
 {
     /// <summary>
     /// 全部类型
     /// </summary>
-    public static IReadOnlyList<string> All { get; } = ["github", "gitee", "google", "qq", "wechat", "wecom", "lark", "dingtalk"];
+    public static IReadOnlyList<string> All { get; } = ["github", "gitee", "gitlab", "google", "microsoft", "qq", "wechat", "wecom", "lark", "dingtalk"];
 
     /// <summary>
     /// 规整成类型
@@ -200,7 +245,9 @@ public static class ExternalProviderTypes
         {
             "github" => "github",
             "gitee" => "gitee",
+            "gitlab" => "gitlab",
             "google" => "google",
+            "microsoft" or "microsoftaccount" => "microsoft",
             "qq" => "qq",
             "wechat" or "weixin" => "wechat",
             "wecom" or "workweixin" => "wecom",

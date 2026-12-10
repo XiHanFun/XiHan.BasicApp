@@ -102,10 +102,9 @@ public sealed class ActivateRoles(
         log.Detail = string.Join(',', active);
 
         // 续用会话：轮换刷新令牌（旧的立即失效）、顺延有效期
-        var refreshToken = RefreshTokens.Generate();
-        session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
+        var refreshToken = RefreshTokens.Issue(session, now);
         session.LastSeenAt = now;
-        session.RefreshExpiresAt = now + options.RefreshTokenLifetime;
+        session.RefreshExpiresAt = options.RefreshExpiryOf(session.IssuedAt, now);
         var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {

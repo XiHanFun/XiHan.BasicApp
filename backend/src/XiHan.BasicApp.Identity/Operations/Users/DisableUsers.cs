@@ -5,6 +5,7 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -22,8 +23,10 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="accounts">账号服务（吊销会话）</param>
 /// <param name="memberships">租户成员解析（找出所有者）</param>
 /// <param name="clock">时间源（事件的发生时间）</param>
+/// <param name="devices">登录过的设备与可信设备</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersDisable)]
-public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships, TimeProvider clock) : IOperation<UserIdsRequest, BatchResult>
+public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships, TimeProvider clock, UserDevices devices, SecurityNotices notices) : IOperation<UserIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -54,7 +57,20 @@ public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountSe
         }
 
         var outcomes = await users.UpdateRangeAsync(targets, context.CancellationToken).ConfigureAwait(false);
-        return UserBatch.Combine(targets, outcomes, failed);
+        var result = UserBatch.Combine(targets, outcomes, failed);
+        foreach (var user in targets.Where(u => result.Succeeded.Contains(u.Id)))
+        {
+            // 可信设备显式取消：账号恢复后也要重新过第二步
+            var untrusted = await devices.UntrustAsync(user.Id, null, context.CancellationToken).ConfigureAwait(false);
+            if (untrusted.IsFailure)
+            {
+                return untrusted.Error!;
+            }
+
+            await notices.AdminActionAsync(user, AdminAction.Disabled, context).ConfigureAwait(false);
+        }
+
+        return result;
     }
 }
 

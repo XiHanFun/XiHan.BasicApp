@@ -170,13 +170,11 @@ public sealed class StartImpersonation(
         }
 
         await notices.ImpersonationAsync(target, actor, requested, settings, context).ConfigureAwait(false);
-        var refreshToken = RefreshTokens.Generate();
         var session = new SysUserSession
         {
             Id = ids.NewId(),
             UserId = target.Id,
             ActiveTenantId = requested,
-            RefreshTokenHash = RefreshTokens.Hash(refreshToken),
             IssuedAt = now,
             RefreshExpiresAt = now + settings.SessionLifetime,
             ImpersonatorUserId = actor.Id,
@@ -185,6 +183,7 @@ public sealed class StartImpersonation(
             IpAddress = SessionClient.AddressOf(context),
             ClientInfo = SessionClient.AgentOf(context),
         };
+        var refreshToken = RefreshTokens.Issue(session, now);
         SessionClient.Describe(session, context);
         var added = await sessions.AddAsync(session, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)

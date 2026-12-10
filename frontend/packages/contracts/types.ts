@@ -795,7 +795,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in
-         * @description Sign in with user name and password (tenant optional; platform accounts leave it empty; when the captcha is on, include the id and code from auth.captcha). Returns a second-step ticket when the account has two-factor on, otherwise access and refresh tokens.
+         * @description Sign in with user name and password (tenant optional; platform accounts leave it empty; when the captcha is on, include the id and code from auth.captcha). Returns a second-step ticket when the account has two-factor on and this device is not trusted, otherwise access and refresh tokens.
          */
         post: operations["auth.login"];
         delete?: never;
@@ -1193,7 +1193,7 @@ export interface paths {
         put?: never;
         /**
          * Complete two-factor sign-in
-         * @description Second step of two-factor sign-in: submit the code with the ticket from auth.login; returns access and refresh tokens on success.
+         * @description Second step of two-factor sign-in: submit the code with the ticket from auth.login; returns access and refresh tokens on success. With remember this device, signing in on this device skips the second step during the trust period.
          */
         post: operations["auth.verify-two-factor"];
         delete?: never;
@@ -6770,6 +6770,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-trusted-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My trusted devices
+         * @description List your devices that are still trusted and the platform’s trust period; signing in on a trusted device skips two-step verification, but sensitive actions still ask you to confirm your identity.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["my-trusted-devices.list"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove trusted devices
+         * @description Remove your trusted devices; signing in on them will ask for two-step verification again. Not available in impersonation sessions.
+         *
+         *     Requires sign-in.
+         */
+        delete: operations["my-trusted-devices.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/my-webhook-subscriptions": {
         parameters: {
             query?: never;
@@ -9303,6 +9331,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile:secure-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Not me
+         * @description One-step response when your account may be compromised: sign out every session except the current one, including impersonation sessions you started, and remove all trusted devices. Not available in impersonation sessions.
+         *
+         *     Requires sign-in.
+         */
+        post: operations["profile.secure-account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile:send-change-contact-code": {
         parameters: {
             query?: never;
@@ -11763,7 +11813,7 @@ export interface paths {
         put?: never;
         /**
          * Disable users
-         * @description Disables users in bulk and revokes their sessions; disabled users cannot sign in. You cannot disable yourself, and a tenant owner must transfer ownership first.
+         * @description Disables users in bulk, revokes their sessions and removes their trusted devices; disabled users cannot sign in. You cannot disable yourself, and a tenant owner must transfer ownership first.
          *
          *     Requires permission identity.users.disable (Enable and disable users).
          */
@@ -11851,7 +11901,7 @@ export interface paths {
         put?: never;
         /**
          * Lock users
-         * @description Lock users in batch and revoke their sessions; you cannot lock yourself.
+         * @description Lock users in batch, revoke their sessions and remove their trusted devices; you cannot lock yourself.
          *
          *     Requires permission identity.users.lock (Lock users).
          */
@@ -11880,6 +11930,28 @@ export interface paths {
          *     Requires identity verification within the last 300 seconds.
          */
         post: operations["users.reset-two-factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users:revoke-trusted-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove users’ trusted devices
+         * @description Remove all trusted devices of users in bulk so every sign-in asks for two-step verification again; you cannot do this to yourself.
+         *
+         *     Requires permission identity.users.reset-two-factor (Reset two-factor).
+         */
+        post: operations["users.revoke-trusted-devices"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17369,6 +17441,41 @@ export interface components {
             /** @description 是否当前这个会话（不能在这里下线，用退出登录） */
             isCurrent: boolean;
         };
+        /** @description 本人信任的一台设备 */
+        MyTrustedDeviceResponse: {
+            /**
+             * Format: uuid
+             * @description 设备 ID
+             */
+            id: string;
+            /** @description 设备类型：Desktop、Mobile、Tablet、Bot */
+            device?: string | null;
+            /** @description 浏览器 */
+            browser?: string | null;
+            /** @description 操作系统 */
+            os?: string | null;
+            /** @description 最近一次登录的 IP */
+            ipAddress?: string | null;
+            /** @description 最近一次登录的地点 */
+            location?: string | null;
+            /**
+             * Format: date-time
+             * @description 开始信任的时间
+             */
+            trustedAt: string;
+            /**
+             * Format: date-time
+             * @description 信任到期时间（按系统参数现在的天数算，调短了即提前）
+             */
+            trustedUntil: string;
+            /**
+             * Format: date-time
+             * @description 最近一次登录时间
+             */
+            lastSeenAt: string;
+            /** @description 是不是正在用的这台设备 */
+            isCurrent: boolean;
+        };
         /** @description 本人的一条审批代理 */
         MyWorkflowDelegationResponse: {
             /**
@@ -20130,6 +20237,11 @@ export interface components {
              * @description 票据过期时间（UTC）
              */
             expiresAt: string;
+            /**
+             * Format: int32
+             * @description 过完第二步能记住这台设备几天（期内这台设备登录免第二步）；0 即不提供，不显示「记住此设备」
+             */
+            rememberDeviceDays: number;
         };
         /**
          * @description 一种双因素方式
@@ -20313,6 +20425,11 @@ export interface components {
              * @description 自上次成功登录以来的连续失败次数
              */
             failedAccessCount: number;
+            /**
+             * Format: int32
+             * @description 信任中的设备数（这些设备登录免第二步）
+             */
+            trustedDeviceCount: number;
         };
         /** @description 当前会话 */
         UserSessionDetailResponse: {
@@ -23954,8 +24071,6 @@ export interface operations {
                 "application/json": {
                     /** @description 第三方登录回调发给前端的一次性票据 */
                     ticket: string;
-                    /** @description 设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备 */
-                    deviceId?: string | null;
                 };
             };
         };
@@ -24051,8 +24166,6 @@ export interface operations {
                     captchaId?: string | null;
                     /** @description 图形验证码 */
                     captchaCode?: string | null;
-                    /** @description 设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备。开了双因素时这一步不开会话，第二步再报 */
-                    deviceId?: string | null;
                 };
             };
         };
@@ -24101,8 +24214,6 @@ export interface operations {
                     code: string;
                     /** @description 注册地租户；平台账号留空 */
                     tenant?: string | null;
-                    /** @description 设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备 */
-                    deviceId?: string | null;
                 };
             };
         };
@@ -24147,8 +24258,6 @@ export interface operations {
                     ticket: string;
                     /** @description 浏览器给的断言（PublicKeyCredential.toJSON()） */
                     credential: components["schemas"]["WebAuthnAuthenticationResponse"];
-                    /** @description 设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备 */
-                    deviceId?: string | null;
                 };
             };
         };
@@ -24969,8 +25078,8 @@ export interface operations {
                     method: components["schemas"]["TwoFactorMethod"];
                     /** @description 验证码 */
                     code: string;
-                    /** @description 设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备 */
-                    deviceId?: string | null;
+                    /** @description 是否记住这台设备 */
+                    rememberDevice?: boolean;
                 };
             };
         };
@@ -42435,6 +42544,78 @@ export interface operations {
             };
         };
     };
+    "my-trusted-devices.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人信任的全部设备 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 设备，最近开始信任的在前 */
+                        items: components["schemas"]["MyTrustedDeviceResponse"][];
+                        /**
+                         * Format: int32
+                         * @description 系统参数里记住设备的天数；0 即不提供记住设备
+                         */
+                        rememberDeviceDays: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "my-trusted-devices.delete": {
+        parameters: {
+            query: {
+                /** @description 设备 ID */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "my-webhook-subscriptions.list": {
         parameters: {
             query?: never;
@@ -50840,6 +51021,51 @@ export interface operations {
             };
         };
     };
+    "profile.secure-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 个人中心没有输入的请求 */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 「不是我」的处置结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int32
+                         * @description 下线了几个会话
+                         */
+                        sessionsRevoked: number;
+                        /**
+                         * Format: int32
+                         * @description 取消了几台设备的信任
+                         */
+                        devicesUntrusted: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "profile.send-change-contact-code": {
         parameters: {
             query?: never;
@@ -58702,6 +58928,46 @@ export interface operations {
         };
     };
     "users.reset-two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 用户批量操作的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 目标用户 ID，1 到 100 个 */
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "users.revoke-trusted-devices": {
         parameters: {
             query?: never;
             header?: never;

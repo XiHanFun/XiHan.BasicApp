@@ -21,6 +21,10 @@ import { useSplitViewStore } from './split-view'
 import { useTabbarStore } from './tabbar'
 
 const SESSION_KEY = 'xihan.next.session'
+/** 跨标签页的刷新锁：同一时刻只有一个标签页拿刷新令牌去换，排在后面的先看存储里有没有换好的 */
+const REFRESH_LOCK = 'xihan.next.session-refresh'
+/** 换上下文的广播：切换租户、激活角色、模仿与退出模仿之后写一下，别的标签页跟着整页重建 */
+const SESSION_CONTEXT_KEY = 'xihan.next.session-context'
 /** 模仿 / 退出模仿后整页重建前留的标记：重建后的偏好水合不拿本地那份（属于上一身份）给新身份播种 */
 const IDENTITY_SWITCHED_KEY = 'xihan.next.identity-switched'
 
@@ -48,17 +52,6 @@ function clearSessionStorage(): void {
       sessionStorage.setItem(IDENTITY_SWITCHED_KEY, marker)
   }
   catch {}
-}
-
-let deviceIdPending: Promise<string> | null = null
-
-/**
- * 这台设备的标识（设备指纹），各种登录都报给服务端：账号在别处登录时它据此分「其他设备」与「新设备」
- * 页面里只采集一次；采集代码按需加载，不进主包
- */
-function deviceId(): Promise<string> {
-  deviceIdPending ??= import('~/utils/device-fingerprint').then(module => module.generateDeviceFingerprint())
-  return deviceIdPending
 }
 
 /** 登录 / 刷新返回的会话：访问令牌、刷新令牌、会话 ID、当前租户与用户资料（后端 `TokenResponse`） */
@@ -89,6 +82,7 @@ function toPageChallenge(twoFactor: TwoFactorChallenge): LoginResponse {
     twoFactorMethod: twoFactor.method ? PAGE_METHODS[twoFactor.method] : undefined,
     codeSent: twoFactor.codeSent,
     twoFactorTicket: twoFactor.ticket,
+    rememberDeviceDays: twoFactor.rememberDeviceDays,
     token: null,
   }
 }
@@ -196,6 +190,50 @@ function writeSession(session: Session | null): void {
 }
 
 /**
+ * 两份会话是不是同一上下文：同一会话、同一用户、同一租户
+ * 同一上下文里变的只是令牌与资料（续签、二次验证、改资料），别的标签页原样接过；否则要整页重建
+ */
+function sameContext(a: Session, b: Session): boolean {
+  return a.sessionId === b.sessionId && a.user.id === b.user.id && (a.tenantId ?? null) === (b.tenantId ?? null)
+}
+
+/** 告诉别的标签页上下文换了：值每次不同才会触发它们的 storage 事件 */
+function announceContextChange(): void {
+  try {
+    localStorage.setItem(SESSION_CONTEXT_KEY, `${Date.now()}-${Math.random()}`)
+  }
+  catch {}
+}
+
+/**
+ * 跨标签页互斥地跑一段（同源共用一把锁）
+ * 没有 Web Locks（非安全上下文）就直接跑，同时刷新落败的一方再按存储里的会话接回
+ */
+function withRefreshLock<T>(run: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks
+  return locks
+    ? locks.request(REFRESH_LOCK, run)
+    : run()
+}
+
+/** 整页重建或回登录页途中：调用方等不到结果，也就不会当成刷新失败去清掉别的标签页正在用的会话 */
+function leavingPage(): Promise<never> {
+  return new Promise<never>(() => {})
+}
+
+/** 别的标签页改了会话：只交给最近建起的 store（测试与热更新会重建它），监听只挂一次 */
+let storageFollower: ((event: StorageEvent) => void) | null = null
+let storageListening = false
+
+function followStorage(handler: (event: StorageEvent) => void): void {
+  storageFollower = handler
+  if (storageListening || typeof window === 'undefined')
+    return
+  window.addEventListener('storage', event => storageFollower?.(event))
+  storageListening = true
+}
+
+/**
  * 会话与权限：`auth.login` 写入会话，`auth.refresh` 轮换（单飞，并发的未认证重放共用一次刷新），`auth.logout` 吊销并清掉；
  * `auth.permissions` 在路由守卫首次进入时装载（刷新令牌后清空、下次导航重取，角色变化随之生效）
  * 登录与刷新匿名调用（不带旧令牌，否则过期令牌先在 Authenticate 阶段被拒）。授权以后端为准，这里只保存后端返回的结果，`can` 精确匹配、不认通配
@@ -219,6 +257,62 @@ export const useAuthStore = defineStore('auth', () => {
     if (!next)
       permissions.value = null
   }
+
+  /**
+   * 改会话里的资料、令牌不动：以存储里最新的一份为底，免得把别的标签页刚换的令牌盖回旧的
+   * 存储里已是别的上下文即本标签页正要整页重建，不再写；存储里没有（别处刚退出，或存储不可用）只改本标签页，不把会话写回去
+   */
+  function patchSession(patch: Partial<Session>): void {
+    const current = session.value
+    if (!current)
+      return
+    const latest = readSession()
+    if (!latest) {
+      session.value = {
+        ...current,
+        ...patch,
+      }
+      return
+    }
+    if (sameContext(latest, current)) {
+      store({
+        ...latest,
+        ...patch,
+      })
+    }
+  }
+
+  /**
+   * 跟上别的标签页写下的会话
+   * 同一上下文只换令牌与资料；会话没了即回登录页；换了会话、用户或租户（含别处刚登录）即整页重建，本标签页的壳层属于上一上下文
+   * @returns 接过来的会话；要离开本页即 null
+   */
+  function follow(next: Session | null): Session | null {
+    const current = session.value
+    if (!next) {
+      if (current) {
+        session.value = null
+        void logout()
+      }
+      return null
+    }
+    if (current && sameContext(current, next)) {
+      session.value = next
+      return next
+    }
+    relaunchApp()
+    return null
+  }
+
+  followStorage((event) => {
+    if (event.storageArea !== null && event.storageArea !== localStorage)
+      return
+    // key 为 null 是别处整个清空了 localStorage
+    if (event.key === SESSION_KEY || event.key === null)
+      follow(readSession())
+    else if (event.key === SESSION_CONTEXT_KEY && session.value)
+      relaunchApp()
+  })
 
   /** 是否持有某个权限码（精确匹配；后端已把 `*` 展开） */
   function can(permission: string): boolean {
@@ -254,7 +348,7 @@ export const useAuthStore = defineStore('auth', () => {
           ticket: params.twoFactorTicket,
           method,
           code: params.twoFactorCode,
-          deviceId: await deviceId(),
+          rememberDevice: params.rememberDevice ?? false,
         }, { anonymous: true })
         await afterLogin(token, redirect)
         return null
@@ -265,7 +359,6 @@ export const useAuthStore = defineStore('auth', () => {
         tenant: params.tenant?.trim() || null,
         captchaId: params.captchaId ?? null,
         captchaCode: params.captchaCode ?? null,
-        deviceId: await deviceId(),
       }, { anonymous: true })
       if (result.twoFactor)
         return toPageChallenge(result.twoFactor)
@@ -321,7 +414,7 @@ export const useAuthStore = defineStore('auth', () => {
    * 拿到令牌即同密码登录存会话、跳回跳地址；开了双因素即记下挑战、带回跳地址回登录页，由两步验证阶段凭挑战票据走 `auth.verify-two-factor`
    */
   async function handleOAuthCallback(ticket: string, redirect?: string): Promise<void> {
-    await finishOrChallenge(async () => authApi.externalLogin({ ticket, deviceId: await deviceId() }, { anonymous: true }), redirect)
+    await finishOrChallenge(() => authApi.externalLogin({ ticket }, { anonymous: true }), redirect)
   }
 
   /**
@@ -329,23 +422,21 @@ export const useAuthStore = defineStore('auth', () => {
    * 同第三方登录：拿到令牌即落地，开了双因素即记下挑战、回登录页由两步验证阶段接着走
    */
   async function loginByPhoneCode(params: PhoneLoginParams, redirect?: string): Promise<void> {
-    await finishOrChallenge(async () => authApi.loginByCode({
+    await finishOrChallenge(() => authApi.loginByCode({
       channel: 'Phone',
       target: params.phone.trim(),
       code: params.code,
       tenant: params.tenant?.trim() || null,
-      deviceId: await deviceId(),
     }, { anonymous: true }), redirect)
   }
 
   /** 邮箱验证码登录（同上） */
   async function loginByEmailCode(params: EmailLoginParams, redirect?: string): Promise<void> {
-    await finishOrChallenge(async () => authApi.loginByCode({
+    await finishOrChallenge(() => authApi.loginByCode({
       channel: 'Email',
       target: params.email.trim(),
       code: params.code,
       tenant: params.tenant?.trim() || null,
-      deviceId: await deviceId(),
     }, { anonymous: true }), redirect)
   }
 
@@ -357,7 +448,7 @@ export const useAuthStore = defineStore('auth', () => {
     await finishOrChallenge(async () => {
       const begun = await authApi.beginPasskeyLogin({}, { anonymous: true })
       const credential = await getPasskey(begun.options)
-      return authApi.loginByPasskey({ ticket: begun.ticket, credential, deviceId: await deviceId() }, { anonymous: true })
+      return authApi.loginByPasskey({ ticket: begun.ticket, credential }, { anonymous: true })
     }, redirect)
   }
 
@@ -398,23 +489,49 @@ export const useAuthStore = defineStore('auth', () => {
     return pending
   }
 
-  /** 用刷新令牌换新会话，返回新访问令牌；失败（吊销 / 过期）清掉会话返回 null */
+  /** 接过别的标签页换好的会话，返回它的访问令牌；上下文变了即整页重建，不再有结果 */
+  function adoptOrLeave(next: Session): Promise<string> {
+    const adopted = follow(next)
+    return adopted
+      ? Promise.resolve(adopted.accessToken)
+      : leavingPage()
+  }
+
+  /**
+   * 用刷新令牌换新会话，返回新访问令牌；失败（吊销 / 过期）清掉会话返回 null
+   * 标签页内单飞，标签页之间经 Web Locks 排队；轮到时先看令牌是否已被别的标签页换过：存储里更新的接过来，排队时经 storage 事件已到手的直接用，都不再换一次
+   * 拿作废的旧令牌去换会被后端当成令牌被复制、吊销整个会话，所以手里的令牌一旦落后就不能再用
+   */
   function refresh(): Promise<string | null> {
-    const current = session.value
-    if (!current)
+    const requested = session.value?.refreshToken
+    if (!requested)
       return Promise.resolve(null)
-    refreshing ??= authApi.refresh({ refreshToken: current.refreshToken }, { anonymous: true })
-      .then((result) => {
+    refreshing ??= withRefreshLock(async () => {
+      const held = session.value
+      if (!held)
+        return null
+      const stored = readSession()
+      if (stored && stored.refreshToken !== held.refreshToken)
+        return adoptOrLeave(stored)
+      if (held.refreshToken !== requested)
+        return held.accessToken
+      try {
+        const result = await authApi.refresh({ refreshToken: held.refreshToken }, { anonymous: true })
         store(result)
         permissions.value = null
         return result.accessToken
-      }, () => {
+      }
+      catch {
+        // 没有 Web Locks 时两个标签页可能同时换：落败的这边先看存储里有没有对方刚换来的
+        const winner = readSession()
+        if (winner && winner.refreshToken !== held.refreshToken)
+          return adoptOrLeave(winner)
         store(null)
         return null
-      })
-      .finally(() => {
-        refreshing = null
-      })
+      }
+    }).finally(() => {
+      refreshing = null
+    })
     return refreshing
   }
 
@@ -493,19 +610,17 @@ export const useAuthStore = defineStore('auth', () => {
     if (!session.value)
       return
     const me = await authApi.me({})
-    store({ ...session.value, user: me.user, tenantId: me.tenantId })
+    patchSession({ user: me.user, tenantId: me.tenantId })
   }
 
   /** 本人改密成功后：当前会话保留，强制改密标记清除 */
   function markPasswordChanged(): void {
-    if (session.value)
-      store({ ...session.value, mustChangePassword: false })
+    patchSession({ mustChangePassword: false })
   }
 
   /** 本人改资料后换上后端回的用户（令牌不变），顶栏、用户菜单与个人中心随之刷新 */
   function applyUser(nextUser: Session['user']): void {
-    if (session.value)
-      store({ ...session.value, user: nextUser })
+    patchSession({ user: nextUser })
   }
 
   function clear(): void {
@@ -518,6 +633,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function switchTenant(tenantId: null | string): Promise<void> {
     store(await useAppContext().apis.tenantApi.switchTenant({ tenantId }))
+    announceContextChange()
     relaunchApp()
   }
 
@@ -529,6 +645,7 @@ export const useAuthStore = defineStore('auth', () => {
   /** 换本会话激活的角色：后端续接会话并签发新令牌，存下后整页重建（同切换租户） */
   async function activateRoles(roleIds: string[]): Promise<void> {
     store(await useAppContext().apis.sessionRoleApi.activate(roleIds))
+    announceContextChange()
     relaunchApp()
   }
 
@@ -553,6 +670,7 @@ export const useAuthStore = defineStore('auth', () => {
     impersonationLoading.value = true
     try {
       store(await run())
+      announceContextChange()
       // 偏好属于人：上一身份还没发出去的回写不能带着新令牌写进新身份
       resetPreferenceBackendSync()
       try {

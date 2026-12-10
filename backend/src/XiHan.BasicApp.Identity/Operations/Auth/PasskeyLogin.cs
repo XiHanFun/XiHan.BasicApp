@@ -33,8 +33,7 @@ public sealed record BeginPasskeyLoginResponse(string Ticket, WebAuthnRequestOpt
 /// </summary>
 /// <param name="Ticket">发起登录时给的票据</param>
 /// <param name="Credential">浏览器给的断言（<c>PublicKeyCredential.toJSON()</c>）</param>
-/// <param name="DeviceId">设备标识（前端的设备指纹），用来判断这台设备以前登录过没有；不报即当作新设备</param>
-public sealed record LoginByPasskeyRequest([Required, StringLength(128)] string Ticket, [Required] WebAuthnAuthenticationResponse Credential, [RegularExpression(SessionClient.DeviceIdPattern)] string? DeviceId = null);
+public sealed record LoginByPasskeyRequest([Required, StringLength(128)] string Ticket, [Required] WebAuthnAuthenticationResponse Credential);
 
 /// <summary>
 /// 发起通行密钥登录
@@ -87,6 +86,7 @@ public sealed class BeginPasskeyLogin(PasskeyCeremonies passkeys) : IOperation<B
 /// <param name="clock">时间源</param>
 /// <param name="tenants">框架租户目录</param>
 /// <param name="guards">登录守卫</param>
+/// <param name="devices">登录过的设备与可信设备</param>
 [Operation(Id, Expose = Expose.Http)]
 public sealed class LoginByPasskey(
     IRepository<SysUser, Guid> users,
@@ -98,7 +98,8 @@ public sealed class LoginByPasskey(
     LoginSessions logins,
     TimeProvider clock,
     ITenantStore tenants,
-    IEnumerable<ILoginGuard> guards) : IOperation<LoginByPasskeyRequest, LoginResponse>
+    IEnumerable<ILoginGuard> guards,
+    UserDevices devices) : IOperation<LoginByPasskeyRequest, LoginResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -197,20 +198,32 @@ public sealed class LoginByPasskey(
         }
 
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var trusted = false;
         if (security.TwoFactorEnabled && !assertion.UserVerified)
         {
-            var methods = TwoFactorSettings.UsableAt(user, security);
-            if (methods.Count == 0)
+            var second = await devices.SecondStepAsync(security, context).ConfigureAwait(false);
+            if (!second.TryGetValue(out var step))
             {
-                return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
+                return second.Error!;
             }
 
-            var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
-            log.Event = LoginEvent.TwoFactorChallenge;
-            return new LoginResponse(null, new TwoFactorChallengeResponse(twoFactorTicket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt));
+            if (!step.Trusted)
+            {
+                var methods = TwoFactorSettings.UsableAt(user, security);
+                if (methods.Count == 0)
+                {
+                    return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
+                }
+
+                var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
+                log.Event = LoginEvent.TwoFactorChallenge;
+                return new LoginResponse(null, new TwoFactorChallengeResponse(twoFactorTicket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt, step.RememberDeviceDays));
+            }
+
+            trusted = SecondStep.MarkTrusted(log);
         }
 
-        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, request.DeviceId, log, context).ConfigureAwait(false);
+        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 }

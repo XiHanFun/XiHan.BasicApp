@@ -163,6 +163,7 @@ public sealed class SendStepUpCode(IRepository<SysUser, Guid> users, UserAccount
 /// <param name="scopes">作用域工厂（调用之外写计数与吊销）</param>
 /// <param name="locks">分布式锁（同一账号的核对排队，<see cref="SignInLocks"/>）</param>
 /// <param name="clock">时间源</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
 public sealed class StepUp(
     IRepository<SysUser, Guid> users,
@@ -178,7 +179,8 @@ public sealed class StepUp(
     SessionGate gate,
     IServiceScopeFactory scopes,
     IDistributedLock locks,
-    TimeProvider clock) : IOperation<StepUpRequest, TokenResponse>
+    TimeProvider clock,
+    SecurityNotices notices) : IOperation<StepUpRequest, TokenResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -263,7 +265,7 @@ public sealed class StepUp(
 
         if (!passed)
         {
-            return await RecordFailureAsync(session, request.Method, context.CancellationToken).ConfigureAwait(false);
+            return await RecordFailureAsync(session, request.Method, context).ConfigureAwait(false);
         }
 
         if (step is not null)
@@ -276,13 +278,12 @@ public sealed class StepUp(
             }
         }
 
-        // 续用会话：认证时间记为此刻、清掉失败次数，轮换刷新令牌（旧的立即失效）并顺延有效期
-        var refreshToken = RefreshTokens.Generate();
+        // 续用会话：认证时间记为此刻、清掉失败次数，轮换刷新令牌（旧的立即失效）并顺延有效期（不越过会话的最长存活时间）
         session.AuthenticatedAt = now;
         session.StepUpFailedAttempts = 0;
-        session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
+        var refreshToken = RefreshTokens.Issue(session, now);
         session.LastSeenAt = now;
-        session.RefreshExpiresAt = now + options.RefreshTokenLifetime;
+        session.RefreshExpiresAt = options.RefreshExpiryOf(session.IssuedAt, now);
         var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -305,10 +306,11 @@ public sealed class StepUp(
     /// 记一次码错或密码错，用完次数即吊销会话
     /// </summary>
     /// <remarks>
-    /// 在调用之外提交：本次调用以失败结束、会整体回滚
+    /// 在调用之外提交：本次调用以失败结束、会整体回滚。吊销时提醒本人（同样独立提交）
     /// </remarks>
-    private async Task<Error> RecordFailureAsync(SysUserSession session, StepUpMethod method, CancellationToken cancellationToken)
+    private async Task<Error> RecordFailureAsync(SysUserSession session, StepUpMethod method, InvocationContext context)
     {
+        var cancellationToken = context.CancellationToken;
         var sessionId = session.Id;
         var attempts = session.StepUpFailedAttempts + 1;
         var exhausted = attempts >= SessionLockReasons.MaxStepUpAttempts;
@@ -335,6 +337,7 @@ public sealed class StepUp(
 
         // 吊销已在调用之外提交；门禁缓存的失效推到本次调用的工作单元结束之后（调用随即以失败结束）
         await gate.InvalidateAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await notices.StepUpExhaustedAsync(session, context).ConfigureAwait(false);
         return Error.Denied(IdentityErrors.StepUpExhausted, IdentityMessages.StepUpExhausted);
     }
 }

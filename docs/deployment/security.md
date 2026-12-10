@@ -97,6 +97,7 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 | 连续输错锁定 | 5 次锁 15 分钟（`MaxFailedAccessAttempts`、`LockoutMinutes`） | 按需收紧 |
 | 登录节流 | 60 秒内同一账号 5 次、同一地址 30 次（`LoginThrottle*`） | 依赖上文的转发头配置正确 |
 | 访问令牌 / 刷新令牌 | 120 分钟 / 7 天（`AccessTokenMinutes`、`RefreshTokenDays`） | 安全要求高时缩短 |
+| 会话最长存活 | 30 天（`SessionMaxDays`） | 到了即须重新登录，刷新不能无限顺延 |
 | 自助注册 | 关（`SelfRegistrationEnabled`） | 不需要时保持关闭 |
 | 密码策略 | 系统参数 `identity.password` | 在参数配置里设长度、复杂度、历史与有效期 |
 

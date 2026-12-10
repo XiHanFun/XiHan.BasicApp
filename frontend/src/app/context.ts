@@ -5,9 +5,9 @@
 
 import type { Router } from 'vue-router'
 import type { components, LoginEvent, ResponseOf, TwoFactorMethod, UserGender } from '~/contracts'
-import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, ImportCenterTask, LoginAuditResult, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, NotificationPreference, OAuthConsentItem, PasskeyItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
+import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, ImportCenterTask, LoginAuditResult, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, NotificationPreference, OAuthConsentItem, PasskeyItem, TrustedDeviceItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
 import type { NotificationContentFormat, NotificationPriority, NotificationStatus, NotificationType } from '~/types/enums'
-import { auth as authOps, dicts as dictOps, exportTasks as exportTaskOps, files as fileOps, impersonation as impersonationOps, importHistories as importHistoryOps, importTasks as importTaskOps, inbox as inboxOps, myActivity as myActivityOps, myApiCredentials as myApiCredentialOps, myLoginLogs as myLoginLogOps, myOauthApps as myOAuthAppOps, myPasskeys as myPasskeyOps, myWebhookSubscriptions as myWebhookSubscriptionOps, oauthConsents as oauthConsentOps, profile as profileOps, tenants as tenantOps, userSettings as userSettingOps, webhookSubscriptions as webhookSubscriptionOps } from '~/contracts'
+import { auth as authOps, dicts as dictOps, exportTasks as exportTaskOps, files as fileOps, impersonation as impersonationOps, importHistories as importHistoryOps, importTasks as importTaskOps, inbox as inboxOps, myActivity as myActivityOps, myApiCredentials as myApiCredentialOps, myLoginLogs as myLoginLogOps, myOauthApps as myOAuthAppOps, myPasskeys as myPasskeyOps, myTrustedDevices as myTrustedDeviceOps, myWebhookSubscriptions as myWebhookSubscriptionOps, oauthConsents as oauthConsentOps, profile as profileOps, tenants as tenantOps, userSettings as userSettingOps, webhookSubscriptions as webhookSubscriptionOps } from '~/contracts'
 import { uploadFile } from '~/files'
 import { endpointUrl, throwOnFailed, uploadForm } from '~/request'
 import { registerAppContext, useAuthStore } from '~/stores'
@@ -240,6 +240,29 @@ function toShellSession(session: ResponseOf<'profile.sessions'>['items'][number]
     loginTime: session.loginAt,
     lastActivityTime: session.lastActiveAt,
     isCurrent: session.isCurrent,
+  }
+}
+
+function toShellTrustedDevice(device: ResponseOf<'my-trusted-devices.list'>['items'][number]): TrustedDeviceItem {
+  return {
+    id: device.id,
+    deviceType: SESSION_DEVICE_TYPES[device.device ?? ''] ?? 1,
+    ...(device.browser
+      ? { browser: device.browser }
+      : {}),
+    ...(device.os
+      ? { operatingSystem: device.os }
+      : {}),
+    ...(device.ipAddress
+      ? { ipAddress: device.ipAddress }
+      : {}),
+    ...(device.location
+      ? { location: device.location }
+      : {}),
+    trustedTime: device.trustedAt,
+    trustedUntil: device.trustedUntil,
+    lastSeenTime: device.lastSeenAt,
+    isCurrent: device.isCurrent,
   }
 }
 
@@ -624,6 +647,22 @@ export function registerApplicationContext(router: Router): void {
     getSessionsApi: async () => (await profileOps.sessions({})).items.map(toShellSession),
     revokeSessionApi: sessionId => profileOps.revokeSession({ sessionId }),
     revokeOtherSessionsApi: () => profileOps.revokeOtherSessions({}),
+    // 可信设备（Identity 的 my-trusted-devices.*，只要求已登录）：信任凭设备 Cookie 认，页面只列与取消；「不是我」是 profile.secure-account
+    getTrustedDevicesApi: async () => {
+      const result = await myTrustedDeviceOps.list({})
+      return {
+        items: result.items.map(toShellTrustedDevice),
+        rememberDeviceDays: result.rememberDeviceDays,
+      }
+    },
+    untrustDeviceApi: async (id) => {
+      const result = await myTrustedDeviceOps.delete({
+        ids: [id],
+      })
+      throwOnFailed(result)
+      return result
+    },
+    secureAccountApi: () => profileOps.secureAccount({}),
     // 登录日志（Auditing 的 my-login-logs.list，只要求已登录、只看本人的认证事件，pageSize 1–50）：按页码与条数回请求的那一页
     getLoginLogsApi: async (page, pageSize) => {
       const result = await myLoginLogOps.list({ page, pageSize })

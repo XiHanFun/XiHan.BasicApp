@@ -39,6 +39,7 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// <param name="tenants">框架租户目录</param>
 /// <param name="guards">登录守卫（认证失败计数；签发前的判定在 <see cref="LoginSessions"/>）</param>
 /// <param name="locks">分布式锁（同一账号的核对排队，<see cref="SignInLocks"/>）</param>
+/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http)]
 public sealed class VerifyTwoFactor(
     IRepository<SysUser, Guid> users,
@@ -53,7 +54,8 @@ public sealed class VerifyTwoFactor(
     TimeProvider clock,
     ITenantStore tenants,
     IEnumerable<ILoginGuard> guards,
-    IDistributedLock locks) : IOperation<VerifyTwoFactorRequest, TokenResponse>
+    IDistributedLock locks,
+    SecurityNotices notices) : IOperation<VerifyTwoFactorRequest, TokenResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -171,7 +173,16 @@ public sealed class VerifyTwoFactor(
             if (lockedOut)
             {
                 await tickets.RevokeAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false);
+                await notices.LockedOutAsync(user, ticket.TenantId, options.LockoutDuration, context).ConfigureAwait(false);
                 return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling(options.LockoutDuration.TotalSeconds))));
+            }
+
+            // 第一步已经通过、第二步连错到参数的次数（票据可错的次数更少时按票据作废时）提醒一次
+            var failures = ticket.Failures + 1;
+            var alerts = await SecurityAlertSettings.ReadAsync(context).ConfigureAwait(false);
+            if (alerts.TryGetValue(out var alerting) && failures == Math.Min(alerting.TwoFactorFailureThreshold, options.TwoFactorTicketMaxFailures))
+            {
+                await notices.TwoFactorFailedAsync(user, ticket.TenantId, failures, context).ConfigureAwait(false);
             }
 
             return revoked
@@ -184,7 +195,20 @@ public sealed class VerifyTwoFactor(
             security.TwoFactorLastStep = step;
         }
 
+        var rememberDays = 0;
+        if (request.RememberDevice)
+        {
+            var policy = await TwoFactorPolicy.ReadAsync(context).ConfigureAwait(false);
+            if (!policy.TryGetValue(out var read))
+            {
+                return policy.Error!;
+            }
+
+            rememberDays = read.RememberDeviceDays;
+        }
+
         await tickets.RevokeAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false);
-        return await logins.StartAsync(user, security, ticket.TenantId, tenantName, request.DeviceId, log, context, ticket.ByPassword).ConfigureAwait(false);
+        int? recoveryCodesLeft = request.Method == TwoFactorMethod.RecoveryCode ? RecoveryCodes.RemainingOf(security) : null;
+        return await logins.StartAsync(user, security, ticket.TenantId, tenantName, log, context, ticket.ByPassword, rememberDays: rememberDays, recoveryCodesLeft: recoveryCodesLeft).ConfigureAwait(false);
     }
 }

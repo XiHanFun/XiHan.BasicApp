@@ -4,9 +4,9 @@
 -->
 
 <script lang="ts" setup>
-import type { UserSessionItem } from '~/types'
+import type { TrustedDeviceItem, UserSessionItem } from '~/types'
 import { XhButton, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFlex, XhPopconfirmCancelTrigger, XhPopconfirmConfirmTrigger, XhPopconfirmContent, XhPopconfirmPositioner, XhPopconfirmRoot, XhPopconfirmTitle, XhPopconfirmTrigger, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
@@ -15,6 +15,9 @@ import { useAppContext } from '~/stores'
 import { formatDate } from '~/utils'
 
 defineOptions({ name: 'ProfileTabDevices' })
+
+/** notMe：从安全提醒的「不是我」进来，一进页就问要不要处置 */
+const props = defineProps<{ notMe?: boolean }>()
 
 const { apis } = useAppContext()
 const { t } = useI18n()
@@ -81,6 +84,67 @@ function handleRevokeOthers() {
   })
 }
 
+const trustedLoading = ref(false)
+const trusted = ref<TrustedDeviceItem[]>([])
+/** 平台给的信任天数；0 即没开放「记住这台设备」，整节不出 */
+const rememberDeviceDays = ref(0)
+
+async function loadTrusted() {
+  trustedLoading.value = true
+  try {
+    const result = await apis.getTrustedDevicesApi()
+    trusted.value = result.items
+    rememberDeviceDays.value = result.rememberDeviceDays
+  }
+  catch (e: unknown) {
+    toast.danger(messageOf(e) || t('component.profile.devices.err_load_failed'))
+  }
+  finally {
+    trustedLoading.value = false
+  }
+}
+
+async function handleUntrust(id: string) {
+  try {
+    await apis.untrustDeviceApi(id)
+    toast.success(t('component.profile.devices.msg_untrusted'))
+  }
+  catch (e: unknown) {
+    toast.danger(messageOf(e) || t('component.profile.devices.err_operation_failed'))
+  }
+  await loadTrusted()
+}
+
+/** 不是本人登录：下线别处的会话并取消全部设备的信任，改密码由本人接着去做 */
+function confirmNotMe() {
+  void dialog.confirm({
+    badge: 'warning',
+    tone: 'danger',
+    title: t('component.profile.devices.not_me_title'),
+    content: t('component.profile.devices.not_me_content'),
+    okText: t('component.profile.devices.not_me_ok'),
+    cancelText: t('common.actions.cancel'),
+    onOk: async () => {
+      try {
+        const result = await apis.secureAccountApi()
+        toast.success(t('component.profile.devices.msg_secured', { sessions: result.sessionsRevoked, devices: result.devicesUntrusted }))
+        await Promise.all([
+          loadSessions(),
+          loadTrusted(),
+        ])
+      }
+      catch (e: unknown) {
+        toast.danger(messageOf(e) || t('component.profile.devices.err_operation_failed'))
+      }
+    },
+  })
+}
+
+watch(() => props.notMe, (notMe) => {
+  if (notMe)
+    confirmNotMe()
+}, { immediate: true })
+
 function deviceIcon(t: number) {
   const map: Record<number, string> = {
     1: 'lucide:globe',
@@ -91,7 +155,10 @@ function deviceIcon(t: number) {
   return map[t] || 'lucide:help-circle'
 }
 
-onMounted(loadSessions)
+onMounted(() => Promise.all([
+  loadSessions(),
+  loadTrusted(),
+]))
 </script>
 
 <template>
@@ -171,6 +238,82 @@ onMounted(loadSessions)
                   <XhPopconfirmContent>
                     <XhPopconfirmTitle>
                       {{ t('component.profile.devices.confirm_logout_device') }}
+                    </XhPopconfirmTitle>
+                    <XhPopconfirmCancelTrigger>{{ t('common.actions.cancel') }}</XhPopconfirmCancelTrigger>
+                    <XhPopconfirmConfirmTrigger>{{ t('common.actions.confirm') }}</XhPopconfirmConfirmTrigger>
+                  </XhPopconfirmContent>
+                </XhPopconfirmPositioner>
+              </XhPopconfirmRoot>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="rememberDeviceDays > 0" class="pf-section">
+      <div class="pf-section__head">
+        <div class="pf-section__heading">
+          <div class="pf-section__title">
+            <Icon icon="lucide:shield-check" width="16" />
+            <span>{{ t('component.profile.devices.trusted_title') }}</span>
+          </div>
+          <div class="pf-section__desc">
+            {{ t('component.profile.devices.trusted_desc', { days: rememberDeviceDays }) }}
+          </div>
+        </div>
+      </div>
+      <div class="pf-section__body">
+        <div class="xh-loading-stage" :class="{ 'is-loading': trustedLoading }">
+          <div class="xh-loading-stage__veil">
+            <XhSpinner />
+          </div>
+          <XhEmptyStateRoot v-if="trusted.length === 0">
+            <XhEmptyStateIndicator>
+              <Icon icon="lucide:shield" width="28" height="28" />
+            </XhEmptyStateIndicator>
+            <XhEmptyStateTitle>{{ t('component.profile.devices.trusted_empty') }}</XhEmptyStateTitle>
+            <XhEmptyStateDescription>{{ t('component.profile.devices.trusted_empty_desc') }}</XhEmptyStateDescription>
+          </XhEmptyStateRoot>
+          <div v-else class="pf-list">
+            <div
+              v-for="d in trusted"
+              :key="d.id"
+              class="pf-list-item"
+              data-trusted-device
+            >
+              <div class="pf-list-icon" :class="{ 'pf-list-icon--active': d.isCurrent }">
+                <Icon :icon="deviceIcon(d.deviceType)" width="16" />
+              </div>
+              <div class="pf-list-body">
+                <div class="pf-list-title">
+                  {{ d.browser || t('component.profile.devices.unknown_device') }}
+                  <XhTagRoot v-if="d.isCurrent" variant="subtle" tone="success" size="sm">
+                    <XhTagLabel>{{ t('component.profile.devices.tag_current') }}</XhTagLabel>
+                  </XhTagRoot>
+                </div>
+                <div class="pf-list-desc">
+                  <template v-if="d.ipAddress">
+                    {{ d.ipAddress }} ·
+                  </template>
+                  <template v-if="d.location">
+                    {{ d.location }} ·
+                  </template>
+                  <template v-if="d.operatingSystem">
+                    {{ d.operatingSystem }} ·
+                  </template>
+                  {{ t('component.profile.devices.trusted_until', { time: formatDate(d.trustedUntil, 'YYYY-MM-DD HH:mm') }) }}
+                </div>
+              </div>
+              <XhPopconfirmRoot @confirm="handleUntrust(d.id)">
+                <XhPopconfirmTrigger as-child>
+                  <XhButton variant="link" tone="danger" size="sm" class="xh-link-button">
+                    {{ t('component.profile.devices.btn_untrust') }}
+                  </XhButton>
+                </XhPopconfirmTrigger>
+                <XhPopconfirmPositioner>
+                  <XhPopconfirmContent>
+                    <XhPopconfirmTitle>
+                      {{ t('component.profile.devices.confirm_untrust') }}
                     </XhPopconfirmTitle>
                     <XhPopconfirmCancelTrigger>{{ t('common.actions.cancel') }}</XhPopconfirmCancelTrigger>
                     <XhPopconfirmConfirmTrigger>{{ t('common.actions.confirm') }}</XhPopconfirmConfirmTrigger>

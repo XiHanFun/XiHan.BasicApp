@@ -76,18 +76,18 @@ JWT 的卖点是**无状态**：服务端只验签名与过期时间，不查库
 
 - **访问令牌**是 JWT，签名算法 **HS256**，密钥 `XiHan:Security:Jwt:Secret`（UTF-8 至少 32 字节，部署时用环境变量提供），签发者与受众缺省都是 `xihan.basicapp`，校验时允许 60 秒时钟偏差（`ClockSkewSeconds`）。有效期 `BasicApp:Auth:AccessTokenMinutes`，缺省 120 分钟。
 - 声明：`sub`（用户 ID）、`name`、`preferred_username`、`sid`（会话 ID）、`tenant`（当前租户，平台账号没有）、`role`（本次会话激活的角色）、`auth_time`（最近一次认证时刻）；模仿登录的令牌另带 `act`（发起人）。
-- **刷新令牌**是 32 字节随机数的 Base64URL 文本，库里（平台库的 `sys_user_session`）只存它的 SHA-256；`auth.refresh` 每次都换一枚新的并顺延会话有效期（`BasicApp:Auth:RefreshTokenDays`，缺省 7 天）。
+- **刷新令牌**是 32 字节随机数的 Base64URL 文本，库里（平台库的 `sys_user_session`）只存它的 SHA-256；`auth.refresh` 每次都换一枚新的并顺延会话有效期，作废的旧令牌再被拿来用即当被复制、吊销那个会话（`BasicApp:Auth:RefreshTokenDays`，缺省 7 天），从登录起算最长 `SessionMaxDays`（缺省 30 天）。
 - **吊销**：每次调用都按令牌里的 `sid` 经会话门禁核对会话仍然有效——没被吊销、没过期、签发时的账号安全戳没变（改密等操作会换新安全戳）。结果在共享缓存里存 `BasicApp:Auth:SessionCacheSeconds`（缺省 30 秒），吊销时主动清掉；多实例部署而没配 Redis 时，其他实例最迟在这个时长之后生效。
-- 前端把会话存在 `localStorage`，请求带 `Authorization: Bearer`；收到 401 时用刷新令牌换新再重放请求。
+- 前端把会话存在 `localStorage`，请求带 `Authorization: Bearer`；收到 401 时用刷新令牌换新再重放请求。多个标签页共用这份会话：刷新经 Web Locks 排队，轮到的先看存储里是否已被别的标签页换过；别的标签页续签即原样接过，退出即跟着回登录页，切换租户、角色或身份即跟着整页重建。
 - 登录方式除密码外还有邮箱或手机验证码、通行密钥（WebAuthn），可开启双因素；敏感操作要求最近验证过身份，按 `auth_time` 判定。详见[统一认证](/backend/authentication)。
 
 ### 作为第三方登录的客户端
 
 <ConceptOAuthFlowDiagram />
 
-在 `BasicApp:Auth:OAuth:Providers` 里配置提供方（`github`、`gitee`、`google`、`qq`、`wechat`、`wecom`、`lark`、`dingtalk`）的客户端 ID 与密钥，登录页即出现对应按钮。流程走授权码模式：
+在 `BasicApp:Auth:OAuth:Providers` 里配置提供方（`github`、`gitee`、`gitlab`、`google`、`microsoft`、`qq`、`wechat`、`wecom`、`lark`、`dingtalk`）的客户端 ID 与密钥，登录页即出现对应按钮。流程走授权码模式：
 
-- 发起地址 `/api/oauth/{提供方}/challenge`，回调地址 `/api/oauth/{提供方}/callback`。发起时生成 256 位随机的 `state` 存进共享缓存，同时种一个只发往回调路径的 HttpOnly Cookie，回调时两者都对上才认，防止别的浏览器冒用；对 Google 另外使用 PKCE。
+- 发起地址 `/api/oauth/{提供方}/challenge`，回调地址 `/api/oauth/{提供方}/callback`。发起时生成 256 位随机的 `state` 存进共享缓存，同时种一个只发往回调路径的 HttpOnly Cookie，回调时两者都对上才认，防止别的浏览器冒用；对 Google、微软与 GitLab 另外使用 PKCE。
 - 回调地址缺省按请求的协议与主机拼出，放在反向代理之后要么让代理正确转发 `X-Forwarded-Proto` / `Host`，要么直接配置 `BasicApp:Auth:OAuth:CallbackBaseUrl`。
 - 回调拿到第三方身份后**不直接签发令牌**，而是发一张 5 分钟内用一次的票据，带去前端回调页（`FrontendCallbackUrl`，缺省 `/#/auth/oauth-callback`），前端再调 `auth.external-login` 换令牌——与密码登录一样经过账号状态、锁定、访问策略与双因素检查。
 

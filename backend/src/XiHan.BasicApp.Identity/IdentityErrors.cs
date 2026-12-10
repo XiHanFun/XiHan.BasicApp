@@ -629,4 +629,20 @@ public static class IdentityErrors
     /// 指定的主账号不是这个主体下的账号
     /// </summary>
     public const string ExternalMasterNotMember = "IDENTITY_VALIDATION_032";
+
+    /// <summary>
+    /// 可信设备不存在或不是本人的
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string TrustedDeviceNotFound = "IDENTITY_NOTFOUND_008";
+
+    /// <summary>
+    /// 安全提醒的参数写错或超出范围
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>（系统参数的键）
+    /// </remarks>
+    public const string SecurityAlertSettingsInvalid = "IDENTITY_VALIDATION_033";
 }
