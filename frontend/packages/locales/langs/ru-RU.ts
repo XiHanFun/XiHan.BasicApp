@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: 'Корпоративное многоарендное ядро администрирования на базе XiHan.Framework и XiHan.UI',
-      tag_multi_tenant: 'Многоарендность',
-      tag_contract_driven: 'Контрактный подход',
-      tag_capability_packages: 'Пакеты возможностей',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: 'Ключевые возможности',
-      cap_identity_title: 'Идентификация и авторизация',
-      cap_identity_desc: 'Пользователи, арендаторы, организации и назначения RBAC / ABAC работают в двух контекстах — на стороне платформы и на стороне арендатора; коды прав объявляются по пакетам, каждая кнопка — операция, а ограничения редакции, области данных и защита полей применяются на бэкенде.',
-      cap_contract_title: 'Операции — это контракт',
-      cap_contract_desc: 'Каждая бизнес-точка входа — операция, выполняемая в едином конвейере: аутентификация, авторизация, проверка, транзакция и аудит по порядку; один контракт OpenAPI порождает клиент, типы и таблицу прав панели администрирования, а ошибки — значения с ключами сообщений.',
-      cap_packages_title: 'Собрано из пакетов возможностей',
-      cap_packages_desc: 'На идентификацию, арендаторов, организацию и доступ опираются настройки, файлы, уведомления, аудит и обслуживание; рабочие процессы, ИИ, чат, генерация кода и печать подключаются по необходимости, а операции чтения справочников одновременно являются инструментами MCP / ИИ.',
-      cap_realtime_title: 'Реальное время и ИИ',
-      cap_realtime_desc: 'SignalR передаёт ход задач, уведомления и присутствие; ассистенты, промпты и базы знаний работают на той же авторизации.',
-      platform_features: 'Особенности платформы',
-      feature_runtime_label: 'Среда выполнения',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: 'Слой данных',
-      feature_data_value: 'SqlSugar · базы платформы / арендатора',
-      feature_frontend_label: 'Панель администрирования',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: 'Локализация',
-      feature_i18n_value: '10 языков',
-      feature_architecture_label: 'Архитектура',
-      feature_architecture_value: 'Уровневые пакеты · конвейерное выполнение',
+      repository: 'Репозиторий',
+      docs: 'Документация',
+      stacks: {
+        framework: {
+          category: 'Бэкенд-фреймворк',
+          specs: {
+            architecture: {
+              label: 'Архитектура',
+              value: 'Микроядро · граф возможностей',
+            },
+            pipeline: {
+              label: 'Конвейер выполнения',
+              value: '11 этапов',
+            },
+            protocols: {
+              label: 'Протоколы',
+            },
+            aot: {
+              label: 'Публикация',
+            },
+          },
+        },
+        ui: {
+          category: 'UI-компоненты',
+          specs: {
+            adapters: {
+              label: 'Адаптеры фреймворков',
+            },
+            components: {
+              label: 'Компоненты',
+              value: 'Почти 150',
+            },
+            theming: {
+              label: 'Темы',
+              value: '8 визуальных осей · 3 уровня токенов',
+            },
+            a11y: {
+              label: 'Клавиатура и экранные дикторы',
+            },
+          },
+        },
+        designers: {
+          category: 'Визуальные дизайнеры',
+          name: 'Дизайнеры XiHan',
+          products: {
+            flow: 'Дизайнер процессов',
+            form: 'Дизайнер форм',
+            print: 'Дизайнер печати',
+            report: 'Дизайнер отчётов',
+          },
+          specs: {
+            kinds: {
+              label: 'Дизайнеры',
+              values: {
+                flow: 'Процессы',
+                form: 'Формы',
+                print: 'Печать',
+                report: 'Отчёты',
+              },
+            },
+            fields: {
+              label: 'Поля формы',
+            },
+            print: {
+              label: 'Вёрстка печати',
+              value: 'До миллиметра',
+            },
+            charts: {
+              label: 'Графики отчётов',
+              value: '7 семейств',
+            },
+          },
+        },
+        app: {
+          category: 'Базовое приложение',
+          specs: {
+            authorization: {
+              label: 'Авторизация',
+            },
+            tenancy: {
+              label: 'Данные арендаторов',
+              values: {
+                shared: 'Общая БД',
+                dedicated: 'Отдельная БД',
+              },
+            },
+            databases: {
+              label: 'Базы данных',
+            },
+            locales: {
+              label: 'Языки интерфейса',
+              value: '10',
+            },
+          },
+        },
+      },
       backend_dependencies: 'Производственные зависимости бэкенда (NuGet)',
       frontend_dependencies: 'Производственные зависимости фронтенда (NPM)',
       frontend_dev_dependencies: 'Зависимости разработки фронтенда (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: 'О проекте',
-      name_author: 'Название и автор',
-      version: 'Версия',
-      license: 'Лицензия',
-      release_time: 'Дата выпуска',
-      docs: 'Документация',
-      repository: 'Репозиторий',
       keywords: 'Ключевые слова',
       empty_keywords: 'Нет ключевых слов',
     },

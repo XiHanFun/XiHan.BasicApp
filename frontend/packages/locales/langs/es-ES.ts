@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: 'Un núcleo de administración multiinquilino para empresas construido sobre XiHan.Framework y XiHan.UI',
-      tag_multi_tenant: 'Multiinquilino',
-      tag_contract_driven: 'Guiado por contrato',
-      tag_capability_packages: 'Paquetes de capacidades',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: 'Capacidades principales',
-      cap_identity_title: 'Identidad y autorización',
-      cap_identity_desc: 'Usuarios, inquilinos, organizaciones y concesiones RBAC / ABAC funcionan en dos contextos, el lado de la plataforma y el lado del inquilino; los códigos de permiso se declaran por paquete, cada botón es una operación, y el backend aplica los límites de edición, los ámbitos de datos y la seguridad de campos.',
-      cap_contract_title: 'Las operaciones son el contrato',
-      cap_contract_desc: 'Cada punto de entrada de negocio es una operación ejecutada en una sola canalización: autenticación, autorización, validación, transacción y auditoría en orden; un único contrato OpenAPI genera el cliente, los tipos y la tabla de permisos de la administración, y los fallos son valores con claves de mensaje.',
-      cap_packages_title: 'Ensamblado con paquetes de capacidades',
-      cap_packages_desc: 'Sobre identidad, inquilinos, organización y acceso se apoyan configuración, archivos, notificaciones, auditoría y mantenimiento; flujos de trabajo, IA, chat, generación de código e impresión se conectan bajo demanda, y las operaciones de directorio de solo lectura también son herramientas MCP / IA.',
-      cap_realtime_title: 'Tiempo real e IA',
-      cap_realtime_desc: 'SignalR envía el progreso de tareas, notificaciones y presencia; asistentes, prompts y bases de conocimiento se apoyan en la misma autorización.',
-      platform_features: 'Características de la plataforma',
-      feature_runtime_label: 'Tiempo de ejecución',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: 'Capa de datos',
-      feature_data_value: 'SqlSugar · bases de datos de plataforma / inquilino',
-      feature_frontend_label: 'Administración',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: 'Internacionalización',
-      feature_i18n_value: '10 idiomas',
-      feature_architecture_label: 'Arquitectura',
-      feature_architecture_value: 'Paquetes por niveles · ejecución en canalización',
+      repository: 'Repositorio',
+      docs: 'Documentación',
+      stacks: {
+        framework: {
+          category: 'Framework de backend',
+          specs: {
+            architecture: {
+              label: 'Arquitectura',
+              value: 'Micronúcleo · grafo de capacidades',
+            },
+            pipeline: {
+              label: 'Pipeline de ejecución',
+              value: '11 etapas',
+            },
+            protocols: {
+              label: 'Protocolos',
+            },
+            aot: {
+              label: 'Publicación',
+            },
+          },
+        },
+        ui: {
+          category: 'Componentes UI',
+          specs: {
+            adapters: {
+              label: 'Adaptadores de framework',
+            },
+            components: {
+              label: 'Componentes',
+              value: 'Casi 150',
+            },
+            theming: {
+              label: 'Temas',
+              value: '8 ejes visuales · 3 niveles de tokens',
+            },
+            a11y: {
+              label: 'Teclado y lectores de pantalla',
+            },
+          },
+        },
+        designers: {
+          category: 'Diseñadores visuales',
+          name: 'Diseñadores XiHan',
+          products: {
+            flow: 'Diseñador de flujos',
+            form: 'Diseñador de formularios',
+            print: 'Diseñador de impresión',
+            report: 'Diseñador de informes',
+          },
+          specs: {
+            kinds: {
+              label: 'Diseñadores',
+              values: {
+                flow: 'Flujos',
+                form: 'Formularios',
+                print: 'Impresión',
+                report: 'Informes',
+              },
+            },
+            fields: {
+              label: 'Campos de formulario',
+            },
+            print: {
+              label: 'Maquetación de impresión',
+              value: 'Al milímetro',
+            },
+            charts: {
+              label: 'Gráficos de informes',
+              value: '7 familias',
+            },
+          },
+        },
+        app: {
+          category: 'Aplicación base',
+          specs: {
+            authorization: {
+              label: 'Autorización',
+            },
+            tenancy: {
+              label: 'Datos de inquilinos',
+              values: {
+                shared: 'BD compartida',
+                dedicated: 'BD propia',
+              },
+            },
+            databases: {
+              label: 'Bases de datos',
+            },
+            locales: {
+              label: 'Idiomas de la interfaz',
+              value: '10',
+            },
+          },
+        },
+      },
       backend_dependencies: 'Dependencias de producción del backend (NuGet)',
       frontend_dependencies: 'Dependencias de producción del frontend (NPM)',
       frontend_dev_dependencies: 'Dependencias de desarrollo del frontend (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: 'Acerca del proyecto',
-      name_author: 'Nombre y autor',
-      version: 'Versión',
-      license: 'Licencia',
-      release_time: 'Fecha de publicación',
-      docs: 'Documentación',
-      repository: 'Repositorio',
       keywords: 'Palabras clave',
       empty_keywords: 'Sin palabras clave',
     },

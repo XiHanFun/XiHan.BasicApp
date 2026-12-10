@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: 'XiHan.Framework 와 XiHan.UI 위에 세운 엔터프라이즈 멀티테넌트 관리 커널',
-      tag_multi_tenant: '멀티테넌트',
-      tag_contract_driven: '계약 기반',
-      tag_capability_packages: '기능 패키지 조립',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: '핵심 기능',
-      cap_identity_title: '아이덴티티와 인가',
-      cap_identity_desc: '사용자, 테넌트, 조직과 RBAC / ABAC 부여는 플랫폼 측과 테넌트 측 두 컨텍스트에서 동작합니다. 권한 코드는 패키지별로 선언되고 버튼은 곧 작업이며, 에디션 제한·데이터 범위·필드 보안은 백엔드에서 강제됩니다.',
-      cap_contract_title: '작업이 곧 계약',
-      cap_contract_desc: '모든 업무 엔드포인트는 하나의 파이프라인에서 실행되는 작업으로 인증·인가·검증·트랜잭션·감사를 차례로 거칩니다. 하나의 OpenAPI 계약에서 관리 화면의 클라이언트, 타입, 권한 코드 표를 생성하고, 실패는 메시지 키를 가진 값으로 돌아옵니다.',
-      cap_packages_title: '기능 패키지로 조립',
-      cap_packages_desc: '아이덴티티, 테넌트, 조직, 인가 위에 설정, 파일, 알림, 감사, 운영 등 플랫폼 기능이 놓이고 워크플로, AI, 채팅, 코드 생성, 인쇄는 필요할 때 장착합니다. 읽기 전용 디렉터리 작업은 MCP / AI 도구로도 노출됩니다.',
-      cap_realtime_title: '실시간과 AI',
-      cap_realtime_desc: 'SignalR 이 작업 진행률, 알림, 온라인 상태를 푸시하고 AI 어시스턴트, 프롬프트, 지식 베이스는 같은 인가 위에서 동작합니다.',
-      platform_features: '플랫폼 특성',
-      feature_runtime_label: '런타임',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: '데이터 계층',
-      feature_data_value: 'SqlSugar · 플랫폼 DB / 테넌트 DB',
-      feature_frontend_label: '관리 화면',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: '국제화',
-      feature_i18n_value: '10 개 언어',
-      feature_architecture_label: '아키텍처',
-      feature_architecture_value: '계층형 패키지 · 파이프라인 실행',
+      repository: '저장소',
+      docs: '문서',
+      stacks: {
+        framework: {
+          category: '백엔드 프레임워크',
+          specs: {
+            architecture: {
+              label: '아키텍처',
+              value: '마이크로커널 · 기능 그래프',
+            },
+            pipeline: {
+              label: '실행 파이프라인',
+              value: '11단계',
+            },
+            protocols: {
+              label: '프로토콜',
+            },
+            aot: {
+              label: '배포 방식',
+            },
+          },
+        },
+        ui: {
+          category: 'UI 컴포넌트',
+          specs: {
+            adapters: {
+              label: '지원 프레임워크',
+            },
+            components: {
+              label: '컴포넌트',
+              value: '약 150개',
+            },
+            theming: {
+              label: '테마',
+              value: '8개 시각 축 · 3계층 토큰',
+            },
+            a11y: {
+              label: '키보드와 스크린 리더',
+            },
+          },
+        },
+        designers: {
+          category: '비주얼 디자이너',
+          name: 'XiHan 디자이너',
+          products: {
+            flow: '플로 디자이너',
+            form: '폼 디자이너',
+            print: '인쇄 디자이너',
+            report: '보고서 디자이너',
+          },
+          specs: {
+            kinds: {
+              label: '디자이너',
+              values: {
+                flow: '플로',
+                form: '폼',
+                print: '인쇄',
+                report: '보고서',
+              },
+            },
+            fields: {
+              label: '폼 컨트롤',
+            },
+            print: {
+              label: '인쇄 레이아웃',
+              value: '밀리미터 단위',
+            },
+            charts: {
+              label: '보고서 차트',
+              value: '7가지 계열',
+            },
+          },
+        },
+        app: {
+          category: '기본 애플리케이션',
+          specs: {
+            authorization: {
+              label: '권한 모델',
+            },
+            tenancy: {
+              label: '테넌트 데이터',
+              values: {
+                shared: '공유 DB',
+                dedicated: '전용 DB',
+              },
+            },
+            databases: {
+              label: '데이터베이스',
+            },
+            locales: {
+              label: 'UI 언어',
+              value: '10개',
+            },
+          },
+        },
+      },
       backend_dependencies: '백엔드 운영 환경 의존성 (NuGet)',
       frontend_dependencies: '프런트엔드 운영 환경 의존성 (NPM)',
       frontend_dev_dependencies: '프런트엔드 개발 환경 의존성 (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: '프로젝트 소개',
-      name_author: '이름 및 작성자',
-      version: '버전',
-      license: '라이선스',
-      release_time: '배포 시간',
-      docs: '공식 문서',
-      repository: '저장소 주소',
       keywords: '키워드',
       empty_keywords: '키워드 없음',
     },

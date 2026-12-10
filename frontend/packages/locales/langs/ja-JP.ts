@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: 'XiHan.Framework と XiHan.UI の上に築いたエンタープライズ向けマルチテナント管理基盤',
-      tag_multi_tenant: 'マルチテナント',
-      tag_contract_driven: '契約駆動',
-      tag_capability_packages: '機能パッケージ構成',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: 'コア機能',
-      cap_identity_title: 'アイデンティティと認可',
-      cap_identity_desc: 'ユーザー、テナント、組織と RBAC / ABAC の付与はプラットフォーム側とテナント側の二つのコンテキストで動きます。権限コードはパッケージごとに宣言され、ボタンはすべて操作であり、エディション制限、データ範囲、項目セキュリティはバックエンドで強制されます。',
-      cap_contract_title: '操作が契約',
-      cap_contract_desc: '業務エンドポイントはすべて一つのパイプラインで実行される操作で、認証・認可・検証・トランザクション・監査を順に通ります。一つの OpenAPI 契約から管理画面のクライアント、型、権限コード表を生成し、失敗はメッセージキーを持つ値として返ります。',
-      cap_packages_title: '機能パッケージで組み立て',
-      cap_packages_desc: 'アイデンティティ、テナント、組織、認可の上に設定、ファイル、通知、監査、運用などのプラットフォーム機能が載り、ワークフロー、AI、チャット、コード生成、印刷は必要に応じて組み込みます。読み取り専用のディレクトリ系操作は MCP / AI ツールとしても公開されます。',
-      cap_realtime_title: 'リアルタイムと AI',
-      cap_realtime_desc: 'SignalR がタスク進捗、通知、オンライン状態を配信し、AI アシスタント、プロンプト、ナレッジベースは同じ認可の上で動きます。',
-      platform_features: 'プラットフォームの特徴',
-      feature_runtime_label: 'ランタイム',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: 'データ層',
-      feature_data_value: 'SqlSugar · プラットフォーム DB / テナント DB',
-      feature_frontend_label: '管理画面',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: '国際化',
-      feature_i18n_value: '10 言語対応',
-      feature_architecture_label: 'アーキテクチャ',
-      feature_architecture_value: '階層化パッケージ · パイプライン実行',
+      repository: 'リポジトリ',
+      docs: 'ドキュメント',
+      stacks: {
+        framework: {
+          category: 'バックエンドフレームワーク',
+          specs: {
+            architecture: {
+              label: 'アーキテクチャ',
+              value: 'マイクロカーネル · 機能グラフ',
+            },
+            pipeline: {
+              label: '実行パイプライン',
+              value: '11 段階',
+            },
+            protocols: {
+              label: 'プロトコル',
+            },
+            aot: {
+              label: '発行方式',
+            },
+          },
+        },
+        ui: {
+          category: 'UI コンポーネント',
+          specs: {
+            adapters: {
+              label: '対応フレームワーク',
+            },
+            components: {
+              label: 'コンポーネント',
+              value: '約 150 個',
+            },
+            theming: {
+              label: 'テーマ',
+              value: '8 つの視覚軸 · 3 層のトークン',
+            },
+            a11y: {
+              label: 'キーボードとスクリーンリーダー',
+            },
+          },
+        },
+        designers: {
+          category: 'ビジュアルデザイナー',
+          name: 'XiHan デザイナー',
+          products: {
+            flow: 'フローデザイナー',
+            form: 'フォームデザイナー',
+            print: '印刷デザイナー',
+            report: 'レポートデザイナー',
+          },
+          specs: {
+            kinds: {
+              label: 'デザイナー',
+              values: {
+                flow: 'フロー',
+                form: 'フォーム',
+                print: '印刷',
+                report: 'レポート',
+              },
+            },
+            fields: {
+              label: 'フォーム部品',
+            },
+            print: {
+              label: '印刷レイアウト',
+              value: 'ミリ単位',
+            },
+            charts: {
+              label: 'レポートのグラフ',
+              value: '7 系統',
+            },
+          },
+        },
+        app: {
+          category: 'ベースアプリケーション',
+          specs: {
+            authorization: {
+              label: '認可モデル',
+            },
+            tenancy: {
+              label: 'テナントデータ',
+              values: {
+                shared: '共有 DB',
+                dedicated: '専用 DB',
+              },
+            },
+            databases: {
+              label: 'データベース',
+            },
+            locales: {
+              label: 'UI 言語',
+              value: '10 言語',
+            },
+          },
+        },
+      },
       backend_dependencies: 'バックエンド本番環境の依存関係 (NuGet)',
       frontend_dependencies: 'フロントエンド本番環境の依存関係 (NPM)',
       frontend_dev_dependencies: 'フロントエンド開発環境の依存関係 (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: 'プロジェクトについて',
-      name_author: '名称と作者',
-      version: 'バージョン',
-      license: 'ライセンス',
-      release_time: 'リリース日時',
-      docs: '公式ドキュメント',
-      repository: 'リポジトリ',
       keywords: 'キーワード',
       empty_keywords: 'キーワードはありません',
     },

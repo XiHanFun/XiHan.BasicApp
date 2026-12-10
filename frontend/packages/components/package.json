@@ -7,6 +7,7 @@
     "@vueuse/core": "catalog:",
     "@xihan-ui/core": "catalog:",
     "@xihan-ui/headless": "catalog:",
+    "@xihan-ui/motion": "catalog:",
     "@xihan-ui/vue": "catalog:",
     "@xihan/composables": "workspace:*",
     "@xihan/constants": "workspace:*",

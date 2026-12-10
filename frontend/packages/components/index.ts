@@ -5,4 +5,5 @@
 
 export * from '../iconify'
 export * from './common'
+export * from './glass-art'
 export * from './schema'

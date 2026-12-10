@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: '基於 XiHan.Framework 與 XiHan.UI 的企業級多租戶中後台核心',
-      tag_multi_tenant: '多租戶',
-      tag_contract_driven: '契約驅動',
-      tag_capability_packages: '能力套件組裝',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: '核心能力',
-      cap_identity_title: '身分與授權',
-      cap_identity_desc: '使用者、租戶、組織與 RBAC / ABAC 授權分平台側、租戶側兩套上下文；權限碼按套件宣告、按鈕即操作，方案門控、資料範圍與欄位安全都在後端執行。',
-      cap_contract_title: '操作即契約',
-      cap_contract_desc: '業務介面都是在統一管線裡執行的操作，驗證、授權、校驗、交易與稽核逐層經過；一份 OpenAPI 契約產生前端的用戶端、型別與權限碼表，失敗是帶訊息鍵的值。',
-      cap_packages_title: '能力套件組裝',
-      cap_packages_desc: '身分、租戶、組織、授權之上是設定、檔案、通知、稽核、維運等平台能力，工作流、AI、聊天、程式碼產生、列印按需裝入；唯讀目錄類操作同時暴露為 MCP / AI 工具。',
-      cap_realtime_title: '即時與智慧',
-      cap_realtime_desc: 'SignalR 推播任務進度、通知與線上狀態；AI 助手、提示詞與知識庫接在同一套授權之上。',
-      platform_features: '平台特性',
-      feature_runtime_label: '執行環境',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: '資料層',
-      feature_data_value: 'SqlSugar · 平台庫 / 租戶庫',
-      feature_frontend_label: '前端',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: '國際化',
-      feature_i18n_value: '十種語言',
-      feature_architecture_label: '架構模式',
-      feature_architecture_value: '能力套件分層 · 管線執行',
+      repository: '程式碼倉庫',
+      docs: '官方文件',
+      stacks: {
+        framework: {
+          category: '後端框架',
+          specs: {
+            architecture: {
+              label: '架構',
+              value: '微核心 · 能力圖譜',
+            },
+            pipeline: {
+              label: '執行管線',
+              value: '11 個階段',
+            },
+            protocols: {
+              label: '呼叫協定',
+            },
+            aot: {
+              label: '發佈方式',
+            },
+          },
+        },
+        ui: {
+          category: '前端元件',
+          specs: {
+            adapters: {
+              label: '適配框架',
+            },
+            components: {
+              label: '元件',
+              value: '近 150 個',
+            },
+            theming: {
+              label: '主題',
+              value: '8 個視覺軸 · 3 層權杖',
+            },
+            a11y: {
+              label: '鍵盤與螢幕閱讀器',
+            },
+          },
+        },
+        designers: {
+          category: '視覺化設計器',
+          name: 'XiHan 設計器',
+          products: {
+            flow: '流程設計器',
+            form: '表單設計器',
+            print: '列印設計器',
+            report: '報表設計器',
+          },
+          specs: {
+            kinds: {
+              label: '設計器',
+              values: {
+                flow: '流程',
+                form: '表單',
+                print: '列印',
+                report: '報表',
+              },
+            },
+            fields: {
+              label: '表單元件',
+            },
+            print: {
+              label: '列印排版',
+              value: '毫米級',
+            },
+            charts: {
+              label: '報表圖表',
+              value: '7 類',
+            },
+          },
+        },
+        app: {
+          category: '基礎應用',
+          specs: {
+            authorization: {
+              label: '授權模型',
+            },
+            tenancy: {
+              label: '租戶資料',
+              values: {
+                shared: '共用資料庫',
+                dedicated: '獨立資料庫',
+              },
+            },
+            databases: {
+              label: '資料庫',
+            },
+            locales: {
+              label: '介面語言',
+              value: '10 種',
+            },
+          },
+        },
+      },
       backend_dependencies: '後端生產環境相依套件 (NuGet)',
       frontend_dependencies: '前端生產環境相依套件 (NPM)',
       frontend_dev_dependencies: '前端開發環境相依套件 (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: '關於專案',
-      name_author: '名稱及作者',
-      version: '軟體版本',
-      license: '授權條款',
-      release_time: '發布時間',
-      docs: '官方文件',
-      repository: '儲存庫位址',
       keywords: '關鍵字',
       empty_keywords: '暫無關鍵字',
     },

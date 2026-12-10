@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: '基于 XiHan.Framework 与 XiHan.UI 的企业级多租户中后台内核',
-      tag_multi_tenant: '多租户',
-      tag_contract_driven: '契约驱动',
-      tag_capability_packages: '能力包装配',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: '核心能力',
-      cap_identity_title: '身份与授权',
-      cap_identity_desc: '用户、租户、组织与 RBAC / ABAC 授权分平台侧、租户侧两套上下文；权限码按包声明、按钮即操作，套餐门控、数据范围与字段安全都在后端执行。',
-      cap_contract_title: '操作即契约',
-      cap_contract_desc: '业务接口都是在统一管道里执行的操作，认证、授权、校验、事务与审计逐层经过；一份 OpenAPI 契约生成前端的客户端、类型与权限码表，失败是带消息键的值。',
-      cap_packages_title: '能力包装配',
-      cap_packages_desc: '身份、租户、组织、授权之上是设置、文件、通知、审计、运维等平台能力，工作流、AI、聊天、代码生成、打印按需装入；只读目录类操作同时暴露为 MCP / AI 工具。',
-      cap_realtime_title: '实时与智能',
-      cap_realtime_desc: 'SignalR 推送任务进度、通知与在线状态；AI 助手、提示词与知识库接在同一套授权之上。',
-      platform_features: '平台特性',
-      feature_runtime_label: '运行时',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: '数据层',
-      feature_data_value: 'SqlSugar · 平台库 / 租户库',
-      feature_frontend_label: '前端',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: '国际化',
-      feature_i18n_value: '十种语言',
-      feature_architecture_label: '架构模式',
-      feature_architecture_value: '能力包分层 · 管道执行',
+      repository: '代码仓库',
+      docs: '官方文档',
+      stacks: {
+        framework: {
+          category: '后端框架',
+          specs: {
+            architecture: {
+              label: '架构',
+              value: '微内核 · 能力图谱',
+            },
+            pipeline: {
+              label: '执行管道',
+              value: '11 个阶段',
+            },
+            protocols: {
+              label: '调用协议',
+            },
+            aot: {
+              label: '发布方式',
+            },
+          },
+        },
+        ui: {
+          category: '前端组件',
+          specs: {
+            adapters: {
+              label: '适配框架',
+            },
+            components: {
+              label: '组件',
+              value: '近 150 个',
+            },
+            theming: {
+              label: '主题',
+              value: '8 个视觉轴 · 3 层令牌',
+            },
+            a11y: {
+              label: '键盘与读屏',
+            },
+          },
+        },
+        designers: {
+          category: '可视化设计器',
+          name: 'XiHan 设计器',
+          products: {
+            flow: '流程设计器',
+            form: '表单设计器',
+            print: '打印设计器',
+            report: '报表设计器',
+          },
+          specs: {
+            kinds: {
+              label: '设计器',
+              values: {
+                flow: '流程',
+                form: '表单',
+                print: '打印',
+                report: '报表',
+              },
+            },
+            fields: {
+              label: '表单组件',
+            },
+            print: {
+              label: '打印排版',
+              value: '毫米级',
+            },
+            charts: {
+              label: '报表图表',
+              value: '7 类',
+            },
+          },
+        },
+        app: {
+          category: '基础应用',
+          specs: {
+            authorization: {
+              label: '授权模型',
+            },
+            tenancy: {
+              label: '租户数据',
+              values: {
+                shared: '共享库',
+                dedicated: '独立库',
+              },
+            },
+            databases: {
+              label: '数据库',
+            },
+            locales: {
+              label: '界面语言',
+              value: '10 种',
+            },
+          },
+        },
+      },
       backend_dependencies: '后端生产环境依赖 (NuGet)',
       frontend_dependencies: '前端生产环境依赖 (NPM)',
       frontend_dev_dependencies: '前端开发环境依赖 (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: '关于项目',
-      name_author: '名称及作者',
-      version: '版本',
-      license: '许可证',
-      release_time: '发布时间',
-      docs: '官方文档',
-      repository: '仓库地址',
       keywords: '关键词',
       empty_keywords: '暂无关键词',
     },

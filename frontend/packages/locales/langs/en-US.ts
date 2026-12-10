@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: 'An enterprise multi-tenant admin kernel built on XiHan.Framework and XiHan.UI',
-      tag_multi_tenant: 'Multi-tenant',
-      tag_contract_driven: 'Contract-driven',
-      tag_capability_packages: 'Capability packages',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: 'Core Capabilities',
-      cap_identity_title: 'Identity & Authorization',
-      cap_identity_desc: 'Users, tenants, organizations and RBAC / ABAC grants run in two contexts, platform side and tenant side; permission codes are declared per package and every button is an operation, with edition gating, data scopes and field security enforced on the backend.',
-      cap_contract_title: 'Operations Are the Contract',
-      cap_contract_desc: 'Every business endpoint is an operation executed in one pipeline — authentication, authorization, validation, transaction and audit in order; a single OpenAPI contract generates the admin client, types and permission table, and failures are values carrying message keys.',
-      cap_packages_title: 'Assembled from Capability Packages',
-      cap_packages_desc: 'Identity, tenancy, organization and access underpin settings, files, notifications, auditing and maintenance; workflow, AI, chat, code generation and printing plug in on demand, and read-only directory operations double as MCP / AI tools.',
-      cap_realtime_title: 'Realtime & AI',
-      cap_realtime_desc: 'SignalR pushes task progress, notifications and presence; assistants, prompts and knowledge bases sit on the same authorization.',
-      platform_features: 'Platform Features',
-      feature_runtime_label: 'Runtime',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: 'Data Layer',
-      feature_data_value: 'SqlSugar · platform / tenant databases',
-      feature_frontend_label: 'Admin UI',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: 'i18n',
-      feature_i18n_value: '10 languages',
-      feature_architecture_label: 'Architecture',
-      feature_architecture_value: 'Tiered packages · pipeline execution',
+      repository: 'Repository',
+      docs: 'Documentation',
+      stacks: {
+        framework: {
+          category: 'Backend framework',
+          specs: {
+            architecture: {
+              label: 'Architecture',
+              value: 'Microkernel · capability graph',
+            },
+            pipeline: {
+              label: 'Execution pipeline',
+              value: '11 stages',
+            },
+            protocols: {
+              label: 'Protocols',
+            },
+            aot: {
+              label: 'Publishing',
+            },
+          },
+        },
+        ui: {
+          category: 'UI components',
+          specs: {
+            adapters: {
+              label: 'Framework adapters',
+            },
+            components: {
+              label: 'Components',
+              value: 'Nearly 150',
+            },
+            theming: {
+              label: 'Theming',
+              value: '8 visual axes · 3 token tiers',
+            },
+            a11y: {
+              label: 'Keyboard & screen readers',
+            },
+          },
+        },
+        designers: {
+          category: 'Visual designers',
+          name: 'XiHan Designers',
+          products: {
+            flow: 'Flow Designer',
+            form: 'Form Designer',
+            print: 'Print Designer',
+            report: 'Report Designer',
+          },
+          specs: {
+            kinds: {
+              label: 'Designers',
+              values: {
+                flow: 'Flow',
+                form: 'Form',
+                print: 'Print',
+                report: 'Report',
+              },
+            },
+            fields: {
+              label: 'Form controls',
+            },
+            print: {
+              label: 'Print layout',
+              value: 'Millimeter-precise',
+            },
+            charts: {
+              label: 'Report charts',
+              value: '7 families',
+            },
+          },
+        },
+        app: {
+          category: 'Base application',
+          specs: {
+            authorization: {
+              label: 'Authorization',
+            },
+            tenancy: {
+              label: 'Tenant data',
+              values: {
+                shared: 'Shared database',
+                dedicated: 'Dedicated database',
+              },
+            },
+            databases: {
+              label: 'Databases',
+            },
+            locales: {
+              label: 'UI languages',
+              value: '10',
+            },
+          },
+        },
+      },
       backend_dependencies: 'Backend Production Dependencies (NuGet)',
       frontend_dependencies: 'Frontend Production Dependencies (NPM)',
       frontend_dev_dependencies: 'Frontend Dev Dependencies (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: 'About the Project',
-      name_author: 'Name & Author',
-      version: 'Version',
-      license: 'License',
-      release_time: 'Release Time',
-      docs: 'Documentation',
-      repository: 'Repository',
       keywords: 'Keywords',
       empty_keywords: 'No keywords',
     },

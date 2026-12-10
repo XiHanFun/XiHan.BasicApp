@@ -75,33 +75,102 @@ export default {
   },
   component: {
     about: {
-      description: 'Ein mandantenfähiger Admin-Kern für Unternehmen auf Basis von XiHan.Framework und XiHan.UI',
-      tag_multi_tenant: 'Mandantenfähig',
-      tag_contract_driven: 'Vertragsgetrieben',
-      tag_capability_packages: 'Fähigkeitspakete',
-      sub_build_time: 'Build Time',
-      sub_docs: 'Documentation',
-      sub_source_repo: 'Source Repository',
-      core_capabilities: 'Kernfunktionen',
-      cap_identity_title: 'Identität & Autorisierung',
-      cap_identity_desc: 'Benutzer, Mandanten, Organisationen und RBAC- / ABAC-Zuweisungen laufen in zwei Kontexten, Plattformseite und Mandantenseite; Berechtigungscodes werden je Paket deklariert, jede Schaltfläche ist eine Operation, und Editionsschranken, Datenbereiche sowie Feldsicherheit setzt das Backend durch.',
-      cap_contract_title: 'Operationen sind der Vertrag',
-      cap_contract_desc: 'Jeder Geschäftsendpunkt ist eine Operation in einer Pipeline — Authentifizierung, Autorisierung, Validierung, Transaktion und Audit der Reihe nach; ein einziger OpenAPI-Vertrag erzeugt Client, Typen und Berechtigungstabelle der Verwaltung, und Fehler sind Werte mit Nachrichtenschlüsseln.',
-      cap_packages_title: 'Aus Fähigkeitspaketen zusammengesetzt',
-      cap_packages_desc: 'Auf Identität, Mandanten, Organisation und Zugriff bauen Einstellungen, Dateien, Benachrichtigungen, Audit und Wartung auf; Workflow, KI, Chat, Codegenerierung und Druck werden bei Bedarf eingebunden, und schreibgeschützte Verzeichnisoperationen sind zugleich MCP- / KI-Werkzeuge.',
-      cap_realtime_title: 'Echtzeit & KI',
-      cap_realtime_desc: 'SignalR überträgt Aufgabenfortschritt, Benachrichtigungen und Anwesenheit; Assistenten, Prompts und Wissensdatenbanken sitzen auf derselben Autorisierung.',
-      platform_features: 'Plattformmerkmale',
-      feature_runtime_label: 'Laufzeit',
-      feature_runtime_value: '.NET · XiHan.Framework',
-      feature_data_label: 'Datenschicht',
-      feature_data_value: 'SqlSugar · Plattform- / Mandantendatenbanken',
-      feature_frontend_label: 'Verwaltung',
-      feature_frontend_value: 'Vue · XiHan.UI',
-      feature_i18n_label: 'Internationalisierung',
-      feature_i18n_value: '10 Sprachen',
-      feature_architecture_label: 'Architektur',
-      feature_architecture_value: 'Geschichtete Pakete · Pipeline-Ausführung',
+      repository: 'Repository',
+      docs: 'Dokumentation',
+      stacks: {
+        framework: {
+          category: 'Backend-Framework',
+          specs: {
+            architecture: {
+              label: 'Architektur',
+              value: 'Microkernel · Fähigkeitsgraph',
+            },
+            pipeline: {
+              label: 'Ausführungspipeline',
+              value: '11 Stufen',
+            },
+            protocols: {
+              label: 'Protokolle',
+            },
+            aot: {
+              label: 'Veröffentlichung',
+            },
+          },
+        },
+        ui: {
+          category: 'UI-Komponenten',
+          specs: {
+            adapters: {
+              label: 'Framework-Adapter',
+            },
+            components: {
+              label: 'Komponenten',
+              value: 'Fast 150',
+            },
+            theming: {
+              label: 'Theming',
+              value: '8 visuelle Achsen · 3 Token-Ebenen',
+            },
+            a11y: {
+              label: 'Tastatur & Screenreader',
+            },
+          },
+        },
+        designers: {
+          category: 'Visuelle Designer',
+          name: 'XiHan Designer',
+          products: {
+            flow: 'Ablaufdesigner',
+            form: 'Formulardesigner',
+            print: 'Druckdesigner',
+            report: 'Berichtsdesigner',
+          },
+          specs: {
+            kinds: {
+              label: 'Designer',
+              values: {
+                flow: 'Ablauf',
+                form: 'Formular',
+                print: 'Druck',
+                report: 'Bericht',
+              },
+            },
+            fields: {
+              label: 'Formularelemente',
+            },
+            print: {
+              label: 'Drucklayout',
+              value: 'Millimetergenau',
+            },
+            charts: {
+              label: 'Berichtsdiagramme',
+              value: '7 Familien',
+            },
+          },
+        },
+        app: {
+          category: 'Basisanwendung',
+          specs: {
+            authorization: {
+              label: 'Autorisierung',
+            },
+            tenancy: {
+              label: 'Mandantendaten',
+              values: {
+                shared: 'Gemeinsame DB',
+                dedicated: 'Eigene DB',
+              },
+            },
+            databases: {
+              label: 'Datenbanken',
+            },
+            locales: {
+              label: 'Oberflächensprachen',
+              value: '10',
+            },
+          },
+        },
+      },
       backend_dependencies: 'Backend-Produktionsabhängigkeiten (NuGet)',
       frontend_dependencies: 'Frontend-Produktionsabhängigkeiten (NPM)',
       frontend_dev_dependencies: 'Frontend-Entwicklungsabhängigkeiten (NPM)',
@@ -1223,12 +1292,6 @@ export default {
   page: {
     about: {
       title: 'Über das Projekt',
-      name_author: 'Name & Autor',
-      version: 'Version',
-      license: 'Lizenz',
-      release_time: 'Veröffentlichungszeitpunkt',
-      docs: 'Dokumentation',
-      repository: 'Repository',
       keywords: 'Schlagwörter',
       empty_keywords: 'Keine Schlagwörter',
     },
