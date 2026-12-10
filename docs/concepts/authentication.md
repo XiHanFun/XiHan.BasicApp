@@ -76,9 +76,9 @@ JWT 的卖点是**无状态**：服务端只验签名与过期时间，不查库
 
 - **访问令牌**是 JWT，签名算法 **HS256**，密钥 `XiHan:Security:Jwt:Secret`（UTF-8 至少 32 字节，部署时用环境变量提供），签发者与受众缺省都是 `xihan.basicapp`，校验时允许 60 秒时钟偏差（`ClockSkewSeconds`）。有效期 `BasicApp:Auth:AccessTokenMinutes`，缺省 120 分钟。
 - 声明：`sub`（用户 ID）、`name`、`preferred_username`、`sid`（会话 ID）、`tenant`（当前租户，平台账号没有）、`role`（本次会话激活的角色）、`auth_time`（最近一次认证时刻）；模仿登录的令牌另带 `act`（发起人）。
-- **刷新令牌**是 32 字节随机数的 Base64URL 文本，库里（平台库的 `sys_user_session`）只存它的 SHA-256；`auth.refresh` 每次都换一枚新的并顺延会话有效期（`BasicApp:Auth:RefreshTokenDays`，缺省 7 天），从登录起算最长 `SessionMaxDays`（缺省 30 天）。
+- **刷新令牌**是 32 字节随机数的 Base64URL 文本，库里（平台库的 `sys_user_session`）只存它的 SHA-256；`auth.refresh` 每次都换一枚新的并顺延会话有效期，作废的旧令牌再被拿来用即当被复制、吊销那个会话（`BasicApp:Auth:RefreshTokenDays`，缺省 7 天），从登录起算最长 `SessionMaxDays`（缺省 30 天）。
 - **吊销**：每次调用都按令牌里的 `sid` 经会话门禁核对会话仍然有效——没被吊销、没过期、签发时的账号安全戳没变（改密等操作会换新安全戳）。结果在共享缓存里存 `BasicApp:Auth:SessionCacheSeconds`（缺省 30 秒），吊销时主动清掉；多实例部署而没配 Redis 时，其他实例最迟在这个时长之后生效。
-- 前端把会话存在 `localStorage`，请求带 `Authorization: Bearer`；收到 401 时用刷新令牌换新再重放请求。
+- 前端把会话存在 `localStorage`，请求带 `Authorization: Bearer`；收到 401 时用刷新令牌换新再重放请求。多个标签页共用这份会话：刷新经 Web Locks 排队，轮到的先看存储里是否已被别的标签页换过；别的标签页续签即原样接过，退出即跟着回登录页，切换租户、角色或身份即跟着整页重建。
 - 登录方式除密码外还有邮箱或手机验证码、通行密钥（WebAuthn），可开启双因素；敏感操作要求最近验证过身份，按 `auth_time` 判定。详见[统一认证](/backend/authentication)。
 
 ### 作为第三方登录的客户端

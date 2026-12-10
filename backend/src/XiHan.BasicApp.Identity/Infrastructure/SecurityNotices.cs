@@ -106,6 +106,11 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
     public const string StepUpExhaustedBusinessType = "auth.step-up-exhausted";
 
     /// <summary>
+    /// 作废的刷新令牌被再次使用、会话被吊销提醒的业务类型
+    /// </summary>
+    public const string RefreshReusedBusinessType = "auth.refresh-reused";
+
+    /// <summary>
     /// 异地登录提醒的业务类型
     /// </summary>
     public const string NewLocationBusinessType = "auth.login-new-location";
@@ -331,6 +336,24 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         if (await AlertAsync(session.UserId, "step-up-exhausted", context).ConfigureAwait(false) is { } settings)
         {
             await DeliverAsync(session.UserId, session.ActiveTenantId, IdentityMessages.StepUpExhaustedNoticeTitle, IdentityMessages.StepUpExhaustedNoticeContent, [("client", ClientOf(session))], NotMeLink, StepUpExhaustedBusinessType, session.Id, context, settings.Email, detached: true).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 告诉账号本人一个会话作废的刷新令牌被再次使用、已被吊销
+    /// </summary>
+    /// <remarks>
+    /// 高危、被动触发：冷却期外一并发邮件。在失败的调用（匿名的 <c>auth.refresh</c>）里发出，另起一次调用独立提交
+    /// 模仿会话不发：令牌在发起人手里，提醒被模仿的人没有用
+    /// </remarks>
+    /// <param name="session">被吊销的会话</param>
+    /// <param name="context">调用上下文</param>
+    public async Task RefreshReusedAsync(SysUserSession session, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.ImpersonatorUserId is null && await AlertAsync(session.UserId, "refresh-reused", context).ConfigureAwait(false) is { } settings)
+        {
+            await DeliverAsync(session.UserId, session.ActiveTenantId, IdentityMessages.RefreshReusedNoticeTitle, IdentityMessages.RefreshReusedNoticeContent, [("client", ClientOf(session))], NotMeLink, RefreshReusedBusinessType, session.Id, context, settings.Email, detached: true).ConfigureAwait(false);
         }
     }
 

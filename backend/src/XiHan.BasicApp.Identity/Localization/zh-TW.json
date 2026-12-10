@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "有人用你的密碼通過了第一步，但兩步驗證已連續輸錯 {count} 次：{client}。如果不是你本人操作，你的密碼可能已經外洩，請立即變更密碼。",
   "identity.alert.step_up_exhausted_title": "敏感操作的身分驗證連續失敗",
   "identity.alert.step_up_exhausted_content": "你的一個登入工作階段在敏感操作前的身分驗證連續失敗，已被強制登出：{client}。如果不是你本人操作，請開啟這則提醒，點「不是我」強制登出其他裝置，再變更密碼。",
+  "identity.alert.refresh_reused_title": "登入憑證疑似被複製",
+  "identity.alert.refresh_reused_content": "你的一個登入工作階段裡已作廢的憑證又被拿來使用，憑證可能已被他人複製，為了安全這個工作階段已被強制登出：{client}。請開啟這則提醒，點「不是我」強制登出其他裝置，再變更密碼。",
   "identity.alert.two_factor_enabled_title": "啟用了雙重驗證",
   "identity.alert.two_factor_enabled_content": "你的帳號啟用了雙重驗證（{method}），之後登入要多驗證一步。如果不是你本人操作，請立即變更密碼並聯絡管理員。",
   "identity.alert.two_factor_disabled_title": "關閉了雙重驗證方式",

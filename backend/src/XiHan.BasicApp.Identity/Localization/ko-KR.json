@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "누군가 비밀번호로 첫 단계를 통과했지만 2단계 인증을 {count}번 연속으로 틀렸습니다: {client}. 본인이 한 것이 아니라면 비밀번호가 유출되었을 수 있으니 즉시 변경하세요.",
   "identity.alert.step_up_exhausted_title": "본인 확인이 연속으로 실패했습니다",
   "identity.alert.step_up_exhausted_content": "로그인 세션 하나가 중요한 작업 전 본인 확인에 연속으로 실패해 강제 로그아웃되었습니다: {client}. 본인이 한 것이 아니라면 이 알림을 열고 「본인이 아님」을 눌러 다른 기기를 로그아웃한 뒤 비밀번호를 변경하세요.",
+  "identity.alert.refresh_reused_title": "로그인 자격 증명이 복제되었을 수 있습니다",
+  "identity.alert.refresh_reused_content": "로그인 세션에서 이미 폐기된 자격 증명이 다시 사용되었습니다. 다른 사람이 복제했을 수 있어 안전을 위해 이 세션을 강제 로그아웃했습니다: {client}. 이 알림을 열고 「본인이 아님」을 눌러 다른 기기를 로그아웃한 뒤 비밀번호를 변경하세요.",
   "identity.alert.two_factor_enabled_title": "2단계 인증을 켰습니다",
   "identity.alert.two_factor_enabled_content": "계정에서 2단계 인증({method})을 켰습니다. 이제 로그인할 때 확인 단계가 하나 더 있습니다. 본인이 한 것이 아니라면 즉시 비밀번호를 변경하고 관리자에게 문의하세요.",
   "identity.alert.two_factor_disabled_title": "2단계 인증 방법을 껐습니다",

@@ -279,10 +279,9 @@ public sealed class StepUp(
         }
 
         // 续用会话：认证时间记为此刻、清掉失败次数，轮换刷新令牌（旧的立即失效）并顺延有效期（不越过会话的最长存活时间）
-        var refreshToken = RefreshTokens.Generate();
         session.AuthenticatedAt = now;
         session.StepUpFailedAttempts = 0;
-        session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
+        var refreshToken = RefreshTokens.Issue(session, now);
         session.LastSeenAt = now;
         session.RefreshExpiresAt = options.RefreshExpiryOf(session.IssuedAt, now);
         var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);

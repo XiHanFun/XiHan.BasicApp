@@ -1,4 +1,5 @@
 import type { Router } from 'vue-router'
+import type { Session } from '~/stores/auth'
 import type { AppContextApis } from '~/types'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -372,6 +373,172 @@ describe('auth store', () => {
     expect(localStorage.getItem('xihan.next.session')).toBeNull()
   })
 
+  it('takes over a refresh another tab already finished instead of spending the retired token', async () => {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    const fetchMock = vi.fn()
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 'a-1',
+      fetch: fetchMock as unknown as typeof fetch,
+    })
+    const store = useAuthStore()
+    // 别的标签页已经换过（storage 事件还没到）
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-2', 'r-2')))
+
+    expect(await store.refresh()).toBe('a-2')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(store.session?.refreshToken).toBe('r-2')
+    expect(relaunchApp).not.toHaveBeenCalled()
+  })
+
+  it('keeps the session the other tab won with when a concurrent refresh loses', async () => {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 'a-1',
+      fetch: (async () => {
+        // 没有 Web Locks：另一个标签页抢先换成，这边拿到的是作废令牌的拒绝
+        localStorage.setItem('xihan.next.session', JSON.stringify(session('a-3', 'r-3')))
+        return json(403, { code: 'IDENTITY_DENIED_001', status: 403, detail: 'revoked' }, 'application/problem+json')
+      }) as unknown as typeof fetch,
+    })
+    const store = useAuthStore()
+
+    expect(await store.refresh()).toBe('a-3')
+    expect(store.isAuthenticated).toBe(true)
+    expect(JSON.parse(localStorage.getItem('xihan.next.session')!)).toMatchObject({ refreshToken: 'r-3' })
+  })
+
+  it('refreshes under a cross-tab Web Lock', async () => {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    const request = vi.fn((_name: string, run: () => Promise<unknown>) => run())
+    Object.defineProperty(navigator, 'locks', {
+      value: { request },
+      configurable: true,
+    })
+    try {
+      configureRequest({
+        baseUrl: '',
+        getToken: () => 'a-1',
+        fetch: (async () => json(200, session('a-2', 'r-2'))) as unknown as typeof fetch,
+      })
+      expect(await useAuthStore().refresh()).toBe('a-2')
+      expect(request).toHaveBeenCalledOnce()
+      expect(request.mock.calls[0]?.[0]).toBe('xihan.next.session-refresh')
+    }
+    finally {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
+
+  it('uses the token another tab delivered while this one waited for the lock, without rotating again', async () => {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    // 排队期间别的标签页换好了，storage 事件先到
+    const request = vi.fn((_name: string, run: () => Promise<unknown>) => {
+      localStorage.setItem('xihan.next.session', JSON.stringify(session('a-2', 'r-2')))
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'xihan.next.session',
+        storageArea: localStorage,
+      }))
+      return run()
+    })
+    Object.defineProperty(navigator, 'locks', {
+      value: { request },
+      configurable: true,
+    })
+    const fetchMock = vi.fn()
+    try {
+      configureRequest({
+        baseUrl: '',
+        getToken: () => 'a-1',
+        fetch: fetchMock as unknown as typeof fetch,
+      })
+      const store = useAuthStore()
+      expect(await store.refresh()).toBe('a-2')
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(store.session?.refreshToken).toBe('r-2')
+    }
+    finally {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
+
+  it('follows sessions written by other tabs: adopts token changes, relaunches on a new context', () => {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    const store = useAuthStore()
+    const written = (value: object) => {
+      localStorage.setItem('xihan.next.session', JSON.stringify(value))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'xihan.next.session', storageArea: localStorage }))
+    }
+
+    // 同一会话同一租户：只是续签，原样接过
+    written(session('a-2', 'r-2'))
+    expect(store.session?.refreshToken).toBe('r-2')
+    expect(relaunchApp).not.toHaveBeenCalled()
+
+    // 换了租户：整页重建
+    written({
+      ...session('a-3', 'r-3'),
+      tenantId: 'globex',
+    })
+    expect(relaunchApp).toHaveBeenCalledOnce()
+
+    // 激活角色等同一会话里的上下文变化靠广播
+    window.dispatchEvent(new StorageEvent('storage', { key: 'xihan.next.session-context', storageArea: localStorage }))
+    expect(relaunchApp).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes to the login page when another tab signs out', async () => {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    const fetchMock = vi.fn()
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 'a-1',
+      fetch: fetchMock as unknown as typeof fetch,
+    })
+    const replace = vi.fn(async () => {})
+    registerAppContext({
+      getRouter: () => Promise.resolve({
+        replace,
+        currentRoute: {
+          value: { path: '/settings/configs' },
+        },
+      } as unknown as Router),
+    })
+    const store = useAuthStore()
+
+    localStorage.removeItem('xihan.next.session')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'xihan.next.session', storageArea: localStorage }))
+    expect(store.isAuthenticated).toBe(false)
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith(LOGIN_PATH))
+    // 会话已由那个标签页吊销，这边不再调退出
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('patches profile fields onto the newest stored tokens', () => {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    const store = useAuthStore()
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-2', 'r-2')))
+
+    store.applyUser({
+      ...user,
+      displayName: 'Alice Liddell',
+    } as Session['user'])
+    expect(JSON.parse(localStorage.getItem('xihan.next.session')!)).toMatchObject({
+      refreshToken: 'r-2',
+      user: { displayName: 'Alice Liddell' },
+    })
+    expect(store.session?.refreshToken).toBe('r-2')
+
+    // 存储里已是别的上下文：本标签页正要整页重建，不把旧会话写回去
+    localStorage.setItem('xihan.next.session', JSON.stringify({
+      ...session('a-3', 'r-3'),
+      tenantId: 'globex',
+    }))
+    store.markPasswordChanged()
+    expect(JSON.parse(localStorage.getItem('xihan.next.session')!)).toMatchObject({ refreshToken: 'r-3', tenantId: 'globex' })
+  })
+
   it('ignores a malformed stored session', () => {
     localStorage.setItem('xihan.next.session', '{"accessToken":1}')
     expect(useAuthStore().isAuthenticated).toBe(false)
@@ -400,6 +567,8 @@ describe('auth store', () => {
     expect(store.session?.sessionId).toBe('s-1')
     expect(JSON.parse(localStorage.getItem('xihan.next.session')!)).toMatchObject({ accessToken: 'a-2', refreshToken: 'r-2', tenantId: 'globex' })
     expect(relaunchApp).toHaveBeenCalledOnce()
+    // 广播给别的标签页，让它们跟着整页重建
+    expect(localStorage.getItem('xihan.next.session-context')).not.toBeNull()
     // 切换上下文是同一个人：不留身份切换标记，重建后照常可用本地偏好播种，回写通道也不用关
     expect(takeIdentitySwitchedMarker()).toBe(false)
     expect(resetPreferenceBackendSync).not.toHaveBeenCalled()

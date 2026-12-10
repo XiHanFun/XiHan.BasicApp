@@ -22,10 +22,12 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 /// 最近一次认证时间（<see cref="AuthenticatedAt"/>）是令牌的 <c>auth_time</c>，敏感操作的二次验证按它判定：登录时写入、二次验证时刷新，续签、切换租户与激活角色都沿用，否则一直续签的会话永远算刚验证过；二次验证的失败计数与解锁一样按会话、在独立作用域里提交，用完即吊销
 /// 每次续签都写，属写得极频繁的运行态数据，标 <c>[DiffLogIgnored]</c> 不进数据变更日志
 /// 登录过哪些设备、哪台可信记在 <see cref="SysUserDevice"/>，按设备 Cookie 认，会话上不记
-/// 索引按读法建：刷新令牌散列唯一（部分唯一索引）、按用户找有效会话、按一侧列在线用户、按发起人与原会话找模仿会话
+/// 刷新令牌是「家族.密文」：家族随会话一辈子不变，轮换只换密文；作废的旧令牌凭家族认出会话，再被拿来用即令牌已被复制，吊销会话（见 <see cref="Services.RefreshTokens"/>）
+/// 索引按读法建：刷新令牌散列唯一（部分唯一索引）、按家族认出作废令牌的会话、按用户找有效会话、按一侧列在线用户、按发起人与原会话找模仿会话
 /// </remarks>
 [SugarTable(TableName = "sys_user_session", TableDescription = "登录会话")]
 [EntityIndex(nameof(RefreshTokenHash), IsUnique = true, Name = "ux_sys_user_session_refresh_token_hash")]
+[SugarIndex("ix_sys_user_session_refresh_family", nameof(RefreshFamily), OrderByType.Asc)]
 [SugarIndex("ix_sys_user_session_user_id_revoked_at", nameof(UserId), OrderByType.Asc, nameof(RevokedAt), OrderByType.Asc)]
 [SugarIndex("ix_sys_user_session_active_tenant_id_revoked_at_issued_at", nameof(ActiveTenantId), OrderByType.Asc, nameof(RevokedAt), OrderByType.Asc, nameof(IssuedAt), OrderByType.Asc)]
 [SugarIndex("ix_sys_user_session_impersonator_session_id", nameof(ImpersonatorSessionId), OrderByType.Asc)]
@@ -53,6 +55,30 @@ public sealed class SysUserSession : AppAuditedEntity
     /// </summary>
     [SugarColumn(ColumnName = "refresh_token_hash", Length = 512, IsNullable = false, ColumnDescription = "刷新令牌的 SHA-256 散列（十六进制）")]
     public string RefreshTokenHash { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 刷新令牌家族
+    /// </summary>
+    /// <remarks>
+    /// 令牌的前半段，签发第一枚时生成、之后不变。不是凭证：只凭它换不到令牌，只用来认出作废的旧令牌属于哪个会话
+    /// </remarks>
+    [SugarColumn(ColumnName = "refresh_family", Length = 64, IsNullable = true, ColumnDescription = "刷新令牌家族")]
+    public string? RefreshFamily { get; set; }
+
+    /// <summary>
+    /// 上一枚刷新令牌的 SHA-256 散列（十六进制）
+    /// </summary>
+    /// <remarks>
+    /// 轮换后的宽限期内它再来（同时刷新、响应丢了重发）只拒绝、不算复制
+    /// </remarks>
+    [SugarColumn(ColumnName = "previous_refresh_token_hash", Length = 64, IsNullable = true, ColumnDescription = "上一枚刷新令牌的 SHA-256 散列（十六进制）")]
+    public string? PreviousRefreshTokenHash { get; set; }
+
+    /// <summary>
+    /// 最近一次轮换刷新令牌的时间
+    /// </summary>
+    [SugarColumn(ColumnName = "refresh_rotated_at", IsNullable = true, ColumnDescription = "最近一次轮换刷新令牌的时间")]
+    public DateTimeOffset? RefreshRotatedAt { get; set; }
 
     /// <summary>
     /// 签发时间
@@ -88,7 +114,7 @@ public sealed class SysUserSession : AppAuditedEntity
     /// 吊销原因
     /// </summary>
     /// <remarks>
-    /// 本人：退出 <c>logout</c>、改密 <c>password-changed</c>、找回密码 <c>password-reset</c>、吊销自己的会话 <c>self-revoked</c>、停用与注销账号 <c>self-deactivated</c> / <c>self-deleted</c>；模仿：结束模仿 <c>impersonation-stopped</c>、模仿方退出 <c>impersonator-logout</c>；管理员：吊销 <c>revoked</c>、停用 <c>disabled</c>、锁定 <c>locked</c>、删除 <c>deleted</c>；登录策略挤掉 <c>login-policy</c>；锁屏：没有锁屏密码 <c>lock-password-missing</c>、解锁失败次数用完 <c>unlock-exhausted</c>；二次验证失败次数用完 <c>step-up-exhausted</c>
+    /// 本人：退出 <c>logout</c>、改密 <c>password-changed</c>、找回密码 <c>password-reset</c>、吊销自己的会话 <c>self-revoked</c>、停用与注销账号 <c>self-deactivated</c> / <c>self-deleted</c>；模仿：结束模仿 <c>impersonation-stopped</c>、模仿方退出 <c>impersonator-logout</c>；管理员：吊销 <c>revoked</c>、停用 <c>disabled</c>、锁定 <c>locked</c>、删除 <c>deleted</c>；登录策略挤掉 <c>login-policy</c>；锁屏：没有锁屏密码 <c>lock-password-missing</c>、解锁失败次数用完 <c>unlock-exhausted</c>；二次验证失败次数用完 <c>step-up-exhausted</c>；作废的刷新令牌被再次使用 <c>refresh-reused</c>
     /// </remarks>
     [SugarColumn(ColumnName = "revoke_reason", Length = 512, IsNullable = true, ColumnDescription = "吊销原因")]
     public string? RevokeReason { get; set; }

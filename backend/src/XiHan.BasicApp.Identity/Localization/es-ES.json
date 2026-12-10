@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "Alguien superó el primer paso con su contraseña, pero falló la verificación en dos pasos {count} veces seguidas: {client}. Si no fue usted, su contraseña puede estar comprometida; cámbiela de inmediato.",
   "identity.alert.step_up_exhausted_title": "Verificación de identidad fallida repetidamente",
   "identity.alert.step_up_exhausted_content": "Una de sus sesiones falló demasiadas veces la verificación de identidad previa a una acción sensible y se cerró: {client}. Si no fue usted, abra este aviso y elija «No fui yo» para cerrar la sesión en sus otros dispositivos; después cambie su contraseña.",
+  "identity.alert.refresh_reused_title": "Es posible que se haya copiado una credencial de acceso",
+  "identity.alert.refresh_reused_content": "Se volvió a usar una credencial ya retirada de una de sus sesiones, así que es posible que otra persona la haya copiado. Por seguridad, la sesión se cerró: {client}. Abra este aviso y elija «No fui yo» para cerrar la sesión en sus otros dispositivos; después cambie su contraseña.",
   "identity.alert.two_factor_enabled_title": "Autenticación en dos pasos activada",
   "identity.alert.two_factor_enabled_content": "Su cuenta activó la autenticación en dos pasos ({method}); a partir de ahora el inicio de sesión tiene un paso más. Si no fue usted, cambie su contraseña de inmediato y contacte con su administrador.",
   "identity.alert.two_factor_disabled_title": "Método de dos pasos desactivado",

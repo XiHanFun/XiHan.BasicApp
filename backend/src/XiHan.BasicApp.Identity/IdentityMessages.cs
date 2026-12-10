@@ -1592,6 +1592,19 @@ public static class IdentityMessages
     public const string StepUpExhaustedNoticeContent = "identity.alert.step_up_exhausted_content";
 
     /// <summary>
+    /// 刷新令牌被再次使用提醒的标题
+    /// </summary>
+    public const string RefreshReusedNoticeTitle = "identity.alert.refresh_reused_title";
+
+    /// <summary>
+    /// 刷新令牌被再次使用提醒的正文
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>client</c>
+    /// </remarks>
+    public const string RefreshReusedNoticeContent = "identity.alert.refresh_reused_content";
+
+    /// <summary>
     /// 开启双因素提醒的标题
     /// </summary>
     public const string TwoFactorEnabledNoticeTitle = "identity.alert.two_factor_enabled_title";

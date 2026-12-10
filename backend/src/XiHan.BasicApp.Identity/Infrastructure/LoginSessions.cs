@@ -107,13 +107,11 @@ public sealed class LoginSessions(
         }
 
         var lockReason = locked ? SessionLockReasons.PasswordChangeRequired : enroll ? SessionLockReasons.TwoFactorEnrollmentRequired : null;
-        var refreshToken = RefreshTokens.Generate();
         var session = new SysUserSession
         {
             Id = ids.NewId(),
             UserId = user.Id,
             ActiveTenantId = tenantId,
-            RefreshTokenHash = RefreshTokens.Hash(refreshToken),
             IssuedAt = now,
             AuthenticatedAt = trustedDevice ? null : now,
             RefreshExpiresAt = options.RefreshExpiryOf(now, now),
@@ -123,6 +121,7 @@ public sealed class LoginSessions(
             LockedAt = lockReason is null ? null : now,
             SecurityStamp = security.SecurityStamp,
         };
+        var refreshToken = RefreshTokens.Issue(session, now);
         SessionClient.Describe(session, context);
         var others = await accounts.DevicesOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         var surplus = UserAccountService.SurplusOf(security, others);

@@ -59,6 +59,14 @@ public sealed record IdentityOptions
     public TimeSpan SessionCacheTimeToLive { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// 刷新令牌轮换后的宽限期
+    /// </summary>
+    /// <remarks>
+    /// 配置键 <c>RefreshReuseGraceSeconds</c>，缺省 30 秒。刚作废的上一枚在这段时间内再来（两处同时刷新、响应丢了重发）只拒绝；过了宽限期，或者更早的令牌再来，即令牌已被复制，吊销会话
+    /// </remarks>
+    public TimeSpan RefreshReuseGrace { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// 密码登录是否要求图形验证码（<c>CaptchaEnabled</c>，缺省开）
     /// </summary>
     public bool CaptchaEnabled { get; init; } = true;
@@ -209,6 +217,11 @@ public sealed record IdentityOptions
         if (ReadPositive(section, "SessionCacheSeconds") is { } cacheSeconds)
         {
             options = options with { SessionCacheTimeToLive = TimeSpan.FromSeconds(cacheSeconds) };
+        }
+
+        if (ReadPositive(section, "RefreshReuseGraceSeconds") is { } graceSeconds)
+        {
+            options = options with { RefreshReuseGrace = TimeSpan.FromSeconds(graceSeconds) };
         }
 
         if (ReadBoolean(section, "CaptchaEnabled") is { } captchaEnabled)

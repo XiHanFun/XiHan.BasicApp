@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "Jemand hat mit Ihrem Passwort den ersten Schritt bestanden, die Zwei-Schritt-Bestätigung aber {count}-mal hintereinander nicht geschafft: {client}. Wenn Sie das nicht waren, ist Ihr Passwort möglicherweise bekannt; ändern Sie es sofort.",
   "identity.alert.step_up_exhausted_title": "Identitätsprüfung wiederholt fehlgeschlagen",
   "identity.alert.step_up_exhausted_content": "Eine Ihrer Sitzungen hat die Identitätsprüfung vor einer sensiblen Aktion zu oft nicht bestanden und wurde abgemeldet: {client}. Wenn Sie das nicht waren, öffnen Sie diesen Hinweis und wählen Sie „Das war ich nicht“, um Ihre anderen Geräte abzumelden; ändern Sie danach Ihr Passwort.",
+  "identity.alert.refresh_reused_title": "Anmeldedaten möglicherweise kopiert",
+  "identity.alert.refresh_reused_content": "Ein bereits ungültiger Anmeldenachweis einer Ihrer Sitzungen wurde erneut verwendet und wurde möglicherweise von jemand anderem kopiert. Die Sitzung wurde zur Sicherheit abgemeldet: {client}. Öffnen Sie diesen Hinweis und wählen Sie „Das war ich nicht“, um Ihre anderen Geräte abzumelden; ändern Sie danach Ihr Passwort.",
   "identity.alert.two_factor_enabled_title": "Zwei-Faktor-Authentifizierung aktiviert",
   "identity.alert.two_factor_enabled_content": "Für Ihr Konto wurde die Zwei-Faktor-Authentifizierung aktiviert ({method}); die Anmeldung braucht jetzt einen zusätzlichen Schritt. Wenn Sie das nicht waren, ändern Sie sofort Ihr Passwort und wenden Sie sich an Ihren Administrator.",
   "identity.alert.two_factor_disabled_title": "Zwei-Faktor-Methode deaktiviert",

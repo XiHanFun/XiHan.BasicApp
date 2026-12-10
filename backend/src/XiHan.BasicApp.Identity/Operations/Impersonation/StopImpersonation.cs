@@ -95,8 +95,7 @@ public sealed class StopImpersonation(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.AccountUnavailable, MessageArguments.Of(("status", actor?.Status.ToString() ?? "Deleted")));
         }
 
-        var refreshToken = RefreshTokens.Generate();
-        origin.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
+        var refreshToken = RefreshTokens.Issue(origin, now);
         origin.LastSeenAt = now;
         origin.RefreshExpiresAt = options.RefreshExpiryOf(origin.IssuedAt, now);
         var updated = await sessions.UpdateAsync(origin, context.CancellationToken).ConfigureAwait(false);

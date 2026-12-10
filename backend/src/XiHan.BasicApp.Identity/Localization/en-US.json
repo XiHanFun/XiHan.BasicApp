@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "Someone passed the first step with your password but failed two-step verification {count} times in a row: {client}. If this wasn't you, your password may be compromised; change it right away.",
   "identity.alert.step_up_exhausted_title": "Repeated identity checks failed",
   "identity.alert.step_up_exhausted_content": "One of your sessions failed the identity check before a sensitive action too many times and was signed out: {client}. If this wasn't you, open this alert and choose Not me to sign out your other devices, then change your password.",
+  "identity.alert.refresh_reused_title": "Sign-in credential may have been copied",
+  "identity.alert.refresh_reused_content": "A credential that one of your sessions had already retired was used again, so someone else may have copied it. The session was signed out for safety: {client}. Open this alert and choose Not me to sign out your other devices, then change your password.",
   "identity.alert.two_factor_enabled_title": "Two-factor authentication turned on",
   "identity.alert.two_factor_enabled_content": "Your account turned on two-factor authentication ({method}); signing in now takes an extra step. If this wasn't you, change your password right away and contact your administrator.",
   "identity.alert.two_factor_disabled_title": "Two-factor method turned off",

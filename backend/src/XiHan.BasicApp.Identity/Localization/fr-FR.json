@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "Quelqu’un a franchi la première étape avec votre mot de passe, mais a échoué {count} fois de suite à la vérification en deux étapes : {client}. Si ce n’est pas vous, votre mot de passe est peut-être compromis ; changez-le immédiatement.",
   "identity.alert.step_up_exhausted_title": "Vérifications d’identité échouées à répétition",
   "identity.alert.step_up_exhausted_content": "L’une de vos sessions a échoué trop de fois à la vérification d’identité avant une action sensible et a été déconnectée : {client}. Si ce n’est pas vous, ouvrez cette alerte et choisissez « Ce n’était pas moi » pour déconnecter vos autres appareils, puis changez votre mot de passe.",
+  "identity.alert.refresh_reused_title": "Identifiant de connexion peut-être copié",
+  "identity.alert.refresh_reused_content": "Un identifiant déjà retiré de l’une de vos sessions a été réutilisé : quelqu’un d’autre l’a peut-être copié. Par sécurité, la session a été déconnectée : {client}. Ouvrez cette alerte et choisissez « Ce n’était pas moi » pour déconnecter vos autres appareils, puis changez votre mot de passe.",
   "identity.alert.two_factor_enabled_title": "Double authentification activée",
   "identity.alert.two_factor_enabled_content": "Votre compte a activé la double authentification ({method}) ; la connexion demande désormais une étape de plus. Si ce n’est pas vous, changez immédiatement votre mot de passe et contactez votre administrateur.",
   "identity.alert.two_factor_disabled_title": "Méthode de double authentification désactivée",

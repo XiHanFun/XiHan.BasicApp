@@ -144,9 +144,8 @@ public sealed class SwitchTenant(
         log.Detail = session.ActiveTenantId ?? TenantIds.Platform;
 
         // 续用会话：换上下文、轮换刷新令牌（旧的立即失效）、顺延有效期
-        var refreshToken = RefreshTokens.Generate();
         session.ActiveTenantId = target;
-        session.RefreshTokenHash = RefreshTokens.Hash(refreshToken);
+        var refreshToken = RefreshTokens.Issue(session, now);
         session.LastSeenAt = now;
         session.RefreshExpiresAt = options.RefreshExpiryOf(session.IssuedAt, now);
         if (enroll)

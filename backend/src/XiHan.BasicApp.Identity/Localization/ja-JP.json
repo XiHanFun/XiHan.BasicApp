@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "誰かがあなたのパスワードで 1 段階目を通過しましたが、二段階認証を {count} 回続けて間違えました：{client}。心当たりがない場合はパスワードが漏れている可能性があります。すぐにパスワードを変更してください。",
   "identity.alert.step_up_exhausted_title": "本人確認の失敗が続きました",
   "identity.alert.step_up_exhausted_content": "重要な操作の前の本人確認に続けて失敗したため、ログインセッションを強制ログアウトしました：{client}。心当たりがない場合は、この通知を開いて「自分ではない」を選び、ほかの端末をログアウトさせてから、パスワードを変更してください。",
+  "identity.alert.refresh_reused_title": "ログイン資格情報が複製された可能性があります",
+  "identity.alert.refresh_reused_content": "ログインセッションの無効になった資格情報が再び使われました。第三者に複製された可能性があるため、このセッションを強制ログアウトしました：{client}。この通知を開いて「自分ではない」を選び、ほかの端末をログアウトさせてから、パスワードを変更してください。",
   "identity.alert.two_factor_enabled_title": "二要素認証を有効にしました",
   "identity.alert.two_factor_enabled_content": "あなたのアカウントで二要素認証（{method}）が有効になり、ログイン時に確認が 1 段階増えます。心当たりがない場合は、すぐにパスワードを変更して管理者に連絡してください。",
   "identity.alert.two_factor_disabled_title": "二要素認証の方法を無効にしました",

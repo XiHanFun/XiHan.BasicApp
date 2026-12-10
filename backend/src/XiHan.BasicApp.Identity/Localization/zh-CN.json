@@ -174,6 +174,8 @@
   "identity.alert.two_factor_failed_content": "有人用你的密码通过了第一步，但两步验证已连续输错 {count} 次：{client}。如果不是你本人操作，你的密码可能已经泄露，请立即修改密码。",
   "identity.alert.step_up_exhausted_title": "敏感操作的身份验证连续失败",
   "identity.alert.step_up_exhausted_content": "你的一个登录会话在敏感操作前的身份验证连续失败，已被强制下线：{client}。如果不是你本人操作，请打开这条提醒，点「不是我」下线其他设备，再修改密码。",
+  "identity.alert.refresh_reused_title": "登录凭证疑似被复制",
+  "identity.alert.refresh_reused_content": "你的一个登录会话里已作废的凭证又被拿来使用，凭证可能已被他人复制，为安全起见这个会话已被强制下线：{client}。请打开这条提醒，点「不是我」下线其他设备，再修改密码。",
   "identity.alert.two_factor_enabled_title": "开启了双因素认证",
   "identity.alert.two_factor_enabled_content": "你的账号开启了双因素认证（{method}），之后登录要多验证一步。如果不是你本人操作，请立即修改密码并联系管理员。",
   "identity.alert.two_factor_disabled_title": "关闭了双因素认证方式",

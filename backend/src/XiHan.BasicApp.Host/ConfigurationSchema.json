@@ -2279,6 +2279,11 @@
               "description": "会话门禁的缓存秒数；吊销会话最迟在这么久后对其他实例生效",
               "default": 30
             },
+            "RefreshReuseGraceSeconds": {
+              "type": "integer",
+              "description": "刷新令牌轮换后的宽限秒数；刚作废的上一枚在这段时间内再来只拒绝，过了即当令牌被复制、吊销会话",
+              "default": 30
+            },
             "CaptchaEnabled": {
               "type": "boolean",
               "description": "密码登录是否要求图形验证码",
