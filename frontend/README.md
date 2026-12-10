@@ -23,10 +23,12 @@ frontend/
 | 任务 | 命令 |
 | --- | --- |
 | 安装 | `pnpm install --no-frozen-lockfile` |
+| 全新安装 | `pnpm reinstall`（删掉各包的 `node_modules` 与本地锁文件，Vite、Vitest 的缓存一并清掉，按 catalog 重新解析，与 CI 装到的一致；先停开发服务器） |
 | 开发 | `pnpm dev`（9100，`/api` 等代理到后端 9710） |
 | 生成契约层 | `pnpm gen:contracts`（读 `contracts/openapi.json`） |
 | 综合检查 | `pnpm check`（type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions） |
 | 单测 / 构建 | `pnpm test`、`pnpm build` |
+| 全新打包 | `pnpm build:fresh`（先全新安装再构建） |
 | 端到端冒烟 | `pnpm e2e`（Playwright，自起后端 9730 与前端 9130，要本机 PostgreSQL；首次先 `pnpm exec playwright install chromium`） |
 
 ## 契约层

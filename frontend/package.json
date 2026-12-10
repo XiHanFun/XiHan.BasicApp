@@ -26,8 +26,10 @@
     "pnpm": ">=11.0.0"
   },
   "scripts": {
+    "reinstall": "pnpm clean --lockfile --yes && node scripts/clean-node-modules.mjs && pnpm install --no-frozen-lockfile",
     "dev": "vite --mode development",
     "build": "vite build --mode production",
+    "build:fresh": "pnpm run reinstall && pnpm run build",
     "preview": "vite preview",
     "type-check": "vue-tsc --noEmit",
     "lint": "cross-env CI=true oxlint && cross-env CI=true eslint . && stylelint \"{src,packages}/**/*.{css,vue}\"",
