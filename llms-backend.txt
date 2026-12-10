@@ -1,6 +1,6 @@
 # 曦寒基础应用 · 后端手册
 
-共 33 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+共 35 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
 
 ---
 
@@ -687,7 +687,7 @@ public sealed class LeaveService(LeaveStore store, IEnumerable<IWorkflowBusiness
 | --- | --- | --- |
 | `Descriptor` | 登记表构造时（启动核对先构造一次） | 业务码即流程定义名，合 `^[a-z0-9][a-z0-9._-]{0,127}$`；不合文法或同一业务码登记两次，宿主启动即失败。插件在运行期贡献的业务不合文法或与已有业务码重名时跳过 |
 | `OnTaskCompletingAsync` | 审批人办理（同意、驳回）之前 | 只读校验，失败即拒绝这次办理，待办保留 |
-| `OnChangingAsync` | 转办、加签、发起人撤回，以及管理员的取消、终止、重试、挂起与恢复之前 | 只读校验，失败即拒绝；批量操作里那一项记失败、不交给引擎 |
+| `OnChangingAsync` | 退回、转办、加签、发起人撤回，以及管理员的取消、终止、重试、挂起、恢复、改派与跳转之前 | 只读校验，失败即拒绝；批量操作里那一项记失败、不交给引擎 |
 | `OnOutcomeAsync` | 顶层实例走到带结论的结束节点 | 与实例完成同一事务；失败即结束节点故障，重试时再调，要幂等 |
 | `OnAbortedAsync` | 管理员取消、终止，或发起人在审批中心撤回之后 | 批量取消、终止时回写失败记为那一项失败（实例照样已中止）；发起人撤回是单条，回写失败即整个撤回回滚；业务自己经 `WithdrawAsync` 撤回的不回调 |
 | `GetFormDataAsync` | 打开审批详情 | 返回 JSON 文本；单据不存在返回 NotFound |
@@ -812,7 +812,7 @@ public sealed class LeaveService(LeaveStore store, IEnumerable<IWorkflowBusiness
 - **通过**：重核对象仍可用，角色经指派写入、权限经直授写入，都过约束规则（拒绝类违规即失败，需审批类由这条申请批准）；任一步失败即结束节点故障、申请保持待审批（`ACCESS_CONFLICT_015`），处理后在流程实例里重试。已经是已批准时幂等返回。直授的权限立即生效，角色在申请人下次换发令牌时生效。
 - **中止**：管理员取消、终止流程或发起人在审批中心撤回时，待审批的申请置为已撤回。
 - **状态**：`Pending` 待审批、`Approved` 已批准、`Rejected` 已驳回、`Withdrawn` 已撤回。期望失效时间已过的另带 `isExpectedExpired` 标记，不是状态。
-- **模仿会话**：对授权申请的写操作一律 409 `ACCESS_CONFLICT_016`：提交、修改重提、撤回、手工处理，以及这张审批单上的同意 / 驳回、转办、加签、发起人撤回，管理员的取消、终止、重试、挂起与恢复（批量里那一项记失败、流程不动）。这是经办理前校验与改动前校验实现的，其他业务的流程不拦。
+- **模仿会话**：对授权申请的写操作一律 409 `ACCESS_CONFLICT_016`：提交、修改重提、撤回、手工处理，以及这张审批单上的同意 / 驳回、退回、转办、加签、减签、撤销、重新提交、发起人撤回，管理员的取消、终止、重试、挂起、恢复、改派与跳转（批量里那一项记失败、流程不动）。这是经办理前校验与改动前校验实现的，其他业务的流程不拦。
 - **页面**：「授权申请」页（页面码 `access.delegations`、路由 `/access/delegations`，菜单权限 `access.permission-requests.read`）：「申请」页签在前，「委托」页签按 `access.delegations.read` 显示。审批中心里的单据组件是 `access/permission-request-approval/index`。
 
 ## 模块开关
@@ -884,7 +884,7 @@ JWT、OAuth 2.0、OIDC 这些通用概念见[概念：JWT、OAuth 2.0 与 OIDC](
 
 - **访问令牌**是短命的自包含 JWT（缺省 120 分钟），带用户、当前租户、会话 ID 与激活的角色。框架校验签名就能认人，HTTP、gRPC、MCP 三种协议共用同一枚。
 - **会话**是平台库里的一行（`SysUserSession`），令牌里的 `sid` 指向它。会话门禁在每次调用时核对会话仍有效，结果缓存 30 秒，吊销时主动清掉缓存。
-- **刷新令牌**是不透明的随机串，库里只存散列；每用一次就换一张新的，旧的立即作废。
+- **刷新令牌**是不透明的随机串，库里只存散列；每用一次就换一张新的，旧的立即作废。作废的旧令牌再被拿来用，说明它被复制过，后端吊销那个会话并提醒本人。
 - **安全戳**记在账号上，改密等敏感变化时换新；会话签发时记下当时的戳，对不上即失效。
 
 这样做的取舍：
@@ -960,6 +960,8 @@ POST /api/auth:logout
 Authorization: Bearer <accessToken>
 ```
 
+同一个会话的刷新要串行：拿已经换过的旧刷新令牌再去换，过了宽限期（`RefreshReuseGraceSeconds`，缺省 30 秒）即被当成令牌被复制，整个会话被吊销。多个进程或线程共用一个会话时，先换的那个把新令牌存好，其余的读它，不要各拿旧令牌去换。
+
 ## 账号模型
 
 账号是平台库实体 `SysUser`（表 `sys_user`），不实现 `IMultiTenant`：账号跟着人走，以 `HomeTenantId` 记注册地租户（平台账号为 `platform`）。登录名只在注册地内唯一，同一个登录名可以在不同租户各有一个账号；登录时填的 `tenant` 即注册地租户 ID，平台账号不填。账号还可以是别的租户的成员（`SysTenantMember`，含运维支持成员），登录后经切换租户进入，见[多租户 SaaS](./multi-tenancy)。密码散列、失败计数、锁定与双因素拆在一对一的 `SysUserSecurity`（`sys_user_security`）里，用户列表与各包的读取碰不到散列与密钥。
@@ -1024,11 +1026,11 @@ Authorization: Bearer <accessToken>
 | 项 | 说明 |
 | --- | --- |
 | 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）。声明：`sub` 用户 ID、`name` 显示名、`preferred_username` 登录名、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色 ID（可多条）、模仿时 `act`（发起人）；外部账号另有 `account_kind` 与 `external_party`；`auth_time` 是会话最近一次认证的时刻（登录或[二次验证](#二次验证)时写入，续签、切换租户与激活角色沿用，模仿会话没有） |
-| 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、上一张立即失效，并顺延会话有效期；模仿会话的到期时间不顺延 |
-| 会话 | `SysUserSession`（`sys_user_session`）一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与客户端报的设备标识 |
+| 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、上一张立即失效，并顺延会话有效期，但不超过从登录起算的 `SessionMaxDays`（缺省 30 天），到了即须重新登录；模仿会话的到期时间不顺延。令牌形如「家族.密文」，家族随会话不变：作废的令牌再来即凭家族认出会话，吊销它（原因 `refresh-reused`）、记一条说明为 `RefreshTokenReused` 的失败刷新日志并提醒本人；刚作废的上一枚在 `RefreshReuseGraceSeconds`（缺省 30 秒）内再来只拒绝，照顾两处同时刷新与响应丢失后的重发 |
+| 会话 | `SysUserSession`（`sys_user_session`）一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与登录的设备（见[可信设备](#可信设备)） |
 | 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；模仿会话还要求发起人的原会话仍有效 |
 
-吊销会话的场景：注销、改密、管理员重置密码、找回密码、本人开关双因素、管理员重置双因素、锁定或停用用户、删除用户、本人关闭账号、登录策略超限、强制下线、结束模仿、锁屏密码连错 5 次。吊销提交之后经 Realtime 推 `ForceLogout` 并断开这些会话的连接。
+吊销会话的场景：注销、改密、管理员重置密码、找回密码、本人开关双因素、管理员重置双因素、锁定或停用用户、删除用户、本人关闭账号、登录策略超限、强制下线、结束模仿、锁屏密码连错 5 次、作废的刷新令牌被再次使用。吊销提交之后经 Realtime 推 `ForceLogout` 并断开这些会话的连接。
 
 账号的安全戳在设密码、开关或重置双因素、本人停用账号时换新。会话签发时记下当时的戳，门禁与 `auth.refresh` 对不上即 `IDENTITY_DENIED_001`：与换新并发的登录开出的会话也用不了。换新的同时吊销本人的其余会话；本人改密、开关双因素时当前会话改记新戳，照常可用。
 
@@ -1094,7 +1096,7 @@ Authorization: Bearer <accessToken>
 
 ### 第三方登录
 
-GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置在 `BasicApp:Auth:OAuth:Providers`，不分租户、不存库，启用且填了 `ClientId` 的才出现在登录页（见[配置参考](../configuration)）。每一项的 `Name` 是登录页与回调路径用的名字，协议类型按 `Provider` 认（不写即与 `Name` 相同），所以同一家可以配几项，例如两个企业微信应用。
+GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书、钉钉，配置在 `BasicApp:Auth:OAuth:Providers`，不分租户、不存库，启用且填了 `ClientId` 的才出现在登录页（见[配置参考](../configuration)）。每一项的 `Name` 是登录页与回调路径用的名字，协议类型按 `Provider` 认（不写即与 `Name` 相同），所以同一家可以配几项，例如两个企业微信应用。
 
 ```text
 浏览器 → GET /api/oauth/{provider}/challenge  → 提供方授权页
@@ -1102,9 +1104,10 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 前端回调页 → POST /api/auth:external-login（票据 + 注册地）→ 令牌
 ```
 
-- 两个端点是普通端点、不经内核管道；发起时生成 256 位随机 `state` 存进共享缓存，同时种一枚只给回调路径的 HttpOnly Cookie，回调时两者都对上才认（Google 另用 PKCE）。在第三方后台登记的回调地址是 `CallbackBaseUrl`（不配即取请求的来源）加 `/api/oauth/{名称}/callback`。
+- 两个端点是普通端点、不经内核管道；发起时生成 256 位随机 `state` 存进共享缓存，同时种一枚只给回调路径的 HttpOnly Cookie，回调时两者都对上才认（Google、微软与 GitLab 另用 PKCE）。在第三方后台登记的回调地址是 `CallbackBaseUrl`（不配即取请求的来源）加 `/api/oauth/{名称}/callback`。
 - 只认已绑定的账号，不自动建号：没绑定即 `IDENTITY_DENIED_015`。先用账号密码登录，到个人中心「第三方绑定」由本人领绑定意图（`profile.begin-external-bind`，10 分钟、用一次），回调之后再由本人确认（`profile.link-external`）；`profile.external-logins` 列出、`profile.unlink-external` 解绑。绑定时意图与确认两头都认人，别人发来的链接绑不到自己名下，也绑不到受害者名下。
 - 第三方登录同样过租户、账号状态、锁定期、登录守卫与双因素。
+- 微软走 Microsoft 身份平台（OpenID Connect），`Audience` 选收哪类账号：`common`（缺省，工作或学校账号与个人账号）、`organizations`（只收工作或学校账号）、`consumers`（只收个人账号）；限定某一个组织的目录属于企业单点登录，不在这里配。GitLab 缺省连 gitlab.com，自建实例在 `BaseUrl` 填实例地址。
 
 ### 通行密钥 {#通行密钥-auth-begin-passkey-login-→-auth-login-by-passkey}
 
@@ -1127,7 +1130,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 方式有认证器（`Totp`）、邮箱（`Email`）与短信（`Phone`），另有一次性恢复码（`RecoveryCode`，只在第二步用）。启用双因素的账号在第一步只得到挑战：
 
 ```json
-{ "token": null, "twoFactor": { "ticket": "…", "methods": ["Totp", "Email"], "method": null, "codeSent": false, "expiresAt": "…" } }
+{ "token": null, "twoFactor": { "ticket": "…", "methods": ["Totp", "Email"], "method": null, "codeSent": false, "expiresAt": "…", "rememberDeviceDays": 30 } }
 ```
 
 - 可用的方式要真能用：认证器要有密钥，邮箱与短信要绑定且已验证（管理员改了联系方式即复位，须本人重新验证）。
@@ -1144,11 +1147,20 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 
 系统参数 `identity.two-factor`（JSON，只认平台的）的 `requiredForAll` 要求所有账号开启，`requiredForExternal` 要求所有外部账号开启，`requiredCategories` 要求这些类别的外部主体下的账号开启；只对部分员工要求时在角色上勾「要求开启双因素」（`roles.create` / `roles.update` 的 `requireTwoFactor`，按登录进入那一侧生效的角色算）。被要求而还没开的账号，不论怎么登录（含切换租户进这一侧），会话一开即锁定（`IDENTITY_DENIED_002`，原因 `TwoFactorEnrollmentRequired`，令牌响应的 `twoFactorEnrollmentRequired` 为真）：只放行 `profile.get`、`profile.setup-totp`、`profile.send-two-factor-code`、`profile.enable-two-factor` 与注销，开启成功即解锁、同一枚令牌接着用；同时要先改密的先锁改密，改完再锁这一种。被要求时本人不能关掉最后一种方式（`IDENTITY_DENIED_023`）。模仿会话不锁。前端在锁屏层里引导开启（认证器扫码，或给已验证的邮箱、手机发码）。
 
+### 可信设备
+
+登录过的浏览器由设备 Cookie 认出：登录成功时服务端签发一个随机值（`xh_device`，HttpOnly、`SameSite=Strict`、HTTPS 下 `Secure`，路径 `/api/`，400 天，每次登录写回），平台库 `SysUserDevice`（`sys_user_device`）按账号记下它的 SHA-256、浏览器、系统与最近一次登录的 IP、地点。前端不报设备标识，脚本也读不到这个 Cookie；前后端要同源（开发代理与前端镜像的 nginx 都是），不经 HTTP 的调用一律当作新设备。每个账号最多留 50 台，超过即删最久没登录过的。
+
+- 第二步的挑战带 `rememberDeviceDays`：系统参数 `identity.two-factor` 的 `rememberDeviceDays`（缺省 30，0 到 365，0 即不提供）。`auth.verify-two-factor` 带 `rememberDevice: true` 即信任这台设备，期内在它上面不论用哪种方式登录都免第二步，登录日志的说明记为 `TrustedDevice`。每个账号最多信任 20 台，超过即取消最早的。
+- 免的只是登录的第二步：这样开的会话没有认证时刻，[二次验证](#二次验证)照样要做。
+- 信任连同当时的安全戳记下：改密、开关或重置双因素、本人停用账号之后全部作废；管理员锁定、停用用户也一并取消。调短天数即提前到期。
+- 个人中心「登录设备」列出可信设备（`my-trusted-devices.list`，带平台给的天数）并可逐台取消（`my-trusted-devices.delete`）；管理员用 `users.revoke-trusted-devices`（权限 `identity.users.reset-two-factor`，不能处置自己）一次取消一个人的全部，本人收到站内信。
+
 ## 刷新、注销、切换
 
 | 操作 | 说明 |
 | --- | --- |
-| `auth.refresh` | 匿名，凭刷新令牌换新令牌对，刷新令牌轮换；会话已吊销或过期即 `IDENTITY_DENIED_001`，成员租户里的成员关系被移除或到期即 `IDENTITY_DENIED_006` |
+| `auth.refresh` | 匿名，凭刷新令牌换新令牌对，刷新令牌轮换；会话已吊销或过期即 `IDENTITY_DENIED_001`，成员租户里的成员关系被移除或到期即 `IDENTITY_DENIED_006`；作废的令牌被再次使用时同样是 `IDENTITY_DENIED_001`，并吊销那个会话 |
 | `auth.logout` | 吊销当前会话；模仿会话的发起人注销时一并吊销模仿会话 |
 | `auth.switch-tenant` | 换到注册地租户、生效中的成员租户（含运维支持），平台账号还可回到平台：会话续用（同一 `sid`）、刷新令牌轮换、按新租户重算角色；先过目标一侧的登录守卫；模仿态不能切换 |
 | `auth.activate-roles` / `auth.session-roles` | 换 / 查本会话激活的角色（动态职责分离，见[约束规则与审批](./approval)）；`auth.session-roles` 在 Access 包 |
@@ -1230,6 +1242,7 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | `sessions.summary` | `identity.sessions.read` | 有效会话数、有会话的用户数（同样按数据范围收窄）与持有实时连接的用户数 |
 | `sessions.revoke` | `identity.sessions.revoke` | 批量吊销，可带给被下线用户看的原因；看不到的会话逐项 `IDENTITY_NOTFOUND_002`，调用方自己当前的会话逐项 `IDENTITY_CONFLICT_005` |
 | `profile.sessions` / `profile.revoke-session` / `profile.revoke-other-sessions` | 登录即可 | 个人中心的「登录设备」：只按本人，不分侧、不套数据范围 |
+| `profile.secure-account` | 登录即可 | 「不是我」：下线本人除当前会话外的全部会话（连同本人发起、还没结束的模仿会话），取消全部可信设备（含这一台）；返回下线与取消的数量，之后应立即改密；模仿会话不能做 |
 
 ### 用户详情
 
@@ -1238,27 +1251,43 @@ GitHub、Gitee、Google、QQ、微信、企业微信、飞书、钉钉，配置�
 | 字段 | 内容 |
 | --- | --- |
 | `user` | 资料（字段安全同样套用） |
-| `security` | 邮箱与手机验证状态、双因素、是否锁定（管理员锁定或登录失败锁定期内）、锁定截止时间、连续失败次数；[外部成员](./multi-tenancy#外部成员)为空，账号由其注册地维护 |
+| `security` | 邮箱与手机验证状态、双因素、是否锁定（管理员锁定或登录失败锁定期内）、锁定截止时间、连续失败次数、信任中的设备数；[外部成员](./multi-tenancy#外部成员)为空，账号由其注册地维护 |
 | `today` | 今日登录次数、访问次数、在线时长，只算当前一侧；平台看租户的用户时为空 |
 | `currentSession` | 这一侧最近活动的会话（IP 遮掩，模仿会话不算）；没有有效会话时为空 |
 
 ## 安全通知
 
-账号上发生下面这些事时，Identity 经 Notification 的站内投递给本人发一条安全站内信：类型是安全（前端弹警告色卡片），不看通知偏好，按本人的界面语言（没存语言的按触发这次调用的区域），点开到个人中心；只进本人的收件箱，不出现在通知公告管理里；投递失败只记日志，不挡业务。收件箱与推送都按侧，提醒别的设备时投到那些会话各自所在的一侧、每侧一条，那一侧在线的端实时收到；运维支持成员在租户一侧不是收件人，投到那一侧的提醒落空。
+账号上发生下面这些事时，Identity 经 Notification 的站内投递给本人发一条安全站内信：类型是安全（前端弹警告色卡片），不看通知偏好，按本人的界面语言（没存语言的按触发这次调用的区域）；只进本人的收件箱，不出现在通知公告管理里；投递失败只记日志，不挡业务。收件箱与推送都按侧，提醒别的设备时投到那些会话各自所在的一侧、每侧一条，那一侧在线的端实时收到；运维支持成员在租户一侧不是收件人，投到那一侧的提醒落空。
 
 | 时机 | 通知 | 投到 |
 | --- | --- | --- |
-| 登录（五种登录方式都算），账号别的设备上还登录着 | 「账号在其他设备登录」或「账号在新设备登录」，带新登录的浏览器、系统、IP 与地点 | 别的设备会话所在的各侧 |
-| 登录，账号别处都没登录着 | 「登录成功」 | 新会话这一侧 |
+| 登录（五种登录方式都算），这台设备没登录过这个账号（账号第一次登记设备不算） | 「账号在新设备登录」（高危） | 别的设备会话所在的各侧，别处没登录着即新会话这一侧 |
+| 登录，这台设备登录过、但地点与它上次登录的不同 | 「账号在新的地点登录」 | 同上 |
+| 登录，别的设备上还登录着 | 「账号在其他设备登录」 | 别的设备会话所在的各侧 |
+| 登录，以上都不是 | 「登录成功」 | 新会话这一侧 |
+| 第二步用恢复码通过 | 「用恢复码完成了登录」，带还剩几个（高危） | 新会话这一侧 |
+| 连续登录失败、账号临时锁定 | 「账号已被临时锁定」，带锁定分钟数（高危） | 登录的这一侧 |
+| 一次登录的第二步连错到 `twoFactorFailureThreshold` 次（票据先作废的按作废时算） | 「两步验证连续失败」（高危） | 登录的这一侧 |
+| 二次验证连错用完、会话被吊销 | 「敏感操作的身份验证连续失败」（高危） | 那个会话所在的一侧 |
+| 作废的刷新令牌被再次使用、会话被吊销 | 「登录凭证疑似被复制」（高危；模仿会话不发） | 那个会话所在的一侧 |
 | `auth.logout` | 「账号在其他设备退出登录」，带退出的那台设备；退出的这台设备先断开实时连接，收不到它 | 退出的这一侧与别的设备所在的各侧 |
 | `sessions.revoke` 下线别人的会话 | 「登录会话被强制下线」，带那台设备与管理员填的原因 | 那个会话所在的一侧 |
 | `profile.change-password` / `profile.change-username` | 「密码已修改」/「用户名已修改」 | 当前一侧 |
-| `profile.link-external` 绑上新的第三方账号 | 「绑定了第三方账号」 | 当前一侧 |
+| `auth.reset-password` 找回密码 | 「通过找回密码重设了密码」（高危） | 账号的注册地 |
+| `profile.enable-two-factor` / `profile.disable-two-factor` | 「开启了双因素认证」/「关闭了双因素认证方式」（关闭是高危） | 当前一侧 |
+| `profile.generate-recovery-codes` | 「重新生成了恢复码」（高危） | 当前一侧 |
+| 管理员 `users.reset-password` / `users.reset-two-factor` / `users.lock` / `users.disable` / `users.revoke-trusted-devices` | 「管理员重置了你的密码」「账号已被管理员锁定」「可信设备已被取消」等（取消可信设备之外都是高危） | 管理员的这一侧 |
+| `profile.link-external` / `profile.unlink-external` | 「绑定了第三方账号」/「解绑了第三方账号」 | 当前一侧 |
+| `my-passkeys.create` / `my-passkeys.delete` | 「账号添加了通行密钥」/「账号删除了通行密钥」 | 当前一侧 |
 | `my-api-credentials.create` / `rotate-secret` / `delete` | 「新建了 API 凭证」/「API 凭证密钥已滚动」/「删除了 API 凭证」，带凭证名与 AppKey | 当前一侧 |
 
-另有强制改密与密码过期的提醒（见上文）、模仿登录的通知（`notifyTarget`）与添加通行密钥的通知。
+另有强制改密与密码过期的提醒（见上文）与模仿登录的通知（`notifyTarget`）。
 
-只提醒、不踢人：同时登录几端由[登录策略](#登录策略)决定，被它挤掉的会话也先收到登录提醒，再收到 `ForceLogout`。「新设备」按设备标识判断：各种登录请求都可带 `deviceId`（前端报浏览器的设备指纹，只收字母、数字、下划线与连字符，最长 64 个字符），记在会话上；这个账号此前（含已吊销、已过期的会话，模仿会话不算）有同一标识的会话即「其他设备」，没有或没报即「新设备」。指纹可被伪造、也会撞，只决定提醒的措辞，不作安全判定。
+- **点开去哪里**：登录、恢复码登录、锁定、两步验证与二次验证连续失败、登录凭证疑似被复制、关闭双因素、重新生成恢复码与找回密码这几条链接到个人中心的「不是我」（`/profile?tab=devices&notMe=1`），打开即确认处置（`profile.secure-account`）；其余链接到个人中心。
+- **邮件**：系统参数 `identity.security-alerts`（只认平台的）的 `email` 缺省打开，标了高危的一并发邮件到本人已验证的邮箱，按本人的邮件偏好筛，标题带站点名；没配邮件或没验证邮箱即只有站内信。
+- **冷却**：锁定、第二步连错、二次验证用完、登录凭证疑似被复制、新设备与异地这些被动触发的提醒，同一账号同一类在 `cooldownMinutes`（缺省 15，0 到 1440，0 即每次都发）内只发一条；本人主动做的事每次都发。
+- **失败的调用也发**：锁定、验证失败与令牌被复制发生在失败的调用里，提醒另起一次调用独立提交，不随原调用回滚。
+- 只提醒、不踢人：同时登录几端由[登录策略](#登录策略)决定，被它挤掉的会话也先收到登录提醒，再收到 `ForceLogout`。新设备按[可信设备](#可信设备)一节的设备 Cookie 判断，清掉 Cookie 或换了浏览器即新设备。
 
 ## 其他调用方怎么认证
 
@@ -1777,7 +1806,7 @@ BasicApp 把三件事分开：
 | `chat-audit` | `list`、`get`、`members`、`list-calls`（都只读） |
 | `chat-calls` | `active`、`ongoing`、`settings`、`ice-servers`（只读）；`start`、`accept`、`reject`、`join`、`hangup` |
 
-普通端点 `POST /api/chat-messages/attachments` 上传附件（multipart 字段 `file`，要 `chat.chat-messages.send`，访问日志记作 `chat-messages.upload`）。
+普通端点 `POST /api/chat-messages/attachments` 上传附件（multipart 字段 `file`，要 `chat.chat-messages.send`，访问日志记作 `chat-messages.upload`）。附件类型按 `BasicApp:Files:Upload:AttachmentExtensions:chat` 核对，没设同文件的通用白名单（见[类型核对](./file#类型核对)）；录音是 `.webm`、`.m4a` 或 `.ogg`，另设白名单时要带上。
 
 | 权限码 | 说明 |
 | --- | --- |
@@ -3336,7 +3365,7 @@ pnpm run contracts:check                                          # 生成的五
 | Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入任务、导入历史 |
 | Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
 | Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，共同基类 `AuditLogRecord`，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
-| Workflow | `SysWorkflowTaskRecord`、`SysWorkflowMessageReceipt` | 审批记录（办理、转办、加签、抄送）与已处理的工作流事件回执 |
+| Workflow | `SysWorkflowTaskRecord`、`SysWorkflowDelegation`、`SysWorkflowOpinion`、`SysWorkflowMessageReceipt` | 审批记录（办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、抄送，办理类的记下待办到达时间供效率统计算用时）、审批代理设置、常用意见与已处理的工作流事件回执 |
 | Chat | `SysChatConversation`、`SysChatConversationMember`、`SysChatMessage`、`SysChatMessageReaction`、`SysChatCall`、`SysChatCallParticipant` | 会话、成员、消息、表情回应、通话与通话参与者 |
 | AI | `SysKnowledgeDocument` | 知识文档 |
 
@@ -4457,6 +4486,7 @@ Contracts 的 `PublicEvents` 列出可以被插件与出站 Webhook 订阅的事
 | `basicapp.organization.membership-changed` | Organization：加入或移出部门（`SysUserDepartment` 是聚合根） | Chat：同步部门群成员（见[在线聊天](./chat#部门群同步)） |
 | `basicapp.tenancy.tenant-created` | Tenancy：平台开通租户（`SysTenant` 是聚合根），信封不带租户 | — |
 | `basicapp.workflow.approval-completed` | Workflow：收到框架的实例完成事件后转发审批业务的顶层实例（不是领域事件、不经发件箱，消息 ID 取原消息的） | — |
+| `basicapp.workflow.task-created` / `task-completed` / `task-returned` / `task-transferred` / `task-urged` / `task-removed` / `task-revoked` | Workflow：收到框架同名的任务事件后转发，载荷 `WorkflowTaskChanged`（同上，不经发件箱，消息 ID 取原消息的） | — |
 
 另有不公开的内部主题，如 Realtime 在连接登记变化时直接发布的 `basicapp.realtime.presence-changed`（没有业务写入，不经发件箱），Chat 据此推送在线状态。
 
@@ -4501,7 +4531,7 @@ Contracts 的 `PublicEvents` 列出可以被插件与出站 Webhook 订阅的事
 
 本页讲文件怎么落到存储里、怎么上传和下载，以及导出中心、导入任务与临时文件这几项建在文件之上的能力。适合要在业务里存取文件的后端开发者，以及配置存储、排查上传下载问题的运维人员。
 
-Files 包（Tier 2）在框架对象存储（`IBlobStore`）之上管理存储配置、文件与多副本、秒传、签名地址、分片上传，以及导出中心、导入任务与导入历史。配置在 `BasicApp:Files`，写错不报错，不合法或不是正数的值按缺省值处理，见[配置参考](../configuration)。
+Files 包（Tier 2）在框架对象存储（`IBlobStore`）之上管理存储配置、文件与多副本、秒传、签名地址、分片上传，以及导出中心、导入任务与导入历史。配置在 `BasicApp:Files`：数值写错不报错，不合法或不是正数的值按缺省值处理；上传白名单写错启动失败。见[配置参考](../configuration)。
 
 ## 概念
 
@@ -4596,6 +4626,7 @@ S3 兼容配置有一个「条件写入」开关（`conditionalWrites`，缺省�
 | `files.set-status` | `files.files.update` | `Normal` / `Archived` 归档恢复；`Corrupted` 由校验产生，已损坏的要先换一个校验通过的主副本 |
 | `files.delete` | `files.files.delete` | 批量；不再被别的文件用到的内容随之从存储删除 |
 | `files.fast-upload` | `files.files.create` | 秒传：同一侧已有相同内容的正常文件即直接建记录，没命中返回空，前端再走普通上传 |
+| `files.upload-policy` | 登录即可 | 当前一侧上传的类型规则（见[类型核对](#类型核对)），前端上传前据此先拦 |
 | `files.set-primary-storage` / `verify-storage` / `set-storage-status` | `files.files.update` | 换主副本（目标须正常且校验过）、按 SHA-256 校验、停用副本（主副本不能停用） |
 | `files.copy-storage` | `files.files.update` | 从主副本复制到另一条本侧或平台的启用配置，得到正常、已校验的非主副本；同一配置只放一份（`FILES_CONFLICT_011`），停用的配置不收（`FILES_CONFLICT_012`），主副本读出的内容与记录不符先校验（`FILES_CONFLICT_013`） |
 | `files.presign` | 登录即可，按访问级别判定 | 换限时签名地址；归档或损坏的文件换不到，换一次记一次下载 |
@@ -4604,7 +4635,7 @@ S3 兼容配置有一个「条件写入」开关（`conditionalWrites`，缺省�
 
 | 端点 | 说明 |
 | --- | --- |
-| `POST /api/files/upload` | 宿主映射的普通端点，`multipart/form-data`（字段 `file`，可选 `accessLevel`、`isTemporary`、`expiresAt`、`tags`、`remark`），要 `files.files.create`；上限 `BasicApp:Files:MaxUploadBytes`（100 MiB）；受租户存储配额约束 |
+| `POST /api/files/upload` | 宿主映射的普通端点，`multipart/form-data`（字段 `file`，可选 `accessLevel`、`isTemporary`、`expiresAt`、`tags`、`remark`、`purpose`），要 `files.files.create`；上限 `BasicApp:Files:MaxUploadBytes`（100 MiB）；受租户存储配额约束；类型按 `purpose`（缺省 `General`，插件包 `Plugin`）的白名单与文件头核对 |
 | `GET /api/files/{id}/content` | 已登录调用方按访问级别读当前一侧的文件内容（给接口客户端用），支持单个区间的 `Range`（206，不可满足 416）；`download=true` 以附件下载 |
 | `POST /api/profile/avatar` | 头像（字段 `file`）：只要求登录，按文件头认 JPEG / PNG，不超过 2 MB；存平台侧、公开级别，跟着用户走、不计入租户配额；去掉头像走 `profile.remove-avatar` |
 
@@ -4612,13 +4643,35 @@ S3 兼容配置有一个「条件写入」开关（`conditionalWrites`，缺省�
 
 预览读内容、以附件下载前只取第一个字节探一下（`Range: bytes=0-0`），都是浏览器跨域取签名地址，所以 S3 兼容存储的桶要给前端的来源放行 `GET`（CORS 规则）；没放行时预览失败，下载提示文件暂时无法下载。
 
-内容类型是上传方给的，所以签名地址与 `GET /api/files/{id}/content` 都只让图片（PNG、JPEG、GIF、WebP、BMP、AVIF，不含 SVG）、音视频、PDF 与纯文本内联打开，别的类型（HTML、SVG、XML 等）即使不要 `download` 也以附件下载。宿主的响应一律带 `X-Content-Type-Options: nosniff`；`/blobs` 的响应除 PDF 外都在沙箱里（`Content-Security-Policy: sandbox`），上传的脚本拿不到前端的源。这是对存储型 XSS 的防护：用户上传的 HTML 不能在应用的源下执行。
+上传入口已经拒收网页与 SVG、核对过内容与扩展名（见[类型核对](#类型核对)），系统自己写的文件不过这道核对，所以下载侧照样兜底：签名地址与 `GET /api/files/{id}/content` 都只让图片（PNG、JPEG、GIF、WebP、BMP、AVIF，不含 SVG）、音视频、PDF 与纯文本内联打开，别的类型（HTML、SVG、XML 等）即使不要 `download` 也以附件下载。宿主的响应一律带 `X-Content-Type-Options: nosniff`；`/blobs` 的响应除 PDF 外都在沙箱里（`Content-Security-Policy: sandbox`），上传的脚本拿不到前端的源。这是对存储型 XSS 的防护：用户上传的 HTML 不能在应用的源下执行。
 
 普通端点经宿主的端点过滤器登记审计身份，访问日志按 `files.upload`、`files.content` 记录。
 
+### 类型核对 {#类型核对}
+
+上传按用途取白名单，先看扩展名、再看内容开头（文件头）：
+
+| 用途 | 白名单 |
+| --- | --- |
+| 通用（文件库、业务表单的文件引用） | `BasicApp:Files:Upload:AllowedExtensions`；不配即内置的缺省（常见图片、文档、表格、压缩包与音视频，不含 SVG、HTML 与宏文档） |
+| 插件包（`purpose` 为 `Plugin`） | `.xhplugin`、`.zip`，只在平台一侧收 |
+| 导入的源文件 | `.csv`、`.xlsx` |
+| 业务附件（`IAttachmentFiles`） | `BasicApp:Files:Upload:AttachmentExtensions:<来源>`（聊天是 `chat`），没设的来源同通用 |
+| 头像、站点图片 | 固定：头像 PNG / JPEG，站点图片 PNG / JPEG / WebP / ICO，按文件头认，不看扩展名 |
+
+- 扩展名不在白名单、在禁止列表（可执行文件、脚本、网页、SVG、快捷方式等，写进白名单启动失败）或没有扩展名的，报 `FILES_VALIDATION_026`。
+- 文件头与扩展名不符的报 `FILES_VALIDATION_027`。图片、PDF、Office、压缩包与音视频按签名认；`.txt`、`.md`、`.csv`、`.json`、`.xml` 要是文本，且不以可执行文件或脚本（`#!`、`<?php`、`<%`）开头；白名单里有、签名表里没有的扩展名只排除可执行文件与脚本开头。
+- 普通上传与业务附件读完内容后核对；分片上传发起时看扩展名，完成时拼好回读、取文件头再核对，不合的对象删掉、上传记为失败；秒传看不到内容，扩展名照样核对，只认与新扩展名同一种内容的已有文件，否则按没命中回答，前端退回普通上传、在那里按文件头核对。
+- 核对过的文件，内容类型按扩展名定，不信上传方给的；同一容器的音频写法保留（录音的 `audio/webm`）。
+- 系统自己写的文件（导出与导入结果、临时文件、代码生成产物包）不核对。
+- 每次拒收记一条 Warning 日志，带一侧、用户、扩展名与错误码。
+
+`files.upload-policy`（`GET /api/files:upload-policy`）给出当前一侧的这些白名单与单个文件的大小上限，租户一侧的插件包为空；前端上传前据此先拦、给文件选择框填可选类型，后端照样核对。
+
+
 ### 分片上传（大文件）
 
-分片上传的操作都要 `files.files.create`，大小上限与存储配额同普通上传：
+分片上传的操作都要 `files.files.create`，大小上限、存储配额与类型核对同普通上传（`files.start-upload` 带 `purpose`）：
 
 ```text
 files.start-upload        发起，得到 uploadId 与分片大小（BasicApp:Files:UploadPartBytes，缺省 8 MiB，不小于 5 MiB）
@@ -4629,14 +4682,15 @@ files.complete-upload     按存储里已上传的分片拼成对象（不用客
 files.abort-upload        放弃，丢弃已上传的分片
 ```
 
-上传会话从发起起 `BasicApp:Files:UploadLifetime`（1 天）后过期，作业 `files.uploads.expire` 每小时清理并放弃存储里的分片。完成时缺片或总大小不符（`FILES_CONFLICT_009` / `010`）可以补传后再完成；拼好后回读的大小仍与声明的不符时，对象删掉、上传记为失败（`Failed`），只能重新发起。完成时回读算出的内容若与同一侧已有的正常文件相同，新记录共用已有的对象，刚拼好的对象随即删掉。
+上传会话从发起起 `BasicApp:Files:UploadLifetime`（1 天）后过期，作业 `files.uploads.expire` 每小时清理并放弃存储里的分片。完成时缺片或总大小不符（`FILES_CONFLICT_009` / `010`）可以补传后再完成；拼好后回读的大小仍与声明的不符、或文件头与扩展名不符（`FILES_VALIDATION_027`）时，对象删掉、上传记为失败（`Failed`），只能重新发起。完成时回读算出的内容若与同一侧已有的正常文件相同，新记录共用已有的对象，刚拼好的对象随即删掉。
 
 前端上传到文件库都走公共包 `~/files` 的 `uploadFile`（文件管理页与业务表单里的文件引用控件 `XFileRefUpload` 共用），按这个顺序走：
 
-1. 200 MiB 以内、浏览器有 Web Crypto（HTTPS 或 localhost）时，先算 SHA-256 试 `files.fast-upload`。命中即直接得到新文件；没命中或探测失败照常上传。
-2. 16 MiB 以内一次请求传完。更大的走分片：每批至多签 100 片、3 片并发，一片失败了换新签名地址重试，至多 3 次，间隔 1 秒、2 秒。
-3. 网络不通、超时、限流或服务端错误导致中断时，上传会话留着，浏览器本地记下它。用户在同一个浏览器里以同样的附加信息再传同一个文件（名称、大小、修改时间都相同），先经 `files.upload-session` 取回会话，只补缺的分片；会话已过期或已结束就重新发起。
-4. 中止和其他失败（如签名一直被拒）调用 `files.abort-upload` 放弃。
+1. 先按 `files.upload-policy`（整页取一次）核对扩展名与大小，不合的直接提示原因、不发请求；插件包传 `purpose: 'Plugin'`。
+2. 200 MiB 以内、浏览器有 Web Crypto（HTTPS 或 localhost）时，先算 SHA-256 试 `files.fast-upload`。命中即直接得到新文件；没命中或探测失败照常上传。
+3. 16 MiB 以内一次请求传完。更大的走分片：每批至多签 100 片、3 片并发，一片失败了换新签名地址重试，至多 3 次，间隔 1 秒、2 秒。
+4. 网络不通、超时、限流或服务端错误导致中断时，上传会话留着，浏览器本地记下它。用户在同一个浏览器里以同样的附加信息再传同一个文件（名称、大小、修改时间都相同），先经 `files.upload-session` 取回会话，只补缺的分片；会话已过期或已结束就重新发起。
+5. 中止和其他失败（如签名一直被拒）调用 `files.abort-upload` 放弃。
 
 ## 导出中心 {#导出中心}
 
@@ -4663,7 +4717,7 @@ CSV 是带 BOM 的 UTF-8；单元格以 `=`、`+`、`-`、`@`、制表符或换�
 
 过了到期时间的临时文件由作业 `files.temporary.purge` 每小时清理：平台与各租户逐批删掉（文件与副本软删除，同删除操作），存储里不再被别的副本引用的对象一起删；一批 100 条、一侧一次至多 20 批，积压的留给下一次。没标为临时的文件即使写了到期时间也不删；读取侧本来就按到期拒绝，不等作业。
 
-业务附件（如聊天以会话为访问范围）经 Contracts 的 `IAttachmentFiles` 存取：按调用方所在的一侧存、记上来源，访问级别「需要授权」；业务按自己的范围核对之后签出地址，不要通用的文件权限，文件管理照旧要 `files.files.read`。
+业务附件（如聊天以会话为访问范围）经 Contracts 的 `IAttachmentFiles` 存取：按调用方所在的一侧存、记上来源，访问级别「需要授权」，类型按来源的白名单核对（见[类型核对](#类型核对)）；业务按自己的范围核对之后签出地址，不要通用的文件权限，文件管理照旧要 `files.files.read`。
 
 ## 导入任务 {#导入任务}
 
@@ -4741,6 +4795,9 @@ CSV 是带 BOM 的 UTF-8；单元格以 `=`、`+`、`-`、`@`、制表符或换�
 **上传报 `OBJECTSTORAGE_UNAVAILABLE_003`？**
 存储服务不认条件写入。确认服务类型后，在存储配置里关掉「条件写入」。
 
+**上传报 `FILES_VALIDATION_026` 或 `027`？**
+026 是扩展名不在这个用途的白名单里（或在禁止列表、没有扩展名），确实要收的类型加进 `BasicApp:Files:Upload:AllowedExtensions`（业务附件加进对应来源的 `AttachmentExtensions`）；027 是文件内容与扩展名不符，多半是改过扩展名，用原来的扩展名上传。
+
 **预览失败、下载提示暂时无法下载？**
 多半是 S3 兼容存储的桶没给前端的来源放行跨域 `GET`。在桶的 CORS 规则里加上前端的地址。
 
@@ -4755,6 +4812,200 @@ CSV 是带 BOM 的 UTF-8；单元格以 `=`、`+`、`-`、`@`、制表符或换�
 - [缓存与异步](./caching) · [定时任务](./scheduling) · [实时推送](./realtime) · [多租户 SaaS](./multi-tenancy)
 - [配置参考](../configuration) · [列表页引擎](../frontend/schema-page)
 - [多实例集群](/deployment/cluster) · [集群与水平扩展](/concepts/cluster)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/backend/forms
+
+# 表单与发起中心
+
+本页说明零代码表单的模板与版本、流程怎样绑定表单与设置字段权限、发起中心与办理时的表单，以及服务端的校验范围，适用于搭建审批流程的运营与接入流程的开发者。
+
+Forms 是 Tier 3 的可选模块（`BasicApp:Modules:Forms:Enabled`，缺省开）：存表单设计器画出的模板与已发布版本、流程实例的单据，按模板与字段权限在服务端校验提交的数据。它不依赖 Workflow；Workflow 经 Contracts 的 `IFormRecords` 用它，把表单接到流程定义、发起中心与审批详情上。
+
+## 概念
+
+### 模板、草稿与版本
+
+- **模板**按编码存，编码在本侧唯一、创建后不可改，流程按编码引用它。
+- **草稿**是设计器里正在改的文档，保存只改草稿；**发布**把草稿定成一个新版本（版本号加一），版本只追加、不再改。草稿要合格式且至少有一个字段，与最新版本相同时不能发布。
+- 流程绑定的是「编码 + 版本」：模板再发布不影响已经绑定旧版本的流程，流程要用新版本就在设计器里重新应用一次表单设置。
+- **停用**的模板不能再被绑定，已绑定的流程也不能再发起；已有的单据照常显示。只能删除已停用的模板，版本与单据都留着，同编码可以重建。
+
+### 单据
+
+从发起中心发起时建一张**单据**：记模板与版本、表单数据、流程实例与提交人。表单数据同时作为流程变量交给引擎，条件与标题里可以直接写字段键（如 `days > 3`、`请假 {{ days }} 天`）。之后每个节点办理时提交的可写字段写回同一张单据，改动的字段也作为流程变量。
+
+### 字段权限
+
+每个节点对每个顶层字段取三种权限之一：
+
+| 权限 | 发起或办理时 |
+| --- | --- |
+| `Write` 可写 | 显示且能改，提交时随结果交上去 |
+| `Read` 只读 | 显示、不能改 |
+| `Hidden` 隐藏 | 不显示；服务端给出的数据里也去掉这个字段 |
+
+开始节点缺省可写，人工任务缺省只读，只记与缺省不同的。权限按顶层字段算：子表、子表单这类列表容器整体一个权限，布局容器（栅格、标签页）里的字段各算各的。
+
+### 服务端校验什么
+
+前端按模板完整校验（含表达式规则与联动），服务端按同一份模板再核一遍，不信任前端：
+
+- **字段权限**：交了不可写的字段即 `FORMS_DENIED_001`，模板里没有的字段即 `FORMS_VALIDATION_002`。
+- **值的形状**：文本、数字、开关、多选列表、子表的行对象等与字段种类对得上。
+- **固定选项**：下拉、单选、多选等写死在模板里的选项，值要在选项里。
+- **静态规则**：必填、必须勾选、长度或条数、数值范围、正则。
+
+不合规则即 `FORMS_VALIDATION_003`，消息指出是哪个字段。表达式规则与联动（按别的字段显示、必填）只在前端生效；被联动设成条件必填的字段，服务端不按必填拒绝。
+
+## 表
+
+都是租户库实体，平台一侧也有自己的一份。
+
+| 表 | 内容 |
+| --- | --- |
+| `sys_form_template` | 编码（本侧唯一，软删除后可重建）、名称、分类、说明、状态、草稿文档、最新的已发布版本、排序 |
+| `sys_form_template_version` | 模板、版本号、文档、字段摘要（键、种类、标签、是否列表）。只追加 |
+| `sys_form_record` | 单据：模板、版本、表单数据、流程实例（唯一）、流程名、提交人 |
+
+## 操作与权限
+
+| 操作 | 路由 | 权限 |
+| --- | --- | --- |
+| `form-templates.list` | `POST /api/form-templates:list` | `read` |
+| `form-templates.get` | `GET /api/form-templates/{id}` | `read` |
+| `form-templates.create` | `POST /api/form-templates` | `create` |
+| `form-templates.update` | `PUT /api/form-templates/{id}` | `update` |
+| `form-templates.publish` | `POST /api/form-templates/{id}:publish` | `update` |
+| `form-templates.set-status` | `POST /api/form-templates/{id}:set-status` | `update` |
+| `form-templates.delete` | `DELETE /api/form-templates?ids=` | `delete` |
+| `form-templates.list-versions` | `GET /api/form-templates/{id}:list-versions` | `read` |
+| `form-templates.get-version` | `GET /api/form-templates/{id}:get-version?version=` | `read` |
+
+权限码 `forms.form-templates.{read,create,update,delete}` 两侧都有，写的进审计。修改与发布都要交回读到的并发戳，别人先改了即 `FORMS_CONFLICT_004`。列表可按关键字（编码、名称）、`status`、`category` 筛选。
+
+Workflow 为表单加的操作：
+
+| 操作 | 路由 | 授权 |
+| --- | --- | --- |
+| `workflow-definitions.list-form-templates` | `GET /api/workflow-definitions:list-form-templates` | `workflow.workflow-definitions.read` |
+| `workflow-launches.list` | `GET /api/workflow-launches` | 登录 |
+| `workflow-launches.get-form` | `GET /api/workflow-launches:get-form?name=` | 登录，且在可发起范围里 |
+| `workflow-launches.start` | `POST /api/workflow-launches:start` | 登录，且在可发起范围里 |
+| `approvals.get-form` | `GET /api/approvals/{id}:get-form?taskId=` | 与 `approvals.get` 相同的参与关系 |
+
+## 流程绑定表单
+
+在流程设计器的「表单设置」里选模板、设可发起范围与每个节点的字段权限，写进定义文档、随定义版本走：
+
+```json
+{
+  "properties": {
+    "form": { "template": "demo.leave-form", "version": 1 },
+    "starters": { "roles": ["staff"], "departments": ["hr"], "users": [] }
+  },
+  "nodes": [
+    { "id": "start", "activityType": "Start", "properties": { "FormFields": { "managerOpinion": "Hidden" } } },
+    { "id": "leader-approve", "activityType": "UserTask", "properties": { "FormFields": { "managerOpinion": "Write" } } }
+  ]
+}
+```
+
+- `form`：模板编码与版本。设计器总是绑定模板最新的已发布版本；手写定义时不写 `version` 即补成最新的。
+- `starters`：可发起范围，角色编码、部门编码与用户 ID 三组，调用方命中任意一项即可发起；整项不写或三组都空即本侧所有成员。
+- `FormFields`：节点的字段权限，只在开始节点与人工任务上有意义。
+
+建草稿、改草稿与发布时都核对：模板要启用且有这个已发布版本，字段权限里的键都要在这个版本里，没绑表单时节点不能写字段权限（`WORKFLOW_VALIDATION_121`）；`starters` 的写法不对即 `WORKFLOW_VALIDATION_122`。审批业务的流程（流程名即业务编码）由业务自己的单据发起，不能绑定表单。
+
+## 发起中心
+
+页面 `workflow.launch`（`/workflow/launch`，只要登录）列出调用方能发起的流程：已发布、绑定了启用的模板、调用方在可发起范围里，每个流程名取最新的已发布版本，按分类分组。点一个打开表单，填好提交即 `workflow-launches.start`：
+
+1. 核对可发起范围（不在范围里 `WORKFLOW_DENIED_121`，流程不在发起中心里 `WORKFLOW_NOTFOUND_121`）；
+2. 按开始节点的字段权限校验表单数据，隐藏与只读的字段取模板的初始值；
+3. 发起流程，表单数据作为流程变量，同一个调用里建单据。
+
+绑定了表单的流程只能从发起中心发起：`workflow-instances.start` 对它返回 `WORKFLOW_VALIDATION_123`，流程定义页的「发起」也转到发起中心打开这张表。
+
+## 办理时的表单
+
+审批中心的详情抽屉里，绑定了表单的流程按调用方的字段权限渲染单据（`approvals.get-form`）：有自己的待办时按那个节点的权限，可写的字段能改；没有待办即只读，隐藏的字段不出现在给出的数据里。
+
+办理沿用 `tasks.complete`，请求与响应不变：附加变量 `variables` 只能是本节点可写的字段，经同一套校验后写回单据（本节点可写的必填字段要有值），改动的字段作为流程变量。驳回不要求填表：前端不校验、不提交，服务端对驳回且没带表单数据的办理也不校验、不写回。没有绑定表单的流程照旧按附加变量办理。
+
+批量同意（`tasks.approve`）不带表单数据，按同一套校验逐条核对：本节点可写的必填字段都已有值的照常同意，还有没填的那一条记失败（`FORMS_VALIDATION_003`），留给审批人单独打开办理。退回给发起人后，「待重新提交」的待办在开始节点上，发起人按开始节点的字段权限改单据，`tasks.resubmit` 的 `variables` 同样只收开始节点可写的字段、校验后写回单据。
+
+复制（`workflow-definitions.copy`）与导入（`workflow-definitions.import`）建草稿时同样核对表单绑定：导入到另一侧时那一侧要有同编码、同版本的已发布模板，否则这一项 `WORKFLOW_VALIDATION_121`。
+
+## 错误码
+
+| 码 | HTTP | 含义 |
+| --- | --- | --- |
+| `FORMS_NOTFOUND_001` | 404 | 模板不存在 |
+| `FORMS_NOTFOUND_002` | 404 | 模板没有这个版本，或已停用、还没发布 |
+| `FORMS_NOTFOUND_003` | 404 | 流程实例没有单据 |
+| `FORMS_CONFLICT_001` | 409 | 本侧已有这个编码 |
+| `FORMS_CONFLICT_002` | 409 | 删除还在启用的模板 |
+| `FORMS_CONFLICT_003` | 409 | 草稿与最新版本相同，没有可发布的改动 |
+| `FORMS_CONFLICT_004` / `005` | 409 | 模板 / 单据已被别人改过 |
+| `FORMS_VALIDATION_001` | 400 | 文档不合格式，或发布时没有字段 |
+| `FORMS_VALIDATION_002` | 400 | 提交了模板里没有的字段 |
+| `FORMS_VALIDATION_003` | 400 | 字段的值不合规则 |
+| `FORMS_DENIED_001` | 403 | 提交了当前节点不可写的字段 |
+| `WORKFLOW_VALIDATION_121` | 400 | 表单绑定或字段权限不对 |
+| `WORKFLOW_VALIDATION_122` | 400 | 可发起范围的写法不对 |
+| `WORKFLOW_VALIDATION_123` | 400 | 绑定了表单的流程要从发起中心发起 |
+| `WORKFLOW_NOTFOUND_121` | 404 | 发起中心没有这个流程 |
+| `WORKFLOW_DENIED_121` | 403 | 不在可发起范围里 |
+| `WORKFLOW_UNAVAILABLE_121` | 503 | 表单模块关着，绑定了表单的流程不能发起、不能提交表单数据 |
+
+## 演示数据
+
+`BasicApp:Seed:EnableDemoData` 打开时，种子 `forms.demo`（号段 929，排在流程演示之前）在演示租户 `demo` 里建「请假申请单」（`demo.leave-form`）并发布第 1 版：请假类型、开始日期、天数、事由、交接人与主管意见。流程演示随之多建一个 `demo-leave-form` 请假申请（表单）：开始节点隐藏主管意见，直属上级审批时填写，超过 3 天再由人事部审批。按编码与名字只首写，已有的不改、删掉的不补回；表单模块关着时两样都不建。
+
+模板文档是嵌入的 `Seeds/Demo/*.json`，前端单测读同一批文件，核对它能通过设计器的完整校验，演示流程里引用的字段都在模板里。
+
+## 前端
+
+- 页面 `forms.templates`（`/forms/templates`，读 `forms.form-templates.read`，在「流程中心」目录下）在 `src/modules/forms`：元数据在弹窗里改，表单在全屏设计器里画，菜单栏与工具栏有「发布」；没有修改权限时设计器只读。
+- 流程设计器的「文件」菜单与工具栏有「表单设置」，在弹窗里选模板、设可发起范围和字段 × 节点的权限表，应用后可撤销。
+- 发起中心在 `src/modules/workflow/views/launch`，地址带 `?name=<流程名>` 时直接打开那张表；审批详情里的表单在 `ApprovalFormPanel`。
+- 设计器 `@xihan-form/designer` 与渲染器 `@xihan-form/runtime` 经 `packages/designers` 的 `~/designers/form-designer`、`~/designers/form` 接入，按字段权限设隐藏与只读、只收可写字段也在这里。接线细节见[设计器接入](../frontend/designers)。
+
+## 模块开关 {#开关}
+
+```json
+{ "BasicApp": { "Modules": { "Forms": { "Enabled": false } } } }
+```
+
+写成 `true` / `false` 以外的值，宿主启动即失败。
+
+| 层 | 开着 | 关掉 |
+| --- | --- | --- |
+| 后端装配 | 装 Forms：模板操作、`IFormRecords` 与演示种子 | 不装，模板操作 404；Workflow 没有 `IFormRecords`：定义不能绑定表单，已绑定的流程发起与提交表单数据报 `WORKFLOW_UNAVAILABLE_121` |
+| 页面与权限码下发 | `forms.*` 权限码进目录，页面 `forms.templates` 下发 | 不进目录，菜单种子删掉表单模板页；发起中心照常下发，显示表单模块未启用 |
+| 前端 | 表单模板页随菜单出现，设计器有表单设置 | 表单设置只能去掉已有的绑定，`list-form-templates` 的 `enabled` 为假 |
+
+三张表同样只在装配时建表补列，关掉之前的模板与单据留着。
+
+## 进阶与大型项目建议
+
+- **改模板先想好旧流程**：发布新版本不会改变已绑定的流程；要让流程用上新字段，打开流程设计器重新应用表单设置再发布流程，进行中的实例仍按发起时的版本办理。
+- **字段键当作流程变量名**：条件、标题与子流程的入参都按键引用，发布后不要改键；要改就新加字段。
+- **复杂规则放后端**：服务端只核静态规则，跨字段的约束（如结束日期晚于开始日期）由前端表达式规则提示，必须拦住的放进流程的判断节点或自己的业务包。
+
+## 常见问题
+
+**发起中心是空的？** 流程要已发布、绑定了启用且已发布的模板，调用方要在可发起范围里；审批业务的流程不在这里。表单模块关着时整页显示未启用。
+
+**办理时提交被拒「字段在当前环节不可修改」？** 提交里带了本节点不可写的字段。前端只收可写字段；自己调 `tasks.complete` 时 `variables` 只放这个节点可写的键。
+
+**设计器的表单设置里选不到模板？** 只列启用且至少发布过一次的模板；刚建的模板要先在表单模板页发布。
+
+## 延伸阅读
+
+- [工作流](./workflow) · [设计器接入](../frontend/designers) · [配置参考](../configuration#basicapp-modules)
 
 ---
 
@@ -5497,7 +5748,7 @@ if (queued.IsFailure)
 
 | 维度 | 取值 |
 | --- | --- |
-| 目标 | `All`、`Role`、`Department`（含下级）、`User`；接收人经 Contracts 的 `IRecipientSource` 解析，再按接收人的通知偏好过滤 |
+| 目标 | `All`、`Role`、`Department`（含下级）、`User`；接收人经 Contracts 的 `IRecipientSource` 解析，再按接收人的通知偏好过滤。平台另有投给租户的 `AllTenants`、`Editions`（按套餐）、`Tenants`（指定租户），见[群发到租户](#群发到租户) |
 | 展示 | 普通、横幅（`IsBanner`）、弹窗（`IsPopup`） |
 | 阅读 | 需确认（`NeedConfirm`）、强制阅读（`IsMandatory`，前端路由守卫据此拦截） |
 | 渠道 | `InApp`、`Email`、`Sms`、`Bot`，可多选 |
@@ -5508,8 +5759,20 @@ if (queued.IsFailure)
 | `notifications.create` / `update` / `delete` | `notification.notifications.create` / `update` / `delete` | 缺省存草稿；`publishImmediately` 另要发布权限（`NOTIFICATION_DENIED_001`） |
 | `notifications.publish` | `notification.notifications.publish` | 解析接收人、写收件箱，提交后按人推 `ReceiveNotification`，并按渠道入队；重复发布 `NOTIFICATION_CONFLICT_001`，找不到接收人 `NOTIFICATION_VALIDATION_004` |
 | `notifications.remind` | `notification.notifications.publish` | 再推给未读或未确认的接收人；草稿 `NOTIFICATION_CONFLICT_002` |
+| `notifications.tenant-deliveries` | `notification.notifications.read` | 群发的逐租户投递：状态、接收 / 已读 / 确认人数、失败原因；不是群发 `NOTIFICATION_CONFLICT_012` |
+| `notifications.redeliver` | `notification.notifications.broadcast` | 把失败的租户（缺省全部，或指定租户 ID）改回排队，作业随即重投 |
 
 发布的进度经 `TaskProgress` 推给发布人：开始与失败由工作单元之外的 `PublishProgressMiddleware` 立即发出（回滚、异常都会收尾），成功随提交发出，见[实时推送](./realtime#任务进度)。
+
+### 群发到租户 {#群发到租户}
+
+平台的通知公告可以投给租户：目标选全部租户（`AllTenants`）、按套餐（`Editions`，目标 ID 是套餐 ID）或指定租户（`Tenants`，目标 ID 是租户目录的 ID），另选每个租户里发给谁（`TenantAudience`：缺省 `AllUsers` 全部正常账号，`Admins` 只发租户所有者与 `admin` 角色的成员）。
+
+- 只在平台一侧（租户一侧 `NOTIFICATION_VALIDATION_019`），新建、修改与发布另要权限 `notification.notifications.broadcast`（`NOTIFICATION_DENIED_003`）；不能选机器人渠道（`NOTIFICATION_VALIDATION_020`，群机器人是各租户自己的）；选的套餐或租户不存在 `NOTIFICATION_VALIDATION_021`。
+- 发布只在平台库按目标挑出生效的租户、每家写一条排队的投递记录（`sys_notification_tenant_delivery`），返回的 `tenantCount` 是家数；提交后立刻排一次作业 `notification.broadcasts.deliver`（另每 5 分钟兜底一次），每批 50 家逐家经 `ITenantScopeRunner` 以该租户身份写一份副本进它的通知公告与收件箱，按人推送、按渠道入队，与租户自己发布的一样。租户库里的副本记着来源，租户的通知公告列表不列出，按 ID 的查看、统计、提醒与删除都当作不存在；收件人在「我的消息」里照常阅读、确认。
+- 投不进的租户（独立库未就绪 `RUNTIME_UNAVAILABLE_008`、找不到接收人等）记为失败并留下原因，不影响其他租户；修好后在运营数据里重投（`notifications.redeliver`），已写过副本的租户不会重复投递。
+- 运营数据（`notifications.read-stats` 的 `tenants`）汇总目标、已送达、失败与排队的家数；接收、已读与确认人数由作业 `notification.broadcasts.stats` 每 10 分钟从各租户数一次写回投递记录（只数 30 天内送达的），`statsAt` 是最近一次的时刻。群发的接收人在各租户里，没有接收人名单与提醒（`NOTIFICATION_CONFLICT_013`）。
+- 删除群发即撤回：投递记录改为撤回中，作业逐家删掉副本连同收件箱条目，删完记为已撤回。
 
 ### 收件箱
 
@@ -5741,6 +6004,16 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 - 内建作业 `tenancy.tenants.expire` 每 5 分钟把过了到期时间、仍生效的租户标为到期（`Expired`）并停用目录，之后带该租户声明的调用也被拒绝。不吊销会话、不发通知。
 - 续期：先改到期时间（`tenants.update`），再恢复（`tenants.resume`）；没延长就恢复，逐项失败 `TENANCY_CONFLICT_015`。
 
+### 到期提醒
+
+内建作业 `tenancy.tenants.remind` 每小时整点按平台参数 `tenancy.expiry-reminder` 在到期前提醒（缺省到期前 30、7、1 天，见[系统设置](./settings#内建参数)）：
+
+- 只看生效、有到期时间、还没到期的租户；停用、到期、没有到期时间的不提醒。剩余时间落进的最小提醒点，这个到期时间下还没发过不大于它的点才发，错过的更早的点不补。
+- 租户那一条经 `ITenantScopeRunner` 进该租户，发给所有者与参数里 `tenantRoleCodes` 角色（缺省内建的 `admin`）的成员：「系统」类站内信，点开到「我的订阅」；`email`、`sms` 为真且对应通道可用时一并发邮件、短信。文案按收件人的界面语言，到期时间按租户的业务时区写。
+- 同时给平台参数里 `platformRoleCodes` 角色（缺省平台 `admin`，空数组即不发）的成员发一条，写明租户的管理员是否收到、收到几人，点开到租户列表。
+- 同一个到期时间的每个提醒点只尝试一次，记在平台库 `sys_tenant_expiry_reminder`（租户、到期时间、提醒点唯一）：投不进的租户（独立库未就绪 `RUNTIME_UNAVAILABLE_008`、没有管理员 `TENANCY_VALIDATION_011`）也记下原因，平台那一条照常发，不让整批失败。续期（改了到期时间）即按新的到期时间重新算。
+- 租户详情（`tenants.get` 的 `expiryReminder`）列出当前到期时间下已发的提醒点、送达人数与失败原因，以及下一个提醒点和它到来的时刻；没有到期时间的为空。
+
 ## 开通三步
 
 ```text
@@ -5856,7 +6129,7 @@ POST /api/tenants/{id}:initialize-database
 
 ## 平台扫租户库
 
-日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`。
+日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`：到期提醒与[平台群发通知](./messaging#群发到租户)都这样逐家投进租户，某家投不进只记下这一家的原因。
 
 ## 演示租户
 
@@ -7703,7 +7976,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- plugins sign weather.xhp
 
 另有普通端点 `plugins.web`（`GET /api/plugins/{name}/{version}/web/{path}`，匿名）读脚本页面的模块与资源，见[脚本页面](#脚本页面)。
 
-权限码 `plugins.plugins.{read,install,update,grant,delete}` 只在平台一侧，写操作记审计；插件审批的两个码见[审批业务](#审批业务)。`plugin-views.list` 给出调用方能打开的插件页面与插件审批业务的单据组件（单据组件不按权限，能看审批详情的人才会打开它）。`fileId` 是平台一侧经 `POST /api/files/upload` 上传的包。详情含贡献、申请与已批准的授予、全部版本（新的在前）。列表可筛选 `name`、`manifestId`（`eq` / `contains`）、`isEnabled`、`isolation`，排序 `name`、`manifestId`、`version`、`createdAt`。删除是软删除，连同版本与授予，并清掉对插件权限码的引用（见[卸载](#卸载)）；删了可以重装。接口文档分组 `plugins`。
+权限码 `plugins.plugins.{read,install,update,grant,delete}` 只在平台一侧，写操作记审计；插件审批的两个码见[审批业务](#审批业务)。`plugin-views.list` 给出调用方能打开的插件页面与插件审批业务的单据组件（单据组件不按权限，能看审批详情的人才会打开它）。`fileId` 是平台一侧经 `POST /api/files/upload` 以 `purpose=Plugin` 上传的包（只收 `.xhplugin` 与 `.zip`、文件头要是 ZIP）。详情含贡献、申请与已批准的授予、全部版本（新的在前）。列表可筛选 `name`、`manifestId`（`eq` / `contains`）、`isEnabled`、`isolation`，排序 `name`、`manifestId`、`version`、`createdAt`。删除是软删除，连同版本与授予，并清掉对插件权限码的引用（见[卸载](#卸载)）；删了可以重装。接口文档分组 `plugins`。
 
 插件、版本与授予分别存 `sys_plugin`、`sys_plugin_version`（包文件、SHA-256、大小、两份清单原文与签名结论）、`sys_plugin_grant`，都在平台库。
 
@@ -8229,6 +8502,264 @@ context.Services.AddRealtimeHub<ChatHub>(RealtimeHubs.Chat, ChatRealtimeMethods.
 
 ---
 
+来源：https://basicapp.docs.xihanfun.com/backend/reporting
+
+# 报表与数据大屏
+
+本页说明报表的作用域与版本、数据集登记与按调用方取数、操作与权限、导出、演示数据和模块开关，适用于要做报表、给自建包登记数据集，或在业务页面里嵌报表的后端与前端开发者。
+
+Reporting 是 Tier 3 的可选模块（`BasicApp:Modules:Reporting:Enabled`，缺省开）：后端存报表定义的草稿与发布版本、按编码解析报表，并做数据集的取数门卫；设计、计算（筛选、分组、聚合、计算字段）与展示都在浏览器里由报表设计器完成，本包没有作业与普通端点。
+
+## 概念
+
+### 报表定义与数据集分开
+
+一张报表由两部分组成：**定义**（用哪些数据集、主体是明细表、分组报表、交叉表还是看板，列、图表、指标卡片怎么摆）与**数据**（这一次查看时数据集交回的明细行）。
+
+- **数据集**由业务包在代码里登记：编码、字段、参数、取数要的权限码与哪一侧能用，取数由同时登记的实现完成，复用该包自己的列表查询。没有 SQL 编辑、没有按表名取数，报表能看到的数据与该包的列表页一样多。
+- **报表定义**是报表设计器产出的 JSON，按编码存，运营可以随时改版面、加卡片，不用发版。
+
+查看报表时，查看器按定义算出取数请求，经 `report-datasets.query` 以**查看人的身份**取明细行（权限、租户与数据范围照常生效），筛选、分组、聚合与看板联动都在浏览器里算。同一数据集、同一组参数只取一次，联动与卡片筛选变了不再取。
+
+这样分的好处：
+
+- **不绕过权限**：后端不跑报表作者写的查询，取数走业务包的查询，看报表的人只能看到他本来就能看到的行；字段安全按同名字段逐行套用。
+- **改报表不改代码**：加一张卡片、换一种图表、改分组只是改定义。
+- **数据集即契约**：一个数据集可以被多张报表用，字段与参数的含义由登记它的包负责。
+
+代价是**一次取数有上限**：明细行一次交回浏览器，超过上限（`BasicApp:Reporting:MaxRows`，数据集可以再收窄）即明确报错、不截断，要收窄参数，或把全部数据交给导出中心。
+
+### 草稿与发布版本
+
+报表的修改先存在**草稿**里，设计器保存只写草稿；**发布**把草稿冻成新的版本（版本号加一），报表中心、数据大屏与按编码解析只用最新发布的版本，草稿怎么改都不影响正在看的人。版本记录里任一版本可以恢复成草稿，再发布才生效。
+
+### 全局报表与租户覆盖
+
+平台维护**全局报表**，可以开放给租户使用；租户可以建同编码的**私有报表**。租户一侧按编码解析时先取本租户的，没有再取开放的全局报表；报表中心里同编码的全局报表被本租户的覆盖。
+
+## 作用域
+
+报表 `SysReport` 与版本 `SysReportVersion` 是平台库实体（实现 `IOwnedByTenant`）：`ownerTenantId` 为 `platform` 的是全局报表，否则是该租户的私有报表。独立库的租户也读写平台库里的这两张表。
+
+| 规则 | 说明 |
+| --- | --- |
+| 编码 | 不含空白、不超过 100 个字符，所属一侧内唯一（部分唯一索引，删了可以重建），创建后不可改（`REPORTING_CONFLICT_001`） |
+| 分类 | 可空；非空时必须是平台字典 `reporting.report-categories` 里启用的项（`REPORTING_VALIDATION_005`） |
+| 刷新间隔 | 可空；10–3600 秒，数据大屏按它定时重新取数 |
+| 定义 JSON | 结构：根是对象、`schemaVersion` 为 1、`id` 非空、`datasets` 是数组且不重复、`body.type` 是 `table` / `group` / `crosstab` / `dashboard` 之一（`REPORTING_VALIDATION_002`）；数据集：每个都已登记且在这一侧提供，非计算字段与登记的字段同名同类型，参数是登记参数的子集（`REPORTING_VALIDATION_003`）；视图、卡片与计算字段的写法由前端的报表核心校验 |
+| 开放给租户 | 只对全局报表有意义；开放的全局报表只能用两侧都有或租户一侧的数据集（`REPORTING_VALIDATION_008`） |
+| 发布 | 草稿与最新版本相同即 `REPORTING_CONFLICT_003`；发布前按当前登记的数据集再核对一遍 |
+| 删除 | 只能删已停用的（`REPORTING_CONFLICT_002`），软删除，版本一起删 |
+| 并发 | 修改、启停、发布与恢复版本要交回读到的 `concurrencyStamp`，与当前的不同即 409 `PERSISTENCE_CONFLICT_*` |
+
+按编码解析（`reports.resolve`）的作用域：
+
+| 请求一侧 | `Auto` | `Tenant` | `Global` |
+| --- | --- | --- | --- |
+| 平台 | 启用且发布过的全局报表 | 400 `REPORTING_VALIDATION_004` | 同 `Auto` |
+| 租户 | 先取本租户的，没有再取开放的全局报表 | 只取本租户的，不回退 | 只取开放的全局报表 |
+
+解析不到即 404 `REPORTING_NOTFOUND_002`；报表里有调用方取不了数的数据集即 403 `REPORTING_DENIED_003` / `004`，一次说清，不等到逐张卡片取数时才报。各侧「某编码的最新版本」进共享缓存（键 `reporting:reports:<侧>:<编码>`，30 分钟），发布、恢复、启停与删除在事务提交之后失效对应的那一项。
+
+## 数据集
+
+业务包在自己的 `Configure` 里经 `Contracts` 登记数据集与它的实现：
+
+```csharp
+context.Services.AddReportDataset<LoginLogReportDataset>(LoginLogReportDataset.Definition);
+```
+
+```csharp
+public sealed class LoginLogReportDataset(LoginLogQueries logs) : IReportDataset
+{
+    public static ReportDatasetDefinition Definition { get; } = new(
+        "auditing.login-logs",
+        "登录日志",
+        PermissionScope.Both,
+        [AuditingPermissions.LoginLogsRead],
+        [
+            new("occurredAt", ReportFieldTypes.DateTime, "发生时间"),
+            new("userName", ReportFieldTypes.Text, "登录名"),
+            new("succeeded", ReportFieldTypes.Boolean, "成功"),
+        ],
+        [
+            new("from", ReportFieldTypes.Date, "起始日期"),
+            new("to", ReportFieldTypes.Date, "结束日期"),
+            new("succeeded", ReportFieldTypes.Boolean, "成功"),
+        ],
+        new ReportDatasetTimeRange("from", "to", MaxDays: 92, DefaultDays: 7),
+        FieldSecurityEntity: "auditing.login-logs");
+
+    public ValueTask<Result<ReportDatasetRows>> QueryAsync(ReportDatasetQuery query, InvocationContext context)
+    {
+        var filters = new List<PageFilter>(query.TimeRange!.Filters("occurredAt"));
+        if (query.Flag("succeeded") is { } succeeded)
+            filters.Add(new PageFilter("succeeded", "eq", succeeded ? "true" : "false"));
+        return ReportDatasetRows.FromPagesAsync(query, AuditingJsonContext.Default.LoginLogResponse,
+            page => logs.ListAsync(new PageRequest { Page = page, Filters = filters }, context));
+    }
+}
+```
+
+Reporting 的注册表在启动时收下全部登记并按 `Contracts` 的 `ReportDatasetRules` 校验，编码重复、权限码没登记或作用侧不覆盖本数据集即启动失败：
+
+| 项 | 规则 |
+| --- | --- |
+| 编码 | 不超过 100 个字符、不含空白，登记后不变 |
+| 作用侧 | `Platform`、`Tenant` 或 `Both`；调用方不在这一侧即 `REPORTING_DENIED_004` |
+| 权限码 | 至少一个，取数要全部持有（`REPORTING_DENIED_003`）；须已登记且作用侧覆盖本数据集 |
+| 字段 | 至少一个，名称唯一、不以 `$` 开头，类型 `string`、`number`、`boolean`、`date`、`datetime`；名称是数据行里的键 |
+| 参数 | 名称唯一，类型同字段；可必填、多选，字符串参数可给候选项；取值不合格即 `REPORTING_VALIDATION_006` |
+| 时间区间 | 两个单选的 `date` 参数按业务时区换成起止时刻（起含、止不含）：都不给即最近 `DefaultDays` 天，跨度超过 `MaxDays` 即参数不合格 |
+| 字段安全 | 写了 `FieldSecurityEntity` 即按同名字段套那个实体的规则（掩码、隐藏），须已登记 |
+| 行数上限 | 数据集的 `MaxRows` 比全局上限小时生效 |
+
+Reporting 是**门卫**：先核对作用侧、权限码与参数，再调实现取数，最后套字段安全、只留声明的字段、核对行数上限；租户过滤与数据范围由实现自己套（复用它的列表查询即与列表页一致）。**按某个字段筛选的参数与那个字段同名**：字段对调用方受保护时，带这个参数取数即 `REPORTING_DENIED_005`，与列表的查询门控同一口径；实现里不做跨字段的关键字匹配，免得绕过这道核对。
+
+首批登记的数据集：
+
+| 编码 | 包 | 权限码 | 时间区间 |
+| --- | --- | --- | --- |
+| `identity.users` | Identity | `identity.users.read` | 无 |
+| `auditing.login-logs` | Auditing | `auditing.login-logs.read` | 最近 7 天，最多 92 天 |
+| `auditing.operation-logs` | Auditing | `auditing.operation-logs.read` | 最近 7 天，最多 92 天 |
+| `notification.notifications` | Notification | `notification.notifications.read` | 最近 90 天，最多 366 天 |
+| `workflow.workflow-instances` | Workflow | `workflow.workflow-instances.read` | 最近 30 天，最多 366 天 |
+
+Reporting 关掉时登记照样无害，没有消费方。
+
+## 操作与权限
+
+| 操作 | 路由 | 权限 |
+| --- | --- | --- |
+| `reports.list` | `POST /api/reports:list` | `read` |
+| `reports.get` | `GET /api/reports/{id}` | `read` |
+| `reports.create` | `POST /api/reports` | `create` |
+| `reports.update` | `PUT /api/reports/{id}` | `update` |
+| `reports.set-status` | `POST /api/reports/{id}:set-status` | `status` |
+| `reports.delete` | `DELETE /api/reports?ids=` | `delete` |
+| `reports.publish` | `POST /api/reports/{id}:publish` | `publish` |
+| `reports.list-versions` | `GET /api/reports/{id}:list-versions` | `read` |
+| `reports.restore-version` | `POST /api/reports/{id}:restore-version` | `update` |
+| `reports.browse` | `GET /api/reports:browse?categoryCode=&bodyType=` | `view` |
+| `reports.resolve` | `GET /api/reports:resolve?reportCode=&scope=` | `view` |
+| `report-datasets.list` | `GET /api/report-datasets` | `read`、`create`、`update`、`view` 其一（策略 `reporting.dataset-catalog`） |
+| `report-datasets.query` | `POST /api/report-datasets:query` | `view`、`create`、`update` 其一（策略 `reporting.dataset-query`），另加数据集自己的权限码 |
+| `report-dataset-rows.list` | `POST /api/report-dataset-rows:list` | 同 `report-datasets.query` |
+
+权限码 `reporting.reports.{read,create,update,publish,status,delete,view}` 两侧都有，`reporting.reports.global-manage` 只在平台一侧：平台维护全局报表要同时持有对应的写权限与全局管理（`REPORTING_DENIED_001`）。写入一律写在调用方这一侧。
+
+`view` 是给看报表的人的：报表中心与数据大屏只要它，不需要能进报表设计页（`read`）。`reports.browse` 只列调用方能取数的报表：用到了他缺权限的数据集的报表不出现。
+
+列表的作用域用筛选 `scope`（`eq`）：平台只有全局报表（全部状态）；租户缺省看本租户的，`Global` 看启用、发布过且开放的全局报表（只读）。租户读不开放或已停用的全局报表详情即 403 `REPORTING_DENIED_002`，别的租户的报表当作不存在。可筛选 `categoryCode`、`bodyType`、`status`，排序 `reportCode`、`reportName`、`categoryCode`、`bodyType`、`status`、`order`、`publishedVersion`、`createdAt`、`modifiedAt`。报表实体登记了字段安全。
+
+## 导出
+
+- **屏幕上这一份**：报表中心的「下载 Excel」把查看器此刻的结果（当时的参数、联动与卡片筛选都算在里面）在浏览器里写成工作簿，不再取数。看板上只有图表与指标时没有可导出的表格。
+- **全部数据**：明细表、分组报表与交叉表的主体数据集可以交给[导出中心](./file#导出中心)：任务的业务类型是 `report-dataset-rows.list`，后台以发起人的身份逐页取（每页最多 500 行），不受一次取数的行数上限限制，字段安全同样逐页套用；列取数据集的全部字段，取值是数据集交回的原值（如枚举名），报表里的计算字段不在其中。
+
+## 演示数据
+
+- 分类字典 `reporting.report-categories`（平台内建字典，两侧可用）：`operations`（运营分析）、`security`（安全审计）、`workflow`（流程分析）、`general`（通用，缺省），由 Settings 的字典种子写入，与演示开关无关。
+- `BasicApp:Seed:EnableDemoData` 打开时，种子 `reporting.demo`（号段 960）写 3 张平台全局报表，向租户开放、启用并发布为 v1：「登录概况」（看板：指标、每日趋势、事件占比、最近的失败记录）、「用户清单」（明细表带合计行）、「流程实例统计」（交叉表）。按编码先查后写（含已删除的），已有的不改、删掉的不补回。
+
+数据集交回的是枚举名与布尔值，演示报表用计算字段（`IF` 表达式）把状态、事件与是否锁定显示成中文，筛选仍按原值。演示报表是嵌入的 `Seeds/Demo/*.json`；前端单测读同一批文件，核对每张都能通过报表核心的校验、计算字段算出的文字。
+
+## 前端
+
+页面在 `src/modules/reporting`，都在「平台管理 › 报表开发」目录下：
+
+| 页面 | 路由 | 权限 | 内容 |
+| --- | --- | --- | --- |
+| `reporting.reports` | `/reporting/reports` | `read` | 报表设计：平台管全局报表，租户在「租户报表」与「可用全局报表」（只读）之间切换；新增与编辑元数据在弹窗里，定义在全屏设计器里改，数据集、发布与版本记录是设计器菜单栏里的宿主命令 |
+| `reporting.report-center` | `/reporting/report-center` | `view` | 报表中心：按分类列出能看的已发布报表，选中即看；可刷新、下载 Excel、把全部数据交给导出中心 |
+| `reporting.screens` | `/reporting/screens` | `view` | 数据大屏：选一张看板铺满工作区，可全屏；报表定了刷新间隔时定时重新取数，页面在后台时暂停、回到前台补一次 |
+
+报表中心与大屏的地址带 `?report=<编码>` 时打开即选中这张报表，大屏机器开这个地址即可；页内切换报表不改地址。设计器与查看器 `@xihan-report/*` 经 `packages/reporting`（`~/reporting`）接入，接线细节见[设计器接入](../frontend/designers#报表设计器)。
+
+业务页面里嵌一张报表（业务模块经 `~/reporting` 用查看器，不引用 Reporting 模块里的组件）：
+
+```vue
+<script setup lang="ts">
+import type { XhReportViewer } from '~/reporting/viewer'
+import { onMounted, ref } from 'vue'
+import { reports } from '~/contracts'
+import { createReportDataSource, parseReportJson, reportExpressionEngine } from '~/reporting'
+import { ensureReportViewer } from '~/reporting/viewer'
+
+ensureReportViewer()
+const viewer = ref<XhReportViewer | null>(null)
+const source = createReportDataSource()          // 同一数据集、同一组参数只取一次
+
+onMounted(async () => {
+  const resolved = await reports.resolve({ reportCode: 'sales.monthly', scope: 'Auto' })
+  viewer.value!.expressionEngine = reportExpressionEngine()
+  viewer.value!.dataProvider = source.provider    // 经 report-datasets.query 按查看人取数
+  viewer.value!.schema = parseReportJson(resolved.reportJson, resolved.reportCode)
+})
+</script>
+
+<template>
+  <xh-report-viewer ref="viewer" />
+</template>
+```
+
+## 模块开关 {#开关}
+
+```json
+{ "BasicApp": { "Modules": { "Reporting": { "Enabled": false } } } }
+```
+
+写成 `true` / `false` 以外的值，宿主启动即失败。
+
+| 层 | 开着 | 关掉 |
+| --- | --- | --- |
+| 后端装配 | 宿主装 Reporting：数据集注册表与门卫、报表与版本的操作、解析缓存、分类字典与演示种子 | 不装，操作 404；其他包登记的数据集照样登记，没有消费方 |
+| 页面与权限码下发 | `reporting.*` 权限码进目录，三个页面下发 | 不进目录，菜单种子删掉这三页 |
+| 前端 | 报表设计、报表中心与数据大屏随菜单出现 | 菜单里没有这三页 |
+
+表 `sys_report`、`sys_report_version` 同样只在装配时建表补列，关掉之前的报表留着。
+
+## 配置
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `BasicApp:Reporting:MaxRows` | `20000` | 一次取数交回的明细行上限（1–200000），超过即 `REPORTING_VALIDATION_007`、不截断；数据集可以声明更小的上限，导出中心逐页取，不受它限制。写错启动即失败 |
+
+## 进阶与大型项目建议
+
+- **数据集按业务口径登记，复用列表查询**：取数实现调该包自己的列表查询，租户过滤、数据范围与列表页自然一致；不要为报表另写一套查询绕开它们。
+- **参数与字段同名**：按某个字段筛选的参数就叫那个字段的名字，字段安全才能据此拦下按受保护字段的筛选；不要做跨字段的关键字参数。
+- **给时间区间设上限**：日志、流水这类随时间增长的数据集都声明 `ReportDatasetTimeRange`，缺省只取最近几天，`MaxDays` 限住跨度，一次取数才不会撞上行数上限。
+- **大数据走导出中心**：查看器里的报表适合几千到几万行；更多的数据收窄参数看汇总，明细交给导出中心。
+- **缓存与多实例**：解析结果在共享缓存里 30 分钟，写入后提交即失效；多实例部署时共享缓存要配 Redis，否则别的实例要等过期才看到新版本，见[缓存](./caching)。
+
+## 扩展与二次开发
+
+| 想做的事 | 怎么做 |
+| --- | --- |
+| 给自建包加报表数据 | 写一个 `IReportDataset`（复用列表查询），在 `<包>Feature.Configure` 里 `AddReportDataset<T>(definition)` 登记；报表由运营在报表设计页设计 |
+| 新的报表分类 | 在平台字典「报表分类」（`reporting.report-categories`）里加项 |
+| 业务页面嵌报表 | `reports.resolve` 取定义，交给 `ReportViewerHost`；取数照常经 `report-datasets.query` 按查看人取 |
+| 聚合下推到数据库 | 不在本模块的范围里：取数交回明细行，聚合在浏览器里算。数据量大到不适合明细时，登记一个已按业务口径汇总的数据集 |
+
+## 常见问题
+
+**取数报「超过行数上限」？** 这一次要的明细行比 `BasicApp:Reporting:MaxRows`（或数据集自己的上限）多：收窄日期等参数，或把全部数据交给导出中心。
+
+**报表中心里看不到某张报表？** 报表要启用并发布过；租户看全局报表还要开放给租户；用到了你缺权限的数据集的报表也不列出。
+
+**筛选某个字段时报「受保护」？** 这个字段对你配了字段安全规则（掩码或隐藏），按它筛选会泄露它的值，所以拒绝取数；去掉这个参数的取值，或请管理员调整字段安全规则。
+
+**大屏不自动刷新？** 报表没有设刷新间隔，或页面在后台（切到别的标签页、锁屏）时暂停，回到前台会补一次。
+
+## 延伸阅读
+
+- [设计器接入](../frontend/designers) · [导出中心](./file#导出中心) · [字段安全](./permission) · [配置参考](../configuration#basicapp-modules)
+- [报表设计器文档](https://report.docs.xihanfun.com)
+
+---
+
 来源：https://basicapp.docs.xihanfun.com/backend/request-lifecycle
 
 # 请求生命周期
@@ -8519,10 +9050,13 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | `openplatform.oauth-cleanup` | `30 3 * * *` | 物理删除过期一天的授权码与过期七天的令牌 |
 | `openplatform.inbound-webhooks.cleanup` | `45 3 * * *` | 按参数 `openplatform.inbound-webhooks.retention-days`（缺省 30 天）删除更早的入站 Webhook 报文 |
 | `openplatform.webhook-deliveries.cleanup` | `15 4 * * *` | 按参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）删除更早入队、已经结束的出站 Webhook 投递记录（还在等待的不动） |
+| `notification.broadcasts.deliver` | `*/5 * * * *` | 把平台群发逐家投进租户、撤回已删的群发：每批 50 家经 `ITenantScopeRunner` 以租户身份写入或删除副本，投不进的记下原因；发布、重投与删除提交后另立即排一次，见[消息通知](./messaging#群发到租户) |
+| `notification.broadcasts.stats` | `*/10 * * * *` | 从各租户数 30 天内送达的群发的接收、已读与确认人数，写回平台的投递记录 |
 | `notification.messages.cleanup` | `30 3 * * *` | 按参数 `notification.retention-days`（缺省 180 天）删除已结束（已发送、失败、已取消）的邮件、短信与机器人消息记录和 Telegram 出站审计，再在平台与各租户删系统投递的站内通知连同收件箱条目；排队中与发送中的不动，管理员发的通知公告不删 |
 | `files.uploads.expire` | `15 * * * *` | 把过了时限的分片上传记为过期，放弃存储上的分片 |
 | `files.temporary.purge` | `45 * * * *` | 删除过了到期时间的临时文件（代码生成的产物包、导出与导入的结果）：平台与各租户逐批（每批 100 条、一侧一次至多 20 批）删记录，存储里不再被引用的对象一起删 |
 | `tenancy.tenants.expire` | `*/5 * * * *` | 把过了到期时间、仍生效的租户标为到期并停用目录记录（到期时间一过登录即被拒，不等作业） |
+| `tenancy.tenants.remind` | `0 * * * *` | 按平台参数 `tenancy.expiry-reminder` 在到期前提醒生效租户的管理员，并按参数抄送平台运营；同一个到期时间的每个提醒点只发一次，见[多租户 SaaS](./multi-tenancy#到期提醒) |
 | `chat.messages.cleanup` | `0 4 * * *` | Chat 模块开着才有：按平台参数 `chat.policy` 的保留天数（缺省 365 天）删过期消息、表情回应、通话记录与不再使用的附件；不删会话与成员 |
 | `chat.calls.sweep` | `*/5 * * * *` | Chat 模块开着才有：收尾没人管的通话（响铃过点记未接听、发起人离线的取消、人不够时以中断结束） |
 | `workflow.receipts.cleanup` | `30 4 * * *` | Workflow 模块开着才有：删 90 天前的工作流事件回执 |
@@ -8536,7 +9070,7 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `jobs.list` / `get` / `types` / `validate-schedule` | `maintenance.jobs.read` | 列表含代码与运行时作业，可按类型筛选 |
-| `jobs.create` | `maintenance.jobs.create` | 新建运行时作业：类型须已登记（否则 `MAINTENANCE_CONFLICT_001`），参数须是 JSON 对象（`MAINTENANCE_VALIDATION_005`），作业名不合规 `MAINTENANCE_VALIDATION_004`，重名 `MAINTENANCE_CONFLICT_003` |
+| `jobs.create` | `maintenance.jobs.create` | 新建运行时作业：类型须已登记（否则 `MAINTENANCE_CONFLICT_001`），参数须是 JSON 对象（`MAINTENANCE_VALIDATION_005`），作业名不合规 `MAINTENANCE_VALIDATION_004`，重名 `MAINTENANCE_CONFLICT_003`；计划写 `manual` 即没有触发器，只能立即执行。类型是 `http-call` 时参数另按[HTTP 调用作业](#http-调用作业)校验 |
 | `jobs.delete` | `maintenance.jobs.delete` | 只删运行时作业，连同触发器与等待中的运行；代码登记的逐项给 `MAINTENANCE_CONFLICT_004` |
 | `jobs.pause` / `resume` | `maintenance.jobs.update` | 批量；暂停后不再按计划触发，正在运行的不受影响，立即执行仍可；代码登记的作业重启后仍是暂停的 |
 | `jobs.trigger` | `maintenance.jobs.trigger` | 排进一个一次性的手动触发器，由任一节点执行，不等结果，返回触发器名 |
@@ -8558,6 +9092,52 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | `allowConcurrent` | 是否允许上一次没跑完时再跑（只在 `jobs.create`） |
 
 代码登记的作业写在框架 `JobDefinition` 的 `Timeout` 与 `Retry` 上。运行历史里重试的那次 `attempt` 大于 1，`retryOf` 指向它重试的首次运行。
+
+## HTTP 调用作业
+
+内建的作业类型 `http-call`：按计划向一个地址发一次 HTTP 请求，返回 2xx 即成功。适合定时触发外部系统的接口（日报推送、对账、缓存预热），不用为每个回调写代码。前端新建作业选这个类型时，参数换成地址、方法、请求头与请求体几个字段。
+
+参数（作业参数的 JSON 对象）：
+
+| 项 | 说明 |
+| --- | --- |
+| `url` | 必填，http 或 https 的完整地址，不带用户名与密码，最长 2048 |
+| `method` | `GET`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`，缺省 `GET` |
+| `headers` | 明文请求头，对象的键是头名、值是字符串 |
+| `secretHeaders` | 密钥请求头：新建时逐个经 `ISecretProtector` 加密后存储，运行时才解开；作业的各个操作都不回显参数 |
+| `body` | 请求体文本，`GET` 与 `HEAD` 不能带；内容类型取 `headers` 里的 `Content-Type`，没写即 `application/json; charset=utf-8`。请求体不加密，密钥放请求头 |
+| `timeoutSeconds` | 等响应的秒数，1–300，缺省 30；与作业的执行时限（`timeoutSeconds` 字段）各管各的 |
+
+认不出的项、同名请求头（不分大小写，跨两组）、`Host` / `Content-Length` / `Transfer-Encoding` 与换行都算不合规，`jobs.create` 报 `MAINTENANCE_VALIDATION_008` 并带出是哪一项。
+
+```json
+{
+  "url": "https://partner.example.com/hooks/daily",
+  "method": "POST",
+  "headers": { "X-Source": "basicapp" },
+  "secretHeaders": { "Authorization": "Bearer <令牌>" },
+  "body": "{\"event\":\"daily\"}",
+  "timeoutSeconds": 30
+}
+```
+
+请求走具名客户端，过出站地址策略（`XiHan:Security:Outbound`，缺省只连公网，内网与本机地址要显式放行），记进出站调用日志（方法、地址、状态码、耗时与正文摘要，请求头不记）。运行的失败原因：
+
+| 错误码 | 原因 |
+| --- | --- |
+| `MAINTENANCE_UNAVAILABLE_004` | 对方回了 2xx 以外的状态码 |
+| `MAINTENANCE_UNAVAILABLE_005` | 连不上，包括被出站地址策略拒绝 |
+| `MAINTENANCE_UNAVAILABLE_006` | 等响应超过 `timeoutSeconds` |
+| `MAINTENANCE_UNAVAILABLE_003` | 密钥请求头解不开（密钥环换过），删掉重建作业 |
+
+## 失败告警
+
+作业最终失败时给平台管理员发提醒：失败后还会重试的那几次不发，重试用完或没设重试才发；运行随节点失联也发。告警订阅调度事件 `scheduling.run.failed` 与 `scheduling.run.lost`（竞争消费，多实例只发一次），代码登记与运行时登记的作业都算。
+
+- 收件人是平台参数 `maintenance.job-alert` 里 `roleCodes` 角色的成员（缺省 `["admin"]`），发「系统」类站内信，点开到定时任务页；文案按收件人的界面语言，失败原因是进程缺省区域的。
+- `email` 为真（缺省）时邮件通道可用即一并发邮件（用系统通知邮件模板，按收件人的邮件偏好筛）；没配邮件只发站内信。
+- 同一作业发过一条后 `cooldownMinutes` 分钟（缺省 30，0 即每次都发）内不再发，冷却记在共享缓存里、多实例共用。
+- 参数写错时告警失败（`MAINTENANCE_VALIDATION_009`），由消息重投；Notification 没装时不发。
 
 ## 租户级作业
 
@@ -8674,7 +9254,8 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | `settings.site` | Settings | JSON | 站点设置（允许租户覆盖：租户的同键参数是它的品牌，只写要改的字段）：缺省系统名 `XiHan.BasicApp`、版权方 `XiHanFun`，写错的值保存时即拒绝，见下文[站点设置与租户品牌](#站点设置与租户品牌) |
 | `settings.business-time-zone` | Settings | 文本 | 业务时区（租户可覆盖，缺省 `UTC`）：业务日按它切，经 Contracts 的 `IBusinessClock` 读（`DayOfAsync` 给出某一时刻所在业务日的日期与 UTC 起止）；验证码的每日上限按它清零。写 IANA 时区名，认不出的保存即拒绝 |
 | `identity.password` | Identity | JSON | 密码策略（只认平台的）：最短长度、须含的字符、历史深度、有效天数与强制改密，写错的值保存时即拒绝，见[统一认证](./authentication#密码策略) |
-| `identity.two-factor` | Identity | JSON | 强制双因素（只认平台的）：`requiredForAll` 缺省 `false`，打开后所有账号都要开启双因素；只对部分账号要求时在角色上勾选，写错的值保存时即拒绝，见[统一认证](./authentication#强制双因素) |
+| `identity.two-factor` | Identity | JSON | 强制双因素与记住设备（只认平台的）：`requiredForAll` 缺省 `false`，打开后所有账号都要开启双因素，只对部分账号要求时在角色上勾选；`rememberDeviceDays` 缺省 30（0–365，0 即不提供「记住这台设备」）。写错的值保存时即拒绝，见[统一认证](./authentication#强制双因素)与[可信设备](./authentication#可信设备) |
+| `identity.security-alerts` | Identity | JSON | 安全提醒（只认平台的）：`email` 缺省 `true`（高危提醒一并发邮件）、`cooldownMinutes` 缺省 15（被动触发的提醒同一账号同一类多久只发一条，0–1440）、`twoFactorFailureThreshold` 缺省 3（一次登录的第二步连错几次即提醒，1–20）；写错的值保存时即拒绝，见[统一认证](./authentication#安全通知) |
 | `identity.impersonation` | Identity | JSON | 模仿登录（租户可覆盖）：`sessionMinutes` 缺省 30、`notifyTarget` 缺省 `true`；写错即不能发起，见[统一认证](./authentication#模仿登录) |
 | `access.security.login-auto-ban` | Access | JSON | 登录失败自动封禁（只认平台的，缺省关闭），见[访问策略](./access-policy#登录失败自动封禁) |
 | `auditing.retention-days` | Auditing | 数字 | 日志保留天数（1–3650，只认平台的）；不给缺省值，为空即配置项 `BasicApp:Auditing:DefaultRetentionDays`（缺省 180） |
@@ -8684,6 +9265,8 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | `openplatform.inbound-webhooks.retention-days` | OpenPlatform | 数字 | 入站报文保留天数（1–3650，缺省 30，只认平台的）：作业 `openplatform.inbound-webhooks.cleanup` 删掉更早的入站 Webhook 报文；写错即清理失败 |
 | `openplatform.webhook-deliveries.retention-days` | OpenPlatform | 数字 | Webhook 投递记录保留天数（1–3650，缺省 30，只认平台的）：作业 `openplatform.webhook-deliveries.cleanup` 删掉更早入队、已经结束的出站 Webhook 投递记录（还在等待的不删）；写错即清理失败 |
 | `openplatform.api-credential-rate-limit` | OpenPlatform | JSON | 开放接口凭证的缺省额度（租户可覆盖）：`{"permits":0,"periodSeconds":60}`，每个凭证每 `periodSeconds` 秒（1–86400）最多调用 `permits` 次（0 即不限，至多 1000000），超出返回 429；凭证上单独设了额度的不看它，见[开放平台](./open-api) |
+| `maintenance.job-alert` | Maintenance | JSON | 作业失败告警（只认平台的）：`{"isEnabled":true,"roleCodes":["admin"],"cooldownMinutes":30,"email":true}`，最终失败与运行失联时给 `roleCodes`（1–20 个平台角色）的成员发站内信，`email` 为真且邮件通道可用时一并发邮件，同一作业 `cooldownMinutes` 分钟（0–1440）内只发一条；写错即告警失败，见[定时任务](./scheduling#失败告警) |
+| `tenancy.expiry-reminder` | Tenancy | JSON | 租户到期提醒（只认平台的）：`{"isEnabled":true,"days":[30,7,1],"tenantRoleCodes":["admin"],"platformRoleCodes":["admin"],"email":true,"sms":false}`，到期前 `days`（1–10 个、1–365 天）天给租户所有者与 `tenantRoleCodes` 角色的成员发站内信，同时给 `platformRoleCodes` 平台角色的成员发一条（空数组即不发；两组角色各至多 20 个），`email`、`sms` 为真且通道可用时一并发邮件、短信；写错的值保存时即拒绝，见[多租户 SaaS](./multi-tenancy#到期提醒) |
 | `chat.policy` | Chat | JSON | 聊天策略（Chat 模块开着才有，敏感词租户可覆盖）：`retentionDays`（消息与通话记录的保留天数，1–3650，缺省 365）与 `sensitiveWords`；写错即失败，不按错误的值删数据或放过敏感词 |
 
 ## 字典
@@ -9399,7 +9982,7 @@ registerWorkbenchWidget({
 | 节点实例 | 实例里某个节点的一次执行：开始与结束时间、结果、错误 | 引擎的节点实例表，详情里的「执行历史」 |
 | 等待点（书签） | 节点停下来等外部的东西：用户任务等人办理、延时等时间到、等待信号等外部事件、子流程等子实例结束 | 引擎的书签表，详情里的「待恢复」 |
 | 任务 | 用户任务给每个受理人的一个书签，就是「待办」 | 同上，经框架的任务服务读写 |
-| 审批记录 | 谁办理、转办、加签、被抄送了什么 | BasicApp 的 `sys_workflow_task_record` |
+| 审批记录 | 谁办理、退回、转办、加签、减签、撤销、重新提交、催办、按代理转出、被改派、被跳转作废、被抄送了什么 | BasicApp 的 `sys_workflow_task_record` |
 
 引擎每次推进是一个「波次」：从当前节点往下执行，直到所有分支都停在等待点或走到结束。用户办理一个待办、定时到期或收到信号，引擎就消费对应的书签、恢复那个节点，再执行下一个波次。整个波次在调用方的事务里执行：办理待办与写业务单据要么一起提交，要么一起回滚。
 
@@ -9494,6 +10077,10 @@ POST /api/tasks/{taskId}:complete
 | `workflow-definitions.create` / `update` | `.create` / `.update` | 以 WorkflowJson 建草稿（版本按同名最大版本加一，文档至多 100 万个字符）、改草稿（名字与版本沿用已存的；不是草稿即框架的 `WORKFLOW_CONFLICT_002`）；建草稿不做结构校验 |
 | `workflow-definitions.publish` | `.update` | 单条：关联了审批业务的先过业务校验，再由框架做结构校验（`WORKFLOW_VALIDATION_001`）：问题按路径列在字段级 `errors`（键是定义 JSON 里的路径，如 `nodes[2].properties.Cron`、`transitions[0].condition`，定义级的问题是 `nodes`；值按调用方的语言），`detail` 是汇总；设计器按下标标出对应的节点与连线 |
 | `workflow-definitions.new-version` | `.create` | 以某个名字的最新版本为底复制出新草稿 |
+| `workflow-definitions.copy` | `.create` | 把任何状态的定义复制成另一个名字的版本 1 草稿，节点、连线与执行设置原样带过去，显示名不填沿用原来的；名字在这一侧已有定义（任何状态）即 `WORKFLOW_CONFLICT_135`；绑定的表单按新名字重新核对（`WORKFLOW_VALIDATION_121` / `122`，如新名字是审批业务的业务码、模板已停用） |
+| `workflow-definitions.export` | `.read` | 把选中的 1–100 个定义（任何状态）写成一个 JSON 文件，返回建议的文件名、内容与个数；文件里去掉 ID、版本、状态、租户与时间这些由目录分配的字段，有一个不存在即整批 `WORKFLOW_NOTFOUND_101` |
+| `workflow-definitions.import` | `.create` | 读导出的文件，每个定义在调用方一侧建一份草稿：同名的接着最大版本编号，没有的从版本 1 起，文件里手写的 ID、状态与租户一概不认；文件不认识（格式标识或修订号不对）`WORKFLOW_VALIDATION_137`，定义个数不在 1–100 之间 `WORKFLOW_VALIDATION_138`；单个定义不合法只让它这一项失败（`failed` 带序号、名字、错误码与说明），其余照常建成；绑定的表单按调用方一侧核对，这一侧没有那个模板或版本即这一项 `WORKFLOW_VALIDATION_121` |
+| `workflow-definitions.simulate` | `.read` | 推演：按起始变量、发起人（不填即调用方）与每个审批节点假定的结论（没给的按同意）把定义走一遍，返回经过的节点、每个审批节点解析出的受理人与结论，以及怎样结束（走到结束、终止、出错、会循环或停在汇合处）；不发起流程、不写数据，HTTP、子流程、等待信号、延时等有外部作用的节点不执行、只按出边走过。给了 `document` 推演设计器里还没保存的内容；定义不合法 `WORKFLOW_VALIDATION_001`，缺必填变量、假定的结论不在节点允许的范围 `WORKFLOW_VALIDATION_002`，找不到受理人、条件算不出记在那一步上 |
 | `workflow-definitions.disable` / `archive` / `delete` | `.update` / `.update` / `.delete` | 批量（1–100 个）；停用只对已发布的、存量实例照常跑完，归档任何状态都行，删除只删草稿 |
 | `workflow-definitions.business-types` | `.read` | 已登记的审批业务（含插件贡献的）：业务码、显示名文案键、单据组件、发起变量与允许的结论，设计器「关联业务」用 |
 | `workflow-definitions.activity-types` | `.read` | 设计器可放的活动，显示名与分类展示名 `categoryName` 按调用方的语言 |
@@ -9526,8 +10113,11 @@ POST /api/tasks/{taskId}:complete
 | `workflow-instances.start` | `.execute` | 发起人是调用方；按名字取最新已发布的版本，给了 `version` 取那个版本；变量是 JSON 对象（不是即 `WORKFLOW_VALIDATION_103`） |
 | `workflow-instances.cancel` / `terminate` / `retry` / `signal` | `.execute` | 取消（定义启用补偿时逆序补偿）、终止（不补偿）、故障重试、发信号；审批业务的实例先过改动前校验（发信号除外），不过的那一项记失败、不交给引擎 |
 | `workflow-instances.suspend` / `resume` | `.update` | 挂起与恢复；挂起期间书签保留，到期的不恢复 |
+| `workflow-instances.reassign` | `.execute` | 改派：把实例的一条待办（详情里用户任务等待的 ID）从当前受理人改给另一位，走框架的转办（操作者记为原受理人），新受理人收转办通知、带上原因；待办不在这个实例里 `WORKFLOW_NOTFOUND_103`，新受理人要是这一侧的在用账号（`WORKFLOW_VALIDATION_106`）、不能已是这个节点的受理人；审批业务先过改动前校验（种类 `Reassign`） |
+| `workflow-instances.jump` | `.execute` | 跳转：把运行中、挂起或故障的实例跳到指定节点，取消在办的节点与待办、清掉汇合处的等待，从目标节点重新执行、按受理人规则重新找人；目标只能是这个定义里的审批节点或并行网关（`WORKFLOW_VALIDATION_135`），并行之中跳转请选并行网关（跳到分支里的节点汇合会等不齐）；审批业务先过改动前校验（种类 `Jump`） |
+| `workflow-instances.statistics` | `.read` | 审批效率统计（GET）：给一段时间（起含、止不含，至多 366 天，否则 `WORKFLOW_VALIDATION_139`）与可选的定义名，返回范围里发起的顶层实例按状态计数、办理次数与平均用时，各节点的办理、退回、转办次数与平均、最长用时（平均用时长的在前，便于找瓶颈），各审批人的同类数字（办得多的在前），以及此刻在办的实例数（不看范围）；用时从待办到达算到办理，范围里的办理记录超过 10 万条 `WORKFLOW_VALIDATION_140` |
 
-控制类都是批量（1–100 个），逐项返回 `BatchResult`。BasicApp 自己的错误码在 `WORKFLOW_` 前缀下从 101 起编（`WORKFLOW_NOTFOUND_101` 定义不存在、`102` 实例不存在），引擎、目录与任务服务的失败（001 段）原样返回。
+除改派与跳转一次一个实例外，控制类都是批量（1–100 个），逐项返回 `BatchResult`。改派与跳转写审批记录（改派归原受理人，跳转给每条作废的待办各写一条、归它的受理人），只进审批轨迹，不进「我已审批」；改派之后不再按新受理人的审批代理接着转。BasicApp 自己的错误码在 `WORKFLOW_` 前缀下从 101 起编（`WORKFLOW_NOTFOUND_101` 定义不存在、`102` 实例不存在），引擎、目录与任务服务的失败（001 段）原样返回。
 
 ## 受理人
 
@@ -9554,13 +10144,55 @@ POST /api/tasks/{taskId}:complete
 | --- | --- |
 | `tasks.list` | 我的待办：关键字匹配任务标题、实例标题、定义名与关联 ID，按到达时间降序，带节点、发起人与审批业务；还发布为 MCP 与 AI 工具（`Expose.Mcp`、`Expose.Ai`） |
 | `tasks.complete` | 办理：结论（缺省 `approved` / `rejected`，节点的 `AllowedOutcomes` 另有约定时按它）与意见（至多 2000 个字符）；审批业务先过办理前校验，不过即待办保留；办理后实例故障照常返回并带上原因 |
+| `tasks.return` | 退回：把实例退回到前面的节点重新办理，不填 `targetNodeId` 即上一步；能退回到的节点在 `approvals.get` 的待办里（`returnTargets`，最近走过的在前），没有 `WORKFLOW_VALIDATION_130`、目标不在其中 `WORKFLOW_VALIDATION_131`。`toStarter` 退回给发起人，见下面「退回给发起人」；与 `targetNodeId` 同时给或流程没有发起人 `WORKFLOW_VALIDATION_002`。审批业务先过改动前校验（种类 `Return`） |
+| `tasks.resubmit` | 重新提交：发起人办理退回给自己的待办，可带改过的变量（JSON 对象），流程从开始节点重新走；绑定了表单的实例按开始节点的字段权限收、校验并写回单据（同 `tasks.complete`）；不是这种待办 `WORKFLOW_VALIDATION_002`；审批业务先过改动前校验（种类 `Resubmit`，不走办理前校验） |
+| `tasks.approve` | 批量同意：调用方的 1–100 条待办各按结论 `approved` 与同一句意见办理，逐项返回 `BatchResult`；不带表单数据，绑定了表单的节点还有没填的必填可写字段即记失败（`FORMS_VALIDATION_003`，要单独办理），审批业务的办理前校验或引擎的校验不过的记失败，别人的与不存在的都是 `WORKFLOW_NOTFOUND_103`；办理后实例故障的仍算成功 |
 | `tasks.transfer` / `tasks.add-assignees` | 转办、加签：目标要是当前一侧可见的在用账号（`WORKFLOW_VALIDATION_106`），加签一次至多 20 人；审批业务先过改动前校验 |
-| `approvals.list-done` / `list-cc` | 我已审批（办理、转办、加签）、抄送我的：读审批记录，关键字匹配任务标题、实例标题与关联 ID，带实例现在的状态 |
+| `tasks.remove-assignees` | 减签：减掉同一节点还没办理的受理人（一次至多 20 人，可选的人在 `approvals.get` 待办里的 `removableAssignees`），他们的待办撤下；依次审批只能减还没轮到的人，会签按剩下的人重算。减的不是这个节点还没办理的受理人、是自己、减完没人或减完会签立即有结论 `WORKFLOW_VALIDATION_002`；审批业务先过改动前校验（种类 `RemoveAssignees`） |
+| `approvals.list-done` / `list-cc` | 我已审批（办理、退回、转办、加签、减签、撤销、重新提交、按代理转出）、抄送我的：读审批记录，关键字匹配任务标题、实例标题与关联 ID，带实例现在的状态 |
 | `approvals.list-started` | 我发起的：只取顶层实例，关键字匹配标题与关联 ID，可按状态过滤，运行中的带等着办的节点与人 |
-| `approvals.get` | 详情按参与关系鉴权：发起人、当前受理人、办理过或被抄送过的人，或持有 `workflow.workflow-instances.read`，其余 403 `WORKFLOW_DENIED_101`；带审批业务的单据、调用方的待办与审批轨迹 |
+| `approvals.get` | 详情按参与关系鉴权：发起人、当前受理人、办理过或被抄送过的人，或持有 `workflow.workflow-instances.read`，其余 403 `WORKFLOW_DENIED_101`；带审批业务的单据、调用方的待办（可退回的节点、能否退回给发起人 `canReturnToStarter`、是不是等重新提交的待办 `resubmit`、可减掉的受理人 `removableAssignees`）与审批轨迹，以及调用方能否撤回、催办、撤销（`canWithdraw`、`canUrge`、`canRevoke`） |
 | `approvals.withdraw` | 发起人撤回自己运行中、挂起或故障的顶层实例（即取消）：不是发起人 `WORKFLOW_DENIED_102`，已结束 `WORKFLOW_CONFLICT_102`，子流程不能单独撤回 `WORKFLOW_VALIDATION_108`；审批业务先过改动前校验，之后回调中止回写 |
+| `approvals.urge` | 发起人催办：给实例当前每条待办的受理人发一条催办通知（可带一句话 `comment`），返回这次催了几条；同一条待办两次催办至少隔 `BasicApp:Workflow:UrgeCooldownMinutes`（缺省 30 分钟），冷却中的这次跳过，全部在冷却中 `WORKFLOW_CONFLICT_130`（提示还要等几分钟）；不是发起人 `WORKFLOW_DENIED_130`，实例不在运行或没有待办 `WORKFLOW_CONFLICT_131` |
+| `approvals.revoke` | 撤销自己最近的审批意见，见下面「撤销」；没有可撤销的 `WORKFLOW_CONFLICT_136`，下一步刚好被人办理（并发） `WORKFLOW_CONFLICT_006`；审批业务先过改动前校验（种类 `Revoke`） |
+| `my-workflow-delegations.list` / `create` / `update` / `delete` | 我的审批代理：设一段时间（开始可以是过去，结束不含）与代理人，这段时间里新到我名下的待办自动转给代理人，见下面「审批代理」；列表带每条现在的状态（`Pending` / `Active` / `Ended`），只能看、改、删本人的（别人的 `WORKFLOW_NOTFOUND_130`），删除逐项成败 |
+| `my-workflow-opinions.list` / `create` / `update` / `delete` | 我的常用意见：办理时在意见框旁点选填入。内容必填、不能全是空白、至多 500 个字符，去掉首尾空白后保存；每人至多 50 条（`WORKFLOW_CONFLICT_133`），同一人的内容不重复（`WORKFLOW_CONFLICT_134`）；按排序值、再按创建时间排；只能改、删本人的（别人的与不存在的都是 `WORKFLOW_NOTFOUND_131`），调用方不是用户 `WORKFLOW_DENIED_132`；存在 `sys_workflow_opinion`（租户库，删除即软删） |
 
-办理、转办、加签、抄送各写一条审批记录（`sys_workflow_task_record`，租户库、只追加，平台一侧租户为 `platform`）；「我已审批」「抄送我的」与审批轨迹都读它。找不到人按策略自动通过或驳回的节点在轨迹里记为自动处理。
+办理、退回、转办、加签、减签（目标是减掉的人）、撤销（结论是撤掉的那一票）、重新提交、抄送各写一条审批记录（`sys_workflow_task_record`，租户库、只追加，平台一侧租户为 `platform`）；催办给每条催到的待办写一条，归发起人，冷却按它算；按代理转出的写一条代理记录，归委托人、目标是代理人。「我已审批」「抄送我的」与审批轨迹都读它，催办只进轨迹（一次催办的多条待办合成一步），不进两个列表。找不到人按策略自动通过或驳回的节点在轨迹里记为自动处理。
+
+### 审批代理
+
+代理设置存在 `sys_workflow_delegation`（租户库），每人的各段时间不能重叠。新待办到达时（任务创建事件的处理器里，与写回执同一个事务），受理人这一刻有生效的代理即经框架的转办把待办转给代理人，写一条代理记录（备注即代理设置的备注），代理人收「代理待办」通知、写明委托人，委托人不再收待办通知。下面这些情况不转，待办留在委托人名下、照常通知：
+
+- 代理人已不是这一侧的在用账号，或已是这个节点的受理人；
+- 审批业务的改动前校验不许转办（种类 `Transfer`）。
+
+只看待办到达的那一刻：之前已在委托人名下的待办不动，改了或删了代理设置也不收回已经转出去的。转给代理人的待办不会再按代理人自己的代理接着转。
+
+校验：结束不晚于开始 `WORKFLOW_VALIDATION_132`，结束已过 `WORKFLOW_VALIDATION_133`，代理给自己 `WORKFLOW_VALIDATION_134`，代理人不是这一侧的在用账号 `WORKFLOW_VALIDATION_106`，与本人别的代理时间重叠 `WORKFLOW_CONFLICT_132`；调用方不是用户（如开放接口凭证）`WORKFLOW_DENIED_131`。
+
+### 退回到哪里
+
+退回是跳转：取消实例里所有在办的节点、清掉汇合处的等待，再从目标节点重新执行，目标节点按受理人规则重新找人。所以只有重跑起来与当初一样的节点才能作为目标，同时满足：
+
+- 定义里能走到当前节点，最近一次执行已完成、并且在当前节点到达之前；
+- 是有人办理过的审批节点（找不到人自动处理的、超时完成的不算），或并行网关；
+- 执行期间没有别的节点在执行，开始时也没有别的分支停在汇合处等着。
+
+所以并行分支里的审批节点不能单独作为目标（重跑后另一支不会再来，汇合永远等不齐），并行之中或之后退回时，可选的是并行网关：整段并行重来，各分支都重新办理。
+
+### 退回给发起人
+
+退回时选「发起人」：实例里在办的节点与待办全部作废，发起人在开始节点收到一条等重新提交的待办（通知写明被退回，不按审批代理转交），流程不结束。这条待办只能重新提交，办理、转办、加签、减签与退回都是 `WORKFLOW_VALIDATION_002`；它在待办列表里带 `resubmit`，节点名与审批轨迹里的开始节点都写「发起人」。重新提交可以带改过的变量，流程从开始节点重新走，受理人按规则重新找。
+
+### 撤销
+
+办理过的人可以撤销自己最近的一次办理（只撤自己的这一票，别人的意见保留），流程要在运行中，且：
+
+- 那个节点还在等别人（会签、依次审批的中途）：收回这一票，调用方重新拿到待办；
+- 或那个节点已经完成、这一票是它的最后一票，之后到达的只有还没人动过的审批节点（中间只隔条件分支）：这些待办撤下，节点重新等待，调用方重新拿到待办。
+
+下一步已经有人办理、认领，或流程已经结束都不能撤销。审批详情的 `canRevoke` 按同一规则给出；办理时引擎在实例锁里再判定一次。
 
 ## 审批业务接入
 
@@ -9570,11 +10202,17 @@ POST /api/tasks/{taskId}:complete
 
 审批业务的顶层实例走到结论后，Workflow 另把它转成公开事件 `basicapp.workflow.approval-completed`（载荷是业务码、单据 ID、实例 ID、结论、发起人与时间），给插件、Webhook 订阅等关心结果的一方；业务自己的回写不依赖它。
 
+每条待办的变化也转成公开事件，给要跟进办理过程的外部系统：`basicapp.workflow.task-created`（到达受理人，含加签加出的）、`task-completed`（办理，带结论与意见）、`task-returned`（退回，节点是退回到的那个）、`task-transferred`（转办、按审批代理转交与管理员改派，受理人是转给的人）、`task-urged`（催办，带催办的话）、`task-removed`（减签减掉的人与撤销时作废的下一步待办，受理人是原来的受理人）与 `task-revoked`（撤销，操作人与受理人都是撤销的人、意见是原因）。七个共用载荷 `WorkflowTaskChanged`：定义名、实例 ID、标题、关联 ID、节点、待办 ID、受理人、操作人、结论、意见与时间；子流程的待办也转，消息 ID 取框架原消息的，订阅方按它去重。
+
+## 表单与发起中心
+
+不写代码的流程可以绑定 Forms 模块的表单模板：流程设计器的「表单设置」里选模板、设可发起范围与每个节点的字段权限，用户在发起中心（`workflow.launch`）填表发起，表单数据存成单据并作为流程变量；审批详情按节点的字段权限渲染单据，`tasks.complete` 的附加变量只收本节点可写的字段。绑定了表单的流程不能经 `workflow-instances.start` 发起（`WORKFLOW_VALIDATION_123`），审批业务的流程不能绑定表单。操作、校验范围与错误码见[表单与发起中心](./forms)。
+
 ## 通知
 
-订阅 `workflow.task.created`、`workflow.task.transferred` 与 `workflow.instance.faulted`（竞争消费），经 Notification 的站内待办投递发「待办」类站内信，链接到审批中心：
+订阅 `workflow.task.created`、`workflow.task.transferred`、`workflow.task.urged` 与 `workflow.instance.faulted`（竞争消费），经 Notification 的站内待办投递发「待办」类站内信，链接到审批中心：
 
-- 受理人收待办；被抄送人收抄送并写抄送记录（同一实例同一节点对同一人只记一次、只通知一次）；转办的新受理人收转办；实例故障时发起人收故障。
+- 受理人收待办，退回给发起人的待办收「退回待重新提交」；被抄送人收抄送并写抄送记录（同一实例同一节点对同一人只记一次、只通知一次）；转办的新受理人收转办；按代理转来的代理人收「代理待办」，写明委托人；被催办的受理人收催办，链接直接打开那条待办；实例故障时发起人收故障。
 - 投递至少一次，按消息 ID 去重：第一次处理时在同一个事务里写回执（`sys_workflow_message_receipt`），再投递时看到回执即跳过。回执留 90 天，作业 `workflow.receipts.cleanup`（每天 04:30 UTC）删掉更早的。
 - Notification 没装或投递失败只记日志，不阻断流程。
 - 文案按收件人的界面语言出（偏好里同步到后端的语言，经 Contracts 的 `IUserLocales`，Identity 实现），收件人按语言分组各投一条；没存语言的按这次调用的区域，后台恢复流程（定时、延时、超时）时没有区域，落到缺省区域。
@@ -9585,7 +10223,7 @@ POST /api/tasks/{taskId}:complete
 
 ## 演示流程
 
-`BasicApp:Seed:EnableDemoData` 打开时，种子 `workflow.demo` 在演示租户 `demo` 里建并发布四个流程（按名字只首写，这个名字已有任何版本即跳过）：
+`BasicApp:Seed:EnableDemoData` 打开时，种子 `workflow.demo` 在演示租户 `demo` 里建并发布五个流程（按名字只首写，这个名字已有任何版本即跳过）：
 
 | 流程 | 走向 |
 | --- | --- |
@@ -9593,8 +10231,9 @@ POST /api/tasks/{taskId}:complete
 | `demo-leave` 请假 | 两级主管依次审批（找不到人转管理员角色），抄送人事专员；超过 3 天再由人事部审批 |
 | `demo-procurement` 采购 | 指定用户会签与总部负责人审核并行，汇聚后总经理审批；120 秒没办以超时关闭 |
 | `demo-onboarding` 入职 | 设置变量、人事准备（抄送发起人）、导师确认、等 60 秒、逐件起采购子流程、差旅报销子流程 |
+| `demo-leave-form` 请假申请（表单） | 绑定表单演示的「请假申请单」，在发起中心填表发起；直属上级（找不到时转给管理员）审批时填主管意见，超过 3 天再由人事部审批。表单模块关着时不建 |
 
-四个流程把上面讲到的完成策略、主管链、找不到人的兜底、抄送、超时、并行汇聚、延时与子流程各用了一遍，适合对照着看定义。要用的人与组织见[组织架构](./organization)的演示数据。
+前四个流程把上面讲到的完成策略、主管链、找不到人的兜底、抄送、超时、并行汇聚、延时与子流程各用了一遍，适合对照着看定义。要用的人与组织见[组织架构](./organization)的演示数据。
 
 ## 模块开关
 
@@ -9605,7 +10244,7 @@ POST /api/tasks/{taskId}:complete
 | 层 | 关掉后 |
 | --- | --- |
 | 后端装配 | 不装 Workflow 包：定义、实例、待办与审批中心的操作 404，审批业务没有登记表，`IWorkflowBusinessService` 没有实现；引擎与九张表照旧（宿主恒装数据库工作流） |
-| 页面与权限码下发 | 「流程中心」下的审批中心（`workflow.approvals`，不要权限）、流程定义（`workflow.definitions`）与流程实例（`workflow.instances`）不下发，权限码不进目录 |
+| 页面与权限码下发 | 「流程中心」下的发起中心（`workflow.launch`，不要权限）、审批中心（`workflow.approvals`，不要权限）、流程定义（`workflow.definitions`）、流程实例（`workflow.instances`）与审批效率（`workflow.statistics`）不下发，权限码不进目录 |
 | 前端 | 工作流模块随菜单不再出现，工作台的「我的待办」随审批中心页隐藏 |
 | 依赖审批的业务 | 授权申请照常列出、提交返回 503；约束规则的「需审批」处理记 `ACCESS_UNAVAILABLE_002`，见[约束规则与审批](./approval#授权申请) |
 
@@ -9613,11 +10252,11 @@ POST /api/tasks/{taskId}:complete
 
 ## 前端
 
-`src/modules/workflow`：审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`）、流程定义页（元数据弹窗、全屏设计器、发起弹窗）与流程实例页（详情抽屉、按节点状态着色的流程图），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
+`src/modules/workflow`：发起中心（按分类列出能发起的流程，填表发起，深链 `?name=`）、审批中心（待我审批、我已审批、抄送我的、我发起的四个页签与详情抽屉，深链 `?tab=` / `?instanceId=` / `?taskId=`；「待我审批」的工具条上有「代理设置」，勾选多条可「批量同意」；办理与批量同意的意见框旁有「常用意见」，点一条填入、把当前意见存为常用或打开管理抽屉；详情抽屉的办理区有退回（含退回给发起人）、转办、加签与减签，退回给发起人的待办只有「重新提交」，办过的人在下一步没人办理前可「撤销审批」）、流程定义页（元数据弹窗、全屏设计器、发起弹窗；行上的「推演」「复制」「导出」，勾选多条可一起导出，工具条上的「导入」读导出的文件）、流程实例页（详情抽屉、按节点状态着色的流程图；行上的「跳转」与详情里待办的「改派」）与审批效率页（时间范围与流程筛选，总览数字、节点用时表与审批人表），两个列表可按列排序，按住 Shift 点列追加次级排序。设计器是流程设计器 `@xihan-flow/*`（文档见 [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com)），`packages/designers` 把设计器预设的定义格式与 WorkflowJson 互相映射，面板只给后端 `activity-types` 列出的活动；接线细节见[设计器接入](../frontend/designers)。
 
 ## 进阶与大型项目建议
 
-- **流程定义当代码管**：定义是一份 JSON，可以从详情导出、放进仓库评审，再经 `workflow-definitions.create` + `publish` 发到各环境。受理人按编码引用，环境之间只要角色、部门、岗位编码一致即可复用。
+- **流程定义当代码管**：用 `workflow-definitions.export` 把定义导出成文件、放进仓库评审，再经 `workflow-definitions.import` 导入各环境（建成草稿）后 `publish`。受理人按编码引用，环境之间只要角色、部门、岗位编码一致即可复用。
 - **审批业务放进代码**：给业务写缺省定义（`DefaultDefinition`），每个分区第一次发起时自动建并发布；运营要调整就新建版本，不影响代码。
 - **控制波次长度**：一个波次里执行的节点数受 `XiHan:Workflow:MaxNodeExecutionsPerBurst` 限制，`ForEach` 的集合受 `MaxForEachItems` 限制，变量总大小受 `MaxVariablesBytes` 限制。大批量的工作别放进一个实例里循环，拆成子流程或交给任务调度。
 - **多节点部署**：实例锁与轮询领导权都在库里，不依赖 Redis；多个后端节点只有一个在轮询到期书签。消息代理配了 RabbitMQ 或 Redis Streams 时，通知处理器在各节点之间竞争消费（见[集群部署](../deployment/cluster)）。
@@ -9632,7 +10271,7 @@ POST /api/tasks/{taskId}:complete
 | 让业务单据走审批 | 实现 `IWorkflowBusinessHandler` 并 `AddWorkflowBusiness<T>()`，见[审批业务接入](./approval#审批业务接入) |
 | 新的受理人规则（如「项目经理」） | 实现框架的 `IAssigneeProvider`（规则类型名、按参数解析出用户 ID），在包的 `Configure` 里 `services.AddAssigneeProvider<T>()`；设计器的规则编辑器要能选到它，还要在前端的设计器接线里登记规则类型 |
 | 新的活动（如调用 ERP） | 实现框架的 `IActivity`（要补偿就同时实现 `ICompensableActivity`）并登记；设计器面板只列 `activity-types` 白名单里的活动，新活动要进白名单并在前端的设计器接线里登记 |
-| 订阅流程事件 | 订阅框架的 `workflow.*` 主题（`AddMessageHandler<T>(topic)`），按消息 ID 幂等处理；只关心审批结论的订阅公开事件 `basicapp.workflow.approval-completed` |
+| 订阅流程事件 | 订阅框架的 `workflow.*` 主题（`AddMessageHandler<T>(topic)`），按消息 ID 幂等处理；只关心审批结论的订阅公开事件 `basicapp.workflow.approval-completed`，跟进每条待办的订阅 `basicapp.workflow.task-*` |
 | 插件贡献审批业务 | 旁挂清单写 `workflow.business` 扩展点，见[插件](./plugins#审批业务) |
 
 ## 常见问题

@@ -611,7 +611,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `RunOnStartup` | `false`（Development 为 `true`） | 应用启动后执行一遍全部种子（种子可重复执行），失败即中断启动，跑完记一条 `Startup seeding completed.` 日志；关着时由 `seed` 命令或部署流程执行 |
-| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程与打印模板 |
+| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程、打印模板与报表 |
 | `SuperAdminPassword` | 空（Development 有开发用的值） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
 
 `RunOnStartup` 与 `EnableDemoData` 写了必须是 `true` / `false`。
@@ -624,7 +624,9 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | --- | --- | --- |
 | `Workbench` | 工作台 | 登录后落到第一个有权限的页面，前端把 `VITE_HOME_PATH` 留空 |
 | `Printing` | 打印模板 | 其他包登记的打印数据源没有消费方，见[打印模板](./backend/printing) |
+| `Reporting` | 报表设计、报表中心与数据大屏 | 其他包登记的报表数据集没有消费方，见[报表与数据大屏](./backend/reporting) |
 | `Chat` | 在线聊天与聊天审计 | 聊天 Hub 与附件上传端点不映射，Organization 的部门归属事件没有订阅方，见[在线聊天](./backend/chat) |
+| `Forms` | 表单模板与流程单据 | 流程不能绑定表单，已绑定的流程不能发起，发起中心显示未启用，见[表单与发起中心](./backend/forms) |
 | `Workflow` | 流程定义、流程实例与审批中心 | 引擎与它的表照旧（宿主恒装数据库工作流）；其他包登记的审批业务没有消费方，见[工作流](./backend/workflow) |
 | `CodeGeneration` | 代码生成（只在平台一侧） | 已登记的外部数据源连接不再建立，产物包下载端点不映射，见[代码生成](./backend/code-generation) |
 | `AI` | AI 提供商、提示词、知识库与助手 | 框架的工具目录与 MCP 工具照常，聊天照常、助手入口隐藏，见[AI 能力](./backend/ai) |
@@ -699,9 +701,11 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `AccessTokenMinutes` | `120` | 访问令牌有效期（分钟） |
-| `RefreshTokenDays` | `7` | 刷新令牌（会话）有效期（天） |
+| `RefreshTokenDays` | `7` | 刷新令牌（会话）有效期（天），每次刷新顺延 |
+| `SessionMaxDays` | `30` | 会话从登录起算最长存活几天，刷新顺延不超过它，到了即须重新登录 |
 | `MaxFailedAccessAttempts` / `LockoutMinutes` | `5` / `15` | 连续登录失败多少次锁定账号、锁定多久 |
 | `SessionCacheSeconds` | `30` | 会话门禁的缓存秒数；吊销会话最迟在这么久后对其他实例生效 |
+| `RefreshReuseGraceSeconds` | `30` | 刷新令牌轮换后的宽限秒数：刚作废的上一枚在这段时间内再来（两处同时刷新、响应丢了重发）只拒绝；过了宽限期或更早的令牌再来，即当令牌被复制，吊销那个会话并提醒本人 |
 | `CaptchaEnabled` / `CaptchaSeconds` | `true` / `300` | 密码登录是否要求图形验证码、验证码有效期 |
 | `LoginThrottleWindowSeconds` | `60` | 登录节流的固定窗口 |
 | `LoginThrottleAccountLimit` / `LoginThrottleIpLimit` | `5` / `30` | 每个窗口同一账号在同一地址、同一地址跨账号累计的失败上限 |
@@ -718,7 +722,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ### `BasicApp:Auth:OAuth`（第三方登录）
 
-第三方登录不分租户、不存库；启用且填了 `ClientId` 的提供方才出现在登录页。第三方账号要先在个人中心绑定本地账号才能登录，不自动建号。这一节宽松处理：停用的、没填 `ClientId` 的、类型认不出的与重名的提供方直接跳过，不报错。
+第三方登录不分租户、不存库；启用且填了 `ClientId` 的提供方才出现在登录页。第三方账号要先在个人中心绑定本地账号才能登录，不自动建号。这一节宽松处理：停用的、没填 `ClientId` 的、类型认不出的与重名的提供方直接跳过，不报错；只有微软的 `Audience` 与 GitLab 的 `BaseUrl` 写错启动即失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -750,10 +754,12 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 字段 | 说明 |
 | --- | --- |
 | `Name` | 路由与登录页用的名称（小写） |
-| `Provider` | 类型，不写即按 `Name` 判定：`github`、`gitee`、`google`、`qq`、`wechat`（别名 `weixin`）、`wecom`（别名 `workweixin`）、`lark`（别名 `feishu`）、`dingtalk` |
+| `Provider` | 类型，不写即按 `Name` 判定：`github`、`gitee`、`gitlab`、`google`、`microsoft`（别名 `microsoftaccount`）、`qq`、`wechat`（别名 `weixin`）、`wecom`（别名 `workweixin`）、`lark`（别名 `feishu`）、`dingtalk` |
 | `ClientId` / `ClientSecret` | 应用凭据（微信为 appid / secret，企业微信为 corpid / 应用的 corpsecret） |
 | `Enabled` / `DisplayName` | 缺省 `true`；登录页上的显示名，缺省同 `Name` |
 | `Mode` | `QrCode`（扫码，缺省）或 `Account`（账号授权：微信公众号网页授权、企业微信网页授权、飞书、钉钉账号登录） |
+| `Audience` | 微软收哪类账号：`common`（缺省，工作或学校账号与个人账号）、`organizations`（只收工作或学校账号）、`consumers`（只收个人账号）；限定某一个组织的目录属于企业单点登录，不在这里配 |
+| `BaseUrl` | GitLab 实例的地址，缺省 `https://gitlab.com`；自建实例写绝对的 http(s) 地址，不带查询串 |
 | `AgentId` / `CorpId` / `LoadMemberProfile` | 企业微信的应用 AgentId；钉钉限定组织；企业微信再取成员资料（姓名通常只在这里有） |
 | `Scopes` / `AuthorizationEndpoint` | 额外的授权范围（微信、企业微信整体替换缺省，其余追加）；授权页地址覆盖 |
 
@@ -780,7 +786,7 @@ BasicApp 自己的访问、异常、登录与变更日志，按月分表。写�
 
 ## `BasicApp:Files`
 
-上传、分片与签名下载地址；存储本身在后台「存储配置」里维护。这一节写错不报错：不合法或不是正数的值按缺省值处理。
+上传、分片、类型白名单与签名下载地址；存储本身在后台「存储配置」里维护。数值写错不报错：不合法或不是正数的值按缺省值处理；上传白名单写错（不是 `.` 加 1–19 个字母或数字，或含禁止的类型）启动失败。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -789,6 +795,10 @@ BasicApp 自己的访问、异常、登录与变更日志，按月分表。写�
 | `UploadPartBytes` | `8388608`（8 MiB） | 分片上传每片的大小；小于 5 MiB 时按 5 MiB，文件大到超过 10000 片时自动放大 |
 | `UploadLifetime` | `1.00:00:00` | 分片上传从发起到完成的时限 |
 | `LinkLifetime` / `MaxLinkLifetime` | `00:30:00` / `7.00:00:00` | 签名下载地址的缺省与最长有效期 |
+| `Upload:AllowedExtensions` | 空 | 文件库与业务表单的文件引用允许的扩展名（带点，不区分大小写）；空即内置的缺省白名单（常见图片、文档、表格、压缩包与音视频，不含 SVG、HTML 与宏文档）。可执行文件、脚本、网页与 SVG 写不进来 |
+| `Upload:AttachmentExtensions:<来源>` | 空 | 业务附件按来源另设的白名单，如 `chat`；没设的来源按 `AllowedExtensions` |
+
+头像、站点图片、导入源文件与插件包的类型是固定的，不受白名单影响；导出、导入结果等系统写的文件不核对。核对规则见[文件与存储](./backend/file#类型核对)。
 
 ## `BasicApp:Notification`
 
@@ -838,6 +848,12 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 
 时长的写法同上一节。
 
+## `BasicApp:Reporting`
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `MaxRows` | `20000` | 一次取数交回的明细行上限（1–200000）：超过即 `REPORTING_VALIDATION_007`、不截断；数据集可以声明更小的上限，导出中心逐页取、不受它限制。写错启动即失败，见[报表与数据大屏](./backend/reporting) |
+
 ## `BasicApp:Chat:Calls`
 
 语音与视频通话的穿透服务器（见[在线聊天](./backend/chat)）。媒体在两端的浏览器之间直连，直连不通时经 TURN 中继；都不配也能用，只是只有同一网段或能直连的两端打得通。配置写错启动即失败。
@@ -869,6 +885,14 @@ SignalR 的 Hub 参数，对全部 Hub 生效；缺省即 ASP.NET Core 的缺省
 | --- | --- | --- |
 | `Webhooks:RetryDelaySeconds` | `60,300,1800,7200,21600` | 失败后的重试间隔，逗号分隔的秒数（每项 1–604800，至多 20 项）：第 n 次尝试失败后隔第 n 项再试，用完即放弃；空串即不重试 |
 | `Webhooks:TimeoutSeconds` | `10` | 一次推送请求的超时（1–120） |
+
+## `BasicApp:Workflow`
+
+工作流模块自己的配置，启动时读取，写错的值启动即失败；引擎的配置见 [`XiHan:Workflow`](#xihan-workflow)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `UrgeCooldownMinutes` | `30` | 同一条待办两次催办之间至少隔多少分钟（≥ 1）；冷却中的待办这次不催，全部在冷却中时催办被拒并说明还要等多久 |
 
 ## `BasicApp:CodeGeneration`
 

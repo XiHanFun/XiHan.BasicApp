@@ -160,7 +160,7 @@ catch (error) {
 
 | `code` | 钩子 | 行为 |
 | --- | --- | --- |
-| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新）并重放；刷新也失败即回登录页 |
+| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新，标签页之间经 Web Locks 排队，别的标签页已换过即直接接过）并重放；刷新也失败即回登录页 |
 | `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 质询） | `onStepUpRequired` | 敏感操作要求最近验证过身份：弹统一的二次验证框（并发请求共用一个），通过即以换发的令牌重放原调用（截止时间重新算），取消即原调用以这个错误结束 |
 | `SECURITY_DENIED_008` | — | 模仿状态下调敏感操作：不弹框，正文换成 `getStepUpDelegatedMessage` 给的说明 |
 | `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页 |
@@ -179,7 +179,7 @@ catch (error) {
 | `downloadEndpoint(path)` | 下载：同样带令牌并在未认证时重放一次，返回 `{ blob, fileName }`（文件名取 `Content-Disposition`），再交给 `~/utils` 的 `downloadBlob` |
 | `endpointUrl(path)` | 普通端点或后端签发的相对地址补上接口前缀 |
 
-上传到文件库一律用 `~/files` 的 `uploadFile`（秒传、分片重试、中断续传）；文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
+上传到文件库一律用 `~/files` 的 `uploadFile`（类型预检、秒传、分片重试、中断续传；插件包传 `purpose: 'Plugin'`），别的上传入口（如聊天附件）先调 `assertUploadAllowed`，文件选择框的可选类型用 `uploadAccept`；文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
 
 ## 配置
 

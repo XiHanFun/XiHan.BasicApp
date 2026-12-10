@@ -6,8 +6,8 @@
 
 ## 机读资产
 
-- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 97 页正文
-- [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 33 页后端手册
+- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 99 页正文
+- [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 35 页后端手册
 - [llms-frontend.txt](https://basicapp.docs.xihanfun.com/llms-frontend.txt): 15 页前端手册
 - [llms-deployment.txt](https://basicapp.docs.xihanfun.com/llms-deployment.txt): 15 页部署
 - 每页 Markdown：把站点地址后缀成 `.md`，如 https://basicapp.docs.xihanfun.com/ai/agents.md
@@ -75,6 +75,7 @@
 - [开发流程](https://basicapp.docs.xihanfun.com/backend/development): 本页以 Settings 包的「新建参数」（`configs.create`）为例，走一遍在后端新增一个接口的完整步骤：从定契约到导出给前端。
 - [实体基类](https://basicapp.docs.xihanfun.com/backend/entity): BasicApp 的每个实体都从 `XiHan.BasicApp.Contracts/Entities/` 里的一组基类派生：选对基类，主键、并发戳、审计时间与操作人、软删除、租户列就都有了，仓储会自动维护它们。
 - [文件与存储](https://basicapp.docs.xihanfun.com/backend/file): 本页讲文件怎么落到存储里、怎么上传和下载，以及导出中心、导入任务与临时文件这几项建在文件之上的能力。
+- [表单与发起中心](https://basicapp.docs.xihanfun.com/backend/forms): 本页说明零代码表单的模板与版本、流程怎样绑定表单与设置字段权限、发起中心与办理时的表单，以及服务端的校验范围，适用于搭建审批流程的运营与接入流程的开发者。
 - [健康与可观测性](https://basicapp.docs.xihanfun.com/backend/health-observability): 本页讲后端自带的健康项、维护模式、服务监控、链路关联与弹性限制在功能上怎么工作，以及开发者怎么接入。
 - [架构总览](https://basicapp.docs.xihanfun.com/backend/introduction): BasicApp 后端是一个按业务域拆成能力包的 .NET 10 单体应用：每个包用一个 `Feature` 类显式登记自己的一切，宿主 `XiHan.BasicApp.Host` 把它们装到一起，所有业务都以「操作」的形式经同一条内核管道执行。
 - [日志审计](https://basicapp.docs.xihanfun.com/backend/logging): 本页讲 BasicApp 记哪几类业务日志、各自回答什么问题、怎么写入与查询、怎么用链路追踪把它们串起来，以及保留清理。
@@ -87,6 +88,7 @@
 - [插件](https://basicapp.docs.xihanfun.com/backend/plugins): 本页说明插件包的格式、脚本页面、扩展点、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
 - [打印模板](https://basicapp.docs.xihanfun.com/backend/printing): 本页说明打印模板的作用域、数据源登记、操作与权限、演示数据和模块开关，适用于接入单据打印的后端与前端开发者。
 - [实时推送](https://basicapp.docs.xihanfun.com/backend/realtime): 本页讲 Realtime 包怎么把服务端的变化推到浏览器：Hub 的登记、推送方法与受众、「提交后才推」的语义、在线状态，以及多实例下推送怎么跨实例送达。
+- [报表与数据大屏](https://basicapp.docs.xihanfun.com/backend/reporting): 本页说明报表的作用域与版本、数据集登记与按调用方取数、操作与权限、导出、演示数据和模块开关，适用于要做报表、给自建包登记数据集，或在业务页面里嵌报表的后端与前端开发者。
 - [请求生命周期](https://basicapp.docs.xihanfun.com/backend/request-lifecycle): 一次调用从进入宿主到返回响应，要先过宿主的 ASP.NET Core 中间件，再过 XiHan 的内核管道，最后才执行操作。
 - [定时任务](https://basicapp.docs.xihanfun.com/backend/scheduling): 本页讲作业怎么登记、在多实例里怎么只跑一次、内建了哪些作业，以及运行时怎么暂停、改计划、立即执行。
 - [系统设置](https://basicapp.docs.xihanfun.com/backend/settings): 本页讲参数配置、字典、业务编号与站点设置这几类「运行时可调」的数据：它们各自解决什么问题、平台与租户怎么共享与覆盖、代码怎么读，以及多实例下的行为。
@@ -97,7 +99,7 @@
 ## 前端手册
 
 - [常用组件](https://basicapp.docs.xihanfun.com/frontend/components): 本应用的界面组件来自两层：XiHan.UI 提供全部通用组件（`Xh*` 部件），`packages/components`（别名 `~/components`）在它之上做了一层薄封装与业务组合，统一表单控件的写法、编辑弹窗的外壳和几类反复出现的业务件。
-- [设计器接入](https://basicapp.docs.xihanfun.com/frontend/designers): 本页说明 BasicApp 前端怎样接入打印设计器与流程设计器，两款设计器共用的接线，以及前后端的分工；也给出接入表单、报表设计器的思路。
+- [设计器接入](https://basicapp.docs.xihanfun.com/frontend/designers): 本页说明 BasicApp 前端怎样接入打印、流程、表单与报表四款设计器，它们共用的接线，以及前后端的分工。
 - [开发流程](https://basicapp.docs.xihanfun.com/frontend/development): 本页以设置模块的参数页（`/settings/configs`）为例，讲前端新增一个页面从后端契约到门禁的完整步骤。
 - [灵动岛](https://basicapp.docs.xihanfun.com/frontend/dynamic-island): 灵动岛是屏幕顶部正中常驻的深色胶囊，用来呈现进行中的任务、刚完成的结果和需要一直看得见的状态（网络或实时连接断开、模仿登录）。
 - [页面引导](https://basicapp.docs.xihanfun.com/frontend/guide): 页面引导用 XiHan.UI 的 Tour 组件逐步高亮界面上的区域与按钮：遮罩盖住页面，高亮框落在目标上，旁边的气泡讲它做什么，底部有上一步、下一步与跳过。
@@ -110,7 +112,7 @@
 - [菜单与路由](https://basicapp.docs.xihanfun.com/frontend/routing): BasicApp 的业务路由不写在前端：后端各能力包登记页面，`auth.permissions` 按当前账号的权限下发菜单树，前端把菜单树装成动态路由，再按组件路径精确找到 `src/modules` 里的视图文件。
 - [Schema 驱动页面](https://basicapp.docs.xihanfun.com/frontend/schema-page): 本页说明列表页引擎 SchemaPage 的页面定义、资源适配器、导入导出与个人设置，适用于编写列表页的前端开发者。
 - [布局与主题](https://basicapp.docs.xihanfun.com/frontend/theme): 前端的外观由三部分拼成：XiHan.UI 的语义令牌决定组件怎么画，应用令牌与令牌桥决定这套令牌取什么值，偏好设置让每个用户在此之上调明暗、主色、圆角、密度与布局，并跨设备同步。
-- [新版欢迎页](https://basicapp.docs.xihanfun.com/frontend/welcome): 新版欢迎页是登录后首次进入一条新的版本线时出现一次的全屏欢迎层：各国问候由沙粒依次聚成又吹散，接着是欢迎主画面（标志与主版本号由沙粒循环聚散）、亮点导览和收尾，操作都在页面底部。
+- [新版欢迎页](https://basicapp.docs.xihanfun.com/frontend/welcome): 新版欢迎页是登录后首次进入一条新的版本线时出现一次的全屏欢迎层：各国问候由沙粒依次聚成又吹散，接着是欢迎主画面（标志与主版本号由沙粒循环聚散）、分章的亮点导览和收尾，操作都在页面底部。
 
 ## 部署
 

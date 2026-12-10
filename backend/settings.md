@@ -64,7 +64,8 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | `settings.site` | Settings | JSON | 站点设置（允许租户覆盖：租户的同键参数是它的品牌，只写要改的字段）：缺省系统名 `XiHan.BasicApp`、版权方 `XiHanFun`，写错的值保存时即拒绝，见下文[站点设置与租户品牌](#站点设置与租户品牌) |
 | `settings.business-time-zone` | Settings | 文本 | 业务时区（租户可覆盖，缺省 `UTC`）：业务日按它切，经 Contracts 的 `IBusinessClock` 读（`DayOfAsync` 给出某一时刻所在业务日的日期与 UTC 起止）；验证码的每日上限按它清零。写 IANA 时区名，认不出的保存即拒绝 |
 | `identity.password` | Identity | JSON | 密码策略（只认平台的）：最短长度、须含的字符、历史深度、有效天数与强制改密，写错的值保存时即拒绝，见[统一认证](./authentication#密码策略) |
-| `identity.two-factor` | Identity | JSON | 强制双因素（只认平台的）：`requiredForAll` 缺省 `false`，打开后所有账号都要开启双因素；只对部分账号要求时在角色上勾选，写错的值保存时即拒绝，见[统一认证](./authentication#强制双因素) |
+| `identity.two-factor` | Identity | JSON | 强制双因素与记住设备（只认平台的）：`requiredForAll` 缺省 `false`，打开后所有账号都要开启双因素，只对部分账号要求时在角色上勾选；`rememberDeviceDays` 缺省 30（0–365，0 即不提供「记住这台设备」）。写错的值保存时即拒绝，见[统一认证](./authentication#强制双因素)与[可信设备](./authentication#可信设备) |
+| `identity.security-alerts` | Identity | JSON | 安全提醒（只认平台的）：`email` 缺省 `true`（高危提醒一并发邮件）、`cooldownMinutes` 缺省 15（被动触发的提醒同一账号同一类多久只发一条，0–1440）、`twoFactorFailureThreshold` 缺省 3（一次登录的第二步连错几次即提醒，1–20）；写错的值保存时即拒绝，见[统一认证](./authentication#安全通知) |
 | `identity.impersonation` | Identity | JSON | 模仿登录（租户可覆盖）：`sessionMinutes` 缺省 30、`notifyTarget` 缺省 `true`；写错即不能发起，见[统一认证](./authentication#模仿登录) |
 | `access.security.login-auto-ban` | Access | JSON | 登录失败自动封禁（只认平台的，缺省关闭），见[访问策略](./access-policy#登录失败自动封禁) |
 | `auditing.retention-days` | Auditing | 数字 | 日志保留天数（1–3650，只认平台的）；不给缺省值，为空即配置项 `BasicApp:Auditing:DefaultRetentionDays`（缺省 180） |
@@ -74,6 +75,8 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | `openplatform.inbound-webhooks.retention-days` | OpenPlatform | 数字 | 入站报文保留天数（1–3650，缺省 30，只认平台的）：作业 `openplatform.inbound-webhooks.cleanup` 删掉更早的入站 Webhook 报文；写错即清理失败 |
 | `openplatform.webhook-deliveries.retention-days` | OpenPlatform | 数字 | Webhook 投递记录保留天数（1–3650，缺省 30，只认平台的）：作业 `openplatform.webhook-deliveries.cleanup` 删掉更早入队、已经结束的出站 Webhook 投递记录（还在等待的不删）；写错即清理失败 |
 | `openplatform.api-credential-rate-limit` | OpenPlatform | JSON | 开放接口凭证的缺省额度（租户可覆盖）：`{"permits":0,"periodSeconds":60}`，每个凭证每 `periodSeconds` 秒（1–86400）最多调用 `permits` 次（0 即不限，至多 1000000），超出返回 429；凭证上单独设了额度的不看它，见[开放平台](./open-api) |
+| `maintenance.job-alert` | Maintenance | JSON | 作业失败告警（只认平台的）：`{"isEnabled":true,"roleCodes":["admin"],"cooldownMinutes":30,"email":true}`，最终失败与运行失联时给 `roleCodes`（1–20 个平台角色）的成员发站内信，`email` 为真且邮件通道可用时一并发邮件，同一作业 `cooldownMinutes` 分钟（0–1440）内只发一条；写错即告警失败，见[定时任务](./scheduling#失败告警) |
+| `tenancy.expiry-reminder` | Tenancy | JSON | 租户到期提醒（只认平台的）：`{"isEnabled":true,"days":[30,7,1],"tenantRoleCodes":["admin"],"platformRoleCodes":["admin"],"email":true,"sms":false}`，到期前 `days`（1–10 个、1–365 天）天给租户所有者与 `tenantRoleCodes` 角色的成员发站内信，同时给 `platformRoleCodes` 平台角色的成员发一条（空数组即不发；两组角色各至多 20 个），`email`、`sms` 为真且通道可用时一并发邮件、短信；写错的值保存时即拒绝，见[多租户 SaaS](./multi-tenancy#到期提醒) |
 | `chat.policy` | Chat | JSON | 聊天策略（Chat 模块开着才有，敏感词租户可覆盖）：`retentionDays`（消息与通话记录的保留天数，1–3650，缺省 365）与 `sensitiveWords`；写错即失败，不按错误的值删数据或放过敏感词 |
 
 ## 字典

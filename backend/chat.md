@@ -214,7 +214,7 @@ BasicApp 把三件事分开：
 | `chat-audit` | `list`、`get`、`members`、`list-calls`（都只读） |
 | `chat-calls` | `active`、`ongoing`、`settings`、`ice-servers`（只读）；`start`、`accept`、`reject`、`join`、`hangup` |
 
-普通端点 `POST /api/chat-messages/attachments` 上传附件（multipart 字段 `file`，要 `chat.chat-messages.send`，访问日志记作 `chat-messages.upload`）。
+普通端点 `POST /api/chat-messages/attachments` 上传附件（multipart 字段 `file`，要 `chat.chat-messages.send`，访问日志记作 `chat-messages.upload`）。附件类型按 `BasicApp:Files:Upload:AttachmentExtensions:chat` 核对，没设同文件的通用白名单（见[类型核对](./file#类型核对)）；录音是 `.webm`、`.m4a` 或 `.ogg`，另设白名单时要带上。
 
 | 权限码 | 说明 |
 | --- | --- |

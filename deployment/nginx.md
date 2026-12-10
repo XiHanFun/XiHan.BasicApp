@@ -38,7 +38,7 @@ sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
 
 | 变量 | 缺省 | 部署时注意 |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | 空（同源） | 留空即接口、文件直链与 Hub 都走页面同源，按本页配置即可。填成别的源时必须是 `https://`，并在后端 [`BasicApp:Cors`](../configuration#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源 |
+| `VITE_API_BASE_URL` | 空（同源） | 留空即接口、文件直链与 Hub 都走页面同源，按本页配置即可。填成别的源时必须是 `https://`，并在后端 [`BasicApp:Cors`](../configuration#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源；不同源时浏览器不带设备 Cookie，每次登录都算新设备、「记住这台设备」不起作用（见[可信设备](../backend/authentication#可信设备)） |
 | `VITE_ROUTER_HISTORY` | `hash` | 改成 `history` 时依赖 `location /` 的 `try_files … /index.html` 回退，本页配置已经写了 |
 | `VITE_BASE` | `/` | 静态资源按站点根引用，前端目前要部署在站点根路径 |
 

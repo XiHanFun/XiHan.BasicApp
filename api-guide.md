@@ -271,7 +271,7 @@ curl -X POST http://localhost:9710/api/users:list \
 
 | 端点 | 说明 |
 | --- | --- |
-| `POST /api/files/upload` | `multipart/form-data` 上传（字段 `file`），返回与 `files.get` 相同的响应 |
+| `POST /api/files/upload` | `multipart/form-data` 上传（字段 `file`），返回与 `files.get` 相同的响应；类型按白名单与文件头核对，可收的类型由 `files.upload-policy` 给出 |
 | `GET /api/files/{id}/content` | 按身份读取内容，支持 `Range` |
 | `POST /api/import-tasks/upload` | 上传导入源文件（CSV 或 XLSX），再用 `import-tasks.submit` 提交 |
 | `POST /api/profile/avatar` | 上传头像（只要求登录，JPEG / PNG，不超过 2 MB） |

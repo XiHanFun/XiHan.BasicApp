@@ -123,12 +123,13 @@
 
 ## 接设计器
 
-BasicApp 前端已接入两款设计器，表单设计器与报表设计器还没有接入：
+BasicApp 前端已接入三款设计器，表单设计器还没有接入：
 
 | 设计器 | 前端包 | 用在 |
 | --- | --- | --- |
 | 流程设计器 | `frontend/packages/designers`（`@xihan-flow/*`） | 工作流定义 |
 | 打印设计器 | `frontend/packages/printing`（`@xihan-print/*`） | 打印模板 |
+| 报表设计器 | `frontend/packages/reporting`（`@xihan-report/*`） | 报表设计、报表中心与数据大屏 |
 
 设计器包的版本在 `frontend/pnpm-workspace.yaml` 的 `catalog` 里统一管理。常见的二次开发不用碰设计器本身：
 
@@ -138,10 +139,11 @@ BasicApp 前端已接入两款设计器，表单设计器与报表设计器还�
 | 让单据走审批 | 实现 `IWorkflowBusinessHandler`，`AddWorkflowBusiness<THandler>()` 登记 | 同一业务码登记两次宿主启动即失败；回写在流程的事务里，只做本库的事 |
 | 新的受理人规则 | 实现框架的 `IAssigneeProvider` 并 `AddAssigneeProvider<T>()`，前端设计器接线里登记规则类型 | 前后端两处都要登记，漏一处设计器里选不到 |
 | 新的流程活动 | 实现框架的 `IActivity` 并登记，进活动类型白名单，前端设计器接线里登记 | 通用的活动类型属于框架，应回 XiHan.Framework 加 |
+| 给自己的数据做报表 | 实现 `IReportDataset`（复用列表查询），业务包 `Configure` 里 `AddReportDataset<T>(definition)` 登记字段、参数与权限码；报表由运营在报表设计页设计 | 报表按字段名取数，改了字段名，用到它的报表保存与发布都会被拒绝 |
 
-要接入表单或报表设计器，照 `packages/designers` 与 `packages/printing` 的写法新建一个前端包包装它的 Web Components，模板的存储、权限与取数在后端新建一个包来做。这是一项新功能，工作量按「新模块」估。设计器只负责 schema 与事件，元素、模板 schema 与运行时元素的问题回对应设计器的仓库修：[表单设计器](https://form.docs.xihanfun.com/)、[报表设计器](https://report.docs.xihanfun.com/)、[流程设计器](https://flow.docs.xihanfun.com/)、[打印设计器](https://print.docs.xihanfun.com/)。
+要接入表单设计器，照 `packages/reporting` 的写法新建一个前端包包装它的 Web Components，定义的存储与权限在后端新建一个包来做。这是一项新功能，工作量按「新模块」估。设计器只负责 schema 与事件，元素、模板 schema 与运行时元素的问题回对应设计器的仓库修：[表单设计器](https://form.docs.xihanfun.com/)、[报表设计器](https://report.docs.xihanfun.com/)、[流程设计器](https://flow.docs.xihanfun.com/)、[打印设计器](https://print.docs.xihanfun.com/)。
 
-接入方式见[设计器接入](../frontend/designers)、[打印模板](../backend/printing)与[工作流](../backend/workflow)。
+接入方式见[设计器接入](../frontend/designers)、[打印模板](../backend/printing)、[工作流](../backend/workflow)与[报表与数据大屏](../backend/reporting)。
 
 ## 写插件
 

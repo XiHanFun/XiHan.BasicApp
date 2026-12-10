@@ -141,11 +141,13 @@ frontend/
 | 任务 | 命令 |
 | --- | --- |
 | 安装 | `pnpm install --no-frozen-lockfile` |
+| 全新安装 | `pnpm reinstall`（删掉各包的 `node_modules` 与本地锁文件，Vite、Vitest 的缓存一并清掉，再重新解析；先停开发服务器） |
 | 开发 | `pnpm dev`（`http://localhost:9100`） |
 | 生成契约 | `pnpm gen:contracts` |
 | 综合检查 | `pnpm check` |
 | 单测 | `pnpm test` |
 | 构建 | `pnpm build` |
+| 全新打包 | `pnpm build:fresh`（先全新安装再构建） |
 | 端到端冒烟 | `pnpm e2e`（见[开发流程](./development#端到端冒烟)） |
 | 构建插件前端 | `pnpm plugin:build --name <短名> --root <源码目录> --out <产物目录>`（见[插件](../backend/plugins)） |
 

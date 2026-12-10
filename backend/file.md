@@ -4,7 +4,7 @@
 
 本页讲文件怎么落到存储里、怎么上传和下载，以及导出中心、导入任务与临时文件这几项建在文件之上的能力。适合要在业务里存取文件的后端开发者，以及配置存储、排查上传下载问题的运维人员。
 
-Files 包（Tier 2）在框架对象存储（`IBlobStore`）之上管理存储配置、文件与多副本、秒传、签名地址、分片上传，以及导出中心、导入任务与导入历史。配置在 `BasicApp:Files`，写错不报错，不合法或不是正数的值按缺省值处理，见[配置参考](../configuration)。
+Files 包（Tier 2）在框架对象存储（`IBlobStore`）之上管理存储配置、文件与多副本、秒传、签名地址、分片上传，以及导出中心、导入任务与导入历史。配置在 `BasicApp:Files`：数值写错不报错，不合法或不是正数的值按缺省值处理；上传白名单写错启动失败。见[配置参考](../configuration)。
 
 ## 概念
 
@@ -99,6 +99,7 @@ S3 兼容配置有一个「条件写入」开关（`conditionalWrites`，缺省�
 | `files.set-status` | `files.files.update` | `Normal` / `Archived` 归档恢复；`Corrupted` 由校验产生，已损坏的要先换一个校验通过的主副本 |
 | `files.delete` | `files.files.delete` | 批量；不再被别的文件用到的内容随之从存储删除 |
 | `files.fast-upload` | `files.files.create` | 秒传：同一侧已有相同内容的正常文件即直接建记录，没命中返回空，前端再走普通上传 |
+| `files.upload-policy` | 登录即可 | 当前一侧上传的类型规则（见[类型核对](#类型核对)），前端上传前据此先拦 |
 | `files.set-primary-storage` / `verify-storage` / `set-storage-status` | `files.files.update` | 换主副本（目标须正常且校验过）、按 SHA-256 校验、停用副本（主副本不能停用） |
 | `files.copy-storage` | `files.files.update` | 从主副本复制到另一条本侧或平台的启用配置，得到正常、已校验的非主副本；同一配置只放一份（`FILES_CONFLICT_011`），停用的配置不收（`FILES_CONFLICT_012`），主副本读出的内容与记录不符先校验（`FILES_CONFLICT_013`） |
 | `files.presign` | 登录即可，按访问级别判定 | 换限时签名地址；归档或损坏的文件换不到，换一次记一次下载 |
@@ -107,7 +108,7 @@ S3 兼容配置有一个「条件写入」开关（`conditionalWrites`，缺省�
 
 | 端点 | 说明 |
 | --- | --- |
-| `POST /api/files/upload` | 宿主映射的普通端点，`multipart/form-data`（字段 `file`，可选 `accessLevel`、`isTemporary`、`expiresAt`、`tags`、`remark`），要 `files.files.create`；上限 `BasicApp:Files:MaxUploadBytes`（100 MiB）；受租户存储配额约束 |
+| `POST /api/files/upload` | 宿主映射的普通端点，`multipart/form-data`（字段 `file`，可选 `accessLevel`、`isTemporary`、`expiresAt`、`tags`、`remark`、`purpose`），要 `files.files.create`；上限 `BasicApp:Files:MaxUploadBytes`（100 MiB）；受租户存储配额约束；类型按 `purpose`（缺省 `General`，插件包 `Plugin`）的白名单与文件头核对 |
 | `GET /api/files/{id}/content` | 已登录调用方按访问级别读当前一侧的文件内容（给接口客户端用），支持单个区间的 `Range`（206，不可满足 416）；`download=true` 以附件下载 |
 | `POST /api/profile/avatar` | 头像（字段 `file`）：只要求登录，按文件头认 JPEG / PNG，不超过 2 MB；存平台侧、公开级别，跟着用户走、不计入租户配额；去掉头像走 `profile.remove-avatar` |
 
@@ -115,13 +116,35 @@ S3 兼容配置有一个「条件写入」开关（`conditionalWrites`，缺省�
 
 预览读内容、以附件下载前只取第一个字节探一下（`Range: bytes=0-0`），都是浏览器跨域取签名地址，所以 S3 兼容存储的桶要给前端的来源放行 `GET`（CORS 规则）；没放行时预览失败，下载提示文件暂时无法下载。
 
-内容类型是上传方给的，所以签名地址与 `GET /api/files/{id}/content` 都只让图片（PNG、JPEG、GIF、WebP、BMP、AVIF，不含 SVG）、音视频、PDF 与纯文本内联打开，别的类型（HTML、SVG、XML 等）即使不要 `download` 也以附件下载。宿主的响应一律带 `X-Content-Type-Options: nosniff`；`/blobs` 的响应除 PDF 外都在沙箱里（`Content-Security-Policy: sandbox`），上传的脚本拿不到前端的源。这是对存储型 XSS 的防护：用户上传的 HTML 不能在应用的源下执行。
+上传入口已经拒收网页与 SVG、核对过内容与扩展名（见[类型核对](#类型核对)），系统自己写的文件不过这道核对，所以下载侧照样兜底：签名地址与 `GET /api/files/{id}/content` 都只让图片（PNG、JPEG、GIF、WebP、BMP、AVIF，不含 SVG）、音视频、PDF 与纯文本内联打开，别的类型（HTML、SVG、XML 等）即使不要 `download` 也以附件下载。宿主的响应一律带 `X-Content-Type-Options: nosniff`；`/blobs` 的响应除 PDF 外都在沙箱里（`Content-Security-Policy: sandbox`），上传的脚本拿不到前端的源。这是对存储型 XSS 的防护：用户上传的 HTML 不能在应用的源下执行。
 
 普通端点经宿主的端点过滤器登记审计身份，访问日志按 `files.upload`、`files.content` 记录。
 
+### 类型核对 {#类型核对}
+
+上传按用途取白名单，先看扩展名、再看内容开头（文件头）：
+
+| 用途 | 白名单 |
+| --- | --- |
+| 通用（文件库、业务表单的文件引用） | `BasicApp:Files:Upload:AllowedExtensions`；不配即内置的缺省（常见图片、文档、表格、压缩包与音视频，不含 SVG、HTML 与宏文档） |
+| 插件包（`purpose` 为 `Plugin`） | `.xhplugin`、`.zip`，只在平台一侧收 |
+| 导入的源文件 | `.csv`、`.xlsx` |
+| 业务附件（`IAttachmentFiles`） | `BasicApp:Files:Upload:AttachmentExtensions:<来源>`（聊天是 `chat`），没设的来源同通用 |
+| 头像、站点图片 | 固定：头像 PNG / JPEG，站点图片 PNG / JPEG / WebP / ICO，按文件头认，不看扩展名 |
+
+- 扩展名不在白名单、在禁止列表（可执行文件、脚本、网页、SVG、快捷方式等，写进白名单启动失败）或没有扩展名的，报 `FILES_VALIDATION_026`。
+- 文件头与扩展名不符的报 `FILES_VALIDATION_027`。图片、PDF、Office、压缩包与音视频按签名认；`.txt`、`.md`、`.csv`、`.json`、`.xml` 要是文本，且不以可执行文件或脚本（`#!`、`<?php`、`<%`）开头；白名单里有、签名表里没有的扩展名只排除可执行文件与脚本开头。
+- 普通上传与业务附件读完内容后核对；分片上传发起时看扩展名，完成时拼好回读、取文件头再核对，不合的对象删掉、上传记为失败；秒传看不到内容，扩展名照样核对，只认与新扩展名同一种内容的已有文件，否则按没命中回答，前端退回普通上传、在那里按文件头核对。
+- 核对过的文件，内容类型按扩展名定，不信上传方给的；同一容器的音频写法保留（录音的 `audio/webm`）。
+- 系统自己写的文件（导出与导入结果、临时文件、代码生成产物包）不核对。
+- 每次拒收记一条 Warning 日志，带一侧、用户、扩展名与错误码。
+
+`files.upload-policy`（`GET /api/files:upload-policy`）给出当前一侧的这些白名单与单个文件的大小上限，租户一侧的插件包为空；前端上传前据此先拦、给文件选择框填可选类型，后端照样核对。
+
+
 ### 分片上传（大文件）
 
-分片上传的操作都要 `files.files.create`，大小上限与存储配额同普通上传：
+分片上传的操作都要 `files.files.create`，大小上限、存储配额与类型核对同普通上传（`files.start-upload` 带 `purpose`）：
 
 ```text
 files.start-upload        发起，得到 uploadId 与分片大小（BasicApp:Files:UploadPartBytes，缺省 8 MiB，不小于 5 MiB）
@@ -132,14 +155,15 @@ files.complete-upload     按存储里已上传的分片拼成对象（不用客
 files.abort-upload        放弃，丢弃已上传的分片
 ```
 
-上传会话从发起起 `BasicApp:Files:UploadLifetime`（1 天）后过期，作业 `files.uploads.expire` 每小时清理并放弃存储里的分片。完成时缺片或总大小不符（`FILES_CONFLICT_009` / `010`）可以补传后再完成；拼好后回读的大小仍与声明的不符时，对象删掉、上传记为失败（`Failed`），只能重新发起。完成时回读算出的内容若与同一侧已有的正常文件相同，新记录共用已有的对象，刚拼好的对象随即删掉。
+上传会话从发起起 `BasicApp:Files:UploadLifetime`（1 天）后过期，作业 `files.uploads.expire` 每小时清理并放弃存储里的分片。完成时缺片或总大小不符（`FILES_CONFLICT_009` / `010`）可以补传后再完成；拼好后回读的大小仍与声明的不符、或文件头与扩展名不符（`FILES_VALIDATION_027`）时，对象删掉、上传记为失败（`Failed`），只能重新发起。完成时回读算出的内容若与同一侧已有的正常文件相同，新记录共用已有的对象，刚拼好的对象随即删掉。
 
 前端上传到文件库都走公共包 `~/files` 的 `uploadFile`（文件管理页与业务表单里的文件引用控件 `XFileRefUpload` 共用），按这个顺序走：
 
-1. 200 MiB 以内、浏览器有 Web Crypto（HTTPS 或 localhost）时，先算 SHA-256 试 `files.fast-upload`。命中即直接得到新文件；没命中或探测失败照常上传。
-2. 16 MiB 以内一次请求传完。更大的走分片：每批至多签 100 片、3 片并发，一片失败了换新签名地址重试，至多 3 次，间隔 1 秒、2 秒。
-3. 网络不通、超时、限流或服务端错误导致中断时，上传会话留着，浏览器本地记下它。用户在同一个浏览器里以同样的附加信息再传同一个文件（名称、大小、修改时间都相同），先经 `files.upload-session` 取回会话，只补缺的分片；会话已过期或已结束就重新发起。
-4. 中止和其他失败（如签名一直被拒）调用 `files.abort-upload` 放弃。
+1. 先按 `files.upload-policy`（整页取一次）核对扩展名与大小，不合的直接提示原因、不发请求；插件包传 `purpose: 'Plugin'`。
+2. 200 MiB 以内、浏览器有 Web Crypto（HTTPS 或 localhost）时，先算 SHA-256 试 `files.fast-upload`。命中即直接得到新文件；没命中或探测失败照常上传。
+3. 16 MiB 以内一次请求传完。更大的走分片：每批至多签 100 片、3 片并发，一片失败了换新签名地址重试，至多 3 次，间隔 1 秒、2 秒。
+4. 网络不通、超时、限流或服务端错误导致中断时，上传会话留着，浏览器本地记下它。用户在同一个浏览器里以同样的附加信息再传同一个文件（名称、大小、修改时间都相同），先经 `files.upload-session` 取回会话，只补缺的分片；会话已过期或已结束就重新发起。
+5. 中止和其他失败（如签名一直被拒）调用 `files.abort-upload` 放弃。
 
 ## 导出中心 {#导出中心}
 
@@ -166,7 +190,7 @@ CSV 是带 BOM 的 UTF-8；单元格以 `=`、`+`、`-`、`@`、制表符或换�
 
 过了到期时间的临时文件由作业 `files.temporary.purge` 每小时清理：平台与各租户逐批删掉（文件与副本软删除，同删除操作），存储里不再被别的副本引用的对象一起删；一批 100 条、一侧一次至多 20 批，积压的留给下一次。没标为临时的文件即使写了到期时间也不删；读取侧本来就按到期拒绝，不等作业。
 
-业务附件（如聊天以会话为访问范围）经 Contracts 的 `IAttachmentFiles` 存取：按调用方所在的一侧存、记上来源，访问级别「需要授权」；业务按自己的范围核对之后签出地址，不要通用的文件权限，文件管理照旧要 `files.files.read`。
+业务附件（如聊天以会话为访问范围）经 Contracts 的 `IAttachmentFiles` 存取：按调用方所在的一侧存、记上来源，访问级别「需要授权」，类型按来源的白名单核对（见[类型核对](#类型核对)）；业务按自己的范围核对之后签出地址，不要通用的文件权限，文件管理照旧要 `files.files.read`。
 
 ## 导入任务 {#导入任务}
 
@@ -243,6 +267,9 @@ CSV 是带 BOM 的 UTF-8；单元格以 `=`、`+`、`-`、`@`、制表符或换�
 
 **上传报 `OBJECTSTORAGE_UNAVAILABLE_003`？**
 存储服务不认条件写入。确认服务类型后，在存储配置里关掉「条件写入」。
+
+**上传报 `FILES_VALIDATION_026` 或 `027`？**
+026 是扩展名不在这个用途的白名单里（或在禁止列表、没有扩展名），确实要收的类型加进 `BasicApp:Files:Upload:AllowedExtensions`（业务附件加进对应来源的 `AttachmentExtensions`）；027 是文件内容与扩展名不符，多半是改过扩展名，用原来的扩展名上传。
 
 **预览失败、下载提示暂时无法下载？**
 多半是 S3 兼容存储的桶没给前端的来源放行跨域 `GET`。在桶的 CORS 规则里加上前端的地址。

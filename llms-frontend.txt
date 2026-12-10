@@ -224,7 +224,7 @@ async function onSubmit() {
 
 # 设计器接入
 
-本页说明 BasicApp 前端怎样接入打印设计器与流程设计器，两款设计器共用的接线，以及前后端的分工；也给出接入表单、报表设计器的思路。适用于要改设计器页面、在业务里调打印，或要再接一款设计器的前端开发者。
+本页说明 BasicApp 前端怎样接入打印、流程、表单与报表四款设计器，它们共用的接线，以及前后端的分工。适用于要改设计器页面、在业务里调打印、填表或嵌报表的前端开发者。
 
 设计器本身的用法（元素属性、事件、扩展点、模板格式）见各自的文档站：
 
@@ -232,8 +232,8 @@ async function onSubmit() {
 | --- | --- | --- | --- |
 | 打印设计器 | `@xihan-print/*` | 已接入：打印模板页、业务页面打印 | [print.docs.xihanfun.com](https://print.docs.xihanfun.com/) |
 | 流程设计器 | `@xihan-flow/*` | 已接入：流程定义页、流程图查看 | [flow.docs.xihanfun.com](https://flow.docs.xihanfun.com/) |
-| 表单设计器 | `@xihan-form/*` | 尚未内置 | [form.docs.xihanfun.com](https://form.docs.xihanfun.com/) |
-| 报表设计器 | `@xihan-report/*` | 尚未内置 | [report.docs.xihanfun.com](https://report.docs.xihanfun.com/) |
+| 表单设计器 | `@xihan-form/*` | 已接入：表单模板页、发起中心与审批详情的填表 | [form.docs.xihanfun.com](https://form.docs.xihanfun.com/) |
+| 报表设计器 | `@xihan-report/*` | 已接入：报表设计页、报表中心、数据大屏 | [report.docs.xihanfun.com](https://report.docs.xihanfun.com/) |
 
 ## 设计器在这里是什么
 
@@ -241,11 +241,11 @@ async function onSubmit() {
 
 | 宿主职责 | 在 BasicApp 里 |
 | --- | --- |
-| 持久化 | 后端能力包的操作（`print-templates.*`、`workflow-definitions.*`） |
+| 持久化 | 后端能力包的操作（`print-templates.*`、`workflow-definitions.*`、`form-templates.*`、`reports.*`） |
 | 权限 | 后端操作的权限码；前端按同一个码隐藏按钮 |
-| 取数 | 打印走数据源目录与业务页面交来的数据；流程走后端的活动类型目录 |
-| 服务端复核 | 打印模板保存时做最小结构校验；流程定义发布时做结构校验 |
-| 界面接线 | `packages/designers` 与 `packages/printing` |
+| 取数 | 打印走数据源目录与业务页面交来的数据；流程走后端的活动类型目录；填表走流程绑定的已发布模板与单据；报表经取数回调按查看人调 `report-datasets.query` |
+| 服务端复核 | 打印模板保存时做最小结构校验；流程定义发布时做结构校验；表单模板发布时做结构校验，提交的数据按模板与字段权限复核；报表保存与发布时核对结构与用到的数据集 |
+| 界面接线 | `packages/designers`、`packages/printing` 与 `packages/reporting` |
 
 这样分的好处是设计器可以单独发版、单独测试，BasicApp 升级设计器时只动接线层；代价是要写一层接线，把语言、图标、设置这些应用里的东西接到 Web Components 上。下面讲的就是这层接线。
 
@@ -253,31 +253,33 @@ async function onSubmit() {
 
 <FeDesignerWiringDiagram />
 
-模块页面不直接依赖 npm 上的设计器包，而是经应用内的两个包取：
+模块页面不直接依赖 npm 上的设计器包，而是经应用内的几个包取：
 
 - `~/printing`（`packages/printing`）：打印的公共能力，任何模块都可以用它打印；
-- `~/designers`（`packages/designers`）：设计器共用的接线，以及流程设计器的接口与 WorkflowJson 换算。
+- `~/reporting`（`packages/reporting`）：报表的公共能力：数据集目录与报表定义的换算、带缓存的取数回调、工作簿与导出中心的导出，任何模块都可以用它嵌报表；
+- `~/designers`（`packages/designers`）：设计器共用的接线，流程设计器的接口与 WorkflowJson 换算，以及表单设计器、渲染器的接口与按字段权限填表。
 
-这样设计器包的升级、换名、拆分只影响这两个包，业务模块不跟着改。
+这样设计器包的升级、换名、拆分只影响这几个包，业务模块不跟着改。
 
 ## 依赖与引入
 
 | 位置 | 内容 |
 | --- | --- |
-| `frontend/pnpm-workspace.yaml` | catalog 里声明 `@xihan-print/*`、`@xihan-flow/*` 与 `@xihan-ui/*` 的版本范围，是唯一的版本约束 |
+| `frontend/pnpm-workspace.yaml` | catalog 里声明 `@xihan-print/*`、`@xihan-flow/*`、`@xihan-form/*`、`@xihan-report/*` 与 `@xihan-ui/*` 的版本范围，是唯一的版本约束 |
 | `packages/printing/package.json` | `@xihan-print/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`web-components` 等，都写 `catalog:` |
-| `packages/designers/package.json` | `@xihan-flow/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`icons`、`web-components` 等 |
+| `packages/designers/package.json` | `@xihan-flow/core`、`runtime`、`designer`，`@xihan-form/core`、`runtime`、`designer`，以及 `@xihan-ui/designer-kit`、`designer-shell`、`icons`、`web-components` 等 |
+| `packages/reporting/package.json` | `@xihan-report/core`、`runtime`、`designer`，以及 `@xihan-ui/expression`、`viz`、`xlsx`、`designer-shell`、`web-components` 等 |
 | `vite.config.ts` | `isCustomElement: tag => tag.startsWith('xh-')`，让 Vue 把 `xh-` 标签当原生元素，不去解析成组件 |
 
 设计器代码按需加载，不进首屏：
 
-- 编辑页在组件 `setup` 里调 `ensurePrintDesigner()`（`~/printing/designer`）或 `ensureFlowDesigner()`（`~/designers/flow-designer`）注册元素，可重复调用；设计器的代码与样式随这两个子路径一起引入，包入口不导出它们。
-- 只看流程图的页面用 `ensureFlowViewer()`（`~/designers/flow`），不带上设计器的代码。
+- 编辑页在组件 `setup` 里调 `ensurePrintDesigner()`（`~/printing/designer`）、`ensureFlowDesigner()`（`~/designers/flow-designer`）、`ensureFormDesigner()`（`~/designers/form-designer`）或 `ensureReportDesigner()`（`~/reporting/designer`）注册元素，可重复调用；设计器的代码与样式随这几个子路径一起引入，包入口不导出它们。
+- 只看流程图的页面用 `ensureFlowViewer()`（`~/designers/flow`），填表的页面用 `ensureFormRenderer()`（`~/designers/form`），只看报表的页面用 `ensureReportViewer()`（`~/reporting/viewer`），都不带上设计器的代码。
 - 打印的排版运行时与本地打印客户端的 SDK 在第一次打印时才加载（`loadPrintRuntime`），整个页面共用一个客户端连接，第一次用到时才连。
 
 ## 共用接线
 
-`packages/designers` 放每款设计器都要的接线，打印与流程两款共用，长相与行为一致：
+`packages/designers` 放每款设计器都要的接线，四款共用，长相与行为一致：
 
 | 能力 | 入口 | 做什么 |
 | --- | --- | --- |
@@ -386,32 +388,51 @@ await directPrintByCode('demo.delivery-note', data, { title: '送货单' })
 
 发布被后端拒绝时，响应的字段级错误按 JSON 路径（如 `nodes[2].properties.Cron`）落到对应的节点与连线上：页面打开草稿的设计器，把问题标在图上。
 
+## 表单设计器
+
+### 页面
+
+- 表单模板页（`src/modules/forms/views/templates`）：列表与元数据弹窗在页面里，「设计」满屏打开 `FormTemplateEditor`，它承载 `<xh-form-designer>`；保存只写草稿，「发布」（菜单栏「文件」与工具栏）把草稿定成新版本，没有修改权限时设计器只读。
+- 流程设计器的「表单设置」（`FormSettingsModal`）选模板、可发起范围与字段 × 节点的权限，写回定义文档后整份换进画布，可撤销。
+- 发起中心与审批详情用 `WorkflowFormView` 填表，它承载 `<xh-form-renderer>`。
+
+### 按字段权限填表
+
+`~/designers/form` 的 `applyFormAccess(controller, document, access)` 在渲染器就绪后按节点的字段权限对顶层字段设隐藏与只读；`pickWritable(values, document, access)` 从表单数据里只取可写的字段，提交前先过渲染器的整表校验，问题标在字段上。服务端按同一份权限再核一遍，见[表单与发起中心](../backend/forms#服务端校验什么)。
+
+## 报表设计器
+
+### 页面
+
+报表设计页 `reporting.reports`（`/reporting/reports`，模块 `src/modules/reporting`）：
+
+- 列表、元数据弹窗（名称、编码、分类、主体种类与起点数据集、刷新间隔）在页面里，新建后接着打开设计器；
+- 定义在全屏编辑器里改：`use-report-editor` 管编辑会话（草稿、未保存守卫、保存与发布的并发锁、加减数据集、恢复版本），`ReportDesignerCanvas` 承载 `<xh-report-designer>`，给它取数回调与表达式引擎，装上宿主扩展（数据集、发布、版本记录）；
+- 设计器的数据集编辑是 `fields`：数据集只能从后端目录里加，设计器里只改字段标题与计算字段、增删报表参数。
+
+报表中心 `reporting.report-center` 与数据大屏 `reporting.screens` 用 `ReportViewerHost` 承载 `<xh-report-viewer>`：按编码解析出最新发布的定义交给查看器，刷新时丢掉取数缓存重新取。
+
+### 取数与导出
+
+`createReportDataSource()` 给查看器与设计器一个 `dataProvider`：按数据集与参数（不论先后）缓存明细行，并发的相同请求共用一次调用；失败与取消不缓存，等着的调用方都放弃了才取消请求本身。筛选、分组、聚合与看板联动由报表核心在浏览器里算，所以联动变了不再取数。
+
+- `downloadReportWorkbook(viewer, name)`：把查看器此刻的结果写成工作簿下载，不再取数；
+- `submitReportDatasetExport(...)`：把主体数据集的全部明细交给导出中心（业务类型 `report-dataset-rows.list`），参数取查看器此刻用的那组（`bodyDatasetRequest` 按主体的绑定解析）。
+
+数据集目录、权限与取数规则见[报表与数据大屏](../backend/reporting)。
+
 ## 前后端分工
 
 | 事情 | 前端 | 后端 |
 | --- | --- | --- |
-| 画模板、画流程 | 设计器 | 不参与 |
-| 保存 | 设计器的保存命令 → 页面调操作 | 打印模板做最小结构校验后原样保存；流程定义存为草稿，不做结构校验 |
-| 校验 | 设计器内置的完整校验与 BasicApp 的规则 | 流程发布时做结构校验，失败给字段级错误 |
+| 画模板、画流程、设计报表 | 设计器 | 不参与 |
+| 保存 | 设计器的保存命令 → 页面调操作 | 打印模板做最小结构校验后原样保存；流程定义与表单模板存为草稿，不做结构校验；报表核对结构与数据集后存为草稿，发布成版本 |
+| 校验 | 设计器内置的完整校验与 BasicApp 的规则 | 流程与表单发布时做结构校验，失败给字段级错误；填表提交按模板与字段权限复核 |
 | 谁能改 | 按权限码隐藏入口 | 操作权限、作用域（全局模板与租户模板） |
-| 数据 | 打印由页面交数据进来；样例只在浏览器内存 | 数据源目录、活动类型目录 |
+| 数据 | 打印由页面交数据进来；样例只在浏览器内存；报表在浏览器里计算 | 数据源目录、活动类型目录；报表数据集按查看人取明细 |
 | 执行 | 浏览器打印与客户端直打 | 流程引擎执行实例 |
 
-前端的校验只为早点告诉用户哪里不对；保存与发布是否成立，以后端为准。见[打印服务](../backend/printing)与[工作流](../backend/workflow)。
-
-## 表单设计器与报表设计器
-
-BasicApp 尚未内置表单设计器与报表设计器：没有对应的后端能力包、操作与页面，前端也没有声明 `@xihan-form/*`、`@xihan-report/*` 依赖。
-
-以下是**二次开发时的接入思路**，按已接入两款的做法类推，不是现有功能：
-
-1. **后端先行**：建一个能力包存表单或报表定义（操作、权限码、页面登记），保存时做服务端复核；报表另要提供取数操作，按设计器的取数回调交回明细或聚合。见[新增能力包](../backend/package)。
-2. **声明依赖**：在 `frontend/pnpm-workspace.yaml` 的 catalog 里加 `@xihan-form/*` 或 `@xihan-report/*`，在 `packages/designers`（或新建一个应用内共用包）的 `package.json` 里写 `catalog:`。
-3. **接线**：仿照 `~/designers/flow` 写注册函数（`ensureFormDesigner()` 之类），里面调 `registerXhElementsLocale` 登记语言包；设计器只在编辑页按需注册，渲染器、查看器与设计器分开引入。
-4. **页面**：模块里做列表页与满屏编辑器，挂 `<xh-form-designer>` 或 `<xh-report-designer>`，设置用 `useDesignerSettings(pageCode)`，标题与状态栏用 `DesignerMenubarTitle`、`DesignerStatusText`，宿主操作写成设计器扩展。
-5. **运行时**：业务页面用 `<xh-form-renderer>` 填表、`<xh-report-viewer>` 看报表，数据与提交仍走后端操作。
-
-设计器那一侧要怎么集成，见[表单设计器的宿主集成](https://form.docs.xihanfun.com/guide/host)与[报表设计器的宿主集成](https://report.docs.xihanfun.com/guide/host)。
+前端的校验只为早点告诉用户哪里不对；保存与发布是否成立，以后端为准。见[打印服务](../backend/printing)、[工作流](../backend/workflow)、[表单与发起中心](../backend/forms)与[报表与数据大屏](../backend/reporting)。
 
 ## 进阶与大型项目建议
 
@@ -427,7 +448,8 @@ BasicApp 尚未内置表单设计器与报表设计器：没有对应的后端�
 | --- | --- |
 | 业务单据加打印 | 后端登记数据源，打印模板页新建模板，业务页面调 `previewPrintByCode` / `directPrintByCode` |
 | 前端临时数据源 | `registerPrintDataSource` 登记字段与样例工厂；正式的数据源仍建议登记在后端 |
-| 给设计器加宿主命令 | 在对应的宿主扩展（`print-host-extension.ts`、`workflow-host-extension.ts`）里加命令，图标从 `~/designers` 取 |
+| 给设计器加宿主命令 | 在对应的宿主扩展（`print-host-extension.ts`、`workflow-host-extension.ts`、`report-host-extension.ts`）里加命令，图标从 `~/designers` 取 |
+| 业务页面嵌报表 | `reports.resolve` 取定义，`ensureReportViewer()` 后挂 `<xh-report-viewer>`，取数回调用 `createReportDataSource()` |
 | 属性面板加自定义编辑器 | 用 `createVuePropertyEditor` 写 Vue 渲染函数，注册到设计器扩展 |
 | 新的受理人类型 | 后端注册解析器，前端受理人编辑器加对应的选择方式 |
 | 设计器的默认设置 | 改宿主缺省（如 `FLOW_DESIGNER_DEFAULT_SETTINGS`），用户改过的项不受影响 |
@@ -451,8 +473,8 @@ BasicApp 尚未内置表单设计器与报表设计器：没有对应的后端�
 
 ## 延伸阅读
 
-- [打印服务](../backend/printing) · [工作流](../backend/workflow) · [Schema 驱动页面](./schema-page) · [框架简介](./introduction)
-- [打印设计器：与宿主集成](https://print.docs.xihanfun.com/guide/host) · [流程设计器：与宿主集成](https://flow.docs.xihanfun.com/guide/host) · [流程设计器：XiHan 工作流引擎预设](https://flow.docs.xihanfun.com/guide/xihan-workflow)
+- [打印服务](../backend/printing) · [工作流](../backend/workflow) · [表单与发起中心](../backend/forms) · [报表与数据大屏](../backend/reporting) · [Schema 驱动页面](./schema-page) · [框架简介](./introduction)
+- [打印设计器：与宿主集成](https://print.docs.xihanfun.com/guide/host) · [流程设计器：与宿主集成](https://flow.docs.xihanfun.com/guide/host) · [流程设计器：XiHan 工作流引擎预设](https://flow.docs.xihanfun.com/guide/xihan-workflow) · [表单设计器：与宿主集成](https://form.docs.xihanfun.com/guide/host) · [报表设计器：与宿主集成](https://report.docs.xihanfun.com/guide/host)
 
 ---
 
@@ -1616,11 +1638,13 @@ frontend/
 | 任务 | 命令 |
 | --- | --- |
 | 安装 | `pnpm install --no-frozen-lockfile` |
+| 全新安装 | `pnpm reinstall`（删掉各包的 `node_modules` 与本地锁文件，Vite、Vitest 的缓存一并清掉，再重新解析；先停开发服务器） |
 | 开发 | `pnpm dev`（`http://localhost:9100`） |
 | 生成契约 | `pnpm gen:contracts` |
 | 综合检查 | `pnpm check` |
 | 单测 | `pnpm test` |
 | 构建 | `pnpm build` |
+| 全新打包 | `pnpm build:fresh`（先全新安装再构建） |
 | 端到端冒烟 | `pnpm e2e`（见[开发流程](./development#端到端冒烟)） |
 | 构建插件前端 | `pnpm plugin:build --name <短名> --root <源码目录> --out <产物目录>`（见[插件](../backend/plugins)） |
 
@@ -2193,7 +2217,7 @@ catch (error) {
 
 | `code` | 钩子 | 行为 |
 | --- | --- | --- |
-| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新）并重放；刷新也失败即回登录页 |
+| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新，标签页之间经 Web Locks 排队，别的标签页已换过即直接接过）并重放；刷新也失败即回登录页 |
 | `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 质询） | `onStepUpRequired` | 敏感操作要求最近验证过身份：弹统一的二次验证框（并发请求共用一个），通过即以换发的令牌重放原调用（截止时间重新算），取消即原调用以这个错误结束 |
 | `SECURITY_DENIED_008` | — | 模仿状态下调敏感操作：不弹框，正文换成 `getStepUpDelegatedMessage` 给的说明 |
 | `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页 |
@@ -2212,7 +2236,7 @@ catch (error) {
 | `downloadEndpoint(path)` | 下载：同样带令牌并在未认证时重放一次，返回 `{ blob, fileName }`（文件名取 `Content-Disposition`），再交给 `~/utils` 的 `downloadBlob` |
 | `endpointUrl(path)` | 普通端点或后端签发的相对地址补上接口前缀 |
 
-上传到文件库一律用 `~/files` 的 `uploadFile`（秒传、分片重试、中断续传）；文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
+上传到文件库一律用 `~/files` 的 `uploadFile`（类型预检、秒传、分片重试、中断续传；插件包传 `purpose: 'Plugin'`），别的上传入口（如聊天附件）先调 `assertUploadAllowed`，文件选择框的可选类型用 `uploadAccept`；文件的下载与预览优先换签名地址（`files.presign`），签名地址不带令牌也能取。
 
 ## 配置
 
@@ -3030,13 +3054,13 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 # 新版欢迎页
 
-新版欢迎页是登录后首次进入一条新的版本线时出现一次的全屏欢迎层：各国问候由沙粒依次聚成又吹散，接着是欢迎主画面（标志与主版本号由沙粒循环聚散）、亮点导览和收尾，操作都在页面底部。组件 `AppWelcome` 挂在基础布局里、第一次要出现时才加载；出不出现、有哪几屏由 `~/stores` 的 `useWelcomeStore` 决定，壳层与各能力包只管登记自己的亮点。
+新版欢迎页是登录后首次进入一条新的版本线时出现一次的全屏欢迎层：各国问候由沙粒依次聚成又吹散，接着是欢迎主画面（标志与主版本号由沙粒循环聚散）、分章的亮点导览和收尾，操作都在页面底部。组件 `AppWelcome` 挂在基础布局里、第一次要出现时才加载；出不出现、有哪几屏由 `~/stores` 的 `useWelcomeStore` 决定，壳层与各能力包只管登记自己的亮点。
 
 ## 概念
 
 ### 解决什么问题
 
-一个版本带来的变化写在更新日志里，但大多数使用者不会去读；他们登录进来，只会发现界面变了、多了几个入口，却不知道这些东西在哪、能做什么。欢迎页把「这一版对使用者有什么不同」放进产品本身：只出现一次、每一屏只讲一件事、右侧是能看懂的演示，末尾的按钮直接带人过去试。
+一个版本带来的变化写在更新日志里，但大多数使用者不会去读；他们登录进来，只会发现界面变了、多了几个入口，却不知道这些东西在哪、能做什么。欢迎页把「这一版对使用者有什么不同」放进产品本身：只出现一次，按章讲，每章先用一屏把要点编号列全，再用几屏演示最值得一看的事，演示屏末尾的按钮直接带人过去试。
 
 它跟着**账号**记「看过哪条版本线」，换设备、换浏览器不会再弹；也按**当前用户**裁剪内容，没开的模块、没有权限的页面对应的那一屏不会出现，不会介绍一个用户根本用不了的功能。
 
@@ -3066,7 +3090,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | --- | --- | --- |
 | 问候 | 几种语言的问候依次由沙粒聚散，最后一句是当前界面语言；每句用它自己的语言写，不随界面语言翻译 | 点任意处、`Enter` 或 `→` 直接到欢迎主画面；`Esc` 关闭 |
 | 欢迎主画面 | 应用标志与主版本号由沙粒循环聚散 | 「看看新变化」进入导览；「直接进入」关闭 |
-| 亮点导览 | 一屏一个亮点：左侧类目、标题、说明与要点，右侧演示 | 「上一步」「下一步」、圆点直达某一屏、末尾的「去看看」按钮 |
+| 亮点导览 | 分章：每章先是章节屏（与演示屏同一种两栏版式：左侧类目、编号、标题与导语，右侧一幅正方形的玻璃质感立体动图，没登记动图的章节由沙粒聚成章号），后面是几屏演示，每屏把相关的几条并在一起，左侧类目、编号、标题、说明与要点，右侧逐条动态演示 | 「上一步」「下一步」、圆点直达某一屏（章与章之间多空一格，窄屏只留当前这一章的）、演示屏末尾的「去看看」按钮 |
 | 收尾 | 标志再次聚成 | 「开始使用」关闭；「再看一遍」回到第一屏亮点（有亮点时才有）；`←` 回到最后一屏 |
 
 一屏亮点都没有的用户看到的是欢迎主画面接收尾。
@@ -3094,6 +3118,10 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 亮点经 `registerWelcomeHighlights` 登记，各能力包在自己的 `setup.ts` 里调用，壳层的几屏在 `packages/layouts/basic/components/welcome/highlights.ts`。同一条版本线里 `key` 相同的后登记覆盖先登记。
 
+一屏有两种：给了 `items` 的是**章节屏**，给了 `pointKeys` 与 `demo` 的是**演示屏**。章号按章节屏出现的先后从 1 编起，排序号落在两个章节屏之间的演示屏归前一章；`isWelcomeChapter` 区分两者。演示屏用 `covers` 说明它演示的是这一章的哪几条：左上角据此标出编号（如 1.1 – 1.3），`pointKeys` 留空时要点就是这几条的标题。
+
+演示屏：
+
 ```ts
 import { registerWelcomeHighlights } from '~/stores'
 
@@ -3113,30 +3141,52 @@ registerWelcomeHighlights({
 })
 ```
 
+章节屏：
+
+```ts
+registerWelcomeHighlights({
+  release: '<主版本>.<次版本>',
+  key: 'report-suite',
+  order: 500,
+  icon: 'lucide:chart-column',
+  tone: 'info',
+  categoryKey: 'report.welcome.chapter.category',
+  titleKey: 'report.welcome.chapter.title',
+  descriptionKey: 'report.welcome.chapter.description',
+  items: [
+    { key: 'export', icon: 'lucide:file-down', titleKey: 'report.welcome.chapter.export.title' },
+    { key: 'share', icon: 'lucide:share-2', titleKey: 'report.welcome.chapter.share.title', page: 'report.shares' },
+  ],
+})
+```
+
 | 字段 | 说明 |
 | --- | --- |
 | `release` | 归属的版本线；到了这个版本才会出现 |
 | `key`、`order` | 同一条版本线里的标识与排序，小的在前；各包的排序号与壳层的穿插 |
-| `icon`、`tone` | 类目图标与语气（`brand` / `info` / `success` / `warning` / `danger`，缺省 `brand`），背景光斑与类目标签跟着语气取色 |
-| `categoryKey`、`titleKey`、`descriptionKey`、`pointKeys` | 类目、标题、说明与两三条要点的文案键，十种区域都要有 |
-| `demo` | 右侧的演示组件，按需加载 |
+| `icon`、`tone` | 类目图标与语气（`brand` / `info` / `success` / `warning` / `danger`，缺省 `brand`），背景光斑、类目标签与章节屏的编号跟着语气取色 |
+| `categoryKey`、`titleKey`、`descriptionKey` | 类目、标题与说明（章节屏是导语）的文案键，十种区域都要有 |
+| `pointKeys`、`demo` | 演示屏：两三条要点的文案键与右侧的演示组件（按需加载） |
+| `covers` | 演示屏：演示的章节条目，所在那一章里条目的 `key`；给了即标编号，`pointKeys` 留空时要点取这几条的标题 |
+| `items` | 章节屏：这一章的条目，每条是 `key`、`icon`、`titleKey`，可以另给 `page`、`permission`；章节屏上不列出，演示屏按它们编号、拿它们的标题当要点；按当前用户裁过一条不剩时整章不出现 |
+| `art` | 章节屏：右侧的动图组件，按需加载；不给即由沙粒聚成章号 |
 | `page` | 所属页面的编码：后端没有给当前用户下发这个页面（可选模块关掉、套餐不含或没有权限）时这一屏不出现 |
 | `permission` | 权限码：没有这个权限时不出现 |
 | `when` | 另外的出现条件，可以是异步的；不成立或判断出错时这一屏不出现，其余照常 |
 | `action` | 这一屏末尾的按钮：`to` 是应用内路由，`run` 是别的动作（如打开命令面板），二选一；点了先退场再执行；不给即没有按钮 |
 
-现在登记的几屏与它们的出现条件：
+四个章节屏的动图在公共组件包的 `packages/components/glass-art/`（关于页的四张产品卡片也用它们）：框架是底板升起、中间板与排满小方块的顶层依次落下叠好（`LayersArt`），组件库是十六根水晶柱沿对角线一波一波落下（`PillarsArt`），设计器是两层圆盘升起、四片弧形立板从上方落下围住它（`PanelsArt`），应用是八块方块依次落下拼成中间发蓝光的大立方（`CubeArt`）。画面都是正方形，边长与演示舞台同高，整体边转边组装，拼好后一直匀速旋转。它们是用 Blender Cycles 离线渲染、抠成透明底的 AVIF，每章按明暗各一套，每套三份：组装段（3 秒，只播一次）、旋转段（转到外观复原即可无缝循环）与拼好后的静帧；两段在同一条时间线上连续渲出，组装段播完换上旋转段正好接上，每次进入章节都从组装段重播，减少动态效果时只放静帧。脚本与素材放在一起：`render-glass.py` 渲出带底色的帧，`key-glass.py` 抠成透明底，`build-glass.mjs` 把渲染、抠底、压缩串成一条命令，改造型或灯光后重跑它即可。
 
-| `key` | 登记方 | 讲什么 | 出现条件 |
+现在登记的几屏（文案键在 `welcome.chapters.<章>` 下：`items` 是章节条目，`pages` 是演示屏的标题与说明；演示组件在 `welcome/demos/chapters/`，共用的外框、面板、标签与代码块在 `welcome/demos/kit/`）：
+
+| 章 | 章节屏 | 演示屏（排序 · 演示的条目） | 出现条件 |
 | --- | --- | --- | --- |
-| `shell` | 壳层 | 布局、主题与偏好同步 | 总是；按钮打开偏好设置 |
-| `command` | 壳层 | 命令面板、标签页与分屏 | 偏好里没有隐藏搜索入口；按钮打开命令面板 |
-| `island` | 壳层 | 灵动岛 | 偏好里开着灵动岛 |
-| `chat` | 聊天模块 | 聊天、通话与分享 | 下发了会话页 |
-| `passkey` | 壳层 | 通行密钥与两步验证 | 浏览器支持，且登录方式里开放了通行密钥 |
-| `workbench` | 工作台模块 | 小组件、排布与收藏 | 下发了工作台页 |
+| 1 框架 | `framework`（100） | `framework-kernel` 110 · 1.1–1.3；`framework-contract` 120 · 1.4–1.6；`framework-lean` 130 · 1.7–1.9；`framework-data` 140 · 1.10–1.12；`framework-async` 150 · 1.13–1.15 | 总是 |
+| 2 组件库 | `ui`（200） | `ui-headless` 210；`ui-components` 220；`ui-theme` 230；`ui-craft` 240；`ui-expressive` 250，每屏三条 | 总是 |
+| 3 设计器 | `designers`（300） | `designers-shell` 310 共同底座；`designers-flow` 320、`designers-form` 330、`designers-print` 340、`designers-report` 350 各一款 | 四款设计器所在的页面至少下发了一个；各款那一屏与条目挂在各自的页面上 |
+| 4 应用 | `app`（400） | `app-platform` 405；`app-access` 410；`app-security` 415；`passkey` 420；`shell` 425；`command` 430；`island` 435；`workbench` 440（工作台模块）；`chat` 445（聊天模块）；`app-work` 450 | 工作台、聊天、审批、AI、插件几条挂在各自的页面上；`passkey` 要浏览器支持且登录方式开放了通行密钥，`command` 要偏好里没隐藏搜索入口，`island` 要偏好里开着灵动岛 |
 
-只介绍使用者感知得到的变化；一屏只讲一件事。
+章节屏把一章的要点编号列全；演示屏把相关的两三条并在一起，右侧逐条演示，底部一排点亮正在演示的那条。
 
 ## 演示组件
 
@@ -3164,19 +3214,25 @@ onMounted(() => loop.start())
 - 沙粒是 `@xihan-ui/backgrounds` 的 `sand` 效果；文字的配色与背景光斑取自应用的标志（站点设置的 Logo，没设即 `/favicon.png`），换了标志跟着换；导览里背景的第一种颜色换成这一屏的语气色。
 - 标志读不了像素（跨源且没有 CORS 头）时主画面放一张静止的标志，文字改取语义令牌的颜色；浏览器不支持 WebGL2 时同样放静止的标志，不演问候。
 - 减少动态效果时不演问候，直接到欢迎主画面，标志聚成即止，关闭没有退场动画。
+- 各屏的说明逐句成行：遇「。」「；」「！」「？」，或西文句末的「. ; ! ?」之后断开，写文案时不用手动加换行。
+- 章节屏的导语更进一步，按分句成行、不带句读：中文遇「。；，：！？」断开（顿号连的是并列的词，不断），西文在句末与冒号、分号处断开，各行末尾的标点去掉。
+- 章节屏的动图对读屏隐藏，标题与导语是真实的文字；沙画不出来时章号直接写成字。
 - 键盘：`Enter` 与 `→` 前进，`←` 后退，`Esc` 关闭；每一幕的焦点落在主操作上，关闭后焦点回到打开它的入口。
 
 ## 进阶与大型项目建议
 
-- **按版本线规划亮点**：在一条版本线开发收尾时统一挑选亮点、定排序号，而不是每个功能合入时顺手加一屏；四到六屏比较合适，多了没人看完。
-- **排序号留空隙**：壳层与各包的排序号是穿插的（现在是 10 到 60 的整十），新登记的取空着的号，别和别人撞。
+- **按版本线规划亮点**：在一条版本线开发收尾时统一挑选亮点、定排序号，而不是每个功能合入时顺手加一屏；要点多的收进章节屏，演示屏只留给最值得演示的几件事，整趟十屏上下，多了没人看完。
+- **排序号留空隙**：章节屏取整百（现在是 100 到 400），归某一章的演示屏取它后面的号（框架那一章是 110 到 150，应用那一章是 405 到 450），壳层与各包穿插；新登记的取空着的号，别和别人撞。
+- **章节条目写短**：标题一个名词短语，演示屏左侧的要点与底部那一排就是它；一章十五条左右，按演示屏两三条一组排序。
 - **条件要便宜、要能失败**：`when` 在每次出现前对每一屏都判一次；要请求接口的，确保失败时抛错或返回 `false`（这一屏不出现），不要卡住整个欢迎页。
 - **旧版本线的亮点可以删**：欢迎页只介绍最新一条不高于当前版本的版本线，更早的登记不会再被用到。
 - **私有部署关掉它**：面向固定一批内部用户、或由实施方统一培训的部署，可以构建时 `VITE_APP_WELCOME=false` 整个关掉。
 
 ## 扩展与二次开发
 
-- **加一屏**：在模块的 `setup.ts` 里 `registerWelcomeHighlights(...)`，文案键补进模块十个区域的 `locales/<区域>.ts`，演示组件放在模块的 `components/` 下，用 `XArtboard` 包起来。
+- **加一屏**：在模块的 `setup.ts` 里 `registerWelcomeHighlights(...)`，文案键补进模块十个区域的 `locales/<区域>.ts`，演示组件放在模块的 `components/` 下，用 `XArtboard` 包起来；要归进某一章，排序号取那一章的章节屏之后、下一章之前的空号，再用 `covers` 指明演示的是哪几条。
+- **章节演示的写法**：外层用 `DemoScene`（底部一排点亮正在演示的条目，名字用 `useDemoSteps` 取条目标题），按条换场用 `DemoSwap` 的具名插槽 `p0`、`p1`…，里面用 `DemoCard`、`DemoChip`、`DemoCode` 拼；演示里尽量只放代码里的名字、数字与图标，要说的话写在左侧文案里。
+- **加一章**：登记一个带 `items` 的章节屏，排序号取整百；章号按出现的先后自动编，不用写进文案。
 - **替换壳层的某一屏**：用同一条版本线、同一个 `key` 再登记一次即覆盖；登记要在模块 `setup` 钩子里（应用挂载之前）做。
 - **只给部分人看**：优先用 `page`（跟随后端页面下发），其次 `permission`，都表达不了的再写 `when`。
 - **重看入口**：`useWelcomeStore().show()` 打开当前版本线的重看；`available` 为真时才有可看的内容，可以照项目概览页的做法放到别处。
@@ -3188,7 +3244,7 @@ onMounted(() => loop.start())
 在「帮助中心 → 项目概览」页点「新版亮点」重看。要测「首次出现」，换一个还没看过这条版本线的账号登录；重看不会改账号上的记录，测不出首次出现的判断。
 
 **登记了亮点却不出现？**
-依次核对：`release` 是否不高于当前应用版本的主版本.次版本；`page` 是否被后端下发给当前用户；`permission`、`when` 是否成立；当前账号是否已经看过这条或更新的版本线；是否在模仿登录。
+依次核对：`release` 是否不高于当前应用版本的主版本.次版本；`page` 是否被后端下发给当前用户；`permission`、`when` 是否成立；章节屏的条目是否按页面与权限被裁得一条不剩；当前账号是否已经看过这条或更新的版本线；是否在模仿登录。
 
 **换了标志后沙粒是一张静止图片？**
 标志所在的源没有给跨源读取的响应头，浏览器读不了它的像素。把标志放在同源，或给它的服务加上 CORS 头。
