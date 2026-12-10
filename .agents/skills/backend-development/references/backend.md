@@ -98,6 +98,8 @@ dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
 
 ```bash
 git -C <XiHan.Framework> archive <锁定提交> global.json framework/src framework/Directory.Build.props framework/Directory.Packages.props framework/.editorconfig framework/spec | tar -x -C <scratchpad>/fw-<短号>
+# framework/spec 是子模块，上一步只建出空目录；按锁定提交记下的子模块提交另导出（缺了会报 plugin.proto 找不到）
+git -C <XiHan.Framework>/framework/spec archive $(git -C <XiHan.Framework> rev-parse <锁定提交>:framework/spec) | tar -x -C <scratchpad>/fw-<短号>/framework/spec
 cd backend
 dotnet build XiHan.BasicApp.slnx -c Release -p:XiHanFrameworkSrc=<快照>\framework\src\ --artifacts-path artifacts/pin
 artifacts/pin/bin/XiHan.BasicApp.Architecture.Tests/release/XiHan.BasicApp.Architecture.Tests.exe
