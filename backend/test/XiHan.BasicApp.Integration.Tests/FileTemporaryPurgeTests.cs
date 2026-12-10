@@ -58,7 +58,7 @@ public sealed class FileTemporaryPurgeTests : IDisposable
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
             var details = new FileDetails(FileAccessLevel.Authorized, IsTemporary: false, expiresAt, Tags: null, Remark: null);
-            var saved = await ctx.Services.GetRequiredService<FileService>().UploadAsync(ctx, stream, "normal.txt", "text/plain", details);
+            var saved = await ctx.Services.GetRequiredService<FileService>().UploadAsync(ctx, stream, "normal.txt", "text/plain", details, FileTypeRule.Trusted);
             return saved.ValueOrThrow().Id;
         });
 

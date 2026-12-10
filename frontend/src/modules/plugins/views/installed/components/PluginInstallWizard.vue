@@ -124,7 +124,7 @@ async function onFileAccept(details: { files: File[] }) {
   busy.value = true
   problem.value = null
   try {
-    const uploaded = await uploadFile(file)
+    const uploaded = await uploadFile(file, { purpose: 'Plugin' })
     const report = await pluginsApi.inspect({
       fileId: uploaded.id,
       pluginId: target.value?.id ?? null,

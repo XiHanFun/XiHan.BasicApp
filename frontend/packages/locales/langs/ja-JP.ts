@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: 'アップロードが中断されました。送信済みの部分は保持されます。同じファイルをもう一度アップロードすると中断したところから再開します。',
+    type_not_allowed: '{extension} ファイルはアップロードできません。',
+    extension_missing: '{name} には拡張子がないため、ファイルの種類を判別できず、アップロードできません。',
+    too_large: 'ファイルが上限の {max} を超えているため、アップロードできません。',
   },
   print_service: {
     template_version_changed: '印刷テンプレートが更新されました。サンプルデータのフォームを閉じて開き直してください。',

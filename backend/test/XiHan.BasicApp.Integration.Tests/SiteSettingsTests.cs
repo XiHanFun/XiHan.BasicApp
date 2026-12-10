@@ -179,8 +179,8 @@ public sealed class SiteSettingsTests : IDisposable
         // 别的文件不能当站点图片读，也不能写进设置
         var otherFile = await UploadFileAsync(server, platform);
         Assert.Equal(HttpStatusCode.NotFound, (await server.Client.GetAsync($"/api/site/assets/{otherFile}")).StatusCode);
-        // 通用上传自己填站点标签、公开级别与 HTML 内容类型：也不经这个匿名同源地址输出
-        var page = await UploadFileAsync(server, platform, "<script>alert(1)</script>"u8.ToArray(), "text/html", "page.html", [("tags", "site"), ("accessLevel", "Public")]);
+        // 通用上传自己填站点标签与公开级别：不是站点图片，也不经这个匿名同源地址输出
+        var page = await UploadFileAsync(server, platform, "%PDF-1.4 site"u8.ToArray(), "application/pdf", "page.pdf", [("tags", "site"), ("accessLevel", "Public")]);
         Assert.Equal(HttpStatusCode.NotFound, (await server.Client.GetAsync($"/api/site/assets/{page}")).StatusCode);
         var (foreign, foreignBody) = await SendAsync(server, HttpMethod.Put, "/api/site", new { logo = otherFile }, tenant);
         Assert.Equal((HttpStatusCode.BadRequest, "SETTINGS_VALIDATION_012"), (foreign, foreignBody.GetProperty("code").GetString()));

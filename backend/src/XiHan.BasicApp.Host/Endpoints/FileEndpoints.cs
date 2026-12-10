@@ -24,7 +24,7 @@ namespace XiHan.BasicApp.Host.Endpoints;
 /// <remarks>
 /// 方案 5.4：只有 JSON 能进操作，上传与下载内容是普通端点，元数据管理是操作
 /// <list type="bullet">
-/// <item><c>POST /api/files/upload</c>：multipart 表单上传一个文件（字段 <c>file</c>，可选 <c>accessLevel</c>、<c>isTemporary</c>、<c>expiresAt</c>、<c>tags</c>、<c>remark</c>），要 <c>files.files.create</c>，返回文件</item>
+/// <item><c>POST /api/files/upload</c>：multipart 表单上传一个文件（字段 <c>file</c>，可选 <c>accessLevel</c>、<c>isTemporary</c>、<c>expiresAt</c>、<c>tags</c>、<c>remark</c>、<c>purpose</c>），要 <c>files.files.create</c>，返回文件；类型按用途的白名单与文件头核对</item>
 /// <item><c>GET /api/files/{id}/content</c>：已登录调用方按访问级别读当前一侧的文件内容（接口客户端用），支持单个区间的 <c>Range</c> 请求（206，不可满足 416）</item>
 /// <item><c>POST /api/import-tasks/upload</c>：已登录调用方上传导入的源文件（CSV 或 XLSX，字段 <c>file</c>），存成本人的临时文件（1 天），返回文件；再经 <c>import-tasks.submit</c> 提交导入</item>
 /// </list>
@@ -75,7 +75,7 @@ internal static class FileEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> UploadAsync(HttpContext http, FileService files, FilesOptions options)
+    private static async Task<IResult> UploadAsync(HttpContext http, FileService files, FileTypeRules types, FilesOptions options)
     {
         var context = ContextOf(http);
         var read = await ReadFormFileAsync(http, options).ConfigureAwait(false);
@@ -91,10 +91,11 @@ internal static class FileEndpoints
             DateTimeOffset.TryParse(form["expiresAt"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var expires) ? expires : null,
             Clip(form["tags"], 500),
             Clip(form["remark"], 500));
+        var purpose = Enum.TryParse<FileUploadPurpose>(form["purpose"], ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed : FileUploadPurpose.General;
         var content = file.OpenReadStream();
         await using (content.ConfigureAwait(false))
         {
-            var uploaded = await files.UploadAsync(context, content, file.FileName, file.ContentType, details).ConfigureAwait(false);
+            var uploaded = await files.UploadAsync(context, content, file.FileName, file.ContentType, details, types.Of(purpose)).ConfigureAwait(false);
             if (!uploaded.TryGetValue(out var created))
             {
                 return Fail(context, uploaded.Error!);
@@ -124,7 +125,7 @@ internal static class FileEndpoints
         var content = file.OpenReadStream();
         await using (content.ConfigureAwait(false))
         {
-            var uploaded = await files.UploadAsync(context, content, file.FileName, file.ContentType, details, source: ImportTaskService.SourceTag).ConfigureAwait(false);
+            var uploaded = await files.UploadAsync(context, content, file.FileName, file.ContentType, details, FileTypeRules.Import, source: ImportTaskService.SourceTag).ConfigureAwait(false);
             if (!uploaded.TryGetValue(out var created))
             {
                 return Fail(context, uploaded.Error!);

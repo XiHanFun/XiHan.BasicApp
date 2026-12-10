@@ -329,7 +329,7 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
             await using (source.ConfigureAwait(false))
             {
                 var details = new FileDetails(FileAccessLevel.Authenticated, IsTemporary: true, clock.GetUtcNow().Add(ResultLifetime), "export", context.Localize(FilesMessages.ExportResultRemark, new Dictionary<string, object?> { ["name"] = task.TaskName }));
-                var uploaded = await files.UploadAsync(context, source, fileName, ExportSinks.ContentTypeOf(task.Format), details).ConfigureAwait(false);
+                var uploaded = await files.UploadAsync(context, source, fileName, ExportSinks.ContentTypeOf(task.Format), details, FileTypeRule.Trusted).ConfigureAwait(false);
                 if (!uploaded.TryGetValue(out var file))
                 {
                     return uploaded.Error!;

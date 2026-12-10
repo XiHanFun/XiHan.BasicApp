@@ -4998,6 +4998,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files:upload-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get upload type rules
+         * @description Gets the upload type rules on the caller's side: the extensions allowed for general uploads, plugin packages, imports and each kind of business attachment, plus the per-file size limit. The front end checks them before uploading; the back end checks again on upload.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["files.upload-policy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files:upload-session": {
         parameters: {
             query?: never;
@@ -16010,6 +16032,13 @@ export interface components {
          * @enum {string}
          */
         FileAccessLevel: "Authenticated" | "Authorized" | "Public";
+        /** @description 一种业务附件另设的白名单 */
+        FileAttachmentTypesResponse: {
+            /** @description 业务附件的来源（如 chat） */
+            source: string;
+            /** @description 允许的扩展名 */
+            extensions: string[];
+        };
         /**
          * @description 文件大类
          * @enum {string}
@@ -16131,6 +16160,11 @@ export interface components {
          * @enum {string}
          */
         FileStorageStatus: "Normal" | "VerificationFailed" | "Unavailable";
+        /**
+         * @description 上传的用途：决定按哪套白名单核对
+         * @enum {string}
+         */
+        FileUploadPurpose: "General" | "Plugin";
         /**
          * @description 分片上传的状态
          * @enum {string}
@@ -36634,6 +36668,8 @@ export interface operations {
                     tags?: string | null;
                     /** @description 备注 */
                     remark?: string | null;
+                    /** @description 用途：决定按哪套白名单核对类型，插件包只在平台一侧收 */
+                    purpose?: components["schemas"]["FileUploadPurpose"];
                 };
             };
         };
@@ -36824,6 +36860,8 @@ export interface operations {
                     tags?: string | null;
                     /** @description 完成后文件的备注 */
                     remark?: string | null;
+                    /** @description 用途：决定按哪套白名单核对类型，插件包只在平台一侧收 */
+                    purpose?: components["schemas"]["FileUploadPurpose"];
                 };
             };
         };
@@ -36876,6 +36914,49 @@ export interface operations {
                         endedAt?: string | null;
                         /** @description 已上传的分片编号（上传中才有） */
                         uploadedParts: number[];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "files.upload-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前一侧上传的类型规则 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description 单个文件的大小上限（字节）
+                         */
+                        maxBytes: number;
+                        /** @description 通用：文件库与业务表单里的文件引用 */
+                        general: string[];
+                        /** @description 插件包；租户一侧为空 */
+                        plugin: string[];
+                        /** @description 导入的源文件 */
+                        import: string[];
+                        /** @description 业务附件按来源另设的白名单；没列出的来源同通用 */
+                        attachments: components["schemas"]["FileAttachmentTypesResponse"][];
                     };
                 };
             };

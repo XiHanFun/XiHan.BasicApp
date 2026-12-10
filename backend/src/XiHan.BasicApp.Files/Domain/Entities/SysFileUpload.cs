@@ -15,6 +15,7 @@ namespace XiHan.BasicApp.Files.Domain.Entities;
 /// 完成后文件的访问级别、临时与到期、标签与备注在发起时就存下，完成那一步据此落文件；<see cref="FileId"/> 发起时定下、用作对象键的最后一段，完成后指向实际得到的文件
 /// 存储配额在发起与完成时各核对一次；只有发起人能续传、完成或放弃，别人的按不存在
 /// 有截止时间（<c>BasicApp:Files:UploadLifetime</c>）：操作里过了 <see cref="ExpiresAt"/> 即按过期回答，作业 <c>files.uploads.expire</c> 每小时逐侧把过期的记为过期并放弃存储里没完成的分片（放弃不了只记警告）
+/// 用途发起时记下：发起时按它的白名单核对扩展名，完成时回读的内容再按文件头核对一次，不符的对象不留、记为失败
 /// 拼出的大小与声明的不符时存储里的这次上传已经结束，记为失败并留下错误码；这次调用以失败结束、写入随之回滚，所以失败在独立的短事务里记
 /// 租户库实体，平台一侧租户为 <c>platform</c>；不删除，结束（完成、放弃、过期、失败）后留作记录
 /// </remarks>
@@ -140,6 +141,12 @@ public sealed class SysFileUpload : TenantScopedAuditedEntity
     public string? Remark { get; set; }
 
     /// <summary>
+    /// 用途
+    /// </summary>
+    [SugarColumn(ColumnName = "purpose", IsNullable = false, ColumnDescription = "用途")]
+    public FileUploadPurpose Purpose { get; set; }
+
+    /// <summary>
     /// 状态
     /// </summary>
     [SugarColumn(ColumnName = "status", IsNullable = false, ColumnDescription = "状态")]
@@ -162,6 +169,22 @@ public sealed class SysFileUpload : TenantScopedAuditedEntity
     /// </summary>
     [SugarColumn(ColumnName = "failure_code", Length = 64, IsNullable = true, ColumnDescription = "失败的原因（错误码）")]
     public string? FailureCode { get; set; }
+}
+
+/// <summary>
+/// 上传的用途：决定按哪套白名单核对
+/// </summary>
+public enum FileUploadPurpose
+{
+    /// <summary>
+    /// 通用：文件库与业务表单里的文件引用
+    /// </summary>
+    General = 0,
+
+    /// <summary>
+    /// 插件包：只在平台一侧收，扩展名 .xhplugin 或 .zip
+    /// </summary>
+    Plugin = 1,
 }
 
 /// <summary>

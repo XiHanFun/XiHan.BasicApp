@@ -10,6 +10,7 @@ import type {
 } from './types'
 import type { components } from '~/contracts'
 import { chatCalls, chatConversations, chatMessages } from '~/contracts'
+import { assertUploadAllowed } from '~/files'
 import { endpointUrl, throwOnFailed, uploadForm } from '~/request'
 import { canHashForFastUpload, sha256Hex } from '~/utils'
 
@@ -19,6 +20,9 @@ type ChatDepartmentNode = components['schemas']['ChatDepartmentNode']
 
 /** 普通上传端点（multipart 字段 file，只要聊天的发送权限；不在操作路由表里） */
 export const CHAT_ATTACHMENT_UPLOAD_PATH = '/api/chat-messages/attachments'
+
+/** 聊天附件在文件包里的来源，上传按它的白名单核对（没另设的同通用） */
+const CHAT_ATTACHMENT_SOURCE = 'chat'
 
 function mapDepartment(node: ChatDepartmentNode): ChatDepartmentPickerNode {
   return {
@@ -102,6 +106,8 @@ export function createChatApi(): ChatApiContract {
     // 聊天专属部门树：当前一侧启用的部门（平台侧没有部门）
     departmentTree: async () => (await chatConversations.departmentTree({})).items.map(mapDepartment),
     async uploadAttachment(file, onProgress) {
+      // 类型与大小先在浏览器里核对，不合的直接给出原因、不发请求；后端照样核对
+      await assertUploadAllowed(file, { attachment: CHAT_ATTACHMENT_SOURCE })
       // 秒传：同一侧已有内容相同的文件即直接得到附件；没命中、浏览器不支持或文件超大时走普通上传
       if (canHashForFastUpload(file)) {
         try {

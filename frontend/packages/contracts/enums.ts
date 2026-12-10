@@ -202,6 +202,9 @@ export type FileStatus = (typeof FileStatus)[number]
 export const FileStorageStatus = ['Normal', 'VerificationFailed', 'Unavailable'] as const
 export type FileStorageStatus = (typeof FileStorageStatus)[number]
 
+export const FileUploadPurpose = ['General', 'Plugin'] as const
+export type FileUploadPurpose = (typeof FileUploadPurpose)[number]
+
 export const FileUploadStatus = ['Uploading', 'Completed', 'Aborted', 'Expired', 'Failed'] as const
 export type FileUploadStatus = (typeof FileUploadStatus)[number]
 
@@ -518,6 +521,7 @@ export const enums = {
   FileKind,
   FileStatus,
   FileStorageStatus,
+  FileUploadPurpose,
   FileUploadStatus,
   FormFieldAccess,
   FormTemplateStatus,

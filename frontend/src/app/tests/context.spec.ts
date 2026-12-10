@@ -1467,13 +1467,24 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     expect(useUserStore().avatar).toBe('f-2')
   })
 
-  it('文件引用上传：与文件库同一条路径，先按内容摘要试 files.fast-upload，命中即回文件 ID 与原始文件名、进度到 100', async () => {
+  it('文件引用上传：与文件库同一条路径，先按上传规则预检、再按内容摘要试 files.fast-upload，命中即回文件 ID 与原始文件名、进度到 100', async () => {
     const calls: Call[] = []
-    record(calls, url => url.endsWith('/api/files:fast-upload')
-      ? json(200, {
-          file: { id: 'f-9', originalName: 'a.txt' },
+    record(calls, (url) => {
+      if (url.endsWith('/api/files:upload-policy')) {
+        return json(200, {
+          maxBytes: 1024,
+          general: ['.txt'],
+          plugin: [],
+          import: [],
+          attachments: [],
         })
-      : json(500, {}))
+      }
+      return url.endsWith('/api/files:fast-upload')
+        ? json(200, {
+            file: { id: 'f-9', originalName: 'a.txt' },
+          })
+        : json(500, {})
+    })
     const progress: number[] = []
     const file = new File([
       'hello',
@@ -1482,8 +1493,9 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     expect(await useAppContext().apis.uploadFileApi(file, {
       onProgress: percent => progress.push(percent),
     })).toEqual({ id: 'f-9', originalName: 'a.txt' })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/files:upload-policy' })
+    expect(calls[1]).toMatchObject({
       method: 'POST',
       url: '/api/files:fast-upload',
       body: {
@@ -1492,6 +1504,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
         size: 5,
         originalName: 'a.txt',
         contentType: 'text/plain',
+        purpose: 'General',
       },
     })
     expect(progress).toEqual([100])

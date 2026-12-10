@@ -2,11 +2,12 @@
  * api.ts：聊天 API 契约到生成的操作客户端的映射
  *
  * 职责边界：锁定这几处——批量操作的逐项失败要抛出（不当成功吞掉）、置顶与免打扰传新值、
- * 转发走服务端、选人与部门树的字段换算、附件先秒传再普通上传、附件地址按会话签出且原样使用、通话的六个操作
+ * 转发走服务端、选人与部门树的字段换算、附件先按聊天的白名单预检再秒传再普通上传、附件地址按会话签出且原样使用、通话的六个操作
  * 网络层用 configureRequest 换掉 fetch，普通上传（XMLHttpRequest）替身掉 uploadForm
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ATTACHMENT_UPLOAD_PATH, createChatApi } from '@/modules/chat/api'
+import { UploadRejectedError } from '~/files'
 import { configureRequest } from '~/request'
 
 const upload = vi.hoisted(() => ({
@@ -19,6 +20,14 @@ const upload = vi.hoisted(() => ({
       contentType: 'image/png',
     },
   } as unknown,
+}))
+
+// 规则怎么核对由 ~/files 的用例覆盖，这里只看附件按聊天来源核对、核对不过不发请求
+const precheck = vi.hoisted(() => vi.fn())
+
+vi.mock('~/files', async importOriginal => ({
+  ...await importOriginal<typeof import('~/files')>(),
+  assertUploadAllowed: precheck,
 }))
 
 vi.mock('~/request', async importOriginal => ({
@@ -66,6 +75,8 @@ function record(respond: (call: Call) => Response, baseUrl = ''): Call[] {
 }
 
 beforeEach(() => {
+  precheck.mockReset()
+  precheck.mockResolvedValue(undefined)
   upload.calls = []
   upload.result = {
     attachment: {
@@ -332,6 +343,18 @@ describe('附件', () => {
       { path: CHAT_ATTACHMENT_UPLOAD_PATH, fileName: 'a.png' },
       { path: CHAT_ATTACHMENT_UPLOAD_PATH, fileName: 'a.png' },
     ])
+  })
+
+  it('先按聊天来源的白名单预检，不合的直接抛出、不探测也不上传', async () => {
+    const calls = record(() => json(200, { attachment: null }))
+    precheck.mockRejectedValue(new UploadRejectedError('rejected'))
+    const file = new File(['MZ'], 'setup.exe')
+
+    await expect(createChatApi().uploadAttachment(file)).rejects.toThrow('rejected')
+
+    expect(precheck).toHaveBeenCalledWith(file, { attachment: 'chat' })
+    expect(calls).toEqual([])
+    expect(upload.calls).toEqual([])
   })
 
   it('普通上传没给出附件时报错，而不是返回空附件', async () => {

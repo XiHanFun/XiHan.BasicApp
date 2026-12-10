@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: 'O envio foi interrompido. As partes já enviadas são mantidas: envie o mesmo arquivo novamente para continuar de onde parou.',
+    type_not_allowed: 'Não é permitido enviar arquivos {extension}.',
+    extension_missing: '{name} não tem extensão, então o tipo do arquivo não pode ser reconhecido e ele não pode ser enviado.',
+    too_large: 'O arquivo excede o limite de {max} e não pode ser enviado.',
   },
   print_service: {
     template_version_changed: 'O modelo de impressão foi atualizado. Feche o formulário de dados de exemplo e abra-o novamente.',

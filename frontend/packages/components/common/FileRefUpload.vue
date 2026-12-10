@@ -7,10 +7,10 @@
 import type { FileUploadFileRejectDetails } from '@xihan-ui/headless'
 import type { FileUploadRequest } from '@xihan-ui/vue'
 import { useFieldControl, XhAlertAction, XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhFileUploadHiddenInput, XhFileUploadRoot, XhFileUploadTrigger, XhProgress } from '@xihan-ui/vue'
-import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveAvatarUrl, toast, useAvatarUrl } from '~/composables'
-import { ResumableUploadError } from '~/files'
+import { ResumableUploadError, uploadAccept } from '~/files'
 import { Icon } from '~/iconify'
 import { useAppContext } from '~/stores/app-context'
 
@@ -60,7 +60,16 @@ const interrupted = shallowRef<{ file: File, message: string } | null>(null)
 let resuming: AbortController | null = null
 
 const isImage = computed(() => props.kind === 'image')
-const acceptTypes = computed(() => props.accept ?? (isImage.value ? 'image/*' : undefined))
+// 没指定可选类型的文件按通用白名单填；取不到时不限制，上传前的预检照样拦下并给出原因
+const generalAccept = ref<string>()
+onMounted(() => {
+  if (props.accept === undefined && !isImage.value) {
+    uploadAccept('General').then((accept) => {
+      generalAccept.value = accept
+    }, () => undefined)
+  }
+})
+const acceptTypes = computed(() => props.accept ?? (isImage.value ? 'image/*' : generalAccept.value))
 const sizeLimitMb = computed(() => props.maxSizeMb ?? (isImage.value ? 10 : undefined))
 const maxFileSize = computed(() => (sizeLimitMb.value === undefined
   ? undefined

@@ -140,6 +140,15 @@ export function toFileDetails(form: FileDetailsForm) {
   }
 }
 
+/** 上传失败时灵动岛的副文本：「文件名: 原因」，原因里已经写了文件名的只留原因 */
+export function uploadFailureDetail(name: string, reason: string): string {
+  if (!reason)
+    return name
+  return reason.includes(name)
+    ? reason
+    : `${name}: ${reason}`
+}
+
 // ── 预览 ────────────────────────────────────────────────────────
 
 /** 浏览器直接渲染得了的几类 */

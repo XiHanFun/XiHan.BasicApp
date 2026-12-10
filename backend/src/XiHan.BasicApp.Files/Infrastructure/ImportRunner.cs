@@ -509,7 +509,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             var fileName = (name.Length == 0 ? "import" : name[..Math.Min(name.Length, 200)]) + ExportSinks.ExtensionOf(format);
             var remark = context.Localize(FilesMessages.ImportResultRemark, MessageArguments.Of(("name", task.TaskName)));
             var details = new FileDetails(FileAccessLevel.Authenticated, IsTemporary: true, clock.GetUtcNow().Add(ResultLifetime), ImportTaskService.SourceTag, remark);
-            return await files.UploadAsync(context, content, fileName, ExportSinks.ContentTypeOf(format), details, source: ImportTaskService.ResultTag).ConfigureAwait(false);
+            return await files.UploadAsync(context, content, fileName, ExportSinks.ContentTypeOf(format), details, FileTypeRule.Trusted, source: ImportTaskService.ResultTag).ConfigureAwait(false);
         }
     }
 

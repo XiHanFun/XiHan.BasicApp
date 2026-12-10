@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: 'Le téléversement a été interrompu. Les parties déjà envoyées sont conservées : téléversez à nouveau le même fichier pour reprendre là où il s’est arrêté.',
+    type_not_allowed: 'Les fichiers {extension} ne peuvent pas être téléversés.',
+    extension_missing: '{name} n’a pas d’extension : son type ne peut pas être reconnu et il ne peut pas être téléversé.',
+    too_large: 'Le fichier dépasse la limite de {max} et ne peut pas être téléversé.',
   },
   print_service: {
     template_version_changed: 'Le modèle d’impression a été mis à jour. Fermez le formulaire de données d’exemple puis rouvrez-le.',

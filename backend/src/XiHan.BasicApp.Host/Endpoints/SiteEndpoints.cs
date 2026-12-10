@@ -40,13 +40,12 @@ internal static class SiteEndpoints
 
     private const long FormOverhead = 64 * 1024;
 
-    private static readonly (byte[] Head, int Offset, string Extension, string ContentType)[] _kinds =
-    [
-        ([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 0, ".png", "image/png"),
-        ([0xFF, 0xD8, 0xFF], 0, ".jpg", "image/jpeg"),
-        ("WEBP"u8.ToArray(), 8, ".webp", "image/webp"),
-        ([0x00, 0x00, 0x01, 0x00], 0, ".ico", "image/x-icon"),
-    ];
+    private static readonly string[] _extensions = [".png", ".jpg", ".webp", ".ico"];
+
+    private static readonly FileTypeRule _rule = FileTypeRule.Only(_extensions);
+
+    // 存下的内容类型按扩展名定，读取时只认这几种
+    private static readonly string[] _contentTypes = [.. _extensions.Select(static extension => FileKinds.CheckedContentTypeOf(null, "asset" + extension))];
 
     /// <summary>
     /// 映射站点图片端点
@@ -103,7 +102,7 @@ internal static class SiteEndpoints
         }
 
         var file = form.Files.GetFile("file") ?? (form.Files.Count > 0 ? form.Files[0] : null);
-        if (file is null || file.Length == 0 || file.Length > MaxAssetBytes || await SniffAsync(file, http.RequestAborted).ConfigureAwait(false) is not { } image)
+        if (file is null || file.Length == 0 || file.Length > MaxAssetBytes || await SniffAsync(file, http.RequestAborted).ConfigureAwait(false) is not { } extension)
         {
             return Fail(context, Invalid());
         }
@@ -119,7 +118,7 @@ internal static class SiteEndpoints
         await using (content.ConfigureAwait(false))
         {
             var details = new FileDetails(FileAccessLevel.Public, IsTemporary: false, ExpiresAt: null, Tags: AssetTag, Remark: null);
-            var uploaded = await files.UploadAsync(context, content, slot + image.Extension, image.ContentType, details, TenantIds.Platform).ConfigureAwait(false);
+            var uploaded = await files.UploadAsync(context, content, slot + extension, contentType: null, details, _rule, TenantIds.Platform).ConfigureAwait(false);
             if (!uploaded.TryGetValue(out var created))
             {
                 return Fail(context, uploaded.Error!);
@@ -147,7 +146,7 @@ internal static class SiteEndpoints
     {
         var context = ContextOf(http);
         var found = await files.FindAsync(TenantIds.Platform, id, http.RequestAborted).ConfigureAwait(false);
-        if (!found.TryGetValue(out var file) || !string.Equals(file.Tags, AssetTag, StringComparison.Ordinal) || file.AccessLevel != FileAccessLevel.Public || !_kinds.Any(k => string.Equals(k.ContentType, file.ContentType, StringComparison.Ordinal)))
+        if (!found.TryGetValue(out var file) || !string.Equals(file.Tags, AssetTag, StringComparison.Ordinal) || file.AccessLevel != FileAccessLevel.Public || !_contentTypes.Contains(file.ContentType, StringComparer.Ordinal))
         {
             return Fail(context, found.IsFailure ? found.Error! : Error.NotFound(FilesErrors.FileNotFound, FilesMessages.FileNotFound, MessageArguments.Of(("id", id))));
         }
@@ -176,24 +175,17 @@ internal static class SiteEndpoints
     /// 按文件头认图片
     /// </summary>
     /// <remarks>
-    /// 不信扩展名与上传方给的内容类型；WebP 的标记在第 8 个字节起
+    /// 只认 PNG、JPEG、WebP 与 ICO（<see cref="FileSignatures"/>），不信扩展名与上传方给的内容类型
     /// </remarks>
-    private static async Task<(string Extension, string ContentType)?> SniffAsync(IFormFile file, CancellationToken cancellationToken)
+    /// <returns>认出的扩展名；都不是为 <see langword="null"/></returns>
+    private static async Task<string?> SniffAsync(IFormFile file, CancellationToken cancellationToken)
     {
         var head = new byte[16];
         var stream = file.OpenReadStream();
         await using (stream.ConfigureAwait(false))
         {
             var read = await stream.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
-            foreach (var (signature, offset, extension, contentType) in _kinds)
-            {
-                if (read >= offset + signature.Length && head.AsSpan(offset, signature.Length).SequenceEqual(signature) && (offset == 0 || head.AsSpan(0, 4).SequenceEqual("RIFF"u8)))
-                {
-                    return (extension, contentType);
-                }
-            }
-
-            return null;
+            return FileSignatures.Identify(head.AsSpan(0, read), _extensions);
         }
     }
 

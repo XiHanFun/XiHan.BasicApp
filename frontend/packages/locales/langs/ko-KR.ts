@@ -1749,6 +1749,9 @@ export default {
   },
   file_upload: {
     interrupted: '업로드가 중단되었습니다. 이미 보낸 부분은 유지됩니다. 같은 파일을 다시 업로드하면 중단된 곳부터 이어서 올립니다.',
+    type_not_allowed: '{extension} 파일은 업로드할 수 없습니다.',
+    extension_missing: '{name}에는 확장자가 없어 파일 형식을 알 수 없으므로 업로드할 수 없습니다.',
+    too_large: '파일이 {max} 제한을 넘어 업로드할 수 없습니다.',
   },
   print_service: {
     template_version_changed: '인쇄 템플릿이 업데이트되었습니다. 샘플 데이터 양식을 닫았다가 다시 여세요.',

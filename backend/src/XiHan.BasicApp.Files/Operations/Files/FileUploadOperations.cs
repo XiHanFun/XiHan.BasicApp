@@ -1,8 +1,11 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions;
@@ -169,6 +172,40 @@ public sealed class AbortUpload(FileUploadService uploads) : IOperation<UploadSe
         var aborted = await uploads.AbortAsync(upload, context.CancellationToken).ConfigureAwait(false);
         return aborted.TryGetValue(out var ended) ? FileUploadResponse.From(ended, ended.Status, []) : aborted.Error!;
     }
+}
+
+/// <summary>
+/// 取当前一侧上传的类型规则
+/// </summary>
+/// <remarks>
+/// <c>GET /api/files:upload-policy</c>。前端上传前据此先拦、给文件选择框填可选类型，后端上传时照样核对；
+/// 登录即可（聊天附件、导入不要文件库的上传权限）
+/// </remarks>
+/// <param name="types">上传的类型规则</param>
+/// <param name="options">文件包配置</param>
+[Operation(Id, ReadOnly = true, Expose = Expose.Http, Policy = Policies.Authenticated)]
+public sealed class GetUploadPolicy(FileTypeRules types, FilesOptions options) : IOperation<FileUploadPolicyRequest, FileUploadPolicyResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "files.upload-policy";
+
+    /// <inheritdoc />
+    public ValueTask<Result<FileUploadPolicyResponse>> HandleAsync(FileUploadPolicyRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var platform = string.Equals(SideRows.SideOf(context), TenantIds.Platform, StringComparison.Ordinal);
+        var plugin = types.Of(FileUploadPurpose.Plugin);
+        return ValueTask.FromResult<Result<FileUploadPolicyResponse>>(new FileUploadPolicyResponse(
+            options.MaxUploadBytes,
+            Sorted(types.General.Extensions),
+            platform ? Sorted(plugin.Extensions) : [],
+            Sorted(FileTypeRules.Import.Extensions),
+            [.. options.AttachmentExtensions.OrderBy(static a => a.Key, StringComparer.Ordinal).Select(static a => new FileAttachmentTypesResponse(a.Key, Sorted(a.Value)))]));
+    }
+
+    private static List<string> Sorted(IReadOnlySet<string>? extensions) => extensions is null ? [] : [.. extensions.Order(StringComparer.Ordinal)];
 }
 
 /// <summary>

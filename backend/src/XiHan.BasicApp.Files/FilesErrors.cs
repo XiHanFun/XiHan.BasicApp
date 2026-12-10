@@ -257,6 +257,16 @@ public static class FilesErrors
     public const string ImportNoColumns = "FILES_VALIDATION_025";
 
     /// <summary>
+    /// 不允许上传这种类型的文件（扩展名不在白名单、是禁止的类型或没有扩展名）
+    /// </summary>
+    public const string FileTypeNotAllowed = "FILES_VALIDATION_026";
+
+    /// <summary>
+    /// 文件内容与扩展名不符
+    /// </summary>
+    public const string FileContentMismatch = "FILES_VALIDATION_027";
+
+    /// <summary>
     /// 这次调用没有可以带给后台导入的登录凭据
     /// </summary>
     public const string ImportCredentialMissing = "FILES_UNAVAILABLE_005";

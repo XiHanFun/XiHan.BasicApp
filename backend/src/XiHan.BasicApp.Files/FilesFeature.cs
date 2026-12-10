@@ -92,6 +92,7 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
         context.Services.AddBlobStoreProvider<S3BlobStoreProvider>(context.Configuration);
         context.Services.AddSingleton<StorageInstances>();
         context.Services.AddScoped<StorageConfigService>();
+        context.Services.AddSingleton<FileTypeRules>();
         context.Services.AddScoped<FileService>();
         context.Services.AddScoped<FileUploadService>();
         context.Services.AddJob<FileUploadExpiryJob>(new JobName(FileUploadExpiryJob.Name), FileUploadExpiryJob.Schedule);
@@ -129,6 +130,8 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
     public async Task StartAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(services);
+        // 上传白名单写错（不是扩展名或含禁止的类型）在这里抛出，宿主启动失败
+        services.GetRequiredService<FileTypeRules>();
         // 本地存储的实例先登记上：签名地址跨进程重启仍有效，宿主的签名端点按实例名取
         var local = await services.GetRequiredService<StorageInstances>().LocalAsync(cancellationToken).ConfigureAwait(false);
         if (local.IsFailure)
