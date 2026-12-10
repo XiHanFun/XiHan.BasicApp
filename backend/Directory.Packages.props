@@ -15,7 +15,7 @@
 
   <!-- 宿主 -->
   <ItemGroup Label="Host">
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.4.1" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.4.4" />
   </ItemGroup>
 
   <!-- 实时：Hub 绕过内核管道，用 ASP.NET Core 的 JWT Bearer 认证（与 Security.Jwt 同一密钥） -->
@@ -27,7 +27,7 @@
 
   <!-- 通知：邮件走 SMTP（MailKit），模板按 Scriban 渲染（框架不包装，方案 5.11） -->
   <ItemGroup Label="Notification">
-    <PackageVersion Include="MailKit" Version="5.0.0" />
+    <PackageVersion Include="MailKit" Version="5.1.0" />
     <PackageVersion Include="Scriban" Version="7.6.1" />
   </ItemGroup>
 
@@ -38,8 +38,8 @@
 
   <!-- 测试 -->
   <ItemGroup Label="Samples">
-    <!-- 示例插件只依赖 protobuf 与 gRPC，与框架同一版本 -->
-    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
+    <!-- 示例插件只依赖 protobuf 与 gRPC；经中央传递固定，框架带进来的同名包也取这里的版本 -->
+    <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
     <PackageVersion Include="Grpc.AspNetCore.Server" Version="2.85.0" />
     <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
   </ItemGroup>
@@ -49,9 +49,9 @@
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 </Project>
