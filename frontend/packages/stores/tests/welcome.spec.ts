@@ -1,6 +1,6 @@
 /**
  * 新版欢迎页登记点与开合状态（welcome）单元测试
- * 职责边界：版本线的解析与比较、亮点登记的覆盖规则、按页面 / 权限 / 条件裁剪、
+ * 职责边界：版本线的解析与比较、亮点登记的覆盖规则、按页面 / 权限 / 条件裁剪（含章节屏的条目）、
  * 「看过没有」的读写与各种不该弹的情形（看过、模仿登录、没有会话、读不到、开关关着）
  * 登记表是模块级单例，每个用例经 vi.resetModules + 动态 import 取全新副本；后端经 AppContext 注入替身
  */
@@ -11,6 +11,8 @@ import { UserSettingScene, WELCOME_SETTING_KEY } from '~/constants'
 
 type WelcomeModule = typeof import('~/stores/welcome')
 type Highlight = import('~/stores/welcome').WelcomeHighlight
+type Chapter = import('~/stores/welcome').WelcomeChapterHighlight
+type ChapterItem = import('~/stores/welcome').WelcomeChapterItem
 
 interface SettingDto { scene: number, settingKey: string, settingValue?: null | string }
 
@@ -31,6 +33,29 @@ function highlight(key: string, overrides: Partial<Highlight> = {}): Highlight {
     descriptionKey: `${key}.description`,
     pointKeys: [`${key}.point`],
     demo: () => Promise.resolve({ default: {} }),
+    ...overrides,
+  }
+}
+
+function chapter(key: string, items: ChapterItem[], overrides: Partial<Chapter> = {}): Chapter {
+  return {
+    release: current,
+    key,
+    order: 10,
+    icon: 'lucide:book-open',
+    categoryKey: `${key}.category`,
+    titleKey: `${key}.title`,
+    descriptionKey: `${key}.description`,
+    items,
+    ...overrides,
+  }
+}
+
+function item(key: string, overrides: Partial<ChapterItem> = {}): ChapterItem {
+  return {
+    key,
+    icon: 'lucide:box',
+    titleKey: `${key}.title`,
     ...overrides,
   }
 }
@@ -280,6 +305,65 @@ describe('亮点的裁剪', () => {
     await store.check()
 
     expect(store.slides.map(item => item.key).sort()).toEqual(['later', 'yes'])
+  })
+
+  it('章节屏与演示屏按排序号穿插', async () => {
+    const { isWelcomeChapter, registerWelcomeHighlights, store } = await setup()
+    registerWelcomeHighlights(
+      highlight('demo', { order: 410 }),
+      chapter('app', [
+        item('a'),
+      ], { order: 400 }),
+      chapter('framework', [
+        item('b'),
+      ], { order: 100 }),
+    )
+
+    await store.check()
+
+    expect(store.slides.map(slide => [
+      slide.key,
+      isWelcomeChapter(slide),
+    ])).toEqual([
+      ['framework', true],
+      ['app', true],
+      ['demo', false],
+    ])
+  })
+
+  it('章节的条目按页面与权限裁，登记表里的原样不动', async () => {
+    const { registerWelcomeHighlights, store, useWelcomeHighlights } = await setup({
+      pages: ['pkg.shown'],
+      permissions: ['identity.users.read'],
+    })
+    registerWelcomeHighlights(chapter('mixed', [
+      item('free'),
+      item('shown', { page: 'pkg.shown' }),
+      item('hidden', { page: 'pkg.hidden' }),
+      item('granted', { permission: 'identity.users.read' }),
+      item('denied', { permission: 'identity.users.delete' }),
+    ]))
+
+    await store.check()
+
+    expect((store.slides[0] as Chapter).items.map(entry => entry.key)).toEqual(['free', 'shown', 'granted'])
+    expect((useWelcomeHighlights()[0] as Chapter).items).toHaveLength(5)
+  })
+
+  it('条目一条不剩的章节整章不出现', async () => {
+    const { registerWelcomeHighlights, store } = await setup()
+    registerWelcomeHighlights(
+      chapter('empty', [
+        item('hidden', { page: 'pkg.hidden' }),
+      ]),
+      chapter('kept', [
+        item('free'),
+      ], { order: 20 }),
+    )
+
+    await store.check()
+
+    expect(store.slides.map(slide => slide.key)).toEqual(['kept'])
   })
 })
 

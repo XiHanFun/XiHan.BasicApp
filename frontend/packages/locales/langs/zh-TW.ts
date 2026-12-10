@@ -1861,7 +1861,7 @@ export default {
     replay: '新版亮點',
     intro: {
       title: '歡迎使用 {name}',
-      lead: '全新一代，從裡到外重新打造。花一分鐘，看看這一版帶來了什麼。',
+      lead: '全新一代，從框架、元件庫到應用，裡裡外外重新打造。花幾分鐘，看看這一版帶來了什麼。',
       start: '看看新變化',
       enter: '直接進入',
     },
@@ -1945,6 +1945,300 @@ export default {
       demo_verify: '驗證你的身分',
       demo_touch: '輕觸指紋感應器',
       demo_verified: '已驗證',
+    },
+    chapters: {
+      framework: {
+        category: '框架',
+        title: '基於 XiHan.Framework v5',
+        description: '全新的微核心 .NET 框架。後端建構於它之上：微核心只承載宿主與契約，能力依圖譜在啟動前求解，每次呼叫走過固定的執行管線，一份操作契約同時服務多種協定。',
+        pages: {
+          kernel: {
+            title: '小核心，依圖譜組裝',
+            description: '核心只留宿主、能力圖譜、管線與操作契約，其餘能力按需引用。相依在啟動前依圖譜求解，缺了、衝突了當場報錯；每次呼叫都走過同樣的十一個階段。',
+          },
+          contract: {
+            title: '一份契約，處處可用',
+            description: '操作只宣告一次，HTTP、gRPC、MCP 與命令列同時可用，也能直接交給大型模型當工具。失敗統一成錯誤碼與訊息鍵，按呼叫方的語言說話。',
+          },
+          lean: {
+            title: '輕裝上陣，隨時擴充',
+            description: '核心零反射，可以 Native AOT 發佈；每項能力都帶零相依的預設實作，本機即開即跑，上線只換 Provider。外掛分三級隔離，出了問題不連累宿主。',
+          },
+          data: {
+            title: '租戶安全，開箱即用',
+            description: '租戶在管線裡統一解析，資料自動隔離，也可以一個租戶一個資料庫；API Key、JWT 與 OpenID Connect 開箱即用；兩級快取與租約鎖讓多執行個體部署也穩。',
+          },
+          async: {
+            title: '流程訊息，一套到底',
+            description: '簽核流程引擎、帶寄件匣的可靠訊息、叢集排程任務都是框架的內建能力：業務資料與訊息同一交易提交，排程任務多執行個體只跑一次。',
+          },
+        },
+        items: {
+          microkernel: {
+            title: '微核心架構',
+          },
+          capability_graph: {
+            title: '能力圖譜組裝',
+          },
+          pipeline: {
+            title: '十一階段執行管線',
+          },
+          protocols: {
+            title: '一份契約多協定',
+          },
+          aot: {
+            title: '零反射與 AOT',
+          },
+          defaults: {
+            title: '零相依預設實作',
+          },
+          tenancy: {
+            title: '多租戶與分庫',
+          },
+          security: {
+            title: '驗證與授權',
+          },
+          ai_tools: {
+            title: '操作即 AI 工具',
+          },
+          plugins: {
+            title: '三級隔離外掛',
+          },
+          workflow: {
+            title: '簽核工作流程引擎',
+          },
+          messaging: {
+            title: '可靠訊息與寄件匣',
+          },
+          errors: {
+            title: '統一錯誤與多語言',
+          },
+          scheduling: {
+            title: '叢集排程任務',
+          },
+          caching: {
+            title: '分散式快取與鎖',
+          },
+        },
+      },
+      ui: {
+        category: '元件庫',
+        title: '基於 XiHan.UI v6',
+        description: '全新的框架無關 Headless UI 元件庫。前端整體建構於它之上：狀態、互動與無障礙沉在無頭核心，多個框架共用同一份行為，外觀交給權杖驅動的純 CSS 外觀層。',
+        pages: {
+          headless: {
+            title: '行為寫一次，三端用',
+            description: '元件的狀態、互動與無障礙沉在無頭核心裡，Vue、React 與 Web Components 跑同一份行為、過同一套測試；除宿主框架外，不引任何第三方執行期相依。',
+          },
+          components: {
+            title: '元件圖表，一應俱全',
+            description: '近一百五十個元件涵蓋中後台的方方面面；十類圖表與企業級資料表格出自同一套核心，配色、互動與無障礙一脈相承。',
+          },
+          theme: {
+            title: '主題，從種子長出來',
+            description: '明暗、密度、對比度、方向等八個視覺軸各自切換，三層設計權杖把它們落到每個元件；挑一個品牌色，整套介面隨之換色。',
+          },
+          craft: {
+            title: '外觀鍵盤，細節到位',
+            description: '外觀是分層的純 CSS，想改哪裡改哪裡、不用拼優先順序；鍵盤與螢幕閱讀器依 W3C APG 實作；十種語言開箱即用，日期與數字隨區域變化。',
+          },
+          expressive: {
+            title: '有動效，也有聲音',
+            description: 'WebGL2 動態背景、即時合成的介面音效，再加上一整套拼裝畫布式設計器的零件，讓應用更有表現力。',
+          },
+        },
+        items: {
+          headless: {
+            title: '框架無關的無頭核心',
+          },
+          parity: {
+            title: '三端同一份合約',
+          },
+          components: {
+            title: '近一百五十個元件',
+          },
+          environment: {
+            title: '八軸視覺環境',
+          },
+          tokens: {
+            title: '三層設計權杖',
+          },
+          skins: {
+            title: '純 CSS 分層外觀',
+          },
+          a11y: {
+            title: '無障礙即判準',
+          },
+          zero_deps: {
+            title: '零第三方執行期相依',
+          },
+          charts: {
+            title: '資料視覺化',
+          },
+          table: {
+            title: '企業級資料表格',
+          },
+          brand: {
+            title: '品牌色一鍵衍生',
+          },
+          locales: {
+            title: '十種內建語言',
+          },
+          backgrounds: {
+            title: '動態背景',
+          },
+          sound: {
+            title: '程序化介面音效',
+          },
+          designer_kit: {
+            title: '設計器零件',
+          },
+        },
+      },
+      designers: {
+        category: '設計器',
+        title: '搭載 XiHan 設計器 v1',
+        description: '全新的流程、表單、列印、報表四款視覺化設計器。共用同一套外殼、面板與快速鍵，學會一款即可上手：拖曳編排簽核流程、搭建表單、排版列印範本、設計報表與看板。',
+        pages: {
+          shell: {
+            title: '設計器，一套手感',
+            description: '流程、表單、列印、報表四款設計器共用同一套外殼：選單、面板與快速鍵一致，每一步都能在歷程裡復原回溯。',
+          },
+          flow: {
+            title: '簽核流程，拖出就跑',
+            description: '節點拖進畫布、連線、一鍵自動版面；畫好的流程直接交給工作流程引擎執行，執行個體走到哪一步，圖上看得清清楚楚。',
+          },
+          form: {
+            title: '表單，所見即所得',
+            description: '四十多種元件拖曳成表，驗證與連動點選設定；隨時切到預覽，在桌機、平板、手機三種寬度下親手試填。',
+          },
+          print: {
+            title: '列印，精確到毫米',
+            description: '依真實紙張排版，表格隨資料自動分頁、重複表頭、帶本頁小計；裝上列印用戶端，免彈窗直達指定印表機。',
+          },
+          report: {
+            title: '報表，拖曳成圖',
+            description: '明細、分組與交叉表隨拖隨出，小計合計自動算好；七類圖表配指標卡組成看板，點一下就能連動篩選其他卡片。',
+          },
+        },
+        items: {
+          shell: {
+            title: '統一設計器外殼',
+          },
+          history: {
+            title: '可回溯的復原重做',
+          },
+          shortcuts: {
+            title: '統一快速鍵',
+          },
+          flow_canvas: {
+            title: '拖曳編排簽核流程',
+          },
+          flow_engine: {
+            title: '直通工作流程引擎',
+          },
+          flow_trace: {
+            title: '執行軌跡視覺化',
+          },
+          form_fields: {
+            title: '四十餘種表單元件',
+          },
+          form_rules: {
+            title: '驗證與連動規則',
+          },
+          form_preview: {
+            title: '設計預覽一鍵切換',
+          },
+          print_paging: {
+            title: '依資料自動分頁',
+          },
+          print_direct: {
+            title: '本機靜默直印',
+          },
+          print_ruler: {
+            title: '毫米級精準排版',
+          },
+          report_pivot: {
+            title: '明細、分組與交叉表',
+          },
+          report_charts: {
+            title: '七類圖表看板',
+          },
+          report_linking: {
+            title: '卡片連動篩選',
+          },
+        },
+      },
+      app: {
+        category: '應用',
+        title: 'XiHan.BasicApp v6',
+        description: '全新一代通用後台核心。在新框架與元件庫之上從零打造：操作即契約，多租戶、權限與稽核開箱即用，選用模組按需組裝。',
+        pages: {
+          platform: {
+            title: '介面與擴充，有章法',
+            description: '每個業務介面都是一份操作契約，同時發佈到 HTTP、gRPC 與 MCP，前端呼叫由契約產生；三種資料庫任選，資料表結構自動升級；外掛在處理序外執行。',
+          },
+          access: {
+            title: '權限，管到每一格',
+            description: '租戶按欄位或獨立資料庫隔離，方案控制功能與配額；權限在伺服端快照，支援拒絕、繼承、職責分離與限時委派；敏感欄位按角色隱藏或去識別化。',
+          },
+          security: {
+            title: '防得住，也查得清',
+            description: '存取原則、登入節流、來源封鎖與二次驗證層層把關；存取、操作、登入與資料變更記錄按 TraceId 串成一條線，出了問題一查到底。',
+          },
+          work: {
+            title: '簽核與 AI，在手邊',
+            description: '零程式碼表單發起簽核，同意、退回、轉辦、加簽與催辦一處辦完；AI 助理依知識庫作答，以你的身分呼叫你允許的工具。',
+          },
+        },
+        items: {
+          contract: {
+            title: '操作即契約',
+          },
+          tenancy: {
+            title: '多租戶',
+          },
+          permissions: {
+            title: '精細權限',
+          },
+          field_security: {
+            title: '欄位安全',
+          },
+          protection: {
+            title: '安全防護',
+          },
+          auditing: {
+            title: '全鏈路稽核',
+          },
+          sign_in: {
+            title: '帳號安全',
+          },
+          experience: {
+            title: '介面隨心',
+          },
+          efficiency: {
+            title: '效率工具',
+          },
+          database: {
+            title: '多資料庫與自動升級',
+          },
+          workbench: {
+            title: '工作台',
+          },
+          chat: {
+            title: '即時通訊',
+          },
+          approvals: {
+            title: '簽核中心',
+          },
+          ai: {
+            title: 'AI 助理',
+          },
+          plugins: {
+            title: '外掛與開放平台',
+          },
+        },
+      },
     },
   },
   guide: {

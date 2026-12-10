@@ -34,8 +34,8 @@ test('新账号首次登录看到欢迎页，一路看完之后再进来不再�
   await expect(welcome.getByRole('heading', { name: /^欢迎使用/ })).toBeVisible()
   await welcome.getByRole('button', { name: '看看新变化' }).click()
 
-  // 亮点导览：有几屏取决于这个账号看得到哪些模块，从页码里读出来，用方向键一屏屏翻完
-  await expect(welcome.getByRole('heading', { name: '界面，按你的习惯来' })).toBeVisible()
+  // 亮点导览：第一屏是框架那一章的章节屏；有几屏取决于这个账号看得到哪些模块，从页码里读出来，用方向键一屏屏翻完
+  await expect(welcome.getByRole('heading', { name: /XiHan\.Framework/ })).toBeVisible()
   const counter = await welcome.getByText(/^01 \/ \d{2}$/).textContent()
   const total = Number(counter?.trim().slice(-2))
   expect(total).toBeGreaterThan(0)

@@ -1,7 +1,7 @@
 /**
  * 壳层登记的欢迎页亮点（registerShellWelcomeHighlights）单元测试
- * 职责边界：登记的文案键在十种区域里都有译文、重复登记不重复计、
- * 各屏的出现条件（搜索入口关掉、灵动岛关掉、通行密钥用不了）与个人中心入口的有无
+ * 职责边界：四个章节屏与演示屏的先后、登记的文案键在十种区域里都有译文、重复登记不重复计、
+ * 各屏的出现条件（搜索入口关掉、灵动岛关掉、通行密钥用不了、设计器页面一个都看不到）与个人中心入口的有无
  * 登记表与「登记过没有」是模块级状态，每个用例经 vi.resetModules + 动态 import 取全新副本
  */
 import type { AppContextApis } from '~/types'
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n, LOCALES } from '~/locales'
 
 type Highlight = import('~/stores').WelcomeHighlight
+type Chapter = import('~/stores').WelcomeChapterHighlight
 
 const getLoginConfigApi = vi.fn<() => Promise<{ loginMethods: string[] }>>()
 
@@ -35,6 +36,13 @@ function find(highlights: readonly Highlight[], key: string): Highlight {
   const found = highlights.find(item => item.key === key)
   if (!found)
     throw new Error(`没有登记 ${key}`)
+  return found
+}
+
+function findChapter(highlights: readonly Highlight[], key: string): Chapter {
+  const found = find(highlights, key)
+  if (!('items' in found))
+    throw new Error(`${key} 不是章节屏`)
   return found
 }
 
@@ -66,18 +74,111 @@ afterEach(() => {
 })
 
 describe('壳层的欢迎页亮点', () => {
-  it('登记界面、命令面板、灵动岛、通行密钥四屏，排序号互不相同；重复登记不重复计', async () => {
-    const { highlights } = await setup()
+  it('登记框架、组件库、设计器、应用四章，每章由章节屏领起、演示屏跟在后面；重复登记不重复计', async () => {
+    const { highlights, stores } = await setup()
     const { registerShellWelcomeHighlights } = await import('~/layouts/basic/components/welcome/highlights')
     registerShellWelcomeHighlights()
 
-    expect(highlights.map(item => item.key)).toEqual([
+    const sorted = [...highlights].sort((a, b) => a.order - b.order)
+    expect(sorted.filter(item => stores.isWelcomeChapter(item)).map(item => [item.key, item.order])).toEqual([
+      ['framework', 100],
+      ['ui', 200],
+      ['designers', 300],
+      ['app', 400],
+    ])
+    expect(sorted.map(item => item.key)).toEqual([
+      'framework',
+      'framework-kernel',
+      'framework-contract',
+      'framework-lean',
+      'framework-data',
+      'framework-async',
+      'ui',
+      'ui-headless',
+      'ui-components',
+      'ui-theme',
+      'ui-craft',
+      'ui-expressive',
+      'designers',
+      'designers-shell',
+      'designers-flow',
+      'designers-form',
+      'designers-print',
+      'designers-report',
+      'app',
+      'app-platform',
+      'app-access',
+      'app-security',
+      'passkey',
       'shell',
       'command',
       'island',
-      'passkey',
+      'app-work',
     ])
     expect(new Set(highlights.map(item => item.order)).size).toBe(highlights.length)
+  })
+
+  it('演示屏演示的条目都在它所在那一章里；章里每一条都有演示屏（聊天、工作台两条由各自模块登记）', async () => {
+    const { highlights, stores } = await setup()
+    const sorted = [...highlights].sort((a, b) => a.order - b.order)
+    const covered = new Set<string>()
+    let owner: Chapter | undefined
+    for (const item of sorted) {
+      if (stores.isWelcomeChapter(item)) {
+        owner = item
+        continue
+      }
+      expect(owner, item.key).toBeDefined()
+      for (const key of item.covers ?? []) {
+        expect(owner!.items.map(entry => entry.key), `${item.key} 演示的 ${key}`).toContain(key)
+        covered.add(`${owner!.key}.${key}`)
+      }
+    }
+    const uncovered = sorted
+      .filter(item => stores.isWelcomeChapter(item))
+      .flatMap(item => (item as Chapter).items.map(entry => `${item.key}.${entry.key}`))
+      .filter(key => !covered.has(key))
+    expect(uncovered).toEqual(['app.workbench', 'app.chat'])
+  })
+
+  it('每章十五条，章内条目的标识互不相同；四章都登记了封面动图', async () => {
+    const { highlights } = await setup()
+
+    for (const key of ['framework', 'ui', 'designers', 'app']) {
+      const chapter = findChapter(highlights, key)
+      expect(chapter.items, key).toHaveLength(15)
+      expect(new Set(chapter.items.map(item => item.key)).size, key).toBe(chapter.items.length)
+      expect(chapter.art, key).toBeTypeOf('function')
+    }
+  })
+
+  it('设计器那一章：四款设计器所在的页面一个都看不到时不出现，各款的条目挂在各自的页面上', async () => {
+    const { highlights, stores } = await setup()
+    const designers = findChapter(highlights, 'designers')
+    const auth = stores.useAuthStore()
+
+    auth.permissions = {
+      permissions: [],
+      pages: [],
+      roles: [],
+      menus: [],
+    } as unknown as typeof auth.permissions
+    expect(await designers.when!()).toBe(false)
+    auth.permissions = {
+      permissions: [],
+      pages: ['forms.templates'],
+      roles: [],
+      menus: [],
+    } as unknown as typeof auth.permissions
+    expect(await designers.when!()).toBe(true)
+    const pages = new Set(designers.items.flatMap(item => item.page ?? []))
+    for (const page of [
+      'workflow.definitions',
+      'forms.templates',
+      'printing.print-templates',
+      'reporting.reports',
+    ])
+      expect(pages, page).toContain(page)
   })
 
   it('每一屏用到的文案键在十种区域里都有译文', async () => {
@@ -86,7 +187,9 @@ describe('壳层的欢迎页亮点', () => {
       item.categoryKey,
       item.titleKey,
       item.descriptionKey,
-      ...item.pointKeys,
+      ...('items' in item
+        ? item.items.map(entry => entry.titleKey)
+        : item.pointKeys),
       ...(item.action
         ? [item.action.labelKey]
         : []),

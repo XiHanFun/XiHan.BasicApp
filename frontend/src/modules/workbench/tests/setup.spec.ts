@@ -3,19 +3,19 @@
  * 职责边界：新版欢迎页里介绍工作台的那一屏——挂在哪个页面上、「去看看」去的页面在本模块里有视图、
  * 文案键在十种区域里都有译文
  */
-import type { WelcomeHighlight } from '~/stores'
+import type { WelcomeDemoHighlight } from '~/stores'
 import { describe, expect, it } from 'vitest'
 import setup from '@/modules/workbench/setup'
 import { i18n, LOCALES } from '~/locales'
-import { useWelcomeHighlights } from '~/stores'
+import { isWelcomeChapter, useWelcomeHighlights } from '~/stores'
 
 const views = import.meta.glob('../views/**/index.vue')
 
 /** 登记表按版本线与标识去重，各用例重复登记得到的是同一屏 */
-function registered(): WelcomeHighlight {
+function registered(): WelcomeDemoHighlight {
   setup()
   const found = useWelcomeHighlights().find(highlight => highlight.key === 'workbench')
-  if (!found)
+  if (!found || isWelcomeChapter(found))
     throw new Error('没有登记 workbench')
   return found
 }

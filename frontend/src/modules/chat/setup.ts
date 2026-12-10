@@ -22,7 +22,8 @@ export default function setup(): void {
   registerWelcomeHighlights({
     release: '6.0',
     key: 'chat',
-    order: 40,
+    order: 445,
+    covers: ['chat'],
     icon: 'lucide:messages-square',
     tone: 'danger',
     categoryKey: 'chat.welcome.category',

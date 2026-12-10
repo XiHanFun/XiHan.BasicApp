@@ -1861,7 +1861,7 @@ export default {
     replay: '新版亮点',
     intro: {
       title: '欢迎使用 {name}',
-      lead: '全新一代，从里到外重新打造。花一分钟，看看这一版带来了什么。',
+      lead: '全新一代，从框架、组件库到应用，里里外外重新打造。花几分钟，看看这一版带来了什么。',
       start: '看看新变化',
       enter: '直接进入',
     },
@@ -1945,6 +1945,300 @@ export default {
       demo_verify: '验证你的身份',
       demo_touch: '轻触指纹传感器',
       demo_verified: '已验证',
+    },
+    chapters: {
+      framework: {
+        category: '框架',
+        title: '基于 XiHan.Framework v5',
+        description: '全新的微内核 .NET 框架。后端构建于它之上：微内核只承载宿主与契约，能力按图谱在启动前求解，每次调用走过固定的执行管道，一份操作契约同时服务多种协议。',
+        pages: {
+          kernel: {
+            title: '小内核，按图谱装配',
+            description: '内核只留宿主、能力图谱、管道与操作契约，其余能力按需引用。依赖在启动前按图谱求解，缺了、冲突了当场报错；每次调用都走过同样的十一个阶段。',
+          },
+          contract: {
+            title: '一份契约，处处可用',
+            description: '操作只声明一次，HTTP、gRPC、MCP 与命令行同时可用，也能直接交给大模型当工具。失败统一成错误码与消息键，按调用方的语言说话。',
+          },
+          lean: {
+            title: '轻装上阵，随时扩展',
+            description: '内核零反射，可以 Native AOT 发布；每项能力都带零依赖的默认实现，本地即开即跑，上线只换 Provider。插件分三级隔离，出了问题不连累宿主。',
+          },
+          data: {
+            title: '租户安全，开箱即用',
+            description: '租户在管道里统一解析，数据自动隔离，也可以一个租户一个库；API Key、JWT 与 OpenID Connect 开箱即用；两级缓存与租约锁让多实例部署也稳。',
+          },
+          async: {
+            title: '流程消息，一套到底',
+            description: '审批流程引擎、带发件箱的可靠消息、集群定时任务都是框架的内置能力：业务数据与消息同一事务提交，定时任务多实例只跑一次。',
+          },
+        },
+        items: {
+          microkernel: {
+            title: '微内核架构',
+          },
+          capability_graph: {
+            title: '能力图谱装配',
+          },
+          pipeline: {
+            title: '十一阶段执行管道',
+          },
+          protocols: {
+            title: '一份契约多协议',
+          },
+          aot: {
+            title: '零反射与 AOT',
+          },
+          defaults: {
+            title: '零依赖默认实现',
+          },
+          tenancy: {
+            title: '多租户与分库',
+          },
+          security: {
+            title: '认证与授权',
+          },
+          ai_tools: {
+            title: '操作即 AI 工具',
+          },
+          plugins: {
+            title: '三级隔离插件',
+          },
+          workflow: {
+            title: '审批工作流引擎',
+          },
+          messaging: {
+            title: '可靠消息与发件箱',
+          },
+          errors: {
+            title: '统一错误与多语言',
+          },
+          scheduling: {
+            title: '集群定时任务',
+          },
+          caching: {
+            title: '分布式缓存与锁',
+          },
+        },
+      },
+      ui: {
+        category: '组件库',
+        title: '基于 XiHan.UI v6',
+        description: '全新的框架无关 Headless UI 组件库。前端整体构建于它之上：状态、交互与无障碍沉在无头内核，多个框架共用同一份行为，外观交给令牌驱动的纯 CSS 皮肤。',
+        pages: {
+          headless: {
+            title: '行为写一次，三端用',
+            description: '组件的状态、交互与无障碍沉在无头内核里，Vue、React 与 Web Components 跑同一份行为、过同一套测试；除宿主框架外，不引任何第三方运行时依赖。',
+          },
+          components: {
+            title: '组件图表，一应俱全',
+            description: '近一百五十个组件覆盖中后台的方方面面；十类图表与企业级数据表格出自同一套内核，配色、交互与无障碍一脉相承。',
+          },
+          theme: {
+            title: '主题，从种子长出来',
+            description: '明暗、密度、对比度、方向等八个视觉轴各自切换，三层设计令牌把它们落到每个组件；挑一个品牌色，整套界面随之换色。',
+          },
+          craft: {
+            title: '皮肤键盘，细节到位',
+            description: '皮肤是分层的纯 CSS，想改哪里改哪里、不用拼优先级；键盘与读屏按 W3C APG 实现；十种语言开箱即用，日期与数字随区域变化。',
+          },
+          expressive: {
+            title: '有动效，也有声音',
+            description: 'WebGL2 动态背景、现场合成的界面音效，再加上一整套拼装画布式设计器的零件，让应用更有表现力。',
+          },
+        },
+        items: {
+          headless: {
+            title: '框架无关的无头内核',
+          },
+          parity: {
+            title: '三端同一份合同',
+          },
+          components: {
+            title: '近一百五十个组件',
+          },
+          environment: {
+            title: '八轴视觉环境',
+          },
+          tokens: {
+            title: '三层设计令牌',
+          },
+          skins: {
+            title: '纯 CSS 分层皮肤',
+          },
+          a11y: {
+            title: '无障碍即判据',
+          },
+          zero_deps: {
+            title: '零第三方运行时依赖',
+          },
+          charts: {
+            title: '数据可视化',
+          },
+          table: {
+            title: '企业级数据表格',
+          },
+          brand: {
+            title: '品牌色一键派生',
+          },
+          locales: {
+            title: '十种内建语言',
+          },
+          backgrounds: {
+            title: '动态背景',
+          },
+          sound: {
+            title: '程序化界面音效',
+          },
+          designer_kit: {
+            title: '设计器零件',
+          },
+        },
+      },
+      designers: {
+        category: '设计器',
+        title: '搭载 XiHan 设计器 v1',
+        description: '全新的流程、表单、打印、报表四款可视化设计器。共用同一套外壳、面板与快捷键，学会一款即可上手：拖拽编排审批流、搭建表单、排版打印模板、设计报表与看板。',
+        pages: {
+          shell: {
+            title: '设计器，一套手感',
+            description: '流程、表单、打印、报表四款设计器共用同一套外壳：菜单、面板与快捷键一致，每一步都能在历史里撤销回溯。',
+          },
+          flow: {
+            title: '审批流，拖出来就跑',
+            description: '节点拖进画布、连线、一键自动布局；画好的流程直接交给工作流引擎运行，实例走到哪一步，图上看得清清楚楚。',
+          },
+          form: {
+            title: '表单，所见即所得',
+            description: '四十多种组件拖拽成表，校验与联动点选配置；随时切到预览，在桌面、平板、手机三种宽度下亲手试填。',
+          },
+          print: {
+            title: '打印，精确到毫米',
+            description: '按真实纸张排版，表格随数据自动分页、重复表头、带本页小计；装上打印客户端，免弹窗直达指定打印机。',
+          },
+          report: {
+            title: '报表，拖拽成图',
+            description: '明细、分组与交叉表随拖随出，小计合计自动算好；七类图表配指标卡组成看板，点一下就能联动筛选其它卡片。',
+          },
+        },
+        items: {
+          shell: {
+            title: '统一设计器外壳',
+          },
+          history: {
+            title: '可回溯的撤销重做',
+          },
+          shortcuts: {
+            title: '统一快捷键',
+          },
+          flow_canvas: {
+            title: '拖拽编排审批流',
+          },
+          flow_engine: {
+            title: '直通工作流引擎',
+          },
+          flow_trace: {
+            title: '运行轨迹可视化',
+          },
+          form_fields: {
+            title: '四十余种表单组件',
+          },
+          form_rules: {
+            title: '校验与联动规则',
+          },
+          form_preview: {
+            title: '设计预览一键切换',
+          },
+          print_paging: {
+            title: '按数据自动分页',
+          },
+          print_direct: {
+            title: '本地静默直打',
+          },
+          print_ruler: {
+            title: '毫米级精准排版',
+          },
+          report_pivot: {
+            title: '明细、分组与交叉表',
+          },
+          report_charts: {
+            title: '七类图表看板',
+          },
+          report_linking: {
+            title: '卡片联动筛选',
+          },
+        },
+      },
+      app: {
+        category: '应用',
+        title: 'XiHan.BasicApp v6',
+        description: '全新一代通用后台内核。在新框架与组件库之上从零打造：操作即契约，多租户、权限与审计开箱即用，可选模块按需装配。',
+        pages: {
+          platform: {
+            title: '接口与扩展，有章法',
+            description: '每个业务接口都是一份操作契约，同时发布到 HTTP、gRPC 与 MCP，前端调用由契约生成；三种数据库任选，表结构自动升级；插件在进程外运行。',
+          },
+          access: {
+            title: '权限，管到每一格',
+            description: '租户按列或独立库隔离，套餐控制功能与配额；权限在服务端快照，支持拒绝、继承、职责分离与限时委托；敏感字段按角色隐藏或脱敏。',
+          },
+          security: {
+            title: '防得住，也查得清',
+            description: '访问策略、登录节流、来源封禁与二次验证层层把关；访问、操作、登录与数据变更日志按 TraceId 串成一条线，出了问题一查到底。',
+          },
+          work: {
+            title: '审批与 AI，在手边',
+            description: '零代码表单发起审批，同意、退回、转办、加签与催办一处办完；AI 助手按知识库作答，以你的身份调用你允许的工具。',
+          },
+        },
+        items: {
+          contract: {
+            title: '操作即契约',
+          },
+          tenancy: {
+            title: '多租户',
+          },
+          permissions: {
+            title: '精细权限',
+          },
+          field_security: {
+            title: '字段安全',
+          },
+          protection: {
+            title: '安全防护',
+          },
+          auditing: {
+            title: '全链路审计',
+          },
+          sign_in: {
+            title: '账号安全',
+          },
+          experience: {
+            title: '界面随心',
+          },
+          efficiency: {
+            title: '效率工具',
+          },
+          database: {
+            title: '多库与自动升级',
+          },
+          workbench: {
+            title: '工作台',
+          },
+          chat: {
+            title: '即时通讯',
+          },
+          approvals: {
+            title: '审批中心',
+          },
+          ai: {
+            title: 'AI 助手',
+          },
+          plugins: {
+            title: '插件与开放平台',
+          },
+        },
+      },
     },
   },
   guide: {

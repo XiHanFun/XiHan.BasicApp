@@ -64,8 +64,8 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 
       <rect class="n-brand" x="396" y="232" width="160" height="88" rx="8" />
       <text class="t bold c" x="476" y="256">亮点导览</text>
-      <text class="t2 c" x="476" y="278">按页面、权限、条件裁剪</text>
-      <text class="t2 c" x="476" y="296">order 小的在前</text>
+      <text class="t2 c" x="476" y="278">章节屏领起，演示屏随后</text>
+      <text class="t2 c" x="476" y="296">按页面、权限、条件裁剪</text>
       <text class="t3 c" x="476" y="312">一屏都没有时跳到收尾</text>
 
       <rect class="n-soft" x="580" y="232" width="152" height="88" rx="8" />

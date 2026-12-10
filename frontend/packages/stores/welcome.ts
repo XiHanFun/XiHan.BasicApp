@@ -30,8 +30,22 @@ export interface WelcomeAction {
   run?: () => void
 }
 
-/** 欢迎页里的一屏亮点 */
-export interface WelcomeHighlight {
+/** 章节里的一条亮点：演示屏按它编号（1.1、1.2…）、拿它的标题当要点 */
+export interface WelcomeChapterItem {
+  /** 同一章里唯一 */
+  key: string
+  /** 图标（iconify） */
+  icon: string
+  /** 标题的文案键 */
+  titleKey: string
+  /** 所属页面：调用方可见的页面里有它才算数 */
+  page?: string
+  /** 可选权限码：声明后仅拥有该权限的用户可见 */
+  permission?: string
+}
+
+/** 两种屏共有的字段 */
+interface WelcomeSlideBase {
   /** 归属的版本线：主版本.次版本（如 6.0） */
   release: string
   /** 同一条版本线里唯一 */
@@ -44,10 +58,6 @@ export interface WelcomeHighlight {
   categoryKey: string
   titleKey: string
   descriptionKey: string
-  /** 要点的文案键（两三条） */
-  pointKeys: readonly string[]
-  /** 右侧的演示，按需加载 */
-  demo: () => Promise<{ default: Component }>
   /** 色调，缺省 brand */
   tone?: WelcomeTone
   /** 所属页面：调用方可见的页面里有它才出现（可选模块关掉、或没有权限时后端不下发） */
@@ -58,6 +68,41 @@ export interface WelcomeHighlight {
   when?: () => boolean | Promise<boolean>
   /** 「去看看」；不给即这一屏没有按钮 */
   action?: WelcomeAction
+}
+
+/** 演示屏：左边说明与要点，右边演示 */
+export interface WelcomeDemoHighlight extends WelcomeSlideBase {
+  /** 要点的文案键（两三条）；留空且给了 covers 时由演示的条目的标题充当 */
+  pointKeys: readonly string[]
+  /** 右侧的演示，按需加载 */
+  demo: () => Promise<{ default: Component }>
+  /**
+   * 这一屏演示的章节条目：所在那一章里条目的 key
+   * 导览按它们给这一屏编号（如 1.1 – 1.3）
+   */
+  covers?: readonly string[]
+}
+
+/**
+ * 章节屏：一章的封面，中央一幅动图，下面是标题与导语
+ * 章号按出现的先后从 1 编起；排序号落在它与下一章之间的演示屏归这一章，按 covers 给条目编号
+ */
+export interface WelcomeChapterHighlight extends WelcomeSlideBase {
+  /** 这一章的条目；按当前用户裁过一条不剩时整章不出现 */
+  items: readonly WelcomeChapterItem[]
+  /** 章节屏中央的动图，按需加载；不给即由沙粒聚成章号 */
+  art?: () => Promise<{ default: Component }>
+}
+
+/** 欢迎页里的一屏亮点 */
+export type WelcomeHighlight = WelcomeChapterHighlight | WelcomeDemoHighlight
+
+/**
+ * 是不是章节屏
+ * @param item 亮点
+ */
+export function isWelcomeChapter(item: WelcomeHighlight): item is WelcomeChapterHighlight {
+  return 'items' in item
 }
 
 const highlights = shallowReactive<WelcomeHighlight[]>([])
@@ -170,13 +215,21 @@ export const useWelcomeStore = defineStore(SetupStoreId.Welcome, () => {
   const available = computed(() =>
     isWelcomeEnabled() && welcomeReleaseFor(__APP_VERSION__, highlights.map(item => item.release)) !== null)
 
-  /** 按当前用户裁出一条版本线要展示的亮点 */
+  /** 按当前用户裁出一条版本线要展示的亮点：章节屏的条目也按页面与权限裁 */
   async function resolveSlides(line: string): Promise<WelcomeHighlight[]> {
     const pages = new Set(auth.permissions?.pages ?? [])
+    const visible = (entry: { page?: string, permission?: string }): boolean =>
+      (!entry.page || pages.has(entry.page)) && (!entry.permission || auth.can(entry.permission))
     const candidates = highlights
       .filter(item => item.release === line)
-      .filter(item => !item.page || pages.has(item.page))
-      .filter(item => !item.permission || auth.can(item.permission))
+      .filter(visible)
+      .map(item => isWelcomeChapter(item)
+        ? {
+            ...item,
+            items: item.items.filter(visible),
+          }
+        : item)
+      .filter(item => !isWelcomeChapter(item) || item.items.length > 0)
     const verdicts = await Promise.all(candidates.map(async (item) => {
       if (!item.when)
         return true

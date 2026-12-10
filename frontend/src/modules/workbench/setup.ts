@@ -15,7 +15,8 @@ export default function setup(): void {
   registerWelcomeHighlights({
     release: '6.0',
     key: 'workbench',
-    order: 60,
+    order: 440,
+    covers: ['workbench'],
     icon: 'lucide:layout-dashboard',
     tone: 'warning',
     categoryKey: 'workbench.welcome.category',

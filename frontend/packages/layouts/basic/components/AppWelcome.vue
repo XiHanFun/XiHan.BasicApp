@@ -5,7 +5,7 @@
 
 <script lang="ts" setup>
 import type { Component } from 'vue'
-import type { WelcomeHighlight, WelcomeTone } from '~/stores'
+import type { WelcomeChapterHighlight, WelcomeDemoHighlight, WelcomeHighlight, WelcomeTone } from '~/stores'
 import { resolveMotionPreference } from '@xihan-ui/motion'
 import { XhButton, XhKbd } from '@xihan-ui/vue'
 import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -16,12 +16,13 @@ import { useSequence } from '~/composables'
 import { welcomeGreetings } from '~/constants'
 import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
-import { useSiteStore, useWelcomeStore } from '~/stores'
+import { isWelcomeChapter, useSiteStore, useWelcomeStore } from '~/stores'
 import { SAND_DISPERSE_SECONDS, useWelcomeSand } from './welcome/use-welcome-sand'
 
 /**
  * 新版欢迎页：登录后首次进入一条新的版本线时出现一次的全屏欢迎层
  * 三幕：各国问候由沙粒依次聚散 → 欢迎主画面（标志与版本号由沙粒循环聚散）→ 亮点导览 → 收尾
+ * 导览里有两种屏，同一种两栏：左边说明；右边章节屏是一幅动图，演示屏是演示
  * 开合与「看过没有」在 useWelcomeStore；这里只管呈现与编排，由基础布局在第一次要出现时按需加载
  */
 defineOptions({ name: 'AppWelcome' })
@@ -37,6 +38,9 @@ const HERO_HOLD = 4400
 const HERO_GAP = 350
 /** 收尾画面等转场落定再聚出标志（毫秒） */
 const FINAL_DELAY = 1000
+/** 章节屏等换场落定再聚出章号：从欢迎主画面进来要等整幕换完，导览里翻页只等这一屏滑进来（毫秒） */
+const CHAPTER_DELAY_FROM_INTRO = 1000
+const CHAPTER_DELAY = 420
 /** 退场的圆洞迟迟没有开完时的兜底（毫秒）：过渡被打断也要把层摘掉 */
 const EXIT_FALLBACK = 2400
 
@@ -82,7 +86,76 @@ const appLogo = computed(() => site.logo)
 const major = computed(() => welcome.release?.split('.')[0] ?? '')
 const slides = computed(() => welcome.slides)
 const slide = computed<undefined | WelcomeHighlight>(() => slides.value[index.value])
-const demos = computed<Component[]>(() => slides.value.map(item => markRaw(defineAsyncComponent(item.demo))))
+const chapter = computed<undefined | WelcomeChapterHighlight>(() =>
+  slide.value && isWelcomeChapter(slide.value)
+    ? slide.value
+    : undefined)
+const demoSlide = computed<undefined | WelcomeDemoHighlight>(() =>
+  slide.value && !isWelcomeChapter(slide.value)
+    ? slide.value
+    : undefined)
+/** 各章的章号：按出现的先后从 1 编起，裁掉的章不占号 */
+const chapterNumbers = computed(() => {
+  const numbers = new Map<string, number>()
+  for (const item of slides.value) {
+    if (isWelcomeChapter(item))
+      numbers.set(item.key, numbers.size + 1)
+  }
+  return numbers
+})
+const chapterNumber = computed(() => chapter.value
+  ? chapterNumbers.value.get(chapter.value.key) ?? 0
+  : 0)
+/** 每一屏归哪一章：往前找最近的章节屏 */
+const ownerChapters = computed<(undefined | WelcomeChapterHighlight)[]>(() => {
+  let current: undefined | WelcomeChapterHighlight
+  return slides.value.map((item) => {
+    if (isWelcomeChapter(item))
+      current = item
+    return current
+  })
+})
+
+/** 演示屏演示的章节条目：编号与标题键；按当前用户裁掉的条目不算 */
+const covered = computed<{ number: string, titleKey: string }[]>(() => {
+  const owner = ownerChapters.value[index.value]
+  const covers = demoSlide.value?.covers
+  if (!owner || !covers)
+    return []
+  const no = chapterNumbers.value.get(owner.key) ?? 0
+  return covers.flatMap((key) => {
+    const at = owner.items.findIndex(entry => entry.key === key)
+    return at < 0
+      ? []
+      : [
+          { number: `${no}.${at + 1}`, titleKey: owner.items[at]!.titleKey },
+        ]
+  })
+})
+/** 演示屏的编号：一条写编号，几条写首尾区间 */
+const coveredLabel = computed(() => {
+  const list = covered.value
+  if (list.length === 0)
+    return ''
+  return list.length === 1
+    ? list[0]!.number
+    : `${list[0]!.number} – ${list.at(-1)!.number}`
+})
+/** 演示屏的要点：登记了就用登记的，没登记的用演示的章节条目的标题 */
+const demoPoints = computed<readonly string[]>(() => {
+  const own = demoSlide.value?.pointKeys ?? []
+  return own.length > 0
+    ? own
+    : covered.value.map(entry => entry.titleKey)
+})
+const demos = computed<(Component | null)[]>(() => slides.value.map(item => isWelcomeChapter(item)
+  ? null
+  : markRaw(defineAsyncComponent(item.demo))))
+/** 章节屏右栏的动图；没登记的章节由沙粒聚成章号 */
+const arts = computed<(Component | null)[]>(() => slides.value.map(item => isWelcomeChapter(item) && item.art
+  ? markRaw(defineAsyncComponent(item.art))
+  : null))
+const chapterArt = computed(() => (chapter.value ? arts.value[index.value] : null) ?? null)
 /** 沙画不出来或标志取不成沙时，主画面与收尾改放一张静止的标志 */
 const staticLogo = computed(() => !sand.supported.value || !sand.hasLogo.value)
 
@@ -108,6 +181,29 @@ const rootStyle = computed(() => {
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
+}
+
+/**
+ * 说明按句成行：遇「。」「；」「！」「？」断开，西文在句末的「. ; ! ?」之后的空白处断开
+ * @param text 一段说明
+ */
+function sentences(text: string): string[] {
+  return text
+    .split(/(?<=[。；！？])|(?<=[.;!?])\s+/u)
+    .map(line => line.trim())
+    .filter(line => line.length > 0)
+}
+
+/**
+ * 章节屏的导语按分句成行、不带句读：中文遇「。；，：！？」断开（顿号连的是并列的词，不断）
+ * 西文的逗号多半在列举，只在句末与冒号、分号处断开；各行末尾的标点去掉
+ * @param text 一段导语
+ */
+function clauses(text: string): string[] {
+  return text
+    .split(/[。；，：！？]|[.;:!?](?=\s)/u)
+    .map(line => line.trim().replace(/[.,;:!?。，；：！？]+$/u, ''))
+    .filter(line => line.length > 0)
 }
 
 /** 问候摆在画面中央偏上，宽高都有上限 */
@@ -189,6 +285,36 @@ const heroLoop = useSequence(async (wait) => {
     : SAND_DISPERSE_SECONDS * 1000 * 0.6)
 })
 
+/** 章号用哪张沙画：相邻两个章节屏轮流用，上一个章号吹散时下一个已经在聚 */
+let chapterLayer: 0 | 1 = 0
+let chapterDelay = CHAPTER_DELAY
+
+/** 章节屏右栏：等这一屏落定，沙粒聚成章号，之后一直留着，离开这一屏时吹散 */
+const chapterShow = useSequence(async (wait) => {
+  await wait(reduced.value ? 0 : chapterDelay)
+  // 换场时新旧两个章节屏同时在场：取正在进来的那一个
+  const art = root.value?.querySelector<HTMLElement>('.app-welcome__chapter:not(.app-welcome-page-leave-active) .app-welcome__chapter-art')
+  if (art && chapter.value)
+    sand.gather(chapterLayer, sand.word(String(chapterNumber.value), 800), artBox(art, 0.9))
+  await wait(Number.POSITIVE_INFINITY)
+})
+
+/** 换到另一屏之后：吹散上一个章号，这一屏是章节屏就聚出它的章号 */
+function syncChapterSand(delay = CHAPTER_DELAY): void {
+  chapterShow.stop()
+  sand.disperse(chapterLayer)
+  chapterLayer = chapterLayer === 0
+    ? 1
+    : 0
+  if (scene.value !== 'tour' || !chapter.value || chapter.value.art || !sand.supported.value)
+    return
+  chapterDelay = delay
+  chapterShow.start()
+}
+
+/** 沙画不出来时章号直接写成字 */
+const staticNumeral = computed(() => !sand.supported.value)
+
 /** 收尾画面：等画面落定再聚出标志（没有标志就聚版本号），之后一直留着 */
 const finalShow = useSequence(async (wait) => {
   await wait(reduced.value ? 0 : FINAL_DELAY)
@@ -202,6 +328,7 @@ function stopSequences(): void {
   intro.stop()
   heroLoop.stop()
   finalShow.stop()
+  chapterShow.stop()
 }
 
 /** 这一幕的主操作；底部那组操作还在交替、新的一组没进来时取不到 */
@@ -250,8 +377,12 @@ function go(next: number): void {
   direction.value = next > index.value
     ? 'forward'
     : 'back'
+  // 舞台只在演示屏之间翻页时摆：章节屏没有舞台，进出章节屏整块换场
+  const fromDemo = demoSlide.value !== undefined
   index.value = next
-  swing()
+  if (fromDemo && demoSlide.value)
+    swing()
+  syncChapterSand()
 }
 
 function enterFinal(): void {
@@ -275,6 +406,7 @@ function enterTour(at = 0, toward: 'back' | 'forward' = 'forward'): void {
   direction.value = toward
   index.value = at
   scene.value = 'tour'
+  syncChapterSand(CHAPTER_DELAY_FROM_INTRO)
   focusPrimary()
 }
 
@@ -480,56 +612,88 @@ onBeforeUnmount(() => {
               <b>{{ major }}</b>
             </h1>
             <p class="app-welcome__lead">
-              {{ t('welcome.intro.lead') }}
+              <span v-for="(line, n) in sentences(t('welcome.intro.lead'))" :key="n" class="app-welcome__line">{{ line }}</span>
             </p>
           </div>
         </section>
 
-        <!-- 第二幕：亮点导览，左边说明、右边演示 -->
+        <!-- 第二幕：亮点导览；章节屏与演示屏叠在同一块，进出章节屏时整块换场，演示屏之间只换说明与演示 -->
         <section class="app-welcome__scene" data-of="tour" :inert="scene !== 'tour'">
-          <div v-if="slide" class="app-welcome__tour">
-            <div class="app-welcome__slides" aria-live="polite">
-              <Transition name="app-welcome-slide">
-                <article :key="slide.key" class="app-welcome__slide">
+          <div class="app-welcome__pages" aria-live="polite">
+            <Transition name="app-welcome-page">
+              <!-- 章节屏：与演示屏同一种两栏版式，左边编号、类目、标题与导语，右边一幅正方形动图（没登记的由沙粒聚成章号） -->
+              <article v-if="chapter" :key="chapter.key" class="app-welcome__chapter">
+                <div class="app-welcome__chapter-copy">
                   <div class="app-welcome__kicker">
                     <span>{{ pad(index + 1) }} / {{ pad(slides.length) }}</span>
                     <span class="app-welcome__category">
-                      <Icon :icon="slide.icon" />
-                      {{ t(slide.categoryKey) }}
+                      <Icon :icon="chapter.icon" />
+                      {{ t(chapter.categoryKey) }}
                     </span>
                   </div>
                   <h2 class="app-welcome__heading">
-                    {{ t(slide.titleKey) }}
+                    {{ t(chapter.titleKey) }}
                   </h2>
                   <p class="app-welcome__text">
-                    {{ t(slide.descriptionKey) }}
+                    <span v-for="(line, n) in clauses(t(chapter.descriptionKey))" :key="n" class="app-welcome__line">{{ line }}</span>
                   </p>
-                  <ul class="app-welcome__points">
-                    <li v-for="point in slide.pointKeys" :key="point">
-                      {{ t(point) }}
-                    </li>
-                  </ul>
-                  <!-- 这一屏没有「去看看」时也留着这一行：各屏的说明才落在同一个高度上 -->
-                  <div class="app-welcome__visit">
-                    <XhButton v-if="slide.action" variant="outline" size="lg" class="app-welcome__plain" @click.stop="visit(slide, $event)">
-                      {{ t(slide.action.labelKey) }}
+                  <div v-if="chapter.action" class="app-welcome__visit">
+                    <XhButton variant="outline" size="lg" class="app-welcome__plain" @click.stop="visit(chapter, $event)">
+                      {{ t(chapter.action.labelKey) }}
                     </XhButton>
                   </div>
-                </article>
-              </Transition>
-            </div>
-            <div class="app-welcome__stage-wrap">
-              <div ref="stage" class="app-welcome__stage-tilt">
-                <div class="app-welcome__stage-glow" />
-                <div class="app-welcome__stage">
-                  <XArtboard>
-                    <Transition name="app-welcome-demo">
-                      <component :is="demos[index]" :key="slide.key" />
-                    </Transition>
-                  </XArtboard>
+                </div>
+                <div class="app-welcome__chapter-art" aria-hidden="true">
+                  <component :is="chapterArt" v-if="chapterArt" />
+                  <b v-else-if="staticNumeral">{{ chapterNumber }}</b>
+                </div>
+              </article>
+              <div v-else-if="demoSlide" key="demo" class="app-welcome__tour">
+                <div class="app-welcome__slides">
+                  <Transition name="app-welcome-slide">
+                    <article :key="demoSlide.key" class="app-welcome__slide">
+                      <div class="app-welcome__kicker">
+                        <span>{{ pad(index + 1) }} / {{ pad(slides.length) }}</span>
+                        <span class="app-welcome__category">
+                          <Icon :icon="demoSlide.icon" />
+                          {{ t(demoSlide.categoryKey) }}
+                        </span>
+                        <span v-if="coveredLabel" class="app-welcome__numbers">{{ coveredLabel }}</span>
+                      </div>
+                      <h2 class="app-welcome__heading">
+                        {{ t(demoSlide.titleKey) }}
+                      </h2>
+                      <p class="app-welcome__text">
+                        <span v-for="(line, n) in sentences(t(demoSlide.descriptionKey))" :key="n" class="app-welcome__line">{{ line }}</span>
+                      </p>
+                      <ul class="app-welcome__points">
+                        <li v-for="point in demoPoints" :key="point">
+                          {{ t(point) }}
+                        </li>
+                      </ul>
+                      <!-- 这一屏没有「去看看」时也留着这一行：各屏的说明才落在同一个高度上 -->
+                      <div class="app-welcome__visit">
+                        <XhButton v-if="demoSlide.action" variant="outline" size="lg" class="app-welcome__plain" @click.stop="visit(demoSlide, $event)">
+                          {{ t(demoSlide.action.labelKey) }}
+                        </XhButton>
+                      </div>
+                    </article>
+                  </Transition>
+                </div>
+                <div class="app-welcome__stage-wrap">
+                  <div ref="stage" class="app-welcome__stage-tilt">
+                    <div class="app-welcome__stage-glow" />
+                    <div class="app-welcome__stage">
+                      <XArtboard>
+                        <Transition name="app-welcome-demo">
+                          <component :is="demos[index]" :key="demoSlide.key" />
+                        </Transition>
+                      </XArtboard>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
+            </Transition>
           </div>
         </section>
 
@@ -543,7 +707,7 @@ onBeforeUnmount(() => {
               {{ t('welcome.final.title') }}
             </h2>
             <p class="app-welcome__lead">
-              {{ t('welcome.final.lead') }}
+              <span v-for="(line, n) in sentences(t('welcome.final.lead'))" :key="n" class="app-welcome__line">{{ line }}</span>
             </p>
           </div>
         </section>
@@ -579,7 +743,12 @@ onBeforeUnmount(() => {
                 :key="item.key"
                 type="button"
                 class="app-welcome__dot"
-                :class="{ 'is-active': n === index, 'is-done': n < index }"
+                :class="{
+                  'is-active': n === index,
+                  'is-done': n < index,
+                  'is-chapter': isWelcomeChapter(item),
+                  'is-away': ownerChapters[n] !== ownerChapters[index],
+                }"
                 :aria-label="t('welcome.tour.goto', { index: n + 1, title: t(item.categoryKey) })"
                 :aria-current="n === index ? 'step' : undefined"
                 @click.stop="go(n)"
@@ -923,16 +1092,70 @@ onBeforeUnmount(() => {
   color: var(--xh-fg-muted);
   font-size: clamp(var(--xh-font-size-md), 1.5vw, var(--xh-font-size-lg));
   line-height: var(--xh-leading-relaxed);
-  /* 文案里的换行照着断：收尾那句「之后想再看一遍…」另起一行 */
-  white-space: pre-line;
   text-wrap: balance;
 }
 
+/* 说明逐句成行：一句一个块，句子长了在自己那一块里折行 */
+.app-welcome__line {
+  display: block;
+}
+
+/* 导览的两种屏叠在同一格里：换场时新旧两屏同时在场，章节屏的高度不超过这一格 */
+.app-welcome__scene[data-of='tour'] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.app-welcome__pages {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  align-self: stretch;
+  justify-self: stretch;
+}
+
+.app-welcome__pages > * {
+  grid-area: 1 / 1;
+}
+
+/* 进出章节屏：整块往翻页的方向换场 */
+.app-welcome-page-enter-active,
+.app-welcome-page-leave-active {
+  transition:
+    opacity var(--xh-motion-duration-slide) var(--xh-motion-ease-enter),
+    transform var(--xh-motion-duration-reveal) var(--xh-motion-ease-enter-strong);
+}
+
+.app-welcome-page-leave-active {
+  pointer-events: none;
+}
+
+.app-welcome-page-enter-from,
+.app-welcome-page-leave-to {
+  opacity: 0;
+}
+
+.app-welcome-page-enter-from {
+  transform: translateX(calc(var(--xh-space-8) * 2));
+}
+
+.app-welcome-page-leave-to {
+  transform: translateX(calc(var(--xh-space-8) * -2));
+}
+
+.app-welcome[data-direction='back'] .app-welcome-page-enter-from {
+  transform: translateX(calc(var(--xh-space-8) * -2));
+}
+
+.app-welcome[data-direction='back'] .app-welcome-page-leave-to {
+  transform: translateX(calc(var(--xh-space-8) * 2));
+}
+
 /*
- * 亮点导览：整块随视口放大，宽占视口的四分之三上下，说明五份、演示七份
+ * 亮点导览：章节屏与演示屏同一种两栏，整块随视口放大，宽占视口的四分之三上下，说明五份、右栏七份
  * 演示舞台按 4:3 出高，所以宽还要受可用高度限制：视口高减去顶栏、底栏与留白，再折回整块的宽
  * 说明文字的字号跟着整块走，各级按 em 取
  */
+.app-welcome__chapter,
 .app-welcome__tour {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -953,6 +1176,31 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   grid-area: 1 / 1;
+}
+
+/* 章节屏的说明：编号、类目、标题、导语与「去看看」沿用演示屏的样式，整列在动图的高度里居中 */
+.app-welcome__chapter-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* 章节动图：正方形，边长等于演示舞台的高，翻到演示屏时右栏的高度不变 */
+.app-welcome__chapter-art {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  inline-size: 75%;
+  aspect-ratio: 1;
+}
+
+.app-welcome__chapter-art b {
+  background: linear-gradient(140deg, var(--app-welcome-a1), var(--app-welcome-a2) 60%, var(--app-welcome-a3));
+  background-clip: text;
+  color: transparent;
+  font-size: 13em;
+  font-weight: var(--xh-font-weight-bold);
+  line-height: var(--xh-leading-none);
 }
 
 .app-welcome__slide > * {
@@ -1012,6 +1260,10 @@ onBeforeUnmount(() => {
   color: var(--xh-fg-subtle);
   font-size: 0.9em;
   font-variant-numeric: tabular-nums;
+}
+
+.app-welcome__numbers {
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 .app-welcome__category {
@@ -1232,7 +1484,7 @@ onBeforeUnmount(() => {
 .app-welcome__dots {
   display: flex;
   align-items: center;
-  gap: var(--xh-space-2);
+  gap: var(--xh-space-1_5);
 }
 
 .app-welcome__dot {
@@ -1258,6 +1510,11 @@ onBeforeUnmount(() => {
   background-color: var(--xh-fg-default);
 }
 
+/* 每章从章节屏起头：圆点在章与章之间多空一格 */
+.app-welcome__dot.is-chapter:not(:first-child) {
+  margin-inline-start: var(--xh-space-2);
+}
+
 .app-welcome__dot:focus-visible {
   outline: var(--xh-ring-width) solid var(--xh-ring-focus);
   outline-offset: var(--xh-space-0_5);
@@ -1276,8 +1533,15 @@ onBeforeUnmount(() => {
   transform: translateY(var(--xh-space-2));
 }
 
-/* 窄屏：演示在上、说明在下 */
+/* 窄屏：动图与演示在上、说明在下 */
 @media (max-width: 53.75rem) {
+  .app-welcome__chapter-art {
+    order: -1;
+    inline-size: min(75%, calc(100vh - 25rem));
+    min-inline-size: 10.5rem;
+  }
+
+  .app-welcome__chapter,
   .app-welcome__tour {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--xh-space-5);
@@ -1326,6 +1590,15 @@ onBeforeUnmount(() => {
 
   .app-welcome__foot {
     padding-inline: var(--xh-space-4);
+  }
+
+  /* 圆点排不下全部：只留当前这一章的，页码在左上角 */
+  .app-welcome__dot.is-away {
+    display: none;
+  }
+
+  .app-welcome__dot.is-chapter:not(:first-child) {
+    margin-inline-start: 0;
   }
 }
 </style>

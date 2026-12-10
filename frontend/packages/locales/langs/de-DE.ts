@@ -1861,7 +1861,7 @@ export default {
     replay: 'Neuheiten ansehen',
     intro: {
       title: 'Willkommen bei {name}',
-      lead: 'Eine neue Generation, von Grund auf neu gebaut. Nehmen Sie sich eine Minute und sehen Sie, was diese Version bringt.',
+      lead: 'Eine neue Generation, von Framework und Komponentenbibliothek bis zur Anwendung von Grund auf neu gebaut. Nehmen Sie sich ein paar Minuten und sehen Sie, was diese Version bringt.',
       start: 'Neuheiten ansehen',
       enter: 'Direkt starten',
     },
@@ -1945,6 +1945,300 @@ export default {
       demo_verify: 'Identität bestätigen',
       demo_touch: 'Fingerabdrucksensor berühren',
       demo_verified: 'Bestätigt',
+    },
+    chapters: {
+      framework: {
+        category: 'Framework',
+        title: 'Auf Basis von XiHan.Framework v5',
+        description: 'Ein neues Microkernel-.NET-Framework. Das Backend läuft darauf: Der Microkernel enthält nur Host und Verträge, Fähigkeiten werden vor dem Start über einen Graphen aufgelöst, jeder Aufruf durchläuft eine feste Pipeline, und ein Operationsvertrag bedient mehrere Protokolle.',
+        pages: {
+          kernel: {
+            title: 'Kleiner Kernel, Fähigkeiten aus dem Graphen',
+            description: 'Der Kernel enthält nur Host, Fähigkeitsgraph, Pipeline und Operationsverträge, alles andere kommt nach Bedarf. Abhängigkeiten werden vor dem Start aufgelöst, Lücken und Konflikte scheitern sofort, und jeder Aufruf durchläuft dieselben elf Stufen.',
+          },
+          contract: {
+            title: 'Ein Vertrag, überall nutzbar',
+            description: 'Einmal deklariert, ist eine Operation über HTTP, gRPC, MCP und CLI verfügbar und dient Sprachmodellen als Werkzeug. Fehler werden zu Fehlercodes und Nachrichtenschlüsseln in der Sprache des Aufrufers.',
+          },
+          lean: {
+            title: 'Leicht starten, jederzeit erweitern',
+            description: 'Ohne Reflection im Kernel lassen sich Apps mit Native AOT veröffentlichen. Jede Fähigkeit hat einen Standard ohne Abhängigkeiten, der lokal sofort läuft; im Betrieb wird nur der Provider getauscht. Plug-ins laufen in drei Isolationsstufen und reißen den Host nie mit.',
+          },
+          data: {
+            title: 'Mandanten, Sicherheit und Verteilung eingebaut',
+            description: 'Mandanten werden in der Pipeline aufgelöst und Daten automatisch getrennt, auf Wunsch mit eigener Datenbank. API-Schlüssel, JWT und OpenID Connect funktionieren sofort, zweistufiger Cache und Lease-Sperren halten verteilte Installationen stabil.',
+          },
+          async: {
+            title: 'Workflows, Nachrichten und Jobs aus einem Guss',
+            description: 'Genehmigungs-Engine, zuverlässige Nachrichten mit Outbox und Cluster-Jobs sind eingebaut: Geschäftsdaten und Nachrichten werden gemeinsam festgeschrieben, und ein Job läuft über alle Instanzen nur einmal.',
+          },
+        },
+        items: {
+          microkernel: {
+            title: 'Microkernel-Architektur',
+          },
+          capability_graph: {
+            title: 'Fähigkeitsgraph',
+          },
+          pipeline: {
+            title: 'Pipeline mit elf Stufen',
+          },
+          protocols: {
+            title: 'Ein Vertrag, viele Protokolle',
+          },
+          aot: {
+            title: 'Ohne Reflection, AOT-fähig',
+          },
+          defaults: {
+            title: 'Standards ohne Abhängigkeiten',
+          },
+          tenancy: {
+            title: 'Mandanten und Sharding',
+          },
+          security: {
+            title: 'Authentifizierung und Autorisierung',
+          },
+          ai_tools: {
+            title: 'Operationen als KI-Werkzeuge',
+          },
+          plugins: {
+            title: 'Plug-ins in drei Isolationsstufen',
+          },
+          workflow: {
+            title: 'Genehmigungs-Workflow-Engine',
+          },
+          messaging: {
+            title: 'Zuverlässige Nachrichten mit Outbox',
+          },
+          errors: {
+            title: 'Einheitliche, lokalisierte Fehler',
+          },
+          scheduling: {
+            title: 'Cluster-Jobs',
+          },
+          caching: {
+            title: 'Verteilter Cache und Sperren',
+          },
+        },
+      },
+      ui: {
+        category: 'Komponenten',
+        title: 'Auf Basis von XiHan.UI v6',
+        description: 'Eine neue framework-unabhängige Headless-UI-Bibliothek. Das Frontend baut darauf: Zustand, Interaktion und Barrierefreiheit liegen in einem Headless-Kern, den mehrere Frameworks teilen; das Aussehen liefern tokenbasierte reine CSS-Skins.',
+        pages: {
+          headless: {
+            title: 'Verhalten einmal schreiben, überall nutzen',
+            description: 'Zustand, Interaktion und Barrierefreiheit liegen in einem Headless-Kern: Vue, React und Web Components führen dasselbe Verhalten aus und bestehen dieselben Tests, ohne Laufzeit-Abhängigkeiten außer dem Host-Framework.',
+          },
+          components: {
+            title: 'Komponenten, Diagramme und Tabellen',
+            description: 'Fast 150 Komponenten decken jede Ecke einer Verwaltungsoberfläche ab; zehn Diagrammarten und eine Unternehmenstabelle stammen aus demselben Kern, mit einheitlichen Farben, Bedienung und Barrierefreiheit.',
+          },
+          theme: {
+            title: 'Ein Thema aus einer Ausgangsfarbe',
+            description: 'Acht visuelle Achsen wie Thema, Dichte, Kontrast und Richtung lassen sich getrennt umschalten, drei Token-Ebenen tragen sie in jede Komponente. Eine Markenfarbe wählen, und die ganze Oberfläche folgt.',
+          },
+          craft: {
+            title: 'Skins, Tastatur und Sprache, sorgfältig gemacht',
+            description: 'Skins sind geschichtetes reines CSS, überall überschreibbar ohne Spezifitätskampf; Tastatur und Screenreader folgen dem W3C APG; zehn Sprachen sind integriert, Datum und Zahlen je Region.',
+          },
+          expressive: {
+            title: 'Bewegung, Klang und Designer-Bausteine',
+            description: 'Animierte WebGL2-Hintergründe, live erzeugte Oberflächenklänge und ein kompletter Baukasten für Canvas-Designer geben Anwendungen mehr Ausdruck.',
+          },
+        },
+        items: {
+          headless: {
+            title: 'Framework-unabhängiger Kern',
+          },
+          parity: {
+            title: 'Ein Vertrag, drei Ziele',
+          },
+          components: {
+            title: 'Fast 150 Komponenten',
+          },
+          environment: {
+            title: 'Visuelle Umgebung mit acht Achsen',
+          },
+          tokens: {
+            title: 'Design-Tokens in drei Ebenen',
+          },
+          skins: {
+            title: 'Geschichtete reine CSS-Skins',
+          },
+          a11y: {
+            title: 'Barrierefreiheit als Kriterium',
+          },
+          zero_deps: {
+            title: 'Keine Laufzeit-Abhängigkeiten',
+          },
+          charts: {
+            title: 'Datenvisualisierung',
+          },
+          table: {
+            title: 'Datentabelle für Unternehmen',
+          },
+          brand: {
+            title: 'Markenpaletten per Klick',
+          },
+          locales: {
+            title: 'Zehn integrierte Sprachen',
+          },
+          backgrounds: {
+            title: 'Animierte Hintergründe',
+          },
+          sound: {
+            title: 'Prozedurale Oberflächenklänge',
+          },
+          designer_kit: {
+            title: 'Bausteine für Designer',
+          },
+        },
+      },
+      designers: {
+        category: 'Designer',
+        title: 'Mit XiHan Designern v1',
+        description: 'Neue visuelle Designer für Abläufe, Formulare, Druck und Berichte. Sie teilen eine Oberfläche, dieselben Bereiche und Tastenkürzel; wer einen kennt, kennt alle: Genehmigungsabläufe ziehen, Formulare bauen, Druckvorlagen setzen, Berichte und Dashboards entwerfen.',
+        pages: {
+          shell: {
+            title: 'Vier Designer, ein Gefühl',
+            description: 'Ablauf-, Formular-, Druck- und Berichtsdesigner teilen eine Oberfläche: dieselben Menüs, Bereiche und Tastenkürzel, und jeder Schritt lässt sich im Verlauf zurücknehmen.',
+          },
+          flow: {
+            title: 'Genehmigungsabläufe, die laufen wie gezeichnet',
+            description: 'Knoten ablegen, verbinden und per Klick automatisch anordnen; der fertige Ablauf geht direkt an die Workflow-Engine, und laufende Instanzen zeigen im Diagramm genau, wo sie stehen.',
+          },
+          form: {
+            title: 'Formulare, wie man sie sieht',
+            description: 'Über 40 Elemente per Drag-and-drop zum Formular, Validierung und Verknüpfungen per Klick; jederzeit in die Vorschau wechseln und in Desktop-, Tablet- und Handybreite selbst ausfüllen.',
+          },
+          print: {
+            title: 'Drucken auf den Millimeter',
+            description: 'Layout auf echten Papierformaten; Tabellen brechen mit den Daten um, wiederholen Kopfzeilen und zeigen Seitensummen; mit dem Druckclient gehen Aufträge ohne Dialog direkt an den gewählten Drucker.',
+          },
+          report: {
+            title: 'Berichte und Dashboards per Ziehen',
+            description: 'Detail-, Gruppen- und Kreuztabellen entstehen beim Ziehen, Summen werden berechnet; sieben Diagrammfamilien und KPI-Karten bilden Dashboards, ein Klick filtert die übrigen Karten.',
+          },
+        },
+        items: {
+          shell: {
+            title: 'Eine Designer-Oberfläche',
+          },
+          history: {
+            title: 'Rückgängig mit Verlauf',
+          },
+          shortcuts: {
+            title: 'Gemeinsame Tastenkürzel',
+          },
+          flow_canvas: {
+            title: 'Genehmigungsabläufe per Drag-and-drop',
+          },
+          flow_engine: {
+            title: 'Direkt zur Workflow-Engine',
+          },
+          flow_trace: {
+            title: 'Sichtbarer Ablaufverlauf',
+          },
+          form_fields: {
+            title: 'Über 40 Formularelemente',
+          },
+          form_rules: {
+            title: 'Validierungs- und Verknüpfungsregeln',
+          },
+          form_preview: {
+            title: 'Entwurf und Vorschau per Klick',
+          },
+          print_paging: {
+            title: 'Datengesteuerter Seitenumbruch',
+          },
+          print_direct: {
+            title: 'Stiller lokaler Druck',
+          },
+          print_ruler: {
+            title: 'Millimetergenaues Layout',
+          },
+          report_pivot: {
+            title: 'Detail-, Gruppen- und Kreuztabellen',
+          },
+          report_charts: {
+            title: 'Sieben Diagrammfamilien',
+          },
+          report_linking: {
+            title: 'Verknüpfte Kartenfilter',
+          },
+        },
+      },
+      app: {
+        category: 'Anwendung',
+        title: 'XiHan.BasicApp v6',
+        description: 'Ein ganz neuer universeller Admin-Kern. Von Grund auf auf dem neuen Framework und der Komponentenbibliothek gebaut: Operationen sind der Vertrag, Mandanten, Berechtigungen und Audit funktionieren sofort, optionale Module kommen nach Bedarf dazu.',
+        pages: {
+          platform: {
+            title: 'Schnittstellen, Datenbanken und Erweiterungen mit System',
+            description: 'Jede Geschäftsschnittstelle ist ein Operationsvertrag über HTTP, gRPC und MCP, der Frontend-Client wird daraus generiert; drei Datenbanken zur Wahl mit automatischem Schema-Upgrade; Plug-ins laufen außerhalb des Prozesses.',
+          },
+          access: {
+            title: 'Mandanten, Rechte und Felder im Griff',
+            description: 'Mandanten werden per Spalte oder Datenbank getrennt, Tarife steuern Funktionen und Kontingente; Rechte werden serverseitig erfasst, mit Verweigerung, Vererbung, Funktionstrennung und Vertretung; sensible Felder werden je Rolle ausgeblendet oder maskiert.',
+          },
+          security: {
+            title: 'Schwer einzudringen, leicht nachzuverfolgen',
+            description: 'Zugriffsrichtlinien, Anmeldedrosselung, Quellensperren und Step-up-Verifizierung sichern ab; Zugriffs-, Operations-, Anmelde- und Änderungsprotokolle sind per TraceId verbunden, jeder Vorfall lässt sich lückenlos verfolgen.',
+          },
+          work: {
+            title: 'Genehmigungen und KI griffbereit',
+            description: 'Genehmigungen aus No-Code-Formularen starten und an einem Ort genehmigen, zurückgeben, weiterleiten, Zeichner hinzufügen oder erinnern; der KI-Assistent antwortet aus Ihren Wissensdatenbanken und ruft freigegebene Werkzeuge für Sie auf.',
+          },
+        },
+        items: {
+          contract: {
+            title: 'Operationen als Verträge',
+          },
+          tenancy: {
+            title: 'Mandantenfähigkeit',
+          },
+          permissions: {
+            title: 'Feingranulare Berechtigungen',
+          },
+          field_security: {
+            title: 'Feldsicherheit',
+          },
+          protection: {
+            title: 'Mehrstufiger Schutz',
+          },
+          auditing: {
+            title: 'Durchgängiges Audit',
+          },
+          sign_in: {
+            title: 'Kontosicherheit',
+          },
+          experience: {
+            title: 'Oberfläche nach Wunsch',
+          },
+          efficiency: {
+            title: 'Werkzeuge für Effizienz',
+          },
+          database: {
+            title: 'Mehrere Datenbanken, Auto-Upgrade',
+          },
+          workbench: {
+            title: 'Arbeitsbereich',
+          },
+          chat: {
+            title: 'Sofortnachrichten',
+          },
+          approvals: {
+            title: 'Genehmigungszentrale',
+          },
+          ai: {
+            title: 'KI-Assistent',
+          },
+          plugins: {
+            title: 'Plug-ins und offene Plattform',
+          },
+        },
+      },
     },
   },
   guide: {

@@ -1861,7 +1861,7 @@ export default {
     replay: '새로운 기능 보기',
     intro: {
       title: '{name}에 오신 것을 환영합니다',
-      lead: '안팎을 새로 만든 새로운 세대입니다. 1분만 들여 이번 버전의 변화를 살펴보세요.',
+      lead: '프레임워크와 컴포넌트 라이브러리부터 앱까지, 안팎을 새로 만든 새로운 세대입니다. 몇 분만 들여 이번 버전의 변화를 살펴보세요.',
       start: '새로운 기능 보기',
       enter: '바로 시작',
     },
@@ -1945,6 +1945,300 @@ export default {
       demo_verify: '본인 확인',
       demo_touch: '지문 센서를 터치하세요',
       demo_verified: '확인됨',
+    },
+    chapters: {
+      framework: {
+        category: '프레임워크',
+        title: 'XiHan.Framework v5 기반',
+        description: '새로운 마이크로커널 .NET 프레임워크. 백엔드는 이 위에 구축됩니다. 커널은 호스트와 계약만 담고, 기능은 시작 전에 그래프로 해석되며, 모든 호출은 정해진 실행 파이프라인을 거치고, 하나의 작업 계약이 여러 프로토콜을 지원합니다.',
+        pages: {
+          kernel: {
+            title: '작은 커널, 그래프로 구성하는 기능',
+            description: '커널은 호스트, 기능 그래프, 파이프라인, 작업 계약만 두고 나머지는 필요할 때 참조합니다. 의존성은 시작 전에 그래프로 해석되어 누락이나 충돌은 즉시 오류로 알리고, 모든 호출은 같은 11단계를 거칩니다.',
+          },
+          contract: {
+            title: '하나의 계약, 어디서나',
+            description: '작업을 한 번만 선언하면 HTTP, gRPC, MCP, CLI에서 모두 쓸 수 있고 대규모 언어 모델의 도구로도 쓰입니다. 실패는 오류 코드와 메시지 키로 통일되어 호출자의 언어로 전달됩니다.',
+          },
+          lean: {
+            title: '가볍게 시작하고 언제든 확장',
+            description: '커널은 리플렉션 없이 Native AOT로 배포할 수 있습니다. 모든 기능에 의존성 없는 기본 구현이 있어 로컬에서 바로 실행되고, 운영에서는 프로바이더만 바꿉니다. 플러그인은 3단계로 격리되어 호스트에 영향을 주지 않습니다.',
+          },
+          data: {
+            title: '테넌트, 보안, 분산을 기본으로',
+            description: '테넌트는 파이프라인에서 해석되고 데이터는 자동으로 격리되며, 테넌트별 DB도 가능합니다. API 키, JWT, OpenID Connect를 바로 쓰고, 2단계 캐시와 임대 잠금으로 다중 인스턴스 배포도 안정적입니다.',
+          },
+          async: {
+            title: '워크플로, 메시지, 작업을 한 번에',
+            description: '결재 워크플로 엔진, 아웃박스를 갖춘 신뢰할 수 있는 메시지, 클러스터 예약 작업이 프레임워크에 내장되어 있습니다. 업무 데이터와 메시지는 같은 트랜잭션으로 커밋되고, 예약 작업은 여러 인스턴스에서도 한 번만 실행됩니다.',
+          },
+        },
+        items: {
+          microkernel: {
+            title: '마이크로커널 아키텍처',
+          },
+          capability_graph: {
+            title: '기능 그래프 구성',
+          },
+          pipeline: {
+            title: '11단계 실행 파이프라인',
+          },
+          protocols: {
+            title: '하나의 계약, 여러 프로토콜',
+          },
+          aot: {
+            title: '리플렉션 없는 AOT',
+          },
+          defaults: {
+            title: '의존성 없는 기본 구현',
+          },
+          tenancy: {
+            title: '멀티테넌트와 DB 분리',
+          },
+          security: {
+            title: '인증과 권한 부여',
+          },
+          ai_tools: {
+            title: '작업이 곧 AI 도구',
+          },
+          plugins: {
+            title: '3단계 격리 플러그인',
+          },
+          workflow: {
+            title: '결재 워크플로 엔진',
+          },
+          messaging: {
+            title: '신뢰할 수 있는 메시지와 아웃박스',
+          },
+          errors: {
+            title: '통일된 오류와 다국어',
+          },
+          scheduling: {
+            title: '클러스터 예약 작업',
+          },
+          caching: {
+            title: '분산 캐시와 잠금',
+          },
+        },
+      },
+      ui: {
+        category: '컴포넌트',
+        title: 'XiHan.UI v6 기반',
+        description: '새로운 프레임워크 독립 Headless UI 라이브러리. 프런트엔드는 이 위에 구축됩니다. 상태, 상호작용, 접근성은 헤드리스 코어에 있어 여러 프레임워크가 같은 동작을 공유하고, 외형은 토큰 기반의 순수 CSS 스킨이 맡습니다.',
+        pages: {
+          headless: {
+            title: '동작은 한 번, 세 가지 구현에서',
+            description: '상태, 상호작용, 접근성은 헤드리스 코어에 있어 Vue, React, Web Components가 같은 동작을 실행하고 같은 테스트를 통과합니다. 호스트 프레임워크 외에 서드파티 런타임 의존성은 없습니다.',
+          },
+          components: {
+            title: '컴포넌트, 차트, 테이블을 모두',
+            description: '150개에 가까운 컴포넌트가 관리 화면의 모든 부분을 다룹니다. 10종 차트와 엔터프라이즈 데이터 테이블도 같은 코어에서 나와 색상, 상호작용, 접근성이 일관됩니다.',
+          },
+          theme: {
+            title: '씨앗 하나에서 자라는 테마',
+            description: '테마, 밀도, 대비, 방향 등 8개 시각 축을 각각 전환하고, 3계층 디자인 토큰이 이를 모든 컴포넌트에 반영합니다. 브랜드 색상 하나만 고르면 인터페이스 전체가 바뀝니다.',
+          },
+          craft: {
+            title: '스킨, 키보드, 언어까지 세심하게',
+            description: '스킨은 계층화된 순수 CSS라 우선순위 걱정 없이 어디서든 덮어쓸 수 있습니다. 키보드와 스크린 리더는 W3C APG를 따르고, 10개 언어를 바로 쓰며 날짜와 숫자도 지역에 맞춥니다.',
+          },
+          expressive: {
+            title: '움직임, 소리, 디자이너 부품까지',
+            description: 'WebGL2 움직이는 배경, 즉석에서 합성하는 효과음, 캔버스형 디자이너를 조립하는 부품 일체가 앱에 표현력을 더합니다.',
+          },
+        },
+        items: {
+          headless: {
+            title: '프레임워크 독립 헤드리스 코어',
+          },
+          parity: {
+            title: '세 구현, 하나의 계약',
+          },
+          components: {
+            title: '150개에 가까운 컴포넌트',
+          },
+          environment: {
+            title: '8축 시각 환경',
+          },
+          tokens: {
+            title: '3계층 디자인 토큰',
+          },
+          skins: {
+            title: '계층화된 순수 CSS 스킨',
+          },
+          a11y: {
+            title: '접근성이 기준',
+          },
+          zero_deps: {
+            title: '서드파티 런타임 의존성 제로',
+          },
+          charts: {
+            title: '데이터 시각화',
+          },
+          table: {
+            title: '엔터프라이즈 데이터 테이블',
+          },
+          brand: {
+            title: '브랜드 색상 원클릭 파생',
+          },
+          locales: {
+            title: '10개 내장 언어',
+          },
+          backgrounds: {
+            title: '움직이는 배경',
+          },
+          sound: {
+            title: '절차적 인터페이스 효과음',
+          },
+          designer_kit: {
+            title: '디자이너 부품',
+          },
+        },
+      },
+      designers: {
+        category: '디자이너',
+        title: 'XiHan 디자이너 v1 탑재',
+        description: '새로운 플로, 폼, 인쇄, 보고서 비주얼 디자이너 네 가지. 같은 셸과 패널, 단축키를 공유해 하나만 익히면 모두 쓸 수 있습니다. 결재 흐름 구성, 폼 제작, 인쇄 템플릿 배치, 보고서와 대시보드 설계까지.',
+        pages: {
+          shell: {
+            title: '네 가지 디자이너, 하나의 손맛',
+            description: '플로, 폼, 인쇄, 보고서 디자이너는 같은 셸을 공유해 메뉴, 패널, 단축키가 같고, 모든 단계를 기록에서 되돌릴 수 있습니다.',
+          },
+          flow: {
+            title: '그린 결재 흐름이 그대로 실행',
+            description: '노드를 놓고 연결한 뒤 클릭 한 번으로 자동 배치합니다. 완성된 흐름은 바로 워크플로 엔진에서 실행되고, 실행 중인 인스턴스의 위치도 다이어그램에서 한눈에 보입니다.',
+          },
+          form: {
+            title: '보이는 그대로의 폼',
+            description: '40여 종의 컨트롤을 끌어다 폼을 만들고 검증과 연동은 클릭으로 설정합니다. 언제든 미리보기로 바꿔 데스크톱, 태블릿, 휴대폰 너비에서 직접 입력해 볼 수 있습니다.',
+          },
+          print: {
+            title: '밀리미터까지 정확한 인쇄',
+            description: '실제 용지 크기로 배치하고, 표는 데이터에 맞춰 페이지를 나누며 머리글 반복과 페이지 소계를 지원합니다. 인쇄 클라이언트를 설치하면 대화 상자 없이 지정 프린터로 바로 인쇄합니다.',
+          },
+          report: {
+            title: '보고서와 대시보드를 드래그로',
+            description: '명세, 그룹, 교차 테이블이 드래그로 만들어지고 소계와 합계는 자동 계산됩니다. 7가지 차트 계열과 지표 카드로 대시보드를 만들고 클릭 한 번으로 다른 카드를 걸러 냅니다.',
+          },
+        },
+        items: {
+          shell: {
+            title: '통합 디자이너 셸',
+          },
+          history: {
+            title: '되돌아갈 수 있는 실행 취소',
+          },
+          shortcuts: {
+            title: '통일된 단축키',
+          },
+          flow_canvas: {
+            title: '드래그로 결재 흐름 구성',
+          },
+          flow_engine: {
+            title: '워크플로 엔진과 직결',
+          },
+          flow_trace: {
+            title: '실행 경로 시각화',
+          },
+          form_fields: {
+            title: '40여 종의 폼 컨트롤',
+          },
+          form_rules: {
+            title: '검증과 연동 규칙',
+          },
+          form_preview: {
+            title: '디자인과 미리보기 즉시 전환',
+          },
+          print_paging: {
+            title: '데이터에 따른 자동 페이지 나눔',
+          },
+          print_direct: {
+            title: '로컬 무음 인쇄',
+          },
+          print_ruler: {
+            title: '밀리미터 단위 정밀 배치',
+          },
+          report_pivot: {
+            title: '명세, 그룹, 교차 테이블',
+          },
+          report_charts: {
+            title: '7가지 차트 계열',
+          },
+          report_linking: {
+            title: '카드 연동 필터',
+          },
+        },
+      },
+      app: {
+        category: '앱',
+        title: 'XiHan.BasicApp v6',
+        description: '완전히 새로워진 범용 관리 커널. 새 프레임워크와 컴포넌트 라이브러리 위에 처음부터 만들었습니다. 작업이 곧 계약이고, 멀티테넌트·권한·감사를 바로 쓸 수 있으며, 선택 모듈은 필요에 따라 조립합니다.',
+        pages: {
+          platform: {
+            title: 'API, 데이터베이스, 확장에 질서를',
+            description: '모든 업무 API는 작업 계약으로 HTTP, gRPC, MCP에 동시에 공개되고 프런트엔드 호출은 계약에서 생성됩니다. 세 가지 데이터베이스 중에서 고르고 테이블 구조는 자동 업그레이드되며, 플러그인은 프로세스 밖에서 실행됩니다.',
+          },
+          access: {
+            title: '테넌트, 권한, 필드를 세세하게',
+            description: '테넌트는 열 또는 전용 DB로 격리하고 요금제로 기능과 할당량을 제어합니다. 권한은 서버에서 스냅샷되며 거부, 상속, 직무 분리, 기한부 위임을 지원하고, 민감한 필드는 역할에 따라 숨기거나 가립니다.',
+          },
+          security: {
+            title: '단단히 막고, 쉽게 추적',
+            description: '접근 정책, 로그인 제한, 출처 차단, 추가 인증이 겹겹이 지킵니다. 접근, 작업, 로그인, 데이터 변경 로그는 TraceId로 이어져 문제를 끝까지 추적할 수 있습니다.',
+          },
+          work: {
+            title: '결재와 AI를 바로 곁에',
+            description: '노코드 폼으로 결재를 올리고 승인, 반송, 이관, 결재자 추가, 독촉을 한곳에서 처리합니다. AI 어시스턴트는 지식 베이스를 바탕으로 답하고, 허용한 도구를 사용자 대신 호출합니다.',
+          },
+        },
+        items: {
+          contract: {
+            title: '작업이 곧 계약',
+          },
+          tenancy: {
+            title: '멀티테넌트',
+          },
+          permissions: {
+            title: '세밀한 권한',
+          },
+          field_security: {
+            title: '필드 보안',
+          },
+          protection: {
+            title: '다층 보호',
+          },
+          auditing: {
+            title: '엔드투엔드 감사',
+          },
+          sign_in: {
+            title: '계정 보안',
+          },
+          experience: {
+            title: '원하는 대로 인터페이스',
+          },
+          efficiency: {
+            title: '효율 도구',
+          },
+          database: {
+            title: '다중 DB와 자동 업그레이드',
+          },
+          workbench: {
+            title: '워크벤치',
+          },
+          chat: {
+            title: '인스턴트 메시징',
+          },
+          approvals: {
+            title: '결재 센터',
+          },
+          ai: {
+            title: 'AI 어시스턴트',
+          },
+          plugins: {
+            title: '플러그인과 오픈 플랫폼',
+          },
+        },
+      },
     },
   },
   guide: {
