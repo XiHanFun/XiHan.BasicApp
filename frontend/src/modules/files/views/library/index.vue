@@ -85,6 +85,7 @@ import {
   toCsvTable,
   toDetailsForm,
   toFileDetails,
+  uploadFailureDetail,
 } from './file-library'
 
 defineOptions({ name: 'FilesLibraryView' })
@@ -470,7 +471,9 @@ async function handleUploadRequest(request: FileUploadRequest) {
     reload()
   }
   catch (error) {
-    task.error(t('files.library.upload.upload_failed'), { detail: `${file.name}: ${(error as Error).message}` })
+    task.error(t('files.library.upload.upload_failed'), {
+      detail: uploadFailureDetail(file.name, (error as Error).message),
+    })
     // 抛回去让上传器把这一条记成失败态
     throw error
   }

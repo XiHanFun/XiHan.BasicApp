@@ -18,6 +18,7 @@ import {
   toCsvTable,
   toDetailsForm,
   toFileDetails,
+  uploadFailureDetail,
 } from '@/modules/files/views/library/file-library'
 import { toPageRequest } from '~/contracts'
 import { QueryOperator } from '~/types/contracts'
@@ -175,6 +176,12 @@ describe('上传与元数据', () => {
       'files.library.access_levels.authorized',
       'files.library.access_levels.public',
     ])
+  })
+
+  it('上传失败的副文本带上文件名，原因里已经写了文件名的不再重复', () => {
+    expect(uploadFailureDetail('photo.png', '「photo.png」的内容与扩展名 .png 不符，不能上传。')).toBe('「photo.png」的内容与扩展名 .png 不符，不能上传。')
+    expect(uploadFailureDetail('setup.exe', '不允许上传 .exe 文件')).toBe('setup.exe: 不允许上传 .exe 文件')
+    expect(uploadFailureDetail('big.zip', '')).toBe('big.zip')
   })
 })
 
