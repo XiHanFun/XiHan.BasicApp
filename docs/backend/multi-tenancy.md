@@ -205,12 +205,13 @@ POST /api/tenants/{id}:initialize-database
 
 `BasicApp:Seed:EnableDemoData` 打开时：
 
-- 种子 `tenancy.demo` 写演示租户 `demo`（绑定企业版）、其管理员 `admin`、平台超级管理员在 `demo` 的运维支持成员身份（演示切换租户与模仿），以及流程演示要用的成员账号 `manager`、`lead`、`hr`（密码同管理员，初始密码见 `DemoTenantSeeder`；系统参数 `identity.password` 打开时首次登录都须改密）。
-- 种子 `access.demo` 在 `demo` 里建角色 `employee`（只看本人数据，工作流的查看与发起、聊天的查看与发送，指派给三个成员）与 `hr_specialist`（自定义数据范围研发中心与市场部，指派给 `hr`），可选模块的权限码只授出已登记的。
+- 种子 `tenancy.demo` 按 `Contracts` 的演示名册 `DemoRoster` 写主演示租户 `demo`（企业版）与它的管理员 `admin`、三十多名成员；另外五个租户覆盖各套餐与正常、即将到期、已到期、已停用四种状态，各有管理员 `admin` 与几名成员；平台一侧的演示人员（`platform.ops`、`platform.support`、`platform.audit` 与一个停用的外包账号）；平台超级管理员与客户支持在若干租户的运维支持成员身份（演示切换租户与模仿），以及跨租户的普通成员。演示账号的密码都是 `Demo@123456`，标记为由他人设置：系统参数 `identity.password` 打开首次登录改密时都要先改密。
+- 种子 `tenancy.demo-supplements` 另写一档停用的旧版套餐与一档集团定制版，以及即将到期、已到期租户的到期提醒记录。
+- 种子 `access.demo` 在 `demo` 里建七个角色并按名册指派：数据范围五种都有（人事专员是自定义的研发中心与市场部），部门经理继承普通员工，实习生角色停用，另有一条限时指派与一条已过期的临时指派；平台一侧建运维与审计两个角色。可选模块的权限码只授出已登记的。
 - 种子 `access.demo-policies` 在 `demo` 里写两条只记录的访问策略（`demo.off-hours`、`demo.overseas`，内容取同名模板），让命中记录页有数据。
 - 种子 `settings.demo` 写两个平台字典（`demo_customer_level` 带缺省项与停用项，`demo_region` 是树形），并往外部主体类别字典里写客户、合作方、供应商三个示例类别；`notification.demo` 写三条草稿通知（平台的上手指南，`demo` 里一条按部门、一条按角色定向），发布之后才展开收件人。
 
-组织与流程的演示数据见[组织架构](./organization#演示数据)与[工作流](./workflow#演示流程)。这几个种子都只首写：写过一次（含已删除的）就不再碰。
+组织与流程的演示数据见[组织架构](./organization#演示数据)与[工作流](./workflow#演示流程)，各能力包页面上的演示数据与演示账号见[公开演示站点](../deployment/demo-site)。这几个种子都只首写：写过一次（含已删除的）就不再碰。
 
 ## 进阶与大型项目建议
 

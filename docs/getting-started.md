@@ -110,7 +110,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 | `settings.dicts` | 各包登记的内建字典 |
 | `access.policies` | 平台侧的六条访问策略（拒绝类停用、只记录类启用） |
 | `codegeneration.templates` | 代码生成的内置模板（每次对齐正文） |
-| `settings.demo` `tenancy.demo` `organization.demo` `access.demo` `access.demo-policies` `workflow.demo` `notification.demo` `printing.demo` | 演示数据，只在 `BasicApp:Seed:EnableDemoData` 为真时写（开发配置打开）：演示租户 `demo` 及其管理员与成员、部门与岗位、角色与访问策略、四个演示流程、草稿通知、演示打印模板、平台演示字典与示例外部主体类别 |
+| `<包>.demo` 与 `<包>.demo-*` | 演示数据，只在 `BasicApp:Seed:EnableDemoData` 为真时写（开发配置打开）：六个演示租户及其成员、部门与岗位、角色与授权，各页面的业务数据（覆盖各种状态）与日志，见[公开演示站点](./deployment/demo-site) |
 
 ## 启动前端
 

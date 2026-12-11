@@ -112,7 +112,8 @@ Printing 的注册表在启动时收下全部登记并按 `Contracts` 的 `Print
 `BasicApp:Seed:EnableDemoData` 打开时：
 
 - 登记 5 个演示数据源：`demo.pickup-receipt`、`demo.delivery-note`、`demo.formats`、`demo.inspection`、`demo.outage-notice`；
-- 种子 `printing.demo`（号段 950）写 6 张平台全局模板，向租户开放、启用：上面 5 个各一张，外加绑 `system.print-demo` 的「打印元素总览」。按编码先查后写（含已删除的），已有的不改、删掉的不补回。
+- 种子 `printing.demo`（号段 950）写 6 张平台全局模板，向租户开放、启用：上面 5 个各一张，外加绑 `system.print-demo` 的「打印元素总览」。按编码先查后写（含已删除的），已有的不改、删掉的不补回；
+- 种子 `printing.demo-scopes`（号段 951）写租户自己的模板：`demo` 有启用与停用的覆盖（停用的覆盖退回全局模板）和几张新编码，`sample-tech` 一张覆盖；平台另加一张不向租户开放的与一张停用的。
 
 演示数据源与模板是嵌入的 `Seeds/Demo/DataSources`、`Seeds/Demo/Templates`，五张模板对应打印设计器文档站的示例；前端单测读同一批文件，核对每张模板都能通过设计器的完整校验、按样例排版不出错误级诊断。
 

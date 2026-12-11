@@ -19,9 +19,10 @@ x-backend-env: &backend-env
   # 密钥：UTF-8 至少 32 字节，缺失或太短启动即失败
   XiHan__Security__Jwt__Secret: ${JWT_SECRET}
   XiHan__ObjectStorage__SignedUrls__Secret: ${SIGNED_URLS_SECRET}
-  # 种子：superadmin 的初始密码（只在首次写入时使用）与是否写演示数据
+  # 种子：superadmin 的初始密码（只在首次写入时使用）与是否写演示数据；公开演示站点再打开只读
   BasicApp__Seed__SuperAdminPassword: ${SUPERADMIN_PASSWORD}
   BasicApp__Seed__EnableDemoData: ${ENABLE_DEMO_DATA:-false}
+  BasicApp__Demo__ReadOnly: ${DEMO_READ_ONLY:-false}
   # 只信本网络里的 Nginx 转发头，访问日志、登录地点与访问策略才拿得到客户端地址
   BasicApp__ForwardedHeaders__KnownNetworks__0: 172.30.0.0/24
   # Redis（打开下面的 redis 服务后取消注释）

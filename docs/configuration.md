@@ -609,14 +609,14 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `RunOnStartup` | `false`（Development 为 `true`） | 应用启动后执行一遍全部种子（种子可重复执行），失败即中断启动，跑完记一条 `Startup seeding completed.` 日志；关着时由 `seed` 命令或部署流程执行 |
-| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程、打印模板与报表 |
+| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：六个演示租户及其成员、组织、角色与授权，各页面的业务数据（覆盖各种状态）与日志；演示账号的密码都是 `Demo@123456`，覆盖范围见[公开演示站点](./deployment/demo-site) |
 | `SuperAdminPassword` | 空（Development 有开发用的值） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
 
 `RunOnStartup` 与 `EnableDemoData` 写了必须是 `true` / `false`。
 
 ## `BasicApp:Demo`
 
-公开的演示站点用：打开演示数据（`BasicApp:Seed:EnableDemoData`）让每个页面都有数据，再打开只读，访客怎么点都改不了数据。
+公开的演示站点用：打开演示数据（`BasicApp:Seed:EnableDemoData`）让每个页面都有数据，再打开只读，访客怎么点都改不了数据；账号与注意事项见[公开演示站点](./deployment/demo-site)。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
