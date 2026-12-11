@@ -80,6 +80,8 @@ public sealed class CodeGenerationFeature : IFeature
         context.Services.AddScoped<CodegenHistoryQueries>();
         context.Services.AddScoped<CodeGenRuntimeService>();
         context.Services.AddSeeder<CodeGenTemplateSeeder>();
+        context.Services.AddSeeder<DemoCodeGenSeeder>();
+        context.Services.AddSeeder<DemoCodeGenHistorySeeder>();
         context.Services.AddPermissionCatalog("codegeneration", CodeGenerationPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         CodeGenerationFieldSecurity.Register(context.Services);
