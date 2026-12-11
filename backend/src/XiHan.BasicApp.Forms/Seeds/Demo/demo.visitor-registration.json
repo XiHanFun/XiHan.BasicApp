@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-visitor-name",
+      "kind": "text",
+      "key": "visitorName",
+      "basic": { "label": "访客姓名" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-visitor-name-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-company",
+      "kind": "text",
+      "key": "company",
+      "basic": { "label": "来访单位" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-visit-date",
+      "kind": "date",
+      "key": "visitDate",
+      "basic": { "label": "来访日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-visit-date-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-host",
+      "kind": "text",
+      "key": "host",
+      "basic": { "label": "接待人" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-host-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-needs-wifi",
+      "kind": "switch",
+      "key": "needsWifi",
+      "basic": { "label": "需要访客网络" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    }
+  ]
+}

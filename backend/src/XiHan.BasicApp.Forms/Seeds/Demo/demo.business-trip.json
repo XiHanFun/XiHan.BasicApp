@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-destination",
+      "kind": "text",
+      "key": "destination",
+      "basic": { "label": "出差地点" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-destination-required", "kind": "required" },
+        { "id": "r-destination-length", "kind": "length", "min": 2, "max": 50 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-period",
+      "kind": "date-range",
+      "key": "period",
+      "basic": { "label": "起止日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-period-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-transport",
+      "kind": "radio-group",
+      "key": "transport",
+      "basic": { "label": "交通方式", "initialValue": "train" },
+      "data": {
+        "options": [
+          { "label": "高铁", "value": "train" },
+          { "label": "飞机", "value": "flight" },
+          { "label": "自驾", "value": "car" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-transport-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-purpose",
+      "kind": "textarea",
+      "key": "purpose",
+      "basic": { "label": "出差事由" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-purpose-required", "kind": "required" },
+        { "id": "r-purpose-length", "kind": "length", "min": 4, "max": 300 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-budget",
+      "kind": "number",
+      "key": "budget",
+      "basic": { "label": "预计费用（元）" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-budget-range", "kind": "range", "min": 0, "max": 100000 }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-companions",
+      "kind": "text",
+      "key": "companions",
+      "basic": { "label": "同行人员" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-companions-length", "kind": "length", "max": 100 }],
+      "linkage": []
+    }
+  ]
+}
