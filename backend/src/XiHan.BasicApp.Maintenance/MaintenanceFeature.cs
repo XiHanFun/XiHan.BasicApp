@@ -11,8 +11,10 @@ using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Maintenance.Infrastructure;
 using XiHan.BasicApp.Maintenance.Jobs;
 using XiHan.BasicApp.Maintenance.Queries;
+using XiHan.BasicApp.Maintenance.Seeds;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Http;
+using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Kernel.Security;
@@ -83,6 +85,7 @@ public sealed class MaintenanceFeature : IFeature
         context.Services.AddCacheNamespace("maintenance", CacheValueAccess.ReadOnly);
         context.Services.AddMessageHandler<JobFailureAlertHandler>(SchedulingTopics.RunFailed);
         context.Services.AddMessageHandler<JobFailureAlertHandler>(SchedulingTopics.RunLost);
+        context.Services.AddSeeder<DemoJobRunSeeder>();
         foreach (var permission in MaintenancePermissions.All)
         {
             context.AddPermission(permission.ToDefinition());

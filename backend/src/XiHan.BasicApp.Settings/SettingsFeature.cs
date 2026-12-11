@@ -89,6 +89,8 @@ public sealed class SettingsFeature : IFeature
         context.Services.AddSeeder<ConfigCatalogSeeder>();
         context.Services.AddSeeder<DictCatalogSeeder>();
         context.Services.AddSeeder<DemoDictSeeder>();
+        context.Services.AddSeeder<DemoConfigSeeder>();
+        context.Services.AddSeeder<DemoNumberingSeeder>();
         context.Services.AddPermissionCatalog("settings", SettingsPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         SettingsFieldSecurity.Register(context.Services);
