@@ -5,7 +5,6 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Runtime.Seeding;
-using XiHan.BasicApp.Tenancy.Seeds;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -47,7 +46,7 @@ public sealed class DemoAccessPolicySeeder(AccessPolicyService service, IReposit
             return Result.Success();
         }
 
-        const string tenant = DemoTenantSeeder.DemoTenantId;
+        const string tenant = DemoRoster.TenantId;
         foreach (var (code, templateCode) in _demoPolicies)
         {
             var written = EntityQuery.All<SysAccessPolicy>().Where(new Specification<SysAccessPolicy>(p => p.OwnerTenantId == tenant && p.Code == code)) with { IncludeDeleted = true };

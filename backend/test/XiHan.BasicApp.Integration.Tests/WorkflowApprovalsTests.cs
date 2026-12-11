@@ -346,7 +346,11 @@ public sealed class WorkflowApprovalsTests : IDisposable
 
         // 请假 5 天：两级主管依次（manager、admin），超过 3 天再由人事部 hr；抄送人事专员
         var leave = await StartAsync("demo-leave", "lead", """{"days":5}""");
-        Assert.Equal(["leader-chain:manager", "leader-chain:admin", "hr-approve:hr"], await DriveAsync(leave, Approve));
+        var leaveSteps = await DriveAsync(leave, Approve);
+        Assert.Equal(["leader-chain:manager", "leader-chain:admin"], leaveSteps.Take(2));
+        // 人事部审批交给人事部的成员，任一人办理即可
+        var hrStep = Assert.Single(leaveSteps.Skip(2));
+        Assert.True(hrStep is "hr-approve:hr" or "hr-approve:yangqing" or "hr-approve:caixin", hrStep);
         Assert.Equal("approved", (await InstanceAsync(leave)).Outcome);
 
         // 采购驳回：会签里有人驳回即结束

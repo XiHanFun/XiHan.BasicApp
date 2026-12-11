@@ -9,7 +9,6 @@ using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.BasicApp.Organization.Infrastructure;
 using XiHan.BasicApp.Runtime.Seeding;
-using XiHan.BasicApp.Tenancy.Seeds;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -23,14 +22,19 @@ namespace XiHan.BasicApp.Organization.Seeds;
 /// </summary>
 /// <remarks>
 /// 号段 900 + 模块偏移 20，<c>BasicApp:Seed:EnableDemoData</c> 打开才写
-/// 在演示租户 <c>demo</c> 里建「总部 → 研发部 / 市场部 / 人事部」、岗位「总经理 / 经理 / 工程师 / 专员」与负责人，并给流程演示要用的成员排主部门任职：
-/// 管理员 <c>admin</c> 是总经理、总部负责人；<c>manager</c> 是研发部经理、研发部负责人；<c>lead</c> 是研发部工程师；<c>hr</c> 是人事部专员
-/// 部门是租户库实体，种子调用本身没有租户，所以经 <see cref="ITenantScopeRunner"/> 以 <c>demo</c> 另起一次调用写入；租户里已有部门即跳过（只首写）
+/// 主演示租户 <c>demo</c> 按 <see cref="DemoRoster"/> 建四级部门树（含一个停用的部门）、岗位（含一个停用的岗位）、负责人与每个成员的主部门任职，另有几条兼任；
+/// 其余正常状态的演示租户各建一个总部与两个部门，成员排进去。已停用与已到期的租户进不去（租户解析拒绝），不写
+/// 部门是租户库实体，种子调用本身没有租户，所以经 <see cref="ITenantScopeRunner"/> 按租户另起一次调用写入
+/// 只首写：部门与岗位按编码、任职按成员（含已删除的），写过就不再碰
 /// </remarks>
 /// <param name="runner">按租户发起调用的运行器</param>
 /// <param name="options">种子配置</param>
-public sealed class DemoOrganizationSeeder(ITenantScopeRunner runner, SeedOptions options) : ISeeder
+/// <param name="clock">时钟</param>
+public sealed class DemoOrganizationSeeder(ITenantScopeRunner runner, SeedOptions options, TimeProvider clock) : ISeeder
 {
+    // 其余演示租户的部门：总部之下两个，成员轮流排进去
+    private static readonly (string Code, string Name, string Type)[] _smallTree = [("hq", "总部", "Company"), ("biz", "业务部", "Department"), ("admin-office", "综合办公室", "Office")];
+
     /// <inheritdoc />
     public string Name => "organization.demo";
 
@@ -46,80 +50,226 @@ public sealed class DemoOrganizationSeeder(ITenantScopeRunner runner, SeedOption
             return Result.Success();
         }
 
-        return await runner.RunAsync(DemoTenantSeeder.DemoTenantId, SeedTenantAsync, context.CancellationToken).ConfigureAwait(false);
-    }
-
-    private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
-    {
-        var departments = context.Services.GetRequiredService<IRepository<SysDepartment, Guid>>();
-        if (await departments.CountAsync(EntityQuery.All<SysDepartment>(), context.CancellationToken).ConfigureAwait(false) > 0)
+        var now = clock.GetUtcNow();
+        var demo = await runner.RunAsync(DemoRoster.TenantId, ctx => SeedDemoAsync(ctx, now), context.CancellationToken).ConfigureAwait(false);
+        if (demo.IsFailure)
         {
-            return Result.Success();
+            return demo;
         }
 
-        var service = context.Services.GetRequiredService<DepartmentService>();
-        var positions = context.Services.GetRequiredService<IRepository<SysPosition, Guid>>();
-        var memberships = context.Services.GetRequiredService<IRepository<SysUserDepartment, Guid>>();
-        var users = context.Services.GetRequiredService<IRepository<SysUser, Guid>>();
-        var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
-
-        // 演示成员按登录名取（账号由演示租户种子在前一阶段写入；缺了的就不排任职、不当负责人）
-        string[] names = [DemoTenantSeeder.DemoAdminUserName, .. DemoTenantSeeder.DemoStaff.Select(static s => s.UserName)];
-        var found = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == DemoTenantSeeder.DemoTenantId && names.Contains(u.UserName))), context.CancellationToken).ConfigureAwait(false))
-            .ToDictionary(static u => u.UserName, static u => u.Id, StringComparer.Ordinal);
-        Guid? UserOf(string userName) => found.TryGetValue(userName, out var id) ? id : null;
-
-        var headquarters = new SysDepartment { Id = ids.NewId(), Code = "hq", Name = "总部", DepartmentType = DepartmentType.Company, Order = 0, LeaderUserId = UserOf(DemoTenantSeeder.DemoAdminUserName), Description = "打开 BasicApp:Seed:EnableDemoData 时写入的演示数据。" };
-        var engineering = new SysDepartment { Id = ids.NewId(), Code = "rd", Name = "研发中心", DepartmentType = DepartmentType.Center, ParentId = headquarters.Id, Order = 10, LeaderUserId = UserOf("manager") };
-        var marketing = new SysDepartment { Id = ids.NewId(), Code = "mkt", Name = "市场部", ParentId = headquarters.Id, Order = 20 };
-        var humanResources = new SysDepartment { Id = ids.NewId(), Code = "hr", Name = "人力资源部", ParentId = headquarters.Id, Order = 30 };
-        foreach (var department in new[] { headquarters, engineering, marketing, humanResources })
+        foreach (var tenant in DemoRoster.OtherTenants.Where(static t => t.State == DemoTenantState.Active))
         {
-            var added = await departments.AddAsync(department, context.CancellationToken).ConfigureAwait(false);
-            if (added.IsFailure)
+            var seeded = await runner.RunAsync(tenant.TenantId, ctx => SeedSmallAsync(ctx, tenant, now), context.CancellationToken).ConfigureAwait(false);
+            if (seeded.IsFailure)
             {
-                return added;
+                return seeded;
+            }
+        }
+
+        return Result.Success();
+    }
+
+    private static async ValueTask<Result> SeedDemoAsync(InvocationContext context, DateTimeOffset now)
+    {
+        var users = await UsersOfAsync(context, DemoRoster.TenantId).ConfigureAwait(false);
+        Guid? UserOf(string? userName) => userName is not null && users.TryGetValue(userName, out var id) ? id : null;
+
+        var departments = await EnsureDepartmentsAsync(
+            context,
+            DemoRoster.TenantId,
+            DemoRoster.Departments.Select(d => new SysDepartment
+            {
+                Code = d.Code,
+                Name = d.Name,
+                DepartmentType = Enum.Parse<DepartmentType>(d.Type),
+                Order = d.Order,
+                LeaderUserId = UserOf(d.Leader),
+                Status = d.Active ? OrganizationStatus.Active : OrganizationStatus.Disabled,
+                Phone = d.Parent is null ? "021-60000000" : $"021-6000{d.Order:D4}",
+                Email = $"{d.Code}@{DemoRoster.TenantId}.example.com",
+                Address = d.Parent is null ? "上海市浦东新区世纪大道 100 号" : null,
+                Description = d.Parent is null ? DemoRoster.Remark : d.Active ? null : "组织调整后撤并，成员已转入其他部门。",
+            }).ToList(),
+            DemoRoster.Departments.ToDictionary(static d => d.Code, static d => d.Parent, StringComparer.Ordinal)).ConfigureAwait(false);
+        if (!departments.TryGetValue(out var departmentIds))
+        {
+            return departments.ToResult();
+        }
+
+        var positions = await EnsurePositionsAsync(
+            context,
+            DemoRoster.Positions.Select(p => new SysPosition { Code = p.Code, Name = p.Name, Order = p.Order, Status = p.Active ? OrganizationStatus.Active : OrganizationStatus.Disabled, Description = p.Active ? null : "外包合作已结束，岗位停用。" }).ToList()).ConfigureAwait(false);
+        if (!positions.TryGetValue(out var positionIds))
+        {
+            return positions.ToResult();
+        }
+
+        var rows = new List<SysUserDepartment>();
+        foreach (var person in DemoRoster.People)
+        {
+            if (users.TryGetValue(person.UserName, out var userId) && departmentIds.TryGetValue(person.Department, out var departmentId))
+            {
+                rows.Add(new SysUserDepartment
+                {
+                    UserId = userId,
+                    DepartmentId = departmentId,
+                    PositionId = positionIds.TryGetValue(person.Position, out var positionId) ? positionId : null,
+                    IsPrimary = true,
+                    EmployeeNumber = person.EmployeeNumber,
+                    JobGrade = person.JobGrade,
+                    HiredAt = new DateTimeOffset(now.UtcDateTime.Date.AddDays(-person.HiredDaysAgo), TimeSpan.Zero),
+                    Remark = person.State == DemoPersonState.Disabled ? "已离职" : null,
+                });
+            }
+        }
+
+        foreach (var (userName, department, position) in DemoRoster.SecondaryAssignments)
+        {
+            if (users.TryGetValue(userName, out var userId) && departmentIds.TryGetValue(department, out var departmentId))
+            {
+                rows.Add(new SysUserDepartment { UserId = userId, DepartmentId = departmentId, PositionId = positionIds.TryGetValue(position, out var positionId) ? positionId : null, IsPrimary = false, Order = 1, Remark = "兼任" });
+            }
+        }
+
+        return await EnsureMembershipsAsync(context, rows).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<Result> SeedSmallAsync(InvocationContext context, DemoTenant tenant, DateTimeOffset now)
+    {
+        var users = await UsersOfAsync(context, tenant.TenantId).ConfigureAwait(false);
+        var departments = await EnsureDepartmentsAsync(
+            context,
+            tenant.TenantId,
+            _smallTree.Select((d, i) => new SysDepartment
+            {
+                Code = d.Code,
+                Name = i == 0 ? tenant.Name : d.Name,
+                DepartmentType = Enum.Parse<DepartmentType>(d.Type),
+                Order = i * 10,
+                LeaderUserId = i == 0 && users.TryGetValue(DemoRoster.AdminUserName, out var admin) ? admin : null,
+                Description = i == 0 ? DemoRoster.Remark : null,
+            }).ToList(),
+            _smallTree.ToDictionary(static d => d.Code, d => d.Code == "hq" ? null : "hq", StringComparer.Ordinal)).ConfigureAwait(false);
+        if (!departments.TryGetValue(out var departmentIds))
+        {
+            return departments.ToResult();
+        }
+
+        var rows = new List<SysUserDepartment>();
+        if (users.TryGetValue(DemoRoster.AdminUserName, out var adminId))
+        {
+            rows.Add(new SysUserDepartment { UserId = adminId, DepartmentId = departmentIds["hq"], IsPrimary = true, EmployeeNumber = "0001", HiredAt = now.AddDays(-400) });
+        }
+
+        for (var i = 0; i < tenant.Staff.Count; i++)
+        {
+            if (users.TryGetValue(tenant.Staff[i].UserName, out var userId))
+            {
+                rows.Add(new SysUserDepartment { UserId = userId, DepartmentId = departmentIds[_smallTree[1 + (i % 2)].Code], IsPrimary = true, EmployeeNumber = $"{i + 2:D4}", HiredAt = now.AddDays(-30 - (i * 45)) });
+            }
+        }
+
+        return await EnsureMembershipsAsync(context, rows).ConfigureAwait(false);
+    }
+
+    // 演示成员按登录名取（账号由演示租户种子在前一阶段写入；缺了的就不排任职、不当负责人）
+    private static async Task<Dictionary<string, Guid>> UsersOfAsync(InvocationContext context, string tenantId)
+    {
+        var users = context.Services.GetRequiredService<IRepository<SysUser, Guid>>();
+        var found = await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == tenantId)), context.CancellationToken).ConfigureAwait(false);
+        return found.ToDictionary(static u => u.UserName, static u => u.Id, StringComparer.Ordinal);
+    }
+
+    // 按编码只首写（含已删除的）；父部门先于子部门写入，闭包行随即挂好
+    private static async Task<Result<Dictionary<string, Guid>>> EnsureDepartmentsAsync(InvocationContext context, string tenantId, IReadOnlyList<SysDepartment> seeds, Dictionary<string, string?> parents)
+    {
+        var departments = context.Services.GetRequiredService<IRepository<SysDepartment, Guid>>();
+        var service = context.Services.GetRequiredService<DepartmentService>();
+        var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
+        var existing = await departments.ListAsync(EntityQuery.All<SysDepartment>() with { IncludeDeleted = true }, context.CancellationToken).ConfigureAwait(false);
+        var codes = existing.GroupBy(static d => d.Code, StringComparer.Ordinal).ToDictionary(static g => g.Key, static g => g.First().Id, StringComparer.Ordinal);
+        var added = false;
+        foreach (var department in seeds)
+        {
+            if (codes.ContainsKey(department.Code))
+            {
+                continue;
+            }
+
+            department.Id = ids.NewId();
+            if (parents.TryGetValue(department.Code, out var parent) && parent is not null)
+            {
+                if (!codes.TryGetValue(parent, out var parentId))
+                {
+                    continue;
+                }
+
+                department.ParentId = parentId;
+            }
+
+            var written = await departments.AddAsync(department, context.CancellationToken).ConfigureAwait(false);
+            if (written.IsFailure)
+            {
+                return written.Error!;
             }
 
             var attached = await service.AttachAsync(department, context.CancellationToken).ConfigureAwait(false);
             if (attached.IsFailure)
             {
-                return attached;
+                return attached.Error!;
             }
+
+            codes[department.Code] = department.Id;
+            added = true;
         }
 
-        // 在调用里只记下，演示部门与任职一起提交之后才删
-        await context.Services.GetRequiredService<DepartmentSnapshots>().InvalidateAsync(DemoTenantSeeder.DemoTenantId, context.CancellationToken).ConfigureAwait(false);
+        if (added)
+        {
+            // 在调用里只记下，演示部门与任职一起提交之后才删
+            await context.Services.GetRequiredService<DepartmentSnapshots>().InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);
+        }
 
-        var generalManager = new SysPosition { Id = ids.NewId(), Code = "gm", Name = "总经理", Order = 0 };
-        var manager = new SysPosition { Id = ids.NewId(), Code = "manager", Name = "经理", Order = 10 };
-        var engineer = new SysPosition { Id = ids.NewId(), Code = "engineer", Name = "工程师", Order = 20 };
-        var specialist = new SysPosition { Id = ids.NewId(), Code = "specialist", Name = "专员", Order = 30 };
-        foreach (var outcome in await positions.AddRangeAsync([generalManager, manager, engineer, specialist], context.CancellationToken).ConfigureAwait(false))
+        return codes;
+    }
+
+    private static async Task<Result<Dictionary<string, Guid>>> EnsurePositionsAsync(InvocationContext context, IReadOnlyList<SysPosition> seeds)
+    {
+        var positions = context.Services.GetRequiredService<IRepository<SysPosition, Guid>>();
+        var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
+        var existing = await positions.ListAsync(EntityQuery.All<SysPosition>() with { IncludeDeleted = true }, context.CancellationToken).ConfigureAwait(false);
+        var codes = existing.GroupBy(static p => p.Code, StringComparer.Ordinal).ToDictionary(static g => g.Key, static g => g.First().Id, StringComparer.Ordinal);
+        var fresh = seeds.Where(p => !codes.ContainsKey(p.Code)).ToList();
+        foreach (var position in fresh)
+        {
+            position.Id = ids.NewId();
+            codes[position.Code] = position.Id;
+        }
+
+        foreach (var outcome in fresh.Count == 0 ? [] : await positions.AddRangeAsync(fresh, context.CancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)
             {
-                return outcome;
+                return outcome.Error!;
             }
         }
 
-        (string UserName, SysDepartment Department, SysPosition Position, string Number)[] staff =
-        [
-            (DemoTenantSeeder.DemoAdminUserName, headquarters, generalManager, "0001"),
-            ("manager", engineering, manager, "0002"),
-            ("lead", engineering, engineer, "0003"),
-            ("hr", humanResources, specialist, "0004"),
-        ];
-        var rows = staff
-            .Where(s => found.ContainsKey(s.UserName))
-            .Select(s => new SysUserDepartment { Id = ids.NewId(), UserId = found[s.UserName], DepartmentId = s.Department.Id, PositionId = s.Position.Id, IsPrimary = true, EmployeeNumber = s.Number })
-            .ToList();
-        if (rows.Count == 0)
+        return codes;
+    }
+
+    // 成员已有任职（含已删除的）就不再给他排
+    private static async Task<Result> EnsureMembershipsAsync(InvocationContext context, IReadOnlyList<SysUserDepartment> rows)
+    {
+        var memberships = context.Services.GetRequiredService<IRepository<SysUserDepartment, Guid>>();
+        var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
+        var existing = await memberships.ListAsync(EntityQuery.All<SysUserDepartment>() with { IncludeDeleted = true }, context.CancellationToken).ConfigureAwait(false);
+        var assigned = existing.Select(static m => m.UserId).ToHashSet();
+        var fresh = rows.Where(r => !assigned.Contains(r.UserId)).ToList();
+        foreach (var row in fresh)
         {
-            return Result.Success();
+            row.Id = ids.NewId();
         }
 
-        foreach (var outcome in await memberships.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
+        foreach (var outcome in fresh.Count == 0 ? [] : await memberships.AddRangeAsync(fresh, context.CancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)
             {

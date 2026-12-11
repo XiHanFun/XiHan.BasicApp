@@ -5,6 +5,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Workflow.Seeds;
@@ -298,10 +299,10 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         Assert.Equal(2, (await SendAsync(server, HttpMethod.Get, $"/api/workflow-assignees:users?keyword={demo}&limit=2", null, admin)).Body.GetProperty("items").GetArrayLength());
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:users?limit=201", null, admin)).Status);
         Assert.Contains((await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:roles", null, admin)).Body.GetProperty("items").EnumerateArray(), static r => r.GetProperty("code").GetString() == "hr_specialist");
-        Assert.Equal(["gm", "manager", "engineer", "specialist"], (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:positions", null, admin)).Body.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()).ToList());
-        Assert.Equal(4, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:departments", null, admin)).Body.GetProperty("items").GetArrayLength());
+        Assert.Equal(DemoRoster.Positions.Where(static p => p.Active).OrderBy(static p => p.Order).Select(static p => p.Code), (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:positions", null, admin)).Body.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()));
+        Assert.Equal(DemoRoster.Departments.Count, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:departments", null, admin)).Body.GetProperty("items").GetArrayLength());
 
-        // 受理人解析：lead 发起报销 → 研发部负责人 manager；请假 → manager、admin 依次；采购 → 会签 admin + manager 与总部负责人 admin；入职 → 人事专员 hr
+        // 受理人解析：lead 发起报销 → 研发部负责人 manager；请假 → manager、admin 依次；采购 → 会签 admin + manager 与总部负责人 admin；入职 → 人事专员 hr 与 yangqing
         var people = await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
             (await ctx.Services.GetRequiredService<XiHan.BasicApp.Contracts.Users.IUserDirectory>().SearchActiveInSideAsync("demo", null, 50, ctx.CancellationToken)).ToDictionary(static u => u.UserName, static u => u.Id.ToString()));
         async Task<List<string>> FirstTaskAssigneesAsync(string name, string starter, string variables)
@@ -315,7 +316,7 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-expense", "lead", """{"amount":12000}"""));
         Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-leave", "lead", """{"days":5}"""));
         Assert.Equal(["admin", "manager"], await FirstTaskAssigneesAsync("demo-procurement", "lead", "{}"));
-        Assert.Equal(["hr"], await FirstTaskAssigneesAsync("demo-onboarding", "admin", """{"employeeName":"Newcomer"}"""));
+        Assert.Equal(["hr", "yangqing"], await FirstTaskAssigneesAsync("demo-onboarding", "admin", """{"employeeName":"Newcomer"}"""));
         Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-leave-form", "lead", """{"days":2,"reason":"回家探亲"}"""));
 
         // 发起人自己是负责人时往上数一级；整条链上都是自己时没有受理人，按策略自动通过（报销走到大额判断后由总经理审批）

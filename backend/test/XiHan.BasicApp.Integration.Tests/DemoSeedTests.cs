@@ -4,6 +4,7 @@
 using System.Net;
 using System.Text.Json;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -179,10 +180,10 @@ public sealed class DemoSeedTests : IDisposable
         Assert.Equal("Urgent", password.GetProperty("priority").GetString());
         Assert.True(password.GetProperty("needConfirm").GetBoolean());
 
-        // 发布按目标展开收件人：普通员工的三位成员
+        // 发布按目标展开收件人：普通员工里在用的账号（停用与锁定的不算）
         var (published, publishedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/notifications/{password.GetProperty("id").GetString()}:publish", "{}", admin));
         Assert.Equal(HttpStatusCode.OK, published.StatusCode);
-        Assert.Equal(3, publishedBody.GetProperty("recipientCount").GetInt32());
+        Assert.Equal(DemoRoster.People.Count(static p => p.Roles.Contains(DemoRoster.EmployeeRole) && p.State == DemoPersonState.Active), publishedBody.GetProperty("recipientCount").GetInt32());
 
         // 运营删掉草稿、发布过的也不动：种子再跑不补、不覆盖
         var (removed, removedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/notifications?ids={meeting.GetProperty("id").GetString()}", token: admin));

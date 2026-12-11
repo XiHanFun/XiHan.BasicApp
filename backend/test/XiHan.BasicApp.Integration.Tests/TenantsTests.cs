@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Text.Json;
+using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -169,6 +170,6 @@ public sealed class TenantsTests : IDisposable
         var admin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
         var (listed, listedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants:list", "{}", admin));
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
-        Assert.Equal(["demo"], listedBody.GetProperty("items").EnumerateArray().Select(static t => t.GetProperty("tenantId").GetString()).ToList());
+        Assert.Equal([DemoRoster.TenantId, .. DemoRoster.OtherTenants.Select(static t => t.TenantId)], listedBody.GetProperty("items").EnumerateArray().Select(static t => t.GetProperty("tenantId").GetString()).ToList());
     }
 }

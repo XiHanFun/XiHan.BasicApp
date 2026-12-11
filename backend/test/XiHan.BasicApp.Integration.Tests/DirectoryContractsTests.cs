@@ -7,6 +7,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Organization;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
@@ -40,28 +41,36 @@ public sealed class DirectoryContractsTests : IDisposable
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
         await server.RunSeedersAsync();
-        var people = await UsersAsync(server, "demo", ["admin", "manager", "lead", "hr"]);
+        var people = await UsersAsync(server, "demo", [.. DemoRoster.People.Select(static p => p.UserName)]);
         var (admin, manager, lead, hr) = (people["admin"], people["manager"], people["lead"], people["hr"]);
         var superAdmin = (await UsersAsync(server, TenantIds.Platform, ["superadmin"]))["superadmin"];
+        HashSet<Guid> Of(params string[] names) => [.. names.Select(n => people[n])];
+        HashSet<Guid> Holding(string role) => [.. DemoRoster.People.Where(p => p.Roles.Contains(role)).Select(p => people[p.UserName])];
+        HashSet<Guid> InPositions(params string[] positions) =>
+        [
+            .. DemoRoster.People.Where(p => positions.Contains(p.Position) && p.Department != "it-legacy").Select(p => people[p.UserName]),
+            .. DemoRoster.SecondaryAssignments.Where(a => positions.Contains(a.Position)).Select(a => people[a.UserName]),
+        ];
 
         await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
         {
             var organization = ctx.Services.GetRequiredService<IOrganizationDirectory>();
-            Assert.Equal(new HashSet<Guid> { manager, lead }, (await organization.DepartmentMembersAsync(ctx, ["rd"])).ToHashSet());
-            Assert.Equal([hr], await organization.DepartmentMembersAsync(ctx, ["hr", "nowhere"]));
-            Assert.Equal([admin, manager], await organization.DepartmentLeadersAsync(ctx, ["hq", "mkt", "rd"]));
+            Assert.Equal(Of("manager", "lead", "huangli"), (await organization.DepartmentMembersAsync(ctx, ["rd"])).ToHashSet());
+            Assert.Equal(Of("hr", "yangqing", "caixin"), (await organization.DepartmentMembersAsync(ctx, ["hr", "nowhere"])).ToHashSet());
+            Assert.Equal(Of("admin", "maxiaoyu", "manager"), (await organization.DepartmentLeadersAsync(ctx, ["hq", "mkt", "rd"])).ToHashSet());
             Assert.Equal([admin], await organization.PositionHoldersAsync(ctx, ["gm"]));
-            Assert.Equal([manager, lead], await organization.PositionHoldersAsync(ctx, ["manager", "engineer"]));
+            Assert.Equal(InPositions("manager", "engineer"), (await organization.PositionHoldersAsync(ctx, ["manager", "engineer"])).ToHashSet());
             var path = await organization.LeaderPathAsync(ctx, lead);
             Assert.Equal([(true, manager), (true, admin)], path.Select(static s => (s.IsActive, s.LeaderUserId!.Value)).ToList());
             Assert.Empty(await organization.LeaderPathAsync(ctx, Guid.NewGuid()));
-            Assert.Equal(["hq", "rd", "mkt", "hr"], (await organization.DepartmentsAsync(ctx)).Select(static d => d.Code).ToList());
-            Assert.Equal(["gm", "manager", "engineer", "specialist"], (await organization.PositionsAsync(ctx)).Select(static p => p.Code).ToList());
+            Assert.Equal(DemoRoster.Departments.OrderBy(static d => d.Order).Select(static d => d.Code), (await organization.DepartmentsAsync(ctx)).Select(static d => d.Code));
+            Assert.Equal(DemoRoster.Positions.Where(static p => p.Active).OrderBy(static p => p.Order).Select(static p => p.Code), (await organization.PositionsAsync(ctx)).Select(static p => p.Code));
 
             var roles = ctx.Services.GetRequiredService<IRoleMemberDirectory>();
-            Assert.Equal(new HashSet<Guid> { manager, lead, hr }, (await roles.MembersAsync(ctx, ["employee"])).ToHashSet());
-            Assert.Equal([hr, admin], await roles.MembersAsync(ctx, ["hr_specialist", "admin", "nobody"]));
-            Assert.Equal(["admin", "employee", "hr_specialist"], (await roles.RolesAsync(ctx)).Select(static r => r.Code).Order(StringComparer.Ordinal).ToList());
+            Assert.Equal(Holding(DemoRoster.EmployeeRole), (await roles.MembersAsync(ctx, ["employee"])).ToHashSet());
+            Assert.Equal([.. Holding(DemoRoster.HrSpecialistRole), admin], (await roles.MembersAsync(ctx, ["hr_specialist", "admin", "nobody"])).ToHashSet());
+            // 停用的实习生角色不算
+            Assert.Equal(["admin", "auditor", "dept_manager", "employee", "finance", "hr_specialist", "sales"], (await roles.RolesAsync(ctx)).Select(static r => r.Code).Order(StringComparer.Ordinal).ToList());
 
             // 停用部门：成员与负责人不再取到，部门链上照样有这一级、标为停用
             var departments = ctx.Services.GetRequiredService<IRepository<SysDepartment, Guid>>();
@@ -90,8 +99,8 @@ public sealed class DirectoryContractsTests : IDisposable
         await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
         {
             var roles = ctx.Services.GetRequiredService<IRoleMemberDirectory>();
-            Assert.Equal(new HashSet<Guid> { manager, lead }, (await roles.MembersAsync(ctx, ["employee"])).ToHashSet());
-            Assert.Empty(await roles.MembersAsync(ctx, ["hr_specialist"]));
+            Assert.Equal([.. Holding(DemoRoster.EmployeeRole).Except([hr])], (await roles.MembersAsync(ctx, ["employee"])).ToHashSet());
+            Assert.Equal(Of("yangqing"), (await roles.MembersAsync(ctx, ["hr_specialist"])).ToHashSet());
             return true;
         });
 
@@ -124,10 +133,10 @@ public sealed class DirectoryContractsTests : IDisposable
             Assert.Equal(new HashSet<Guid> { admin, manager, lead, hr }, await directory.InSideAsync("demo", [admin, manager, lead, hr, superAdmin], ctx.CancellationToken));
             Assert.Empty(await directory.InSideAsync(TenantIds.Platform, [admin, lead], ctx.CancellationToken));
             Assert.Empty(await directory.SearchActiveInSideAsync("demo", "example.com", 50, ctx.CancellationToken));
-            Assert.Equal(["admin", "hr", "manager"], (await directory.SearchActiveInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName).ToList());
+            Assert.Equal(DemoRoster.People.Where(static p => p.State == DemoPersonState.Active && p.UserName != "lead").Select(static p => p.UserName).Order(StringComparer.Ordinal), (await directory.SearchActiveInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName));
             // 关键字的大小写照库的规则（PostgreSQL 区分、SQLite 不区分），这里与账号名同大小写
             Assert.Equal(["manager"], (await directory.SearchActiveInSideAsync("demo", "manag", 50, ctx.CancellationToken)).Select(static u => u.UserName).ToList());
-            Assert.Equal(["admin", "hr", "lead", "manager"], (await directory.SearchInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName).ToList());
+            Assert.Equal(DemoRoster.People.Select(static p => p.UserName).Order(StringComparer.Ordinal), (await directory.SearchInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName));
             Assert.Equal(["lead"], (await directory.SearchInSideAsync("demo", "lea", 50, ctx.CancellationToken)).Select(static u => u.UserName).ToList());
             Assert.Empty(await directory.SearchInSideAsync(TenantIds.Platform, "lead", 50, ctx.CancellationToken));
             Assert.Contains(await directory.SearchActiveInSideAsync(TenantIds.Platform, "super", 50, ctx.CancellationToken), static u => u.UserName == "superadmin");

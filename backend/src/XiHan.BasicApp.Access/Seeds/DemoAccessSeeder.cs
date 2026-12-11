@@ -4,6 +4,7 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Identity;
@@ -12,8 +13,6 @@ using XiHan.BasicApp.Organization;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.BasicApp.Runtime.Seeding;
-using XiHan.BasicApp.Tenancy;
-using XiHan.BasicApp.Tenancy.Seeds;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -26,19 +25,22 @@ namespace XiHan.BasicApp.Access.Seeds;
 /// 演示角色种子
 /// </summary>
 /// <remarks>
-/// 号段 900 + 模块偏移 20 + 5（排在演示组织之后），<c>BasicApp:Seed:EnableDemoData</c> 打开才写。在演示租户 <c>demo</c> 里建两个角色并指派：
-/// 普通员工 <c>employee</c>（只看本人数据，工作流的查看与发起、聊天的查看与发送）给 <c>manager</c>、<c>lead</c>、<c>hr</c>；
-/// 人事专员 <c>hr_specialist</c>（自定义数据范围：研发部与市场部，成员与部门归属的日常维护）给 <c>hr</c>
-/// 可选模块的权限码按字符串写，只授出权限目录里已登记、租户一侧可用的那些（模块关掉即跳过）。角色按编码只首写，删掉的不补
+/// 号段 900 + 模块偏移 20 + 5（排在演示组织之后），<c>BasicApp:Seed:EnableDemoData</c> 打开才写
+/// 主演示租户 <c>demo</c> 按 <see cref="DemoRoster"/> 建七个角色并按名册指派：数据范围五种都有（人事专员是自定义的研发中心与市场部），
+/// 部门经理继承普通员工，实习生角色停用；另有一条限时指派（实习期内有效）与一条已过期的临时指派
+/// 平台一侧建运维与审计两个角色，指派给平台演示人员
+/// 可选模块的权限码按字符串写，只授出权限目录里已登记、这一侧可用的那些（模块关掉即跳过）。角色按编码只首写，删掉的不补
 /// </remarks>
 /// <param name="roles">角色仓储</param>
 /// <param name="members">指派仓储</param>
 /// <param name="scopes">自定义数据范围仓储</param>
 /// <param name="users">用户仓储</param>
 /// <param name="grants">角色授予</param>
+/// <param name="hierarchy">角色继承</param>
 /// <param name="catalog">权限目录</param>
 /// <param name="runner">按租户发起调用的运行器（读演示部门）</param>
 /// <param name="options">种子配置</param>
+/// <param name="clock">时钟</param>
 /// <param name="ids">标识生成器</param>
 public sealed class DemoAccessSeeder(
     IRepository<SysRole, Guid> roles,
@@ -46,20 +48,77 @@ public sealed class DemoAccessSeeder(
     IRepository<SysRoleDataScope, Guid> scopes,
     IRepository<SysUser, Guid> users,
     RoleGrants grants,
+    RoleHierarchyService hierarchy,
     PermissionCatalog catalog,
     ITenantScopeRunner runner,
     SeedOptions options,
+    TimeProvider clock,
     IIdGenerator<Guid> ids) : ISeeder
 {
+    private static readonly string[] _employee =
+    [
+        "workflow.workflow-definitions.read", "workflow.workflow-instances.read", "workflow.workflow-instances.execute",
+        "chat.chat-conversations.read", "chat.chat-messages.read", "chat.chat-messages.send", "chat.chat-calls.read", "chat.chat-calls.call",
+        "forms.form-templates.read", "reporting.reports.view", "files.files.read", "files.files.create",
+    ];
+
+    private static readonly string[] _departmentManager =
+    [
+        "identity.users.read", "organization.departments.read", "organization.positions.read", "organization.memberships.read",
+        "workflow.workflow-assignees.read", "reporting.reports.read", "auditing.login-logs.read", "auditing.operation-logs.read",
+    ];
+
+    private static readonly string[] _finance =
+    [
+        "reporting.reports.read", "reporting.reports.view", "printing.print-templates.read", "files.files.read", "files.files.update",
+        "workflow.workflow-instances.read", "settings.numbering-rules.read",
+    ];
+
+    private static readonly string[] _sales = ["forms.form-templates.read", "printing.print-templates.read", "reporting.reports.view", "notification.notifications.read"];
+
+    private static readonly string[] _auditor =
+    [
+        "auditing.traces.read", "auditing.operation-logs.read", "auditing.login-logs.read", "auditing.access-logs.read", "auditing.exception-logs.read",
+        "auditing.diff-logs.read", "auditing.permission-change-logs.read", "auditing.condition-hits.read", "auditing.open-api-logs.read",
+        "chat.chat-audit.read", "access.roles.read", "access.permissions.read", "identity.users.read", "identity.sessions.read",
+    ];
+
+    private static readonly string[] _intern = ["workflow.workflow-definitions.read", "chat.chat-conversations.read", "chat.chat-messages.read"];
+
+    private static readonly string[] _platformOperator =
+    [
+        "tenancy.tenants.read", "tenancy.tenants.update", "tenancy.editions.read", "tenancy.tenant-members.read", "tenancy.tenant-members.create",
+        "identity.users.read", "identity.sessions.read", "maintenance.jobs.read", "maintenance.jobs.update", "maintenance.job-runs.read", "maintenance.caches.read",
+        "maintenance.server.read", "maintenance.versions.read", "maintenance.migrations.read", "files.storage-configs.read", "notification.notifications.read",
+        "notification.notifications.create", "notification.notifications.update", "settings.configs.read", "settings.dicts.read",
+    ];
+
+    private static readonly string[] _platformObserver =
+    [
+        "auditing.traces.read", "auditing.operation-logs.read", "auditing.login-logs.read", "auditing.access-logs.read", "auditing.exception-logs.read",
+        "auditing.diff-logs.read", "auditing.permission-change-logs.read", "auditing.outbound-call-logs.read", "auditing.open-api-logs.read",
+        "tenancy.tenants.read", "identity.users.read", "access.roles.read", "access.permissions.read",
+    ];
+
     /// <summary>
     /// 普通员工的角色编码
     /// </summary>
-    public const string EmployeeRoleCode = "employee";
+    public const string EmployeeRoleCode = DemoRoster.EmployeeRole;
 
     /// <summary>
     /// 人事专员的角色编码
     /// </summary>
-    public const string HrSpecialistRoleCode = "hr_specialist";
+    public const string HrSpecialistRoleCode = DemoRoster.HrSpecialistRole;
+
+    /// <summary>
+    /// 平台运维的角色编码
+    /// </summary>
+    public const string PlatformOperatorRoleCode = "operator";
+
+    /// <summary>
+    /// 平台审计的角色编码
+    /// </summary>
+    public const string PlatformObserverRoleCode = "observer";
 
     /// <inheritdoc />
     public string Name => "access.demo";
@@ -76,21 +135,11 @@ public sealed class DemoAccessSeeder(
             return Result.Success();
         }
 
-        const string tenant = DemoTenantSeeder.DemoTenantId;
-        string[] staff = ["manager", "lead", "hr"];
-        var found = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == tenant && staff.Contains(u.UserName))), context.CancellationToken).ConfigureAwait(false))
+        const string tenant = DemoRoster.TenantId;
+        var now = clock.GetUtcNow();
+        var found = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == tenant)), context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(static u => u.UserName, static u => u.Id, StringComparer.Ordinal);
-
-        var employee = await EnsureRoleAsync(
-            new SysRole { Id = ids.NewId(), OwnerTenantId = tenant, Code = EmployeeRoleCode, Name = "普通员工", Description = "只看本人数据；可查看与发起流程、使用聊天。", DataScope = DataScope.SelfOnly, Order = 20 },
-            ["workflow.workflow-definitions.read", "workflow.workflow-instances.read", "workflow.workflow-instances.execute", "chat.chat-conversations.read", "chat.chat-messages.read", "chat.chat-messages.send", "chat.chat-calls.read", "chat.chat-calls.call"],
-            [.. staff.Where(found.ContainsKey).Select(name => found[name])],
-            [],
-            context).ConfigureAwait(false);
-        if (employee.IsFailure)
-        {
-            return employee;
-        }
+        IReadOnlyList<Assignment> HoldersOf(string role) => [.. DemoRoster.People.Where(p => p.Roles.Contains(role) && found.ContainsKey(p.UserName)).Select(p => new Assignment(found[p.UserName], null, null))];
 
         var departments = await DepartmentsAsync(["rd", "mkt"], context).ConfigureAwait(false);
         if (!departments.TryGetValue(out var custom))
@@ -98,74 +147,123 @@ public sealed class DemoAccessSeeder(
             return departments.ToResult();
         }
 
-        return await EnsureRoleAsync(
-            new SysRole { Id = ids.NewId(), OwnerTenantId = tenant, Code = HrSpecialistRoleCode, Name = "人事专员", Description = "自定义数据范围：研发中心与市场部；维护成员与部门归属。", DataScope = DataScope.Custom, Order = 40 },
-            [IdentityPermissions.UsersRead, IdentityPermissions.UsersCreate, IdentityPermissions.UsersUpdate, OrganizationPermissions.DepartmentsRead, OrganizationPermissions.PositionsRead, OrganizationPermissions.MembershipsRead, OrganizationPermissions.MembershipsCreate, OrganizationPermissions.MembershipsUpdate, TenancyPermissions.TenantMembersRead],
-            found.TryGetValue("hr", out var hr) ? [hr] : [],
-            custom,
-            context).ConfigureAwait(false);
-    }
-
-    private async Task<Result> EnsureRoleAsync(SysRole role, IReadOnlyList<string> permissions, IReadOnlyList<Guid> holders, IReadOnlyList<Guid> customDepartments, InvocationContext context)
-    {
-        var existing = EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == role.OwnerTenantId && r.Code == role.Code)) with { IncludeDeleted = true };
-        if (await roles.CountAsync(existing, context.CancellationToken).ConfigureAwait(false) > 0)
+        // 限时指派：实习生角色在实习期内有效；审计员给测试组的徐明临时开过一次，已过期
+        var intern = HoldersOf(DemoRoster.InternRole).Select(a => a with { EffectiveAt = now.AddDays(-45), ExpiresAt = now.AddDays(45) }).ToList();
+        var auditors = HoldersOf(DemoRoster.AuditorRole).ToList();
+        if (found.TryGetValue("xuming", out var xuming))
         {
-            return Result.Success();
+            auditors.Add(new Assignment(xuming, now.AddDays(-20), now.AddDays(-3)));
         }
 
-        var added = await roles.AddAsync(role, context.CancellationToken).ConfigureAwait(false);
-        if (added.IsFailure)
+        var plans = new List<(SysRole Role, IReadOnlyList<string> Permissions, IReadOnlyList<Assignment> Holders, IReadOnlyList<Guid> Custom)>
         {
-            return added;
-        }
+            (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.EmployeeRole, Name = "普通员工", Description = "只看本人数据；可查看与发起流程、使用聊天、查看报表与文件。", DataScope = DataScope.SelfOnly, Order = 20 }, _employee, HoldersOf(DemoRoster.EmployeeRole), []),
+            (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.DepartmentManagerRole, Name = "部门经理", Description = "继承普通员工；看本部门及下级的成员、任职与日志。", DataScope = DataScope.DepartmentAndChildren, Order = 25 }, _departmentManager, HoldersOf(DemoRoster.DepartmentManagerRole), []),
+            (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.HrSpecialistRole, Name = "人事专员", Description = "自定义数据范围：研发中心与市场部；维护成员与部门归属。", DataScope = DataScope.Custom, Order = 40 }, [IdentityPermissions.UsersRead, IdentityPermissions.UsersCreate, IdentityPermissions.UsersUpdate, OrganizationPermissions.DepartmentsRead, OrganizationPermissions.PositionsRead, OrganizationPermissions.MembershipsRead, OrganizationPermissions.MembershipsCreate, OrganizationPermissions.MembershipsUpdate, "tenancy.tenant-members.read"], HoldersOf(DemoRoster.HrSpecialistRole), custom),
+            (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.FinanceRole, Name = "财务", Description = "只看本部门数据；报表、打印模板与报销流程。", DataScope = DataScope.DepartmentOnly, Order = 50 }, _finance, HoldersOf(DemoRoster.FinanceRole), []),
+            (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.SalesRole, Name = "销售", Description = "只看本人的客户与单据；表单、打印与报表查看。", DataScope = DataScope.SelfOnly, Order = 55 }, _sales, HoldersOf(DemoRoster.SalesRole), []),
+            (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.AuditorRole, Name = "审计员", Description = "全部数据只读：各类日志、聊天审计、角色与权限。须开启双因素。", DataScope = DataScope.All, Order = 60, RequireTwoFactor = true }, _auditor, auditors, []),
+            (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.InternRole, Name = "实习生", Description = "实习期角色，已停用：指派还在，权限不生效。", DataScope = DataScope.SelfOnly, Order = 90, Status = RoleStatus.Disabled }, _intern, intern, []),
+        };
 
-        var available = permissions.Where(code => catalog.Find(code) is { } descriptor && PermissionCatalog.AllowsSide(descriptor, platformSide: false)).ToList();
-        if (available.Count > 0)
+        string[] platformNames = [.. DemoRoster.PlatformStaff.Select(static p => p.UserName)];
+        var platformUsers = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == TenantIds.Platform && platformNames.Contains(u.UserName))), context.CancellationToken).ConfigureAwait(false))
+            .ToDictionary(static u => u.UserName, static u => u.Id, StringComparer.Ordinal);
+        IReadOnlyList<Assignment> PlatformHolders(params string[] names) => [.. names.Where(platformUsers.ContainsKey).Select(n => new Assignment(platformUsers[n], null, null))];
+        var operatorHolders = PlatformHolders("platform.ops", "platform.support", "platform.dev");
+        var observerHolders = PlatformHolders("platform.audit");
+        plans.Add((new SysRole { OwnerTenantId = TenantIds.Platform, Code = PlatformOperatorRoleCode, Name = "平台运维", Description = "租户开通与运维、作业与缓存、平台通知。", DataScope = DataScope.All, Order = 20 }, _platformOperator, operatorHolders, []));
+        plans.Add((new SysRole { OwnerTenantId = TenantIds.Platform, Code = PlatformObserverRoleCode, Name = "平台审计", Description = "平台一侧的日志与租户只读。", DataScope = DataScope.All, Order = 30 }, _platformObserver, observerHolders, []));
+
+        var created = new Dictionary<string, SysRole>(StringComparer.Ordinal);
+        foreach (var (role, permissions, holders, customDepartments) in plans)
         {
-            foreach (var outcome in await grants.GrantAsync(role, available, context.CancellationToken).ConfigureAwait(false))
+            var ensured = await EnsureRoleAsync(role, permissions, holders, customDepartments, context).ConfigureAwait(false);
+            if (!ensured.TryGetValue(out var written))
             {
-                if (outcome.Outcome.IsFailure)
-                {
-                    return outcome.Outcome;
-                }
+                return ensured.ToResult();
+            }
+
+            if (written.TryGetValue(out var fresh))
+            {
+                created[fresh.Code] = fresh;
             }
         }
 
-        var rows = new List<SysRoleDataScope>();
-        foreach (var department in customDepartments)
+        // 部门经理继承普通员工：两个都是这次新建的才挂，运营改过的不动
+        if (created.TryGetValue(DemoRoster.DepartmentManagerRole, out var manager) && created.TryGetValue(DemoRoster.EmployeeRole, out var employee))
         {
-            rows.Add(new SysRoleDataScope { Id = ids.NewId(), OwnerTenantId = role.OwnerTenantId, RoleId = role.Id, DepartmentId = department, IncludeChildren = true });
-        }
-
-        foreach (var outcome in rows.Count == 0 ? [] : await scopes.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
+            var linked = await hierarchy.SetParentsAsync(manager, [employee.Id], context.CancellationToken).ConfigureAwait(false);
+            if (linked.IsFailure)
             {
-                return outcome;
-            }
-        }
-
-        var assignments = holders.Select(user => new SysUserRole { Id = ids.NewId(), OwnerTenantId = role.OwnerTenantId, UserId = user, RoleId = role.Id }).ToList();
-        foreach (var outcome in assignments.Count == 0 ? [] : await members.AddRangeAsync(assignments, context.CancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
+                return linked.ToResult();
             }
         }
 
         return Result.Success();
     }
 
+    private async Task<Result<Maybe<SysRole>>> EnsureRoleAsync(SysRole role, IReadOnlyList<string> permissions, IReadOnlyList<Assignment> holders, IReadOnlyList<Guid> customDepartments, InvocationContext context)
+    {
+        var owner = role.OwnerTenantId;
+        var code = role.Code;
+        var existing = EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == owner && r.Code == code)) with { IncludeDeleted = true };
+        if (await roles.CountAsync(existing, context.CancellationToken).ConfigureAwait(false) > 0)
+        {
+            return Maybe.None<SysRole>();
+        }
+
+        role.Id = ids.NewId();
+        var added = await roles.AddAsync(role, context.CancellationToken).ConfigureAwait(false);
+        if (added.IsFailure)
+        {
+            return added.Error!;
+        }
+
+        var platformSide = owner == TenantIds.Platform;
+        var available = permissions.Where(c => catalog.Find(c) is { } descriptor && PermissionCatalog.AllowsSide(descriptor, platformSide)).Distinct(StringComparer.Ordinal).ToList();
+        if (available.Count > 0)
+        {
+            foreach (var outcome in await grants.GrantAsync(role, available, context.CancellationToken).ConfigureAwait(false))
+            {
+                if (outcome.Outcome.IsFailure)
+                {
+                    return outcome.Outcome.Error!;
+                }
+            }
+        }
+
+        var rows = customDepartments.Select(department => new SysRoleDataScope { Id = ids.NewId(), OwnerTenantId = owner, RoleId = role.Id, DepartmentId = department, IncludeChildren = true }).ToList();
+        foreach (var outcome in rows.Count == 0 ? [] : await scopes.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
+        {
+            if (outcome.IsFailure)
+            {
+                return outcome.Error!;
+            }
+        }
+
+        var assignments = holders.Select(h => new SysUserRole { Id = ids.NewId(), OwnerTenantId = owner, UserId = h.UserId, RoleId = role.Id, EffectiveAt = h.EffectiveAt, ExpiresAt = h.ExpiresAt }).ToList();
+        foreach (var outcome in assignments.Count == 0 ? [] : await members.AddRangeAsync(assignments, context.CancellationToken).ConfigureAwait(false))
+        {
+            if (outcome.IsFailure)
+            {
+                return outcome.Error!;
+            }
+        }
+
+        return Maybe.Some(role);
+    }
+
     private async Task<Result<IReadOnlyList<Guid>>> DepartmentsAsync(IReadOnlyList<string> codes, InvocationContext context)
     {
         IReadOnlyList<Guid> found = [];
-        var ran = await runner.RunAsync(DemoTenantSeeder.DemoTenantId, async ctx =>
+        var ran = await runner.RunAsync(DemoRoster.TenantId, async ctx =>
         {
             found = await (await TenantScopedQuery.ForAsync<SysDepartment>(ctx).ConfigureAwait(false)).Where(d => codes.Contains(d.Code)).Select(static d => d.Id).ToListAsync(ctx.CancellationToken).ConfigureAwait(false);
             return Result.Success();
         }, context.CancellationToken).ConfigureAwait(false);
         return ran.IsFailure ? ran.Error! : Result.Success(found);
     }
+
+    private sealed record Assignment(Guid UserId, DateTimeOffset? EffectiveAt, DateTimeOffset? ExpiresAt);
 }
