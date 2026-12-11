@@ -12,7 +12,7 @@ namespace XiHan.BasicApp.Host;
 /// <remarks>
 /// 宿主在管道最前面还原 <c>X-Forwarded-For</c> / <c>-Proto</c> / <c>-Host</c>：访问日志、会话与登录地点、登录节流与自动封禁、访问策略的地址与地区条件拿到的是客户端地址，而不是代理的地址
 /// 只信本机回环与这里列出的代理（<c>KnownProxies</c>，单个地址）和网段（<c>KnownNetworks</c>，CIDR 且主机位为 0）；<c>ForwardLimit</c> 是从右往左认几层转发，缺省 1。配置写错启动即报错
-/// CDN 把客户端地址放在自己的头里（如 <c>CF-Connecting-IP</c>）时写 <c>ClientIpHeader</c>：改读这个头、不再读 <c>X-Forwarded-For</c>，同样只认来自受信代理的请求；访问策略、登录防护与审计拿到的都是这一个结果
+/// 经 CDN 回源时写 <c>ClientIpHeader</c>：改读 CDN 写入客户端地址的头、不再读 <c>X-Forwarded-For</c>，同样只认来自受信代理的请求；头名随服务商，换服务商只改这个值；访问策略、登录防护与审计拿到的都是这一个结果
 /// </remarks>
 public sealed record ForwardedHeadersSettings
 {

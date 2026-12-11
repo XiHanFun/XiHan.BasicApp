@@ -105,7 +105,7 @@
 | `KnownProxies` | 空 | 受信代理的单个地址 |
 | `KnownNetworks` | 空 | 受信代理所在网段（CIDR，主机位为 0） |
 | `ForwardLimit` | `1` | 从右往左认几层转发 |
-| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时（如 `CF-Connecting-IP`）写这个头名，改读它而不读 `X-Forwarded-For`，同样只认来自受信代理的请求 |
+| `ClientIpHeader` | 空 | 经 CDN 回源时写 CDN 写入客户端地址的头名，随服务商（见[经 CDN 回源](../deployment/nginx#经-cdn-回源)），改读它而不读 `X-Forwarded-For`，同样只认来自受信代理的请求 |
 
 两个列表都不写时**只信本机回环地址**；写错（不是地址、网段主机位不为 0、层数不是正整数）启动即失败。`docker compose` 编排把 Compose 网络 `172.30.0.0/24` 写进了 `KnownNetworks`。
 

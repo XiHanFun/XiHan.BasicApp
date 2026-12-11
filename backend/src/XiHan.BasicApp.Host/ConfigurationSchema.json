@@ -2136,7 +2136,7 @@
             },
             "ClientIpHeader": {
               "type": "string",
-              "description": "CDN 把客户端地址放在自己的头里时写这个头名（如 CF-Connecting-IP）：改读它、不再读 X-Forwarded-For，同样只认来自受信代理的请求；为空即读 X-Forwarded-For",
+              "description": "经 CDN 回源时写 CDN 写入客户端地址的头名，随服务商（如 Cloudflare 的 CF-Connecting-IP、EdgeOne 的 EO-Connecting-IP、阿里云 CDN 的 Ali-Cdn-Real-Ip）：改读它、不再读 X-Forwarded-For，同样只认来自受信代理的请求；须是 CDN 每次覆盖写入的头；为空即读 X-Forwarded-For",
               "default": ""
             }
           }
