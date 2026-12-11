@@ -541,7 +541,7 @@ public sealed class ReportingTests : IDisposable
     }
 
     [Fact]
-    public async Task DemoData_WritesThreePublishedGlobalReports_Once()
+    public async Task DemoData_WritesPublishedGlobalReports_Once()
     {
         await using var server = await StartAsync([new("BasicApp:Seed:EnableDemoData", "true")]);
         await server.RunSeedersAsync();
@@ -549,11 +549,13 @@ public sealed class ReportingTests : IDisposable
 
         var (list, listBody) = await ListAsync(server, platform);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        var reports = listBody.GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal(["demo.login-overview", "demo.users", "demo.workflow-instances"], reports.Select(static r => r.GetProperty("reportCode").GetString()));
+        // 三张开放、已发布的全局报表在前，之后是状态演示与大屏演示种子补的三张
+        var all = listBody.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(["demo.login-overview", "demo.users", "demo.workflow-instances", "demo.operation-logs-by-user", "demo.login-matrix", "demo.notification-reach"], all.Select(static r => r.GetProperty("reportCode").GetString()));
+        var reports = all[..3];
         Assert.Equal(["Dashboard", "Table", "Crosstab"], reports.Select(static r => r.GetProperty("bodyType").GetString()));
         Assert.Equal(["security", "general", "workflow"], reports.Select(static r => r.GetProperty("categoryCode").GetString()));
-        Assert.Equal([10, 20, 30], reports.Select(static r => r.GetProperty("order").GetInt32()));
+        Assert.Equal([10, 20, 30, 40, 50, 60], all.Select(static r => r.GetProperty("order").GetInt32()));
         Assert.All(reports, static r =>
         {
             Assert.True(r.GetProperty("allowTenantUse").GetBoolean());
@@ -573,7 +575,7 @@ public sealed class ReportingTests : IDisposable
         var (deleted, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/reports?ids={disabledBody.GetProperty("id").GetString()}", token: platform));
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
         await server.RunSeedersAsync();
-        Assert.Equal(2, (await ListAsync(server, platform)).Body.GetProperty("total").GetInt64());
+        Assert.Equal(5, (await ListAsync(server, platform)).Body.GetProperty("total").GetInt64());
     }
 
     [Fact]

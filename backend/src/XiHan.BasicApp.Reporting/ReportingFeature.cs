@@ -81,6 +81,8 @@ public sealed class ReportingFeature : IFeature
         context.Services.AddScoped<ReportDatasetGate>();
         context.Services.AddScoped<ReportQueries>();
         context.Services.AddSeeder<DemoReportSeeder>();
+        context.Services.AddSeeder<DemoReportStatesSeeder>();
+        context.Services.AddSeeder<DemoReportScreensSeeder>();
         context.Services.AddSingleton<IPolicy>(static services => AnyPermissionPolicy.DatasetCatalog(services.GetRequiredService<IPermissionChecker>()));
         context.Services.AddSingleton<IPolicy>(static services => AnyPermissionPolicy.DatasetQuery(services.GetRequiredService<IPermissionChecker>()));
         context.Services.AddCacheNamespace("reporting", CacheValueAccess.Editable);

@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.notification-reach",
+  "title": "通知触达大屏",
+  "description": "所选日期内建立的通知数、已发布数、接收人次与需确认的数量，类型占比、每日发布与最近的通知；不选日期即最近 90 天。",
+  "parameters": [
+    { "name": "from", "type": "date", "title": "起始日期" },
+    { "name": "to", "type": "date", "title": "结束日期" }
+  ],
+  "datasets": [
+    {
+      "id": "notification.notifications",
+      "title": "通知公告",
+      "fields": [
+        { "name": "title", "type": "string", "title": "标题" },
+        { "name": "notificationType", "type": "string", "title": "类型编码" },
+        { "name": "priority", "type": "string", "title": "优先级" },
+        { "name": "isPublished", "type": "boolean", "title": "已发布" },
+        { "name": "publishedAt", "type": "datetime", "title": "发布时间" },
+        { "name": "recipientCount", "type": "number", "title": "接收人数" },
+        { "name": "needConfirm", "type": "boolean", "title": "需确认" },
+        { "name": "createdAt", "type": "datetime", "title": "创建时间" },
+        { "name": "publishedText", "type": "string", "title": "发布状态", "formula": "IF(isPublished, '已发布', '草稿')" }
+      ],
+      "parameters": [
+        { "name": "from", "type": "date", "title": "起始日期" },
+        { "name": "to", "type": "date", "title": "结束日期" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "dashboard",
+    "grid": { "columns": 12, "rowHeight": 40 },
+    "cards": [
+      {
+        "id": "total",
+        "kind": "metric",
+        "title": "通知数",
+        "layout": { "x": 0, "y": 0, "w": 3, "h": 3 },
+        "dataset": "notification.notifications",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "total", "aggregate": "count", "title": "通知数" }]
+        },
+        "metric": { "value": "total", "suffix": "条" }
+      },
+      {
+        "id": "published",
+        "kind": "metric",
+        "title": "已发布",
+        "layout": { "x": 3, "y": 0, "w": 3, "h": 3 },
+        "dataset": "notification.notifications",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "published", "aggregate": "count", "title": "已发布" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "published", "field": "isPublished", "operator": "eq", "value": true }] }
+        },
+        "metric": { "value": "published", "suffix": "条", "tone": "success" }
+      },
+      {
+        "id": "recipients",
+        "kind": "metric",
+        "title": "接收人次",
+        "layout": { "x": 6, "y": 0, "w": 3, "h": 3 },
+        "dataset": "notification.notifications",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "recipients", "field": "recipientCount", "aggregate": "sum", "title": "接收人次" }]
+        },
+        "metric": { "value": "recipients", "suffix": "人次", "tone": "brand" }
+      },
+      {
+        "id": "confirm",
+        "kind": "metric",
+        "title": "需确认",
+        "layout": { "x": 9, "y": 0, "w": 3, "h": 3 },
+        "dataset": "notification.notifications",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "confirm", "aggregate": "count", "title": "需确认" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "confirm", "field": "needConfirm", "operator": "eq", "value": true }] }
+        },
+        "metric": { "value": "confirm", "suffix": "条", "tone": "warning" }
+      },
+      {
+        "id": "types",
+        "kind": "chart",
+        "title": "类型占比",
+        "layout": { "x": 0, "y": 3, "w": 4, "h": 7 },
+        "dataset": "notification.notifications",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [{ "id": "type", "field": "notificationType", "title": "类型" }],
+          "measures": [{ "id": "count", "aggregate": "count", "title": "条数" }]
+        },
+        "chart": { "type": "pie", "nameField": "type", "valueField": "count", "variant": "donut" }
+      },
+      {
+        "id": "daily",
+        "kind": "chart",
+        "title": "每日建立",
+        "layout": { "x": 4, "y": 3, "w": 8, "h": 7 },
+        "dataset": "notification.notifications",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [{ "id": "day", "field": "createdAt", "bucket": "day", "title": "日期" }],
+          "measures": [{ "id": "count", "aggregate": "count", "title": "条数" }]
+        },
+        "chart": { "type": "cartesian", "series": [{ "id": "count", "mark": "line", "x": "day", "y": "count", "area": true }] }
+      },
+      {
+        "id": "recent",
+        "kind": "table",
+        "title": "最近的通知",
+        "layout": { "x": 0, "y": 10, "w": 12, "h": 6 },
+        "view": {
+          "type": "table",
+          "dataset": "notification.notifications",
+          "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+          "columns": [
+            { "id": "title", "field": "title" },
+            { "id": "notificationType", "field": "notificationType", "width": 120 },
+            { "id": "publishedText", "field": "publishedText", "width": 100 },
+            { "id": "recipientCount", "field": "recipientCount", "width": 120 },
+            { "id": "createdAt", "field": "createdAt", "width": 180 }
+          ],
+          "sort": [{ "field": "createdAt", "direction": "desc" }],
+          "limit": 10
+        }
+      }
+    ]
+  }
+}

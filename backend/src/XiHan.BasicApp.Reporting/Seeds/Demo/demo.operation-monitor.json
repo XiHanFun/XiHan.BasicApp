@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.operation-monitor",
+  "title": "运营监控大屏",
+  "description": "所选日期内的操作次数、失败次数、平均耗时与操作人数，每日走势、资源占比与最慢的操作；不选日期即最近 7 天。",
+  "parameters": [
+    { "name": "from", "type": "date", "title": "起始日期" },
+    { "name": "to", "type": "date", "title": "结束日期" }
+  ],
+  "datasets": [
+    {
+      "id": "auditing.operation-logs",
+      "title": "操作日志",
+      "fields": [
+        { "name": "occurredAt", "type": "datetime", "title": "发生时间" },
+        { "name": "userName", "type": "string", "title": "操作人" },
+        { "name": "operationId", "type": "string", "title": "操作" },
+        { "name": "resource", "type": "string", "title": "资源" },
+        { "name": "succeeded", "type": "boolean", "title": "成功" },
+        { "name": "durationMs", "type": "number", "title": "耗时（毫秒）" },
+        { "name": "clientIp", "type": "string", "title": "客户端地址" },
+        { "name": "resultText", "type": "string", "title": "结果", "formula": "IF(succeeded, '成功', '失败')" }
+      ],
+      "parameters": [
+        { "name": "from", "type": "date", "title": "起始日期" },
+        { "name": "to", "type": "date", "title": "结束日期" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "dashboard",
+    "grid": { "columns": 12, "rowHeight": 40 },
+    "cards": [
+      {
+        "id": "operations",
+        "kind": "metric",
+        "title": "操作次数",
+        "layout": { "x": 0, "y": 0, "w": 3, "h": 3 },
+        "dataset": "auditing.operation-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "operations", "aggregate": "count", "title": "操作次数" }]
+        },
+        "metric": { "value": "operations", "suffix": "次", "tone": "brand" }
+      },
+      {
+        "id": "failures",
+        "kind": "metric",
+        "title": "失败次数",
+        "layout": { "x": 3, "y": 0, "w": 3, "h": 3 },
+        "dataset": "auditing.operation-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "failures", "aggregate": "count", "title": "失败次数" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "failed", "field": "succeeded", "operator": "eq", "value": false }] }
+        },
+        "metric": { "value": "failures", "suffix": "次", "tone": "danger" }
+      },
+      {
+        "id": "duration",
+        "kind": "metric",
+        "title": "平均耗时",
+        "layout": { "x": 6, "y": 0, "w": 3, "h": 3 },
+        "dataset": "auditing.operation-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "duration", "field": "durationMs", "aggregate": "avg", "title": "平均耗时" }]
+        },
+        "metric": { "value": "duration", "suffix": "毫秒", "tone": "warning" }
+      },
+      {
+        "id": "operators",
+        "kind": "metric",
+        "title": "操作人数",
+        "layout": { "x": 9, "y": 0, "w": 3, "h": 3 },
+        "dataset": "auditing.operation-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "operators", "field": "userName", "aggregate": "distinctCount", "title": "操作人数" }]
+        },
+        "metric": { "value": "operators", "suffix": "人", "tone": "success" }
+      },
+      {
+        "id": "trend",
+        "kind": "chart",
+        "title": "每日操作",
+        "layout": { "x": 0, "y": 3, "w": 8, "h": 7 },
+        "dataset": "auditing.operation-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [{ "id": "day", "field": "occurredAt", "bucket": "day", "title": "日期" }],
+          "measures": [{ "id": "operations", "aggregate": "count", "title": "操作次数" }]
+        },
+        "chart": { "type": "cartesian", "series": [{ "id": "operations", "mark": "bar", "x": "day", "y": "operations" }] }
+      },
+      {
+        "id": "resources",
+        "kind": "chart",
+        "title": "资源占比",
+        "layout": { "x": 8, "y": 3, "w": 4, "h": 7 },
+        "dataset": "auditing.operation-logs",
+        "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+        "query": {
+          "dimensions": [{ "id": "resource", "field": "resource", "title": "资源" }],
+          "measures": [{ "id": "count", "aggregate": "count", "title": "次数" }]
+        },
+        "chart": { "type": "pie", "nameField": "resource", "valueField": "count", "variant": "donut" }
+      },
+      {
+        "id": "slowest",
+        "kind": "table",
+        "title": "最慢的操作",
+        "layout": { "x": 0, "y": 10, "w": 12, "h": 6 },
+        "view": {
+          "type": "table",
+          "dataset": "auditing.operation-logs",
+          "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+          "columns": [
+            { "id": "occurredAt", "field": "occurredAt", "width": 180 },
+            { "id": "userName", "field": "userName" },
+            { "id": "operationId", "field": "operationId" },
+            { "id": "resultText", "field": "resultText", "width": 100 },
+            { "id": "durationMs", "field": "durationMs", "width": 140 }
+          ],
+          "sort": [{ "field": "durationMs", "direction": "desc" }],
+          "limit": 10
+        }
+      }
+    ]
+  }
+}

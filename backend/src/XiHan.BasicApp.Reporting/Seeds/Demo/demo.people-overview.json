@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.people-overview",
+  "title": "人员概况大屏",
+  "description": "本侧成员的人数、正常、锁定与开了两步验证的人数，状态占比、各部门人数与最近登录的成员。",
+  "datasets": [
+    {
+      "id": "identity.users",
+      "title": "用户",
+      "fields": [
+        { "name": "userName", "type": "string", "title": "用户名" },
+        { "name": "displayName", "type": "string", "title": "显示名" },
+        { "name": "departmentName", "type": "string", "title": "主部门" },
+        { "name": "status", "type": "string", "title": "状态编码" },
+        { "name": "isLocked", "type": "boolean", "title": "锁定标记" },
+        { "name": "twoFactorEnabled", "type": "boolean", "title": "两步验证" },
+        { "name": "lastLoginAt", "type": "datetime", "title": "最后登录时间" },
+        { "name": "statusText", "type": "string", "title": "状态", "formula": "IF(status == 'Active', '正常', IF(status == 'Disabled', '停用', IF(status == 'Locked', '锁定', status)))" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "dashboard",
+    "grid": { "columns": 12, "rowHeight": 40 },
+    "cards": [
+      {
+        "id": "members",
+        "kind": "metric",
+        "title": "成员数",
+        "layout": { "x": 0, "y": 0, "w": 3, "h": 3 },
+        "dataset": "identity.users",
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "members", "aggregate": "count", "title": "成员数" }]
+        },
+        "metric": { "value": "members", "suffix": "人", "tone": "brand" }
+      },
+      {
+        "id": "active",
+        "kind": "metric",
+        "title": "正常",
+        "layout": { "x": 3, "y": 0, "w": 3, "h": 3 },
+        "dataset": "identity.users",
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "active", "aggregate": "count", "title": "正常" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "active", "field": "status", "operator": "eq", "value": "Active" }] }
+        },
+        "metric": { "value": "active", "suffix": "人", "tone": "success" }
+      },
+      {
+        "id": "locked",
+        "kind": "metric",
+        "title": "已锁定",
+        "layout": { "x": 6, "y": 0, "w": 3, "h": 3 },
+        "dataset": "identity.users",
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "locked", "aggregate": "count", "title": "已锁定" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "locked", "field": "isLocked", "operator": "eq", "value": true }] }
+        },
+        "metric": { "value": "locked", "suffix": "人", "tone": "danger" }
+      },
+      {
+        "id": "two-factor",
+        "kind": "metric",
+        "title": "两步验证",
+        "layout": { "x": 9, "y": 0, "w": 3, "h": 3 },
+        "dataset": "identity.users",
+        "query": {
+          "dimensions": [],
+          "measures": [{ "id": "twoFactor", "aggregate": "count", "title": "两步验证" }],
+          "filter": { "logic": "and", "conditions": [{ "id": "enabled", "field": "twoFactorEnabled", "operator": "eq", "value": true }] }
+        },
+        "metric": { "value": "twoFactor", "suffix": "人", "tone": "info" }
+      },
+      {
+        "id": "statuses",
+        "kind": "chart",
+        "title": "状态占比",
+        "layout": { "x": 0, "y": 3, "w": 4, "h": 7 },
+        "dataset": "identity.users",
+        "query": {
+          "dimensions": [{ "id": "status", "field": "statusText", "title": "状态" }],
+          "measures": [{ "id": "count", "aggregate": "count", "title": "人数" }]
+        },
+        "chart": { "type": "pie", "nameField": "status", "valueField": "count", "variant": "donut" }
+      },
+      {
+        "id": "departments",
+        "kind": "chart",
+        "title": "各部门人数",
+        "layout": { "x": 4, "y": 3, "w": 8, "h": 7 },
+        "dataset": "identity.users",
+        "query": {
+          "dimensions": [{ "id": "department", "field": "departmentName", "title": "部门" }],
+          "measures": [{ "id": "count", "aggregate": "count", "title": "人数" }]
+        },
+        "chart": { "type": "cartesian", "series": [{ "id": "count", "mark": "bar", "x": "department", "y": "count" }] }
+      },
+      {
+        "id": "recent-logins",
+        "kind": "table",
+        "title": "最近登录的成员",
+        "layout": { "x": 0, "y": 10, "w": 12, "h": 6 },
+        "view": {
+          "type": "table",
+          "dataset": "identity.users",
+          "columns": [
+            { "id": "userName", "field": "userName", "width": 160 },
+            { "id": "displayName", "field": "displayName", "width": 160 },
+            { "id": "departmentName", "field": "departmentName" },
+            { "id": "statusText", "field": "statusText", "width": 100 },
+            { "id": "lastLoginAt", "field": "lastLoginAt", "width": 180 }
+          ],
+          "sort": [{ "field": "lastLoginAt", "direction": "desc" }],
+          "limit": 10
+        }
+      }
+    ]
+  }
+}
