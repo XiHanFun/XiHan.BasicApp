@@ -95,6 +95,8 @@ export const ErrorCodes = {
   stepUpDelegated: 'SECURITY_DENIED_008',
   /** 二次验证连错用完，会话已吊销：同会话失效 */
   stepUpExhausted: 'IDENTITY_DENIED_025',
+  /** 只读演示环境：写入一律 403，记不上的状态（已读、看过）只在本机算数 */
+  demoReadOnly: 'RUNTIME_DENIED_001',
   /** 维护模式：别的节点正在升级共享的库，除健康检查外一律 503 */
   maintenance: 'RUNTIME_UNAVAILABLE_003',
   /** 调用超过截止时间：后端回的，或前端等不到响应自己中止的 */
