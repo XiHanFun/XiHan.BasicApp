@@ -72,6 +72,7 @@ public sealed class FormsFeature : IFeature
         FormsFieldSecurity.Register(context.Services);
         context.Services.AddPageCatalog("forms", FormsPages.All);
         context.Services.AddSeeder<DemoFormTemplateSeeder>();
+        context.Services.AddSeeder<DemoFormLibrarySeeder>();
         foreach (var permission in FormsPermissions.All)
         {
             context.AddPermission(permission.ToDefinition());

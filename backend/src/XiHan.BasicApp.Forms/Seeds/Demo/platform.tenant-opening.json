@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-company-name",
+      "kind": "text",
+      "key": "companyName",
+      "basic": { "label": "客户名称" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-company-name-required", "kind": "required" },
+        { "id": "r-company-name-length", "kind": "length", "min": 2, "max": 60 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-edition",
+      "kind": "radio-group",
+      "key": "edition",
+      "basic": { "label": "套餐", "initialValue": "basic" },
+      "data": {
+        "options": [
+          { "label": "免费版", "value": "free" },
+          { "label": "基础版", "value": "basic" },
+          { "label": "专业版", "value": "pro" },
+          { "label": "企业版", "value": "enterprise" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-edition-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-seats",
+      "kind": "number",
+      "key": "seats",
+      "basic": { "label": "预计席位" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-seats-required", "kind": "required" },
+        { "id": "r-seats-range", "kind": "range", "min": 1, "max": 10000 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-admin-email",
+      "kind": "text",
+      "key": "adminEmail",
+      "basic": { "label": "管理员邮箱" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-admin-email-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-dedicated-database",
+      "kind": "switch",
+      "key": "dedicatedDatabase",
+      "basic": { "label": "独立数据库" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-go-live",
+      "kind": "date",
+      "key": "goLive",
+      "basic": { "label": "期望上线日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    }
+  ]
+}

@@ -87,7 +87,7 @@ public sealed class DemoFormTemplateSeeder(ITenantScopeRunner runner, SeedOption
         var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
         var side = SideRows.SideOf(context);
         var codes = Templates.Select(static t => t.Code).ToList();
-        var existing = (await unitOfWork.ConnectionFor(typeof(SysFormTemplate)).Queryable<SysFormTemplate>()
+        var existing = (await unitOfWork.ConnectionFor(typeof(SysFormTemplate)).Queryable<SysFormTemplate>().ClearFilter()
                 .Where(t => t.TenantId == side && codes.Contains(t.TemplateCode))
                 .Select(t => t.TemplateCode)
                 .ToListAsync(context.CancellationToken).ConfigureAwait(false))
