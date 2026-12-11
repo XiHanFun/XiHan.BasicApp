@@ -1913,12 +1913,23 @@
             },
             "EnableDemoData": {
               "type": "boolean",
-              "description": "是否写演示数据：演示租户 demo 及其组织、角色与访问策略，平台演示字典，平台与 demo 的草稿通知",
+              "description": "是否写演示数据：六个演示租户及其成员、组织、角色与授权，各能力包页面上的业务数据与日志；演示账号的密码都是 Demo@123456，只用于演示环境",
               "default": false
             },
             "SuperAdminPassword": {
               "type": "string",
               "description": "超级管理员 superadmin 的初始密码，只在账号不存在、首次写入时使用；首次执行种子时没配即失败（IDENTITY_VALIDATION_026），不会落一个公开的缺省密码；不要提交真实密码：部署时用环境变量 BasicApp__Seed__SuperAdminPassword 提供"
+            }
+          }
+        },
+        "Demo": {
+          "type": "object",
+          "description": "演示环境",
+          "properties": {
+            "ReadOnly": {
+              "type": "boolean",
+              "description": "只读：经 HTTP、gRPC、MCP 进来的写入操作与上传端点一律 403（RUNTIME_DENIED_001），登录、刷新、退出、切换租户、模仿登录等会话操作照常；种子与后台作业不受影响；前端显示只读标识、不同步个人偏好。缺省关，只给公开的演示站点打开",
+              "default": false
             }
           }
         },

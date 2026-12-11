@@ -1088,6 +1088,10 @@ export default {
       lock: '锁屏',
       logout: '退出登录',
     },
+    demo: {
+      badge: '演示 · 只读',
+      tip: '这是只读演示环境：可以浏览与查询，新增、修改、删除与上传都不会生效',
+    },
     impersonation: {
       entry: '模仿登录',
       title: '以他人身份登录',
@@ -1343,6 +1347,8 @@ export default {
       load_config_failed: '加载登录配置失败',
       load_config_retry: '重试',
       login_subtitle: '请输入您的账号密码以登录系统',
+      demo_title: '只读演示环境',
+      demo_description: '可以登录浏览全部页面，新增、修改、删除与上传都不会生效。',
       no_account: '还没有账号?',
       oauth_bind_failed: '绑定失败',
       oauth_bind_login_required: '登录状态已失效，请先登录，再到个人中心重新绑定',
@@ -1462,6 +1468,7 @@ export default {
   },
   preference: {
     sync_status: {
+      demo_tip: '演示环境只读，设置只保存在本机',
       local: '本地',
       local_tip: '仅本地保存，未开启同步（可在 偏好设置 › 通用 中开启对应同步）',
       synced: '同步',

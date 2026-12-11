@@ -44,6 +44,7 @@ import {
   resetPreferenceBackendSync,
   resetRegisteredPreferences,
   save,
+  setDemoReadOnly,
   setPendingPreferenceOrigin,
 } from '~/stores/helpers'
 
@@ -83,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  setDemoReadOnly(false)
 })
 
 describe('构建时间变化时作废本地偏好缓存', () => {
@@ -156,6 +158,36 @@ describe('六个同步开关：默认开启且属设备本地维度', () => {
     bindPersist(SEARCH_SYNC_KEY, { value: 'true' })
 
     expect(isSearchSyncEnabled()).toBe(false)
+  })
+
+  it('只读演示环境里六个开关一律视为关闭：不拉取也不上行', async () => {
+    vi.useFakeTimers()
+    const appStore = freshAppStore()
+    setDemoReadOnly(true)
+
+    expect([
+      isPreferenceSyncEnabled(),
+      isFavoritesSyncEnabled(),
+      isSearchSyncEnabled(),
+      isTableSyncEnabled(),
+      isPresetSyncEnabled(),
+      isWidgetsSyncEnabled(),
+    ]).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ])
+    await hydratePreferencesFromBackend({ showIsland: false })
+    appStore.setThemeColor('#123456')
+    await vi.advanceTimersByTimeAsync(800)
+
+    expect(getApi).not.toHaveBeenCalled()
+    expect(saveApi).not.toHaveBeenCalled()
+    // 本机照常记住
+    expect(localStorage.getItem(THEME_COLOR_KEY)).toBe(JSON.stringify('#123456'))
   })
 
   it('六个开关不进入上行快照 —— 它们只属于本设备', async () => {

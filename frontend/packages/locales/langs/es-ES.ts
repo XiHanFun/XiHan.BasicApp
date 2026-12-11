@@ -1088,6 +1088,10 @@ export default {
       lock: 'Bloquear pantalla',
       logout: 'Cerrar sesión',
     },
+    demo: {
+      badge: 'Demo · Solo lectura',
+      tip: 'Demo de solo lectura: puede navegar y consultar, pero crear, editar, eliminar o subir archivos no tiene efecto',
+    },
     impersonation: {
       entry: 'Suplantar',
       title: 'Iniciar sesión como otro usuario',
@@ -1343,6 +1347,8 @@ export default {
       load_config_failed: 'No se pudo cargar la configuración de inicio de sesión',
       load_config_retry: 'Reintentar',
       login_subtitle: 'Introduzca sus credenciales para acceder al panel',
+      demo_title: 'Demo de solo lectura',
+      demo_description: 'Inicie sesión para recorrer todas las páginas; crear, editar, eliminar o subir archivos no tiene efecto.',
       no_account: '¿No tiene una cuenta?',
       oauth_bind_failed: 'No se pudo vincular',
       oauth_bind_login_required: 'Su sesión ha caducado. Inicie sesión y vuelva a vincular la cuenta desde su perfil',
@@ -1462,6 +1468,7 @@ export default {
   },
   preference: {
     sync_status: {
+      demo_tip: 'Demo de solo lectura: la configuración solo se guarda en este dispositivo',
       local: 'Local',
       local_tip: 'Guardado solo en este dispositivo — la sincronización está desactivada. Actívela en Preferencias › General.',
       synced: 'Sincronizado',

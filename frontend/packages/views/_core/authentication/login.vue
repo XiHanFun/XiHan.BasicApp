@@ -697,6 +697,16 @@ const onAuthInvalid = useAuthFormInvalid()
           </p>
         </div>
 
+        <XhAlertRoot v-if="site.demoReadOnly" tone="warning" variant="subtle" class="mb-6" data-testid="login-demo-read-only">
+          <XhAlertIndicator>
+            <Icon icon="lucide:eye" width="16" />
+          </XhAlertIndicator>
+          <XhAlertContent>
+            <XhAlertTitle>{{ t('page.auth.demo_title') }}</XhAlertTitle>
+            <XhAlertDescription>{{ t('page.auth.demo_description') }}</XhAlertDescription>
+          </XhAlertContent>
+        </XhAlertRoot>
+
         <!-- 登录配置取不到：常驻提示并可重试；取到之前提交钮禁用（是否要验证码由它定） -->
         <XhAlertRoot v-if="configState === 'failed'" tone="danger" variant="subtle" class="mb-6" data-testid="login-config-failed">
           <XhAlertIndicator>

@@ -12,7 +12,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { LOGIN_PATH } from '~/constants'
 import { i18n } from '~/locales'
 import { configureRequest } from '~/request'
-import { registerAppContext, useAuthStore, useSiteStore } from '~/stores'
+import { registerAppContext, setDemoReadOnly, useAuthStore, useSiteStore } from '~/stores'
 import LoginPage from '~/views/_core/authentication/login.vue'
 
 const getLoginConfigApi = vi.fn()
@@ -135,12 +135,22 @@ describe('登录页与第三方登录', () => {
         icpUrl: null,
       },
       tenantId: 'contoso',
+      demoReadOnly: false,
     })
     const wrapper = await open(LOGIN_PATH)
     const tenant = wrapper.find<HTMLInputElement>('input[autocomplete="organization"]')
     expect(tenant.element.value).toBe('contoso')
     await tenant.setValue('fabrikam')
     expect(tenant.element.value).toBe('fabrikam')
+    expect(wrapper.find('[data-testid="login-demo-read-only"]').exists()).toBe(false)
+  })
+
+  it('只读演示环境常驻提示改动不会生效', async () => {
+    setActivePinia(createPinia())
+    useSiteStore().apply({ profile: {}, tenantId: null, demoReadOnly: true })
+    const wrapper = await open(LOGIN_PATH)
+    expect(wrapper.find('[data-testid="login-demo-read-only"]').exists()).toBe(true)
+    setDemoReadOnly(false)
   })
 })
 

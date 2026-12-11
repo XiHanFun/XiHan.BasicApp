@@ -10,11 +10,14 @@ import { useI18n } from 'vue-i18n'
 import { XHelpTip as PrefTip, XNumberInput } from '~/components'
 import LocaleSwitcher from '~/components/common/LocaleSwitcher.vue'
 import TimezoneSwitcher from '~/components/common/TimezoneSwitcher.vue'
+import { useSiteStore } from '~/stores'
 
 defineOptions({ name: 'PreferenceGeneralTab' })
 const props = defineProps<{ appStore: ReturnType<typeof useAppStore> }>()
 const appStore = props.appStore
 const { t } = useI18n()
+// 只读演示环境不同步用户设置，开关打开也不生效
+const site = useSiteStore()
 </script>
 
 <template>
@@ -50,42 +53,42 @@ const { t } = useI18n()
           <span>{{ t('preference.general.preference_sync') }}</span>
           <PrefTip :content="t('preference.general.preference_sync_tip')" />
         </div>
-        <XhSwitch v-model:checked="appStore.preferenceSyncEnabled" :aria-label="t('preference.general.preference_sync')" />
+        <XhSwitch v-model:checked="appStore.preferenceSyncEnabled" :disabled="site.demoReadOnly" :aria-label="t('preference.general.preference_sync')" />
       </div>
       <div class="pref-row">
         <div class="flex gap-1 items-center">
           <span>{{ t('preference.general.widgets_sync') }}</span>
           <PrefTip :content="t('preference.general.widgets_sync_tip')" />
         </div>
-        <XhSwitch v-model:checked="appStore.widgetsSyncEnabled" :aria-label="t('preference.general.widgets_sync')" />
+        <XhSwitch v-model:checked="appStore.widgetsSyncEnabled" :disabled="site.demoReadOnly" :aria-label="t('preference.general.widgets_sync')" />
       </div>
       <div class="pref-row">
         <div class="flex gap-1 items-center">
           <span>{{ t('preference.general.favorites_sync') }}</span>
           <PrefTip :content="t('preference.general.favorites_sync_tip')" />
         </div>
-        <XhSwitch v-model:checked="appStore.favoritesSyncEnabled" :aria-label="t('preference.general.favorites_sync')" />
+        <XhSwitch v-model:checked="appStore.favoritesSyncEnabled" :disabled="site.demoReadOnly" :aria-label="t('preference.general.favorites_sync')" />
       </div>
       <div class="pref-row">
         <div class="flex gap-1 items-center">
           <span>{{ t('preference.general.search_sync') }}</span>
           <PrefTip :content="t('preference.general.search_sync_tip')" />
         </div>
-        <XhSwitch v-model:checked="appStore.searchSyncEnabled" :aria-label="t('preference.general.search_sync')" />
+        <XhSwitch v-model:checked="appStore.searchSyncEnabled" :disabled="site.demoReadOnly" :aria-label="t('preference.general.search_sync')" />
       </div>
       <div class="pref-row">
         <div class="flex gap-1 items-center">
           <span>{{ t('preference.general.table_sync') }}</span>
           <PrefTip :content="t('preference.general.table_sync_tip')" />
         </div>
-        <XhSwitch v-model:checked="appStore.tableSyncEnabled" :aria-label="t('preference.general.table_sync')" />
+        <XhSwitch v-model:checked="appStore.tableSyncEnabled" :disabled="site.demoReadOnly" :aria-label="t('preference.general.table_sync')" />
       </div>
       <div class="pref-row">
         <div class="flex gap-1 items-center">
           <span>{{ t('preference.general.preset_sync') }}</span>
           <PrefTip :content="t('preference.general.preset_sync_tip')" />
         </div>
-        <XhSwitch v-model:checked="appStore.presetSyncEnabled" :aria-label="t('preference.general.preset_sync')" />
+        <XhSwitch v-model:checked="appStore.presetSyncEnabled" :disabled="site.demoReadOnly" :aria-label="t('preference.general.preset_sync')" />
       </div>
     </section>
 

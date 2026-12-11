@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
+using XiHan.BasicApp.Runtime.Demo;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
@@ -86,8 +87,9 @@ public sealed class UpdateSite(SiteProfiles profiles) : IOperation<UpdateSiteReq
 /// </remarks>
 /// <param name="profiles">站点设置</param>
 /// <param name="domains">按域名找租户（Tenancy 实现）</param>
+/// <param name="demo">演示环境配置</param>
 [Operation(Id, ReadOnly = true, Expose = Expose.Http)]
-public sealed class ResolveSite(SiteProfiles profiles, IEnumerable<ITenantDomainResolver> domains) : IOperation<ResolveSiteRequest, ResolvedSiteResponse>
+public sealed class ResolveSite(SiteProfiles profiles, IEnumerable<ITenantDomainResolver> domains, DemoModeOptions demo) : IOperation<ResolveSiteRequest, ResolvedSiteResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -114,7 +116,7 @@ public sealed class ResolveSite(SiteProfiles profiles, IEnumerable<ITenantDomain
 
         var effective = await profiles.EffectiveAsync(owner, context.CancellationToken).ConfigureAwait(false);
         return effective.TryGetValue(out var settings)
-            ? new ResolvedSiteResponse(SiteProfileResponse.From(settings), found)
+            ? new ResolvedSiteResponse(SiteProfileResponse.From(settings), found, demo.ReadOnly)
             : effective.Error!;
     }
 }

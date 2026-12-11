@@ -63113,10 +63113,15 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "demoReadOnly": {
+                      "description": "\u662F\u4E0D\u662F\u53EA\u8BFB\u6F14\u793A\u73AF\u5883\uFF1A\u5199\u5165\u4E00\u5F8B\u88AB\u62D2\uFF0C\u524D\u7AEF\u663E\u793A\u53EA\u8BFB\u6807\u8BC6\u3001\u4E0D\u540C\u6B65\u4E2A\u4EBA\u504F\u597D",
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "profile"
+                    "profile",
+                    "demoReadOnly"
                   ]
                 }
               }

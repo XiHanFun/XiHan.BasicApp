@@ -1088,6 +1088,10 @@ export default {
       lock: 'Verrouiller l\'écran',
       logout: 'Se déconnecter',
     },
+    demo: {
+      badge: 'Démo · Lecture seule',
+      tip: 'Démo en lecture seule : vous pouvez parcourir et rechercher, mais créer, modifier, supprimer ou téléverser reste sans effet',
+    },
     impersonation: {
       entry: 'Se faire passer pour',
       title: 'Se connecter en tant qu\'un autre utilisateur',
@@ -1343,6 +1347,8 @@ export default {
       load_config_failed: 'Échec du chargement de la configuration de connexion',
       load_config_retry: 'Réessayer',
       login_subtitle: 'Saisissez vos identifiants pour accéder au panneau',
+      demo_title: 'Démo en lecture seule',
+      demo_description: 'Connectez-vous pour parcourir toutes les pages ; créer, modifier, supprimer ou téléverser reste sans effet.',
       no_account: 'Vous n’avez pas de compte ?',
       oauth_bind_failed: 'Échec de l’association',
       oauth_bind_login_required: 'Votre session a expiré. Connectez-vous, puis associez de nouveau le compte depuis votre profil',
@@ -1462,6 +1468,7 @@ export default {
   },
   preference: {
     sync_status: {
+      demo_tip: 'Démo en lecture seule : les paramètres restent sur cet appareil',
       local: 'Local',
       local_tip: 'Enregistré uniquement sur cet appareil — la synchronisation est désactivée. Activez-la dans Préférences › Général.',
       synced: 'Synchronisé',

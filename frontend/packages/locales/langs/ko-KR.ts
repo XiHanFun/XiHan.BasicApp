@@ -1088,6 +1088,10 @@ export default {
       lock: '화면 잠금',
       logout: '로그아웃',
     },
+    demo: {
+      badge: '데모 · 읽기 전용',
+      tip: '읽기 전용 데모 환경입니다. 조회와 검색은 가능하지만 추가, 수정, 삭제, 업로드는 반영되지 않습니다',
+    },
     impersonation: {
       entry: '대리 로그인',
       title: '다른 사용자로 로그인',
@@ -1343,6 +1347,8 @@ export default {
       load_config_failed: '로그인 설정을 불러오지 못했어요',
       load_config_retry: '다시 시도',
       login_subtitle: '계정과 비밀번호를 입력하여 시스템에 로그인하세요',
+      demo_title: '읽기 전용 데모 환경',
+      demo_description: '로그인하여 모든 페이지를 둘러볼 수 있습니다. 추가, 수정, 삭제, 업로드는 반영되지 않습니다.',
       no_account: '아직 계정이 없으신가요?',
       oauth_bind_failed: '연결하지 못했어요',
       oauth_bind_login_required: '로그인 상태가 만료됐어요. 로그인한 뒤 개인 센터에서 다시 연동하세요',
@@ -1462,6 +1468,7 @@ export default {
   },
   preference: {
     sync_status: {
+      demo_tip: '읽기 전용 데모 환경이므로 설정은 이 기기에만 저장됩니다',
       local: '로컬',
       local_tip: '이 기기에만 저장되며 동기화가 꺼져 있어요 (환경설정 › 일반에서 해당 동기화를 켤 수 있어요)',
       synced: '동기화됨',

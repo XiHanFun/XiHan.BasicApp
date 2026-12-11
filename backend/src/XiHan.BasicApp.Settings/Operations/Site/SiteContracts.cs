@@ -117,4 +117,5 @@ public sealed record SiteSettingsResponse(bool IsPlatform, SiteProfileResponse O
 /// </summary>
 /// <param name="Profile">生效的设置：租户的叠在平台的之上</param>
 /// <param name="TenantId">没登录时按域名找到的租户（登录页预填）；登录了或没找到为空</param>
-public sealed record ResolvedSiteResponse(SiteProfileResponse Profile, string? TenantId);
+/// <param name="DemoReadOnly">是不是只读演示环境：写入一律被拒，前端显示只读标识、不同步个人偏好</param>
+public sealed record ResolvedSiteResponse(SiteProfileResponse Profile, string? TenantId, bool DemoReadOnly);

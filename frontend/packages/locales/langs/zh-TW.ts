@@ -1088,6 +1088,10 @@ export default {
       lock: '鎖定螢幕',
       logout: '登出',
     },
+    demo: {
+      badge: '展示 · 唯讀',
+      tip: '這是唯讀展示環境：可以瀏覽與查詢，新增、修改、刪除與上傳都不會生效',
+    },
     impersonation: {
       entry: '模仿登入',
       title: '以他人身分登入',
@@ -1343,6 +1347,8 @@ export default {
       load_config_failed: '載入登入設定失敗',
       load_config_retry: '重試',
       login_subtitle: '請輸入您的帳號密碼以登入系統',
+      demo_title: '唯讀展示環境',
+      demo_description: '可以登入瀏覽全部頁面，新增、修改、刪除與上傳都不會生效。',
       no_account: '還沒有帳號?',
       oauth_bind_failed: '綁定失敗',
       oauth_bind_login_required: '登入狀態已失效，請先登入，再到個人中心重新綁定',
@@ -1462,6 +1468,7 @@ export default {
   },
   preference: {
     sync_status: {
+      demo_tip: '展示環境為唯讀，設定只儲存在本機',
       local: '本機',
       local_tip: '僅儲存在本機，尚未開啟同步（可在 偏好設定 › 一般 中開啟對應的同步）',
       synced: '已同步',

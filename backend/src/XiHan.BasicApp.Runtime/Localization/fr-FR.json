@@ -3,6 +3,7 @@
   "openapi.tags.cloud_events.name": "CloudEvents",
   "permissions.runtime.cloud_events.deliver.description": "Livrer des événements au point de terminaison entrant CloudEvents ; ne l’accorder qu’aux comptes de service de la plateforme ou aux rôles de service.",
   "permissions.runtime.cloud_events.deliver.name": "Livrer des CloudEvents",
+  "runtime.demo.read_only": "Cet environnement de démonstration est en lecture seule ; les données ne peuvent pas être modifiées.",
   "runtime.schema.tenant_not_ready": "La base de données dédiée du locataire '{tenant}' n'a pas encore été initialisée et est temporairement indisponible ; contactez votre administrateur.",
   "runtime.schema.tenant_unavailable": "La base de données du locataire '{tenant}' n'a pas encore été mise à niveau vers la version actuelle et est temporairement indisponible ; contactez votre administrateur.",
   "runtime.sweep.incomplete": "La tâche d'arrière-plan '{job}' a échoué à {failures} endroits ; consultez les journaux pour plus de détails."

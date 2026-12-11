@@ -5,17 +5,29 @@
 
 <script setup lang="ts">
 import { XhTooltipArrow, XhTooltipContent, XhTooltipPositioner, XhTooltipRoot, XhTooltipTrigger } from '@xihan-ui/vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
+import { useSiteStore } from '~/stores'
 
 defineOptions({ name: 'SyncStatusBadge' })
 
-defineProps<{
+const props = defineProps<{
   /** 是否已开启该类的后端同步；为 false 时在标题后展示「本地」标记 */
   synced: boolean
 }>()
 
 const { t } = useI18n()
+const site = useSiteStore()
+// 只读演示环境不同步用户设置：开关开着也只存本机
+const shown = computed(() => props.synced && !site.demoReadOnly)
+const tip = computed(() => {
+  if (site.demoReadOnly)
+    return t('preference.sync_status.demo_tip')
+  return shown.value
+    ? t('preference.sync_status.synced_tip')
+    : t('preference.sync_status.local_tip')
+})
 </script>
 
 <template>
@@ -27,17 +39,17 @@ const { t } = useI18n()
     <XhTooltipTrigger as-child>
       <span
         class="sync-badge"
-        :class="synced
+        :class="shown
           ? 'bg-[hsl(var(--primary)/0.1)] text-[hsl(var(--primary))]'
           : 'bg-foreground/5 text-foreground/50'"
       >
-        <Icon :icon="synced ? 'lucide:cloud' : 'lucide:hard-drive'" width="11" height="11" />
-        {{ synced ? t('preference.sync_status.synced') : t('preference.sync_status.local') }}
+        <Icon :icon="shown ? 'lucide:cloud' : 'lucide:hard-drive'" width="11" height="11" />
+        {{ shown ? t('preference.sync_status.synced') : t('preference.sync_status.local') }}
       </span>
     </XhTooltipTrigger>
     <XhTooltipPositioner>
       <XhTooltipContent>
-        {{ synced ? t('preference.sync_status.synced_tip') : t('preference.sync_status.local_tip') }}
+        {{ tip }}
         <XhTooltipArrow />
       </XhTooltipContent>
     </XhTooltipPositioner>

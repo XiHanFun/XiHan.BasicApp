@@ -15,6 +15,7 @@ import { computed, ref, shallowReactive, shallowRef } from 'vue'
 import { UserSettingScene, WELCOME_SETTING_KEY } from '~/constants'
 import { useAppContext } from './app-context'
 import { useAuthStore } from './auth'
+import { isDemoReadOnly } from './helpers'
 import { SetupStoreId } from './store-ids'
 
 /** 一屏亮点取哪个语气的颜色（背景极光与类目标签跟着它走） */
@@ -304,7 +305,8 @@ export const useWelcomeStore = defineStore(SetupStoreId.Welcome, () => {
       return
     open.value = false
     const line = release.value
-    if (replay.value || line === null)
+    // 只读演示环境记不上：每次登录都会再出现
+    if (replay.value || line === null || isDemoReadOnly())
       return
     void useAppContext().apis.userSettingApi.save({
       scene: UserSettingScene.Preference,

@@ -1088,6 +1088,10 @@ export default {
       lock: 'Lock Screen',
       logout: 'Sign Out',
     },
+    demo: {
+      badge: 'Demo · Read-only',
+      tip: 'This is a read-only demo: browse and search freely; creating, editing, deleting and uploading take no effect',
+    },
     impersonation: {
       entry: 'Impersonate',
       title: 'Sign in as another user',
@@ -1343,6 +1347,8 @@ export default {
       load_config_failed: 'Failed to load login configuration',
       load_config_retry: 'Retry',
       login_subtitle: 'Enter your credentials to access the panel',
+      demo_title: 'Read-only demo',
+      demo_description: 'Sign in to browse every page; creating, editing, deleting and uploading take no effect.',
       no_account: 'Don\'t have an account?',
       oauth_bind_failed: 'Binding failed',
       oauth_bind_login_required: 'Your session has expired. Please sign in, then link the account again from your profile',
@@ -1462,6 +1468,7 @@ export default {
   },
   preference: {
     sync_status: {
+      demo_tip: 'Read-only demo: settings are kept on this device only',
       local: 'Local',
       local_tip: 'Stored on this device only — sync is off. Enable it in Preferences › General.',
       synced: 'Synced',

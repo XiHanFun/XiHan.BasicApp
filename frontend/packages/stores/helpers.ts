@@ -24,6 +24,8 @@ const defaults = new Map<string, unknown>()
 let backendSyncEnabled = false
 /** 本次会话由身份切换而来（切租户 / 模仿登录），水合时不拿本地偏好播种 */
 let identitySwitched = false
+/** 只读演示环境（站点解析下发）：写入一律被拒，各类设置只存本机 */
+let demoReadOnly = false
 /** 一次会话仅水合一次（登录或刷新后），退出登录时重置 */
 let hydrated = false
 let syncTimer: ReturnType<typeof setTimeout> | null = null
@@ -131,34 +133,49 @@ function resolveRemoteEffectiveDark(remote: Record<string, unknown>): boolean | 
   return mode === 'dark'
 }
 
+/** 设置是不是只读演示环境：是就不拉取也不上行任何用户设置，同步开关一律视为关闭 */
+export function setDemoReadOnly(value: boolean): void {
+  demoReadOnly = value
+}
+
+/** 是不是只读演示环境 */
+export function isDemoReadOnly(): boolean {
+  return demoReadOnly
+}
+
+/** 某类设置的同步开关是否开着；只读演示环境里一律关闭 */
+function isSyncOn(key: string): boolean {
+  return !demoReadOnly && registry.get(key)?.value === true
+}
+
 /** 偏好后端同步是否启用：开启即上行后端并实时推送多端，缺省开启 */
 export function isPreferenceSyncEnabled(): boolean {
-  return registry.get(PREFERENCE_SYNC_KEY)?.value === true
+  return isSyncOn(PREFERENCE_SYNC_KEY)
 }
 
 /** 收藏夹后端同步是否启用（默认开启；关闭后仅本地存储） */
 export function isFavoritesSyncEnabled(): boolean {
-  return registry.get(FAVORITES_SYNC_KEY)?.value === true
+  return isSyncOn(FAVORITES_SYNC_KEY)
 }
 
 /** 搜索设置后端同步是否启用（默认开启；关闭后仅本地存储） */
 export function isSearchSyncEnabled(): boolean {
-  return registry.get(SEARCH_SYNC_KEY)?.value === true
+  return isSyncOn(SEARCH_SYNC_KEY)
 }
 
 /** 表格设置后端同步是否启用（默认开启；关闭后仅本地存储） */
 export function isTableSyncEnabled(): boolean {
-  return registry.get(TABLE_SYNC_KEY)?.value === true
+  return isSyncOn(TABLE_SYNC_KEY)
 }
 
 /** 条件预设后端同步是否启用（默认开启；关闭后仅本地存储） */
 export function isPresetSyncEnabled(): boolean {
-  return registry.get(PRESET_SYNC_KEY)?.value === true
+  return isSyncOn(PRESET_SYNC_KEY)
 }
 
 /** 小组件看板后端同步是否启用（默认开启；关闭后仅本地存储） */
 export function isWidgetsSyncEnabled(): boolean {
-  return registry.get(WIDGETS_SYNC_KEY)?.value === true
+  return isSyncOn(WIDGETS_SYNC_KEY)
 }
 
 /** 构建整份偏好快照（排除同步开关本身——设备本地维度，不上行） */

@@ -9,6 +9,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Middleware;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Runtime.Demo;
 using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Schema;
@@ -68,6 +69,7 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
                 new PipelineContribution(typeof(AuditorStampMiddleware).FullName!, PipelineStage.Transaction),
                 new PipelineContribution(typeof(AmbientInvocationMiddleware).FullName!, PipelineStage.Transaction),
                 new PipelineContribution(typeof(TenantSchemaGateMiddleware).FullName!, PipelineStage.Tenant) { After = [typeof(TenantResolutionMiddleware).FullName!] },
+                new PipelineContribution(typeof(DemoReadOnlyMiddleware).FullName!, PipelineStage.Authorize),
             ],
             Permissions = RuntimePermissions.All.Select(static p => p.Code).ToList(),
         },
@@ -79,6 +81,7 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
     {
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddSingleton(SeedOptions.FromConfiguration(context.Configuration));
+        context.Services.AddSingleton(DemoModeOptions.FromConfiguration(context.Configuration));
         context.Services.AddSingleton<SeedRunner>();
         context.Services.AddSingleton(SchemaOptions.FromConfiguration(context.Configuration));
         context.Services.AddSingleton<SchemaUpgrader>();
@@ -120,6 +123,8 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
         // 租户解析之后才知道调用的租户
         context.AddMiddleware<TenantSchemaGateMiddleware>(PipelineStage.Tenant);
         context.Pipeline.After<TenantSchemaGateMiddleware, TenantResolutionMiddleware>();
+        // 只读演示环境：排在授权之前，写入操作不会先要求二次验证再被拒
+        context.AddMiddleware<DemoReadOnlyMiddleware>(PipelineStage.Authorize, Placement.Beginning);
     }
 
     /// <inheritdoc />

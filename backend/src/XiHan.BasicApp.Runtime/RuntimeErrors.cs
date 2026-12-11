@@ -81,4 +81,9 @@ public static class RuntimeErrors
     /// 租户配了独立库，还没有初始化就绪，暂时不可用
     /// </summary>
     public const string TenantDatabaseNotReady = "RUNTIME_UNAVAILABLE_008";
+
+    /// <summary>
+    /// 只读演示环境不能修改数据
+    /// </summary>
+    public const string DemoReadOnly = "RUNTIME_DENIED_001";
 }
