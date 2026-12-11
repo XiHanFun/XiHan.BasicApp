@@ -94,6 +94,7 @@ public sealed class PrintingFeature : IFeature
         }
 
         context.Services.AddSeeder<DemoPrintTemplateSeeder>();
+        context.Services.AddSeeder<DemoPrintTemplateScopesSeeder>();
         context.AddGeneratedOperations();
     }
 }

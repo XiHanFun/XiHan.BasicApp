@@ -265,30 +265,34 @@ public sealed class PrintingTests : IDisposable
     }
 
     [Fact]
-    public async Task DemoData_WritesSixGlobalTemplatesAndFiveDataSources_Once()
+    public async Task DemoData_WritesGlobalTemplatesAndFiveDataSources_Once()
     {
         await using var server = await StartAsync([new("BasicApp:Seed:EnableDemoData", "true")]);
         await server.RunSeedersAsync();
         var platform = TestTokens.Issue("root", null, Admin);
 
+        // 六张开放、启用的全局模板之后，另有一张不向租户开放与一张停用的（作用域演示种子写的）
         var (list, listBody) = await ListAsync(server, platform);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Equal(["demo.pickup-receipt", "demo.delivery-note", "demo.formats", "demo.inspection", "demo.outage-notice", "demo.element-overview"], Codes(listBody));
-        var templates = listBody.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(["demo.pickup-receipt", "demo.delivery-note", "demo.formats", "demo.inspection", "demo.outage-notice", "demo.element-overview", "demo.inspection-internal", "demo.outage-notice-legacy"], Codes(listBody));
+        var all = listBody.GetProperty("items").EnumerateArray().ToList();
+        var templates = all[..6];
+        Assert.All(all, static t => Assert.True(t.GetProperty("isGlobal").GetBoolean()));
         Assert.All(templates, static t =>
         {
-            Assert.True(t.GetProperty("isGlobal").GetBoolean());
             Assert.True(t.GetProperty("allowTenantUse").GetBoolean());
             Assert.Equal("Active", t.GetProperty("status").GetString());
         });
-        Assert.Equal([10, 20, 30, 40, 50, 60], templates.Select(static t => t.GetProperty("order").GetInt32()));
+        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], all.Select(static t => t.GetProperty("order").GetInt32()));
+        Assert.Equal((false, "Active"), (all[6].GetProperty("allowTenantUse").GetBoolean(), all[6].GetProperty("status").GetString()));
+        Assert.Equal((true, "Disabled"), (all[7].GetProperty("allowTenantUse").GetBoolean(), all[7].GetProperty("status").GetString()));
 
         // 数据源：内置一个 + 演示五个，每张演示模板绑的数据源都在目录里
         var (catalog, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/print-data-sources", token: platform));
         Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
         var sources = catalogBody.GetProperty("items").EnumerateArray().Select(static s => s.GetProperty("code").GetString()).ToList();
         Assert.Equal(["demo.delivery-note", "demo.formats", "demo.inspection", "demo.outage-notice", "demo.pickup-receipt", "system.print-demo"], sources);
-        Assert.All(templates, t => Assert.Contains(t.GetProperty("dataSourceCode").GetString(), sources));
+        Assert.All(all, t => Assert.Contains(t.GetProperty("dataSourceCode").GetString(), sources));
 
         // 租户按编码解析到开放的全局模板，模板 JSON 是嵌入资源原样
         var (resolved, resolvedBody) = await ResolveAsync(server, TestTokens.Issue("alice", "acme", User), "demo.element-overview");
@@ -308,7 +312,7 @@ public sealed class PrintingTests : IDisposable
         await server.RunSeedersAsync();
         var (again, againBody) = await ListAsync(server, platform);
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal(5, againBody.GetProperty("total").GetInt64());
+        Assert.Equal(7, againBody.GetProperty("total").GetInt64());
     }
 
     [Fact]
