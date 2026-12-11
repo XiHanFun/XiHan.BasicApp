@@ -4,6 +4,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Workflow.Domain.Services;
@@ -36,18 +37,21 @@ public sealed class DemoWorkflowSeedTests : IDisposable
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
         var tokens = new Dictionary<string, string>(StringComparer.Ordinal);
-        // 邓辉兼审计员、须开双因素才能用，代理的另一头在肖燕的待办里看
-        foreach (var user in (string[])["admin", "manager", "lead", "hr", "xiaoyan"])
+        // 邓辉兼审计员、肖燕开了双因素，两人的待办从引擎侧看
+        foreach (var user in (string[])["admin", "manager", "lead", "hr"])
         {
             tokens[user] = (await AuthFlowTests.LoginAsync(server, user, Password, "demo")).GetProperty("accessToken").GetString()!;
         }
 
         // 待办：四个演示账号各有几条；邓辉的代理生效中，报销待办转给了肖燕
-        Assert.Equal(["BX-0002", "BX-0011", "BX-0012", "CG-0004", "CG-0005", "QJ-0004", "QJD-0004"], Keys(await ListAsync(server, "/api/tasks:list", tokens["admin"])));
+        // 管理员另有访问控制演示种子发起的三条待审批授权申请
+        var adminTodo = await ListAsync(server, "/api/tasks:list", tokens["admin"]);
+        Assert.Equal(3, adminTodo.Count - DemoFlows(adminTodo).Count);
+        Assert.Equal(["BX-0002", "BX-0011", "BX-0012", "CG-0004", "CG-0005", "QJ-0004", "QJD-0004"], Keys(DemoFlows(adminTodo)));
         Assert.Equal(["BX-0003", "CG-0002", "CG-0004", "QJ-0003"], Keys(await ListAsync(server, "/api/tasks:list", tokens["manager"])));
         Assert.Equal(["BX-0010", "RZ-0002", "RZ-0003"], Keys(await ListAsync(server, "/api/tasks:list", tokens["lead"])));
         Assert.Equal(["QJ-0002", "QJD-0002", "RZ-0001", "YZ-0002"], Keys(await ListAsync(server, "/api/tasks:list", tokens["hr"])));
-        await EventuallyAsync(async () => Keys(await ListAsync(server, "/api/tasks:list", tokens["xiaoyan"])).SequenceEqual(["BX-0006"]));
+        await EventuallyAsync(async () => (await PendingKeysAsync(server, "xiaoyan")).SequenceEqual(["BX-0006"]));
         var denghui = await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
         {
             var id = (await ctx.Services.GetRequiredService<IUserDirectory>().SearchActiveInSideAsync("demo", "denghui", 1, ctx.CancellationToken)).Single().Id;
@@ -78,8 +82,8 @@ public sealed class DemoWorkflowSeedTests : IDisposable
         await EventuallyAsync(async () => Keys(await ListAsync(server, "/api/approvals:list-cc", tokens["manager"])).SequenceEqual(["RZ-0001", "YZ-0003"]));
         await EventuallyAsync(async () => Keys(await ListAsync(server, "/api/approvals:list-cc", tokens["lead"])).SequenceEqual(["RZ-0002", "YZ-0002"]));
 
-        // 实例：各种状态都有
-        var instances = await ListAsync(server, "/api/workflow-instances:list", tokens["admin"]);
+        // 实例：各种状态都有（授权申请的三条另算）
+        var instances = DemoFlows(await ListAsync(server, "/api/workflow-instances:list", tokens["admin"]));
         Assert.Equal(40, instances.Count);
         Assert.Equal(["BX-0002", "BX-0003", "BX-0005", "BX-0006", "BX-0007", "BX-0010", "BX-0011", "BX-0012", "CG-0002", "CG-0004", "CG-0005", "QJ-0002", "QJ-0003", "QJ-0004", "QJD-0002", "QJD-0004", "RZ-0001", "RZ-0002", "RZ-0003", "RZ-0004", "YZ-0002"], Keys(instances, "Running"));
         Assert.Equal(["YZ-0004"], Keys(instances, "Suspended"));
@@ -98,15 +102,15 @@ public sealed class DemoWorkflowSeedTests : IDisposable
         // 定义：多版本，草稿、发布、停用与归档都有
         var definitions = await ListAsync(server, "/api/workflow-definitions:list", tokens["admin"]);
         Assert.Equal(
-            ["demo-expense v1 Published", "demo-expense v2 Draft", "demo-leave v1 Published", "demo-leave-form v1 Published", "demo-onboarding v1 Published", "demo-overtime v1 Archived", "demo-procurement v1 Published", "demo-seal v1 Disabled", "demo-seal v2 Published", "demo-seal v3 Draft"],
+            ["demo-expense v1 Published", "demo-expense v2 Draft", "demo-leave v1 Published", "demo-leave-form v1 Published", "demo-onboarding v1 Published", "demo-overtime v1 Archived", "demo-procurement v1 Published", "demo-seal v1 Disabled", "demo-seal v2 Published", "demo-seal v3 Draft", $"{PermissionRequestStore.BusinessCode} v1 Published"],
             definitions.Select(static d => $"{d.GetProperty("name").GetString()} v{d.GetProperty("version").GetInt32()} {d.GetProperty("status").GetString()}").Order(StringComparer.Ordinal));
 
-        // 统计：发起、完成、进行中、撤回与终止、故障与办理次数
+        // 统计：发起、完成、进行中、撤回与终止、故障与办理次数；发起与进行中含三条待审批的授权申请
         var range = $"from={Uri.EscapeDataString(clock.GetUtcNow().AddDays(-1).ToString("O"))}&to={Uri.EscapeDataString(clock.GetUtcNow().AddDays(1).ToString("O"))}";
         var (statistics, report) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workflow-instances:statistics?{range}", token: tokens["admin"]));
         Assert.Equal(HttpStatusCode.OK, statistics.StatusCode);
         var summary = report.GetProperty("summary");
-        Assert.Equal((40L, 14L, 22L, 3L, 1L),(summary.GetProperty("started").GetInt64(), summary.GetProperty("completed").GetInt64(), summary.GetProperty("running").GetInt64(), summary.GetProperty("canceled").GetInt64(), summary.GetProperty("faulted").GetInt64()));
+        Assert.Equal((43L, 14L, 25L, 3L, 1L), (summary.GetProperty("started").GetInt64(), summary.GetProperty("completed").GetInt64(), summary.GetProperty("running").GetInt64(), summary.GetProperty("canceled").GetInt64(), summary.GetProperty("faulted").GetInt64()));
         Assert.True(summary.GetProperty("handled").GetInt32() > 0);
         Assert.NotEmpty(report.GetProperty("approvers").EnumerateArray());
 
@@ -119,7 +123,7 @@ public sealed class DemoWorkflowSeedTests : IDisposable
 
         // 再跑一遍种子：实例、定义、意见与代理都不重复
         await server.RunSeedersAsync();
-        Assert.Equal(40, (await ListAsync(server, "/api/workflow-instances:list", tokens["admin"])).Count);
+        Assert.Equal(40, DemoFlows(await ListAsync(server, "/api/workflow-instances:list", tokens["admin"])).Count);
         Assert.Equal(definitions.Count, (await ListAsync(server, "/api/workflow-definitions:list", tokens["admin"])).Count);
         Assert.Equal(4, (await GetItemsAsync(server, "/api/my-workflow-opinions", tokens["admin"])).Count);
         Assert.Equal(2, (await GetItemsAsync(server, "/api/my-workflow-delegations", tokens["admin"])).Count);
@@ -150,6 +154,17 @@ public sealed class DemoWorkflowSeedTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return json.GetProperty("items").EnumerateArray().ToList();
     }
+
+    private static Task<List<string>> PendingKeysAsync(BasicAppTestServer server, string userName)
+        => SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
+        {
+            var id = (await ctx.Services.GetRequiredService<IUserDirectory>().SearchActiveInSideAsync("demo", userName, 1, ctx.CancellationToken)).Single().Id;
+            var pending = (await ctx.Services.GetRequiredService<IWorkflowTaskService>().QueryAsync(new UserTaskQuery { AssigneeId = WorkflowIds.ToEngineUser(id), Take = UserTaskQuery.MaxTake }, ctx.CancellationToken)).ValueOrThrow().Items;
+            return pending.Select(static t => t.CorrelationId!).Distinct().Order(StringComparer.Ordinal).ToList();
+        });
+
+    private static List<JsonElement> DemoFlows(List<JsonElement> items)
+        => [.. items.Where(static i => i.GetProperty("definitionName").GetString() != PermissionRequestStore.BusinessCode)];
 
     private static List<string> Keys(List<JsonElement> items, string? status = null, string? outcome = null)
         => items

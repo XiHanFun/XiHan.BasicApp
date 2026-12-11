@@ -10,6 +10,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Identity.Domain.Entities;
+using XiHan.BasicApp.Identity.Seeds;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Entities;
@@ -133,10 +134,12 @@ public sealed class DirectoryContractsTests : IDisposable
             Assert.Equal(new HashSet<Guid> { admin, manager, lead, hr }, await directory.InSideAsync("demo", [admin, manager, lead, hr, superAdmin], ctx.CancellationToken));
             Assert.Empty(await directory.InSideAsync(TenantIds.Platform, [admin, lead], ctx.CancellationToken));
             Assert.Empty(await directory.SearchActiveInSideAsync("demo", "example.com", 50, ctx.CancellationToken));
-            Assert.Equal(DemoRoster.People.Where(static p => p.State == DemoPersonState.Active && p.UserName != "lead").Select(static p => p.UserName).Order(StringComparer.Ordinal), (await directory.SearchActiveInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName));
+            // 演示租户里除了名册上的成员，还有外部主体的外部账号
+            var external = DemoIdentitySeeder.ExternalAccountsOf(DemoRoster.TenantId).ToList();
+            Assert.Equal(DemoRoster.People.Where(static p => p.State == DemoPersonState.Active && p.UserName != "lead").Select(static p => p.UserName).Concat(external.Where(static a => a.Status == UserStatus.Active).Select(static a => a.UserName)).Order(StringComparer.Ordinal), (await directory.SearchActiveInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName));
             // 关键字的大小写照库的规则（PostgreSQL 区分、SQLite 不区分），这里与账号名同大小写
             Assert.Equal(["manager"], (await directory.SearchActiveInSideAsync("demo", "manag", 50, ctx.CancellationToken)).Select(static u => u.UserName).ToList());
-            Assert.Equal(DemoRoster.People.Select(static p => p.UserName).Order(StringComparer.Ordinal), (await directory.SearchInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName));
+            Assert.Equal(DemoRoster.People.Select(static p => p.UserName).Concat(external.Select(static a => a.UserName)).Order(StringComparer.Ordinal), (await directory.SearchInSideAsync("demo", null, 50, ctx.CancellationToken)).Select(static u => u.UserName));
             Assert.Equal(["lead"], (await directory.SearchInSideAsync("demo", "lea", 50, ctx.CancellationToken)).Select(static u => u.UserName).ToList());
             Assert.Empty(await directory.SearchInSideAsync(TenantIds.Platform, "lead", 50, ctx.CancellationToken));
             Assert.Contains(await directory.SearchActiveInSideAsync(TenantIds.Platform, "super", 50, ctx.CancellationToken), static u => u.UserName == "superadmin");

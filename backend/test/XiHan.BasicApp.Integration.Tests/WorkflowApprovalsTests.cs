@@ -290,7 +290,7 @@ public sealed class WorkflowApprovalsTests : IDisposable
             => await SettingsTestHost.InvokeAsync(server, "demo", async ctx => (await ctx.Services.GetRequiredService<IWorkflowEngine>().FindInstanceAsync(id, ctx.CancellationToken)).ValueOrThrow().ValueOrThrow());
 
         // 每一轮办掉一条待办（按给的结论，null 即不办）后重新取待办（驳回会撤掉并行分支上的待办）；没有可办的时钟往前拨、轮询一次到期的等待
-        // 只办这个实例及其子流程的待办：演示实例种子给演示成员留着别的待办
+        // 只办这个实例及其子流程的待办：演示种子给演示成员留着别的流程待办与待审批的授权申请
         async Task<List<string>> DriveAsync(string id, Func<UserTask, string?> decide, bool advance = true)
         {
             var handled = new List<string>();

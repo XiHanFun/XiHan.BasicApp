@@ -17,6 +17,13 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </remarks>
 public sealed class DemoSeedTests : IDisposable
 {
+    // 演示租户里编码以 demo. 开头的访问策略（按编码排序）
+    private static readonly string[] _demoPolicies =
+    [
+        "demo.block-test-net", "demo.finance-off-hours", "demo.holiday-log", "demo.intern-no-export", "demo.off-hours",
+        "demo.office-allow", "demo.openapi-rate-limit", "demo.overseas", "demo.year-end-freeze",
+    ];
+
     private readonly TestDatabase _database = new();
 
     public void Dispose() => _database.Dispose();
@@ -32,17 +39,17 @@ public sealed class DemoSeedTests : IDisposable
         => (await AuthFlowTests.LoginAsync(server, userName, password, tenant)).GetProperty("accessToken").GetString()!;
 
     [Fact]
-    public async Task AccessPolicies_AreLogOnlyInTheDemoTenant_AndWrittenOnce()
+    public async Task AccessPolicies_TemplateCopiesAreLogOnlyInTheDemoTenant_AndWrittenOnce()
     {
         await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
         await server.RunSeedersAsync();
         var admin = await DemoAdminAsync(server);
 
-        // 两条都在演示租户：只记录、启用，内容取同名模板
+        // 模板照搬的两条在演示租户：只记录、启用，内容取同名模板；其余是演示访问规则种子写的
         var (list, listBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/policies:list", """{"keyword":"demo."}""", admin));
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var items = listBody.GetProperty("items");
-        Assert.Equal(["demo.off-hours", "demo.overseas"], Values(items, "code").Order(StringComparer.Ordinal));
+        Assert.Equal(_demoPolicies, Values(items, "code").Order(StringComparer.Ordinal));
         var offHours = Find(items, "code", "demo.off-hours");
         Assert.Equal("LogOnly", offHours.GetProperty("action").GetString());
         Assert.Equal("Active", offHours.GetProperty("status").GetString());
@@ -67,9 +74,9 @@ public sealed class DemoSeedTests : IDisposable
         Assert.Equal(1, removedBody.GetProperty("succeeded").GetArrayLength());
         await server.RunSeedersAsync();
         var (_, afterSeed) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/policies:list", """{"keyword":"demo."}""", admin));
-        var left = Assert.Single(afterSeed.GetProperty("items").EnumerateArray());
-        Assert.Equal("demo.off-hours", left.GetProperty("code").GetString());
-        Assert.Equal("Disabled", left.GetProperty("status").GetString());
+        var left = afterSeed.GetProperty("items");
+        Assert.Equal(_demoPolicies.Where(static c => c != "demo.overseas"), Values(left, "code").Order(StringComparer.Ordinal));
+        Assert.Equal("Disabled", Find(left, "code", "demo.off-hours").GetProperty("status").GetString());
     }
 
     [Fact]
