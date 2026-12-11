@@ -114,6 +114,8 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<ImportRunner>();
         context.Services.AddScoped<ImportTaskService>();
         context.Services.AddSeeder<StorageConfigSeeder>();
+        context.Services.AddSeeder<DemoFilesSeeder>();
+        context.Services.AddSeeder<DemoExportCenterSeeder>();
         context.Services.AddPermissionCatalog("files", FilesPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         FilesFieldSecurity.Register(context.Services);
