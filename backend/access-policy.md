@@ -153,7 +153,7 @@ Content-Type: application/json
 
 ### 演示数据
 
-演示数据打开时，种子 `access.demo-policies` 在演示租户 `demo` 写两条只记录的策略（`demo.off-hours`、`demo.overseas`）。
+演示数据打开时，种子 `access.demo-policies` 在演示租户 `demo` 写两条只记录的策略（`demo.off-hours`、`demo.overseas`）。种子 `access.demo-rules` 另在平台与 `demo` 两侧写仅记录、拒绝、放行与限流四种动作的策略（含停用的、已过期与未生效的时间窗口），连同约束规则、字段安全与只收紧的二次验证规则；`access.demo-grants` 写委托、授权申请（待审批的真实发起审批流程，已通过的已授予）与直授。
 
 ### 登录失败自动封禁
 

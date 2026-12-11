@@ -268,6 +268,8 @@ POST /api/tasks/{taskId}:complete
 
 前四个流程把上面讲到的完成策略、主管链、找不到人的兜底、抄送、超时、并行汇聚、延时与子流程各用了一遍，适合对照着看定义。要用的人与组织见[组织架构](./organization)的演示数据。
 
+另有几个种子让流程页面都有数据：`workflow.demo-versions` 加用章申请（`demo-seal`，三个版本：停用、发布与草稿）、归档的加班申请（`demo-overtime`）与报销的第 2 版草稿；`workflow.demo-instances` 经真实引擎发起并办理四十个实例，覆盖运行中、挂起、通过、驳回、撤回、终止与故障，办理动作有同意、驳回、转办、加签、退回、催办、撤销、改派、跳转与代理转交；`workflow.demo-delegations` 与 `workflow.demo-opinions` 写生效中、未开始与已过期的审批代理和常用意见。实例按业务键、定义按名字、代理与意见按人只首写。
+
 ## 模块开关
 
 ```json

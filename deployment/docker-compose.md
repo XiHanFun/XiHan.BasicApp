@@ -50,7 +50,8 @@ curl http://localhost:8080/health/ready       # 经前端的同源代理到后�
 | `JWT_SECRET` | 占位串 | 访问令牌密钥，UTF-8 至少 32 字节，部署前换成随机串 |
 | `SIGNED_URLS_SECRET` | 占位串 | 本地存储签名地址的密钥，要求同上 |
 | `SUPERADMIN_PASSWORD` | `SuperAdmin@123` | `superadmin` 的初始密码，只在第一次写入种子时使用；之后改 `.env` 不会改库里的密码 |
-| `ENABLE_DEMO_DATA` | `false` | 是否写演示数据（演示租户 `demo` 及其组织、角色与访问策略等） |
+| `ENABLE_DEMO_DATA` | `false` | 是否写演示数据（六个演示租户、成员与各页面的业务数据，见[公开演示站点](./demo-site)） |
+| `DEMO_READ_ONLY` | `false` | 是否只读：访客的新增、修改、删除与上传一律拒绝，公开演示站点打开 |
 | `FRONTEND_PORT` | `8080` | 前端映射到宿主机的端口 |
 | `BACKEND_PORT` | `9710` | 后端映射到宿主机的端口，直接调接口时用；浏览器经前端同源访问，用不到它 |
 | `TURN_HOST` / `TURN_EXTERNAL_IP` / `TURN_SECRET` | 注释掉 | 打开 `coturn` 服务时才用，见[语音视频通话中继](./turn) |

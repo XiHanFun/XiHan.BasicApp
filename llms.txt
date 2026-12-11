@@ -6,10 +6,10 @@
 
 ## 机读资产
 
-- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 99 页正文
+- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 100 页正文
 - [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 35 页后端手册
 - [llms-frontend.txt](https://basicapp.docs.xihanfun.com/llms-frontend.txt): 15 页前端手册
-- [llms-deployment.txt](https://basicapp.docs.xihanfun.com/llms-deployment.txt): 15 页部署
+- [llms-deployment.txt](https://basicapp.docs.xihanfun.com/llms-deployment.txt): 16 页部署
 - 每页 Markdown：把站点地址后缀成 `.md`，如 https://basicapp.docs.xihanfun.com/ai/agents.md
 
 ## 开始
@@ -118,6 +118,7 @@
 
 - [备份与恢复](https://basicapp.docs.xihanfun.com/deployment/backup): 本页说明要备份哪些数据、怎么保证库与文件对得上、怎么还原和验证，适用于部署与运维人员。
 - [多实例集群](https://basicapp.docs.xihanfun.com/deployment/cluster): 把后端扩成多个相同的实例，前面放一个负载均衡，一台挂了别的接着服务，吞吐也能随实例数增加。
+- [公开演示站点](https://basicapp.docs.xihanfun.com/deployment/demo-site): 公开演示站点让访客登录后每个页面都有数据、各种状态都看得到，又怎么点都改不了数据。
 - [Docker Compose 一体部署](https://basicapp.docs.xihanfun.com/deployment/docker-compose): 仓库根的 `docker-compose.yml` 在一台机器上起一整套单实例环境：PostgreSQL、表结构升级与种子、后端、由 Nginx 托管的前端。
 - [首次初始化与表结构升级](https://basicapp.docs.xihanfun.com/deployment/initialization): 新库上线前要做两件事：按实体建出全部表（表结构升级），再写入初始数据（种子）。
 - [Linux 原生部署](https://basicapp.docs.xihanfun.com/deployment/linux): 不用容器，直接在 Linux 上运行发布产物：后端由 systemd 托管，前端静态文件由 Nginx 托管并反代后端。

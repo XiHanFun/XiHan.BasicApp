@@ -29,7 +29,7 @@
 只开 `AutoUpgrade`、不单独执行第 2 步也可以：第一次启动时升级器会在开始监听之前建好全部表。种子则缺省不随启动执行，要么单独执行 `seed`，要么打开 `BasicApp:Seed:RunOnStartup`。
 
 ::: tip 演示数据
-`BasicApp:Seed:EnableDemoData=true` 时种子另写演示租户 `demo`（管理员 `admin`，首次登录须改密）及其组织、角色与访问策略。正式环境保持缺省的 `false`。
+`BasicApp:Seed:EnableDemoData=true` 时种子另写六个演示租户、成员与各页面的业务数据（演示账号的密码都是 `Demo@123456`），搭公开演示站点见[公开演示站点](./demo-site)。正式环境保持缺省的 `false`。
 :::
 
 ## 在各形态里执行命令

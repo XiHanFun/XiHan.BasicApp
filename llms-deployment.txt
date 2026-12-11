@@ -1,6 +1,6 @@
 # 曦寒基础应用 · 部署
 
-共 15 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+共 16 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
 
 ---
 
@@ -665,6 +665,73 @@ BasicApp__Database__Replicas__0__HitRate=10
 
 ---
 
+来源：https://basicapp.docs.xihanfun.com/deployment/demo-site
+
+# 公开演示站点
+
+公开演示站点让访客登录后每个页面都有数据、各种状态都看得到，又怎么点都改不了数据。本页讲怎样打开、用哪些账号看、演示数据覆盖了什么，以及数据随时间会怎样变；适用于部署演示环境的运维与开发者。
+
+## 两个开关
+
+| 配置 | Compose 的 `.env` | 作用 |
+| --- | --- | --- |
+| `BasicApp:Seed:EnableDemoData=true` | `ENABLE_DEMO_DATA=true` | 种子写六个演示租户、成员与各页面的业务数据 |
+| `BasicApp:Demo:ReadOnly=true` | `DEMO_READ_ONLY=true` | 访客的新增、修改、删除与上传一律 403（`RUNTIME_DENIED_001`），登录、切换租户、模仿登录等会话操作照常 |
+
+种子与后台作业不受只读影响，两个开关可以同时打开；种子按[首次初始化](./initialization)执行一次（`seed` 命令或 `BasicApp:Seed:RunOnStartup`）。只读放行哪些操作见[配置](../configuration#basicapp-demo)。
+
+演示数据是中文的：中文演示站在执行种子前把缺省语言 `XiHan:Localization:DefaultLocale` 设为 `zh-CN`（Compose 在 `x-backend-env` 里加 `XiHan__Localization__DefaultLocale: zh-CN`）。演示成员没有界面语言偏好，种子与定时器触发的流程待办、抄送等提醒按缺省语言写，缺省的 `en-US` 下是英文。
+
+系统参数 `identity.password` 的首次登录改密保持关闭（缺省即关）：演示账号都标记为由他人设置的密码，打开后要先改密，而只读环境里改密被拒，访客就进不去。
+
+打开只读之前，用 `superadmin` 在「站点设置」（`/settings/site`）把登录页的说明写成下面的演示账号与密码，访客在登录页就能看到；只读打开后站点设置也改不了。
+
+## 演示账号
+
+演示账号的密码都是 `Demo@123456`，`superadmin` 用 `BasicApp:Seed:SuperAdminPassword`。下面这些账号没有双因素、锁定与登录方式限制，访客可以直接登录：
+
+| 账号 | 租户 | 适合看 |
+| --- | --- | --- |
+| `superadmin` | 平台（租户留空） | 平台全部页面：租户与套餐、群发通知、平台审计，切换租户与模仿登录 |
+| `platform.ops`、`platform.support`、`platform.audit` | 平台 | 平台运维、客户支持（`sample-tech` 与 `retail` 的运维支持成员）、平台审计 |
+| `admin` | `demo` | 主演示租户的管理员，租户侧全部页面 |
+| `manager`、`lead`、`hr` | `demo` | 研发经理、研发主管、人事专员：审批中心的待办、已办、我发起的与抄送，聊天未读 |
+| `admin` | `sample-tech`、`startup`、`trial` | 专业版、免费版与即将到期的基础版租户 |
+
+`edu`（已到期）与 `retail`（已停用）进不去，用来看租户列表里的状态。名册里的其他成员带着双因素、锁定、停用、失败计数与登录方式限制，让用户与在线用户页面有各种状态，不适合拿来登录；例如财务总监 `denghui` 兼审计员，审计员角色要求先开双因素，只读环境里开不了。
+
+## 演示数据覆盖了什么
+
+主演示租户 `demo` 有四级部门树、三十多名成员、七个角色（五种数据范围都有），各页面的数据按名册里的人、部门与角色互相关联；数据只首写，重复执行种子不会重复，运营删掉的也不补回。
+
+| 区域 | 数据 |
+| --- | --- |
+| 租户与套餐 | 六个租户覆盖正常、即将到期、已到期、已停用；套餐另有停用的旧版与集团定制版；到期提醒记录 |
+| 身份与访问 | 在线会话（多种浏览器、系统与设备，含模仿登录的会话）、双因素、锁定、外部账号与外部主体、开放接口凭证；访问策略、约束规则、字段安全、二次验证规则、委托、授权申请与直授 |
+| 系统设置 | 自定义参数与租户覆盖、业务字典（树形、停用项与停用字典）、编号规则与发号记录、两家租户的站点品牌 |
+| 消息中心 | 通知五种类型与草稿、已发布、已过期、定时生效，收件箱的未读、待确认与已确认，平台群发与各租户的送达统计，邮件与短信发送记录，模板与渠道配置 |
+| 文件 | 文件库的五类文件、三种访问级别与正常、归档、损坏三种状态，副本与存储配置，导出中心与导入记录 |
+| 流程与表单 | 四十个流程实例覆盖运行中、挂起、通过、驳回、撤回、终止与故障，办理动作齐全，多版本定义，审批代理与常用意见；多版本的表单模板 |
+| 打印、报表与大屏 | 租户自己的与覆盖全局的模板和报表，停用与有未发布修改的版本，数据大屏 |
+| 聊天 | 单聊、群聊与部门群，文本、代码、提及、回复、表情、撤回、转发、图片、文件与语音，通话记录 |
+| 开放平台与 AI | OAuth 应用与授权同意、Webhook 订阅与投递、入站记录；AI 提供商、提示词、助手与知识文档 |
+| 代码生成与运维 | 数据源、表配置与生成历史；作业的运行历史 |
+| 系统日志 | 最近两周的访问、操作、登录、异常、数据变更、权限变更、条件命中、出站与开放接口调用日志，平台与各租户两侧都有；同一次调用的各类日志共用 trace-id，在链路追踪里排成一条时间线；账号被锁、停用与最后登录时间和身份页面对得上，开放接口调用记在对应的凭证名下 |
+
+插件页没有数据：插件要真实打包、签名并安装（见[插件](../backend/plugins)），演示种子不写。
+
+## 数据会随时间变化
+
+- 流程实例带着定时器：种子写入约 1 分钟后，一个入职实例起三个采购子流程，`admin` 与 `manager` 多出待办；约 2 分钟后一个采购实例按超时关闭。
+- 日志与作业运行历史按各自的保留期清理，演示数据只首写，清掉的不会补回；导出中心里处理中与排队的两条任务，服务重启后改为「失败：被中断」。要重新铺满数据，换一个新库再执行种子。
+- 只读环境里访客的已读、确认与偏好都记不上：未读消息一直在；必读公告点「我已阅读」后本次会话内放行；欢迎页与页面引导每次登录都会出现；偏好、收藏与表格设置只存在浏览器本地。
+
+## 不连外部服务
+
+存储、AI 提供商、代码生成数据源、邮件、短信与机器人配置都是停用的或占位的，地址用保留域名（`example.com`、`.invalid`），密钥是占位串。种子写入引起的事件不推送给 Webhook 订阅；之后发生的真实事件（例如流程到时生成的待办）会照常投递给启用的订阅：只做一次域名解析即失败，连续失败后订阅自动停用，不会到达任何真实服务。
+
+---
+
 来源：https://basicapp.docs.xihanfun.com/deployment/docker-compose
 
 # Docker Compose 一体部署
@@ -717,7 +784,8 @@ curl http://localhost:8080/health/ready       # 经前端的同源代理到后�
 | `JWT_SECRET` | 占位串 | 访问令牌密钥，UTF-8 至少 32 字节，部署前换成随机串 |
 | `SIGNED_URLS_SECRET` | 占位串 | 本地存储签名地址的密钥，要求同上 |
 | `SUPERADMIN_PASSWORD` | `SuperAdmin@123` | `superadmin` 的初始密码，只在第一次写入种子时使用；之后改 `.env` 不会改库里的密码 |
-| `ENABLE_DEMO_DATA` | `false` | 是否写演示数据（演示租户 `demo` 及其组织、角色与访问策略等） |
+| `ENABLE_DEMO_DATA` | `false` | 是否写演示数据（六个演示租户、成员与各页面的业务数据，见[公开演示站点](./demo-site)） |
+| `DEMO_READ_ONLY` | `false` | 是否只读：访客的新增、修改、删除与上传一律拒绝，公开演示站点打开 |
 | `FRONTEND_PORT` | `8080` | 前端映射到宿主机的端口 |
 | `BACKEND_PORT` | `9710` | 后端映射到宿主机的端口，直接调接口时用；浏览器经前端同源访问，用不到它 |
 | `TURN_HOST` / `TURN_EXTERNAL_IP` / `TURN_SECRET` | 注释掉 | 打开 `coturn` 服务时才用，见[语音视频通话中继](./turn) |
@@ -900,7 +968,7 @@ docker compose down                            # 停掉并删除容器，卷保�
 只开 `AutoUpgrade`、不单独执行第 2 步也可以：第一次启动时升级器会在开始监听之前建好全部表。种子则缺省不随启动执行，要么单独执行 `seed`，要么打开 `BasicApp:Seed:RunOnStartup`。
 
 ::: tip 演示数据
-`BasicApp:Seed:EnableDemoData=true` 时种子另写演示租户 `demo`（管理员 `admin`，首次登录须改密）及其组织、角色与访问策略。正式环境保持缺省的 `false`。
+`BasicApp:Seed:EnableDemoData=true` 时种子另写六个演示租户、成员与各页面的业务数据（演示账号的密码都是 `Demo@123456`），搭公开演示站点见[公开演示站点](./demo-site)。正式环境保持缺省的 `false`。
 :::
 
 ## 在各形态里执行命令
@@ -2446,7 +2514,7 @@ Nginx 的 `client_max_body_size` 缺省只有 1 MB，超过即返回 413，请�
 | Nginx 与后端在同一台机器，反代到 `127.0.0.1` | 不用配，回环地址缺省受信 |
 | Nginx 在另一台机器或另一个容器 | `KnownProxies` 写 Nginx 的地址，或 `KnownNetworks` 写它所在的网段（CIDR，主机位为 0）。Docker Compose 编排已把编排网络 `172.30.0.0/24` 写进 `KnownNetworks` |
 | Nginx 前面还有一层负载均衡或 CDN | 两层都要受信：`ForwardLimit` 设为 `2`，并把外层的地址或网段也写进 `KnownProxies` / `KnownNetworks` |
-| CDN 把客户端地址放在自己的头里（如 `CF-Connecting-IP`） | `ClientIpHeader` 写这个头名，改读它而不读 `X-Forwarded-For`，同样只认来自受信代理的请求。这时要保证源站只接受来自 CDN 的连接（防火墙或 Nginx 的 `allow` 列表），否则客户端绕过 CDN 直连就能自己伪造这个头 |
+| 后端域名经 CDN 回源 | `ClientIpHeader` 写 CDN 写入客户端地址的头，见下文[经 CDN 回源](#经-cdn-回源) |
 
 ```ini
 # Nginx 在 10.0.0.5，后端在另一台机器
@@ -2456,6 +2524,31 @@ BasicApp__ForwardedHeaders__KnownNetworks__0=10.0.0.0/24
 ```
 
 写错（不是地址、网段主机位不为 0、层数不是正整数、头名含非法字符）启动即失败。配好后用一个外网地址登录，在「在线用户」或登录日志里看到的应是客户端的地址，而不是 Nginx 的。
+
+### 经 CDN 回源
+
+后端域名经 CDN 回源时，`ClientIpHeader` 写 CDN 写入客户端地址的头，后端改读它、不再读 `X-Forwarded-For`。头名随服务商，换服务商只改这个值和源站放行的网段：
+
+| 服务商 | `ClientIpHeader` | 注意 |
+| --- | --- | --- |
+| Cloudflare | `CF-Connecting-IP` | |
+| 腾讯云 EdgeOne | `EO-Connecting-IP` | |
+| 阿里云 CDN | `Ali-Cdn-Real-Ip` | |
+| Akamai | `True-Client-IP` | 要在源站行为里开启，并关掉「允许客户端设置这个头」 |
+| Azure Front Door | `X-Azure-SocketIP` | 不用 `X-Azure-ClientIP`：客户端能改写它 |
+| Fastly | `Fastly-Client-IP` | 缺省会采用客户端自带的值，要在 VCL 的 `vcl_recv` 里用 `client.ip` 覆盖 |
+
+两条前提缺一不可：
+
+- **源站只接受 CDN 的回源连接**：防火墙或 Nginx 的 `allow` 只放行服务商公布的回源网段。否则绕过 CDN 直连源站，就能自带这个头伪造地址。
+- **这个头由 CDN 每次覆盖写入**：CDN 原样透传客户端自带的同名头时，经过 CDN 也能伪造。上表「注意」一栏写的就是这类情况。
+
+没有专用头、只在 `X-Forwarded-For` 里带客户端地址的服务商：能自定义回源请求头的，把客户端地址变量设成一个回源头（设置，不是追加），再把这个头名写进 `ClientIpHeader`；做不到的，按上表「Nginx 前面还有一层负载均衡或 CDN」一行，把 CDN 的回源网段登记为受信代理。Amazon CloudFront 的 `CloudFront-Viewer-Address` 带端口，IPv6 地址不加方括号、分不出端口，也按这种情况处理。
+
+```ini
+# 经 Cloudflare 回源；换成别的服务商只改头名
+BasicApp__ForwardedHeaders__ClientIpHeader=CF-Connecting-IP
+```
 
 ## 主机名与对外地址
 

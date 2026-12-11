@@ -286,7 +286,7 @@ Nginx 的 `client_max_body_size` 缺省只有 1 MB，超过即返回 413，请�
 | Nginx 与后端在同一台机器，反代到 `127.0.0.1` | 不用配，回环地址缺省受信 |
 | Nginx 在另一台机器或另一个容器 | `KnownProxies` 写 Nginx 的地址，或 `KnownNetworks` 写它所在的网段（CIDR，主机位为 0）。Docker Compose 编排已把编排网络 `172.30.0.0/24` 写进 `KnownNetworks` |
 | Nginx 前面还有一层负载均衡或 CDN | 两层都要受信：`ForwardLimit` 设为 `2`，并把外层的地址或网段也写进 `KnownProxies` / `KnownNetworks` |
-| CDN 把客户端地址放在自己的头里（如 `CF-Connecting-IP`） | `ClientIpHeader` 写这个头名，改读它而不读 `X-Forwarded-For`，同样只认来自受信代理的请求。这时要保证源站只接受来自 CDN 的连接（防火墙或 Nginx 的 `allow` 列表），否则客户端绕过 CDN 直连就能自己伪造这个头 |
+| 后端域名经 CDN 回源 | `ClientIpHeader` 写 CDN 写入客户端地址的头，见下文[经 CDN 回源](#经-cdn-回源) |
 
 ```ini
 # Nginx 在 10.0.0.5，后端在另一台机器
@@ -296,6 +296,31 @@ BasicApp__ForwardedHeaders__KnownNetworks__0=10.0.0.0/24
 ```
 
 写错（不是地址、网段主机位不为 0、层数不是正整数、头名含非法字符）启动即失败。配好后用一个外网地址登录，在「在线用户」或登录日志里看到的应是客户端的地址，而不是 Nginx 的。
+
+### 经 CDN 回源
+
+后端域名经 CDN 回源时，`ClientIpHeader` 写 CDN 写入客户端地址的头，后端改读它、不再读 `X-Forwarded-For`。头名随服务商，换服务商只改这个值和源站放行的网段：
+
+| 服务商 | `ClientIpHeader` | 注意 |
+| --- | --- | --- |
+| Cloudflare | `CF-Connecting-IP` | |
+| 腾讯云 EdgeOne | `EO-Connecting-IP` | |
+| 阿里云 CDN | `Ali-Cdn-Real-Ip` | |
+| Akamai | `True-Client-IP` | 要在源站行为里开启，并关掉「允许客户端设置这个头」 |
+| Azure Front Door | `X-Azure-SocketIP` | 不用 `X-Azure-ClientIP`：客户端能改写它 |
+| Fastly | `Fastly-Client-IP` | 缺省会采用客户端自带的值，要在 VCL 的 `vcl_recv` 里用 `client.ip` 覆盖 |
+
+两条前提缺一不可：
+
+- **源站只接受 CDN 的回源连接**：防火墙或 Nginx 的 `allow` 只放行服务商公布的回源网段。否则绕过 CDN 直连源站，就能自带这个头伪造地址。
+- **这个头由 CDN 每次覆盖写入**：CDN 原样透传客户端自带的同名头时，经过 CDN 也能伪造。上表「注意」一栏写的就是这类情况。
+
+没有专用头、只在 `X-Forwarded-For` 里带客户端地址的服务商：能自定义回源请求头的，把客户端地址变量设成一个回源头（设置，不是追加），再把这个头名写进 `ClientIpHeader`；做不到的，按上表「Nginx 前面还有一层负载均衡或 CDN」一行，把 CDN 的回源网段登记为受信代理。Amazon CloudFront 的 `CloudFront-Viewer-Address` 带端口，IPv6 地址不加方括号、分不出端口，也按这种情况处理。
+
+```ini
+# 经 Cloudflare 回源；换成别的服务商只改头名
+BasicApp__ForwardedHeaders__ClientIpHeader=CF-Connecting-IP
+```
 
 ## 主机名与对外地址
 

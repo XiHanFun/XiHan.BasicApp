@@ -611,10 +611,24 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `RunOnStartup` | `false`（Development 为 `true`） | 应用启动后执行一遍全部种子（种子可重复执行），失败即中断启动，跑完记一条 `Startup seeding completed.` 日志；关着时由 `seed` 命令或部署流程执行 |
-| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程、打印模板与报表 |
+| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：六个演示租户及其成员、组织、角色与授权，各页面的业务数据（覆盖各种状态）与日志；演示账号的密码都是 `Demo@123456`，覆盖范围见[公开演示站点](./deployment/demo-site) |
 | `SuperAdminPassword` | 空（Development 有开发用的值） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
 
 `RunOnStartup` 与 `EnableDemoData` 写了必须是 `true` / `false`。
+
+## `BasicApp:Demo`
+
+公开的演示站点用：打开演示数据（`BasicApp:Seed:EnableDemoData`）让每个页面都有数据，再打开只读，访客怎么点都改不了数据；账号与注意事项见[公开演示站点](./deployment/demo-site)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `ReadOnly` | `false` | 只读演示环境：经 HTTP、gRPC、MCP 进来的写入操作与上传端点一律 403（`RUNTIME_DENIED_001`）；读取、查询照常 |
+
+只读时照常放行的只有改访客自己会话的操作：登录、刷新、退出、图形验证码、双因素与通行密钥登录、二次验证、锁屏与解锁、切换租户、激活会话角色、模仿登录与结束模仿。注册、找回密码、发送验证码与改密都被拒绝，所以演示站点要让 `identity.password` 的 `forceChange` 保持关闭（缺省即关），否则演示账号首次登录要先改密、改不了就进不去。
+
+种子、后台作业、消息派发与工作流推进不经协议适配器，不受影响：`seed` 命令与 `RunOnStartup` 照常写入，定时作业照常运行。前端经站点解析（`site.resolve` 的 `demoReadOnly`）得知，在顶栏与登录页显示只读标识，偏好、收藏、表格设置等用户设置只存本机、不同步到服务端；欢迎页与页面引导记不上「看过」，每次登录会再出现。
+
+写了必须是 `true` / `false`。
 
 ## `BasicApp:Modules`
 
@@ -647,7 +661,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `KnownProxies` | `[]` | 受信代理的单个地址，如 `10.0.0.5` |
 | `KnownNetworks` | `[]` | 受信代理的网段（CIDR，主机位必须为 0，如 `10.0.0.0/8`） |
 | `ForwardLimit` | `1` | 从右往左认几层转发（正整数） |
-| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时写这个头名（如 `CF-Connecting-IP`）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-`，最长 64 个字符 |
+| `ClientIpHeader` | 空 | 经 CDN 回源时写 CDN 写入客户端地址的头名，随服务商（见[经 CDN 回源](./deployment/nginx#经-cdn-回源)）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-`，最长 64 个字符 |
 
 仓库的 `docker-compose.yml` 用 `BasicApp__ForwardedHeaders__KnownNetworks__0` 把编排网络登记为受信网段。
 

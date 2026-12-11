@@ -1,6 +1,6 @@
 # 曦寒基础应用 · 全站正文
 
-共 99 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+共 100 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
 
 ---
 
@@ -1108,10 +1108,24 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `RunOnStartup` | `false`（Development 为 `true`） | 应用启动后执行一遍全部种子（种子可重复执行），失败即中断启动，跑完记一条 `Startup seeding completed.` 日志；关着时由 `seed` 命令或部署流程执行 |
-| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：演示租户 `demo` 及其组织、角色与访问策略，平台演示字典，示例外部主体类别，平台与 `demo` 的草稿通知，演示流程、打印模板与报表 |
+| `EnableDemoData` | `false`（Development 为 `true`） | 是否写演示数据：六个演示租户及其成员、组织、角色与授权，各页面的业务数据（覆盖各种状态）与日志；演示账号的密码都是 `Demo@123456`，覆盖范围见[公开演示站点](./deployment/demo-site) |
 | `SuperAdminPassword` | 空（Development 有开发用的值） | `superadmin` 的初始密码，只在账号不存在、首次写入时用；首次执行 `seed` 时没配即失败（`IDENTITY_VALIDATION_026`） |
 
 `RunOnStartup` 与 `EnableDemoData` 写了必须是 `true` / `false`。
+
+## `BasicApp:Demo`
+
+公开的演示站点用：打开演示数据（`BasicApp:Seed:EnableDemoData`）让每个页面都有数据，再打开只读，访客怎么点都改不了数据；账号与注意事项见[公开演示站点](./deployment/demo-site)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `ReadOnly` | `false` | 只读演示环境：经 HTTP、gRPC、MCP 进来的写入操作与上传端点一律 403（`RUNTIME_DENIED_001`）；读取、查询照常 |
+
+只读时照常放行的只有改访客自己会话的操作：登录、刷新、退出、图形验证码、双因素与通行密钥登录、二次验证、锁屏与解锁、切换租户、激活会话角色、模仿登录与结束模仿。注册、找回密码、发送验证码与改密都被拒绝，所以演示站点要让 `identity.password` 的 `forceChange` 保持关闭（缺省即关），否则演示账号首次登录要先改密、改不了就进不去。
+
+种子、后台作业、消息派发与工作流推进不经协议适配器，不受影响：`seed` 命令与 `RunOnStartup` 照常写入，定时作业照常运行。前端经站点解析（`site.resolve` 的 `demoReadOnly`）得知，在顶栏与登录页显示只读标识，偏好、收藏、表格设置等用户设置只存本机、不同步到服务端；欢迎页与页面引导记不上「看过」，每次登录会再出现。
+
+写了必须是 `true` / `false`。
 
 ## `BasicApp:Modules`
 
@@ -1144,7 +1158,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `KnownProxies` | `[]` | 受信代理的单个地址，如 `10.0.0.5` |
 | `KnownNetworks` | `[]` | 受信代理的网段（CIDR，主机位必须为 0，如 `10.0.0.0/8`） |
 | `ForwardLimit` | `1` | 从右往左认几层转发（正整数） |
-| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时写这个头名（如 `CF-Connecting-IP`）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-`，最长 64 个字符 |
+| `ClientIpHeader` | 空 | 经 CDN 回源时写 CDN 写入客户端地址的头名，随服务商（见[经 CDN 回源](./deployment/nginx#经-cdn-回源)）：改读它、不再读 `X-Forwarded-For`，同样只认来自受信代理的请求；头名只许字母、数字与 `-`，最长 64 个字符 |
 
 仓库的 `docker-compose.yml` 用 `BasicApp__ForwardedHeaders__KnownNetworks__0` 把编排网络登记为受信网段。
 
@@ -1852,7 +1866,7 @@ VITE_DEV_PROXY_TARGET=http://localhost:19710
 | 账号 | 密码 | 说明 |
 | --- | --- | --- |
 | `superadmin` | `SuperAdmin@123` | 平台超级管理员，密码来自 Development 配置的 `BasicApp:Seed:SuperAdminPassword` |
-| 租户 `demo` 的 `admin` | `Demo@123456` | 演示租户管理员，只在打开演示数据（`EnableDemoData`）时写入 |
+| 租户 `demo` 的 `admin` | `Demo@123456` | 演示租户管理员，只在打开演示数据（`EnableDemoData`）时写入；其他演示账号见[公开演示站点](./deployment/demo-site#演示账号) |
 
 Development 每次启动后都会执行种子（`BasicApp:Seed:RunOnStartup`），所以库是新的也能直接登录。别的环境缺省不随启动执行种子，要单独跑一次 `seed`，且必须配超级管理员密码，否则失败（`IDENTITY_VALIDATION_026`）。上线后请修改这些密码。
 
@@ -2207,7 +2221,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Developmen
 | `settings.dicts` | 各包登记的内建字典 |
 | `access.policies` | 平台侧的六条访问策略（拒绝类停用、只记录类启用） |
 | `codegeneration.templates` | 代码生成的内置模板（每次对齐正文） |
-| `settings.demo` `tenancy.demo` `organization.demo` `access.demo` `access.demo-policies` `workflow.demo` `notification.demo` `printing.demo` | 演示数据，只在 `BasicApp:Seed:EnableDemoData` 为真时写（开发配置打开）：演示租户 `demo` 及其管理员与成员、部门与岗位、角色与访问策略、四个演示流程、草稿通知、演示打印模板、平台演示字典与示例外部主体类别 |
+| `<包>.demo` 与 `<包>.demo-*` | 演示数据，只在 `BasicApp:Seed:EnableDemoData` 为真时写（开发配置打开）：六个演示租户及其成员、部门与岗位、角色与授权，各页面的业务数据（覆盖各种状态）与日志，见[公开演示站点](./deployment/demo-site) |
 
 ## 启动前端
 
@@ -2698,7 +2712,7 @@ const previewImages = import.meta.glob('../assets/preview/*.png', { eager: true,
 1. **登录与工作台**：登录后的首页是工作台（`/workbench/dashboard`）。拖动小组件调整布局，再在另一个浏览器里登录同一账号，布局会同步过去。
 2. **平台管理**：在「字段安全」（`/access/field-security`）给某个角色把手机号设成部分脱敏，再到「用户管理」（`/identity/users`）用属于这个角色的账号查看列表。
 3. **控制中心**：从顶栏进入控制中心，切到演示租户 `demo`（`superadmin` 种子里就是它的成员）。切换后整页重建，菜单换成租户一侧的。
-4. **发起演示流程**：打开演示数据时，`demo` 里有费用报销、请假、采购、入职四个演示流程。在「流程定义」（`/workflow/definitions`）对其中一个点「发起」，到「流程实例」（`/workflow/instances`）的详情里看流程图与当前节点。
+4. **发起演示流程**：打开演示数据时，`demo` 里有费用报销、请假、采购、入职、用章等演示流程，「流程实例」（`/workflow/instances`）里已有运行中、挂起、通过、驳回、撤回、终止与故障的实例。在「流程定义」（`/workflow/definitions`）对其中一个点「发起」，到实例详情里看流程图与当前节点。
 5. **模仿经办人办理**：在「用户管理」里对当前节点的经办人发起模仿登录，在「审批中心」（`/workflow/approvals`）办理；结束模仿回到自己。
 6. **回看链路**：在「链路追踪」（`/auditing/traces`）按用户或 trace-id 查刚才这些调用，看访问、操作、登录与数据变更日志排成的时间线。
 
@@ -6577,7 +6591,7 @@ Hub 路径与推送方法名由后端导出到 `frontend/contracts/realtime.json
 | `KnownProxies` | 空 | 受信代理的单个地址 |
 | `KnownNetworks` | 空 | 受信代理所在网段（CIDR，主机位为 0） |
 | `ForwardLimit` | `1` | 从右往左认几层转发 |
-| `ClientIpHeader` | 空 | CDN 把客户端地址放在自己的头里时（如 `CF-Connecting-IP`）写这个头名，改读它而不读 `X-Forwarded-For`，同样只认来自受信代理的请求 |
+| `ClientIpHeader` | 空 | 经 CDN 回源时写 CDN 写入客户端地址的头名，随服务商（见[经 CDN 回源](../deployment/nginx#经-cdn-回源)），改读它而不读 `X-Forwarded-For`，同样只认来自受信代理的请求 |
 
 两个列表都不写时**只信本机回环地址**；写错（不是地址、网段主机位不为 0、层数不是正整数）启动即失败。`docker compose` 编排把 Compose 网络 `172.30.0.0/24` 写进了 `KnownNetworks`。
 
@@ -7070,7 +7084,7 @@ Content-Type: application/json
 
 ### 演示数据
 
-演示数据打开时，种子 `access.demo-policies` 在演示租户 `demo` 写两条只记录的策略（`demo.off-hours`、`demo.overseas`）。
+演示数据打开时，种子 `access.demo-policies` 在演示租户 `demo` 写两条只记录的策略（`demo.off-hours`、`demo.overseas`）。种子 `access.demo-rules` 另在平台与 `demo` 两侧写仅记录、拒绝、放行与限流四种动作的策略（含停用的、已过期与未生效的时间窗口），连同约束规则、字段安全与只收紧的二次验证规则；`access.demo-grants` 写委托、授权申请（待审批的真实发起审批流程，已通过的已授予）与直授。
 
 ### 登录失败自动封禁
 
@@ -8834,6 +8848,18 @@ JSON 不合法、保留天数、响铃秒数或人数上限越界即 `CHAT_VALID
 - 不删会话与成员。
 
 每侧最多 200 批，没删完的下一次接着删（日志记为延后）。一批失败整批回滚，这一侧记为失败、只记日志，不影响其他侧。
+
+## 演示数据 {#演示数据}
+
+`BasicApp:Seed:EnableDemoData` 打开时，种子 `chat.demo`（`DemoChatSeeder`，排在演示组织、角色与通知之后）按演示名册写聊天：
+
+- **演示租户 `demo`**：十几个单聊（`admin` 与几位负责人、`manager` 与 `lead` 等）；群聊有项目群、兴趣群、全员群、转让过群主的群与一个已解散的群，带群公告、群简介、群主与管理员、入群 / 退群 / 移出提示与被禁言的成员；部门群按部门现有的归属（含兼任）建成员。
+- **消息**：文本与代码片段、提及与提及所有人、回复、表情回应、置顶、编辑过与撤回的消息、合并转发的聊天记录，以及图片、文件与语音——附件是当场生成的小文件，经 Files 的附件契约真实上传。
+- **通话**：语音、视频与屏幕共享，接通、未接、拒接、取消与中断五种结束原因都有，都已结束，参与者带接通、拒接与未接。
+- **已读与列表状态**：`admin`、`manager`、`lead`、`hr` 都有未读（集中在当天），另有置顶、免打扰与隐藏的会话；从未登录的成员整段未读。
+- **平台一侧**：超级管理员与平台人员的单聊和值班群（含移出停用账号与一通群语音）。
+
+时间以种子执行时往前推，集中在最近两周的工作时间，远在保留期之内。只首写：单聊按两个人、群聊按群名、部门群按部门判断写过没有（含已解散的）；剧本里的人或部门不在（运营改过）即跳过那个会话。演示的审计员 `denghui` 须先开启双因素才能看聊天审计。
 
 ## 开关
 
@@ -11875,6 +11901,8 @@ Workflow 为表单加的操作：
 
 `BasicApp:Seed:EnableDemoData` 打开时，种子 `forms.demo`（号段 929，排在流程演示之前）在演示租户 `demo` 里建「请假申请单」（`demo.leave-form`）并发布第 1 版：请假类型、开始日期、天数、事由、交接人与主管意见。流程演示随之多建一个 `demo-leave-form` 请假申请（表单）：开始节点隐藏主管意见，直属上级审批时填写，超过 3 天再由人事部审批。按编码与名字只首写，已有的不改、删掉的不补回；表单模块关着时两样都不建。
 
+种子 `forms.demo-library` 另写十份模板：`demo` 在请假单之外再加七张，已发布的版本从 0 到 3 都有，含比最新版多改动的草稿、只有草稿的与停用的；`sample-tech` 一张，平台三张（已发布、只有草稿、停用）。
+
 模板文档是嵌入的 `Seeds/Demo/*.json`，前端单测读同一批文件，核对它能通过设计器的完整校验，演示流程里引用的字段都在模板里。
 
 ## 前端
@@ -12532,6 +12560,10 @@ Auditing 包（Tier 2）负责日志的写入队列与查询面。九类日志�
 
 作业 `auditing.retention`（`BasicApp:Auditing:RetentionCron`，缺省每天 03:00 UTC）读平台的系统参数 `auditing.retention-days`（1–3650；值为空即 `BasicApp:Auditing:DefaultRetentionDays`，180 天；不合法即失败，不按错误的保留期删数据）。八类分表日志按平台与每个租户逐批（每批 1000 条，一批一个工作单元）删除，再单独清一遍操作审计表；一处失败只记日志、计入失败，不影响其他。删的是行，月表本身留着。见[定时任务](./scheduling#内建作业)。
 
+## 演示数据
+
+`BasicApp:Seed:EnableDemoData` 打开时，种子 `auditing.demo-logs`（号段 990）按演示名册写最近两周的九类日志：工作日白天多、夜里与周末少，平台与各租户两侧都有，访问结果、登录事件与失败码、操作的成败、权限变更类型、条件命中的来源与动作、出站状态都铺开。每次调用一个 trace-id，访问与操作日志之外的数据变更、权限变更、条件命中、出站与异常都挂在它上面；每个账号最后一次成功登录与账号上的最后登录时间一致，开放接口调用按名册的 AppKey 记在 Identity 演示种子写的凭证名下。trace-id 以 `de30` 开头，一侧已有这样的访问或登录日志即跳过，重复执行不加行；保留期清掉的不补回。
+
 ## 页面
 
 `src/modules/auditing`：链路追踪与八个日志页（SchemaPage），详情抽屉、追踪跳转、时间线与流向图。开放接口日志挂在「集成中心 › 开放接口」目录下，其余（含链路追踪）在「平台管理 › 系统日志」下。
@@ -13046,12 +13078,13 @@ POST /api/tenants/{id}:initialize-database
 
 `BasicApp:Seed:EnableDemoData` 打开时：
 
-- 种子 `tenancy.demo` 写演示租户 `demo`（绑定企业版）、其管理员 `admin`、平台超级管理员在 `demo` 的运维支持成员身份（演示切换租户与模仿），以及流程演示要用的成员账号 `manager`、`lead`、`hr`（密码同管理员，初始密码见 `DemoTenantSeeder`；系统参数 `identity.password` 打开时首次登录都须改密）。
-- 种子 `access.demo` 在 `demo` 里建角色 `employee`（只看本人数据，工作流的查看与发起、聊天的查看与发送，指派给三个成员）与 `hr_specialist`（自定义数据范围研发中心与市场部，指派给 `hr`），可选模块的权限码只授出已登记的。
+- 种子 `tenancy.demo` 按 `Contracts` 的演示名册 `DemoRoster` 写主演示租户 `demo`（企业版）与它的管理员 `admin`、三十多名成员；另外五个租户覆盖各套餐与正常、即将到期、已到期、已停用四种状态，各有管理员 `admin` 与几名成员；平台一侧的演示人员（`platform.ops`、`platform.support`、`platform.audit` 与一个停用的外包账号）；平台超级管理员与客户支持在若干租户的运维支持成员身份（演示切换租户与模仿），以及跨租户的普通成员。演示账号的密码都是 `Demo@123456`，标记为由他人设置：系统参数 `identity.password` 打开首次登录改密时都要先改密。
+- 种子 `tenancy.demo-supplements` 另写一档停用的旧版套餐与一档集团定制版，以及即将到期、已到期租户的到期提醒记录。
+- 种子 `access.demo` 在 `demo` 里建七个角色并按名册指派：数据范围五种都有（人事专员是自定义的研发中心与市场部），部门经理继承普通员工，实习生角色停用，另有一条限时指派与一条已过期的临时指派；平台一侧建运维与审计两个角色。可选模块的权限码只授出已登记的。
 - 种子 `access.demo-policies` 在 `demo` 里写两条只记录的访问策略（`demo.off-hours`、`demo.overseas`，内容取同名模板），让命中记录页有数据。
 - 种子 `settings.demo` 写两个平台字典（`demo_customer_level` 带缺省项与停用项，`demo_region` 是树形），并往外部主体类别字典里写客户、合作方、供应商三个示例类别；`notification.demo` 写三条草稿通知（平台的上手指南，`demo` 里一条按部门、一条按角色定向），发布之后才展开收件人。
 
-组织与流程的演示数据见[组织架构](./organization#演示数据)与[工作流](./workflow#演示流程)。这几个种子都只首写：写过一次（含已删除的）就不再碰。
+组织与流程的演示数据见[组织架构](./organization#演示数据)与[工作流](./workflow#演示流程)，各能力包页面上的演示数据与演示账号见[公开演示站点](../deployment/demo-site)。这几个种子都只首写：写过一次（含已删除的）就不再碰。
 
 ## 进阶与大型项目建议
 
@@ -13337,7 +13370,7 @@ Notification 的 Telegram 就是一个接收方（类型 `telegram`，地址 `/w
 
 ### 投递
 
-公开事件发生时，OpenPlatform 为事件所在一侧（信封里的租户，没有即平台）订阅了它的启用中的订阅各入队一条投递；业务包要自己推，经 Contracts 的 `IWebhookDispatcher`：
+公开事件发生时，OpenPlatform 为事件所在一侧（信封里的租户，没有即平台）订阅了它的启用中的订阅各入队一条投递；种子写入引起的事件是初始化与演示的历史，不入队（种子运行器给调用带上 `seed.` 开头、含本进程随机标记的关联 ID，框架随消息把它带到由此引起的每一级事件处理）。业务包要自己推，经 Contracts 的 `IWebhookDispatcher`：
 
 ```csharp
 // 投递记录写在当前调用的工作单元里，随业务一起提交；只匹配调用所在一侧的订阅
@@ -13540,16 +13573,20 @@ var queued = await dispatcher.EnqueueAsync(context, WebhookOwner.User(userId), T
 
 ## 演示数据 {#演示数据}
 
-`BasicApp:Seed:EnableDemoData` 打开时，种子 `organization.demo` 在演示租户 `demo` 里写部门 `hq`（总部）→ `rd`（研发中心）/ `mkt`（市场部）/ `hr`（人力资源部）、岗位 `gm` / `manager` / `engineer` / `specialist` 与负责人，并给演示成员排主部门任职（流程演示要用）：
+`BasicApp:Seed:EnableDemoData` 打开时，种子 `organization.demo` 按 `Contracts` 的演示名册 `DemoRoster` 写：
 
-| 账号 | 部门 / 岗位 | 负责人 |
-| --- | --- | --- |
-| `admin` | 总部 / 总经理 | 总部 |
-| `manager` | 研发中心 / 经理 | 研发中心 |
-| `lead` | 研发中心 / 工程师 | — |
-| `hr` | 人力资源部 / 专员 | — |
+- 主演示租户 `demo`：四级部门树（总部下有研发中心及前端、后端、测试三组，产品部，市场部及华东、华南大区，销售、人力资源、财务与运维部，外加一个停用的已撤并部门），十个岗位（含一个停用的），各部门负责人，每个成员的主部门任职与几条兼任。流程演示用到的几个账号：
 
-只首写：租户里已有部门即跳过。
+  | 账号 | 部门 / 岗位 | 负责人 |
+  | --- | --- | --- |
+  | `admin` | 总部 / 总经理 | 总部 |
+  | `manager` | 研发中心 / 经理（兼任产品部经理） | 研发中心 |
+  | `lead` | 研发中心 / 工程师 | — |
+  | `hr` | 人力资源部 / 专员 | — |
+
+- 其余正常状态的演示租户各建一个总部与两个部门，成员排进去；已停用与已到期的租户进不去，不写。
+
+只首写：部门与岗位按编码、任职按成员（含已删除的），写过就不再碰。
 
 ## 前端
 
@@ -15147,7 +15184,8 @@ Printing 的注册表在启动时收下全部登记并按 `Contracts` 的 `Print
 `BasicApp:Seed:EnableDemoData` 打开时：
 
 - 登记 5 个演示数据源：`demo.pickup-receipt`、`demo.delivery-note`、`demo.formats`、`demo.inspection`、`demo.outage-notice`；
-- 种子 `printing.demo`（号段 950）写 6 张平台全局模板，向租户开放、启用：上面 5 个各一张，外加绑 `system.print-demo` 的「打印元素总览」。按编码先查后写（含已删除的），已有的不改、删掉的不补回。
+- 种子 `printing.demo`（号段 950）写 6 张平台全局模板，向租户开放、启用：上面 5 个各一张，外加绑 `system.print-demo` 的「打印元素总览」。按编码先查后写（含已删除的），已有的不改、删掉的不补回；
+- 种子 `printing.demo-scopes`（号段 951）写租户自己的模板：`demo` 有启用与停用的覆盖（停用的覆盖退回全局模板）和几张新编码，`sample-tech` 一张覆盖；平台另加一张不向租户开放的与一张停用的。
 
 演示数据源与模板是嵌入的 `Seeds/Demo/DataSources`、`Seeds/Demo/Templates`，五张模板对应打印设计器文档站的示例；前端单测读同一批文件，核对每张模板都能通过设计器的完整校验、按样例排版不出错误级诊断。
 
@@ -15573,6 +15611,7 @@ Reporting 关掉时登记照样无害，没有消费方。
 
 - 分类字典 `reporting.report-categories`（平台内建字典，两侧可用）：`operations`（运营分析）、`security`（安全审计）、`workflow`（流程分析）、`general`（通用，缺省），由 Settings 的字典种子写入，与演示开关无关。
 - `BasicApp:Seed:EnableDemoData` 打开时，种子 `reporting.demo`（号段 960）写 3 张平台全局报表，向租户开放、启用并发布为 v1：「登录概况」（看板：指标、每日趋势、事件占比、最近的失败记录）、「用户清单」（明细表带合计行）、「流程实例统计」（交叉表）。按编码先查后写（含已删除的），已有的不改、删掉的不补回。
+- 种子 `reporting.demo-states`（号段 961）与 `reporting.demo-screens`（962）铺开发布状态：`demo` 有覆盖全局的报表、有未发布修改的、只有草稿的与停用的报表，以及两块数据大屏；平台另加不开放的、停用的报表与一块开放的大屏。
 
 数据集交回的是枚举名与布尔值，演示报表用计算字段（`IF` 表达式）把状态、事件与是否锁定显示成中文，筛选仍按原值。演示报表是嵌入的 `Seeds/Demo/*.json`；前端单测读同一批文件，核对每张都能通过报表核心的校验、计算字段算出的文字。
 
@@ -17145,6 +17184,8 @@ POST /api/tasks/{taskId}:complete
 | `demo-leave-form` 请假申请（表单） | 绑定表单演示的「请假申请单」，在发起中心填表发起；直属上级（找不到时转给管理员）审批时填主管意见，超过 3 天再由人事部审批。表单模块关着时不建 |
 
 前四个流程把上面讲到的完成策略、主管链、找不到人的兜底、抄送、超时、并行汇聚、延时与子流程各用了一遍，适合对照着看定义。要用的人与组织见[组织架构](./organization)的演示数据。
+
+另有几个种子让流程页面都有数据：`workflow.demo-versions` 加用章申请（`demo-seal`，三个版本：停用、发布与草稿）、归档的加班申请（`demo-overtime`）与报销的第 2 版草稿；`workflow.demo-instances` 经真实引擎发起并办理四十个实例，覆盖运行中、挂起、通过、驳回、撤回、终止与故障，办理动作有同意、驳回、转办、加签、退回、催办、撤销、改派、跳转与代理转交；`workflow.demo-delegations` 与 `workflow.demo-opinions` 写生效中、未开始与已过期的审批代理和常用意见。实例按业务键、定义按名字、代理与意见按人只首写。
 
 ## 模块开关
 
@@ -21116,6 +21157,73 @@ BasicApp__Database__Replicas__0__HitRate=10
 
 ---
 
+来源：https://basicapp.docs.xihanfun.com/deployment/demo-site
+
+# 公开演示站点
+
+公开演示站点让访客登录后每个页面都有数据、各种状态都看得到，又怎么点都改不了数据。本页讲怎样打开、用哪些账号看、演示数据覆盖了什么，以及数据随时间会怎样变；适用于部署演示环境的运维与开发者。
+
+## 两个开关
+
+| 配置 | Compose 的 `.env` | 作用 |
+| --- | --- | --- |
+| `BasicApp:Seed:EnableDemoData=true` | `ENABLE_DEMO_DATA=true` | 种子写六个演示租户、成员与各页面的业务数据 |
+| `BasicApp:Demo:ReadOnly=true` | `DEMO_READ_ONLY=true` | 访客的新增、修改、删除与上传一律 403（`RUNTIME_DENIED_001`），登录、切换租户、模仿登录等会话操作照常 |
+
+种子与后台作业不受只读影响，两个开关可以同时打开；种子按[首次初始化](./initialization)执行一次（`seed` 命令或 `BasicApp:Seed:RunOnStartup`）。只读放行哪些操作见[配置](../configuration#basicapp-demo)。
+
+演示数据是中文的：中文演示站在执行种子前把缺省语言 `XiHan:Localization:DefaultLocale` 设为 `zh-CN`（Compose 在 `x-backend-env` 里加 `XiHan__Localization__DefaultLocale: zh-CN`）。演示成员没有界面语言偏好，种子与定时器触发的流程待办、抄送等提醒按缺省语言写，缺省的 `en-US` 下是英文。
+
+系统参数 `identity.password` 的首次登录改密保持关闭（缺省即关）：演示账号都标记为由他人设置的密码，打开后要先改密，而只读环境里改密被拒，访客就进不去。
+
+打开只读之前，用 `superadmin` 在「站点设置」（`/settings/site`）把登录页的说明写成下面的演示账号与密码，访客在登录页就能看到；只读打开后站点设置也改不了。
+
+## 演示账号
+
+演示账号的密码都是 `Demo@123456`，`superadmin` 用 `BasicApp:Seed:SuperAdminPassword`。下面这些账号没有双因素、锁定与登录方式限制，访客可以直接登录：
+
+| 账号 | 租户 | 适合看 |
+| --- | --- | --- |
+| `superadmin` | 平台（租户留空） | 平台全部页面：租户与套餐、群发通知、平台审计，切换租户与模仿登录 |
+| `platform.ops`、`platform.support`、`platform.audit` | 平台 | 平台运维、客户支持（`sample-tech` 与 `retail` 的运维支持成员）、平台审计 |
+| `admin` | `demo` | 主演示租户的管理员，租户侧全部页面 |
+| `manager`、`lead`、`hr` | `demo` | 研发经理、研发主管、人事专员：审批中心的待办、已办、我发起的与抄送，聊天未读 |
+| `admin` | `sample-tech`、`startup`、`trial` | 专业版、免费版与即将到期的基础版租户 |
+
+`edu`（已到期）与 `retail`（已停用）进不去，用来看租户列表里的状态。名册里的其他成员带着双因素、锁定、停用、失败计数与登录方式限制，让用户与在线用户页面有各种状态，不适合拿来登录；例如财务总监 `denghui` 兼审计员，审计员角色要求先开双因素，只读环境里开不了。
+
+## 演示数据覆盖了什么
+
+主演示租户 `demo` 有四级部门树、三十多名成员、七个角色（五种数据范围都有），各页面的数据按名册里的人、部门与角色互相关联；数据只首写，重复执行种子不会重复，运营删掉的也不补回。
+
+| 区域 | 数据 |
+| --- | --- |
+| 租户与套餐 | 六个租户覆盖正常、即将到期、已到期、已停用；套餐另有停用的旧版与集团定制版；到期提醒记录 |
+| 身份与访问 | 在线会话（多种浏览器、系统与设备，含模仿登录的会话）、双因素、锁定、外部账号与外部主体、开放接口凭证；访问策略、约束规则、字段安全、二次验证规则、委托、授权申请与直授 |
+| 系统设置 | 自定义参数与租户覆盖、业务字典（树形、停用项与停用字典）、编号规则与发号记录、两家租户的站点品牌 |
+| 消息中心 | 通知五种类型与草稿、已发布、已过期、定时生效，收件箱的未读、待确认与已确认，平台群发与各租户的送达统计，邮件与短信发送记录，模板与渠道配置 |
+| 文件 | 文件库的五类文件、三种访问级别与正常、归档、损坏三种状态，副本与存储配置，导出中心与导入记录 |
+| 流程与表单 | 四十个流程实例覆盖运行中、挂起、通过、驳回、撤回、终止与故障，办理动作齐全，多版本定义，审批代理与常用意见；多版本的表单模板 |
+| 打印、报表与大屏 | 租户自己的与覆盖全局的模板和报表，停用与有未发布修改的版本，数据大屏 |
+| 聊天 | 单聊、群聊与部门群，文本、代码、提及、回复、表情、撤回、转发、图片、文件与语音，通话记录 |
+| 开放平台与 AI | OAuth 应用与授权同意、Webhook 订阅与投递、入站记录；AI 提供商、提示词、助手与知识文档 |
+| 代码生成与运维 | 数据源、表配置与生成历史；作业的运行历史 |
+| 系统日志 | 最近两周的访问、操作、登录、异常、数据变更、权限变更、条件命中、出站与开放接口调用日志，平台与各租户两侧都有；同一次调用的各类日志共用 trace-id，在链路追踪里排成一条时间线；账号被锁、停用与最后登录时间和身份页面对得上，开放接口调用记在对应的凭证名下 |
+
+插件页没有数据：插件要真实打包、签名并安装（见[插件](../backend/plugins)），演示种子不写。
+
+## 数据会随时间变化
+
+- 流程实例带着定时器：种子写入约 1 分钟后，一个入职实例起三个采购子流程，`admin` 与 `manager` 多出待办；约 2 分钟后一个采购实例按超时关闭。
+- 日志与作业运行历史按各自的保留期清理，演示数据只首写，清掉的不会补回；导出中心里处理中与排队的两条任务，服务重启后改为「失败：被中断」。要重新铺满数据，换一个新库再执行种子。
+- 只读环境里访客的已读、确认与偏好都记不上：未读消息一直在；必读公告点「我已阅读」后本次会话内放行；欢迎页与页面引导每次登录都会出现；偏好、收藏与表格设置只存在浏览器本地。
+
+## 不连外部服务
+
+存储、AI 提供商、代码生成数据源、邮件、短信与机器人配置都是停用的或占位的，地址用保留域名（`example.com`、`.invalid`），密钥是占位串。种子写入引起的事件不推送给 Webhook 订阅；之后发生的真实事件（例如流程到时生成的待办）会照常投递给启用的订阅：只做一次域名解析即失败，连续失败后订阅自动停用，不会到达任何真实服务。
+
+---
+
 来源：https://basicapp.docs.xihanfun.com/deployment/docker-compose
 
 # Docker Compose 一体部署
@@ -21168,7 +21276,8 @@ curl http://localhost:8080/health/ready       # 经前端的同源代理到后�
 | `JWT_SECRET` | 占位串 | 访问令牌密钥，UTF-8 至少 32 字节，部署前换成随机串 |
 | `SIGNED_URLS_SECRET` | 占位串 | 本地存储签名地址的密钥，要求同上 |
 | `SUPERADMIN_PASSWORD` | `SuperAdmin@123` | `superadmin` 的初始密码，只在第一次写入种子时使用；之后改 `.env` 不会改库里的密码 |
-| `ENABLE_DEMO_DATA` | `false` | 是否写演示数据（演示租户 `demo` 及其组织、角色与访问策略等） |
+| `ENABLE_DEMO_DATA` | `false` | 是否写演示数据（六个演示租户、成员与各页面的业务数据，见[公开演示站点](./demo-site)） |
+| `DEMO_READ_ONLY` | `false` | 是否只读：访客的新增、修改、删除与上传一律拒绝，公开演示站点打开 |
 | `FRONTEND_PORT` | `8080` | 前端映射到宿主机的端口 |
 | `BACKEND_PORT` | `9710` | 后端映射到宿主机的端口，直接调接口时用；浏览器经前端同源访问，用不到它 |
 | `TURN_HOST` / `TURN_EXTERNAL_IP` / `TURN_SECRET` | 注释掉 | 打开 `coturn` 服务时才用，见[语音视频通话中继](./turn) |
@@ -21351,7 +21460,7 @@ docker compose down                            # 停掉并删除容器，卷保�
 只开 `AutoUpgrade`、不单独执行第 2 步也可以：第一次启动时升级器会在开始监听之前建好全部表。种子则缺省不随启动执行，要么单独执行 `seed`，要么打开 `BasicApp:Seed:RunOnStartup`。
 
 ::: tip 演示数据
-`BasicApp:Seed:EnableDemoData=true` 时种子另写演示租户 `demo`（管理员 `admin`，首次登录须改密）及其组织、角色与访问策略。正式环境保持缺省的 `false`。
+`BasicApp:Seed:EnableDemoData=true` 时种子另写六个演示租户、成员与各页面的业务数据（演示账号的密码都是 `Demo@123456`），搭公开演示站点见[公开演示站点](./demo-site)。正式环境保持缺省的 `false`。
 :::
 
 ## 在各形态里执行命令
@@ -22897,7 +23006,7 @@ Nginx 的 `client_max_body_size` 缺省只有 1 MB，超过即返回 413，请�
 | Nginx 与后端在同一台机器，反代到 `127.0.0.1` | 不用配，回环地址缺省受信 |
 | Nginx 在另一台机器或另一个容器 | `KnownProxies` 写 Nginx 的地址，或 `KnownNetworks` 写它所在的网段（CIDR，主机位为 0）。Docker Compose 编排已把编排网络 `172.30.0.0/24` 写进 `KnownNetworks` |
 | Nginx 前面还有一层负载均衡或 CDN | 两层都要受信：`ForwardLimit` 设为 `2`，并把外层的地址或网段也写进 `KnownProxies` / `KnownNetworks` |
-| CDN 把客户端地址放在自己的头里（如 `CF-Connecting-IP`） | `ClientIpHeader` 写这个头名，改读它而不读 `X-Forwarded-For`，同样只认来自受信代理的请求。这时要保证源站只接受来自 CDN 的连接（防火墙或 Nginx 的 `allow` 列表），否则客户端绕过 CDN 直连就能自己伪造这个头 |
+| 后端域名经 CDN 回源 | `ClientIpHeader` 写 CDN 写入客户端地址的头，见下文[经 CDN 回源](#经-cdn-回源) |
 
 ```ini
 # Nginx 在 10.0.0.5，后端在另一台机器
@@ -22907,6 +23016,31 @@ BasicApp__ForwardedHeaders__KnownNetworks__0=10.0.0.0/24
 ```
 
 写错（不是地址、网段主机位不为 0、层数不是正整数、头名含非法字符）启动即失败。配好后用一个外网地址登录，在「在线用户」或登录日志里看到的应是客户端的地址，而不是 Nginx 的。
+
+### 经 CDN 回源
+
+后端域名经 CDN 回源时，`ClientIpHeader` 写 CDN 写入客户端地址的头，后端改读它、不再读 `X-Forwarded-For`。头名随服务商，换服务商只改这个值和源站放行的网段：
+
+| 服务商 | `ClientIpHeader` | 注意 |
+| --- | --- | --- |
+| Cloudflare | `CF-Connecting-IP` | |
+| 腾讯云 EdgeOne | `EO-Connecting-IP` | |
+| 阿里云 CDN | `Ali-Cdn-Real-Ip` | |
+| Akamai | `True-Client-IP` | 要在源站行为里开启，并关掉「允许客户端设置这个头」 |
+| Azure Front Door | `X-Azure-SocketIP` | 不用 `X-Azure-ClientIP`：客户端能改写它 |
+| Fastly | `Fastly-Client-IP` | 缺省会采用客户端自带的值，要在 VCL 的 `vcl_recv` 里用 `client.ip` 覆盖 |
+
+两条前提缺一不可：
+
+- **源站只接受 CDN 的回源连接**：防火墙或 Nginx 的 `allow` 只放行服务商公布的回源网段。否则绕过 CDN 直连源站，就能自带这个头伪造地址。
+- **这个头由 CDN 每次覆盖写入**：CDN 原样透传客户端自带的同名头时，经过 CDN 也能伪造。上表「注意」一栏写的就是这类情况。
+
+没有专用头、只在 `X-Forwarded-For` 里带客户端地址的服务商：能自定义回源请求头的，把客户端地址变量设成一个回源头（设置，不是追加），再把这个头名写进 `ClientIpHeader`；做不到的，按上表「Nginx 前面还有一层负载均衡或 CDN」一行，把 CDN 的回源网段登记为受信代理。Amazon CloudFront 的 `CloudFront-Viewer-Address` 带端口，IPv6 地址不加方括号、分不出端口，也按这种情况处理。
+
+```ini
+# 经 Cloudflare 回源；换成别的服务商只改头名
+BasicApp__ForwardedHeaders__ClientIpHeader=CF-Connecting-IP
+```
 
 ## 主机名与对外地址
 
