@@ -1,6 +1,6 @@
 {
   "name": "xihan-basicapp-docs",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "type": "module",
   "description": "XiHan.BasicApp 6.0 document site. Capability-package admin application built on XiHan.Framework 5 and XiHan.UI.",
   "author": {
