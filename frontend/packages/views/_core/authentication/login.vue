@@ -9,7 +9,7 @@ import type { ComponentPublicInstance } from 'vue'
 import type { CaptchaChallenge, LoginConfig, LoginResponse } from '~/types'
 
 import { useElementSize } from '@vueuse/core'
-import { XhAlertAction, XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhCheckbox, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhFormSubmitTrigger, XhPinInputInput, XhPinInputRoot, XhPopoverContent, XhPopoverPositioner, XhPopoverRoot, XhPopoverTrigger, XhSeparator } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhCheckbox, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhFormSubmitTrigger, XhPinInputInput, XhPinInputRoot, XhPopoverContent, XhPopoverPositioner, XhPopoverRoot, XhPopoverTrigger, XhSeparator } from '@xihan-ui/vue'
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -22,6 +22,7 @@ import { useAppContext, useAuthStore, useSiteStore } from '~/stores'
 import { isPasskeyCancelled, passkeysSupported } from '~/utils'
 import { CAPTCHA_CODE_LENGTH } from '../shared/pin-code'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
+import { useAuthNotice } from './use-auth-notice'
 
 defineOptions({ name: 'LoginPage' })
 
@@ -206,24 +207,28 @@ function handleOAuthLogin(provider: typeof oauthProviders.value[number]) {
 
 /**
  * 登录配置的状态：是否要验证码、有哪些登录方式都由它定，取到之前不能提交账号密码
- * 取不到（后端没起来、断网）时停在 failed，表单上方常驻提示并可重试，不按缺省值放出一张没有验证码的表单
+ * 取不到（后端没起来、断网）时停在 failed，弹带「重试」的常驻提示，不按缺省值放出一张没有验证码的表单
  */
 const configState = ref<'failed' | 'pending' | 'ready'>('pending')
-/** 取配置失败的原因（请求层给的本地化说明） */
-const configError = ref<null | string>(null)
-/** 正在取配置：重试期间提示不撤、「重试」钮转圈，焦点留在钮上 */
+/** 正在取配置：重试在途时不再重复发起 */
 const configLoading = ref(false)
+const configNotice = useAuthNotice('danger')
 
 async function loadLoginConfig() {
   configLoading.value = true
   try {
     loginConfig.value = await apis.getLoginConfigApi()
-    configError.value = null
     configState.value = 'ready'
+    configNotice.hide()
   }
   catch (error) {
-    configError.value = messageOf(error) ?? null
     configState.value = 'failed'
+    const reason = messageOf(error) ?? undefined
+    configNotice.show(() => ({
+      title: t('page.auth.load_config_failed'),
+      description: reason,
+      actionLabel: t('page.auth.load_config_retry'),
+    }), () => void retryLoginConfig())
   }
   finally {
     configLoading.value = false
@@ -239,7 +244,7 @@ async function prepareLogin() {
 
 const credentialsFormRef = useTemplateRef<ComponentPublicInstance>('credentialsForm')
 
-/** 「重试」：取到后提示撤下，焦点移到第一个输入框（不让它随「重试」钮一起掉回页面） */
+/** 「重试」：取到后焦点移到第一个输入框（提示连同「重试」钮一起收起，焦点不能掉回页面） */
 async function retryLoginConfig() {
   if (configLoading.value)
     return
@@ -696,37 +701,6 @@ const onAuthInvalid = useAuthFormInvalid()
             {{ t('page.auth.login_subtitle') }}
           </p>
         </div>
-
-        <XhAlertRoot v-if="site.demoReadOnly" tone="warning" variant="subtle" class="mb-6" data-testid="login-demo-read-only">
-          <XhAlertIndicator>
-            <Icon icon="lucide:eye" width="16" />
-          </XhAlertIndicator>
-          <XhAlertContent>
-            <XhAlertTitle>{{ t('page.auth.demo_title') }}</XhAlertTitle>
-            <XhAlertDescription>{{ t('page.auth.demo_description') }}</XhAlertDescription>
-          </XhAlertContent>
-        </XhAlertRoot>
-
-        <!-- 登录配置取不到：常驻提示并可重试；取到之前提交钮禁用（是否要验证码由它定） -->
-        <XhAlertRoot v-if="configState === 'failed'" tone="danger" variant="subtle" class="mb-6" data-testid="login-config-failed">
-          <XhAlertIndicator>
-            <Icon icon="lucide:circle-alert" width="16" />
-          </XhAlertIndicator>
-          <XhAlertContent>
-            <XhAlertTitle>{{ t('page.auth.load_config_failed') }}</XhAlertTitle>
-            <XhAlertDescription v-if="configError">
-              {{ configError }}
-            </XhAlertDescription>
-          </XhAlertContent>
-          <XhAlertAction>
-            <XhButton variant="ghost" size="sm" :loading="configLoading" @click="retryLoginConfig">
-              <XhButtonIndicator>
-                <Icon icon="lucide:refresh-cw" width="14" />
-              </XhButtonIndicator>
-              <XhButtonLabel>{{ t('page.auth.load_config_retry') }}</XhButtonLabel>
-            </XhButton>
-          </XhAlertAction>
-        </XhAlertRoot>
 
         <!-- Enter 只走原生隐式提交这一条：字段里按 Enter 触发表单提交，经规则校验后才到 @submit
              原先另挂的 keydown 直接调 onSubmit 绕过了校验（用户名为空也发请求），且它一置 loading

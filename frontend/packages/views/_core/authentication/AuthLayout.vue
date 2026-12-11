@@ -5,13 +5,14 @@
 
 <script lang="ts" setup>
 import type { LoginFormAlign } from './LoginToolbar.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { CODE_LOGIN_PATH, EMAIL_LOGIN_PATH, FOUNDATION_PROJECTS, LOGIN_PATH, QRCODE_LOGIN_PATH } from '~/constants'
 import { useAppContext, useAppStore, useSiteStore } from '~/stores'
 import AuthEntrySwitcher from './AuthEntrySwitcher.vue'
 import LoginToolbar from './LoginToolbar.vue'
+import { useAuthNotice } from './use-auth-notice'
 
 defineOptions({ name: 'AuthLayout' })
 
@@ -26,6 +27,20 @@ const appLogo = computed(() => site.logo)
 const appSubtitle = computed(() => site.subtitle)
 const appDescription = computed(() => site.description)
 const copyright = computed(() => site.copyright)
+
+/** 只读演示环境：登录相关页面都挂着这条提示，进了系统由顶栏的标识接着提醒 */
+const demoNotice = useAuthNotice('warning')
+watch(() => site.demoReadOnly, (readOnly) => {
+  if (readOnly) {
+    demoNotice.show(() => ({
+      title: t('page.auth.demo_title'),
+      description: t('page.auth.demo_description'),
+    }))
+  }
+  else {
+    demoNotice.hide()
+  }
+}, { immediate: true })
 
 const showFooter = computed(
   () => appStore.footerEnable && (appStore.footerShowCopyright || appStore.footerShowDevInfo),

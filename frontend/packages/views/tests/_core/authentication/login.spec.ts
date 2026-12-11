@@ -1,7 +1,7 @@
 /**
  * 登录页（login.vue）与第三方登录的衔接：
  * 回调换票据时账号开了双因素，store 记下挑战、带着回跳地址回到登录页，登录页直接从验证阶段接着走（第二段凭挑战票据）；
- * 第三方登录按钮带上「租户」一栏与回跳地址整页跳去发起；登录配置取不到时表单上方常驻提示并可重试，取到之前不能提交
+ * 第三方登录按钮带上「租户」一栏与回跳地址整页跳去发起；登录配置取不到时弹带「重试」的常驻提示（不占表单），取到之前不能提交
  */
 import type { Router } from 'vue-router'
 import type { AppContextApis } from '~/types'
@@ -9,10 +9,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { toast } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
 import { i18n } from '~/locales'
 import { configureRequest } from '~/request'
-import { registerAppContext, setDemoReadOnly, useAuthStore, useSiteStore } from '~/stores'
+import { registerAppContext, useAuthStore, useSiteStore } from '~/stores'
 import LoginPage from '~/views/_core/authentication/login.vue'
 
 const getLoginConfigApi = vi.fn()
@@ -142,15 +143,6 @@ describe('登录页与第三方登录', () => {
     expect(tenant.element.value).toBe('contoso')
     await tenant.setValue('fabrikam')
     expect(tenant.element.value).toBe('fabrikam')
-    expect(wrapper.find('[data-testid="login-demo-read-only"]').exists()).toBe(false)
-  })
-
-  it('只读演示环境常驻提示改动不会生效', async () => {
-    setActivePinia(createPinia())
-    useSiteStore().apply({ profile: {}, tenantId: null, demoReadOnly: true })
-    const wrapper = await open(LOGIN_PATH)
-    expect(wrapper.find('[data-testid="login-demo-read-only"]').exists()).toBe(true)
-    setDemoReadOnly(false)
   })
 })
 
@@ -212,55 +204,59 @@ describe('找回密码与注册入口', () => {
 })
 
 describe('登录配置取不到', () => {
-  it('表单上方常驻提示并可重试；取到之前提交钮禁用，重试取到后照常要验证码', async () => {
+  const READY = {
+    loginMethods: ['password'],
+    oAuthProviders: [],
+    captchaEnabled: false,
+    registrationEnabled: false,
+  }
+
+  it('弹带「重试」的常驻提示、不占表单；取到之前提交钮禁用，重试取到后照常要验证码', async () => {
+    const danger = vi.spyOn(toast, 'danger').mockReturnValue('config-notice')
+    const dismiss = vi.spyOn(toast, 'dismiss')
     getLoginConfigApi.mockRejectedValueOnce(new Error('网络不可用'))
     const wrapper = await open(LOGIN_PATH)
-    const alert = wrapper.find('[data-testid="login-config-failed"]')
-    expect(alert.exists()).toBe(true)
-    expect(alert.text()).toContain(t('page.auth.load_config_failed'))
-    expect(alert.text()).toContain('网络不可用')
+    expect(danger).toHaveBeenCalledWith(t('page.auth.load_config_failed'), expect.objectContaining({
+      description: '网络不可用',
+      duration: 0,
+      actionLabel: t('page.auth.load_config_retry'),
+    }))
     const submit = () => wrapper.findAll('button').find(button => button.text() === t('page.login.login_btn'))!
     expect(submit().attributes('disabled')).toBeDefined()
     expect(getCaptchaApi).not.toHaveBeenCalled()
 
-    getLoginConfigApi.mockResolvedValue({
-      loginMethods: ['password'],
-      oAuthProviders: [],
-      captchaEnabled: true,
-      registrationEnabled: false,
-    })
-    await alert.findAll('button').find(button => button.text() === t('page.auth.load_config_retry'))!.trigger('click')
+    getLoginConfigApi.mockResolvedValue({ ...READY, captchaEnabled: true })
+    danger.mock.calls[0]![1]!.onAction!()
     await flushPromises()
-    expect(wrapper.find('[data-testid="login-config-failed"]').exists()).toBe(false)
     expect(submit().attributes('disabled')).toBeUndefined()
     expect(getCaptchaApi).toHaveBeenCalledTimes(1)
     expect(wrapper.find('img[src^="data:image/svg+xml"]').exists()).toBe(true)
+    // 按了「重试」的那条已随按钮收起，不再另撤
+    expect(dismiss).not.toHaveBeenCalled()
   })
 
-  it('重试在途时提示不撤、焦点留在「重试」钮上，取到后焦点移到第一个输入框', async () => {
+  it('重试取到后焦点移到第一个输入框', async () => {
+    const danger = vi.spyOn(toast, 'danger').mockReturnValue('config-notice')
     getLoginConfigApi.mockRejectedValueOnce(new Error('网络不可用'))
     const wrapper = await open(LOGIN_PATH, document.body.appendChild(document.createElement('div')))
-    const retry = wrapper.find('[data-testid="login-config-failed"]').findAll('button').find(button => button.text() === t('page.auth.load_config_retry'))!
-    let resolveConfig!: (config: unknown) => void
-    getLoginConfigApi.mockReturnValueOnce(new Promise((resolve) => {
-      resolveConfig = resolve
-    }))
-    const retryButton = retry.element as HTMLElement
-    retryButton.focus()
-    await retry.trigger('click')
-    expect(wrapper.find('[data-testid="login-config-failed"]').exists()).toBe(true)
-    expect(retry.attributes('aria-busy')).toBe('true')
-    expect(document.activeElement).toBe(retryButton)
-
-    resolveConfig({
-      loginMethods: ['password'],
-      oAuthProviders: [],
-      captchaEnabled: false,
-      registrationEnabled: false,
-    })
+    getLoginConfigApi.mockResolvedValueOnce(READY)
+    danger.mock.calls[0]![1]!.onAction!()
     await flushPromises()
-    expect(wrapper.find('[data-testid="login-config-failed"]').exists()).toBe(false)
     expect(document.activeElement).toBe(wrapper.find('input').element)
     wrapper.unmount()
+  })
+
+  it('重试仍取不到换一条新提示；离开登录页撤下还挂着的那条', async () => {
+    const danger = vi.spyOn(toast, 'danger').mockReturnValueOnce('first').mockReturnValueOnce('second')
+    const dismiss = vi.spyOn(toast, 'dismiss')
+    getLoginConfigApi.mockRejectedValueOnce(new Error('网络不可用')).mockRejectedValueOnce(new Error('还是不通'))
+    const wrapper = await open(LOGIN_PATH)
+    danger.mock.calls[0]![1]!.onAction!()
+    await flushPromises()
+    expect(danger).toHaveBeenCalledTimes(2)
+    expect(danger.mock.calls[1]![1]).toMatchObject({ description: '还是不通' })
+    wrapper.unmount()
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(dismiss).toHaveBeenCalledWith('second')
   })
 })
