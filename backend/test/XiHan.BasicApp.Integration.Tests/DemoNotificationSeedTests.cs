@@ -277,20 +277,13 @@ public sealed class DemoNotificationSeedTests : IDisposable
         await server.RunSeedersAsync();
         var admin = await LoginAsync(server, DemoRoster.AdminUserName);
         var superadmin = await SuperAdminAsync(server);
-        foreach (var (code, name) in new[] { ("acme", "艾克米贸易"), ("orbit", "轨道物流"), ("lumen", "流明设计"), ("delta", "德尔塔咨询"), ("nova", "新星供应链") })
-        {
-            var (party, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties", $$"""{"code":"{{code}}","name":"{{name}}","category":"partner"}""", admin));
-            Assert.True(party.StatusCode == HttpStatusCode.Created, body.ToString());
-        }
-
-        // 有了外部主体，再跑一遍才写群绑定：已生效、等确认、绑定码未用都有
-        await server.RunSeedersAsync();
+        // 身份演示种子写了外部主体，群绑定随之写出（每侧至多五个主体）：已生效、等确认、绑定码未用都有
         var bindings = await ListAsync(server, "/api/telegram-chat-bindings:list", admin);
         Assert.Equal(5, bindings.Count);
         Assert.Equal(["Active", "AwaitingConfirmation", "CodeIssued"], Distinct(bindings, "status").Order(StringComparer.Ordinal));
         Assert.All(bindings, static b => Assert.Equal("identity.external-party", Text(b, "ownerKind")));
 
-        // 第三遍什么都不新增
+        // 再跑一遍什么都不新增
         var before = await CountsAsync(server, admin, superadmin);
         await server.RunSeedersAsync();
         Assert.Equal(before, await CountsAsync(server, admin, superadmin));

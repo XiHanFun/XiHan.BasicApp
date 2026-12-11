@@ -52,9 +52,9 @@ public sealed class DemoFilesSeedTests : IDisposable
         await server.RunSeedersAsync();
         var admin = await LoginAsync(server, "admin", "Demo@123456", "demo");
 
-        // 演示租户：上传的文件 30 份（含一份秒传），另有导出中心的结果文件
+        // 演示租户：上传的文件 30 份（含一份秒传），另有导出中心的结果文件与聊天附件
         var files = await ListAsync(server, "/api/files:list", admin);
-        var library = files.Where(f => f.GetProperty("source").GetString() != "export").ToList();
+        var library = files.Where(f => f.GetProperty("source").GetString() is not ("export" or "chat")).ToList();
         Assert.Equal(30, library.Count);
         Assert.Equal(30, Distinct(library, "originalName").Count);
         Assert.Equal(["Archive", "Audio", "Document", "Image", "Other"], Distinct(library, "kind").Order(StringComparer.Ordinal));
