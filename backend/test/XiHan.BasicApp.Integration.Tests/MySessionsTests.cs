@@ -131,8 +131,13 @@ public sealed class MySessionsTests : IDisposable
         // 在线时长按会话算（模仿会话不算本人的），各时段与趋势都带上
         Assert.True(activityBody.GetProperty("thisMonth").GetProperty("onlineSeconds").GetInt64() >= activityBody.GetProperty("today").GetProperty("onlineSeconds").GetInt64());
         Assert.All(activityBody.GetProperty("trend").EnumerateArray(), static d => Assert.True(d.GetProperty("onlineMinutes").GetInt32() >= 0));
+        // 演示管理员本月的登录：这次登录加上演示日志里他本月成功的登录（被模仿不算）
+        var monthStart = new DateTimeOffset(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        var demoUserId = demoLogin.GetProperty("user").GetProperty("id").GetString();
+        var (_, demoLogins) = await PostAsync(server, "/api/login-logs:list", $$"""{"filters":[{"field":"userId","operator":"eq","value":"{{demoUserId}}"},{"field":"event","operator":"eq","value":"Login"},{"field":"succeeded","operator":"eq","value":"true"},{"field":"occurredAt","operator":"ge","value":"{{monthStart:O}}"}]}""", demo);
         var (_, demoActivity) = await GetAsync(server, "/api/my-activity:summary", demo);
-        Assert.Equal(1, demoActivity.GetProperty("thisMonth").GetProperty("logins").GetInt32());
+        Assert.Single(demoLogins.GetProperty("items").EnumerateArray(), static e => !e.GetProperty("traceId").GetString()!.StartsWith("de30", StringComparison.Ordinal));
+        Assert.Equal(demoLogins.GetProperty("total").GetInt32(), demoActivity.GetProperty("thisMonth").GetProperty("logins").GetInt32());
         var (badZone, badZoneBody) = await GetAsync(server, "/api/my-activity:summary?timeZone=Mars/Olympus", current);
         Assert.Equal((HttpStatusCode.BadRequest, "AUDITING_VALIDATION_105"), (badZone, badZoneBody.GetProperty("code").GetString()));
     }
