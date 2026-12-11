@@ -154,6 +154,9 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<MessageDispatcher>();
         context.Services.AddSeeder<MessageTemplateSeeder>();
         context.Services.AddSeeder<DemoNotificationSeeder>();
+        context.Services.AddSeeder<DemoChannelSeeder>();
+        context.Services.AddSeeder<DemoNoticeSeeder>();
+        context.Services.AddSeeder<DemoBroadcastSeeder>();
         context.Services.AddPermissionCatalog("notification", NotificationPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         NotificationFieldSecurity.Register(context.Services);
