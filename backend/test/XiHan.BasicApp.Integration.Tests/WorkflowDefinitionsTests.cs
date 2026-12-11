@@ -5,6 +5,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
@@ -280,7 +281,8 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         await server.RunSeedersAsync();
         var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo")).GetProperty("accessToken").GetString()!;
         var definitions = await ListAsync(server, "workflow-definitions", admin);
-        Assert.Equal(WorkflowDemoSeeder.Names.Order(StringComparer.Ordinal), definitions.Select(static d => d.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
+        // 演示数据里有待审批的授权申请，内置的授权申请流程随第一次发起登记
+        Assert.Equal(WorkflowDemoSeeder.Names.Append(PermissionRequestStore.BusinessCode).Order(StringComparer.Ordinal), definitions.Select(static d => d.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
         Assert.All(definitions, static d => Assert.Equal(("Published", 1), (d.GetProperty("status").GetString(), d.GetProperty("version").GetInt32())));
 
         // 发起中心：绑定表单的演示流程填演示模板「请假申请单」，主管意见在开始节点隐藏；管理员填好即可发起
