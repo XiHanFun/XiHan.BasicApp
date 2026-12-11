@@ -43,7 +43,7 @@ namespace XiHan.BasicApp.Workflow;
 /// <remarks>
 /// 引擎、定义目录与存储是框架的数据库工作流（宿主恒装，能力 <c>workflow.execution@1</c>）；本包登记组织类受理人（角色、部门、部门负责人、岗位、发起人主管与主管链）、
 /// 审批业务登记表（各包经 Contracts 的 <c>AddWorkflowBusiness</c> 登记，同一业务码两次即启动失败）、定义与实例的管理操作、选人操作、权限目录与页面，
-/// 以及演示数据打开时在演示租户里建四个演示流程。宿主按 <c>BasicApp:Modules:Workflow:Enabled</c> 装配
+/// 以及演示数据打开时在演示租户里建演示流程及其多个版本、常用意见、审批代理，并经引擎发起与办理一批演示实例。宿主按 <c>BasicApp:Modules:Workflow:Enabled</c> 装配
 /// </remarks>
 public sealed class WorkflowFeature : IFeature
 {
@@ -150,6 +150,10 @@ public sealed class WorkflowFeature : IFeature
 
         context.Services.AddReportDataset<WorkflowInstanceReportDataset>(WorkflowInstanceReportDataset.Definition);
         context.Services.AddSeeder<WorkflowDemoSeeder>();
+        context.Services.AddSeeder<DemoWorkflowOpinionSeeder>();
+        context.Services.AddSeeder<DemoWorkflowDelegationSeeder>();
+        context.Services.AddSeeder<DemoWorkflowVersionSeeder>();
+        context.Services.AddSeeder<DemoWorkflowInstanceSeeder>();
         context.Services.AddJob<ReceiptCleanupJob>(new JobName(ReceiptCleanupJob.Name), ReceiptCleanupJob.Schedule);
         context.AddGeneratedOperations();
     }
