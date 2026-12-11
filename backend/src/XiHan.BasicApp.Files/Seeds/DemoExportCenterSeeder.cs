@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Seeding;
@@ -215,9 +216,10 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
         var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
         var cancellationToken = context.CancellationToken;
+        // 名字是中文，IN 的值走参数：SqlSugar 拼成字面量时不带 N 前缀，SQL Server 的非中文排序规则下匹配不到
         var names = plan.Select(static t => t.TaskName).Distinct().ToList();
         var db = unitOfWork.ConnectionFor(typeof(SysExportTask));
-        var written = (await db.Queryable<SysExportTask>().ClearFilter().Where(t => t.TenantId == side && names.Contains(t.TaskName)).Select(t => new { t.RequesterId, t.TaskName }).ToListAsync(cancellationToken).ConfigureAwait(false))
+        var written = (await db.Queryable<SysExportTask>().ClearFilter().Where(t => t.TenantId == side && SqlFunc.ContainsArrayUseSqlParameters(names, t.TaskName)).Select(t => new { t.RequesterId, t.TaskName }).ToListAsync(cancellationToken).ConfigureAwait(false))
             .Select(static t => (t.RequesterId, t.TaskName))
             .ToHashSet();
         var tasks = new List<SysExportTask>();
@@ -319,7 +321,7 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         var cancellationToken = context.CancellationToken;
         var names = plan.Select(static h => h.FileName).Distinct().ToList();
         var db = unitOfWork.ConnectionFor(typeof(SysImportHistory));
-        var written = (await db.Queryable<SysImportHistory>().ClearFilter().Where(h => h.TenantId == side && names.Contains(h.FileName)).Select(h => new { h.UserId, h.PageCode, h.FileName }).ToListAsync(cancellationToken).ConfigureAwait(false))
+        var written = (await db.Queryable<SysImportHistory>().ClearFilter().Where(h => h.TenantId == side && SqlFunc.ContainsArrayUseSqlParameters(names, h.FileName)).Select(h => new { h.UserId, h.PageCode, h.FileName }).ToListAsync(cancellationToken).ConfigureAwait(false))
             .Select(static h => (h.UserId, h.PageCode, h.FileName))
             .ToHashSet();
         var histories = new List<SysImportHistory>();

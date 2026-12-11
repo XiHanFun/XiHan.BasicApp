@@ -15,6 +15,7 @@ using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
+using SqlFunc = SqlSugar.SqlFunc;
 
 namespace XiHan.BasicApp.Files.Seeds;
 
@@ -292,8 +293,9 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
 
         var cancellationToken = context.CancellationToken;
         var db = context.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysFile));
+        // 名字是中文，IN 的值走参数：SqlSugar 拼成字面量时不带 N 前缀，SQL Server 的非中文排序规则下匹配不到
         var names = plan.Select(static f => f.Name).ToList();
-        var written = (await db.Queryable<SysFile>().ClearFilter().Where(f => f.TenantId == side && names.Contains(f.OriginalName)).Select(f => f.OriginalName).ToListAsync(cancellationToken).ConfigureAwait(false))
+        var written = (await db.Queryable<SysFile>().ClearFilter().Where(f => f.TenantId == side && SqlFunc.ContainsArrayUseSqlParameters(names, f.OriginalName)).Select(f => f.OriginalName).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToHashSet(StringComparer.Ordinal);
         var users = await UsersOfAsync(context).ConfigureAwait(false);
         var service = context.Services.GetRequiredService<FileService>();

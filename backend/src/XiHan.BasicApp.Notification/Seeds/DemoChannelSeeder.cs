@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Notification;
@@ -293,8 +294,9 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
             });
         }
 
+        // 名字是中文，IN 的值走参数：SqlSugar 拼成字面量时不带 N 前缀，SQL Server 的非中文排序规则下匹配不到
         var names = _telegram.Select(static t => t.Name).ToList();
-        var known = await unitOfWork.ConnectionFor(typeof(SysTelegramBot)).Queryable<SysTelegramBot>().Where(b => names.Contains(b.Name)).Select(static b => b.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var known = await unitOfWork.ConnectionFor(typeof(SysTelegramBot)).Queryable<SysTelegramBot>().Where(b => SqlFunc.ContainsArrayUseSqlParameters(names, b.Name)).Select(static b => b.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var plan in _telegram.Where(p => !known.Contains(p.Name, StringComparer.Ordinal)))
         {
             fresh.TelegramBots.Add(new SysTelegramBot

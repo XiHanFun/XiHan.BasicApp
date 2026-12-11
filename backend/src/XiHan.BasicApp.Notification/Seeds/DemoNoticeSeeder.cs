@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Notification;
@@ -86,9 +87,10 @@ public sealed partial class DemoNoticeSeeder(ITenantScopeRunner runner, IIdGener
     {
         var side = SideRows.SideOf(context);
         var cancellationToken = context.CancellationToken;
+        // 名字是中文，IN 的值走参数：SqlSugar 拼成字面量时不带 N 前缀，SQL Server 的非中文排序规则下匹配不到
         var titles = plans.Select(static p => p.Title).ToList();
         var written = await context.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysNotification)).Queryable<SysNotification>()
-            .Where(n => n.TenantId == side && titles.Contains(n.Title))
+            .Where(n => n.TenantId == side && SqlFunc.ContainsArrayUseSqlParameters(titles, n.Title))
             .Select(static n => n.Title)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var missing = plans.Where(p => !written.Contains(p.Title, StringComparer.Ordinal)).ToList();

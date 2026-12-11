@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Notification;
@@ -131,9 +132,10 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
     private static async ValueTask<Result> WrittenTitlesAsync(InvocationContext context, HashSet<string> titles)
     {
         var side = SideRows.SideOf(context);
+        // 名字是中文，IN 的值走参数：SqlSugar 拼成字面量时不带 N 前缀，SQL Server 的非中文排序规则下匹配不到
         var wanted = _plans.Select(static p => p.Title).ToList();
         var found = await context.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysNotification)).Queryable<SysNotification>()
-            .Where(n => n.TenantId == side && wanted.Contains(n.Title))
+            .Where(n => n.TenantId == side && SqlFunc.ContainsArrayUseSqlParameters(wanted, n.Title))
             .Select(static n => n.Title)
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
         titles.UnionWith(found);
@@ -235,7 +237,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
         // 已送达的都去核对一遍副本：上次中途失败没建上的这次补上
         var titleList = _plans.Select(static p => p.Title).ToList();
         var rows = context.Services.GetRequiredService<SideRows>();
-        var sources = await rows.Query<SysNotification>(side).Where(n => titleList.Contains(n.Title) && n.IsPublished).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var sources = await rows.Query<SysNotification>(side).Where(n => SqlFunc.ContainsArrayUseSqlParameters(titleList, n.Title) && n.IsPublished).ToListAsync(cancellationToken).ConfigureAwait(false);
         var sourceIds = sources.Select(static n => n.Id).ToList();
         var delivered = sourceIds.Count == 0
             ? []
