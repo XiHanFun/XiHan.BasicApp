@@ -12,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Events;
+using XiHan.BasicApp.Contracts.MultiTenancy;
+using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Webhooks;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.OpenPlatform;
@@ -19,10 +21,12 @@ using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 using XiHan.BasicApp.OpenPlatform.Jobs;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Scheduling.Abstractions.Schedulers;
+using XiHan.Framework.Messaging.Abstractions.Envelopes;
 using XiHan.Framework.Messaging.Abstractions.Outbox;
 using XiHan.Framework.Messaging.Abstractions.Publishing;
 using XiHan.Framework.Messaging.InMemory;
@@ -36,7 +40,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 公开事件转成投递、签名「时间戳 \n 请求体」的 HMAC-SHA256；失败按配置的间隔经延迟消息重试，成功判定可要求响应体带约定文本；连续失败达到阈值自动停用并通知所属账号；
-/// 推送地址过出站策略；订阅方只看自己的，两侧互相看不到；管理员指定的所属账号须是本侧在用的；已结束的投递可以重推，过了保留期的被作业删掉；事件带调用方区域的名称
+/// 推送地址过出站策略；订阅方只看自己的，两侧互相看不到；管理员指定的所属账号须是本侧在用的；已结束的投递可以重推，过了保留期的被作业删掉；事件带调用方区域的名称；种子引起的事件不推送
 /// 假的接收方顶替具名 HttpClient 的主处理器（地址策略的用例不顶替）
 /// </remarks>
 public sealed class OutboundWebhooksTests : IDisposable
@@ -241,6 +245,36 @@ public sealed class OutboundWebhooksTests : IDisposable
         var blocked = await DeliveryAsync(server, platform, d => d.GetProperty("id").GetString() == ids[0].ToString() && d.GetProperty("status").GetString() == "Failed");
         Assert.Equal(("Blocked", 1), (blocked.GetProperty("failure").GetString(), blocked.GetProperty("attempts").GetInt32()));
         Assert.Equal(JsonValueKind.Null, blocked.GetProperty("responseStatus").ValueKind);
+    }
+
+    [Fact]
+    public async Task EventsRaisedBySeeding_AreNotPushed()
+    {
+        var receiver = new Receiver();
+        var target = new SeedingEvents();
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Services.PostConfigure<HttpClientFactoryOptions>(WebhookSender.HttpClientName, options => options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = receiver));
+            builder.Services.AddSingleton(target);
+            builder.Services.AddSeeder<SeedingEventsSeeder>();
+        });
+        await using var _ = server;
+        await CreateAsync(server, platform, "platform-side", "https://receiver.example.test/platform", [Quiet]);
+        await CreateAsync(server, tenant, "tenant-side", "https://receiver.example.test/tenant", [Quiet]);
+
+        // 种子在平台一侧与租户作用域里各发一条，之后两侧的业务调用各发一条
+        target.Tenant = "contoso";
+        await server.RunSeedersAsync([SeedingEventsSeeder.SeederName]);
+        Assert.True((await SettingsTestHost.InvokeAsync(server, null, ctx => ctx.Services.GetRequiredService<IMessagePublisher>().PublishAsync(Quiet, SeedingEventsSeeder.Envelope("live"), ctx.CancellationToken))).IsSuccess);
+        Assert.True((await SettingsTestHost.InvokeAsync(server, "contoso", ctx => ctx.Services.GetRequiredService<IMessagePublisher>().PublishAsync(Quiet, SeedingEventsSeeder.Envelope("live"), ctx.CancellationToken))).IsSuccess);
+        await EventuallyAsync(() => receiver.All.Count >= 2);
+
+        // 种子的两条先发：等过一阵也没有转成投递
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        Assert.All(receiver.All, static r => Assert.Contains("\"marker\":\"live\"", r.Body, StringComparison.Ordinal));
+        Assert.Equal(["/platform", "/tenant"], receiver.All.Select(static r => r.Url.AbsolutePath).Order(StringComparer.Ordinal));
+        Assert.Single(await DeliveriesAsync(server, platform));
+        Assert.Single(await DeliveriesAsync(server, tenant));
     }
 
     [Fact]
@@ -523,6 +557,51 @@ public sealed class OutboundWebhooksTests : IDisposable
         Assert.Equal(expected, received.Headers[WebhookProtocol.SignatureHeader]);
         var sent = DateTimeOffset.FromUnixTimeSeconds(long.Parse(timestamp, CultureInfo.InvariantCulture));
         Assert.True((DateTimeOffset.UtcNow - sent).Duration() < TimeSpan.FromMinutes(1));
+    }
+
+    /// <summary>
+    /// 种子要在哪个租户里发事件
+    /// </summary>
+    /// <remarks>
+    /// 起服务时种子全跑一遍，那时还没有这个租户：没给就不发
+    /// </remarks>
+    private sealed class SeedingEvents
+    {
+        public string? Tenant { get; set; }
+    }
+
+    /// <summary>
+    /// 在平台一侧与指定租户的作用域里各发一条事件的种子
+    /// </summary>
+    private sealed class SeedingEventsSeeder(SeedingEvents target, ITenantScopeRunner tenants) : ISeeder
+    {
+        public const string SeederName = "test.seeding-events";
+
+        public string Name => SeederName;
+
+        public int Order => SeedOrders.Demo + 999;
+
+        public static MessageEnvelope Envelope(string marker) => new()
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Source = "/" + Quiet,
+            Type = Quiet,
+            Data = Encoding.UTF8.GetBytes($$"""{"marker":"{{marker}}"}"""),
+        };
+
+        public async ValueTask<Result> SeedAsync(InvocationContext context)
+        {
+            if (target.Tenant is not { } tenant)
+            {
+                return Result.Success();
+            }
+
+            // 租户作用域先写完再写外层：SQLite 同时只能有一个写事务
+            var published = await tenants.RunAsync(tenant, ctx => ctx.Services.GetRequiredService<IMessagePublisher>().PublishAsync(Quiet, Envelope("seeded"), ctx.CancellationToken), context.CancellationToken);
+            return published.IsFailure
+                ? published
+                : await context.Services.GetRequiredService<IMessagePublisher>().PublishAsync(Quiet, Envelope("seeded"), context.CancellationToken);
+        }
     }
 
     private static Task EventuallyAsync(Func<bool> condition) => EventuallyAsync(() => Task.FromResult(condition()));

@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Runtime.Seeding;
 /// 种子运行器：按 <c>Order</c> 依次执行已登记的种子
 /// </summary>
 /// <remarks>
-/// 把已登记的 <see cref="ISeeder"/> 按 <c>Order</c> 排序，每个在一次独立调用（完整管道、自己的工作单元、无租户）里执行；任一失败即停止并返回该失败
+/// 把已登记的 <see cref="ISeeder"/> 按 <c>Order</c> 排序，每个在一次独立调用（完整管道、自己的工作单元、无租户、带 <see cref="SeedCorrelation"/> 的关联 ID）里执行；任一失败即停止并返回该失败
 /// 由宿主的 <c>seed</c> 命令调用，要求应用处于服务状态
 /// </remarks>
 public sealed partial class SeedRunner
@@ -61,7 +61,7 @@ public sealed partial class SeedRunner
             // 每个种子一个作用域：仓储与工作单元是作用域服务，种子之间互不共享事务
             await using var scope = _scopes.CreateAsyncScope();
             var seeder = scope.ServiceProvider.GetServices<ISeeder>().First(s => string.Equals(s.Name, name, StringComparison.Ordinal));
-            var context = App.CreateContext(scope.ServiceProvider, cancellationToken);
+            var context = App.CreateContext(scope.ServiceProvider, new InvocationContextOptions { Baggage = new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Correlation] = SeedCorrelation.For(name) } }, cancellationToken);
             var outcome = await _app.InvokeAsync(context, async ctx => ctx.SetOutcome(await seeder.SeedAsync(ctx).ConfigureAwait(false))).ConfigureAwait(false);
             if (outcome.IsFailure)
             {
