@@ -95,6 +95,7 @@ public sealed class TenancyFeature : IFeature
         context.Services.AddScoped<IPermissionReferences, EditionPermissionReferences>();
         context.Services.AddSeeder<EditionSeeder>();
         context.Services.AddSeeder<DemoTenantSeeder>();
+        context.Services.AddSeeder<DemoTenancySeeder>();
         context.Services.AddJob<TenantExpiryJob>(new JobName(TenantExpiryJob.Name), TenantExpiryJob.Schedule);
 
         // 到期提醒：到期前按参数的提醒点发给租户管理员与平台运营，每个到期时间的每个提醒点只发一次
