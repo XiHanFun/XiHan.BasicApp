@@ -11,6 +11,8 @@
 
 种子与后台作业不受只读影响，两个开关可以同时打开；种子按[首次初始化](./initialization)执行一次（`seed` 命令或 `BasicApp:Seed:RunOnStartup`）。只读放行哪些操作见[配置](../configuration#basicapp-demo)。
 
+演示数据是中文的：中文演示站在执行种子前把缺省语言 `XiHan:Localization:DefaultLocale` 设为 `zh-CN`（Compose 在 `x-backend-env` 里加 `XiHan__Localization__DefaultLocale: zh-CN`）。演示成员没有界面语言偏好，种子与定时器触发的流程待办、抄送等提醒按缺省语言写，缺省的 `en-US` 下是英文。
+
 系统参数 `identity.password` 的首次登录改密保持关闭（缺省即关）：演示账号都标记为由他人设置的密码，打开后要先改密，而只读环境里改密被拒，访客就进不去。
 
 打开只读之前，用 `superadmin` 在「站点设置」（`/settings/site`）把登录页的说明写成下面的演示账号与密码，访客在登录页就能看到；只读打开后站点设置也改不了。
