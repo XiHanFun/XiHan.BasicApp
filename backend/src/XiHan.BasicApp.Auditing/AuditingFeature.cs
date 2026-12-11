@@ -7,6 +7,7 @@ using XiHan.BasicApp.Auditing.Infrastructure;
 using XiHan.BasicApp.Auditing.Jobs;
 using XiHan.BasicApp.Auditing.Middleware;
 using XiHan.BasicApp.Auditing.Queries;
+using XiHan.BasicApp.Auditing.Seeds;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
@@ -15,6 +16,7 @@ using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Auditing.Abstractions.Pipeline;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
@@ -106,6 +108,7 @@ public sealed class AuditingFeature : IHostedFeature, IDisposable
         AuditingFieldSecurity.Register(context.Services);
         context.Services.AddPageCatalog("auditing", AuditingPages.All);
         context.Services.AddConfigCatalog("auditing", [AuditLogOptions.RetentionDaysConfig]);
+        context.Services.AddSeeder<DemoAuditLogSeeder>();
         foreach (var permission in AuditingPermissions.All)
         {
             context.AddPermission(permission.ToDefinition());
