@@ -301,10 +301,14 @@ public sealed class DemoNotificationSeedTests : IDisposable
         var counts = new List<string>();
         foreach (var token in new[] { admin, superadmin })
         {
-            foreach (var path in new[] { "notifications", "inbox", "emails", "sms", "message-templates", "email-configs", "sms-configs", "bot-configs", "telegram-chat-bindings" })
+            foreach (var path in new[] { "notifications", "emails", "sms", "message-templates", "email-configs", "sms-configs", "bot-configs", "telegram-chat-bindings" })
             {
                 counts.Add($"{path}={(await ListAsync(server, $"/api/{path}:list", token)).Count}");
             }
+
+            // 收件箱只数种子写的通知：流程待办与登录提醒由事件异步写入，种子跑完时还在陆续到
+            var seeded = (await ListAsync(server, "/api/notifications:list", token)).Select(static n => Text(n, "id")).ToHashSet(StringComparer.Ordinal);
+            counts.Add($"inbox={(await ListAsync(server, "/api/inbox:list", token)).Count(i => seeded.Contains(Text(i, "notificationId")))}");
         }
 
         counts.Add($"telegram-bots={(await ListAsync(server, "/api/telegram-bots:list", superadmin)).Count}");
