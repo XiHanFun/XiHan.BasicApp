@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.login-matrix",
+  "title": "登录事件分布",
+  "description": "所选日期内每个登录名的各类登录事件次数；不选日期即最近 7 天。",
+  "parameters": [
+    { "name": "from", "type": "date", "title": "起始日期" },
+    { "name": "to", "type": "date", "title": "结束日期" }
+  ],
+  "datasets": [
+    {
+      "id": "auditing.login-logs",
+      "title": "登录日志",
+      "fields": [
+        { "name": "userName", "type": "string", "title": "登录名" },
+        { "name": "event", "type": "string", "title": "事件编码" },
+        { "name": "succeeded", "type": "boolean", "title": "成功" },
+        { "name": "resultText", "type": "string", "title": "结果", "formula": "IF(succeeded, '成功', '失败')" }
+      ],
+      "parameters": [
+        { "name": "from", "type": "date", "title": "起始日期" },
+        { "name": "to", "type": "date", "title": "结束日期" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "crosstab",
+    "dataset": "auditing.login-logs",
+    "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+    "rows": [{ "id": "userName", "field": "userName", "title": "登录名" }],
+    "columns": [
+      { "id": "event", "field": "event", "title": "事件" },
+      { "id": "result", "field": "resultText", "title": "结果" }
+    ],
+    "measures": [{ "id": "count", "aggregate": "count", "title": "次数" }],
+    "rowTotals": { "grandTotal": true },
+    "columnTotals": { "subtotals": true, "grandTotal": true }
+  }
+}

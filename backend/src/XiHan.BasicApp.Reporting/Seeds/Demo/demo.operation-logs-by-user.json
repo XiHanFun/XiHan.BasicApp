@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.operation-logs-by-user",
+  "title": "操作日志（按操作人）",
+  "description": "所选日期内的操作按操作人分组，组尾给出次数与平均耗时；不选日期即最近 7 天。",
+  "parameters": [
+    { "name": "from", "type": "date", "title": "起始日期" },
+    { "name": "to", "type": "date", "title": "结束日期" }
+  ],
+  "datasets": [
+    {
+      "id": "auditing.operation-logs",
+      "title": "操作日志",
+      "fields": [
+        { "name": "occurredAt", "type": "datetime", "title": "发生时间" },
+        { "name": "userName", "type": "string", "title": "操作人" },
+        { "name": "operationId", "type": "string", "title": "操作" },
+        { "name": "resource", "type": "string", "title": "资源" },
+        { "name": "succeeded", "type": "boolean", "title": "成功" },
+        { "name": "errorCode", "type": "string", "title": "错误码" },
+        { "name": "durationMs", "type": "number", "title": "耗时（毫秒）" },
+        { "name": "clientIp", "type": "string", "title": "客户端地址" },
+        { "name": "resultText", "type": "string", "title": "结果", "formula": "IF(succeeded, '成功', '失败')" }
+      ],
+      "parameters": [
+        { "name": "from", "type": "date", "title": "起始日期" },
+        { "name": "to", "type": "date", "title": "结束日期" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "group",
+    "dataset": "auditing.operation-logs",
+    "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+    "groups": [{ "id": "user", "field": "userName", "title": "操作人" }],
+    "columns": [
+      { "id": "occurredAt", "field": "occurredAt", "width": 180, "summary": { "aggregate": "count" } },
+      { "id": "operationId", "field": "operationId" },
+      { "id": "resultText", "field": "resultText", "width": 100 },
+      { "id": "durationMs", "field": "durationMs", "width": 140, "summary": { "aggregate": "avg" } },
+      { "id": "errorCode", "field": "errorCode", "width": 160 },
+      { "id": "clientIp", "field": "clientIp", "width": 140 }
+    ],
+    "sort": [{ "field": "occurredAt", "direction": "desc" }]
+  }
+}

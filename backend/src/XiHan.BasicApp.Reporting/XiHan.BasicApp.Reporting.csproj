@@ -24,7 +24,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Localization/*.json" LogicalName="Localization/%(Filename)%(Extension)" />
-    <!-- 演示数据：3 张平台全局报表的定义 JSON -->
+    <!-- 演示数据：报表与大屏的定义 JSON，文件名即报表编码 -->
     <EmbeddedResource Include="Seeds/Demo/*.json" LogicalName="Demo/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
