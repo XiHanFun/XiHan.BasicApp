@@ -59,7 +59,8 @@ public sealed class ImpersonationTests : IDisposable
 
     private static async Task<List<JsonElement>> SecurityNoticesAsync(BasicAppTestServer server, string token)
     {
-        var (inbox, inboxBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbox:list", "{}", token));
+        // 按类型取：演示流程的几十条待办与安全通知同在时钟这一刻，不筛就可能把它挤出第一页
+        var (inbox, inboxBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbox:list", """{"filters":[{"field":"notificationType","operator":"eq","value":"Security"}]}""", token));
         Assert.Equal(HttpStatusCode.OK, inbox.StatusCode);
         return inboxBody.GetProperty("items").EnumerateArray().Where(static n => n.GetProperty("notificationType").GetString() == "Security" && !SecurityNoticeTests.IsSignInNotice(n)).ToList();
     }
