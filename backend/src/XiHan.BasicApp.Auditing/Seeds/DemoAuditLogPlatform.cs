@@ -238,10 +238,10 @@ internal sealed partial class DemoAuditLogScenes
     // 开放接口：四个对接方按各自的节奏调用，覆盖验签通过与各种签名失败
     private void OpenApiCalls()
     {
-        var erp = Client("demo-erp", "ERP 集成", "HmacSHA512", "10.30.0.21", "Apache-HttpClient/4.5.14 (Java/17.0.12)");
-        var bi = Client("demo-bi", "BI 报表同步", "HmacSHA256", "172.16.20.8", "okhttp/4.12.0");
-        var portal = Client("demo-portal", "客户门户", "HmacSHA256", "47.100.12.34", "axios/1.7.9");
-        var legacy = Client("demo-legacy", "旧版 OA 对接", "HmacSHA256", "192.168.50.17", "Java/1.8.0_392");
+        var erp = Client(DemoRoster.ErpAppKey, "ERP 集成", "HmacSHA512", "10.30.0.21", "Apache-HttpClient/4.5.14 (Java/17.0.12)");
+        var bi = Client(DemoRoster.BiAppKey, "BI 报表同步", "HmacSHA256", "172.16.20.8", "okhttp/4.12.0");
+        var portal = Client(DemoRoster.PortalAppKey, "客户门户", "HmacSHA256", "47.100.12.34", "axios/1.7.9");
+        var legacy = Client(DemoRoster.LegacyAppKey, "旧版 OA 对接", "HmacSHA256", "192.168.50.17", "Java/1.8.0_392");
         const string Ping = "open.ping";
         const string Echo = "open.echo";
 
@@ -304,7 +304,7 @@ internal sealed partial class DemoAuditLogScenes
         Bad(legacy, _b.Local(_b.Workday(4), 9.73), Ping, Fail("OPENPLATFORM_VALIDATION_002", "openplatform.signing.nonce_invalid"), false, false);
 
         // 已下线的 CRM 对接还在用旧 AppKey
-        Bad(portal with { Ip = "203.0.113.77", UserAgent = "python-requests/2.31.0" }, _b.Local(_b.Workday(7), 2.4), Ping, Fail("OPENPLATFORM_DENIED_003", "openplatform.signing.access_key_invalid"), false, false, "demo-crm");
+        Bad(portal with { Ip = "203.0.113.77", UserAgent = "python-requests/2.31.0" }, _b.Local(_b.Workday(7), 2.4), Ping, Fail("OPENPLATFORM_DENIED_003", "openplatform.signing.access_key_invalid"), false, false, "ak_demoCrmRetired0000000001");
     }
 
     private DemoAuditClient Client(string appKey, string appName, string algorithm, string ip, string userAgent)

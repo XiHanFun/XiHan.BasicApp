@@ -29,6 +29,29 @@ public static class DemoRoster
     public const string Password = "Demo@123456";
 
     /// <summary>
+    /// 演示对接方「ERP 集成」的开放接口 AppKey
+    /// </summary>
+    /// <remarks>
+    /// 四个对接方的 AppKey 由 Identity 的演示种子写成凭证，审计的演示种子按它们写开放接口调用日志
+    /// </remarks>
+    public const string ErpAppKey = "ak_demoErpIntegration000001";
+
+    /// <summary>
+    /// 演示对接方「BI 报表同步」的开放接口 AppKey
+    /// </summary>
+    public const string BiAppKey = "ak_demoBiReportSync00000001";
+
+    /// <summary>
+    /// 演示对接方「客户门户」的开放接口 AppKey
+    /// </summary>
+    public const string PortalAppKey = "ak_demoCustomerPortal000001";
+
+    /// <summary>
+    /// 演示对接方「旧版 OA 对接」的开放接口 AppKey
+    /// </summary>
+    public const string LegacyAppKey = "ak_demoLegacyOa000000000001";
+
+    /// <summary>
     /// 演示数据的说明，写进租户、部门等带说明字段的首行
     /// </summary>
     public const string Remark = "打开 BasicApp:Seed:EnableDemoData 时写入的演示数据。";

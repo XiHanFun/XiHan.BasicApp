@@ -78,7 +78,7 @@ public sealed class DemoIdentityAccessSeedTests : IDisposable
 
         // 开放接口凭证：启用、停用、从未调用、限流覆盖都有，都挂在演示租户的成员名下
         var credentials = await ItemsAsync(server, "/api/api-credentials:list", admin);
-        Assert.Equal(9, credentials.Count);
+        Assert.Equal(10, credentials.Count);
         Assert.Equal(new HashSet<bool> { true, false }, credentials.Select(static c => c.GetProperty("isEnabled").GetBoolean()).ToHashSet());
         Assert.Contains(credentials, c => c.GetProperty("lastUsedAt").ValueKind == JsonValueKind.Null);
         var orders = Assert.Single(credentials, c => c.GetProperty("name").GetString() == "订单同步服务");

@@ -166,7 +166,7 @@ public sealed partial class DemoAuditLogSeeder(
 
         if (context.Services.GetService<IApiCredentialDirectory>() is { } credentials)
         {
-            foreach (var appKey in new[] { "demo-portal", "demo-erp", "demo-bi", "demo-legacy" })
+            foreach (var appKey in new[] { DemoRoster.PortalAppKey, DemoRoster.ErpAppKey, DemoRoster.BiAppKey, DemoRoster.LegacyAppKey })
             {
                 if (await credentials.FindAsync(appKey, context.CancellationToken).ConfigureAwait(false) is { } credential)
                 {

@@ -93,7 +93,12 @@ public sealed class DemoAuditingSeedTests : IDisposable
 
         await AssertCoversAsync(server, demo, "open-api-logs", "succeeded", "true");
         await AssertCoversAsync(server, demo, "open-api-logs", "signatureValid", "true", "false");
-        await AssertCoversAsync(server, demo, "open-api-logs", "clientId", "demo-erp", "demo-bi", "demo-portal", "demo-legacy");
+        await AssertCoversAsync(server, demo, "open-api-logs", "clientId", DemoRoster.ErpAppKey, DemoRoster.BiAppKey, DemoRoster.PortalAppKey, DemoRoster.LegacyAppKey);
+        // 调用日志记着身份种子写的凭证：名称与持有人对得上凭证页
+        foreach (var (appKey, appName, owner) in new[] { (DemoRoster.ErpAppKey, "ERP 集成", "xiaoyan"), (DemoRoster.BiAppKey, "BI 报表同步", "sunhao"), (DemoRoster.PortalAppKey, "客户门户", "tangmin"), (DemoRoster.LegacyAppKey, "旧版 OA 对接", "jiangbo") })
+        {
+            Assert.All(await ItemsAsync(server, demo, "open-api-logs", ("clientId", "eq", appKey)), l => Assert.Equal((appName, owner), (l.GetProperty("appName").GetString(), l.GetProperty("userName").GetString())));
+        }
         await AssertCoversAsync(server, demo, "diff-logs", "kind", "Insert");
         await AssertCoversAsync(server, demo, "condition-hits", "source", "AccessPolicy", "PermissionCondition");
         await AssertCoversAsync(server, demo, "condition-hits", "phase", "AfterAuthentication", "Login", "Authorization");

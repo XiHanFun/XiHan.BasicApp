@@ -197,11 +197,12 @@ public sealed class DemoIdentitySeeder(
         new(DemoRoster.TenantId, "wuting", "订单同步服务", true, 0.2, 60, (1200, 60)),
         new(DemoRoster.TenantId, "wuting", "测试环境联调", false, 480, 90, null),
         new(DemoRoster.TenantId, "sunhao", "CI 部署流水线", true, 20, 120, (300, 60)),
-        new(DemoRoster.TenantId, "sunhao", "旧版报表导出", false, 1100, 300, null),
+        new(DemoRoster.TenantId, "sunhao", "BI 报表同步", true, 10, 300, null, DemoRoster.BiAppKey),
         new(DemoRoster.TenantId, "yuhang", "监控告警推送", true, 2, 45, null),
         new(DemoRoster.TenantId, "yuhang", "备份巡检脚本", true, null, 3, null),
-        new(DemoRoster.TenantId, "xiaoyan", "财务对账接口", true, 70, 25, null),
-        new(DemoRoster.TenantId, "tangmin", "CRM 线索同步", true, 5, 14, (60, 60)),
+        new(DemoRoster.TenantId, "xiaoyan", "ERP 集成", true, 70, 25, null, DemoRoster.ErpAppKey),
+        new(DemoRoster.TenantId, "tangmin", "客户门户", true, 5, 14, (60, 60), DemoRoster.PortalAppKey),
+        new(DemoRoster.TenantId, "jiangbo", "旧版 OA 对接", true, null, 400, null, DemoRoster.LegacyAppKey),
         new(DemoRoster.TenantId, "linxue", "市场活动表单回传", false, 980, 200, null),
         new(TenantIds.Platform, "platform.ops", "租户巡检脚本", true, 1, 30, null),
         new(TenantIds.Platform, "platform.dev", "外包对接（已停用）", false, 1450, 100, null),
@@ -581,7 +582,7 @@ public sealed class DemoIdentitySeeder(
                 Id = ids.NewId(),
                 UserId = user.Id,
                 Name = plan.Name,
-                AppKey = "ak_" + RandomNumberGenerator.GetString(Alphabet, 24),
+                AppKey = plan.AppKey ?? "ak_" + RandomNumberGenerator.GetString(Alphabet, 24),
                 SecretCipher = secrets.Protect(ApiCredentialService.SecretPurpose, "sk_" + RandomNumberGenerator.GetString(Alphabet, 43)),
                 IsEnabled = plan.Enabled,
                 LastUsedAt = plan.LastUsedHours is { } hours ? HoursAgo(now, hours) : null,
@@ -774,7 +775,7 @@ public sealed class DemoIdentitySeeder(
 
     private sealed record SessionPlan(string TenantId, string UserName, int Client, double IssuedHours, double SeenHours, SessionEnd End = SessionEnd.Active, string? Reason = null, string? Side = null, string? Impersonator = null);
 
-    private sealed record CredentialPlan(string TenantId, string UserName, string Name, bool Enabled, double? LastUsedHours, int CreatedDaysAgo, (int Permits, int PeriodSeconds)? RateLimit);
+    private sealed record CredentialPlan(string TenantId, string UserName, string Name, bool Enabled, double? LastUsedHours, int CreatedDaysAgo, (int Permits, int PeriodSeconds)? RateLimit, string? AppKey = null);
 
     private sealed record PartyPlan(string TenantId, string Code, string Name, string Category, bool Active, int CreatedDaysAgo, string? Remark, IReadOnlyList<AccountPlan> Accounts);
 
