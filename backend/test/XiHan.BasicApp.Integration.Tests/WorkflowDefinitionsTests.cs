@@ -279,9 +279,12 @@ public sealed class WorkflowDefinitionsTests : IDisposable
         await server.RunSeedersAsync();
         await server.RunSeedersAsync();
         var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo")).GetProperty("accessToken").GetString()!;
-        var definitions = await ListAsync(server, "workflow-definitions", admin);
-        Assert.Equal(WorkflowDemoSeeder.Names.Order(StringComparer.Ordinal), definitions.Select(static d => d.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
-        Assert.All(definitions, static d => Assert.Equal(("Published", 1), (d.GetProperty("status").GetString(), d.GetProperty("version").GetInt32())));
+        // 五个演示流程各发布第 1 版；演示版本种子另建用章申请三个版本、归档的加班申请与报销的第 2 版草稿
+        var definitions = (await ListAsync(server, "workflow-definitions", admin)).Select(static d => $"{d.GetProperty("name").GetString()} v{d.GetProperty("version").GetInt32()} {d.GetProperty("status").GetString()}").ToList();
+        Assert.All(WorkflowDemoSeeder.Names, name => Assert.Contains($"{name} v1 Published", definitions));
+        Assert.Equal(
+            ["demo-expense v1 Published", "demo-expense v2 Draft", "demo-leave v1 Published", "demo-leave-form v1 Published", "demo-onboarding v1 Published", "demo-overtime v1 Archived", "demo-procurement v1 Published", "demo-seal v1 Disabled", "demo-seal v2 Published", "demo-seal v3 Draft"],
+            definitions.Order(StringComparer.Ordinal));
 
         // 发起中心：绑定表单的演示流程填演示模板「请假申请单」，主管意见在开始节点隐藏；管理员填好即可发起
         var launch = Assert.Single((await SendAsync(server, HttpMethod.Get, "/api/workflow-launches", null, admin)).Body.GetProperty("items").EnumerateArray());

@@ -290,6 +290,7 @@ public sealed class WorkflowApprovalsTests : IDisposable
             => await SettingsTestHost.InvokeAsync(server, "demo", async ctx => (await ctx.Services.GetRequiredService<IWorkflowEngine>().FindInstanceAsync(id, ctx.CancellationToken)).ValueOrThrow().ValueOrThrow());
 
         // 每一轮办掉一条待办（按给的结论，null 即不办）后重新取待办（驳回会撤掉并行分支上的待办）；没有可办的时钟往前拨、轮询一次到期的等待
+        // 只办这个实例及其子流程的待办：演示实例种子给演示成员留着别的待办
         async Task<List<string>> DriveAsync(string id, Func<UserTask, string?> decide, bool advance = true)
         {
             var handled = new List<string>();
@@ -302,12 +303,26 @@ public sealed class WorkflowApprovalsTests : IDisposable
 
                 var next = await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
                 {
+                    var engine = ctx.Services.GetRequiredService<IWorkflowEngine>();
+                    var tree = new HashSet<string>(StringComparer.Ordinal) { id };
+                    var parents = new Queue<string>([id]);
+                    while (parents.TryDequeue(out var parent))
+                    {
+                        foreach (var child in (await engine.ListInstancesAsync(new WorkflowInstanceQuery { ParentInstanceId = parent, Take = 1000 }, ctx.CancellationToken)).ValueOrThrow())
+                        {
+                            if (tree.Add(child.Id))
+                            {
+                                parents.Enqueue(child.Id);
+                            }
+                        }
+                    }
+
                     var tasks = ctx.Services.GetRequiredService<IWorkflowTaskService>();
                     foreach (var (name, user) in people)
                     {
                         foreach (var task in (await tasks.QueryAsync(new UserTaskQuery { AssigneeId = user, Take = UserTaskQuery.MaxTake }, ctx.CancellationToken)).ValueOrThrow().Items)
                         {
-                            if (decide(task) is { } decision)
+                            if (tree.Contains(task.InstanceId) && decide(task) is { } decision)
                             {
                                 return (Name: name, User: user, Task: task, Decision: decision);
                             }
