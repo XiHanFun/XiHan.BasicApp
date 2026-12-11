@@ -78,7 +78,7 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
     };
 
     /// <inheritdoc />
-    public string Name => "forms.demo.library";
+    public string Name => "forms.demo-library";
 
     /// <inheritdoc />
     public int Order => SeedOrders.Demo + (SeedOrders.ModuleOffset * 3) + 7;

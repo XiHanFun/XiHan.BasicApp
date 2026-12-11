@@ -66,7 +66,7 @@ public sealed class DemoIdentitySeeder(
     // 访客常用的演示账号：不开双因素、不锁、不限多端，也不登记设备（真实登录记成首台设备，不触发新设备提醒）
     private static readonly HashSet<string> _guestAccounts = new(StringComparer.Ordinal)
     {
-        SeedOptions.SuperAdminUserName, DemoRoster.AdminUserName, "platform.ops", "platform.support", "platform.audit", "manager", "lead", "hr", "clerk",
+        SeedOptions.SuperAdminUserName, DemoRoster.AdminUserName, "platform.ops", "platform.support", "platform.audit", "manager", "lead", "hr",
     };
 
     // 登录过的客户端：办公网地址查不到属地，公网地址带属地；最后一个是出差时的境外访问

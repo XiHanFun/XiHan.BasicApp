@@ -50,7 +50,7 @@ public sealed class DemoReportScreensSeeder(
     ];
 
     /// <inheritdoc />
-    public string Name => "reporting.demo.screens";
+    public string Name => "reporting.demo-screens";
 
     /// <inheritdoc />
     public int Order => SeedOrders.Demo + (SeedOrders.ModuleOffset * 6) + 2;

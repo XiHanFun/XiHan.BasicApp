@@ -64,7 +64,7 @@ public sealed class DemoPrintTemplateScopesSeeder(SqlSugarUnitOfWork unitOfWork,
     ];
 
     /// <inheritdoc />
-    public string Name => "printing.demo.scopes";
+    public string Name => "printing.demo-scopes";
 
     /// <inheritdoc />
     public int Order => SeedOrders.Demo + (SeedOrders.ModuleOffset * 5) + 1;

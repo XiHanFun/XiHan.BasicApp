@@ -55,7 +55,7 @@ public sealed class DemoReportStatesSeeder(
     ];
 
     /// <inheritdoc />
-    public string Name => "reporting.demo.states";
+    public string Name => "reporting.demo-states";
 
     /// <inheritdoc />
     public int Order => SeedOrders.Demo + (SeedOrders.ModuleOffset * 6) + 1;

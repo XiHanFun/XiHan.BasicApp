@@ -105,7 +105,7 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
     ];
 
     /// <inheritdoc />
-    public string Name => "files.demo.export-center";
+    public string Name => "files.demo-export-center";
 
     /// <inheritdoc />
     public int Order => SeedOrders.Demo + (SeedOrders.ModuleOffset * 3) + 6;
