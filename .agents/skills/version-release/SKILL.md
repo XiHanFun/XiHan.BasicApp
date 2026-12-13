@@ -17,7 +17,7 @@ description: 为 XiHan.BasicApp 准备版本、同步后端前端与文档版本
 
 1. 核对上一 tag 到当前提交的后端、前端、权限、表结构和依赖变化。
 2. 四处版本号手工改成同一个值；不替用户预选版本级别或通道。
-3. 检查 changelog 标题与版本号一致；结构版本升了的，在升级须知里写明。
+3. 检查 changelog 标题与版本号一致，内容按 `changelog-collect` 技能的「写法」精简过；结构版本升了的，在升级须知里写明。
 4. 运行后端 Release 构建与测试、前端 `pnpm check && pnpm test && pnpm build`、文档 `pnpm build`。
 5. 版本提交使用 `build: vX.Y.Z`，并确认提交进入对应的发布分支：预览版 `preview`，正式版 `main`。
 
@@ -27,8 +27,9 @@ description: 为 XiHan.BasicApp 准备版本、同步后端前端与文档版本
 
 1. 把发布分支快进到版本提交（预览版 `git fetch . dev:preview`，正式版 `git fetch . dev:main`，不是快进就停下查），打附注标签 `git tag -a vX.Y.Z -m "vX.Y.Z"`，推送开发分支、发布分支与标签。
 2. 看「发布镜像」那次运行（`release.yml`）成功、镜像 `ghcr.io/xihanfun/xihan-basicapp:<版本>` 可拉取。失败修好后不重打标签，用 `gh workflow run release.yml --repo XiHanFun/XiHan.BasicApp -f tag=vX.Y.Z` 按原标签补发（工作流要已在缺省分支 `main` 上）。
-3. 创建 GitHub Release：标题即标签名，正文取 `docs/changelog.md` 中该版本的条目（不含版本标题）。VitePress 的 `::: warning <标题>` 改写为 `> [!WARNING]` 引用块，首行 `**<标题>**`；站内相对链接改为 `https://basicapp.docs.xihanfun.com/` 下的绝对地址（去掉 `.md`）。文档站只从 `main` 部署，发预览版时 `main` 没跟着快进的，链接改指标签上的仓库文件（`https://github.com/XiHanFun/XiHan.BasicApp/blob/<标签>/docs/<路径>.md`，锚点按 GitHub 的规则）。不上传附件。
+3. 创建 GitHub Release：标题即标签名，正文取 `docs/changelog.md` 中该版本的一节（不含版本标题），两处内容一致：嫌长先精简 changelog 再取，不另写一份，也不附提交列表或自动生成的说明。VitePress 的 `::: tip <标题>` / `::: warning <标题>` 改写为 `> [!TIP]` / `> [!WARNING]` 引用块，首行 `**<标题>**`；`::: details <标题>` 改写为 `<details><summary><标题></summary>`，表格前后各空一行；站内相对链接改为 `https://basicapp.docs.xihanfun.com/` 下的绝对地址（去掉 `.md`）。文档站只从 `main` 部署，发预览版时 `main` 没跟着快进的，链接改指标签上的仓库文件（`https://github.com/XiHanFun/XiHan.BasicApp/blob/<标签>/docs/<路径>.md`，锚点按 GitHub 的规则）。不上传附件。
    - 稳定版：`gh release create vX.Y.Z --repo XiHanFun/XiHan.BasicApp --verify-tag --title vX.Y.Z --latest --notes-file <正文文件>`
    - 带 `-alpha` / `-beta` / `-preview` / `-rc` 的预发布版把 `--latest` 换成 `--prerelease`。
+   - 已发布版本的 changelog 精简或订正后，Release 正文按同样的规则重新取一遍，用户明确要求才更新线上：`gh release edit vX.Y.Z --repo XiHanFun/XiHan.BasicApp --notes-file <正文文件>`，只换正文，不动标题、标签与 latest 标记。
 
 发布后核对 tag、镜像、GitHub Release、CI、文档站和实际部署版本。数据库升级和生产部署属于独立高风险动作，必须明确目标环境、备份和回滚方案；本技能不自动连接生产库、不猜部署平台，也不把文档成功当作应用发布成功。
