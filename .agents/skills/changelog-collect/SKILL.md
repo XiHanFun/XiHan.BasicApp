@@ -8,7 +8,7 @@ description: 收集 XiHan.BasicApp 两个版本或引用之间的用户可感知
 ## 事实源
 
 - 用户指定的起止 tag/commit；未指定时列出最近正式 tag 和当前 HEAD。
-- 对应范围的提交、实际 diff、合入 PR、操作与 DTO（`frontend/contracts/openapi.json` 的变化）、权限码与页面登记、前端页面和表结构脚本（`backend/src/XiHan.BasicApp.Host/Schema/<版本>/*.sql`）。
+- 对应范围的提交、实际 diff、合入 PR、操作与 DTO（`frontend/contracts/openapi.json` 的变化）、权限码与页面登记、前端页面和表结构脚本（`backend/src/XiHan.BasicApp.Host/Schema/<版本>/<库类型>/*.sql`）。
 - `docs/changelog.md` 当前分类和升级须知格式。
 
 ## 收录规则
