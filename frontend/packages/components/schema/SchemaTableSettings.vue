@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import type { ColumnSetting, TableAlign, TableDensity, TableStyle } from './useTableSettings'
+import type { ColumnSetting, TableAlign, TableDensity, TableStyle, TableTotalsPlacement } from './useTableSettings'
 import { XhButton, XhCheckbox, XhPopoverContent, XhPopoverPositioner, XhPopoverRoot, XhPopoverTitle, XhPopoverTrigger, XhSeparator, XhSortableItem, XhSortableItemDragTrigger, XhSortableLiveRegion, XhSortableRoot, XhToggleGroupItem, XhToggleGroupRoot } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -28,6 +28,8 @@ const props = defineProps<{
   selectable: boolean
   /** 是否显示序号列 */
   showIndex: boolean
+  /** 合计的位置；列表没有合计时不给，也就不出这一项 */
+  totalsPlacement?: TableTotalsPlacement
 }>()
 
 const emit = defineEmits<{
@@ -40,6 +42,7 @@ const emit = defineEmits<{
   setAlign: [value: TableAlign]
   setSelectable: [value: boolean]
   setShowIndex: [value: boolean]
+  setTotalsPlacement: [value: TableTotalsPlacement]
   cycleSort: [key: string]
   reset: []
   save: []
@@ -78,6 +81,17 @@ const alignOptions = computed<Array<{ label: string, value: TableAlign }>>(() =>
   },
 ])
 
+const totalsOptions = computed<Array<{ label: string, value: TableTotalsPlacement }>>(() => [
+  {
+    label: t('component.schema_table_settings.totals_footer'),
+    value: 'footer',
+  },
+  {
+    label: t('component.schema_table_settings.totals_popover'),
+    value: 'popover',
+  },
+])
+
 const styleOptions = computed<Array<{ label: string, key: keyof TableStyle }>>(() => [
   {
     label: t('component.schema_table_settings.striped'),
@@ -108,6 +122,12 @@ function onAlignChange(value: string | string[] | null) {
   // 对齐单选且不许清空，这里只会收到一个值
   if (typeof value === 'string')
     emit('setAlign', value as TableAlign)
+}
+
+function onTotalsChange(value: string | string[] | null) {
+  // 位置单选且不许清空，这里只会收到一个值
+  if (typeof value === 'string')
+    emit('setTotalsPlacement', value as TableTotalsPlacement)
 }
 
 function onStyleChange(value: string | string[] | null) {
@@ -307,6 +327,22 @@ function onSort(details: { from: number, to: number }) {
               </XhToggleGroupItem>
               <XhToggleGroupItem :value="FEATURE_INDEX">
                 {{ t('component.schema_table_settings.index') }}
+              </XhToggleGroupItem>
+            </XhToggleGroupRoot>
+          </div>
+
+          <!-- 合计：浮出或固定在底部，单选、不许清空；列表没有合计时不出 -->
+          <div v-if="totalsPlacement" class="flex gap-2 items-center justify-between">
+            <span class="text-xs text-foreground/60">{{ t('component.schema_table.totals') }}</span>
+            <XhToggleGroupRoot
+              size="sm"
+              :value="totalsPlacement"
+              :allow-empty="false"
+              :aria-label="t('component.schema_table.totals')"
+              @update:value="onTotalsChange"
+            >
+              <XhToggleGroupItem v-for="opt in totalsOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
               </XhToggleGroupItem>
             </XhToggleGroupRoot>
           </div>

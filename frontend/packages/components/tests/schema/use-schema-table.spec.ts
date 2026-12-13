@@ -1,7 +1,7 @@
 /**
  * 列表取数（useSchemaTable.load）的先后
  * 锁定：连着翻页、搜索时先发的请求后回来，不覆盖最后一次的结果；先发的失败不清空、不提示；
- * loading 等最后一次收尾才放开；重置清空筛选与页码，排序换成调用方给的（页面给默认排序）
+ * 合计与行同进退；loading 等最后一次收尾才放开；重置清空筛选与页码，排序换成调用方给的（页面给默认排序）
  */
 import type { PageSchema } from '~/components/schema/types'
 import type { PageResult } from '~/types/contracts'
@@ -115,6 +115,43 @@ describe('连着发的取数', () => {
     expect(table.rows.value).toStrictEqual([])
     expect(table.total.value).toBe(0)
     expect(table.loading.value).toBe(false)
+  })
+})
+
+describe('合计', () => {
+  it('随分页结果一起换；晚到的旧结果不盖上去，没带合计或查询失败即清空', async () => {
+    vi.spyOn(toast, 'danger').mockImplementation(() => '')
+    const calls: Pending[] = []
+    const table = useSchemaTable(schemaWith(calls))
+    const withTotals = (id: string) => ({
+      ...pageOf([id], 1),
+      totals: [
+        { id },
+      ],
+    })
+
+    table.changePage(1)
+    table.changePage(2)
+    calls[1]!.resolve(withTotals('latest'))
+    await settle()
+    calls[0]!.resolve(withTotals('stale'))
+    await settle()
+    expect(table.totals.value).toStrictEqual([
+      { id: 'latest' },
+    ])
+
+    table.search()
+    calls[2]!.resolve(pageOf(['plain'], 1))
+    await settle()
+    expect(table.totals.value).toStrictEqual([])
+
+    table.search()
+    calls[3]!.resolve(withTotals('again'))
+    await settle()
+    table.search()
+    calls[4]!.reject(new Error('后端不可用'))
+    await settle()
+    expect(table.totals.value).toStrictEqual([])
   })
 })
 

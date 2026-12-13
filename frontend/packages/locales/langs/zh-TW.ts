@@ -405,6 +405,7 @@ export default {
       sort_tip: '點選排序圖示會依「未排序 / 遞增 / 遞減」循環，並把整條排序換成這一欄；按住 Shift 點選則是把這一欄追加為次級排序，欄名旁的角標數字就是它的優先順序。',
       total_prefix: '總共',
       total_suffix: '筆',
+      totals: '合計',
       tree_collapse: '收合子列',
       tree_expand: '展開子列',
     },
@@ -442,6 +443,8 @@ export default {
       striped: '斑馬紋',
       style_label: '表格風格',
       title: '表格設定',
+      totals_footer: '固定在底部',
+      totals_popover: '浮出',
     },
     icon_picker: {
       clear: '清除',
@@ -2437,6 +2440,10 @@ export default {
       row_actions: {
         title: '列操作',
         description: '對這一列能做的事都在「更多操作」裡，依你的權限和這一列的狀態列出。',
+      },
+      totals: {
+        title: '合計',
+        description: '整個查詢結果的合計，不只是這一頁。點這裡收起或展開；想讓出底部、點開再看，在表格設定裡改成浮出。',
       },
       footer: {
         title: '分頁',

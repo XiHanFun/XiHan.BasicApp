@@ -185,6 +185,9 @@ export function toColumns<TRow extends object>(
     if (field.sortable) {
       column.sortable = true
     }
+    if (field.inTotals) {
+      column.inTotals = true
+    }
     return column
   })
 }

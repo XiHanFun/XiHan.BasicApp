@@ -405,6 +405,7 @@ export default {
       sort_tip: 'Clicar no ícone de ordenação alterna Sem ordenação / Crescente / Decrescente e substitui toda a ordenação por esta coluna. Shift + clique acrescenta esta coluna como ordenação secundária; o número pequeno ao lado do nome é a prioridade.',
       total_prefix: 'Total de',
       total_suffix: 'itens',
+      totals: 'Totais',
       tree_collapse: 'Recolher linhas filhas',
       tree_expand: 'Expandir linhas filhas',
     },
@@ -442,6 +443,8 @@ export default {
       striped: 'Listrada',
       style_label: 'Estilo',
       title: 'Configurações da tabela',
+      totals_footer: 'Fixo embaixo',
+      totals_popover: 'Sob demanda',
     },
     icon_picker: {
       clear: 'Limpar',
@@ -2437,6 +2440,10 @@ export default {
       row_actions: {
         title: 'Ações da linha',
         description: 'Tudo o que você pode fazer com esta linha fica em Mais, conforme suas permissões e o estado da linha.',
+      },
+      totals: {
+        title: 'Totais',
+        description: 'Totais de todo o resultado, não só desta página. Clique para ocultar ou mostrar, ou mude para sob demanda nas configurações da tabela.',
       },
       footer: {
         title: 'Paginação',

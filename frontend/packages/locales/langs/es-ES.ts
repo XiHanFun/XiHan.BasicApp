@@ -405,6 +405,7 @@ export default {
       sort_tip: 'Al hacer clic en el icono de orden se alterna Sin ordenar / Ascendente / Descendente y la ordenación pasa a ser solo por esta columna. Con Mayús + clic se añade como orden secundario; el número pequeño junto al nombre es su prioridad.',
       total_prefix: 'Total',
       total_suffix: 'elementos',
+      totals: 'Totales',
       tree_collapse: 'Contraer filas secundarias',
       tree_expand: 'Expandir filas secundarias',
     },
@@ -442,6 +443,8 @@ export default {
       striped: 'Rayado',
       style_label: 'Estilo',
       title: 'Configuración de la tabla',
+      totals_footer: 'Fijo abajo',
+      totals_popover: 'Emergente',
     },
     icon_picker: {
       clear: 'Quitar',
@@ -2437,6 +2440,10 @@ export default {
       row_actions: {
         title: 'Acciones de fila',
         description: 'Todo lo que puedes hacer con esta fila está en Más, según tus permisos y el estado de la fila.',
+      },
+      totals: {
+        title: 'Totales',
+        description: 'Totales de todo el resultado, no solo de esta página. Haz clic para ocultarlos o mostrarlos, o cámbialos a emergente en la configuración de la tabla.',
       },
       footer: {
         title: 'Paginación',

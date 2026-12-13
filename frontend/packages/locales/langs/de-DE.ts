@@ -405,6 +405,7 @@ export default {
       sort_tip: 'Ein Klick auf das Sortiersymbol schaltet zwischen Unsortiert / Aufsteigend / Absteigend um und ersetzt die gesamte Sortierung durch diese Spalte. Umschalt+Klick fügt diese Spalte als sekundäre Sortierung hinzu; die kleine Zahl neben dem Namen zeigt ihre Priorität.',
       total_prefix: 'Gesamt',
       total_suffix: 'Einträge',
+      totals: 'Summen',
       tree_collapse: 'Untergeordnete Zeilen ausblenden',
       tree_expand: 'Untergeordnete Zeilen einblenden',
     },
@@ -442,6 +443,8 @@ export default {
       striped: 'Gestreift',
       style_label: 'Stil',
       title: 'Tabelleneinstellungen',
+      totals_footer: 'Unten fest',
+      totals_popover: 'Aufklappen',
     },
     icon_picker: {
       clear: 'Entfernen',
@@ -2437,6 +2440,10 @@ export default {
       row_actions: {
         title: 'Zeilenaktionen',
         description: 'Alles, was Sie mit dieser Zeile tun können, steht unter Mehr – passend zu Ihren Rechten und dem Zustand der Zeile.',
+      },
+      totals: {
+        title: 'Summen',
+        description: 'Summen über das gesamte Ergebnis, nicht nur über diese Seite. Hier aus- und einblenden oder in den Tabelleneinstellungen auf Aufklappen umstellen.',
       },
       footer: {
         title: 'Seitennavigation',

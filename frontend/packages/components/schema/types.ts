@@ -101,6 +101,8 @@ export interface ListFieldSchema<TRow = Record<string, unknown>> {
   ellipsis?: boolean
   /** 树形列：该列承载展开/缩进箭头（仅树形模式生效，应有且仅有一个字段标记） */
   treeColumn?: boolean
+  /** 合计里也显示这一列（数字列，连同区分各组合计的列，如币种）；合计由 resource.page 随分页结果给 */
+  inTotals?: boolean
 }
 
 /**
@@ -186,13 +188,19 @@ export interface SchemaImportCenter {
   valueTypes?: Readonly<Record<string, ImportValueType>>
 }
 
+/** 分页结果，可以连同合计一起给 */
+export interface SchemaPageResult<TRow> extends PageResult<TRow> {
+  /** 整个查询结果（不只本页）的合计，每行一组（如一个币种一行）；显示哪几列由字段的 inTotals 定 */
+  totals?: ReadonlyArray<Partial<TRow>>
+}
+
 /**
  * 资源契约 —— 框架仅依赖归一化的 page / remove
  * 与 defineResource 产出兼容（页面侧用适配器包装），亦可手工提供
  */
 export interface SchemaResource<TRow> {
-  /** 分页查询（列表模式必填；接收归一化参数，返回标准分页结果） */
-  page?: (params: SchemaQueryParams) => Promise<PageResult<TRow>>
+  /** 分页查询（列表模式必填；接收归一化参数，返回标准分页结果，可带合计） */
+  page?: (params: SchemaQueryParams) => Promise<SchemaPageResult<TRow>>
   /**
    * 树形查询（树形模式必填）—— 返回嵌套数组（含 children），不分页
    * 入参复用 SchemaQueryParams（page/pageSize 可忽略），filters 用于服务端过滤
@@ -326,6 +334,8 @@ export interface SchemaColumn<TRow = Record<string, unknown>> {
   tree?: boolean
   /** 单元格超宽时省略号截断（内容包进一层行内块，并挂上全文的原生提示） */
   ellipsis?: boolean
+  /** 合计里也显示这一列 */
+  inTotals?: boolean
   /** 单元格渲染 */
   render: (row: TRow, rowIndex: number) => VNodeChild
 }

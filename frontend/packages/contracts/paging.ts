@@ -5,8 +5,7 @@
 
 import type { OperationId } from './operations'
 import type { components } from './types'
-import type { SchemaExportCenter, SchemaQueryParams } from '~/components/schema/types'
-import type { PageResult } from '~/types/contracts'
+import type { SchemaExportCenter, SchemaPageResult, SchemaQueryParams } from '~/components/schema/types'
 import { QueryOperator } from '~/types/contracts'
 
 type PageFilter = components['schemas']['PageFilter']
@@ -116,8 +115,16 @@ export function exportCenter(
   }
 }
 
-/** 后端分页结果转成 SchemaPage 读的 `PageResult` */
-export function toSchemaPageResult<T>(result: { items: T[], total: number | string, page: { index?: number, size?: number } }, requested: SchemaQueryParams): PageResult<T> {
+/** 后端分页结果转成 SchemaPage 读的分页结果，响应带合计（`totals`）时一并带上 */
+export function toSchemaPageResult<T>(
+  result: {
+    items: T[]
+    total: number | string
+    page: { index?: number, size?: number }
+    totals?: ReadonlyArray<Partial<NoInfer<T>>>
+  },
+  requested: SchemaQueryParams,
+): SchemaPageResult<T> {
   const totalCount = Number(result.total)
   const pageIndex = result.page.index ?? requested.page
   const pageSize = result.page.size ?? requested.pageSize
@@ -142,5 +149,8 @@ export function toSchemaPageResult<T>(result: { items: T[], total: number | stri
       totalCount,
       totalPages,
     },
+    ...(result.totals
+      ? { totals: result.totals }
+      : {}),
   }
 }

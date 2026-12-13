@@ -135,7 +135,7 @@ async function onSubmit() {
 | 分组 | 项 |
 | --- | --- |
 | 基础 | `key`、`title`、`dataType`（`string` / `text` / `number` / `boolean` / `enum` / `date` / `datetime` / `money` / `percent` / `tag` / `json` / `image` / `file` / `avatar` / `email` / `phone` / `url`）、`order` |
-| 列 | `visible`、`width` / `minWidth`、`fixed`、`ellipsis`、`render`、`formatter`（`maskPhone` / `maskEmail` / `maskIdCard`）、`treeColumn` |
+| 列 | `visible`、`width` / `minWidth`、`fixed`、`ellipsis`、`render`、`formatter`（`maskPhone` / `maskEmail` / `maskIdCard`）、`treeColumn`、`inTotals`（合计里也显示这一列，见[合计](#合计)） |
 | 搜索 | `searchable`（常用搜索）、`advancedSearch`（高级搜索）、`searchRange`（日期区间）、`searchMultiple`（多选）、`searchFilterable`（可输入筛选的单选下拉）、`searchPlaceholder` |
 | 选项 | `options`、`optionsLoader`（异步加载，同一加载器在本页只调一次）、`dictCode`（系统字典） |
 | 排序 | `sortable`（服务端排序，可多列） |
@@ -216,7 +216,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 | 资源方法 | 用途 |
 | --- | --- |
-| `page` | 分页查询（列表模式） |
+| `page` | 分页查询（列表模式），结果可以带 `totals`，见[合计](#合计) |
 | `tree` | 树表一次取整棵（不分页） |
 | `remove` | 删除单条；行删除与批量删除都调它 |
 | `updateStatus(id, enabled)` | 启停单条；批量启停调它 |
@@ -234,11 +234,27 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | `multiples` | `searchMultiple` 的字段：选中值合成 `in`（逗号分隔） |
 | `bounds` | 上下限的两个输入框落到同一个后端字段：`{ 搜索键: { field, operator: 'ge' \| 'le' } }`（如日志的最小、最大耗时） |
 
-只接登记过的字段：出现没登记的搜索字段、区间或多选条件即抛错，不静默丢掉条件。区间与多选要后端同样接受。`toSchemaPageResult(result, params)` 把 `{ items, total, page }` 转成 SchemaPage 读的分页结果。
+只接登记过的字段：出现没登记的搜索字段、区间或多选条件即抛错，不静默丢掉条件。区间与多选要后端同样接受。`toSchemaPageResult(result, params)` 把 `{ items, total, page }` 转成 SchemaPage 读的分页结果，响应里有 `totals` 时一并带上。
 
 套餐、菜单这类后端不分页的列表，资源在前端切片或本地筛选整棵树；出现后端不支持的条件同样报错。
 
 批量删除与批量启停对勾选的每一行各调一次 `remove` / `updateStatus`，全部结束后汇总提示成功与失败条数并刷新。后端提供了批量操作（如 `configs.delete` 收 `ids` 数组）也按单条调，换来的是每行失败可以单独统计。
+
+## 合计
+
+报表一类的列表要看整个查询结果的合计，不只是这一页的。合计由后端算好、随分页结果一起返回，页面做两件事：
+
+- 列表操作的响应带 `totals`：一组合计一项，字段名与行相同，如按币种各一组；`toSchemaPageResult` 会带上它，自己拼分页结果的资源写上 `totals` 即可。
+- 给要出现在合计里的字段写 `inTotals: true`：数字列，连同区分各组的列（如币种）。单元格照用这一列的 `render`。
+
+```ts
+{ key: 'currencyCode', title: t('…'), dataType: 'enum', inTotals: true },
+{ key: 'amount', title: t('…'), dataType: 'number', inTotals: true, render: row => amountText(asRow(row).amount) },
+```
+
+合计缺省固定在底部：合计行接在表格底边，与数据列对齐、一起横向滚动，「合计」二字写在第一个没有合计的列；分页栏左侧虚线的「合计」按钮收放这几行。表格设置里可以改成「浮出」并保存：表格底部不再占行，点按钮才弹出，一项一行、一组一列，隐藏了的列也在。
+
+查询失败时合计随行一起清空。树表没有合计。
 
 ## 树表
 
@@ -283,7 +299,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 ## 个人设置
 
-列设置、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
+列设置（含合计的位置）、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
 
 排序有三处来源：列设置里每列的升 / 降箭头是这页的默认排序（多列时按列的先后定优先级），点列头排序只在本次浏览有效，条件预设存的是保存那一刻正在用的排序。首次加载时设了默认预设的按预设，否则按默认排序；开着同步时等后端那份回来再定，换了设备也按账号上的默认排序。搜索区「重置」清空筛选后回到默认排序。
 

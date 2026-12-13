@@ -405,6 +405,7 @@ export default {
       sort_tip: 'Clicking the sort icon cycles Unsorted / Ascending / Descending and replaces the whole sort with this column. Shift-clicking appends this column as a secondary sort, and the small number next to the name is its priority.',
       total_prefix: 'Total',
       total_suffix: 'items',
+      totals: 'Totals',
       tree_collapse: 'Collapse child rows',
       tree_expand: 'Expand child rows',
     },
@@ -442,6 +443,8 @@ export default {
       striped: 'Striped',
       style_label: 'Style',
       title: 'Table Settings',
+      totals_footer: 'Pinned below',
+      totals_popover: 'Pop-up',
     },
     icon_picker: {
       clear: 'Clear',
@@ -2437,6 +2440,10 @@ export default {
       row_actions: {
         title: 'Row actions',
         description: 'Everything you can do with this row is under More, listed according to your permissions and the state of the row.',
+      },
+      totals: {
+        title: 'Totals',
+        description: 'Totals for the whole result, not just this page. Click to hide or show them, or switch to a pop-up in the table settings.',
       },
       footer: {
         title: 'Pagination',

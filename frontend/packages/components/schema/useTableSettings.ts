@@ -46,6 +46,12 @@ export interface TableStyle {
 /** 表格对齐：数据列都按这一档排，缺省靠起始边，与组件库一致 */
 export type TableAlign = 'left' | 'center' | 'right'
 
+/** 合计放在哪：固定在表格底部，或点分页栏的按钮浮出 */
+export type TableTotalsPlacement = 'footer' | 'popover'
+
+/** 合计缺省固定在底部：打开页面就看得到 */
+const DEFAULT_TOTALS_PLACEMENT: TableTotalsPlacement = 'footer'
+
 /** 表格风格默认值：不打斑马纹、显示竖线 */
 const DEFAULT_STYLE: TableStyle = { striped: false, bordered: true, split: true }
 
@@ -95,6 +101,8 @@ interface PersistedTableSettings {
   selectable?: boolean
   /** 是否显示序号列 */
   showIndex?: boolean
+  /** 合计的位置 */
+  totalsPlacement?: TableTotalsPlacement
   /** @deprecated 旧的默认多字段排序，只用于迁移到列内 sort */
   defaultSorts?: TableDefaultSort[]
   /** @deprecated 旧的单字段默认排序，只用于迁移 */
@@ -138,6 +146,7 @@ export function useTableSettings(
   const align = ref<TableAlign>('left')
   const selectable = ref<boolean>(defaultSelectable)
   const showIndex = ref<boolean>(true)
+  const totalsPlacement = ref<TableTotalsPlacement>(DEFAULT_TOTALS_PLACEMENT)
 
   /** 应用一份持久化设置（按 key 合并，丢弃已不存在的列、追加新列） */
   function applyPersisted(persisted: PersistedTableSettings) {
@@ -180,6 +189,7 @@ export function useTableSettings(
     align.value = persisted.align ?? 'left'
     selectable.value = persisted.selectable ?? defaultSelectable
     showIndex.value = persisted.showIndex ?? true
+    totalsPlacement.value = persisted.totalsPlacement ?? DEFAULT_TOTALS_PLACEMENT
   }
 
   /** 从 localStorage 恢复 */
@@ -207,6 +217,7 @@ export function useTableSettings(
       align: align.value,
       selectable: selectable.value,
       showIndex: showIndex.value,
+      totalsPlacement: totalsPlacement.value,
     }
     storage.set(storageKey, data)
     sync.save('table', data)
@@ -275,6 +286,10 @@ export function useTableSettings(
     showIndex.value = value
   }
 
+  function setTotalsPlacement(value: TableTotalsPlacement) {
+    totalsPlacement.value = value
+  }
+
   /** 循环切换列的默认排序（无 → 升 → 降），多列时优先级按列顺序 */
   function cycleSort(key: string) {
     const target = columns.value.find(c => c.key === key)
@@ -312,6 +327,7 @@ export function useTableSettings(
     align.value = 'left'
     selectable.value = defaultSelectable
     showIndex.value = true
+    totalsPlacement.value = DEFAULT_TOTALS_PLACEMENT
   }
 
   // 字段变化（如权限变更导致列增减）时重建并尝试恢复
@@ -338,6 +354,7 @@ export function useTableSettings(
     align,
     selectable,
     showIndex,
+    totalsPlacement,
     defaultSorts,
     visibleKeys,
     columnOrder,
@@ -350,6 +367,7 @@ export function useTableSettings(
     setAlign,
     setSelectable,
     setShowIndex,
+    setTotalsPlacement,
     cycleSort,
     move,
     setDensity,

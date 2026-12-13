@@ -405,6 +405,7 @@ export default {
       sort_tip: 'Un clic sur l\'icône de tri fait défiler Non trié / Croissant / Décroissant et remplace tout le tri par cette colonne. Maj + clic ajoute cette colonne comme tri secondaire ; le petit nombre à côté du nom indique sa priorité.',
       total_prefix: 'Total',
       total_suffix: 'éléments',
+      totals: 'Totaux',
       tree_collapse: 'Réduire les lignes enfants',
       tree_expand: 'Développer les lignes enfants',
     },
@@ -442,6 +443,8 @@ export default {
       striped: 'Rayé',
       style_label: 'Style',
       title: 'Paramètres du tableau',
+      totals_footer: 'Fixés en bas',
+      totals_popover: 'À la demande',
     },
     icon_picker: {
       clear: 'Effacer',
@@ -2437,6 +2440,10 @@ export default {
       row_actions: {
         title: 'Actions de ligne',
         description: 'Tout ce que vous pouvez faire avec cette ligne se trouve sous Plus, selon vos droits et l\'état de la ligne.',
+      },
+      totals: {
+        title: 'Totaux',
+        description: 'Totaux de tout le résultat, pas seulement de cette page. Cliquez pour les masquer ou les afficher, ou passez à l’affichage à la demande dans les paramètres du tableau.',
       },
       footer: {
         title: 'Pagination',

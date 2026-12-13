@@ -66,7 +66,7 @@ const checkedKeys = ref<Array<string | number>>([])
 const pageRootRef = ref<HTMLElement | null>(null)
 
 const table = useSchemaTable<Row>(props.schema)
-const { loading, rows, total, page, pageSize, filters, sorts, search, reset, changePage, changePageSize, changeSort, remove } = table
+const { loading, rows, total, totals, page, pageSize, filters, sorts, search, reset, changePage, changePageSize, changeSort, remove } = table
 
 /**
  * 异步选项：按字段的 dictCode（系统字典）或 optionsLoader 取选项并注入 field.options，
@@ -119,7 +119,7 @@ const peekFields = computed<ListFieldSchema[]>(() =>
     : [],
 )
 
-/** 列设置（显隐/顺序/固定/密度/风格/多选/序号/列宽/每列默认排序，按 pageCode 持久化）。多选默认打开 */
+/** 列设置（显隐/顺序/固定/密度/风格/多选/序号/合计位置/列宽/每列默认排序，按 pageCode 持久化）。多选默认打开 */
 const settings = useTableSettings(props.schema.pageCode, columnFields, { defaultSelectable: true })
 
 // 初始默认排序先取本地的（restore 同步执行），首次加载前等后端那份回来再取一次（见 onMounted）；列头排序与套用预设只改本次会话
@@ -305,6 +305,10 @@ const columns = computed<SchemaColumn<Row>[]>(() => {
   }
   return [...base, actionColumn]
 })
+
+/** 合计里列哪几项：标了 inTotals 的列，不随本人的列显隐变 */
+const totalsColumns = computed<SchemaColumn<Row>[]>(() =>
+  toColumns(resolvedSchema.value, hasPermission).filter(column => column.inTotals))
 
 /** 行展开：页面提供 #expand 作用域插槽时启用（行前出现展开箭头，展开渲染该插槽内容） */
 const slots = useSlots()
@@ -857,6 +861,7 @@ const skeletonColumns = computed(() => {
               :align="settings.align.value"
               :selectable="settings.selectable.value"
               :show-index="settings.showIndex.value"
+              :totals-placement="totalsColumns.length > 0 ? settings.totalsPlacement.value : undefined"
               @move="settings.move"
               @reset="onResetTableSettings"
               @set-density="settings.setDensity"
@@ -866,6 +871,7 @@ const skeletonColumns = computed(() => {
               @set-align="settings.setAlign"
               @set-selectable="settings.setSelectable"
               @set-show-index="settings.setShowIndex"
+              @set-totals-placement="settings.setTotalsPlacement"
               @cycle-sort="onCycleSort"
               @toggle-visible="settings.toggleVisible"
               @save="onSaveTableSettings"
@@ -935,6 +941,9 @@ const skeletonColumns = computed(() => {
             :selectable="settings.selectable.value"
             :sorts="sorts"
             :total="total"
+            :totals="totals"
+            :totals-columns="totalsColumns"
+            :totals-placement="settings.totalsPlacement.value"
             :tree="!!schema.tree"
             :children-key="schema.tree?.childrenKey ?? 'children'"
             :default-expand-all="schema.tree?.defaultExpandAll ?? true"

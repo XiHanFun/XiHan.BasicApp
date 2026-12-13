@@ -73,6 +73,8 @@ const SCHEMA_STEPS: ReadonlyArray<Omit<GuideStep, 'titleKey' | 'descriptionKey'>
     target: schemaGuideTarget.rowActions(),
     placement: 'left',
   },
+  // 合计按钮只在列表带合计时出现
+  { id: 'totals', target: 'schema.totals', placement: 'top-start' },
   { id: 'footer', target: 'schema.footer', placement: 'top' },
 ]
 

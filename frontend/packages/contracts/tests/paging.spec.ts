@@ -160,4 +160,20 @@ describe('schemaPage ↔ PageRequest', () => {
       totalPages: 1,
     })
   })
+
+  it('响应带合计时一并带上，没有就不写这一项', () => {
+    const params = { page: 1, pageSize: 20, filters: {} }
+    const totals = [
+      { amount: 30 },
+    ]
+    expect(toSchemaPageResult({
+      items: [
+        { id: '1', amount: 10 },
+      ],
+      total: 3,
+      page: {},
+      totals,
+    }, params).totals).toBe(totals)
+    expect(toSchemaPageResult({ items: [], total: 0, page: {} }, params)).not.toHaveProperty('totals')
+  })
 })

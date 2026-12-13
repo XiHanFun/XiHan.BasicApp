@@ -6,7 +6,7 @@
 import type { Ref } from 'vue'
 import type { PageSchema, SchemaQueryParams, SchemaSortRule } from './types'
 import type { ApiId } from '~/types/contracts'
-import { reactive, ref } from 'vue'
+import { reactive, ref, shallowRef } from 'vue'
 import { toast } from '~/composables'
 import { i18n } from '~/locales'
 import { queryFiltersFromSchema } from './selectors'
@@ -34,6 +34,8 @@ export function useSchemaTable<TRow extends object>(
   const loading = ref(false)
   const rows = ref<TRow[]>([]) as Ref<TRow[]>
   const total = ref(0)
+  /** 整个查询结果的合计，资源没给即空 */
+  const totals = shallowRef<ReadonlyArray<Partial<TRow>>>([])
   const page = ref(1)
   const pageSize = ref(options.pageSize ?? schema.pageSize ?? 20)
 
@@ -100,6 +102,7 @@ export function useSchemaTable<TRow extends object>(
       }
       rows.value = result.items
       total.value = result.page?.totalCount ?? 0
+      totals.value = result.totals ?? []
     }
     catch (error) {
       if (ticket !== latestLoad) {
@@ -108,6 +111,7 @@ export function useSchemaTable<TRow extends object>(
       toast.danger((error as Error)?.message || (options.loadErrorText ?? i18n.global.t('component.schema_page.load_failed')))
       rows.value = []
       total.value = 0
+      totals.value = []
     }
     finally {
       if (ticket === latestLoad) {
@@ -164,6 +168,7 @@ export function useSchemaTable<TRow extends object>(
     loading,
     rows,
     total,
+    totals,
     page,
     pageSize,
     filters,

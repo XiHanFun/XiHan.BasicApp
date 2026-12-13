@@ -17,6 +17,7 @@ export { default as SchemaSearchPanel } from './SchemaSearchPanel.vue'
 export { default as SchemaSearchSettings } from './SchemaSearchSettings.vue'
 export { default as SchemaTablePanel } from './SchemaTablePanel.vue'
 export { default as SchemaTableSettings } from './SchemaTableSettings.vue'
+export { default as SchemaTotals } from './SchemaTotals.vue'
 
 export {
   toAdvancedFields,
@@ -36,6 +37,7 @@ export type {
   SchemaFieldDataType,
   SchemaImportCenter,
   SchemaPageInstance,
+  SchemaPageResult,
   SchemaQueryParams,
   SchemaResource,
   SchemaSelectOption,
@@ -64,7 +66,7 @@ export { useSearchSettings } from './useSearchSettings'
 export type { SearchFieldSetting } from './useSearchSettings'
 
 export { useTableSettings } from './useTableSettings'
-export type { ColumnSetting, TableDensity, TableStyle } from './useTableSettings'
+export type { ColumnSetting, TableDensity, TableStyle, TableTotalsPlacement } from './useTableSettings'
 
 export { applyRemotePageSetting, subscribeRemotePageSetting, useUserSettingSync } from './useUserSettingSync'
 export type { UserSettingSync } from './useUserSettingSync'

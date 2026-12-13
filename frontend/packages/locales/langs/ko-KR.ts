@@ -405,6 +405,7 @@ export default {
       sort_tip: '정렬 아이콘을 클릭하면 「정렬 안 함 / 오름차순 / 내림차순」 순으로 바뀌고, 전체 정렬이 이 열로 교체돼요. Shift를 누른 채 클릭하면 이 열이 보조 정렬로 추가되고, 열 이름 옆의 작은 숫자가 우선순위예요.',
       total_prefix: '총',
       total_suffix: '건',
+      totals: '합계',
       tree_collapse: '하위 행 접기',
       tree_expand: '하위 행 펼치기',
     },
@@ -442,6 +443,8 @@ export default {
       striped: '줄무늬',
       style_label: '테이블 스타일',
       title: '테이블 설정',
+      totals_footer: '하단 고정',
+      totals_popover: '팝업',
     },
     icon_picker: {
       clear: '지우기',
@@ -2437,6 +2440,10 @@ export default {
       row_actions: {
         title: '행 작업',
         description: '이 행에 할 수 있는 작업은 「더 보기」에 있으며, 권한과 행의 상태에 따라 표시됩니다.',
+      },
+      totals: {
+        title: '합계',
+        description: '이 페이지만이 아니라 조회 결과 전체의 합계입니다. 클릭해 숨기거나 표시하고, 테이블 설정에서 팝업으로 바꿀 수 있습니다.',
       },
       footer: {
         title: '페이지 이동',

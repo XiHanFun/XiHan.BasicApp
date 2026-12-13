@@ -1,5 +1,6 @@
 /**
  * 表格设置的对齐：数据列一起换，缺省靠起始边；随「保存」落地、随「恢复默认」回到靠左
+ * 合计的位置：缺省浮出，随「保存」落地
  * 密度与竖线：直接存组件库的尺寸档与 split，旧值 small / medium / large 与 singleLine 读到时换算
  * 跨端同步换成替身：这里只看本地状态与本地存储
  */
@@ -81,6 +82,22 @@ describe('useTableSettings 对齐', () => {
     const { settings, stop } = setup()
     expect(settings.align.value).toBe('left')
     stop()
+  })
+})
+
+describe('useTableSettings 合计的位置', () => {
+  it('缺省固定在底部；改成浮出随「保存」落地，「恢复默认」回到底部', () => {
+    const first = setup('totals-test')
+    expect(first.settings.totalsPlacement.value).toBe('footer')
+    first.settings.setTotalsPlacement('popover')
+    first.settings.save()
+    first.stop()
+
+    const second = setup('totals-test')
+    expect(second.settings.totalsPlacement.value).toBe('popover')
+    second.settings.resetDefault()
+    expect(second.settings.totalsPlacement.value).toBe('footer')
+    second.stop()
   })
 })
 

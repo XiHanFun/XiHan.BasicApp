@@ -7,6 +7,7 @@
 import type { TableColumnDef, TableRowDef, TableSelection, TableSortDescriptor } from '@xihan-ui/headless'
 import type { VNodeChild } from 'vue'
 import type { ListFieldSchema, SchemaColumn, SchemaSortRule } from './types'
+import type { TableTotalsPlacement } from './useTableSettings'
 import {
   XhButton,
   XhTableBody,
@@ -16,6 +17,7 @@ import {
   XhTableEmpty,
   XhTableExpandedRow,
   XhTableExpandTrigger,
+  XhTableFooter,
   XhTableHeader,
   XhTableLoading,
   XhTableRoot,
@@ -31,6 +33,7 @@ import { Icon } from '~/iconify'
 import { VNodeRender } from '../common/VNodeRender'
 import SchemaPagination from './SchemaPagination.vue'
 import SchemaRowPeek from './SchemaRowPeek.vue'
+import SchemaTotals from './SchemaTotals.vue'
 import { indexColWidth, PREFIX_COL_W } from './selectors'
 import { useRowPeek } from './useRowPeek'
 
@@ -47,6 +50,12 @@ const props = withDefaults(defineProps<{
   rowKey?: string
   /** 总条数 */
   total?: number
+  /** 整个查询结果的合计，每行一组；没有即不出合计 */
+  totals?: ReadonlyArray<Partial<TRow>>
+  /** 浮出的合计里列哪几项，不随列的显隐变 */
+  totalsColumns?: SchemaColumn<TRow>[]
+  /** 合计放在哪：点按钮浮出，或固定在表格底部 */
+  totalsPlacement?: TableTotalsPlacement
   /** 当前页 */
   page?: number
   /** 每页数量 */
@@ -91,6 +100,9 @@ const props = withDefaults(defineProps<{
   loading: false,
   rowKey: 'basicId',
   total: 0,
+  totals: () => [],
+  totalsColumns: () => [],
+  totalsPlacement: 'footer',
   page: 1,
   pageSize: 20,
   pageSizes: () => [10, 20, 50, 100],
@@ -370,6 +382,19 @@ function onSortChange(chain: TableSortDescriptor[]): void {
   })))
 }
 
+// ── 合计 ──────────────────────────────────────────────────────────────
+const hasTotals = computed(() => props.totals.length > 0 && props.totalsColumns.length > 0)
+
+/** 固定在底部时合计行是否露出，由分页栏的按钮收放 */
+const totalsShown = ref(true)
+const footerTotals = computed(() => hasTotals.value && props.totalsPlacement === 'footer' && totalsShown.value
+  ? props.totals
+  : [])
+
+/** 合计行里写「合计」的那一格：第一个没有合计的数据列，每列都有合计时是序号列 */
+const totalsLabelKey = computed(() =>
+  props.columns.find(column => !column.inTotals && column.key !== ACTION_COL)?.key ?? INDEX_COL)
+
 // ── 多选 ──────────────────────────────────────────────────────────────
 const selection = computed<TableSelection>(() => props.checkedKeys.map(String))
 
@@ -410,6 +435,8 @@ function rowAttrs(row: TRow, rowIndex: number) {
       :loading="loading"
       :size="density"
       sticky-header
+      sticky-footer
+      :footer-rows="footerTotals.length"
       :striped="striped"
       :variant="bordered ? 'outline' : 'ghost'"
       :split="split"
@@ -500,6 +527,25 @@ function rowAttrs(row: TRow, rowIndex: number) {
         </template>
       </XhTableBody>
 
+      <!-- 固定在底部的合计：与数据列对齐，跟着表格一起横向滚动 -->
+      <XhTableFooter v-if="footerTotals.length">
+        <XhTableRow v-for="(row, rowIndex) in footerTotals" :key="rowIndex" :level="rowIndex + 1">
+          <XhTableCell v-if="renderExpand" :value="EXPAND_COL" />
+          <XhTableCell v-if="selectable" :value="SELECT_COL" />
+          <XhTableCell v-if="showIndex" :value="INDEX_COL">
+            <template v-if="totalsLabelKey === INDEX_COL">
+              {{ t('component.schema_table.totals') }}
+            </template>
+          </XhTableCell>
+          <XhTableCell v-for="column in columns" :key="column.key" :value="column.key">
+            <template v-if="column.key === totalsLabelKey">
+              {{ t('component.schema_table.totals') }}
+            </template>
+            <VNodeRender v-else-if="column.inTotals" :content="column.render(row as TRow, rowIndex)" />
+          </XhTableCell>
+        </XhTableRow>
+      </XhTableFooter>
+
       <XhTableEmpty>{{ t('component.schema_table.empty') }}</XhTableEmpty>
       <XhTableLoading>{{ t('component.schema_table.loading') }}</XhTableLoading>
     </XhTableRoot>
@@ -514,7 +560,7 @@ function rowAttrs(row: TRow, rowIndex: number) {
     />
 
     <div class="xh-table-panel__footer" data-guide="schema.footer">
-      <!-- 底部左侧：数据量/页码提示 + 批量操作浮条（选中后在此展示，避免挤压表格） -->
+      <!-- 底部左侧：数据量/页码提示 + 合计 + 批量操作浮条（选中后在此展示，避免挤压表格） -->
       <div class="xh-table-panel__footer-left">
         <div class="xh-table__count">
           <template v-if="tree">
@@ -524,6 +570,13 @@ function rowAttrs(row: TRow, rowIndex: number) {
             {{ t('component.schema_table.total_prefix') }} <strong>{{ total }}</strong> {{ t('component.schema_table.total_suffix') }}{{ t('component.schema_table.page_sep') }} <strong>{{ page }}</strong> {{ t('component.schema_table.page_of', { pageCount: Math.max(1, Math.ceil(total / pageSize)) }) }}
           </template>
         </div>
+        <SchemaTotals
+          v-if="hasTotals"
+          v-model:shown="totalsShown"
+          :columns="totalsColumns"
+          :totals="totals"
+          :placement="totalsPlacement"
+        />
         <slot name="footer-actions" />
       </div>
       <SchemaPagination
@@ -572,8 +625,14 @@ function rowAttrs(row: TRow, rowIndex: number) {
    0 则让区段收到容器宽，而单元格压到各自下限后仍溢出行盒，行底色（斑马纹）就在中途断掉
    min-content 正是各列下限之和：既允许按比例压缩，行盒又始终罩得住所有单元格 */
 .xh-table-panel :deep([data-scope='table'][data-part='header']),
-.xh-table-panel :deep([data-scope='table'][data-part='body']) {
+.xh-table-panel :deep([data-scope='table'][data-part='body']),
+.xh-table-panel :deep([data-scope='table'][data-part='footer']) {
   min-inline-size: min-content;
+}
+
+/* 行少时合计也贴着表格底边，不跟在最后一行后面 */
+.xh-table-panel :deep([data-scope='table'][data-part='footer']) {
+  margin-block-start: auto;
 }
 
 /* 紧凑密度下中档表格的行距收紧在 design/ui.css：与弹窗里的次级表格（XDataTable）共用同一把尺 */
