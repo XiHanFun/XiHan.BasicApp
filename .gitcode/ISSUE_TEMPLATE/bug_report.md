@@ -39,18 +39,18 @@ labels: bug
 
 ## 相关模块
 
-<!-- Saas / CodeGeneration / Web.Core / Core / WebHost / 前端 / 其他 -->
+<!-- 账号与租户 / 组织与授权 / 参数、消息与文件 / 日志与运维 / 开放平台与插件 / 流程与表单 / 报表、打印与工作台 / 代码生成 / 聊天与 AI / 底座与宿主 / 前端壳层与公共组件 / 其他 -->
 
 ## 版本
 
-<!-- 出现问题的项目版本或 commit，如 v2.3.1 -->
+<!-- 出现问题的版本（页面底部有）或提交短哈希，如 v6.0.3 -->
 
 ## 运行环境
 
 - 操作系统：
 - .NET SDK：
 - Node.js / pnpm：
-- 数据库（PostgreSQL / MySQL / MariaDB + 版本）：
+- 数据库（PostgreSQL / MySQL / SQL Server + 版本）：
 - Redis：
 - 浏览器（前端问题）：
 

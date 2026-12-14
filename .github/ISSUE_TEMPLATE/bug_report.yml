@@ -38,7 +38,7 @@ body:
       label: 复现步骤
       description: 请提供可稳定复现该问题的完整步骤
       placeholder: |
-        1. 登录后进入「系统管理 → 用户管理」
+        1. 登录后进入「平台管理 → 系统权限 → 用户管理」
         2. 点击「新增」按钮
         3. 填写表单并提交
         4. 出现错误…
@@ -83,12 +83,17 @@ body:
       label: 相关模块
       description: 该问题主要涉及的模块（可在补充说明中进一步说明）
       options:
-        - Saas（用户 / 角色 / 权限 / 菜单 / 租户 / 审计等）
-        - CodeGeneration（代码生成）
-        - Web.Core（动态 API / 网关 / 灰度 / SignalR）
-        - Core（基础应用能力 / DDD / CQRS）
-        - WebHost（启动与聚合）
-        - 前端（Schema 页面 / 权限 / 偏好 / 组件）
+        - 账号与租户（Identity / Tenancy：登录、会话、用户、租户、套餐）
+        - 组织与授权（Organization / Access：部门、岗位、角色、权限、菜单、数据范围）
+        - 参数、消息与文件（Settings / Notification / Files）
+        - 日志与运维（Auditing / Maintenance / Realtime）
+        - 开放平台与插件（OpenPlatform / Plugins）
+        - 流程与表单（Workflow / Forms）
+        - 报表、打印与工作台（Reporting / Printing / Workbench）
+        - 代码生成（CodeGeneration）
+        - 聊天与 AI（Chat / AI）
+        - 底座与宿主（Contracts / Runtime / Host）
+        - 前端壳层与公共组件（布局 / 路由 / 偏好 / 列表页）
         - 其他 / 不确定
     validations:
       required: true
@@ -97,8 +102,8 @@ body:
     id: version
     attributes:
       label: 版本
-      description: 出现问题的项目版本或 commit（如 v2.3.1 / 提交短哈希）
-      placeholder: v2.3.1
+      description: 出现问题的版本（页面底部有）或提交短哈希
+      placeholder: 例如：v6.0.3
     validations:
       required: true
 
@@ -111,7 +116,7 @@ body:
         - 操作系统：
         - .NET SDK：
         - Node.js / pnpm：
-        - 数据库（PostgreSQL / MySQL / MariaDB + 版本）：
+        - 数据库（PostgreSQL / MySQL / SQL Server + 版本）：
         - Redis：
         - 浏览器（前端问题）：
     validations:

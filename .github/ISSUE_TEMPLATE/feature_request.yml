@@ -59,12 +59,17 @@ body:
       label: 相关模块
       description: 该建议主要涉及的模块
       options:
-        - Saas（用户 / 角色 / 权限 / 菜单 / 租户 / 审计等）
-        - CodeGeneration（代码生成）
-        - Web.Core（动态 API / 网关 / 灰度 / SignalR）
-        - Core（基础应用能力 / DDD / CQRS）
-        - WebHost（启动与聚合）
-        - 前端（Schema 页面 / 权限 / 偏好 / 组件）
+        - 账号与租户（Identity / Tenancy：登录、会话、用户、租户、套餐）
+        - 组织与授权（Organization / Access：部门、岗位、角色、权限、菜单、数据范围）
+        - 参数、消息与文件（Settings / Notification / Files）
+        - 日志与运维（Auditing / Maintenance / Realtime）
+        - 开放平台与插件（OpenPlatform / Plugins）
+        - 流程与表单（Workflow / Forms）
+        - 报表、打印与工作台（Reporting / Printing / Workbench）
+        - 代码生成（CodeGeneration）
+        - 聊天与 AI（Chat / AI）
+        - 底座与宿主（Contracts / Runtime / Host）
+        - 前端壳层与公共组件（布局 / 路由 / 偏好 / 列表页）
         - 其他 / 不确定
     validations:
       required: true
