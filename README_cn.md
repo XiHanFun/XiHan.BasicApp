@@ -38,11 +38,28 @@ XiHan.BasicApp 是前后端分离的通用中后台内核，内置身份、权�
     <td align="center" width="33%"><a href="./assets/preview/preference-center.png"><img src="./assets/preview/preference-center.png" alt="偏好中心" /></a><br/><b>偏好中心</b></td>
   </tr>
   <tr>
+    <td align="center" width="33%"><a href="./assets/preview/dashboard.png"><img src="./assets/preview/dashboard.png" alt="工作台" /></a><br/><b>工作台</b></td>
     <td align="center" width="33%"><a href="./assets/preview/schema-list.png"><img src="./assets/preview/schema-list.png" alt="Schema 列表页" /></a><br/><b>Schema 列表页</b></td>
     <td align="center" width="33%"><a href="./assets/preview/command-palette.png"><img src="./assets/preview/command-palette.png" alt="命令面板" /></a><br/><b>命令面板</b></td>
+  </tr>
+  <tr>
     <td align="center" width="33%"><a href="./assets/preview/control-center.png"><img src="./assets/preview/control-center.png" alt="多租户控制中心" /></a><br/><b>多租户控制中心</b></td>
+    <td align="center" width="33%"><a href="./assets/preview/role-permissions.png"><img src="./assets/preview/role-permissions.png" alt="角色授权" /></a><br/><b>角色授权</b></td>
+    <td align="center" width="33%"><a href="./assets/preview/chat.png"><img src="./assets/preview/chat.png" alt="在线聊天" /></a><br/><b>在线聊天</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="./assets/preview/workflow-designer.png"><img src="./assets/preview/workflow-designer.png" alt="流程设计器" /></a><br/><b>流程设计器</b></td>
+    <td align="center" width="33%"><a href="./assets/preview/form-designer.png"><img src="./assets/preview/form-designer.png" alt="表单设计器" /></a><br/><b>表单设计器</b></td>
+    <td align="center" width="33%"><a href="./assets/preview/print-designer.png"><img src="./assets/preview/print-designer.png" alt="打印设计器" /></a><br/><b>打印设计器</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="./assets/preview/report-designer.png"><img src="./assets/preview/report-designer.png" alt="报表设计器" /></a><br/><b>报表设计器</b></td>
+    <td align="center" width="33%"><a href="./assets/preview/data-screen.png"><img src="./assets/preview/data-screen.png" alt="数据大屏" /></a><br/><b>数据大屏</b></td>
+    <td align="center" width="33%"><a href="./assets/preview/code-generation.png"><img src="./assets/preview/code-generation.png" alt="代码生成" /></a><br/><b>代码生成</b></td>
   </tr>
 </table>
+
+更多截图见[功能预览](https://basicapp.docs.xihanfun.com/preview)。
 
 ## 特性
 
