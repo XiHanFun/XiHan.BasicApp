@@ -107,6 +107,7 @@
 | Files | `SysStorageConfig`（`IOwnedByTenant`，密钥加密存储） |
 | OpenPlatform | `SysOAuthApp`、`SysOAuthCode`、`SysOAuthToken`、`SysOAuthConsent`、`SysOAuthSigningKey`；`SysInboundWebhook`（入站 Webhook 报文，只在平台，按月分表）；`SysWebhookSubscription`（出站 Webhook 订阅，按侧）、`SysWebhookDelivery`（出站 Webhook 投递，按侧，按月分表） |
 | Printing | `SysPrintTemplate`（`IOwnedByTenant`） |
+| Reporting | `SysReport`、`SysReportVersion`（均 `IOwnedByTenant`） |
 | AI | `SysAiProvider`、`SysAiPrompt`、`SysAiAssistant`（只在平台） |
 | CodeGeneration | `SysCodeGenDataSource`、`SysCodeGenTable`、`SysCodeGenTableColumn`、`SysCodeGenTemplate`、`SysCodeGenHistory`（只在平台） |
 | Plugins | `SysPlugin`、`SysPluginVersion`、`SysPluginGrant`（只在平台） |
@@ -122,6 +123,7 @@
 | Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
 | Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，共同基类 `AuditLogRecord`，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
 | Workflow | `SysWorkflowTaskRecord`、`SysWorkflowDelegation`、`SysWorkflowOpinion`、`SysWorkflowMessageReceipt` | 审批记录（办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、抄送，办理类的记下待办到达时间供效率统计算用时）、审批代理设置、常用意见与已处理的工作流事件回执 |
+| Forms | `SysFormTemplate`、`SysFormTemplateVersion`、`SysFormRecord` | 表单模板、已发布版本与流程实例的单据 |
 | Chat | `SysChatConversation`、`SysChatConversationMember`、`SysChatMessage`、`SysChatMessageReaction`、`SysChatCall`、`SysChatCallParticipant` | 会话、成员、消息、表情回应、通话与通话参与者 |
 | AI | `SysKnowledgeDocument` | 知识文档 |
 

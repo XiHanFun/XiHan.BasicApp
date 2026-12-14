@@ -217,7 +217,9 @@ services.AddFieldSecurity("organization", OrganizationJsonContext.Default, field
 | OpenPlatform | `openplatform.oauth-apps` |
 | Maintenance | `maintenance.versions`、`maintenance.migrations` |
 | Printing | `printing.print-templates` |
+| Reporting | `reporting.reports` |
 | Workflow | `workflow.workflow-definitions`、`workflow.workflow-instances` |
+| Forms | `forms.form-templates` |
 | CodeGeneration | `codegeneration.codegen-datasources`、`codegeneration.codegen-tables`、`codegeneration.codegen-templates` |
 | AI | `ai.ai-providers`、`ai.ai-prompts`、`ai.ai-assistants`、`ai.knowledge-documents` |
 

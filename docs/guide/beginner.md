@@ -99,7 +99,7 @@ Redis 不是必需的。开发配置绑了本机 Redis（带账号 `redis` / `re
 | --- | --- | --- |
 | Redis | 不配：缓存与分布式锁在进程内 | 跑多个实例时再配，见[多实例集群](../deployment/cluster) |
 | RabbitMQ 或 Redis Streams | 不配：消息在进程内分发 | 同上 |
-| 可选模块 | 全部启用 | 用不到的把 `BasicApp:Modules:<名>:Enabled` 设为 `false`：后端不装配，菜单与权限码不下发，它的表也不建（已建的保留）。可关的有 Workbench、Workflow、Printing、CodeGeneration、Chat、AI、Plugins |
+| 可选模块 | 全部启用 | 用不到的把 `BasicApp:Modules:<名>:Enabled` 设为 `false`：后端不装配，菜单与权限码不下发，它的表也不建（已建的保留）。可关的有 Workbench、Workflow、Forms、Printing、Reporting、CodeGeneration、Chat、AI、Plugins |
 | 租户独立库 | 所有租户共用主库 | 个别租户要求数据物理隔离时，见[多租户 SaaS](../backend/multi-tenancy) |
 
 部署一个实例，最省事的是用仓库根的 `docker-compose.yml` 一体部署，见 [Docker Compose 一体部署](../deployment/docker-compose)；不用容器见 [Linux 原生部署](../deployment/linux)或 [Windows 部署](../deployment/windows)。

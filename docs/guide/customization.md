@@ -121,11 +121,12 @@
 
 ## 接设计器
 
-BasicApp 前端已接入三款设计器，表单设计器还没有接入：
+BasicApp 前端接入了四款设计器：
 
 | 设计器 | 前端包 | 用在 |
 | --- | --- | --- |
 | 流程设计器 | `frontend/packages/designers`（`@xihan-flow/*`） | 工作流定义 |
+| 表单设计器 | `frontend/packages/designers`（`@xihan-form/*`） | 表单模板、发起中心与审批详情的填表 |
 | 打印设计器 | `frontend/packages/printing`（`@xihan-print/*`） | 打印模板 |
 | 报表设计器 | `frontend/packages/reporting`（`@xihan-report/*`） | 报表设计、报表中心与数据大屏 |
 
@@ -139,9 +140,9 @@ BasicApp 前端已接入三款设计器，表单设计器还没有接入：
 | 新的流程活动 | 实现框架的 `IActivity` 并登记，进活动类型白名单，前端设计器接线里登记 | 通用的活动类型属于框架，应回 XiHan.Framework 加 |
 | 给自己的数据做报表 | 实现 `IReportDataset`（复用列表查询），业务包 `Configure` 里 `AddReportDataset<T>(definition)` 登记字段、参数与权限码；报表由运营在报表设计页设计 | 报表按字段名取数，改了字段名，用到它的报表保存与发布都会被拒绝 |
 
-要接入表单设计器，照 `packages/reporting` 的写法新建一个前端包包装它的 Web Components，定义的存储与权限在后端新建一个包来做。这是一项新功能，工作量按「新模块」估。设计器只负责 schema 与事件，元素、模板 schema 与运行时元素的问题回对应设计器的仓库修：[表单设计器](https://form.docs.xihanfun.com/)、[报表设计器](https://report.docs.xihanfun.com/)、[流程设计器](https://flow.docs.xihanfun.com/)、[打印设计器](https://print.docs.xihanfun.com/)。
+设计器只负责 schema 与事件，元素、模板 schema 与运行时元素的问题回对应设计器的仓库修：[表单设计器](https://form.docs.xihanfun.com/)、[报表设计器](https://report.docs.xihanfun.com/)、[流程设计器](https://flow.docs.xihanfun.com/)、[打印设计器](https://print.docs.xihanfun.com/)。
 
-接入方式见[设计器接入](../frontend/designers)、[打印模板](../backend/printing)、[工作流](../backend/workflow)与[报表与数据大屏](../backend/reporting)。
+接入方式见[设计器接入](../frontend/designers)、[打印模板](../backend/printing)、[工作流](../backend/workflow)、[表单与发起中心](../backend/forms)与[报表与数据大屏](../backend/reporting)。
 
 ## 写插件
 

@@ -52,10 +52,18 @@ XiHan.BasicApp is a general-purpose admin kernel with separate frontend and back
 | Permissions and security | Server-side permission snapshots, field-level masking, role inheritance with separation of duties, time-limited delegation, guarded impersonation, an OAuth2 / OIDC server |
 | Multi-tenancy | Column or per-tenant database isolation, edition gating and quotas, platform-managed operations |
 | Auditing and operations | Access, operation, sign-in, exception, data change and permission change logs, end-to-end TraceId, field-level change history, reliable outbox delivery, asynchronous exports |
-| Optional modules | Code generation, workflow, print designer, chat and an AI knowledge base, each removable as a unit |
+| Optional modules | Workbench, workflow and forms, print and report designers, data screens, code generation, chat, an AI knowledge base and plugins, each removable as a unit |
 | Engineering | Business APIs are operations: one contract serves HTTP, gRPC and MCP, and the frontend client is generated from it; a single source of truth for menus, routes and permission codes, with structural tests guarding the architecture |
 
 See the [feature list](https://basicapp.docs.xihanfun.com/features) for the full set.
+
+## Architecture
+
+The frontend and backend are each split into three aligned layers: the app layer holds pages and the host, the kernel layer holds platform capabilities, and the base layer is the in-house XiHan.UI and XiHan.Framework. The backend is made of capability packages that may only depend downwards by tier; the frontend's requests, types and permission codes are generated from the contract the backend exports, and menus and routes come from the pages the backend registers.
+
+<p align="center"><a href="./assets/architecture.png"><img src="./assets/architecture.png" alt="XiHan.BasicApp architecture" /></a></p>
+
+See the [overview](https://basicapp.docs.xihanfun.com/overview) for what each package does and the dependency rules.
 
 ## Getting Started
 

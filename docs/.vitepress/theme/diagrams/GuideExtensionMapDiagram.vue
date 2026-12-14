@@ -21,8 +21,8 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-col">
           <div class="xd-node is-brand"><strong>新包与增删改查</strong><small>backend/src、frontend/src/modules</small></div>
           <div class="xd-node is-brand"><strong>主题缺省值与令牌桥</strong><small>packages/constants/app.ts、packages/design</small></div>
-          <div class="xd-node is-brand"><strong>打印数据源、审批业务</strong><small>AddPrintDataSource、AddWorkflowBusiness</small></div>
-          <div class="xd-node is-brand"><strong>设计器接线</strong><small>packages/designers、packages/printing</small></div>
+          <div class="xd-node is-brand"><strong>打印数据源、报表数据集、审批业务</strong><small>AddPrintDataSource、AddReportDataset、AddWorkflowBusiness</small></div>
+          <div class="xd-node is-brand"><strong>设计器接线</strong><small>packages/designers、printing、reporting</small></div>
           <div class="xd-node is-brand"><strong>升级脚本</strong><small>Host/Schema/&lt;版本&gt;/&lt;库类型&gt;</small></div>
           <div class="xd-node is-brand"><strong>新模块开关</strong><small>Host/HostModules.cs</small></div>
         </div>

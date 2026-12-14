@@ -61,8 +61,8 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
           </div>
           <div class="xd-node is-brand">
             <strong>可选模块</strong>
-            <span class="xd-tag">Chat</span><span class="xd-tag">CodeGeneration</span><span class="xd-tag">Plugins</span>
-            <small>通话穿透服务器、代码生成、插件包与签名</small>
+            <span class="xd-tag">Reporting</span><span class="xd-tag">Chat</span><span class="xd-tag">Workflow</span><span class="xd-tag">CodeGeneration</span><span class="xd-tag">AI</span><span class="xd-tag">Plugins</span>
+            <small>报表取数上限、通话穿透服务器、催办间隔、代码生成、知识库向量库、插件包与签名</small>
           </div>
         </div>
       </div>

@@ -114,12 +114,13 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | 消息模板（侧 × 渠道 × 编码，只存启用的） | `notification:templates:` | 10 分钟 | 模板增删改时 |
 | Telegram 群绑定（机器人 × 群） | `notification:telegram:binding:` | 10 分钟 | 绑定确认、解绑时 |
 | 打印模板（侧 × 编码） | `printing:templates:` | 30 分钟 | 模板写入时 |
+| 报表的最新发布版本（侧 × 编码） | `reporting:reports:` | 30 分钟 | 报表增删改、启停与发布时 |
 
 框架另有两份经 `ICache` 的缓存：租户目录与权限授予，兜底存活时间分别是 `XiHan:MultiTenancy:Database:CacheTimeToLiveSeconds` 与 `XiHan:Security:Database:CacheTimeToLiveSeconds`（都是 30 秒），框架的 `TenantRecordStore` / `PermissionGrantRecordStore` 写入时与提交之后各失效一次；配了 Redis 时所有实例一起失效。
 
 几条设计上的共性：
 
-- **按侧分键**：参数、字典选项、消息模板、打印模板按「平台 / 租户」各存一份。租户读时先看自己的、再看平台的；平台那一份改了只失效平台的键，不用逐个租户失效。
+- **按侧分键**：参数、字典选项、消息模板、打印模板、报表按「平台 / 租户」各存一份。租户读时先看自己的、再看平台的；平台那一份改了只失效平台的键，不用逐个租户失效。
 - **「没有」也缓存**：这一侧没有的也缓存成空串，新建时一并失效，避免不存在的键每次都打到库。
 - **时间判定不进缓存**：授予与指派的生效、到期在判定时按当前时间比较，不依赖缓存重建；到期的授予不会因为缓存还活着而继续生效。
 - **部门例外**：部门是租户库实体，要在调用自己的租户上下文里读，只在只读操作（`departments.tree`）里读；只读工作单元可能读从库，所以它的时长取 60 秒。
@@ -136,7 +137,7 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | `settings:`、`organization:` | 只读 | 参数里有密文，部门数据要整份一致 |
 | `ai:` | 只读 | 提供商目录的戳键 |
 | `realtime:`（配了 Redis 时才有） | 只读 | 在线状态 |
-| `notification:`、`printing:` | 能改写 | |
+| `notification:`、`printing:`、`reporting:` | 能改写 | |
 
 只读与不回显的命名空间仍可删除，删除后缓存按需重建。
 

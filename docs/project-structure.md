@@ -72,8 +72,10 @@ backend/
 | `XiHan.BasicApp.OpenPlatform` | 2 | 签名开放接口、OAuth 2.0 / OIDC 服务端、Webhook |
 | `XiHan.BasicApp.Realtime` | 2 | 通知 Hub 与按受众推送 |
 | `XiHan.BasicApp.Workbench` | 3 | 工作台小组件 |
-| `XiHan.BasicApp.Workflow` | 3 | 流程定义与实例、审批中心 |
+| `XiHan.BasicApp.Workflow` | 3 | 流程定义与实例、发起中心、审批中心 |
+| `XiHan.BasicApp.Forms` | 3 | 表单模板与版本、流程单据、提交数据的校验 |
 | `XiHan.BasicApp.Printing` | 3 | 打印模板与数据源 |
+| `XiHan.BasicApp.Reporting` | 3 | 报表定义与版本、报表中心、数据大屏、数据集取数 |
 | `XiHan.BasicApp.CodeGeneration` | 3 | 代码生成与零代码运行时 |
 | `XiHan.BasicApp.Chat` | 3 | 在线聊天、通话与聊天审计 |
 | `XiHan.BasicApp.AI` | 3 | AI 提供商、提示词、知识库、助手 |
@@ -181,8 +183,9 @@ frontend/
 | `design/` | 令牌（`variables.css`）、XiHan.UI 令牌桥（`xihan-ui.css`）、玻璃材质与全局样式 |
 | `locales/` | 壳层文案 × 10 区域与语言登记 |
 | `files/` | 上传（秒传、分片） |
-| `designers/` | 设计器的共用接入（元素文案、宿主图标与菜单项、属性编辑器）与流程设计器 |
+| `designers/` | 设计器的共用接入（元素文案、宿主图标与菜单项、属性编辑器）与流程、表单设计器 |
 | `printing/` | 打印设计器与打印服务的接入 |
+| `reporting/` | 报表设计器与查看器的接入、取数与导出 |
 | `plugin-runtime/`、`plugin-kit/` | 插件页面的运行时；插件前端的构建工具（`pnpm plugin:build`） |
 | `composables/`、`hooks/`、`utils/`、`constants/`、`types/`、`iconify/` | 组合式函数、工具、常量、类型与离线图标集 |
 
@@ -204,7 +207,7 @@ src/
    └─ tests/
 ```
 
-模块：`access`、`ai`、`auditing`、`chat`、`codegeneration`、`files`、`identity`、`maintenance`、`notification`、`openplatform`、`organization`、`plugins`、`printing`、`settings`、`tenancy`、`workbench`、`workflow`。
+模块：`access`、`ai`、`auditing`、`chat`、`codegeneration`、`files`、`forms`、`identity`、`maintenance`、`notification`、`openplatform`、`organization`、`plugins`、`printing`、`reporting`、`settings`、`tenancy`、`workbench`、`workflow`。
 
 二开加附加语言时新建 `src/languages/<区域>/`，仓库里缺省没有这个目录，见[国际化](./frontend/i18n)。
 

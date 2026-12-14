@@ -28,7 +28,7 @@
 
 **问题**：业务包互相引用，久了就拆不开，可选模块也关不掉。
 
-**做法**：能力包分 Tier 0–3：基座 `Contracts → Runtime`；身份租户 `Identity → Tenancy → Organization → Access`；平台能力 `Settings`、`Notification`、`Files`、`Auditing`、`Maintenance`、`OpenPlatform`、`Realtime`；可选模块 `Workbench`、`Workflow`、`Printing`、`CodeGeneration`、`Chat`、`AI`、`Plugins`。只能向下依赖，同层之间经 `Contracts` 里的接口与消息主题协作，架构测试 `TierDependencyTests` 守护。可选模块由 `BasicApp:Modules:<名>:Enabled` 整体开关，后端装配、页面、权限码与前端模块同一开关语义。
+**做法**：能力包分 Tier 0–3：基座 `Contracts → Runtime`；身份租户 `Identity → Tenancy → Organization → Access`；平台能力 `Settings`、`Notification`、`Files`、`Auditing`、`Maintenance`、`OpenPlatform`、`Realtime`；可选模块 `Workbench`、`Workflow`、`Forms`、`Printing`、`Reporting`、`CodeGeneration`、`Chat`、`AI`、`Plugins`。只能向下依赖，同层之间经 `Contracts` 里的接口与消息主题协作，架构测试 `TierDependencyTests` 守护。可选模块由 `BasicApp:Modules:<名>:Enabled` 整体开关，后端装配、页面、权限码与前端模块同一开关语义。
 
 **代价**：同层协作要先在 `Contracts` 定接口，比直接引用多一步。
 

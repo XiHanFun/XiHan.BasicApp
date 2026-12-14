@@ -50,7 +50,7 @@
 
 - 身份与权限：`Identity`（用户、登录、会话）、`Tenancy`（租户、套餐）、`Organization`（部门、岗位）、`Access`（角色、授权、数据范围、字段安全、菜单）。
 - 平台能力：`Settings`（参数、字典、业务编号）、`Notification`（站内信、邮件、短信、机器人）、`Files`（文件与存储）、`Auditing`（操作、登录、访问、异常等日志）、`Maintenance`（任务调度、缓存、服务监控、版本）、`OpenPlatform`（开放接口与 OAuth 应用）、`Realtime`（实时推送）。
-- 可选模块：`Workbench`、`Workflow`、`Printing`、`CodeGeneration`、`Chat`、`AI`、`Plugins`，各由 `BasicApp:Modules:<名>:Enabled` 开关；关掉后后端不装配、页面与权限码不下发，前端对应模块也不会出现在菜单里。
+- 可选模块：`Workbench`、`Workflow`、`Forms`、`Printing`、`Reporting`、`CodeGeneration`、`Chat`、`AI`、`Plugins`，各由 `BasicApp:Modules:<名>:Enabled` 开关；关掉后后端不装配、页面与权限码不下发，前端对应模块也不会出现在菜单里。
 
 业务接口一律是操作（`[Operation]`），带权限码，同一份契约同时发布到 HTTP、gRPC 与 MCP。
 

@@ -11,7 +11,7 @@ description: 根据 XiHan.BasicApp 当前暂存区生成一行提交信息时使
 
 格式：`<type>(<scope>): <中文说明>`，第一人称。type 使用 `feat`、`fix`、`refactor`、`perf`、`docs`、`style`、`test`、`build`、`ci`、`chore`、`revert`。
 
-scope 取改动所在的位置：`backend`、`frontend`、`docs`、`plans`、`ci`，或能力包短名（`identity`、`tenancy`、`organization`、`access`、`settings`、`files`、`notification`、`auditing`、`realtime`、`maintenance`、`openplatform`、`workbench`、`printing`、`chat`、`workflow`、`codegeneration`、`ai`、`host`、`runtime`、`contracts`）；跨前后端的同一功能用能力包 scope，不逐文件罗列。
+scope 取改动所在的位置：`backend`、`frontend`、`docs`、`plans`、`ci`，或能力包短名（`identity`、`tenancy`、`organization`、`access`、`settings`、`files`、`notification`、`auditing`、`realtime`、`maintenance`、`openplatform`、`workbench`、`printing`、`reporting`、`chat`、`workflow`、`forms`、`codegeneration`、`ai`、`host`、`runtime`、`contracts`）；跨前后端的同一功能用能力包 scope，不逐文件罗列。
 
 改变操作 ID 或路由、DTO、权限码、页面路由、表结构或公开配置时使用 `!`，除非仓库当前兼容策略明确证明非破坏（首个正式版发布前直接改，不算破坏）。
 
