@@ -75,7 +75,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <!-- 操作 -->
       <rect class="n-green" x="16" y="246" width="330" height="48" rx="8" />
       <text class="t2 bold c" x="181" y="266">open.* 操作（不要求登录，事务照常）</text>
-      <text class="t3 c" x="181" y="284">加密调用的成功响应换成信封</text>
+      <text class="t3 c" x="181" y="284">成功响应带签名，加密调用的换成信封</text>
       <line class="l-green" x1="91" y1="208" x2="91" y2="244" />
 
       <!-- 失败 -->

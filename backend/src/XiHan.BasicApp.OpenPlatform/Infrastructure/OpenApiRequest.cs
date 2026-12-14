@@ -40,14 +40,6 @@ public sealed class OpenApiRequest
     /// 验签前或失败为空
     /// </remarks>
     public OpenApiCaller? Caller { get; internal set; }
-
-    /// <summary>
-    /// 验签通过的凭证密钥
-    /// </summary>
-    /// <remarks>
-    /// 加密响应用；不对操作公开
-    /// </remarks>
-    internal string? Secret { get; set; }
 }
 
 /// <summary>

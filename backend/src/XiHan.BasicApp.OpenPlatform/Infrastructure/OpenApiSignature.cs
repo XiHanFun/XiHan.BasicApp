@@ -15,6 +15,7 @@ namespace XiHan.BasicApp.OpenPlatform.Infrastructure;
 /// 规范串为「方法大写 \n 路径 \n 规范查询串 \n 内容签名 \n X-Timestamp 原文 \n X-Nonce」，用凭证密钥（UTF-8）做 HMAC，签名写十六进制或 Base64
 /// 规范查询串：键按序数排序、同键的值也排序，键与值都做 <see cref="Uri.EscapeDataString(string)"/>，<c>&amp;</c> 连接，没有值写 <c>key=</c>
 /// 内容签名是请求体明文（加密的先解密）的 SHA256 / SHA512 小写十六进制，空体即空串的散列，GET 也要带
+/// 成功的响应同样签名，写在响应头 <c>X-Timestamp</c> 与 <c>X-Signature</c>，规范串见 <see cref="SignResponse"/>
 /// 加密为 AES-CBC + PKCS7：密钥是凭证密钥的 UTF-8 字节（正好 16 / 24 / 32 字节直接用，否则取 SHA256），IV 依次取 <c>X-Encrypt-Iv</c>、信封的 <c>iv</c>、SHA256(随机串) 的前 16 字节
 /// </remarks>
 public static class OpenApiSignature
@@ -25,7 +26,7 @@ public static class OpenApiSignature
     public const string AccessKeyHeader = "X-Access-Key";
 
     /// <summary>
-    /// Unix 秒
+    /// Unix 秒，请求与成功的响应都带
     /// </summary>
     public const string TimestampHeader = "X-Timestamp";
 
@@ -35,7 +36,7 @@ public static class OpenApiSignature
     public const string NonceHeader = "X-Nonce";
 
     /// <summary>
-    /// 请求签名
+    /// 签名，请求与成功的响应都带
     /// </summary>
     public const string SignatureHeader = "X-Signature";
 
@@ -156,6 +157,20 @@ public static class OpenApiSignature
         var data = Encoding.UTF8.GetBytes(canonical);
         return algorithm == ApiSignatureAlgorithms.HmacSha512 ? HMACSHA512.HashData(key, data) : HMACSHA256.HashData(key, data);
     }
+
+    /// <summary>
+    /// 给响应算签名（小写十六进制）
+    /// </summary>
+    /// <remarks>
+    /// 规范串为「响应的 X-Timestamp \n 请求的 X-Nonce \n 响应体明文」，带上请求的随机串，旧响应不能拿来冒充这次的
+    /// </remarks>
+    /// <param name="secret">凭证密钥</param>
+    /// <param name="timestamp">响应的 <c>X-Timestamp</c></param>
+    /// <param name="nonce">请求的 <c>X-Nonce</c></param>
+    /// <param name="body">响应体明文（UTF-8 JSON）</param>
+    /// <param name="algorithm">凭证的签名算法</param>
+    public static string SignResponse(string secret, string timestamp, string nonce, ReadOnlySpan<byte> body, string algorithm)
+        => Convert.ToHexStringLower(Sign(secret, string.Join('\n', timestamp, nonce, Encoding.UTF8.GetString(body)), algorithm));
 
     /// <summary>
     /// 判定请求带的签名与算出的是否一致

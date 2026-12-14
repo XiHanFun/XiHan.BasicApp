@@ -18,7 +18,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 个人中心自助建凭证；签名对了自检通过，重放、不签名、签名 / 内容签名不对、时间窗外都拒；
-/// 加密的请求体解密后绑定、响应随之加密，明文请求可以要求加密响应；调用安全设置（算法与 IP 白名单）立即生效；停用、滚动、删除立即生效；
+/// 成功的响应带签名（随机串与响应体都算进去，加密的签明文，算法随凭证），失败的没有；加密的请求体解密后绑定、响应随之加密，明文请求可以要求加密响应；调用安全设置（算法与 IP 白名单）立即生效；停用、滚动、删除立即生效；
 /// 凭证上限 5 个；无论成败都记开放接口日志（签名是否有效、明文摘要），验签通过即记下最近使用时间
 /// </remarks>
 public sealed class OpenApiSigningTests : IDisposable
@@ -115,17 +115,61 @@ public sealed class OpenApiSigningTests : IDisposable
         return aes.EncryptCbc(plain, iv, PaddingMode.PKCS7);
     }
 
-    private static JsonElement DecryptEnvelope(string secret, JsonElement envelope)
+    private static byte[] Decrypt(string secret, JsonElement envelope)
     {
         Assert.Equal("AES-CBC", envelope.GetProperty("alg").GetString());
         using var aes = Aes.Create();
         aes.Key = KeyOf(secret);
         var plain = aes.DecryptCbc(Convert.FromBase64String(envelope.GetProperty("data").GetString()!), Convert.FromBase64String(envelope.GetProperty("iv").GetString()!), PaddingMode.PKCS7);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(plain)), envelope.GetProperty("contentSign").GetString());
-        return JsonDocument.Parse(plain).RootElement.Clone();
+        return plain;
+    }
+
+    private static JsonElement DecryptEnvelope(string secret, JsonElement envelope) => JsonDocument.Parse(Decrypt(secret, envelope)).RootElement.Clone();
+
+    /// <summary>
+    /// 照接入文档独立核对响应签名
+    /// </summary>
+    private static void AssertSigned(HttpResponseMessage response, string secret, string nonce, byte[] plain, string algorithm = "HmacSHA256")
+    {
+        var timestamp = Assert.Single(response.Headers.GetValues("X-Timestamp"));
+        Assert.InRange(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - long.Parse(timestamp, CultureInfo.InvariantCulture), -5, 60);
+        var key = Encoding.UTF8.GetBytes(secret);
+        byte[] data = [.. Encoding.UTF8.GetBytes($"{timestamp}\n{nonce}\n"), .. plain];
+        Assert.Equal(Convert.ToHexStringLower(algorithm == "HmacSHA512" ? HMACSHA512.HashData(key, data) : HMACSHA256.HashData(key, data)), Assert.Single(response.Headers.GetValues("X-Signature")));
     }
 
     private static string? Code(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("code", out var code) ? code.GetString() : null;
+
+    [Fact]
+    public async Task SuccessfulResponses_AreSignedOverTheNonceAndTheBody_FailedOnesAreNot()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(_database);
+        var token = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var credential = await CreateAsync(server, token);
+        var message = """{"message":"咖啡 & <tea>"}"""u8.ToArray();
+
+        // 按收到的原始字节核对
+        using var plain = await server.Client.SendAsync(Signed(HttpMethod.Post, "/api/open:echo", credential, message, nonce: "n-plain"), cancellationToken);
+        AssertSigned(plain, credential.Secret, "n-plain", await plain.Content.ReadAsByteArrayAsync(cancellationToken));
+
+        // 加密的响应签的是解密后的明文
+        var (encrypted, envelope) = await server.SendAsync(Signed(HttpMethod.Post, "/api/open:echo", credential, message, nonce: "n-encrypted", encrypt: true));
+        Assert.Equal("1", Assert.Single(encrypted.Headers.GetValues("X-Secure-Response")));
+        AssertSigned(encrypted, credential.Secret, "n-encrypted", Decrypt(credential.Secret, envelope));
+
+        // 算法随凭证的设置
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/my-api-credentials:update-settings", """{"signatureAlgorithm":"HmacSHA512","ipAllowList":null}""", token)).Status);
+        using var sha512 = await server.Client.SendAsync(Signed(HttpMethod.Get, "/api/open:ping", credential, algorithm: "HmacSHA512", nonce: "n-512"), cancellationToken);
+        AssertSigned(sha512, credential.Secret, "n-512", await sha512.Content.ReadAsByteArrayAsync(cancellationToken), "HmacSHA512");
+
+        // 验签失败、载荷不对都没有签名
+        var (denied, _) = await server.SendAsync(Signed(HttpMethod.Get, "/api/open:ping", credential with { Secret = "sk_wrong" }, algorithm: "HmacSHA512"));
+        Assert.Equal((HttpStatusCode.Forbidden, false), (denied.StatusCode, denied.Headers.Contains("X-Signature")));
+        var (invalid, _) = await server.SendAsync(Signed(HttpMethod.Post, "/api/open:echo", credential, "[1]"u8.ToArray(), algorithm: "HmacSHA512"));
+        Assert.Equal((HttpStatusCode.BadRequest, false), (invalid.StatusCode, invalid.Headers.Contains("X-Signature")));
+    }
 
     [Fact]
     public async Task SignedOpenApis_VerifyEncryptAndLog()

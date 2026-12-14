@@ -20,11 +20,12 @@ using XiHan.Framework.Protocols.Http.Routing;
 namespace XiHan.BasicApp.OpenPlatform.Middleware;
 
 /// <summary>
-/// 签名开放接口的验签
+/// 签名开放接口的验签与响应签名
 /// </summary>
 /// <remarks>
 /// Authenticate 阶段，只对 <c>open.*</c> 操作：依次校验请求头、时间窗、凭证（停用、归属人账号不正常都算无效）、IP 白名单、
 /// 算法、请求体（超限、解密）、内容签名与请求签名，最后才占用随机串防重放（先占用的话，伪造的请求也能把正常请求的随机串占掉）
+/// 成功的响应带上签名（<see cref="OpenApiSignature.SignResponse"/>），加密的签明文；失败的响应由宿主在管道之后写出，没有签名
 /// 加密的请求体解密后重新绑定载荷；要求加密响应或请求本身加密了，就把成功的 JSON 响应换成信封 <c>{alg, data, iv, contentSign}</c>
 /// 每次调用无论成败都登记一条开放接口日志（<see cref="OpenApiLogEntry"/>，由 Auditing 在 Observe 阶段落库），验签通过即记下凭证的最近使用时间
 /// 明文请求不必带 <c>X-Encrypt-Algorithm: NONE</c>；算法以凭证的设置为准（请求头只能与之一致）；签名恒定时间比较；
@@ -61,7 +62,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         context.AddAuditLog(log);
         var state = context.Services.GetService<OpenApiRequest>();
         var verified = await VerifyAsync(context, operation, state, log).ConfigureAwait(false);
-        if (!verified.TryGetValue(out var encryptResponse))
+        if (!verified.TryGetValue(out var call))
         {
             context.SetOutcome(verified.Error!);
             return;
@@ -80,10 +81,20 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         log.ResponseBody = Summary(plain);
         log.ResponseSize = plain.Length;
         var httpContext = state!.HttpContext!;
-        if (!encryptResponse || httpContext.Response.HasStarted || Envelope(state.Secret, plain) is not { } envelope)
+        if (httpContext.Response.HasStarted)
         {
             return;
         }
+
+        var timestamp = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        httpContext.Response.Headers[OpenApiSignature.TimestampHeader] = timestamp;
+        httpContext.Response.Headers[OpenApiSignature.SignatureHeader] = OpenApiSignature.SignResponse(call.Credential.Secret, timestamp, call.Nonce, plain, call.Credential.SignatureAlgorithm);
+        if (!call.EncryptResponse)
+        {
+            return;
+        }
+
+        var envelope = Envelope(call.Credential.Secret, plain);
 
         // 照端点的写出约定（状态码、内容类型）先写出信封，宿主见响应已开始就不再写明文
         httpContext.Response.Headers[OpenApiSignature.SecureResponseHeader] = "1";
@@ -96,8 +107,8 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
     /// <summary>
     /// 验签，并写好调用方、解密后的载荷与日志细节
     /// </summary>
-    /// <returns>成功时为是否加密响应</returns>
-    private async Task<Result<bool>> VerifyAsync(InvocationContext context, OperationDescriptor operation, OpenApiRequest? state, OpenApiLogEntry log)
+    /// <returns>成功时为签响应、加密响应要用的材料</returns>
+    private async Task<Result<VerifiedCall>> VerifyAsync(InvocationContext context, OperationDescriptor operation, OpenApiRequest? state, OpenApiLogEntry log)
     {
         var httpContext = state?.HttpContext;
         if (httpContext is null)
@@ -240,11 +251,10 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         }
 
         state.Caller = new OpenApiCaller(credential.Id, credential.AppKey, credential.Name, credential.UserId, credential.UserName);
-        state.Secret = credential.Secret;
         // 验签全部通过才登记：伪造的请求不占这个凭证的额度，额度在租户解析之后由 ApiCredentialRateLimitMiddleware 判定
         context.SetApiCredential(new ApiCredentialCall(credential.Id, credential.HomeTenantId, credential.RateLimit));
         await credentials.TouchAsync(credential.Id, now, context.CancellationToken).ConfigureAwait(false);
-        return encrypted || OpenApiSignature.IsTruthy(headers[OpenApiSignature.EncryptResponseHeader].ToString());
+        return new VerifiedCall(credential, nonce, encrypted || OpenApiSignature.IsTruthy(headers[OpenApiSignature.EncryptResponseHeader].ToString()));
     }
 
     private static void AddIfEmpty(List<string> missing, string name, string value)
@@ -299,13 +309,8 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
     /// <summary>
     /// 加密响应的信封：每次随机 IV，<c>contentSign</c> 是明文的 SHA256
     /// </summary>
-    private static byte[]? Envelope(string? secret, byte[] plain)
+    private static byte[] Envelope(string secret, byte[] plain)
     {
-        if (secret is null)
-        {
-            return null;
-        }
-
         var iv = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -331,4 +336,12 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         var text = Encoding.UTF8.GetString(body, 0, Math.Min(body.Length, BodySummaryLength * 4));
         return text.Length <= BodySummaryLength ? text : text[..BodySummaryLength];
     }
+
+    /// <summary>
+    /// 验签通过的调用
+    /// </summary>
+    /// <param name="Credential">凭证</param>
+    /// <param name="Nonce">请求的随机串</param>
+    /// <param name="EncryptResponse">是否加密响应</param>
+    private sealed record VerifiedCall(ApiCredentialRecord Credential, string Nonce, bool EncryptResponse);
 }
