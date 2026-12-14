@@ -554,7 +554,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `Http:RoutePrefix` | `/api` | 操作路由前缀；前端与开放接口都按它调用，不要改 |
-| `Http:Routes:<操作 ID>` | 不写 | 覆盖推导出的路由（`METHOD /模板`）；前端按约定路由调用，改了要同步 |
+| `Http:Routes:<操作 ID>` | 不写 | 覆盖操作声明或推导出的路由（`METHOD /模板`）；前端按契约里的路由调用，改了要同步，长期的改动写在 `[Operation]` 的 `HttpRoute` 上 |
 | `Http:MaxRequestBodyBytes` | `4194304`（4 MiB） | 操作请求体的上限，超过为 `PROTOCOLS_VALIDATION_011`；只管操作端点，文件上传等普通端点照 Kestrel 的限制。开放接口同样受它限制，`BasicApp:OpenPlatform:MaxRequestBodyBytes` 调到 4 MiB 以上时这里要一起调 |
 | `Grpc:Package` | `xihan.basicapp` | protobuf 包名，也是服务路径前缀（`/xihan.basicapp.Users/Get`） |
 | `Grpc:Methods:<操作 ID>` | 不写 | 覆盖 gRPC 方法名（`Service/Method`） |

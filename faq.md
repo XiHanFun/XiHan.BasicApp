@@ -171,7 +171,7 @@ export BasicApp__Auth__CaptchaEnabled=false
 
 ### 操作的 HTTP 路由是怎么来的
 
-完全由操作 ID 与请求形状推导：请求带 `id` 就是实例级（`/{id}`）；`get`、`list`、`delete` 与只读的自定义动词，请求只有标量字段时走 GET / DELETE，带分页这类嵌套对象时改用 POST。以 `/openapi.json` 为准，规则见[接口对接指南](./api-guide#路由推导)。
+操作上写了 `HttpRoute` 的用它，其余由操作 ID 与请求形状推导：请求带 `id` 就是实例级（`/{id}`）；`get`、`list`、`delete` 与只读的自定义动词，请求只有标量字段时走 GET / DELETE，带分页这类嵌套对象时改用 POST。以 `/openapi.json` 为准，规则见[接口对接指南](./api-guide#路由推导)。
 
 ### 批量删除怎么传 ID
 
