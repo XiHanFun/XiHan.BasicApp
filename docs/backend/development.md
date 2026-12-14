@@ -44,7 +44,7 @@ HTTP 路由由框架按约定推出，前缀 `/api`：
 | 其他写动词 | `POST /<资源>:<动词>`；请求带 `Id` 时 `POST /<资源>/{id}:<动词>` |
 | `ReadOnly = true` 的查询动词 | 请求没有嵌套对象时 `GET /<资源>:<动词>`，字段走查询串；有嵌套对象时照常 `POST` |
 
-请求里不是本资源 ID 的字段别叫 `Id`，否则会被放进路径。个别操作要改路由时用 `XiHan:Protocols:Http:Routes:<操作 ID>`（值形如 `POST /templates`）逐条覆盖，前端按约定路由调用，一般不要改。
+请求里不是本资源 ID 的字段别叫 `Id`，否则会被放进路径。地址是对外契约的操作（如按版本分路径段的开放接口），在 `[Operation]` 上用 `HttpRoute` 写出来：`HttpRoute = "POST /open/v1/orders"`，前缀 `/api` 照加；写法不对编译期报 `XHG008`，没有暴露给 HTTP 报 `XHG009`。改过之后重新导出契约，生成的前端调用跟着变。`XiHan:Protocols:Http:Routes:<操作 ID>` 在部署时再覆盖它，不进契约导出，前端不会跟着变，一般不要用。
 
 ## 定义请求与响应
 

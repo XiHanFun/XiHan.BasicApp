@@ -25,7 +25,7 @@ dotnet run --project backend/src/XiHan.BasicApp.Host -- operations
 
 ## 路由推导
 
-路由由操作 ID 的动词与请求形状推导，不另外声明：
+路由由操作 ID 的动词与请求形状推导；操作也可以自己声明，实际地址以 `/openapi.json` 为准：
 
 | 动词 | 请求带 `id` | 请求不带 `id` |
 | --- | --- | --- |

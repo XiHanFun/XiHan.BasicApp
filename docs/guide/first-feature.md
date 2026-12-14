@@ -18,7 +18,7 @@
 | `warehouses.update` | `PUT /api/warehouses/{id}` | `inventory.warehouses.update` | `UpdateWarehouseRequest` → `WarehouseResponse` |
 | `warehouses.delete` | `DELETE /api/warehouses?ids=…` | `inventory.warehouses.delete` | `WarehouseIdsRequest` → `BatchResult` |
 
-HTTP 方法与路由由框架按约定从操作推出，操作类里不写；导出的 `openapi.json` 里就是上表的结果。另外三样一起定：
+HTTP 方法与路由由框架按约定从操作推出，一般不用在操作类里写；导出的 `openapi.json` 里就是上表的结果。另外三样一起定：
 
 - **页面**：页面码 `inventory.warehouses`，路由 `/inventory/warehouses`，菜单标题键 `inventory.warehouses.title`，读权限 `inventory.warehouses.read`。组件路径由路由去掉开头的 `/` 再接 `/index` 得出，即 `inventory/warehouses/index`，对应前端的 `src/modules/inventory/views/warehouses/index.vue`。
 - **错误码**：`INVENTORY_NOTFOUND_001`（仓库不存在）、`INVENTORY_CONFLICT_001`（编码已被占用）、`INVENTORY_VALIDATION_001`（列表的筛选或排序字段不支持）。格式是 `<包大写>_<KIND>_<NNN>`。

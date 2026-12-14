@@ -25,6 +25,7 @@
 | 其他写动词 | `POST /<资源>:<动词>`，带 `Id` 时 `POST /<资源>/{id}:<动词>` |
 | 声明 `ReadOnly = true` 的查询 | 请求没有嵌套对象时 `GET`，字段走查询串 |
 
+- 地址是对外契约的操作（按版本分路径段的开放接口）用 `[Operation(HttpRoute = "POST /open/v1/orders")]` 声明，前缀照加，方法写全；随契约导出，部署配置 `XiHan:Protocols:Http:Routes` 只留给部署时的差异。
 - 请求里不是本资源 ID 的字段别叫 `Id`（会被放进路径），如 `uploadId`。
 - 只有 JSON 能进操作；上传、下载、预览是宿主的普通端点（`/api/files/upload`、`/api/files/{id}/content`、`/api/codegen-histories/{id}/package`），挂 `RequireXiHanPermission`，带元数据进 `openapi.json`；前端经 `~/request` 的 `downloadEndpoint` 下载。
 - 每个操作显式 `Expose`；`Expose.Mcp | Expose.Ai`（只读目录类）与 `Expose.Grpc`（内部调用）逐个登记在 `OperationExposureTests`，改 `Expose` 不影响 OpenAPI。
