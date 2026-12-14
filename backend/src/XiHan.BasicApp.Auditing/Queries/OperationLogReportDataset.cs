@@ -13,6 +13,7 @@ namespace XiHan.BasicApp.Auditing.Queries;
 /// </summary>
 /// <remarks>
 /// 经操作日志列表的查询取数，只看调用方这一侧；时间区间按发生时间（不给日期取最近 7 天，一次最多 92 天）。字段安全套 <c>auditing.operation-logs</c>
+/// 「资源」给操作所属资源的显示名（按调用方语言），报表按它分组；列表上的资源名细到单个对象，分不了组
 /// </remarks>
 /// <param name="logs">操作日志查询</param>
 public sealed class OperationLogReportDataset(OperationLogQueries logs) : IReportDataset
@@ -60,6 +61,12 @@ public sealed class OperationLogReportDataset(OperationLogQueries logs) : IRepor
             filters.Add(new PageFilter("succeeded", "eq", succeeded ? "true" : "false"));
         }
 
-        return ReportDatasetRows.FromPagesAsync(query, AuditingJsonContext.Default.OperationLogResponse, page => logs.ListAsync(new PageRequest { Page = page, Filters = filters }, context));
+        return ReportDatasetRows.FromPagesAsync(query, AuditingJsonContext.Default.OperationLogResponse, async page =>
+        {
+            var listed = await logs.ListAsync(new PageRequest { Page = page, Filters = filters }, context).ConfigureAwait(false);
+            return listed.TryGetValue(out var result)
+                ? result with { Items = [.. result.Items.Select(log => log with { Resource = OperationLogQueries.ResourceNameOf(log.OperationId, context) })] }
+                : listed;
+        });
     }
 }

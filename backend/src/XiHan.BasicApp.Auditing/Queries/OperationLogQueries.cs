@@ -138,6 +138,21 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
         return rows.Select(r => Item(r, context)).ToList();
     }
 
+    /// <summary>
+    /// 操作所属资源的显示名
+    /// </summary>
+    /// <remarks>
+    /// 与接口文档的资源标签同名，按调用方的区域取；没有标签的（插件的操作）给资源段本身
+    /// </remarks>
+    /// <param name="operationId">操作 ID</param>
+    /// <param name="context">当前调用</param>
+    /// <returns>资源的显示名</returns>
+    internal static string ResourceNameOf(string operationId, InvocationContext context)
+    {
+        var resource = OperationId.ResourceOf(operationId);
+        return Localized("openapi.tags." + resource.Replace('-', '_') + ".name", context) ?? resource;
+    }
+
     private ISugarQueryable<AuditRecord> Scope(InvocationContext context)
     {
         var client = unitOfWork.ConnectionFor(typeof(AuditRecord));
@@ -248,10 +263,13 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
     /// 键为操作 ID（<c>-</c> 换成 <c>_</c>）加 <c>.title</c>，按调用方的区域取，回退链用尽仍没有即为空
     /// </remarks>
     private static string? TitleOf(string operationId, InvocationContext context)
+        => Localized(operationId.Replace('-', '_') + ".title", context);
+
+    private static string? Localized(string key, InvocationContext context)
     {
         var localizer = context.Services.GetService<IMessageLocalizer>();
         var locale = localizer?.Options.Resolve(context);
-        return localizer is not null && locale is not null && localizer.Resolve(operationId.Replace('-', '_') + ".title", locale, null).TryGetValue(out var text) ? text.Text : null;
+        return localizer is not null && locale is not null && localizer.Resolve(key, locale, null).TryGetValue(out var text) ? text.Text : null;
     }
 
     private static string? Text(JsonElement root, string name)

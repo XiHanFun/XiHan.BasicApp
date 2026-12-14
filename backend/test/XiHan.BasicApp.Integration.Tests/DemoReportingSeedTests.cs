@@ -82,6 +82,13 @@ public sealed class DemoReportingSeedTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, notices.StatusCode);
         Assert.True(noticesBody.GetProperty("total").GetInt64() > 0);
 
+        // 操作日志的资源是显示名，资源占比按它分得开
+        var (operations, operationsBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/report-datasets:query", """{"datasetCode":"auditing.operation-logs"}""", admin));
+        Assert.Equal(HttpStatusCode.OK, operations.StatusCode);
+        var resources = operationsBody.GetProperty("rows").EnumerateArray().Select(static r => r.GetProperty("resource").GetString()).Distinct().ToList();
+        Assert.DoesNotContain(resources, string.IsNullOrEmpty);
+        Assert.True(resources.Count > 3);
+
         // 平台一侧：三张全局之外，不开放的分组报表、停用的交叉表与开放的通知触达大屏
         var superadmin = await LoginAsync(server, "superadmin", "SuperAdmin@123");
         var platform = await ListAsync(server, superadmin);

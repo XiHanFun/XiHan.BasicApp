@@ -120,6 +120,8 @@ Reporting 是**门卫**：先核对作用侧、权限码与参数，再调实现
 | `notification.notifications` | Notification | `notification.notifications.read` | 最近 90 天，最多 366 天 |
 | `workflow.workflow-instances` | Workflow | `workflow.workflow-instances.read` | 最近 30 天，最多 366 天 |
 
+操作日志的 `resource` 是操作所属资源的显示名（如「用户」「流程实例」），按调用的语言取，可以直接拿来分组。
+
 Reporting 关掉时登记照样无害，没有消费方。
 
 ## 操作与权限
