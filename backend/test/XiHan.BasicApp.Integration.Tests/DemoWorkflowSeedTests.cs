@@ -18,7 +18,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 打开演示数据后演示账号登录，流程中心各页都有数据：admin、manager、lead、hr 各有待办、已办、我发起的与抄送我的，实例覆盖运行中、挂起、已通过、已驳回、已撤回、已终止与故障，
-/// 定义有多版本与草稿、停用、归档，统计有数，常用意见与审批代理（生效中、未开始、已结束）都在；生效中的代理把待办转给了受托人。种子再跑一遍不重复写；
+/// 定义有多版本与草稿、停用、归档，发起与办理散在最近一个月里、统计有数也有用时，常用意见与审批代理（生效中、未开始、已结束）都在；生效中的代理把待办转给了受托人。种子再跑一遍不重复写；
 /// 采购停在总经理审批的那条到时按超时关闭，入职等过 60 秒逐件起采购子流程
 /// </remarks>
 public sealed class DemoWorkflowSeedTests : IDisposable
@@ -93,6 +93,13 @@ public sealed class DemoWorkflowSeedTests : IDisposable
         Assert.Equal(["CG-0006", "QJ-0006"], Keys(instances, "Terminated"));
         Assert.Equal(["YZ-0001"], Keys(instances, "Faulted"));
 
+        // 发起散在最近一个月里，办理接在各自的发起之后，定义的发布早于所有实例
+        var started = instances.Select(static i => i.GetProperty("createdAt").GetDateTimeOffset()).ToList();
+        var now = clock.GetUtcNow();
+        Assert.All(started, at => Assert.InRange(at, now.AddDays(-30), now));
+        Assert.True(started.Max() - started.Min() > TimeSpan.FromDays(20));
+        Assert.All(instances.Where(static i => i.TryGetProperty("endedAt", out var ended) && ended.ValueKind == JsonValueKind.String), static i => Assert.True(i.GetProperty("endedAt").GetDateTimeOffset() > i.GetProperty("createdAt").GetDateTimeOffset()));
+
         // 填表发起的请假带表单数据，直属上级填了主管意见
         var leaveForm = instances.Single(static i => i.GetProperty("correlationId").GetString() == "QJD-0001").GetProperty("id").GetString();
         var (_, form) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/approvals/{leaveForm}:get-form", token: tokens["admin"]));
@@ -106,13 +113,15 @@ public sealed class DemoWorkflowSeedTests : IDisposable
             definitions.Select(static d => $"{d.GetProperty("name").GetString()} v{d.GetProperty("version").GetInt32()} {d.GetProperty("status").GetString()}").Order(StringComparer.Ordinal));
 
         // 统计：发起、完成、进行中、撤回与终止、故障与办理次数；发起与进行中含三条待审批的授权申请
-        var range = $"from={Uri.EscapeDataString(clock.GetUtcNow().AddDays(-1).ToString("O"))}&to={Uri.EscapeDataString(clock.GetUtcNow().AddDays(1).ToString("O"))}";
+        var range = $"from={Uri.EscapeDataString(clock.GetUtcNow().AddDays(-30).ToString("O"))}&to={Uri.EscapeDataString(clock.GetUtcNow().AddDays(1).ToString("O"))}";
         var (statistics, report) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workflow-instances:statistics?{range}", token: tokens["admin"]));
         Assert.Equal(HttpStatusCode.OK, statistics.StatusCode);
         var summary = report.GetProperty("summary");
         Assert.Equal((43L, 14L, 25L, 3L, 1L), (summary.GetProperty("started").GetInt64(), summary.GetProperty("completed").GetInt64(), summary.GetProperty("running").GetInt64(), summary.GetProperty("canceled").GetInt64(), summary.GetProperty("faulted").GetInt64()));
         Assert.True(summary.GetProperty("handled").GetInt32() > 0);
         Assert.NotEmpty(report.GetProperty("approvers").EnumerateArray());
+        Assert.True(summary.GetProperty("averageSeconds").GetInt64() > 3600);
+        Assert.All(report.GetProperty("nodes").EnumerateArray(), static n => Assert.True(n.GetProperty("averageSeconds").GetInt64() > 0));
 
         // 常用意见与审批代理
         Assert.Equal(4, (await GetItemsAsync(server, "/api/my-workflow-opinions", tokens["admin"])).Count);

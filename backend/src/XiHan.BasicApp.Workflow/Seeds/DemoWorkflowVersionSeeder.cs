@@ -2,7 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json.Nodes;
-using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Runtime.Seeding;
@@ -43,7 +42,7 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
     internal static IReadOnlyList<DemoWorkflowScenario> SealV1 { get; } =
     [
         // 宋涛的上级 admin 同意后到法务审核，角色 legal 没有成员：实例故障
-        new("YZ-0001", static async d =>
+        new("YZ-0001", [640, 636], static async d =>
         {
             await SealAsync(d, 1, "songtao", "合同章", "华南渠道代理协议", 2).ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。").ConfigureAwait(false);
@@ -55,18 +54,18 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
     /// </summary>
     internal static IReadOnlyList<DemoWorkflowScenario> SealV2 { get; } =
     [
-        new("YZ-0002", static async d =>
+        new("YZ-0002", [31, 27.5], static async d =>
         {
             await SealAsync(d, 2, "lead", "公章", "软件著作权登记申请", 2).ConfigureAwait(false);
             await d.ApproveAsync("manager", "同意。").ConfigureAwait(false);
         }),
-        new("YZ-0003", static async d =>
+        new("YZ-0003", [270, 266, 244], static async d =>
         {
             await SealAsync(d, 2, "manager", "合同章", "外包开发框架合同", 3).ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意，按公司制度执行。").ConfigureAwait(false);
             await d.ApproveAsync("hr", "已盖章，原件已交法务归档。").ConfigureAwait(false);
         }),
-        new("YZ-0004", static async d =>
+        new("YZ-0004", [125, 100], static async d =>
         {
             await SealAsync(d, 2, "tangmin", "合同章", "年度框架销售合同", 2).ConfigureAwait(false);
             await d.SuspendAsync("合同条款待法务确认，暂停审批。").ConfigureAwait(false);
@@ -78,12 +77,12 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
     /// </summary>
     internal static IReadOnlyList<DemoWorkflowScenario> Overtime { get; } =
     [
-        new("JB-0001", static async d =>
+        new("JB-0001", [560, 555], static async d =>
         {
             await OvertimeAsync(d, "sunhao", 4, "版本上线值守").ConfigureAwait(false);
             await d.ApproveAsync("liuyang", "辛苦了，同意。").ConfigureAwait(false);
         }),
-        new("JB-0002", static async d =>
+        new("JB-0002", [545, 541.5], static async d =>
         {
             await OvertimeAsync(d, "wangfang", 3, "需求评审准备").ConfigureAwait(false);
             await d.RejectAsync("zhangwei", "评审材料可以工作时间内准备，不算加班。").ConfigureAwait(false);
@@ -116,7 +115,8 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
 
     private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
     {
-        var catalog = context.Services.GetRequiredService<IWorkflowDefinitionCatalog>();
+        var clock = new DemoWorkflowClock(context);
+        var catalog = clock.Catalog();
         var people = await DemoWorkflowDriver.PeopleAsync(context).ConfigureAwait(false);
         if (!DemoWorkflowDriver.HasRoster(people))
         {
@@ -131,7 +131,7 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
 
         if (sealVersions == 0)
         {
-            var chained = await SealChainAsync(catalog, people, context).ConfigureAwait(false);
+            var chained = await SealChainAsync(catalog, clock, people, context).ConfigureAwait(false);
             if (chained.IsFailure)
             {
                 return chained;
@@ -146,6 +146,7 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
 
             if (expenseVersions == 1)
             {
+                clock.Ago = TimeSpan.FromDays(2);
                 var drafted = await DraftAsync(catalog, "demo-expense", "demo-expense.v2", context).ConfigureAwait(false);
                 if (drafted.IsFailure)
                 {
@@ -160,14 +161,16 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
             return overtime.ToResult();
         }
 
+        clock.Ago = WorkflowDemoSeeder.PublishedAgo;
         return overtimeVersions == 0 ? await OvertimeChainAsync(catalog, people, context).ConfigureAwait(false) : Result.Success();
     }
 
     /// <summary>
     /// 用章申请：发布两版并发起实例、停用第 1 版，再建第 3 版草稿
     /// </summary>
-    private static async ValueTask<Result> SealChainAsync(IWorkflowDefinitionCatalog catalog, IReadOnlyDictionary<string, Guid> people, InvocationContext context)
+    private static async ValueTask<Result> SealChainAsync(IWorkflowDefinitionCatalog catalog, DemoWorkflowClock clock, IReadOnlyDictionary<string, Guid> people, InvocationContext context)
     {
+        clock.Ago = WorkflowDemoSeeder.PublishedAgo;
         var first = await CreateAsync(catalog, "demo-seal.v1", context).ConfigureAwait(false);
         if (!first.TryGetValue(out var v1))
         {
@@ -180,6 +183,8 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
             return ran;
         }
 
+        // 第 2 版在第 1 版的实例故障之后、自己的第一个实例之前发布
+        clock.Ago = TimeSpan.FromDays(25);
         var second = await DraftAsync(catalog, SealName, "demo-seal.v2", context).ConfigureAwait(false);
         if (!second.TryGetValue(out var v2))
         {
@@ -204,6 +209,7 @@ public sealed class DemoWorkflowVersionSeeder(ITenantScopeRunner runner, SeedOpt
             return disabled[0].ToResult();
         }
 
+        clock.Ago = TimeSpan.FromDays(3);
         return (await DraftAsync(catalog, SealName, "demo-seal.v3", context).ConfigureAwait(false)).ToResult();
     }
 

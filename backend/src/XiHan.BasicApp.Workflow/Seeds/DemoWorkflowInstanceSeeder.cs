@@ -16,7 +16,8 @@ namespace XiHan.BasicApp.Workflow.Seeds;
 /// 号段 900 + 模块偏移 30 + 4，<c>BasicApp:Seed:EnableDemoData</c> 打开才写，排在演示流程、常用意见与审批代理之后。在演示租户里以名册成员
 /// 经引擎发起并办理五个演示流程的实例：运行中、已通过、已驳回、已撤回、已终止各状态都有，办理覆盖同意、驳回、转办、加签、退回发起人、重新提交、
 /// 催办、撤销、改派、跳转与代理转交；待办留给 admin、manager、lead、hr 各几条（演示环境只读，访客能看到待办、已办、我发起的与抄送我的）。采购
-/// 走到总经理审批的那条 120 秒后按超时关闭，入职导师确认过的那条 60 秒后逐件起采购子流程。每个实例带固定的业务键，
+/// 走到总经理审批的那条 120 秒后按超时关闭，入职导师确认过的那条 60 秒后逐件起采购子流程。发起与办理散在最近二十五天里，
+/// 最新的几步在几小时前，审批效率页的用时由此得来。每个实例带固定的业务键，
 /// 已有这个业务键的顶层实例即不再写；名册里在用的成员不全时什么也不写。全部实例在演示租户里一次调用（一个事务）写入：
 /// SQLite 上逐个提交会与提交后处理待办通知的后台分发争写锁，慢两三倍
 /// </remarks>
@@ -88,68 +89,68 @@ public sealed class DemoWorkflowInstanceSeeder(ITenantScopeRunner runner, SeedOp
         static Task StartAsync(DemoWorkflowDriver d, string starter, decimal amount, string reason)
             => d.StartAsync("demo-expense", null, starter, $"费用报销：{reason}", new JsonObject { ["amount"] = amount, ["reason"] = reason });
 
-        yield return new("BX-0001", static async d =>
+        yield return new("BX-0001", [220, 217.5], static async d =>
         {
             await StartAsync(d, "lead", 3200, "客户拜访差旅").ConfigureAwait(false);
             await d.ApproveAsync("manager", "情况属实，同意。").ConfigureAwait(false);
         });
-        yield return new("BX-0002", static async d =>
+        yield return new("BX-0002", [52, 47], static async d =>
         {
             await StartAsync(d, "lead", 15800, "年度技术大会门票与差旅").ConfigureAwait(false);
             await d.ApproveAsync("manager", "同意，注意控制成本。").ConfigureAwait(false);
         });
-        yield return new("BX-0003", static async d =>
+        yield return new("BX-0003", [30, 26], static async d =>
         {
             await StartAsync(d, "lina", 2400, "设计素材库年费").ConfigureAwait(false);
             await d.ReassignAsync("zhangwei", "manager", "张伟休假中，改由王建国审批。").ConfigureAwait(false);
         });
-        yield return new("BX-0004", static async d =>
+        yield return new("BX-0004", [410, 406, 384], static async d =>
         {
             await StartAsync(d, "sunhao", 12600, "压测服务器配件").ConfigureAwait(false);
             await d.ApproveAsync("liuyang", "压测环境确实需要扩容，同意。").ConfigureAwait(false);
             await d.RejectAsync("admin", "超出本季度预算，请拆分到下季度申请。").ConfigureAwait(false);
         });
-        yield return new("BX-0005", static async d =>
+        yield return new("BX-0005", [29, 5], static async d =>
         {
             await StartAsync(d, "tangmin", 5600, "客户答谢宴").ConfigureAwait(false);
             await d.UrgeAsync("tangmin", "财务月底结账，麻烦尽快审批。").ConfigureAwait(false);
         });
         // 邓辉出差中、审批代理生效：这条待办发出后转给肖燕
-        yield return new("BX-0006", static d => StartAsync(d, "pengfei", 1350, "办公用品采购"));
-        yield return new("BX-0007", static async d =>
+        yield return new("BX-0006", [6], static d => StartAsync(d, "pengfei", 1350, "办公用品采购"));
+        yield return new("BX-0007", [77, 72.5], static async d =>
         {
             await StartAsync(d, "zhengkai", 4200, "竞品调研差旅").ConfigureAwait(false);
             await d.ReturnToStarterAsync("huangli", "缺少酒店发票，请补充后重新提交。").ConfigureAwait(false);
         });
-        yield return new("BX-0008", static async d =>
+        yield return new("BX-0008", [340, 335, 316, 312], static async d =>
         {
             await StartAsync(d, "luoqian", 3800, "华东展会物料").ConfigureAwait(false);
             await d.ReturnToStarterAsync("hejun", "物料明细与报价单对不上，请核对。").ConfigureAwait(false);
             await d.ResubmitAsync("luoqian", "已按报价单更正金额。", new JsonObject { ["amount"] = 3500 }).ConfigureAwait(false);
             await d.ApproveAsync("hejun", "已核对，同意。").ConfigureAwait(false);
         });
-        yield return new("BX-0009", static async d =>
+        yield return new("BX-0009", [150, 147], static async d =>
         {
             await StartAsync(d, "xuming", 680, "测试设备转接头").ConfigureAwait(false);
             await d.WithdrawAsync("已改走部门备用金，撤回申请。").ConfigureAwait(false);
         });
-        yield return new("BX-0010", static async d =>
+        yield return new("BX-0010", [33, 28], static async d =>
         {
             await StartAsync(d, "zhangwei", 2800, "前端组团建").ConfigureAwait(false);
             await d.TransferAsync("manager", "lead", "我这周出差，请李明轩代为审核。").ConfigureAwait(false);
         });
-        yield return new("BX-0011", static async d =>
+        yield return new("BX-0011", [55, 31], static async d =>
         {
             await StartAsync(d, "chenjing", 26000, "自动化测试平台年费").ConfigureAwait(false);
             await d.JumpAsync("admin", "gm-approve", "年度合同已在总经理办公会通过，直接进入总经理审批。").ConfigureAwait(false);
         });
-        yield return new("BX-0012", static d => StartAsync(d, "manager", 9800, "研发中心季度团建"));
-        yield return new("BX-0013", static async d =>
+        yield return new("BX-0012", [4], static d => StartAsync(d, "manager", 9800, "研发中心季度团建"));
+        yield return new("BX-0013", [290, 288.7], static async d =>
         {
             await StartAsync(d, "hr", 1600, "校园招聘差旅").ConfigureAwait(false);
             await d.ApproveAsync("yangqing", "同意。").ConfigureAwait(false);
         });
-        yield return new("BX-0014", static async d =>
+        yield return new("BX-0014", [530, 528, 505], static async d =>
         {
             await StartAsync(d, "jiangbo", 32000, "机房 UPS 电池更换").ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。").ConfigureAwait(false);
@@ -165,36 +166,36 @@ public sealed class DemoWorkflowInstanceSeeder(ITenantScopeRunner runner, SeedOp
         static Task StartAsync(DemoWorkflowDriver d, string starter, decimal days, string reason)
             => d.StartAsync("demo-leave", null, starter, $"请假 {days} 天：{reason}", new JsonObject { ["days"] = days, ["reason"] = reason });
 
-        yield return new("QJ-0001", static async d =>
+        yield return new("QJ-0001", [460, 458, 434], static async d =>
         {
             await StartAsync(d, "lead", 2, "家中有事").ConfigureAwait(false);
             await d.ApproveAsync("manager", "同意，注意工作交接。").ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。").ConfigureAwait(false);
         });
-        yield return new("QJ-0002", static async d =>
+        yield return new("QJ-0002", [79, 75, 51], static async d =>
         {
             await StartAsync(d, "wangfang", 5, "婚假").ConfigureAwait(false);
             await d.ApproveAsync("zhangwei", "恭喜！工作已安排好交接。").ConfigureAwait(false);
             await d.ApproveAsync("manager", "同意。").ConfigureAwait(false);
         });
-        yield return new("QJ-0003", static async d =>
+        yield return new("QJ-0003", [8, 5], static async d =>
         {
             await StartAsync(d, "sunhao", 1, "医院复查").ConfigureAwait(false);
             await d.ApproveAsync("liuyang", "同意，好好休息。").ConfigureAwait(false);
         });
-        yield return new("QJ-0004", static async d =>
+        yield return new("QJ-0004", [32, 27], static async d =>
         {
             await StartAsync(d, "tangmin", 7, "年假出游").ConfigureAwait(false);
             await d.ApproveAsync("songtao", "季度目标已完成，同意。").ConfigureAwait(false);
         });
-        yield return new("QJ-0005", static async d =>
+        yield return new("QJ-0005", [390, 386, 365, 362], static async d =>
         {
             await StartAsync(d, "hr", 4, "调休陪家人").ConfigureAwait(false);
             await d.ApproveAsync("yangqing", "同意。").ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。").ConfigureAwait(false);
             await d.ApproveAsync("yangqing", "假期余额充足，同意。").ConfigureAwait(false);
         });
-        yield return new("QJ-0006", static async d =>
+        yield return new("QJ-0006", [200, 197, 174], static async d =>
         {
             await StartAsync(d, "zhaolei", 10, "毕业答辩").ConfigureAwait(false);
             await d.ApproveAsync("zhangwei", "同意，答辩顺利。").ConfigureAwait(false);
@@ -220,22 +221,22 @@ public sealed class DemoWorkflowInstanceSeeder(ITenantScopeRunner runner, SeedOp
 
         static JsonObject Opinion(string text) => new() { ["managerOpinion"] = text };
 
-        yield return new("QJD-0001", static async d =>
+        yield return new("QJD-0001", [101, 98], static async d =>
         {
             await LaunchAsync(d, "lina", "annual", "2026-12-28", 2, "年底回老家探亲", "设计稿由王芳跟进").ConfigureAwait(false);
             await d.ApproveAsync("zhangwei", "同意。", Opinion("同意，交接安排清楚。")).ConfigureAwait(false);
         });
-        yield return new("QJD-0002", static async d =>
+        yield return new("QJD-0002", [34, 30], static async d =>
         {
             await LaunchAsync(d, "lead", "personal", "2027-01-04", 5, "回老家办理房产过户手续", "代码评审交给张伟").ConfigureAwait(false);
             await d.ApproveAsync("manager", "同意。", Opinion("同意，期间由张伟代管代码评审。")).ConfigureAwait(false);
         });
-        yield return new("QJD-0003", static async d =>
+        yield return new("QJD-0003", [28, 25.5], static async d =>
         {
             await LaunchAsync(d, "zhaolei", "sick", "2026-12-16", 0.5m, "上午去医院复诊", null).ConfigureAwait(false);
             await d.RejectAsync("zhangwei", "上午有迭代评审，请改到下午。", Opinion("请调整到下午再申请。")).ConfigureAwait(false);
         });
-        yield return new("QJD-0004", static d => LaunchAsync(d, "manager", "annual", "2026-12-30", 2, "跨年假期带家人出游", "研发中心日常事务由李明轩代管"));
+        yield return new("QJD-0004", [7], static d => LaunchAsync(d, "manager", "annual", "2026-12-30", 2, "跨年假期带家人出游", "研发中心日常事务由李明轩代管"));
     }
 
     /// <summary>
@@ -246,7 +247,7 @@ public sealed class DemoWorkflowInstanceSeeder(ITenantScopeRunner runner, SeedOp
         static Task StartAsync(DemoWorkflowDriver d, string starter, string itemName, decimal amount)
             => d.StartAsync("demo-procurement", null, starter, $"采购申请：{itemName}", new JsonObject { ["itemName"] = itemName, ["amount"] = amount });
 
-        yield return new("CG-0001", static async d =>
+        yield return new("CG-0001", [600, 597, 595, 577, 574, 573, 572.98], static async d =>
         {
             await StartAsync(d, "zhangwei", "前端组 4K 显示器", 12000).ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。", node: "countersign").ConfigureAwait(false);
@@ -256,32 +257,32 @@ public sealed class DemoWorkflowInstanceSeeder(ITenantScopeRunner runner, SeedOp
             await d.ApproveAsync("admin", "同意。", node: "hq-review").ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意采购。", node: "gm-approve").ConfigureAwait(false);
         });
-        yield return new("CG-0002", static async d =>
+        yield return new("CG-0002", [35, 33, 29], static async d =>
         {
             await StartAsync(d, "lead", "后端组开发工作站", 8600).ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。", node: "countersign").ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。", node: "hq-review").ConfigureAwait(false);
         });
-        yield return new("CG-0003", static async d =>
+        yield return new("CG-0003", [250, 243], static async d =>
         {
             await StartAsync(d, "chenjing", "测试用真机", 15000).ConfigureAwait(false);
             await d.RejectAsync("manager", "已有共享真机池，不必新购。").ConfigureAwait(false);
         });
-        yield return new("CG-0004", static async d =>
+        yield return new("CG-0004", [31, 27, 26], static async d =>
         {
             await StartAsync(d, "liuyang", "云服务器三年续费", 30000).ConfigureAwait(false);
             await d.ApproveAsync("manager", "同意。").ConfigureAwait(false);
             await d.RevokeAsync("manager", "报价还没比完，先撤回我的同意。").ConfigureAwait(false);
         });
-        // 会签与审核都通过，停在总经理审批：120 秒后按超时关闭
-        yield return new("CG-0005", static async d =>
+        // 会签与审核都通过，停在总经理审批：最后一步就在写入时，120 秒后按超时关闭
+        yield return new("CG-0005", [50, 47, 28, 0], static async d =>
         {
             await StartAsync(d, "songtao", "展会展位搭建", 22000).ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。", node: "countersign").ConfigureAwait(false);
             await d.ApproveAsync("manager", "同意。").ConfigureAwait(false);
             await d.ApproveAsync("admin", "同意。", node: "hq-review").ConfigureAwait(false);
         });
-        yield return new("CG-0006", static async d =>
+        yield return new("CG-0006", [130, 106], static async d =>
         {
             await StartAsync(d, "maxiaoyu", "市场部笔记本电脑", 9000).ConfigureAwait(false);
             await d.TerminateAsync("预算冻结，暂停采购。").ConfigureAwait(false);
@@ -296,19 +297,19 @@ public sealed class DemoWorkflowInstanceSeeder(ITenantScopeRunner runner, SeedOp
         static Task StartAsync(DemoWorkflowDriver d, string starter, string employeeName, decimal travelAmount)
             => d.StartAsync("demo-onboarding", null, starter, $"入职办理：{employeeName}", new JsonObject { ["employeeName"] = employeeName, ["travelAmount"] = travelAmount });
 
-        yield return new("RZ-0001", static d => StartAsync(d, "manager", "周晓雨（前端工程师）", 800));
-        yield return new("RZ-0002", static async d =>
+        yield return new("RZ-0001", [9], static d => StartAsync(d, "manager", "周晓雨（前端工程师）", 800));
+        yield return new("RZ-0002", [57, 51], static async d =>
         {
             await StartAsync(d, "lead", "钱多多（后端工程师）", 600).ConfigureAwait(false);
             await d.ApproveAsync("hr", "工位、电脑与账号已准备好。").ConfigureAwait(false);
         });
-        yield return new("RZ-0003", static async d =>
+        yield return new("RZ-0003", [80, 74], static async d =>
         {
             await StartAsync(d, "admin", "孙小美（产品经理）", 1500).ConfigureAwait(false);
             await d.ApproveAsync("yangqing", "入职材料已审核。").ConfigureAwait(false);
         });
-        // 导师确认后等 60 秒，再逐件起采购子流程、最后起差旅报销子流程
-        yield return new("RZ-0004", static async d =>
+        // 导师确认（就在写入时）后等 60 秒，再逐件起采购子流程、最后起差旅报销子流程
+        yield return new("RZ-0004", [49, 45, 0], static async d =>
         {
             await StartAsync(d, "huangli", "赵一鸣（产品专员）", 1200).ConfigureAwait(false);
             await d.ApproveAsync("hr", "工位与账号已准备好。").ConfigureAwait(false);

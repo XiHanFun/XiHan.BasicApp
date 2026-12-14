@@ -26,7 +26,7 @@ namespace XiHan.BasicApp.Workflow.Seeds;
 /// </summary>
 /// <remarks>
 /// 在一次演示租户调用里以指定的演示成员发起并办理一个实例：引擎调用与审批记录同对应的操作（发起、填表发起、同意、驳回、转办、加签、退回发起人、重新提交、催办、撤销、撤回、改派、跳转、挂起、终止），
-/// 只是办理人显式给出、不取调用主体。第一处失败之后的步骤都不再执行，失败由 <see cref="Error"/> 带出；要发起的定义没有发布（模块关着、定义没建）时整段跳过，什么也不写
+/// 只是办理人显式给出、不取调用主体，每一步的时间由 <see cref="DemoWorkflowClock"/> 往前推。第一处失败之后的步骤都不再执行，失败由 <see cref="Error"/> 带出；要发起的定义没有发布（模块关着、定义没建）时整段跳过，什么也不写
 /// </remarks>
 internal sealed class DemoWorkflowDriver
 {
@@ -48,6 +48,12 @@ internal sealed class DemoWorkflowDriver
 
     private readonly string _side;
 
+    private readonly DemoWorkflowClock _clock;
+
+    private readonly IReadOnlyList<double> _hoursAgo;
+
+    private int _step;
+
     private WorkflowInstance? _instance;
 
     private bool _started;
@@ -57,17 +63,19 @@ internal sealed class DemoWorkflowDriver
     /// </summary>
     /// <param name="context">演示租户的调用上下文</param>
     /// <param name="people">演示成员：登录名到用户 ID</param>
-    /// <param name="correlationId">实例的业务键</param>
-    public DemoWorkflowDriver(InvocationContext context, IReadOnlyDictionary<string, Guid> people, string correlationId)
+    /// <param name="scenario">演示实例</param>
+    private DemoWorkflowDriver(InvocationContext context, IReadOnlyDictionary<string, Guid> people, DemoWorkflowScenario scenario)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _people = people ?? throw new ArgumentNullException(nameof(people));
-        CorrelationId = correlationId;
-        _engine = context.Services.GetRequiredService<IWorkflowEngine>();
-        _tasks = context.Services.GetRequiredService<IWorkflowTaskService>();
+        CorrelationId = scenario.CorrelationId;
+        _hoursAgo = scenario.HoursAgo;
+        _clock = new DemoWorkflowClock(context);
+        _engine = _clock.Engine();
+        _tasks = _clock.Tasks(_engine);
         _catalog = context.Services.GetRequiredService<IWorkflowDefinitionCatalog>();
-        _records = context.Services.GetRequiredService<WorkflowTaskRecords>();
-        _forms = context.Services.GetRequiredService<WorkflowForms>();
+        _records = _clock.Records();
+        _forms = _clock.Forms();
         _aborts = context.Services.GetRequiredService<WorkflowBusinessAborts>();
         _side = SideRows.SideOf(context);
     }
@@ -138,8 +146,13 @@ internal sealed class DemoWorkflowDriver
     public static async ValueTask<Result> RunAsync(InvocationContext context, IReadOnlyDictionary<string, Guid> people, DemoWorkflowScenario scenario)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        var driver = new DemoWorkflowDriver(context, people, scenario.CorrelationId);
+        var driver = new DemoWorkflowDriver(context, people, scenario);
         await scenario.RunAsync(driver).ConfigureAwait(false);
+        if (!driver.Stopped && driver._step != scenario.HoursAgo.Count)
+        {
+            throw new InvalidOperationException($"The demo workflow '{scenario.CorrelationId}' has {scenario.HoursAgo.Count} times but took {driver._step} steps.");
+        }
+
         return driver.Error is { } error ? Result.Failure(error) : Result.Success();
     }
 
@@ -358,7 +371,7 @@ internal sealed class DemoWorkflowDriver
     /// <param name="comment">催办的话</param>
     public async Task UrgeAsync(string user, string comment)
     {
-        if (Stopped || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
+        if (!Advance() || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
         {
             return;
         }
@@ -385,7 +398,7 @@ internal sealed class DemoWorkflowDriver
     /// <param name="comment">撤销说明</param>
     public async Task RevokeAsync(string user, string? comment)
     {
-        if (Stopped || !Check(await _engine.NodeInstancesAsync(_instance!.Id, CancellationToken).ConfigureAwait(false), out var nodes))
+        if (!Advance() || !Check(await _engine.NodeInstancesAsync(_instance!.Id, CancellationToken).ConfigureAwait(false), out var nodes))
         {
             return;
         }
@@ -418,7 +431,7 @@ internal sealed class DemoWorkflowDriver
     /// <param name="reason">撤回原因</param>
     public async Task WithdrawAsync(string reason)
     {
-        if (Stopped)
+        if (!Advance())
         {
             return;
         }
@@ -459,7 +472,7 @@ internal sealed class DemoWorkflowDriver
     /// <param name="reason">跳转原因</param>
     public async Task JumpAsync(string actor, string target, string reason)
     {
-        if (Stopped || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
+        if (!Advance() || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
         {
             return;
         }
@@ -487,7 +500,7 @@ internal sealed class DemoWorkflowDriver
     /// <param name="reason">挂起原因</param>
     public async Task SuspendAsync(string reason)
     {
-        if (Stopped)
+        if (!Advance())
         {
             return;
         }
@@ -505,7 +518,7 @@ internal sealed class DemoWorkflowDriver
     /// <param name="reason">终止原因</param>
     public async Task TerminateAsync(string reason)
     {
-        if (Stopped)
+        if (!Advance())
         {
             return;
         }
@@ -539,9 +552,29 @@ internal sealed class DemoWorkflowDriver
         }
     }
 
-    private async Task<WorkflowDefinition?> PublishedAsync(string name, int? version)
+    /// <summary>
+    /// 进到下一步：时钟拨到这一步的时间
+    /// </summary>
+    /// <returns>已经停下即假</returns>
+    private bool Advance()
     {
         if (Stopped)
+        {
+            return false;
+        }
+
+        if (_step == _hoursAgo.Count)
+        {
+            throw new InvalidOperationException($"The demo workflow '{CorrelationId}' has more steps than times.");
+        }
+
+        _clock.Ago = TimeSpan.FromHours(_hoursAgo[_step++]);
+        return true;
+    }
+
+    private async Task<WorkflowDefinition?> PublishedAsync(string name, int? version)
+    {
+        if (!Advance())
         {
             return null;
         }
@@ -566,7 +599,7 @@ internal sealed class DemoWorkflowDriver
 
     private async Task<WorkflowOwnTask?> OwnAsync(string user, string? node = null)
     {
-        if (Stopped || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
+        if (!Advance() || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
         {
             return null;
         }
@@ -611,5 +644,6 @@ internal sealed class DemoWorkflowDriver
 /// 一个演示实例
 /// </summary>
 /// <param name="CorrelationId">业务键：已有这个业务键的顶层实例即不再写</param>
+/// <param name="HoursAgo">发起与之后每一步各在写入前多少小时，个数与步数一致</param>
 /// <param name="RunAsync">发起并办理</param>
-internal sealed record DemoWorkflowScenario(string CorrelationId, Func<DemoWorkflowDriver, Task> RunAsync);
+internal sealed record DemoWorkflowScenario(string CorrelationId, IReadOnlyList<double> HoursAgo, Func<DemoWorkflowDriver, Task> RunAsync);

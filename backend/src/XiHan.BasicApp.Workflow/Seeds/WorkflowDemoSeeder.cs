@@ -37,6 +37,11 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
     public const string DemoTenantId = "demo";
 
     /// <summary>
+    /// 演示流程在写入前多久建成并发布，早于所有演示实例
+    /// </summary>
+    internal static TimeSpan PublishedAgo { get; } = TimeSpan.FromDays(35);
+
+    /// <summary>
     /// 演示流程的名字（子流程在前，发起时按名字取已发布的版本）
     /// </summary>
     public static IReadOnlyList<string> Names { get; } = ["demo-expense", "demo-leave", "demo-procurement", "demo-onboarding", "demo-leave-form"];
@@ -74,7 +79,7 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
 
     private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
     {
-        var catalog = context.Services.GetRequiredService<IWorkflowDefinitionCatalog>();
+        var catalog = new DemoWorkflowClock(context) { Ago = PublishedAgo }.Catalog();
         var users = await context.Services.GetRequiredService<IUserDirectory>().SearchActiveInSideAsync(DemoTenantId, null, 200, context.CancellationToken).ConfigureAwait(false);
         var ids = users.ToDictionary(static u => u.UserName, static u => WorkflowIds.ToEngineUser(u.Id), StringComparer.Ordinal);
         foreach (var name in Names)
