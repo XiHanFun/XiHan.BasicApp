@@ -18,7 +18,7 @@
 | --- | --- |
 | `/api/` | 全部操作；前缀由 `XiHan:Protocols:Http:RoutePrefix` 决定 |
 | `/openapi.json` | OpenAPI 3.1 全量文档，带 `x-tagGroups` |
-| `/openapi/<组名>.json` | 按包分组：`identity`、`access`、`tenancy`、`organization`、`settings`、`files`、`notification`、`auditing`、`maintenance`、`openplatform`、`printing`、`chat`、`workflow`、`codegeneration`、`ai`、`plugins` |
+| `/openapi/<组名>.json` | 按包分组：`identity`、`access`、`tenancy`、`organization`、`settings`、`files`、`notification`、`auditing`、`maintenance`、`openplatform`、`printing`、`reporting`、`chat`、`workflow`、`forms`、`codegeneration`、`ai`、`plugins` |
 | `/scalar` | 交互式文档，可切换全量与各组 |
 | `/operations.proto` | 由同一份操作 Schema 生成的 gRPC 定义，只含发布到 gRPC 的操作 |
 | `/mcp` | MCP 端点，见 [MCP Server](./ai/mcp) |
@@ -2049,7 +2049,7 @@ export BasicApp__Auth__CaptchaEnabled=false
 
 <StartFeatureMapDiagram />
 
-菜单目录由种子写入，运营可以改名、调整位置或另建目录，页面本身由各能力包登记。可选模块（工作台、流程、打印、代码生成、聊天、AI、插件）由 `BasicApp:Modules:<名>:Enabled` 开关，关掉后它的页面、权限码与种子一起消失，见[配置参考](./configuration)。
+菜单目录由种子写入，运营可以改名、调整位置或另建目录，页面本身由各能力包登记。可选模块（工作台、流程、表单、打印、报表、代码生成、聊天、AI、插件）由 `BasicApp:Modules:<名>:Enabled` 开关，关掉后它的页面、权限码与种子一起消失，见[配置参考](./configuration)。
 
 ## 工作台与壳层
 
@@ -2114,7 +2114,7 @@ export BasicApp__Auth__CaptchaEnabled=false
 | 链路追踪 | 按 trace-id、用户、会话或客户端地址把各类日志聚合成时间线与流向图 |
 | 保留清理 | 系统参数 `auditing.retention-days`，作业按 `BasicApp:Auditing:RetentionCron` 执行 |
 
-### 文件、打印与在线开发
+### 文件、打印、报表与在线开发
 
 | 能力 | 说明 |
 | --- | --- |
@@ -2122,6 +2122,8 @@ export BasicApp__Auth__CaptchaEnabled=false
 | 存储配置 | 本地与 S3 兼容存储、启停、缺省存储；条件写入可按条关掉，给不支持的服务用 |
 | 导出中心 | 后台以发起人身份逐页调列表操作，CSV / XLSX 保留 7 天；服务端导入与导入历史 |
 | 打印模板 | 平台全局与租户模板、按编码解析、打印数据源；拖拽设计、样例数据、预览与直打 |
+| 报表设计 | 平台全局与租户报表，草稿与发布版本、按编码解析；明细表、分组报表、交叉表、看板四种主体；数据集由各包登记，取数按查看人的权限与数据范围 |
+| 报表中心与数据大屏 | 按分类查看已发布的报表，下载 Excel 或把全部数据交给导出中心；看板铺满工作区、可全屏，按设定间隔刷新 |
 | 代码生成 | 数据源、表结构导入、表与列配置、模板维护与预览、生成与历史、零代码只读运行时；单表、树表、主从三种模式；生成到项目只在开发环境且打开 `EnableGenerateToProject` 时可用 |
 
 ## 租户管理
@@ -2160,6 +2162,8 @@ export BasicApp__Auth__CaptchaEnabled=false
 | --- | --- |
 | AI 提供商、提示词、知识库、助手 | 提供商（OpenAI 兼容、密钥加密、设缺省、测试连接）；平台与各租户各自维护知识库；助手在聊天里流式回复，按知识库回答，以调用方身份调用勾选的工具 |
 | 流程定义与实例 | 框架工作流引擎；全屏设计器、发布与新版本、复制、导出与导入、挂起恢复、取消终止、重试、改派待办与跳转到指定节点；受理人可按用户、发起人、表达式、角色、部门、部门负责人、岗位、发起人的上级与上级链配置 |
+| 表单模板 | 全屏设计器、草稿与发布版本、启用停用；流程绑定已发布的版本，按节点给字段设可写、只读、隐藏，提交的数据在服务端校验 |
+| 发起中心 | 列出本人能发起的流程，填表发起；表单数据存成单据，同时作为流程变量 |
 | 审批中心 | 待我审批、我已审批、我发起的、抄送我的；办理、批量同意、常用意见、退回到上一步或指定节点、转办、加签、催办、撤回、审批代理、审批轨迹 |
 | 审批效率 | 按时间段与流程统计发起与结束的流程、各节点与各审批人的办理次数与平均、最长用时，以及此刻在办的流程 |
 | 流程对外事件 | 审批结束，以及每条待办的到达、办理、退回、转办与催办，作为公开事件推给出站 Webhook 订阅与插件 |
@@ -2545,7 +2549,7 @@ XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.F
 
 它有两个用途：
 
-- **新项目的起点**：中后台的通用部分已经做完——多租户与套餐、身份与会话、RBAC 及其收窄规则、数据范围与字段安全、组织机构、参数与字典、文件、通知、审计日志、任务调度、开放平台与实时推送；另有工作台、流程与审批、打印模板、代码生成、在线聊天、AI 与插件几个可选模块，按配置开关。逐项见[功能清单](./features)。
+- **新项目的起点**：中后台的通用部分已经做完——多租户与套餐、身份与会话、RBAC 及其收窄规则、数据范围与字段安全、组织机构、参数与字典、文件、通知、审计日志、任务调度、开放平台与实时推送；另有工作台、流程与审批、表单、打印模板、报表与数据大屏、代码生成、在线聊天、AI 与插件几个可选模块，按配置开关。逐项见[功能清单](./features)。
 - **XiHan.Framework 的参考应用**：只用框架的一等概念（`IFeature` 能力包、`[Operation]` 操作、管道阶段中间件、Provider、消息目录），不另建 Controller、约定扫描、拦截器一类平行机制。想看框架的写法在真实业务里长什么样，这里是完整的样本。
 
 什么是中后台、多租户、前后端分离，见[概念](./concepts/)。
@@ -2583,7 +2587,7 @@ XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.F
 | 后端 | .NET 10、XiHan.Framework、SqlSugar、PostgreSQL（缺省）、JWT（HS256）、ASP.NET Core SignalR、MailKit、Scriban |
 | 协议 | HTTP（OpenAPI 3.1 + Scalar）、gRPC（内部服务调用）、MCP |
 | 前端 | Vue、Vite、TypeScript、Pinia、Vue Router、vue-i18n（10 种区域）、Tailwind CSS、XiHan.UI |
-| 设计器 | 打印设计器（`@xihan-print/*`）、流程设计器（`@xihan-flow/*`） |
+| 设计器 | 流程（`@xihan-flow/*`）、表单（`@xihan-form/*`）、打印（`@xihan-print/*`）、报表（`@xihan-report/*`） |
 | 测试 | xUnit（Microsoft.Testing.Platform）、Vitest、Playwright |
 
 依赖版本以 `backend/Directory.Packages.props`、`backend/props/framework.props` 与 `frontend/package.json` 为准。
@@ -2669,7 +2673,9 @@ XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.F
 | `Realtime` | 2 | 通知 Hub、连接与在线状态、按受众推送 |
 | `Workbench` | 3 | 工作台小组件汇总（各包登记的指标、图表与列表） |
 | `Workflow` | 3 | 流程定义与实例、审批中心、审批业务接入 |
+| `Forms` | 3 | 表单模板与发布版本、流程单据、字段权限与服务端校验 |
 | `Printing` | 3 | 打印模板（平台全局与租户）、按编码解析、打印数据源目录 |
+| `Reporting` | 3 | 报表定义与发布版本、报表中心、数据大屏、数据集按查看人取数 |
 | `CodeGeneration` | 3 | 数据源、表结构导入、模板、代码生成、零代码只读运行时 |
 | `Chat` | 3 | 单聊、群聊、部门群与助手会话、语音视频通话、聊天 Hub、聊天审计、保留清理 |
 | `AI` | 3 | AI 提供商、提示词、知识库、助手 |
@@ -2717,7 +2723,7 @@ XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.F
 | --- | --- |
 | 基础 | Vue、Vite、TypeScript、Pinia、Vue Router（缺省 hash 模式）、vue-i18n |
 | UI | XiHan.UI（`@xihan-ui/vue`、`headless`、`core`、`styles`、`tokens`、`icons` 等）、Tailwind CSS；组件文档见 [XiHan.UI](https://ui.docs.xihanfun.com) |
-| 设计器 | 打印设计器、流程设计器（Web Components） |
+| 设计器 | 流程、表单、打印与报表设计器（Web Components） |
 | 契约 | `scripts/gen-contracts.mjs` 生成 `packages/contracts/*` |
 | 实时 | `@microsoft/signalr` |
 | 时间 | dayjs（utc + timezone，按应用时区显示） |
@@ -2736,39 +2742,230 @@ XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.F
 # 功能预览
 
 <script setup>
-const previewImages = import.meta.glob('../assets/preview/*.png', { eager: true, query: '?url', import: 'default' })
+import PreviewShot from './.vitepress/theme/components/PreviewShot.vue'
 </script>
 
 本页给出界面截图，以及在本机把主要页面走一遍的路线，适合想先直观看看界面的读者。每个功能做什么见[功能清单](./features)，本页不再重复。
 
 ## 截图
 
-截图在仓库的 `assets/preview/`，点开看原图。
+截图用全套演示数据截取，均为 3840×2160，放在仓库的 `assets/preview/`，点开看原图。
 
-<table class="feature-preview-table">
-  <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/theme-light-dark.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/theme-light-dark.png']" alt="亮色与暗色主题" loading="lazy" /></a><br/><b>亮色与暗色主题</b><br/>全部页面都有亮暗两套配色，可跟随系统</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/theme-colors.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/theme-colors.png']" alt="主题色" loading="lazy" /></a><br/><b>主题色</b><br/>选一个主色，可从它推导整套色阶，也可用预设色</td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a :href="previewImages['../assets/preview/preference-center.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/preference-center.png']" alt="偏好设置" loading="lazy" /></a><br/><b>偏好设置</b><br/>布局、配色、密度、快捷键、水印等集中调整，保存在用户设置里，换一台设备登录也是同样的界面</td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/schema-list.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/schema-list.png']" alt="列表页" loading="lazy" /></a><br/><b>列表页</b><br/><code>SchemaPage</code> 的组合搜索、列设置与行速览</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/command-palette.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/command-palette.png']" alt="全局搜索" loading="lazy" /></a><br/><b>全局搜索</b><br/><code>Ctrl / ⌘ + K</code> 打开，可按拼音首字母查找页面</td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/split-view.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/split-view.png']" alt="应用内分屏" loading="lazy" /></a><br/><b>应用内分屏</b><br/>两个页面左右并排</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/control-center.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/control-center.png']" alt="控制中心" loading="lazy" /></a><br/><b>控制中心</b><br/>在平台与各租户之间切换</td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a :href="previewImages['../assets/preview/mobile.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/mobile.png']" alt="窄屏" loading="lazy" /></a><br/><b>窄屏</b><br/>登录、工作台、抽屉菜单、命令面板与列表页在手机浏览器上的样子</td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/dashboard.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/dashboard.png']" alt="工作台" loading="lazy" /></a><br/><b>工作台</b><br/>小组件可拖拽排布，布局保存在用户设置里</td>
-    <td align="center" width="50%"><a :href="previewImages['../assets/preview/log-trace.png']" target="_blank" rel="noopener noreferrer"><img :src="previewImages['../assets/preview/log-trace.png']" alt="链路追踪" loading="lazy" /></a><br/><b>链路追踪</b><br/>按 trace-id 把各类日志串成时间线与流向图</td>
-  </tr>
-</table>
+### 界面
+
+<div class="preview-grid">
+
+<PreviewShot name="theme-light-dark" title="亮色与暗色主题">
+
+全部页面都有亮暗两套配色，可跟随系统
+
+</PreviewShot>
+
+<PreviewShot name="theme-colors" title="主题色">
+
+选一个主色，可从它推导整套色阶，也可用预设色
+
+</PreviewShot>
+
+<PreviewShot name="preference-center" title="偏好设置" wide>
+
+布局、配色、密度、快捷键、水印等集中调整，保存在用户设置里，换一台设备登录也是同样的界面
+
+</PreviewShot>
+
+<PreviewShot name="dashboard" title="工作台">
+
+小组件可拖拽排布，布局保存在用户设置里
+
+</PreviewShot>
+
+<PreviewShot name="schema-list" title="列表页">
+
+`SchemaPage` 的组合搜索、列设置与行速览
+
+</PreviewShot>
+
+<PreviewShot name="command-palette" title="全局搜索">
+
+`Ctrl / ⌘ + K` 打开，可按拼音首字母查找页面
+
+</PreviewShot>
+
+<PreviewShot name="split-view" title="应用内分屏">
+
+两个页面左右并排
+
+</PreviewShot>
+
+<PreviewShot name="mobile" title="窄屏" wide>
+
+登录、工作台、抽屉菜单、在线聊天与数据大屏在手机浏览器上的样子
+
+</PreviewShot>
+
+</div>
+
+### 身份、租户与权限
+
+<div class="preview-grid">
+
+<PreviewShot name="login" title="登录">
+
+登录前就能换主题色、版式、语言与亮暗
+
+</PreviewShot>
+
+<PreviewShot name="control-center" title="控制中心">
+
+在平台与各租户之间切换
+
+</PreviewShot>
+
+<PreviewShot name="tenants" title="租户">
+
+开通、套餐、席位与存储用量、到期与停用
+
+</PreviewShot>
+
+<PreviewShot name="departments" title="部门">
+
+部门树，带类型与成员数
+
+</PreviewShot>
+
+<PreviewShot name="role-permissions" title="角色授权">
+
+按资源分组授予或拒绝权限，可带有效期与原因
+
+</PreviewShot>
+
+<PreviewShot name="access-policies" title="访问策略">
+
+用主体与环境属性组合条件，命中后拒绝、限流或只记录，启用前可以试运行
+
+</PreviewShot>
+
+</div>
+
+### 流程、表单与打印
+
+<div class="preview-grid">
+
+<PreviewShot name="workflow-designer" title="流程设计器">
+
+拖节点连线，配置受理人、通过规则与抄送
+
+</PreviewShot>
+
+<PreviewShot name="workflow-approval" title="审批中心">
+
+看业务单据与审批轨迹，同意、驳回、退回、转办或加签
+
+</PreviewShot>
+
+<PreviewShot name="form-designer" title="表单设计器">
+
+拖物料排表单，配置校验与联动规则，可切换桌面、平板与手机宽度
+
+</PreviewShot>
+
+<PreviewShot name="print-designer" title="打印设计器">
+
+在纸张上排版，绑定数据字段，用样例数据预览
+
+</PreviewShot>
+
+</div>
+
+### 报表
+
+<div class="preview-grid">
+
+<PreviewShot name="report-designer" title="报表设计器">
+
+从数据集拖字段到卡片，配置维度、度量与联动
+
+</PreviewShot>
+
+<PreviewShot name="report-center" title="报表中心">
+
+按分类列出已发布的报表，带参数查询与导出
+
+</PreviewShot>
+
+<PreviewShot name="data-screen" title="数据大屏" wide>
+
+按设定的间隔自动刷新，可全屏展示
+
+</PreviewShot>
+
+</div>
+
+### 协作与智能
+
+<div class="preview-grid">
+
+<PreviewShot name="chat" title="在线聊天">
+
+单聊与群聊，带公告、置顶、@ 提醒、表情回应与音视频通话
+
+</PreviewShot>
+
+<PreviewShot name="ai-assistant" title="AI 助手">
+
+为助手选会话提供商、提示词、知识库与可用工具
+
+</PreviewShot>
+
+</div>
+
+### 审计与运维
+
+<div class="preview-grid">
+
+<PreviewShot name="log-trace" title="链路追踪">
+
+按用户、会话、地址或 trace-id 把各类日志排成时间线
+
+</PreviewShot>
+
+<PreviewShot name="log-trace-flow" title="链路分析">
+
+同一批日志的流向图与时间分布
+
+</PreviewShot>
+
+<PreviewShot name="jobs" title="任务调度">
+
+代码登记的作业与自建作业放在一起，看触发方式、上次结果与下次执行
+
+</PreviewShot>
+
+<PreviewShot name="dicts" title="字典管理">
+
+左侧字典，右侧字典项，区分内置与自建
+
+</PreviewShot>
+
+</div>
+
+### 开发
+
+<div class="preview-grid">
+
+<PreviewShot name="code-generation" title="代码生成">
+
+从数据表生成后端包与前端模块，下载前逐个文件预览
+
+</PreviewShot>
+
+<PreviewShot name="api-reference" title="接口文档">
+
+后端直接提供，说明按请求语言本地化
+
+</PreviewShot>
+
+</div>
 
 ## 本机走一遍
 
@@ -2790,6 +2987,8 @@ const previewImages = import.meta.glob('../assets/preview/*.png', { eager: true,
 | 在线聊天（`/chat/conversations`） | 两个浏览器各登录一个账号互发消息，看已读回执与正在输入；配好 AI 提供商后可在「新建」菜单里找助手 |
 | 导出中心（`/files/export-center`） | 在任一列表页导出，完成后到这里下载 |
 | 访问策略（`/access/policies`） | 从模板新建一条策略并试运行，到「条件命中日志」看记录 |
+| 发起中心（`/workflow/launch`） | 用 `demo` 的账号发起「请假申请（表单）」，再到审批中心看这张单据 |
+| 报表中心（`/reporting/report-center`） | 打开「登录概况」改日期范围；「数据大屏」（`/reporting/screens`）里可全屏展示 |
 | 打印模板（`/printing/print-templates`） | 打开设计器拖几个字段，用样例数据预览 |
 | 代码生成（`/codegeneration/code-gen`） | 导入一张表，预览生成的后端包与前端模块 |
 | 接口文档（`http://localhost:9710/scalar`） | 后端直接提供，全量与按包分组；说明按 `Accept-Language` 本地化 |
@@ -2801,26 +3000,17 @@ const previewImages = import.meta.glob('../assets/preview/*.png', { eager: true,
 - [功能清单](./features) · [快速开始](./getting-started) · [接口对接指南](./api-guide)
 
 <style scoped>
-.feature-preview-table {
-  display: table;
-  table-layout: fixed;
-  width: 100%;
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 16px;
+  margin: 16px 0 32px;
 }
 
-.feature-preview-table td {
-  width: 50%;
-  vertical-align: top;
-  text-align: center;
-}
-
-.feature-preview-table td[colspan] {
-  width: 100%;
-}
-
-.feature-preview-table img {
-  display: block;
-  width: 100%;
-  height: auto;
+@media (max-width: 640px) {
+  .preview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
 
@@ -2902,8 +3092,10 @@ backend/
 | `XiHan.BasicApp.OpenPlatform` | 2 | 签名开放接口、OAuth 2.0 / OIDC 服务端、Webhook |
 | `XiHan.BasicApp.Realtime` | 2 | 通知 Hub 与按受众推送 |
 | `XiHan.BasicApp.Workbench` | 3 | 工作台小组件 |
-| `XiHan.BasicApp.Workflow` | 3 | 流程定义与实例、审批中心 |
+| `XiHan.BasicApp.Workflow` | 3 | 流程定义与实例、发起中心、审批中心 |
+| `XiHan.BasicApp.Forms` | 3 | 表单模板与版本、流程单据、提交数据的校验 |
 | `XiHan.BasicApp.Printing` | 3 | 打印模板与数据源 |
+| `XiHan.BasicApp.Reporting` | 3 | 报表定义与版本、报表中心、数据大屏、数据集取数 |
 | `XiHan.BasicApp.CodeGeneration` | 3 | 代码生成与零代码运行时 |
 | `XiHan.BasicApp.Chat` | 3 | 在线聊天、通话与聊天审计 |
 | `XiHan.BasicApp.AI` | 3 | AI 提供商、提示词、知识库、助手 |
@@ -3011,8 +3203,9 @@ frontend/
 | `design/` | 令牌（`variables.css`）、XiHan.UI 令牌桥（`xihan-ui.css`）、玻璃材质与全局样式 |
 | `locales/` | 壳层文案 × 10 区域与语言登记 |
 | `files/` | 上传（秒传、分片） |
-| `designers/` | 设计器的共用接入（元素文案、宿主图标与菜单项、属性编辑器）与流程设计器 |
+| `designers/` | 设计器的共用接入（元素文案、宿主图标与菜单项、属性编辑器）与流程、表单设计器 |
 | `printing/` | 打印设计器与打印服务的接入 |
+| `reporting/` | 报表设计器与查看器的接入、取数与导出 |
 | `plugin-runtime/`、`plugin-kit/` | 插件页面的运行时；插件前端的构建工具（`pnpm plugin:build`） |
 | `composables/`、`hooks/`、`utils/`、`constants/`、`types/`、`iconify/` | 组合式函数、工具、常量、类型与离线图标集 |
 
@@ -3034,7 +3227,7 @@ src/
    └─ tests/
 ```
 
-模块：`access`、`ai`、`auditing`、`chat`、`codegeneration`、`files`、`identity`、`maintenance`、`notification`、`openplatform`、`organization`、`plugins`、`printing`、`settings`、`tenancy`、`workbench`、`workflow`。
+模块：`access`、`ai`、`auditing`、`chat`、`codegeneration`、`files`、`forms`、`identity`、`maintenance`、`notification`、`openplatform`、`organization`、`plugins`、`printing`、`reporting`、`settings`、`tenancy`、`workbench`、`workflow`。
 
 二开加附加语言时新建 `src/languages/<区域>/`，仓库里缺省没有这个目录，见[国际化](./frontend/i18n)。
 
@@ -3148,7 +3341,7 @@ src/
 | 租户隔离 | 平台库与租户库分开，每个租户可选共库或独立库；租户只从令牌来，没有租户上下文查不到租户数据，见[多租户 SaaS](./backend/multi-tenancy) |
 | 多层授权 | 授予、Deny、角色继承、限时委托、套餐门控与 ABAC 条件；数据范围与字段安全在查询与投影处套用，见[权限管理](./backend/permission) |
 | 表结构升级 | ORM 按实体建表补列，ORM 做不了的改动写升级脚本；版本台账记每一步，启动时自动执行，见[表结构由应用管理](./why#表结构由应用管理) |
-| 可选模块 | 工作台、流程、打印、代码生成、聊天、AI、插件各有开关，关掉后页面、权限码与种子一起消失 |
+| 可选模块 | 工作台、流程、表单、打印、报表、代码生成、聊天、AI、插件各有开关，关掉后页面、权限码与种子一起消失 |
 
 ## 与同类后台的对比
 
@@ -3273,7 +3466,7 @@ src/
 
 **问题**：业务包互相引用，久了就拆不开，可选模块也关不掉。
 
-**做法**：能力包分 Tier 0–3：基座 `Contracts → Runtime`；身份租户 `Identity → Tenancy → Organization → Access`；平台能力 `Settings`、`Notification`、`Files`、`Auditing`、`Maintenance`、`OpenPlatform`、`Realtime`；可选模块 `Workbench`、`Workflow`、`Printing`、`CodeGeneration`、`Chat`、`AI`、`Plugins`。只能向下依赖，同层之间经 `Contracts` 里的接口与消息主题协作，架构测试 `TierDependencyTests` 守护。可选模块由 `BasicApp:Modules:<名>:Enabled` 整体开关，后端装配、页面、权限码与前端模块同一开关语义。
+**做法**：能力包分 Tier 0–3：基座 `Contracts → Runtime`；身份租户 `Identity → Tenancy → Organization → Access`；平台能力 `Settings`、`Notification`、`Files`、`Auditing`、`Maintenance`、`OpenPlatform`、`Realtime`；可选模块 `Workbench`、`Workflow`、`Forms`、`Printing`、`Reporting`、`CodeGeneration`、`Chat`、`AI`、`Plugins`。只能向下依赖，同层之间经 `Contracts` 里的接口与消息主题协作，架构测试 `TierDependencyTests` 守护。可选模块由 `BasicApp:Modules:<名>:Enabled` 整体开关，后端装配、页面、权限码与前端模块同一开关语义。
 
 **代价**：同层协作要先在 `Contracts` 定接口，比直接引用多一步。
 
@@ -3478,7 +3671,7 @@ Redis 不是必需的。开发配置绑了本机 Redis（带账号 `redis` / `re
 | --- | --- | --- |
 | Redis | 不配：缓存与分布式锁在进程内 | 跑多个实例时再配，见[多实例集群](../deployment/cluster) |
 | RabbitMQ 或 Redis Streams | 不配：消息在进程内分发 | 同上 |
-| 可选模块 | 全部启用 | 用不到的把 `BasicApp:Modules:<名>:Enabled` 设为 `false`：后端不装配，菜单与权限码不下发，它的表也不建（已建的保留）。可关的有 Workbench、Workflow、Printing、CodeGeneration、Chat、AI、Plugins |
+| 可选模块 | 全部启用 | 用不到的把 `BasicApp:Modules:<名>:Enabled` 设为 `false`：后端不装配，菜单与权限码不下发，它的表也不建（已建的保留）。可关的有 Workbench、Workflow、Forms、Printing、Reporting、CodeGeneration、Chat、AI、Plugins |
 | 租户独立库 | 所有租户共用主库 | 个别租户要求数据物理隔离时，见[多租户 SaaS](../backend/multi-tenancy) |
 
 部署一个实例，最省事的是用仓库根的 `docker-compose.yml` 一体部署，见 [Docker Compose 一体部署](../deployment/docker-compose)；不用容器见 [Linux 原生部署](../deployment/linux)或 [Windows 部署](../deployment/windows)。
@@ -3617,11 +3810,12 @@ Redis 不是必需的。开发配置绑了本机 Redis（带账号 `redis` / `re
 
 ## 接设计器
 
-BasicApp 前端已接入三款设计器，表单设计器还没有接入：
+BasicApp 前端接入了四款设计器：
 
 | 设计器 | 前端包 | 用在 |
 | --- | --- | --- |
 | 流程设计器 | `frontend/packages/designers`（`@xihan-flow/*`） | 工作流定义 |
+| 表单设计器 | `frontend/packages/designers`（`@xihan-form/*`） | 表单模板、发起中心与审批详情的填表 |
 | 打印设计器 | `frontend/packages/printing`（`@xihan-print/*`） | 打印模板 |
 | 报表设计器 | `frontend/packages/reporting`（`@xihan-report/*`） | 报表设计、报表中心与数据大屏 |
 
@@ -3635,9 +3829,9 @@ BasicApp 前端已接入三款设计器，表单设计器还没有接入：
 | 新的流程活动 | 实现框架的 `IActivity` 并登记，进活动类型白名单，前端设计器接线里登记 | 通用的活动类型属于框架，应回 XiHan.Framework 加 |
 | 给自己的数据做报表 | 实现 `IReportDataset`（复用列表查询），业务包 `Configure` 里 `AddReportDataset<T>(definition)` 登记字段、参数与权限码；报表由运营在报表设计页设计 | 报表按字段名取数，改了字段名，用到它的报表保存与发布都会被拒绝 |
 
-要接入表单设计器，照 `packages/reporting` 的写法新建一个前端包包装它的 Web Components，定义的存储与权限在后端新建一个包来做。这是一项新功能，工作量按「新模块」估。设计器只负责 schema 与事件，元素、模板 schema 与运行时元素的问题回对应设计器的仓库修：[表单设计器](https://form.docs.xihanfun.com/)、[报表设计器](https://report.docs.xihanfun.com/)、[流程设计器](https://flow.docs.xihanfun.com/)、[打印设计器](https://print.docs.xihanfun.com/)。
+设计器只负责 schema 与事件，元素、模板 schema 与运行时元素的问题回对应设计器的仓库修：[表单设计器](https://form.docs.xihanfun.com/)、[报表设计器](https://report.docs.xihanfun.com/)、[流程设计器](https://flow.docs.xihanfun.com/)、[打印设计器](https://print.docs.xihanfun.com/)。
 
-接入方式见[设计器接入](../frontend/designers)、[打印模板](../backend/printing)、[工作流](../backend/workflow)与[报表与数据大屏](../backend/reporting)。
+接入方式见[设计器接入](../frontend/designers)、[打印模板](../backend/printing)、[工作流](../backend/workflow)、[表单与发起中心](../backend/forms)与[报表与数据大屏](../backend/reporting)。
 
 ## 写插件
 
@@ -5444,7 +5638,7 @@ IP 与地区类条件依赖客户端的真实地址。放在反向代理后时�
 
 - 身份与权限：`Identity`（用户、登录、会话）、`Tenancy`（租户、套餐）、`Organization`（部门、岗位）、`Access`（角色、授权、数据范围、字段安全、菜单）。
 - 平台能力：`Settings`（参数、字典、业务编号）、`Notification`（站内信、邮件、短信、机器人）、`Files`（文件与存储）、`Auditing`（操作、登录、访问、异常等日志）、`Maintenance`（任务调度、缓存、服务监控、版本）、`OpenPlatform`（开放接口与 OAuth 应用）、`Realtime`（实时推送）。
-- 可选模块：`Workbench`、`Workflow`、`Printing`、`CodeGeneration`、`Chat`、`AI`、`Plugins`，各由 `BasicApp:Modules:<名>:Enabled` 开关；关掉后后端不装配、页面与权限码不下发，前端对应模块也不会出现在菜单里。
+- 可选模块：`Workbench`、`Workflow`、`Forms`、`Printing`、`Reporting`、`CodeGeneration`、`Chat`、`AI`、`Plugins`，各由 `BasicApp:Modules:<名>:Enabled` 开关；关掉后后端不装配、页面与权限码不下发，前端对应模块也不会出现在菜单里。
 
 业务接口一律是操作（`[Operation]`），带权限码，同一份契约同时发布到 HTTP、gRPC 与 MCP。
 
@@ -8462,12 +8656,13 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | 消息模板（侧 × 渠道 × 编码，只存启用的） | `notification:templates:` | 10 分钟 | 模板增删改时 |
 | Telegram 群绑定（机器人 × 群） | `notification:telegram:binding:` | 10 分钟 | 绑定确认、解绑时 |
 | 打印模板（侧 × 编码） | `printing:templates:` | 30 分钟 | 模板写入时 |
+| 报表的最新发布版本（侧 × 编码） | `reporting:reports:` | 30 分钟 | 报表增删改、启停与发布时 |
 
 框架另有两份经 `ICache` 的缓存：租户目录与权限授予，兜底存活时间分别是 `XiHan:MultiTenancy:Database:CacheTimeToLiveSeconds` 与 `XiHan:Security:Database:CacheTimeToLiveSeconds`（都是 30 秒），框架的 `TenantRecordStore` / `PermissionGrantRecordStore` 写入时与提交之后各失效一次；配了 Redis 时所有实例一起失效。
 
 几条设计上的共性：
 
-- **按侧分键**：参数、字典选项、消息模板、打印模板按「平台 / 租户」各存一份。租户读时先看自己的、再看平台的；平台那一份改了只失效平台的键，不用逐个租户失效。
+- **按侧分键**：参数、字典选项、消息模板、打印模板、报表按「平台 / 租户」各存一份。租户读时先看自己的、再看平台的；平台那一份改了只失效平台的键，不用逐个租户失效。
 - **「没有」也缓存**：这一侧没有的也缓存成空串，新建时一并失效，避免不存在的键每次都打到库。
 - **时间判定不进缓存**：授予与指派的生效、到期在判定时按当前时间比较，不依赖缓存重建；到期的授予不会因为缓存还活着而继续生效。
 - **部门例外**：部门是租户库实体，要在调用自己的租户上下文里读，只在只读操作（`departments.tree`）里读；只读工作单元可能读从库，所以它的时长取 60 秒。
@@ -8484,7 +8679,7 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | `settings:`、`organization:` | 只读 | 参数里有密文，部门数据要整份一致 |
 | `ai:` | 只读 | 提供商目录的戳键 |
 | `realtime:`（配了 Redis 时才有） | 只读 | 在线状态 |
-| `notification:`、`printing:` | 能改写 | |
+| `notification:`、`printing:`、`reporting:` | 能改写 | |
 
 只读与不回显的命名空间仍可删除，删除后缓存按需重建。
 
@@ -10355,6 +10550,7 @@ pnpm run contracts:check                                          # 生成的五
 | Files | `SysStorageConfig`（`IOwnedByTenant`，密钥加密存储） |
 | OpenPlatform | `SysOAuthApp`、`SysOAuthCode`、`SysOAuthToken`、`SysOAuthConsent`、`SysOAuthSigningKey`；`SysInboundWebhook`（入站 Webhook 报文，只在平台，按月分表）；`SysWebhookSubscription`（出站 Webhook 订阅，按侧）、`SysWebhookDelivery`（出站 Webhook 投递，按侧，按月分表） |
 | Printing | `SysPrintTemplate`（`IOwnedByTenant`） |
+| Reporting | `SysReport`、`SysReportVersion`（均 `IOwnedByTenant`） |
 | AI | `SysAiProvider`、`SysAiPrompt`、`SysAiAssistant`（只在平台） |
 | CodeGeneration | `SysCodeGenDataSource`、`SysCodeGenTable`、`SysCodeGenTableColumn`、`SysCodeGenTemplate`、`SysCodeGenHistory`（只在平台） |
 | Plugins | `SysPlugin`、`SysPluginVersion`、`SysPluginGrant`（只在平台） |
@@ -10370,6 +10566,7 @@ pnpm run contracts:check                                          # 生成的五
 | Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
 | Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，共同基类 `AuditLogRecord`，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
 | Workflow | `SysWorkflowTaskRecord`、`SysWorkflowDelegation`、`SysWorkflowOpinion`、`SysWorkflowMessageReceipt` | 审批记录（办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、抄送，办理类的记下待办到达时间供效率统计算用时）、审批代理设置、常用意见与已处理的工作流事件回执 |
+| Forms | `SysFormTemplate`、`SysFormTemplateVersion`、`SysFormRecord` | 表单模板、已发布版本与流程实例的单据 |
 | Chat | `SysChatConversation`、`SysChatConversationMember`、`SysChatMessage`、`SysChatMessageReaction`、`SysChatCall`、`SysChatCallParticipant` | 会话、成员、消息、表情回应、通话与通话参与者 |
 | AI | `SysKnowledgeDocument` | 知识文档 |
 
@@ -10647,7 +10844,9 @@ services.AddFieldSecurity("organization", OrganizationJsonContext.Default, field
 | OpenPlatform | `openplatform.oauth-apps` |
 | Maintenance | `maintenance.versions`、`maintenance.migrations` |
 | Printing | `printing.print-templates` |
+| Reporting | `reporting.reports` |
 | Workflow | `workflow.workflow-definitions`、`workflow.workflow-instances` |
+| Forms | `forms.form-templates` |
 | CodeGeneration | `codegeneration.codegen-datasources`、`codegeneration.codegen-tables`、`codegeneration.codegen-templates` |
 | AI | `ai.ai-providers`、`ai.ai-prompts`、`ai.ai-assistants`、`ai.knowledge-documents` |
 
@@ -12308,7 +12507,7 @@ BasicApp 不用约定扫描、`IScopedDependency` 一类标记接口或拦截器
 Tier 0 基座       Contracts → Runtime
 Tier 1 身份租户    Identity → Tenancy → Organization → Access
 Tier 2 平台能力    Settings | Notification | Files | Auditing | Maintenance | OpenPlatform | Realtime
-Tier 3 可选模块    Workbench | Workflow | Printing | CodeGeneration | Chat | AI | Plugins
+Tier 3 可选模块    Workbench | Workflow | Forms | Printing | Reporting | CodeGeneration | Chat | AI | Plugins
 Host              XiHan.BasicApp.Host
 ```
 
@@ -12386,7 +12585,7 @@ builder.AddXiHan(xihan =>
         xihan.UseFeature<WorkbenchFeature>();
     }
 
-    // Printing、Chat、Workflow、CodeGeneration 同理；
+    // Printing、Reporting、Chat、Forms、Workflow、CodeGeneration 同理；
     // Plugins 另装进程外插件宿主 OutOfProcessPluginsFeature；
     // AI 另装 OpenAIFeature，有向量库时再装知识库 VectorDataKnowledgeFeature
 });
@@ -12485,7 +12684,9 @@ app.UseXiHan();                                             // 之后的处理�
 | Realtime | 2 | `basicapp.realtime@1` | SignalR Hub 的登记与映射、在线状态、提交后推送 | [实时推送](./realtime) |
 | Workbench | 3 | `basicapp.workbench@1` | 工作台页面与各包登记的小组件 | [工作台](./workbench) |
 | Workflow | 3 | `basicapp.workflow@1` | 流程定义与实例管理、组织类受理人、审批业务接入 | [工作流](./workflow) |
+| Forms | 3 | `basicapp.forms@1` | 表单模板与版本、流程单据、提交数据的校验 | [表单与发起中心](./forms) |
 | Printing | 3 | `basicapp.printing@1` | 打印模板与打印数据源目录 | [打印模板](./printing) |
+| Reporting | 3 | `basicapp.reporting@1` | 报表定义与版本、报表中心与数据大屏、数据集取数 | [报表与数据大屏](./reporting) |
 | CodeGeneration | 3 | `basicapp.codegeneration@1` | 数据源、表与列配置、模板、生成历史（只在平台一侧） | [代码生成](./code-generation) |
 | Chat | 3 | `basicapp.chat@1` | 单聊、群聊、部门群与助手会话，通话，聊天审计 | [在线聊天](./chat) |
 | AI | 3 | `basicapp.ai@1` | 模型提供商、助手、提示词、知识库 | [AI 能力](./ai) |
@@ -14533,11 +14734,11 @@ Content-Type: application/json
 
 - 工作台：单页，在顶层；
 - AI 中心：AI 提供商、AI 助手、AI 提示词、AI 知识库；
-- 流程中心：审批中心、流程定义、流程实例；
+- 流程中心：发起中心、审批中心、流程定义、流程实例、表单模板、审批效率；
 - 集成中心：邮件配置、短信配置，推送服务（机器人配置、Telegram 机器人、Telegram 群绑定），开放接口（应用管理、开放接口日志）；
 - 消息中心：我的消息、通知公告、消息模板、邮件短信、在线聊天、聊天审计；
 - 租户管理：租户、套餐、我的订阅；
-- 平台管理：系统权限（部门、岗位、用户、角色、权限目录、授权申请、访问策略、约束规则、字段安全、菜单）、系统设置（参数配置、字典、业务编号）、系统服务（任务调度、缓存管理、版本管理、升级记录）、系统监控（服务监控、在线用户）、系统日志（链路追踪与七类日志）、文件服务（文件管理、存储配置、导出中心）、打印服务（打印模板）、在线开发（代码生成）；
+- 平台管理：系统权限（部门、岗位、用户、角色、权限目录、授权申请、访问策略、约束规则、字段安全、菜单）、系统设置（参数配置、字典、业务编号）、系统服务（任务调度、缓存管理、版本管理、升级记录）、系统监控（服务监控、在线用户）、系统日志（链路追踪与七类日志）、文件服务（文件管理、存储配置、导出中心）、打印服务（打印模板）、报表开发（报表设计、报表中心、数据大屏）、在线开发（代码生成）；
 - 插件应用：已安装插件的页面，插件没在本节点加载时不下发（见[插件](./plugins#加载后的权限与主体)）；
 - 帮助中心：项目概览、官方文档（内嵌，在应用里打开本项目文档站）与 GitHub、Gitee 两个外链，排在最后。
 
@@ -18888,6 +19089,7 @@ frontend/
 │  ├─ iconify/           离线图标集与图标选择器
 │  ├─ designers/         设计器（Web Components）共用接线
 │  ├─ printing/          打印：模板解析、数据源、浏览器打印与客户端直打
+│  ├─ reporting/         报表：数据集目录、取数回调、查看器与导出
 │  ├─ plugin-kit/        插件前端的构建工具（pnpm plugin:build）
 │  ├─ plugin-runtime/    插件脚本页面的运行时
 │  └─ views/_core/       认证、控制中心、个人中心、OAuth 同意页、关于页、内嵌页、403 / 404 / 500
@@ -18919,13 +19121,15 @@ frontend/
 | `maintenance` | 任务调度、缓存管理、服务监控、版本管理、升级记录 |
 | `openplatform` | 应用管理（OAuth 应用）、入站 Webhook、Webhook 订阅、Webhook 投递 |
 | `printing` | 打印模板 |
+| `reporting` | 报表设计、报表中心、数据大屏 |
 | `chat` | 在线聊天、聊天审计 |
-| `workflow` | 审批中心、流程定义、流程实例 |
+| `workflow` | 发起中心、审批中心、流程定义、流程实例、审批效率 |
+| `forms` | 表单模板 |
 | `codegeneration` | 代码生成 |
 | `ai` | AI 助手、提示词、知识库、提供商 |
 | `plugins` | 插件管理 |
 
-`workbench`、`printing`、`chat`、`workflow`、`codegeneration`、`ai`、`plugins` 是可选模块：后端 `BasicApp:Modules:<名>:Enabled` 关掉后，页面与权限码都不下发，前端对应入口随之消失，模块的 `setup.ts` 只做登记、不发请求，留着也没有副作用。关于页 `about/project/index` 由壳层提供（`packages/views/_core/about`）。
+`workbench`、`printing`、`reporting`、`chat`、`workflow`、`forms`、`codegeneration`、`ai`、`plugins` 是可选模块：后端 `BasicApp:Modules:<名>:Enabled` 关掉后，页面与权限码都不下发，前端对应入口随之消失，模块的 `setup.ts` 只做登记、不发请求，留着也没有副作用。关于页 `about/project/index` 由壳层提供（`packages/views/_core/about`）。
 
 ## 应用启动
 

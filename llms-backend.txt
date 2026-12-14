@@ -1470,12 +1470,13 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | 消息模板（侧 × 渠道 × 编码，只存启用的） | `notification:templates:` | 10 分钟 | 模板增删改时 |
 | Telegram 群绑定（机器人 × 群） | `notification:telegram:binding:` | 10 分钟 | 绑定确认、解绑时 |
 | 打印模板（侧 × 编码） | `printing:templates:` | 30 分钟 | 模板写入时 |
+| 报表的最新发布版本（侧 × 编码） | `reporting:reports:` | 30 分钟 | 报表增删改、启停与发布时 |
 
 框架另有两份经 `ICache` 的缓存：租户目录与权限授予，兜底存活时间分别是 `XiHan:MultiTenancy:Database:CacheTimeToLiveSeconds` 与 `XiHan:Security:Database:CacheTimeToLiveSeconds`（都是 30 秒），框架的 `TenantRecordStore` / `PermissionGrantRecordStore` 写入时与提交之后各失效一次；配了 Redis 时所有实例一起失效。
 
 几条设计上的共性：
 
-- **按侧分键**：参数、字典选项、消息模板、打印模板按「平台 / 租户」各存一份。租户读时先看自己的、再看平台的；平台那一份改了只失效平台的键，不用逐个租户失效。
+- **按侧分键**：参数、字典选项、消息模板、打印模板、报表按「平台 / 租户」各存一份。租户读时先看自己的、再看平台的；平台那一份改了只失效平台的键，不用逐个租户失效。
 - **「没有」也缓存**：这一侧没有的也缓存成空串，新建时一并失效，避免不存在的键每次都打到库。
 - **时间判定不进缓存**：授予与指派的生效、到期在判定时按当前时间比较，不依赖缓存重建；到期的授予不会因为缓存还活着而继续生效。
 - **部门例外**：部门是租户库实体，要在调用自己的租户上下文里读，只在只读操作（`departments.tree`）里读；只读工作单元可能读从库，所以它的时长取 60 秒。
@@ -1492,7 +1493,7 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | `settings:`、`organization:` | 只读 | 参数里有密文，部门数据要整份一致 |
 | `ai:` | 只读 | 提供商目录的戳键 |
 | `realtime:`（配了 Redis 时才有） | 只读 | 在线状态 |
-| `notification:`、`printing:` | 能改写 | |
+| `notification:`、`printing:`、`reporting:` | 能改写 | |
 
 只读与不回显的命名空间仍可删除，删除后缓存按需重建。
 
@@ -3363,6 +3364,7 @@ pnpm run contracts:check                                          # 生成的五
 | Files | `SysStorageConfig`（`IOwnedByTenant`，密钥加密存储） |
 | OpenPlatform | `SysOAuthApp`、`SysOAuthCode`、`SysOAuthToken`、`SysOAuthConsent`、`SysOAuthSigningKey`；`SysInboundWebhook`（入站 Webhook 报文，只在平台，按月分表）；`SysWebhookSubscription`（出站 Webhook 订阅，按侧）、`SysWebhookDelivery`（出站 Webhook 投递，按侧，按月分表） |
 | Printing | `SysPrintTemplate`（`IOwnedByTenant`） |
+| Reporting | `SysReport`、`SysReportVersion`（均 `IOwnedByTenant`） |
 | AI | `SysAiProvider`、`SysAiPrompt`、`SysAiAssistant`（只在平台） |
 | CodeGeneration | `SysCodeGenDataSource`、`SysCodeGenTable`、`SysCodeGenTableColumn`、`SysCodeGenTemplate`、`SysCodeGenHistory`（只在平台） |
 | Plugins | `SysPlugin`、`SysPluginVersion`、`SysPluginGrant`（只在平台） |
@@ -3378,6 +3380,7 @@ pnpm run contracts:check                                          # 生成的五
 | Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
 | Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，共同基类 `AuditLogRecord`，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
 | Workflow | `SysWorkflowTaskRecord`、`SysWorkflowDelegation`、`SysWorkflowOpinion`、`SysWorkflowMessageReceipt` | 审批记录（办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、抄送，办理类的记下待办到达时间供效率统计算用时）、审批代理设置、常用意见与已处理的工作流事件回执 |
+| Forms | `SysFormTemplate`、`SysFormTemplateVersion`、`SysFormRecord` | 表单模板、已发布版本与流程实例的单据 |
 | Chat | `SysChatConversation`、`SysChatConversationMember`、`SysChatMessage`、`SysChatMessageReaction`、`SysChatCall`、`SysChatCallParticipant` | 会话、成员、消息、表情回应、通话与通话参与者 |
 | AI | `SysKnowledgeDocument` | 知识文档 |
 
@@ -3655,7 +3658,9 @@ services.AddFieldSecurity("organization", OrganizationJsonContext.Default, field
 | OpenPlatform | `openplatform.oauth-apps` |
 | Maintenance | `maintenance.versions`、`maintenance.migrations` |
 | Printing | `printing.print-templates` |
+| Reporting | `reporting.reports` |
 | Workflow | `workflow.workflow-definitions`、`workflow.workflow-instances` |
+| Forms | `forms.form-templates` |
 | CodeGeneration | `codegeneration.codegen-datasources`、`codegeneration.codegen-tables`、`codegeneration.codegen-templates` |
 | AI | `ai.ai-providers`、`ai.ai-prompts`、`ai.ai-assistants`、`ai.knowledge-documents` |
 
@@ -5316,7 +5321,7 @@ BasicApp 不用约定扫描、`IScopedDependency` 一类标记接口或拦截器
 Tier 0 基座       Contracts → Runtime
 Tier 1 身份租户    Identity → Tenancy → Organization → Access
 Tier 2 平台能力    Settings | Notification | Files | Auditing | Maintenance | OpenPlatform | Realtime
-Tier 3 可选模块    Workbench | Workflow | Printing | CodeGeneration | Chat | AI | Plugins
+Tier 3 可选模块    Workbench | Workflow | Forms | Printing | Reporting | CodeGeneration | Chat | AI | Plugins
 Host              XiHan.BasicApp.Host
 ```
 
@@ -5394,7 +5399,7 @@ builder.AddXiHan(xihan =>
         xihan.UseFeature<WorkbenchFeature>();
     }
 
-    // Printing、Chat、Workflow、CodeGeneration 同理；
+    // Printing、Reporting、Chat、Forms、Workflow、CodeGeneration 同理；
     // Plugins 另装进程外插件宿主 OutOfProcessPluginsFeature；
     // AI 另装 OpenAIFeature，有向量库时再装知识库 VectorDataKnowledgeFeature
 });
@@ -5493,7 +5498,9 @@ app.UseXiHan();                                             // 之后的处理�
 | Realtime | 2 | `basicapp.realtime@1` | SignalR Hub 的登记与映射、在线状态、提交后推送 | [实时推送](./realtime) |
 | Workbench | 3 | `basicapp.workbench@1` | 工作台页面与各包登记的小组件 | [工作台](./workbench) |
 | Workflow | 3 | `basicapp.workflow@1` | 流程定义与实例管理、组织类受理人、审批业务接入 | [工作流](./workflow) |
+| Forms | 3 | `basicapp.forms@1` | 表单模板与版本、流程单据、提交数据的校验 | [表单与发起中心](./forms) |
 | Printing | 3 | `basicapp.printing@1` | 打印模板与打印数据源目录 | [打印模板](./printing) |
+| Reporting | 3 | `basicapp.reporting@1` | 报表定义与版本、报表中心与数据大屏、数据集取数 | [报表与数据大屏](./reporting) |
 | CodeGeneration | 3 | `basicapp.codegeneration@1` | 数据源、表与列配置、模板、生成历史（只在平台一侧） | [代码生成](./code-generation) |
 | Chat | 3 | `basicapp.chat@1` | 单聊、群聊、部门群与助手会话，通话，聊天审计 | [在线聊天](./chat) |
 | AI | 3 | `basicapp.ai@1` | 模型提供商、助手、提示词、知识库 | [AI 能力](./ai) |
@@ -7541,11 +7548,11 @@ Content-Type: application/json
 
 - 工作台：单页，在顶层；
 - AI 中心：AI 提供商、AI 助手、AI 提示词、AI 知识库；
-- 流程中心：审批中心、流程定义、流程实例；
+- 流程中心：发起中心、审批中心、流程定义、流程实例、表单模板、审批效率；
 - 集成中心：邮件配置、短信配置，推送服务（机器人配置、Telegram 机器人、Telegram 群绑定），开放接口（应用管理、开放接口日志）；
 - 消息中心：我的消息、通知公告、消息模板、邮件短信、在线聊天、聊天审计；
 - 租户管理：租户、套餐、我的订阅；
-- 平台管理：系统权限（部门、岗位、用户、角色、权限目录、授权申请、访问策略、约束规则、字段安全、菜单）、系统设置（参数配置、字典、业务编号）、系统服务（任务调度、缓存管理、版本管理、升级记录）、系统监控（服务监控、在线用户）、系统日志（链路追踪与七类日志）、文件服务（文件管理、存储配置、导出中心）、打印服务（打印模板）、在线开发（代码生成）；
+- 平台管理：系统权限（部门、岗位、用户、角色、权限目录、授权申请、访问策略、约束规则、字段安全、菜单）、系统设置（参数配置、字典、业务编号）、系统服务（任务调度、缓存管理、版本管理、升级记录）、系统监控（服务监控、在线用户）、系统日志（链路追踪与七类日志）、文件服务（文件管理、存储配置、导出中心）、打印服务（打印模板）、报表开发（报表设计、报表中心、数据大屏）、在线开发（代码生成）；
 - 插件应用：已安装插件的页面，插件没在本节点加载时不下发（见[插件](./plugins#加载后的权限与主体)）；
 - 帮助中心：项目概览、官方文档（内嵌，在应用里打开本项目文档站）与 GitHub、Gitee 两个外链，排在最后。
 
