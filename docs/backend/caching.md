@@ -136,6 +136,7 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 | `access:`、`tenancy:`、`openplatform:` | 只读 | 鉴权、签名与套餐门控相关 |
 | `settings:`、`organization:` | 只读 | 参数里有密文，部门数据要整份一致 |
 | `ai:` | 只读 | 提供商目录的戳键 |
+| `maintenance:` | 只读 | 作业失败告警的冷却标记，删掉后下次失败立即再告警 |
 | `realtime:`（配了 Redis 时才有） | 只读 | 在线状态 |
 | `notification:`、`printing:`、`reporting:` | 能改写 | |
 

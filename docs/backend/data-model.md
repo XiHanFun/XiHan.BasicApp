@@ -61,6 +61,7 @@
 | `SysUser` | 账号：`HomeTenantId` 为注册地租户（平台账号为 `platform`），状态、是否系统内置账号、资料与头像；外部主体的账号经 `ExternalPartyId` 挂到主体下 |
 | `SysUserSecurity` | 账号安全：密码散列、失败计数、锁定期、双因素（密钥加密存储）、开放接口签名设置、登录策略 |
 | `SysUserSession` | 会话：ID 即令牌的 `sid`，`ActiveTenantId` 为会话当前所在的租户；刷新令牌散列、客户端信息、登录地点、设备标识、锁屏、模仿发起人 |
+| `SysUserDevice` | 账号登录过的设备：账号加设备唯一，只存设备 Cookie 的散列；判断新设备提醒，「记住此设备」的信任期也在这一行，每个账号最多 50 台 |
 | `SysPasswordHistory` | 密码历史（不可复用的深度见系统参数 `identity.password` 的 `historyDepth`） |
 | `SysUserPasskey` | 通行密钥：只存公钥、签名计数与认证器属性，按凭据 ID 的散列全局唯一 |
 | `SysUserSetting` | 用户设置（用户 × 场景 × 键，值是 JSON）：偏好、收藏、工作台布局 |
@@ -75,6 +76,7 @@
 | --- | --- |
 | `SysTenant` | 租户：目录键 `TenantId`、名称、状态、到期、管理员（即所有者）、套餐、配额、隔离方式与独立库状态；与框架 `TenantRecord` 同事务同步 |
 | `SysTenantMember` | 租户成员与运维支持成员，带生效与到期 |
+| `SysTenantExpiryReminder` | 到期提醒的结果：租户、到期时间与提醒点唯一，同一个提醒点只发一次；记收件人数与投不进的原因，只增不删 |
 | `SysEdition` / `SysEditionGrant` | 套餐（价格、计费周期、用户与存储配额）与权限白名单 |
 
 ### 授权（Access）
@@ -120,7 +122,7 @@
 | Organization | `SysDepartment`、`SysDepartmentHierarchy`、`SysPosition`、`SysUserDepartment` | 部门（闭包表维护层级）、岗位、部门成员（聚合根，发出领域事件） |
 | Access | `SysPermissionRequest` | 授权申请 |
 | Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入任务、导入历史 |
-| Notification | `SysNotification`、`SysUserNotification` | 通知与按人投递 |
+| Notification | `SysNotification`、`SysUserNotification`、`SysNotificationTenantDelivery` | 通知、按人投递、平台群发到各租户的投递进度与已读汇总（只在平台一侧） |
 | Auditing | `SysAccessLog`、`SysLoginLog`、`SysExceptionLog`、`SysDiffLog`、`SysPermissionChangeLog`、`SysConditionHit`、`SysOpenApiLog`、`SysOutboundCallLog` | 八类日志，共同基类 `AuditLogRecord`，按月分表（`[SplitTable(SplitType.Month)]`），只追加 |
 | Workflow | `SysWorkflowTaskRecord`、`SysWorkflowDelegation`、`SysWorkflowOpinion`、`SysWorkflowMessageReceipt` | 审批记录（办理、退回、转办、加签、催办、按代理转出、被改派、被跳转作废、抄送，办理类的记下待办到达时间供效率统计算用时）、审批代理设置、常用意见与已处理的工作流事件回执 |
 | Forms | `SysFormTemplate`、`SysFormTemplateVersion`、`SysFormRecord` | 表单模板、已发布版本与流程实例的单据 |
