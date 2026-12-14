@@ -81,6 +81,7 @@ frontend/
 │  ├─ iconify/           离线图标集与图标选择器
 │  ├─ designers/         设计器（Web Components）共用接线
 │  ├─ printing/          打印：模板解析、数据源、浏览器打印与客户端直打
+│  ├─ reporting/         报表：数据集目录、取数回调、查看器与导出
 │  ├─ plugin-kit/        插件前端的构建工具（pnpm plugin:build）
 │  ├─ plugin-runtime/    插件脚本页面的运行时
 │  └─ views/_core/       认证、控制中心、个人中心、OAuth 同意页、关于页、内嵌页、403 / 404 / 500
@@ -112,13 +113,15 @@ frontend/
 | `maintenance` | 任务调度、缓存管理、服务监控、版本管理、升级记录 |
 | `openplatform` | 应用管理（OAuth 应用）、入站 Webhook、Webhook 订阅、Webhook 投递 |
 | `printing` | 打印模板 |
+| `reporting` | 报表设计、报表中心、数据大屏 |
 | `chat` | 在线聊天、聊天审计 |
-| `workflow` | 审批中心、流程定义、流程实例 |
+| `workflow` | 发起中心、审批中心、流程定义、流程实例、审批效率 |
+| `forms` | 表单模板 |
 | `codegeneration` | 代码生成 |
 | `ai` | AI 助手、提示词、知识库、提供商 |
 | `plugins` | 插件管理 |
 
-`workbench`、`printing`、`chat`、`workflow`、`codegeneration`、`ai`、`plugins` 是可选模块：后端 `BasicApp:Modules:<名>:Enabled` 关掉后，页面与权限码都不下发，前端对应入口随之消失，模块的 `setup.ts` 只做登记、不发请求，留着也没有副作用。关于页 `about/project/index` 由壳层提供（`packages/views/_core/about`）。
+`workbench`、`printing`、`reporting`、`chat`、`workflow`、`forms`、`codegeneration`、`ai`、`plugins` 是可选模块：后端 `BasicApp:Modules:<名>:Enabled` 关掉后，页面与权限码都不下发，前端对应入口随之消失，模块的 `setup.ts` 只做登记、不发请求，留着也没有副作用。关于页 `about/project/index` 由壳层提供（`packages/views/_core/about`）。
 
 ## 应用启动
 

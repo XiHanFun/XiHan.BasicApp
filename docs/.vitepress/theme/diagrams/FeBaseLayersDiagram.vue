@@ -19,7 +19,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-node"><strong>壳与导航</strong><small>layouts、router、stores</small></div>
         <div class="xd-node"><strong>页面能力</strong><small>components（SchemaPage、XEditModal）、hooks、composables</small></div>
         <div class="xd-node"><strong>基础设施</strong><small>request、files、locales、design、iconify</small></div>
-        <div class="xd-node"><strong>设计器接线</strong><small>designers、printing</small></div>
+        <div class="xd-node"><strong>设计器接线</strong><small>designers、printing、reporting</small></div>
       </div>
     </div>
     <div class="xd-arrow is-down" />

@@ -127,7 +127,7 @@ BasicApp 不用约定扫描、`IScopedDependency` 一类标记接口或拦截器
 Tier 0 基座       Contracts → Runtime
 Tier 1 身份租户    Identity → Tenancy → Organization → Access
 Tier 2 平台能力    Settings | Notification | Files | Auditing | Maintenance | OpenPlatform | Realtime
-Tier 3 可选模块    Workbench | Workflow | Printing | CodeGeneration | Chat | AI | Plugins
+Tier 3 可选模块    Workbench | Workflow | Forms | Printing | Reporting | CodeGeneration | Chat | AI | Plugins
 Host              XiHan.BasicApp.Host
 ```
 
@@ -205,7 +205,7 @@ builder.AddXiHan(xihan =>
         xihan.UseFeature<WorkbenchFeature>();
     }
 
-    // Printing、Chat、Workflow、CodeGeneration 同理；
+    // Printing、Reporting、Chat、Forms、Workflow、CodeGeneration 同理；
     // Plugins 另装进程外插件宿主 OutOfProcessPluginsFeature；
     // AI 另装 OpenAIFeature，有向量库时再装知识库 VectorDataKnowledgeFeature
 });
@@ -304,7 +304,9 @@ app.UseXiHan();                                             // 之后的处理�
 | Realtime | 2 | `basicapp.realtime@1` | SignalR Hub 的登记与映射、在线状态、提交后推送 | [实时推送](./realtime) |
 | Workbench | 3 | `basicapp.workbench@1` | 工作台页面与各包登记的小组件 | [工作台](./workbench) |
 | Workflow | 3 | `basicapp.workflow@1` | 流程定义与实例管理、组织类受理人、审批业务接入 | [工作流](./workflow) |
+| Forms | 3 | `basicapp.forms@1` | 表单模板与版本、流程单据、提交数据的校验 | [表单与发起中心](./forms) |
 | Printing | 3 | `basicapp.printing@1` | 打印模板与打印数据源目录 | [打印模板](./printing) |
+| Reporting | 3 | `basicapp.reporting@1` | 报表定义与版本、报表中心与数据大屏、数据集取数 | [报表与数据大屏](./reporting) |
 | CodeGeneration | 3 | `basicapp.codegeneration@1` | 数据源、表与列配置、模板、生成历史（只在平台一侧） | [代码生成](./code-generation) |
 | Chat | 3 | `basicapp.chat@1` | 单聊、群聊、部门群与助手会话，通话，聊天审计 | [在线聊天](./chat) |
 | AI | 3 | `basicapp.ai@1` | 模型提供商、助手、提示词、知识库 | [AI 能力](./ai) |

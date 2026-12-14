@@ -8,7 +8,7 @@ XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.F
 
 它有两个用途：
 
-- **新项目的起点**：中后台的通用部分已经做完——多租户与套餐、身份与会话、RBAC 及其收窄规则、数据范围与字段安全、组织机构、参数与字典、文件、通知、审计日志、任务调度、开放平台与实时推送；另有工作台、流程与审批、打印模板、代码生成、在线聊天、AI 与插件几个可选模块，按配置开关。逐项见[功能清单](./features)。
+- **新项目的起点**：中后台的通用部分已经做完——多租户与套餐、身份与会话、RBAC 及其收窄规则、数据范围与字段安全、组织机构、参数与字典、文件、通知、审计日志、任务调度、开放平台与实时推送；另有工作台、流程与审批、表单、打印模板、报表与数据大屏、代码生成、在线聊天、AI 与插件几个可选模块，按配置开关。逐项见[功能清单](./features)。
 - **XiHan.Framework 的参考应用**：只用框架的一等概念（`IFeature` 能力包、`[Operation]` 操作、管道阶段中间件、Provider、消息目录），不另建 Controller、约定扫描、拦截器一类平行机制。想看框架的写法在真实业务里长什么样，这里是完整的样本。
 
 什么是中后台、多租户、前后端分离，见[概念](./concepts/)。
@@ -46,7 +46,7 @@ XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.F
 | 后端 | .NET 10、XiHan.Framework、SqlSugar、PostgreSQL（缺省）、JWT（HS256）、ASP.NET Core SignalR、MailKit、Scriban |
 | 协议 | HTTP（OpenAPI 3.1 + Scalar）、gRPC（内部服务调用）、MCP |
 | 前端 | Vue、Vite、TypeScript、Pinia、Vue Router、vue-i18n（10 种区域）、Tailwind CSS、XiHan.UI |
-| 设计器 | 打印设计器（`@xihan-print/*`）、流程设计器（`@xihan-flow/*`） |
+| 设计器 | 流程（`@xihan-flow/*`）、表单（`@xihan-form/*`）、打印（`@xihan-print/*`）、报表（`@xihan-report/*`） |
 | 测试 | xUnit（Microsoft.Testing.Platform）、Vitest、Playwright |
 
 依赖版本以 `backend/Directory.Packages.props`、`backend/props/framework.props` 与 `frontend/package.json` 为准。

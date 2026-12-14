@@ -45,7 +45,9 @@
 | `Realtime` | 2 | 通知 Hub、连接与在线状态、按受众推送 |
 | `Workbench` | 3 | 工作台小组件汇总（各包登记的指标、图表与列表） |
 | `Workflow` | 3 | 流程定义与实例、审批中心、审批业务接入 |
+| `Forms` | 3 | 表单模板与发布版本、流程单据、字段权限与服务端校验 |
 | `Printing` | 3 | 打印模板（平台全局与租户）、按编码解析、打印数据源目录 |
+| `Reporting` | 3 | 报表定义与发布版本、报表中心、数据大屏、数据集按查看人取数 |
 | `CodeGeneration` | 3 | 数据源、表结构导入、模板、代码生成、零代码只读运行时 |
 | `Chat` | 3 | 单聊、群聊、部门群与助手会话、语音视频通话、聊天 Hub、聊天审计、保留清理 |
 | `AI` | 3 | AI 提供商、提示词、知识库、助手 |
@@ -93,7 +95,7 @@
 | --- | --- |
 | 基础 | Vue、Vite、TypeScript、Pinia、Vue Router（缺省 hash 模式）、vue-i18n |
 | UI | XiHan.UI（`@xihan-ui/vue`、`headless`、`core`、`styles`、`tokens`、`icons` 等）、Tailwind CSS；组件文档见 [XiHan.UI](https://ui.docs.xihanfun.com) |
-| 设计器 | 打印设计器、流程设计器（Web Components） |
+| 设计器 | 流程、表单、打印与报表设计器（Web Components） |
 | 契约 | `scripts/gen-contracts.mjs` 生成 `packages/contracts/*` |
 | 实时 | `@microsoft/signalr` |
 | 时间 | dayjs（utc + timezone，按应用时区显示） |

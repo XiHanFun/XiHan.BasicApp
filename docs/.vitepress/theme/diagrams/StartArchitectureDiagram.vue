@@ -49,7 +49,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <div class="xd-row">
         <div class="xd-node is-brand"><strong>身份租户</strong><small>Identity、Tenancy、Organization、Access</small></div>
         <div class="xd-node is-brand"><strong>平台能力</strong><small>Settings、Notification、Files、Auditing、Maintenance、OpenPlatform、Realtime</small></div>
-        <div class="xd-node is-muted smap-wide"><strong>可选模块</strong><small>Workbench、Workflow、Printing、CodeGeneration、Chat、AI、Plugins</small></div>
+        <div class="xd-node is-muted smap-wide"><strong>可选模块</strong><small>Workbench、Workflow、Forms、Printing、Reporting、CodeGeneration、Chat、AI、Plugins</small></div>
         <div class="xd-node is-green smap-narrow"><strong>基座</strong><small>Contracts、Runtime</small></div>
       </div>
     </div>
@@ -64,7 +64,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     <div class="xd-layer">
       <div class="xd-layer-label">数据与中间件</div>
       <div class="xd-row">
-        <div class="xd-node is-brand"><strong>PostgreSQL</strong><small>平台库，租户可分独立库；必需</small></div>
+        <div class="xd-node is-brand"><strong>数据库</strong><small>PostgreSQL（缺省）、MySQL、SQL Server；平台库必需，租户可分独立库</small></div>
         <div class="xd-node is-muted"><strong>Redis</strong><small>共享缓存、实时推送跨实例</small></div>
         <div class="xd-node is-muted"><strong>消息代理</strong><small>RabbitMQ 或 Redis Streams</small></div>
         <div class="xd-node is-muted"><strong>文件与向量</strong><small>本地目录或 S3 兼容存储；Qdrant</small></div>

@@ -16,7 +16,9 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <div class="xd-row">
         <div class="xd-node is-muted">Workbench</div>
         <div class="xd-node is-muted">Workflow</div>
+        <div class="xd-node is-muted">Forms</div>
         <div class="xd-node is-muted">Printing</div>
+        <div class="xd-node is-muted">Reporting</div>
         <div class="xd-node is-muted">CodeGeneration</div>
         <div class="xd-node is-muted">Chat</div>
         <div class="xd-node is-muted">AI</div>
