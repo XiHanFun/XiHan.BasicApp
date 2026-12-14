@@ -40,7 +40,7 @@ const layoutBridgeStore = useLayoutBridgeStore()
 const notificationStore = useNotificationStore()
 const appContext = useAppContext()
 const { t, te } = useI18n()
-// 小屏（<768）不放后退 / 前进：手机浏览器与系统手势自带，省下的位置留给右上角的账号入口
+// 小屏（<768）不放后退 / 前进与刷新：手机浏览器与系统手势自带，标签栏右端也有刷新，省下的位置留给右上角的账号入口
 const { isMobile } = useIsMobile()
 const { isDark, toggleThemeWithTransition } = useTheme()
 const showImpersonationDialog = ref(false)
@@ -566,9 +566,9 @@ watch(() => route.fullPath, () => {
     </AppIconButton>
   </template>
 
-  <!-- Refresh button (left widget) — 整页刷新，等效浏览器 F5 -->
+  <!-- Refresh button (left widget，小屏隐藏) — 整页刷新，等效浏览器 F5 -->
   <AppIconButton
-    v-if="appStore.widgetRefresh"
+    v-if="appStore.widgetRefresh && !isMobile"
     class="my-0 mr-1 rounded-md"
     data-guide="shell.refresh"
     :tooltip="t('header.toolbar.refresh_page')"

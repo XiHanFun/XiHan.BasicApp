@@ -193,10 +193,14 @@ function onDetail(item: AppUserInboxDisplayItem): void {
   gap: var(--xh-space-2);
 }
 
+/* 正文的弹性基准是 0，先被挤没；连标题也放不下时（窄屏）标题才省略，不压到关闭钮 */
 .notif-banner__title {
-  flex-shrink: 0;
+  overflow: hidden;
+  min-width: 0;
   font-weight: 600;
   font-size: var(--xh-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .notif-banner__text {

@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { XDropdown, XUserAvatar } from '~/components'
 import LocaleSwitcher from '~/components/common/LocaleSwitcher.vue'
 import TimezoneSwitcher from '~/components/common/TimezoneSwitcher.vue'
+import { useIsMobile } from '~/composables'
 import { Icon } from '~/iconify'
 import { useShellExtensions } from '~/stores'
 import { useWidgetPlacement } from '../../composables'
@@ -47,8 +48,10 @@ const shellHeaderItems = computed(() => useShellExtensions().flatMap(extension =
 
 const { t } = useI18n()
 // 命令面板、语言、时区、主题、全屏按各自的位置落到顶栏或悬浮组（AppFloatToolbar），只有落到顶栏的在这里画
-// 小屏（< 768）顶栏放不下，除隐藏的以外一律回落悬浮组，右上角的账号入口不被挤掉；用户名文字另由断点收起
+// 小屏（< 768）顶栏放不下，除隐藏的以外一律回落悬浮组，右上角的账号入口不被挤掉
 const placement = useWidgetPlacement()
+// 小屏下上下文与账号只留图标和头像、不画分割线：320 宽也放得下整排，名字经 tooltip 进 aria-label
+const { isMobile } = useIsMobile()
 </script>
 
 <template>
@@ -133,7 +136,7 @@ const placement = useWidgetPlacement()
     </AppIconButton>
 
     <!-- 分割线 -->
-    <div class="mx-1 h-4 w-px bg-border" />
+    <div v-if="!isMobile" class="mx-1 h-4 w-px bg-border" />
 
     <!-- 壳层扩展按钮（可选模块注册的顶栏入口，如聊天） -->
     <component :is="item" v-for="(item, index) in shellHeaderItems" :key="index" />
@@ -158,9 +161,9 @@ const placement = useWidgetPlacement()
          它换的是身份与数据范围，不是只改前端的开关：用品牌色虚线描边钮（不铺底）与左边那排工具区分开，并隔一道分割线；
          打开的是控制中心面板、不是下拉菜单，所以不带下拉箭头 -->
     <template v-if="props.contextLabel">
-      <div class="mx-1 h-4 w-px bg-border" />
+      <div v-if="!isMobile" class="mx-1 h-4 w-px bg-border" />
       <AppIconButton
-        labeled
+        :labeled="!isMobile"
         variant="outline"
         tone="brand"
         class="context-switch mx-1"
@@ -169,23 +172,24 @@ const placement = useWidgetPlacement()
         @click="emit('userAction', 'control-center')"
       >
         <Icon :icon="props.contextIsPlatform ? 'lucide:shield-check' : 'lucide:building-2'" width="16" height="16" class="shrink-0" />
-        <span class="hidden max-w-32 truncate text-sm md:block">{{ props.contextLabel }}</span>
+        <span v-if="!isMobile" class="max-w-32 truncate text-sm">{{ props.contextLabel }}</span>
       </AppIconButton>
     </template>
 
-    <!-- 用户菜单：与上下文切换同一颗带文字的顶栏钮，圆角、悬停、按压与焦点环一致
-         窄屏只剩头像，名字经 tooltip 进 aria-label：菜单触发钮任何宽度下都有名字 -->
+    <!-- 用户菜单：与上下文切换同一颗带文字的顶栏钮，圆角、悬停、按压与焦点环一致 -->
     <XDropdown :options="props.userOptions" @select="(key: string) => emit('userAction', key)">
-      <AppIconButton labeled class="ml-1" data-guide="shell.user" :tooltip="props.userStore.nickname || props.userStore.username">
+      <AppIconButton :labeled="!isMobile" class="ml-1" data-guide="shell.user" :tooltip="props.userStore.nickname || props.userStore.username">
         <XUserAvatar
           :size="24"
           :avatar="props.userStore.avatar"
           :name="props.userStore.nickname || props.userStore.username"
         />
-        <span class="hidden max-w-27 truncate text-sm text-foreground md:block">
-          {{ props.userStore.nickname || props.userStore.username }}
-        </span>
-        <Icon icon="lucide:chevron-down" width="13" height="13" class="toolbar-chevron shrink-0" />
+        <template v-if="!isMobile">
+          <span class="max-w-27 truncate text-sm text-foreground">
+            {{ props.userStore.nickname || props.userStore.username }}
+          </span>
+          <Icon icon="lucide:chevron-down" width="13" height="13" class="toolbar-chevron shrink-0" />
+        </template>
       </AppIconButton>
     </XDropdown>
   </div>
