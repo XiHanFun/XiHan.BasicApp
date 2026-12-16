@@ -15,8 +15,8 @@
     升级框架时包版本与锁定提交一起改，两者指向同一份框架代码。
   -->
   <PropertyGroup>
-    <XiHanFrameworkCommit>f06606e89</XiHanFrameworkCommit>
-    <XiHanFrameworkPackageVersion>5.3.0</XiHanFrameworkPackageVersion>
+    <XiHanFrameworkCommit>5f88c291a</XiHanFrameworkCommit>
+    <XiHanFrameworkPackageVersion>5.3.1</XiHanFrameworkPackageVersion>
     <UseXiHanFrameworkSource Condition="'$(UseXiHanFrameworkSource)' == '' AND '$(XiHanFrameworkSrc)' != ''">true</UseXiHanFrameworkSource>
     <XiHanFrameworkSrc Condition="'$(XiHanFrameworkSrc)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\..\XiHan.Framework\framework\src'))</XiHanFrameworkSrc>
     <UseXiHanFrameworkSource Condition="'$(UseXiHanFrameworkSource)' == '' AND $(SolutionName.StartsWith('XiHanFun')) AND Exists('$(XiHanFrameworkSrc)XiHan.Framework.Kernel\XiHan.Framework.Kernel.csproj')">true</UseXiHanFrameworkSource>
