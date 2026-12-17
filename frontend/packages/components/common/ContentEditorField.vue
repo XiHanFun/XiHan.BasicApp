@@ -28,6 +28,8 @@ const props = withDefaults(defineProps<{
   width?: DialogWidth
   /** 摘要区最多展示的字符数 */
   summaryLimit?: number
+  /** 摘要与字数按它取出的文字算：HTML 正文传 htmlPlainText，不把标签显示出来、也不计进字数 */
+  plainText?: (value: string) => string
   disabled?: boolean
 }>(), {
   // 至多 1400px（缺省字号下的 100rem），窄屏两侧各留 32px
@@ -36,6 +38,12 @@ const props = withDefaults(defineProps<{
 })
 
 const model = defineModel<string>({ default: '' })
+
+/**
+ * 富文本与 Markdown 的编辑区：打开即落在这里，不停在编辑器的工具栏上
+ * 不认 textarea：代码编辑器藏着一个 textarea，组件库聚焦时连带全选会选中整份模板；找不到时退回首个控件
+ */
+const EDITING_SURFACE = '[contenteditable="true"]'
 
 // 字段接线落在真正可聚焦的摘要钮上，标签的 for 才指得到
 const fieldControl = useFieldControl()
@@ -50,14 +58,18 @@ watch(visible, (open) => {
   }
 })
 
-const charCount = computed(() => model.value.length)
+const text = computed(() => (props.plainText
+  ? props.plainText(model.value)
+  : model.value))
+
+const charCount = computed(() => text.value.length)
 
 const summary = computed(() => {
-  const text = model.value.trim()
-  if (!text) {
+  const trimmed = text.value.trim()
+  if (!trimmed) {
     return ''
   }
-  const flat = text.replace(/\s+/g, ' ')
+  const flat = trimmed.replace(/\s+/g, ' ')
   return flat.length > props.summaryLimit
     ? `${flat.slice(0, props.summaryLimit)}…`
     : flat
@@ -97,6 +109,7 @@ function updateDraft(value: null | string) {
       v-model:show="visible"
       :title="title"
       :width="width"
+      :initial-focus="EDITING_SURFACE"
       :save-text="confirmText"
       :cancel-text="cancelText"
       @save="confirm"

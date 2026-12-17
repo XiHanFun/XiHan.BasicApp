@@ -40,7 +40,7 @@ import {
 } from '@xihan-ui/vue'
 import { computed, h, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { IconPicker, NotificationContent, renderTag, SchemaPage, XContentEditorField, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XMdEditor, XPopconfirm, XSegmented, XSelect, XTagsInput } from '~/components'
+import { htmlPlainText, IconPicker, NotificationContent, renderTag, SchemaPage, XContentEditorField, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XMdEditor, XPopconfirm, XRichTextEditor, XSegmented, XSelect, XTagsInput } from '~/components'
 import { dialog, toast, useFieldErrors } from '~/composables'
 import { NotificationContentFormat as CONTENT_FORMATS, DeliveryChannel as DELIVERY_CHANNELS, notifications as notificationsApi, NotificationPriority as PRIORITIES, NotificationTargetType as TARGET_TYPES, TenantAudience as TENANT_AUDIENCES, NotificationType as TYPES } from '~/contracts'
 import { useAuthStore } from '~/stores'
@@ -397,8 +397,9 @@ async function ensureTargetOptions(type: NotificationTargetType) {
 const modalVisible = ref(false)
 const submitting = ref(false)
 const form = reactive<NotificationForm>(emptyNotificationForm())
-/** 正文按 Markdown 编辑（Markdown 用 md-editor-v3，其余格式用文本框） */
+/** 正文编辑器随格式换：Markdown 用 Markdown 编辑器，HTML 用富文本编辑器，纯文本用文本框 */
 const isMarkdownContent = computed(() => form.contentFormat === 'Markdown')
+const isHtmlContent = computed(() => form.contentFormat === 'Html')
 /** 投给租户的不走机器人渠道，勾选项随之禁用 */
 const formChannelOptions = computed(() => deliveryChannelOptions.value.map(option => (option.value === 'Bot' && isTenantTarget(form.targetType)
   ? { ...option, disabled: true }
@@ -847,9 +848,18 @@ async function exportUnread() {
               :confirm-text="t('common.actions.confirm')"
               :cancel-text="t('common.actions.cancel')"
               :count-label="(count: number) => t('notification.notifications.form_content_count', { count })"
+              :plain-text="isHtmlContent ? htmlPlainText : undefined"
             >
               <template #editor="{ value, update }">
                 <XMdEditor v-if="isMarkdownContent" editor-id="notification-content-editor" :model-value="value" @update:model-value="update" />
+                <XRichTextEditor
+                  v-else-if="isHtmlContent"
+                  :model-value="value"
+                  :placeholder="t('notification.notifications.form_content_placeholder')"
+                  :aria-label="t('notification.notifications.form_content')"
+                  autofocus
+                  @update:model-value="update"
+                />
                 <XInput v-else :value="value" type="textarea" :placeholder="t('notification.notifications.form_content_placeholder')" @update:value="update" />
               </template>
             </XContentEditorField>

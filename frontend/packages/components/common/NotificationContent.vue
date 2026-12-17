@@ -8,6 +8,7 @@ import { createStreamRenderer } from '@xihan-ui/markdown'
 import DOMPurify from 'dompurify'
 import { computed, onBeforeUnmount, useId } from 'vue'
 import { NotificationContentFormat } from '~/types/enums'
+import './rich-text.css'
 
 defineOptions({ name: 'NotificationContent' })
 
@@ -49,7 +50,7 @@ const safeHtml = computed(() => props.format === NotificationContentFormat.Html
     </XhMarkdownStreamRoot>
   </div>
   <!-- eslint-disable-next-line vue/no-v-html -->
-  <div v-else-if="props.format === NotificationContentFormat.Html" class="notif-content-html" v-html="safeHtml" />
+  <div v-else-if="props.format === NotificationContentFormat.Html" class="notif-content-html x-rich-text" v-html="safeHtml" />
   <pre v-else class="notif-content-text">{{ props.content }}</pre>
 </template>
 

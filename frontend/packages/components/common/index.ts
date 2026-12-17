@@ -5,9 +5,10 @@
 
 import { defineAsyncComponent } from 'vue'
 
-// 重型编辑器（monaco、md-editor-v3）与通知正文渲染异步懒加载，不进首屏依赖图
+// 重型编辑器（monaco、md-editor-v3、Tiptap）与通知正文渲染异步懒加载，不进首屏依赖图
 export const XCodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
 export const XMdEditor = defineAsyncComponent(() => import('./MdEditor.vue'))
+export const XRichTextEditor = defineAsyncComponent(() => import('./RichTextEditor.vue'))
 export const NotificationContent = defineAsyncComponent(() => import('./NotificationContent.vue'))
 
 export { default as XChartInView } from './ChartInView.vue'
@@ -26,6 +27,7 @@ export { default as XPageShell } from './PageShell.vue'
 export type { PermissionGrantItem, PermissionGroup } from './permission-grant-panel'
 export { groupPermissions } from './permission-grant-panel'
 export { default as XPermissionTransfer } from './PermissionTransfer.vue'
+export { htmlPlainText } from './rich-text'
 export { renderTag } from './tag-cell'
 export { default as XUserAvatar } from './UserAvatar.vue'
 // 把 (row) => VNodeChild 这类渲染函数塞进模板的稳定壳子

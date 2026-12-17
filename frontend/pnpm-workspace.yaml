@@ -60,6 +60,14 @@ catalog:
   '@microsoft/signalr': ^11.0.0
   '@playwright/test': ^1.65.2
   '@tailwindcss/vite': ^4.3.5
+  '@tiptap/extension-highlight': ^3.35.2
+  '@tiptap/extension-image': ^3.35.2
+  '@tiptap/extension-text-align': ^3.35.2
+  '@tiptap/extension-text-style': ^3.35.2
+  '@tiptap/extensions': ^3.35.2
+  '@tiptap/pm': ^3.35.2
+  '@tiptap/starter-kit': ^3.35.2
+  '@tiptap/vue-3': ^3.35.2
   '@types/node': ^26.6.11
   '@types/papaparse': ^5.5.2
   '@vitejs/plugin-vue': ^6.1.1

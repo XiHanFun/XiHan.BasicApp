@@ -131,8 +131,9 @@ async function onSubmit() {
 | --- | --- |
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
 | `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑 |
-| `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文） |
-| `NotificationContent` | 通知正文渲染（异步加载） |
+| `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文）；HTML 正文给字段传 `plain-text="htmlPlainText"`，摘要与字数按纯文字算 |
+| `XRichTextEditor` | 富文本编辑器（Tiptap，异步加载）：`v-model` 收发 HTML，清空后是空串；工具栏用组件库的工具条、色板与浮层，编辑区与 `NotificationContent` 的 HTML 正文共用一套排版（通知公告的 HTML 正文） |
+| `NotificationContent` | 通知正文渲染（异步加载）：HTML 正文先净化再显示 |
 | `XJsonBlock` | JSON 只读查看：按层展开、长串截断、限高滚动 |
 | `XChartInView` | 进入视口才挂载的图表壳（工作台），配合偏好里的「视口内动画」 |
 | `XArtboard` | 按固定的设计尺寸排版再整体缩放的画板（`columns` × `rows`，以 4 号间距为单位），给只当画面看的演示用，见[新版欢迎页](./welcome#演示组件) |
@@ -140,7 +141,7 @@ async function onSubmit() {
 | `XTooltip`、`XDropdown` | 提示与下拉菜单 |
 | `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
-公共组件里没有富文本编辑器与 JSON 编辑器：正文用 Markdown 编辑器，代码与模板用 `XCodeEditor`。
+公共组件里没有 JSON 编辑器：JSON 只读查看用 `XJsonBlock`，代码与模板用 `XCodeEditor`。
 
 ### 命令式服务
 
