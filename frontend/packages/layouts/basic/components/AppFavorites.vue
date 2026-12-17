@@ -14,6 +14,12 @@ import { useAppStore, useFavoritesStore } from '~/stores'
 import { registerFavoritesAnchor, useFavoritesPulse } from '../composables/use-favorites-fly'
 import AppIconButton from './AppIconButton.vue'
 
+/**
+ * 收藏夹：顶栏左侧的星标钮与浮层，列出收藏的页面，点了跳转、可拖拽排序与移除
+ *
+ * 偏好设置里开了才由布局挂上；收藏从标签栏右键菜单与命令面板加入，标签栏收藏时有一枚药丸飞进这颗钮
+ * 开着收藏夹同步时等后端那份回来才摆列表与角标
+ */
 defineOptions({ name: 'AppFavorites' })
 
 const route = useRoute()

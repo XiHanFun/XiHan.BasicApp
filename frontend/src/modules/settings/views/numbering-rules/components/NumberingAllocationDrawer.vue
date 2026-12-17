@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  业务编号发号记录抽屉
-  职责：按规则远程分页、对关键词输入防抖，展示每次发号的首尾编号与业务关联；记录只读，不允许修改或删除
--->
 <script setup lang="ts">
 import type { AllocationRow, RuleRow } from '../use-numbering-rules'
 import type { XDataTableColumn } from '~/components'
@@ -18,6 +14,11 @@ import { toast } from '~/composables'
 import { formatDate } from '~/utils'
 import { useNumberingAllocations } from '../use-numbering-rules'
 
+/**
+ * 发号记录抽屉：编号规则列表的行操作打开，列出这条规则每次发号的号段、首尾编号与业务关联
+ *
+ * 按规则远程分页，关键词输入防抖后再查；记录只读，不能改也不能删
+ */
 defineOptions({ name: 'NumberingAllocationDrawer' })
 
 const props = defineProps<{

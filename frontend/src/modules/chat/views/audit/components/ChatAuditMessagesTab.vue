@@ -25,7 +25,9 @@ import {
 import ChatAuditDetailDialog from './ChatAuditDetailDialog.vue'
 import ChatAuditMembersDialog from './ChatAuditMembersDialog.vue'
 
-// 聊天审计的「消息」页签：持有审计权限即看当前一侧全部会话的消息，不要求是成员
+/**
+ * 聊天审计的「消息」页签：持有审计权限即看当前一侧全部会话的消息，不要求是成员
+ */
 defineOptions({ name: 'ChatAuditMessagesTab' })
 
 const { t } = useI18n()

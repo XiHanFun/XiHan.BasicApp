@@ -14,6 +14,11 @@ import { ApiError } from '~/request'
 import { useAppContext, useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 
+/**
+ * 账号绑定页签：登录配置开放的第三方渠道逐个列出，本人可绑定或解除绑定
+ *
+ * 绑定先跳去第三方授权，回到回调页由本人确认才算绑上；渠道下线后留下的绑定照样列出，只能解除
+ */
 defineOptions({ name: 'ProfileTabBinding' })
 
 const { apis } = useAppContext()

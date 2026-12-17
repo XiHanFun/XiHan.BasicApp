@@ -14,6 +14,7 @@ import { useAppStore, useAuthStore, useUserStore } from '~/stores'
 
 /**
  * 模仿登录的状态提示
+ *
  * 灵动岛开着时常驻在岛上（展开面板里退出），关掉时退回顶部横幅：模仿中的提示不能消失
  */
 defineOptions({ name: 'ImpersonationBanner' })

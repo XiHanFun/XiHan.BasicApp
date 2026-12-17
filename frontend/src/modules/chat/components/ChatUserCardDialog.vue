@@ -25,6 +25,7 @@ import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
 /**
  * 成员资料卡：聊天里看得到的那些（名字、头像、主部门、在线状态）与两个人都在的群
+ *
  * 从这里能直接发消息、打语音或视频，也能点进共同的群
  */
 defineOptions({ name: 'ChatUserCardDialog' })

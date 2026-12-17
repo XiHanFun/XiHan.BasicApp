@@ -7,12 +7,12 @@ import type { ComputedRef } from 'vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-export { default as DemoCard } from './DemoCard.vue'
-export { default as DemoChip } from './DemoChip.vue'
-export { default as DemoCode } from './DemoCode.vue'
-export { default as DemoScene } from './DemoScene.vue'
-export { default as DemoSwap } from './DemoSwap.vue'
 export type { CodeLine, CodeToken, DemoTone } from './types'
+export { default as WelcomeDemoCard } from './WelcomeDemoCard.vue'
+export { default as WelcomeDemoChip } from './WelcomeDemoChip.vue'
+export { default as WelcomeDemoCode } from './WelcomeDemoCode.vue'
+export { default as WelcomeDemoScene } from './WelcomeDemoScene.vue'
+export { default as WelcomeDemoSwap } from './WelcomeDemoSwap.vue'
 
 /**
  * 章节演示底部那一排的名字：取这一屏演示的章节条目的标题，与左侧要点同一份文案

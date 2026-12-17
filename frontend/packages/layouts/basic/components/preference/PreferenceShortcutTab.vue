@@ -10,6 +10,9 @@ import { useI18n } from 'vue-i18n'
 import { XHelpTip as PrefTip } from '~/components'
 import { GLOBAL_HOTKEYS } from '~/composables/useGlobalShortcuts'
 
+/**
+ * 偏好设置的快捷键页：全局快捷键总开关，与命令面板、标签总览、锁屏、退出登录各自的开关
+ */
 defineOptions({ name: 'PreferenceShortcutTab' })
 const props = defineProps<{ appStore: ReturnType<typeof useAppStore> }>()
 const appStore = props.appStore

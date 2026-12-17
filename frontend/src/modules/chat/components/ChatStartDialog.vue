@@ -44,6 +44,11 @@ import ChatMemberPicker from './ChatMemberPicker.vue'
 
 export type ChatStartMode = 'assistant' | 'department' | 'group' | 'single'
 
+/**
+ * 发起聊天对话框：按方式发起单聊、建群、部门群或 AI 助手会话
+ *
+ * 方式由会话列表的「新建」菜单经聊天面板传入；每次打开都换一份新的选人状态
+ */
 defineOptions({ name: 'ChatStartDialog' })
 
 const props = defineProps<{

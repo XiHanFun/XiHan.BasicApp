@@ -9,6 +9,11 @@ import { XhFieldControl, XhFieldRoot } from '@xihan-ui/vue'
 import { useI18n } from 'vue-i18n'
 import { XCombobox, XFieldLabel } from '~/components'
 
+/**
+ * 数据范围的业务维度字段：角色数据范围抽屉里接在部门范围下面，每个登记了的维度一个远程搜索的多选
+ *
+ * 取值与候选都由 useDataScopeDimensions 管，这里只交出改动与搜索关键字；没有登记维度时整块不出，某个维度不选即不受限
+ */
 defineOptions({ name: 'DataScopeDimensionFields' })
 
 defineProps<{

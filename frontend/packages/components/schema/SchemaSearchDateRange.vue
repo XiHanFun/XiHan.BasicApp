@@ -11,6 +11,7 @@ import XDateRangePicker from '../common/XDateRangePicker.vue'
 
 /**
  * 搜索区间日期组件（封装：双端日期 + 便捷预设区间）
+ *
  * - 值为 [startTs, endTs]（毫秒时间戳）或 null，受控 v-model:value
  * - 快捷区间交给组件库的一等部件，摆在日历浮层里
  * - date 字段两端按整日取：起点当日 00:00、终点当日 23:59:59.999（查询侧 queryFiltersFromSchema 同此口径）

@@ -44,6 +44,11 @@ import { approvedGrants, grantLabel, isolationLabel, signatureLabel, signatureTo
 import PluginContributionsView from './PluginContributionsView.vue'
 import PluginRollbackDialog from './PluginRollbackDialog.vue'
 
+/**
+ * 插件详情抽屉：概览与运行状态、贡献、授予与历史版本四页
+ *
+ * 由已装插件列表打开；改可选授予要授予权限，换版本要安装权限，改动后发 changed 让列表刷新
+ */
 defineOptions({ name: 'PluginDetailDrawer' })
 
 const props = defineProps<{

@@ -8,6 +8,11 @@ import { createStreamRenderer } from '@xihan-ui/markdown'
 import { computed, onBeforeUnmount, useId } from 'vue'
 import { assistantMarkdownSource } from './chat-helpers'
 
+/**
+ * 助手回复的 Markdown 正文：生成中按流式渲染，结束后定形
+ *
+ * 图片语法先降成链接再渲染，不自动加载回复里的外部地址；每个实例一个渲染器，生成的 id 带各自的前缀
+ */
 defineOptions({ name: 'ChatAssistantMarkdown' })
 
 const props = defineProps<{

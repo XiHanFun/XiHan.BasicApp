@@ -18,6 +18,13 @@ import { useAppContext, useUserStore } from '~/stores'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import { OTP_CODE_LENGTH } from '../shared/pin-code'
 
+/**
+ * 个人资料页签：头像、用户名、显示名、邮箱与手机，以及个人信息
+ *
+ * 头像、用户名和邮箱与手机的验证、换绑各自当场生效，不随资料表单保存；每样改完都经 saved 让个人中心重取资料
+ */
+defineOptions({ name: 'ProfileTabInfo' })
+
 const props = defineProps<{ profile: UserProfile | null }>()
 const emit = defineEmits<{ saved: [] }>()
 

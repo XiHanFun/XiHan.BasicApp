@@ -25,6 +25,13 @@ interface Props {
   styleType?: string
 }
 
+/**
+ * 标签栏里的一枚标签：chrome、plain、card、brisk 四种风格共用，同时是标签栏拖拽排序的一项
+ *
+ * 跳转、右键、关闭、取消固定与中键关闭都以事件交给 AppTabbar 处理
+ */
+defineOptions({ name: 'TabbarTabItem' })
+
 const props = withDefaults(defineProps<Props>(), {
   styleType: 'chrome',
 })

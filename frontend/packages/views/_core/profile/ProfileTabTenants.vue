@@ -15,6 +15,11 @@ import { ApiError } from '~/request'
 import { useAppContext, useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 
+/**
+ * 我的租户页签：本人能进入的租户与在其中的身份，可从这里切换租户
+ *
+ * 切换与控制中心同一条路：服务端续接会话后整页重建
+ */
 defineOptions({ name: 'ProfileTabTenants' })
 
 const { apis } = useAppContext()

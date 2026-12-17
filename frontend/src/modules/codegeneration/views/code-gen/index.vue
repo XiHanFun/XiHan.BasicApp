@@ -12,10 +12,10 @@ import { XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger }
 import { computed, ref, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '~/stores'
-import DatasourcePanel from './components/DatasourcePanel.vue'
-import HistoryPanel from './components/HistoryPanel.vue'
-import TablePanel from './components/TablePanel.vue'
-import TemplatePanel from './components/TemplatePanel.vue'
+import CodegenDatasourcePanel from './components/CodegenDatasourcePanel.vue'
+import CodegenHistoryPanel from './components/CodegenHistoryPanel.vue'
+import CodegenTablePanel from './components/CodegenTablePanel.vue'
+import CodegenTemplatePanel from './components/CodegenTemplatePanel.vue'
 
 defineOptions({ name: 'CodegenerationCodeGenView' })
 
@@ -63,16 +63,16 @@ watchEffect(() => {
         <XhTabsIndicator />
       </XhTabsList>
       <XhTabsContent v-if="tabs.table" value="table">
-        <TablePanel />
+        <CodegenTablePanel />
       </XhTabsContent>
       <XhTabsContent v-if="tabs.datasource" value="datasource">
-        <DatasourcePanel />
+        <CodegenDatasourcePanel />
       </XhTabsContent>
       <XhTabsContent v-if="tabs.template" value="template">
-        <TemplatePanel />
+        <CodegenTemplatePanel />
       </XhTabsContent>
       <XhTabsContent v-if="tabs.history" value="history">
-        <HistoryPanel />
+        <CodegenHistoryPanel />
       </XhTabsContent>
     </XhTabsRoot>
   </div>

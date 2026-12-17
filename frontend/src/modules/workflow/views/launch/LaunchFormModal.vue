@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  发起中心的填表弹窗：取流程最新发布版绑定的表单与开始节点的字段权限，填好后发起
-  只交开始节点可写的字段；后端按同一份权限与模板规则复核，存进单据并作为流程变量
--->
 <script setup lang="ts">
 import type { ResponseOf } from '~/contracts'
 import { XhFieldControl, XhFieldRoot } from '@xihan-ui/vue'
@@ -17,6 +13,11 @@ import { toast } from '~/composables'
 import { workflowLaunches } from '~/contracts'
 import WorkflowFormView from '../../components/WorkflowFormView.vue'
 
+/**
+ * 发起中心的填表弹窗：取流程最新发布版绑定的表单与开始节点的字段权限，填好后发起
+ *
+ * 只交开始节点可写的字段；后端按同一份权限与模板规则复核，存进单据并作为流程变量
+ */
 defineOptions({ name: 'LaunchFormModal' })
 
 const props = defineProps<{

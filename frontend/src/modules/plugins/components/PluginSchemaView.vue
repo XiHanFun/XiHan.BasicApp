@@ -14,6 +14,12 @@ import { toast, useFieldErrors } from '~/composables'
 import { findPluginPage, invokePlugin, pluginPermission } from '../runtime'
 import { columnDataType, formRequest, initialForm, pageRows, parseSchemaView, rowKeyOf, schemaFormProblems } from '../schema-view'
 
+/**
+ * 插件声明式页面：按插件页面描述里的列、表单字段与绑定的操作生成的列表页
+ *
+ * 由插件视图来源按菜单的组件路径解析出来；新建、编辑、删除各调插件的一个操作，按钮权限取那个操作的权限码
+ * 插件的列表操作一次返回全部行，关键字搜索与分页在浏览器里做
+ */
 defineOptions({ name: 'PluginSchemaView' })
 
 const props = defineProps<{

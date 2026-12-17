@@ -9,6 +9,11 @@ import { computed } from 'vue'
 import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { useChatFileUrl } from '../composables/useChatFileUrl'
 
+/**
+ * 会话头像：单聊是对端用户的头像，群与部门群是会话头像
+ *
+ * 群头像是文件时凭会话换签名地址，不要通用文件权限；其余原样交给 XUserAvatar
+ */
 defineOptions({ name: 'ChatConversationAvatar' })
 
 const props = withDefaults(defineProps<{

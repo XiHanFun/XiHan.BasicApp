@@ -17,6 +17,11 @@ export interface ChatContextMenuItem {
   divided?: boolean
 }
 
+/**
+ * 聊天右键菜单：会话列表与消息区共用，定位在指针坐标处
+ *
+ * 快捷表情条与操作菜单分成两张卡片，不给表情就只有菜单；按估算尺寸夹在视口内，选中即关闭
+ */
 defineOptions({ name: 'ChatContextMenu' })
 
 const props = withDefaults(defineProps<{

@@ -29,6 +29,7 @@ import { useAppStore } from '~/stores'
 
 /**
  * 语言切换组件（统一封装：选项 + 国旗 + 切换逻辑）
+ *
  * - variant=select：行内下拉框（偏好设置、个人中心）
  * - variant=dropdown：触发器 + 菜单（顶栏、登录页），触发器经默认插槽传入
  * - apply=true：直接切换并同步应用语言（appStore.locale）；否则受控，仅 emit（如个人中心的资料字段）

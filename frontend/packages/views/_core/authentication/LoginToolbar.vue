@@ -16,6 +16,11 @@ import { useAppStore } from '~/stores'
 
 export type LoginFormAlign = 'left' | 'center' | 'right'
 
+/**
+ * 认证页工具条：右上角的主题色、表单位置、语言与明暗切换
+ *
+ * 表单位置不存偏好，只经 layoutChange 交给 AuthLayout；偏好设置里把语言或明暗小部件设成隐藏时，这里对应那颗也不出
+ */
 defineOptions({ name: 'LoginToolbar' })
 
 const emit = defineEmits<{

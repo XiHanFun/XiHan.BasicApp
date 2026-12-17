@@ -16,6 +16,11 @@ import ChatMessageThread from './ChatMessageThread.vue'
 import ChatStartDialog from './ChatStartDialog.vue'
 import ChatUserCardDialog from './ChatUserCardDialog.vue'
 
+/**
+ * 聊天面板：会话列表、消息区与会话详情的布局，聊天页与顶栏的浮动聊天面板共用
+ *
+ * 宽屏多栏并排，浮动面板与小屏收成单栏来回切换；发起聊天对话框与成员资料卡只在这里放一份
+ */
 defineOptions({ name: 'ChatPanel' })
 
 const props = withDefaults(defineProps<{

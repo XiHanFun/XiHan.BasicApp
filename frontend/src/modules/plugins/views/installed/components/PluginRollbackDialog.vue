@@ -37,6 +37,11 @@ import { plugins as pluginsApi } from '~/contracts'
 import { ApiError } from '~/request'
 import { approvedGrants, carriedOptional, grantLabel, signatureLabel, signatureTone } from '../use-plugins'
 
+/**
+ * 切换插件版本对话框：把插件换到一个已上传的版本，并重新批准这一组授予
+ *
+ * 由插件详情的版本页打开；必需授予取换上的版本的，可选授予预选原来批准过的
+ */
 defineOptions({ name: 'PluginRollbackDialog' })
 
 const props = defineProps<{

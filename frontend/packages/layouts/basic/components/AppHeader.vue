@@ -30,6 +30,12 @@ interface Props {
   theme?: string
 }
 
+/**
+ * 顶栏主体：左侧后退、前进与刷新，中间面包屑或横向菜单，右侧工具区与用户菜单
+ *
+ * 根是并列的多个节点，由布局摆进顶栏里侧栏开关与收藏夹之后的那一截
+ * 站内信在这里拉取、标记并随推送节流重拉，交给工具区的通知浮层展示；模仿登录与切换角色的对话框也挂在这里
+ */
 defineOptions({ name: 'AppHeader' })
 withDefaults(defineProps<Props>(), { theme: 'light' })
 

@@ -21,6 +21,11 @@ import { useI18n } from 'vue-i18n'
 import { XMdEditor } from '~/components'
 import { loadLegalDocument } from './legal'
 
+/**
+ * 法律文书弹窗：注册页点开的隐私政策或服务条款，正文是 Markdown 只读预览
+ *
+ * 正文按当前界面语言取，开着时切语言跟着换；这种语言缺了这份就报加载失败，不拿别的语言顶替
+ */
 defineOptions({ name: 'LegalDocumentDialog' })
 
 const props = defineProps<{

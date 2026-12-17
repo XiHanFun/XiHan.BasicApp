@@ -3,11 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  报表查看器（<xh-report-viewer>）的宿主：报表中心与数据大屏共用
-  职责：给查看器报表定义、带缓存的取数回调与表达式引擎；参数栏改了参数由查看器自己重取，刷新时丢掉缓存重新取数。
-  取数失败交给页面提示；导出用的是屏幕上这一份结果
--->
 <script setup lang="ts">
 import type { ParameterValues, ReportDocument } from '~/reporting'
 import type { ReportResults, XhReportViewer } from '~/reporting/viewer'
@@ -15,6 +10,12 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { createReportDataSource, downloadReportWorkbook, reportExpressionEngine } from '~/reporting'
 import { ensureReportViewer } from '~/reporting/viewer'
 
+/**
+ * 报表查看器宿主：承载 <xh-report-viewer>，报表中心与数据大屏共用
+ *
+ * 给查看器报表定义、带缓存的取数回调与表达式引擎；参数栏改了参数由查看器自己重取，刷新时丢掉缓存重新取数
+ * 取数失败交给页面提示；导出用的是屏幕上这一份结果
+ */
 defineOptions({ name: 'ReportViewerHost' })
 
 const props = defineProps<{

@@ -10,6 +10,9 @@ import { useAppStore } from '~/stores'
 import { formatDateTime } from '~/utils'
 import WidgetCard from './WidgetCard.vue'
 
+/**
+ * 时钟小组件：当前时刻、日期与问候语，按应用语言与应用时区显示
+ */
 defineOptions({ name: 'ClockWidget' })
 
 const { t } = useI18n()
@@ -25,8 +28,7 @@ onUnmounted(() => {
     window.clearInterval(timer)
 })
 
-// 时间与日期都跟随应用语言：原先时间写死 zh-CN、日期用浏览器默认，
-// 两者不一致，且日语界面下会显示中文格式；时刻与问候按应用时区，与界面上其他时间一致
+// 时间与日期都跟随应用语言；时刻与问候按应用时区，与界面上其他时间一致
 const time = computed(() => now.value.toLocaleTimeString(appStore.locale, { hour12: false, timeZone: appStore.appTimezone }))
 const date = computed(() =>
   now.value.toLocaleDateString(appStore.locale, {

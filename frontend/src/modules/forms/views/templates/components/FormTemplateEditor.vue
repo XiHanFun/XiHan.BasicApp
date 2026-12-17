@@ -3,11 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  表单模板全屏编辑器：XiHan 表单设计器（<xh-form-designer>）编辑草稿，存好后再发布成流程可选的版本
-  保存走设计器内置的 save 命令（「文件」菜单与 Ctrl / ⌘ + S），发布经宿主扩展挂进「文件」菜单与工具栏（见 form-host-extension.ts），
-  回列表用设计器自带的关闭钮；模板名称与编码放在菜单栏正中，已发布的版本与保存状态放在状态栏右端。名称、分类等在列表页的编辑弹窗里改
--->
 <script setup lang="ts">
 import type { FormTemplateDetail } from './form-template-model'
 import type { FormDesignerEventMap, XhFormDesigner } from '~/designers/form-designer'
@@ -24,6 +19,12 @@ import { useAccessStore } from '~/stores'
 import { createFormHostExtension } from './form-host-extension'
 import { toFormTemplateForm, toFormTemplateUpdateInput } from './form-template-model'
 
+/**
+ * 表单模板全屏编辑器：XiHan 表单设计器（<xh-form-designer>）编辑草稿，存好后再发布成流程可选的版本
+ *
+ * 保存走设计器内置的 save 命令（「文件」菜单与 Ctrl / ⌘ + S），发布经宿主扩展挂进「文件」菜单与工具栏（见 form-host-extension.ts）
+ * 回列表用设计器自带的关闭钮；模板名称与编码放在菜单栏正中，已发布的版本与保存状态放在状态栏右端。名称、分类等在列表页的编辑弹窗里改
+ */
 defineOptions({ name: 'FormTemplateEditor' })
 
 const props = defineProps<{

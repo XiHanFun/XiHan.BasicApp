@@ -13,6 +13,11 @@ import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
 
+/**
+ * 通知偏好页签：本人按渠道（站内、邮件、短信）与类型（公告、任务、安全）开关接收
+ *
+ * 开关改完点保存才提交，不是拨一下就生效
+ */
 defineOptions({ name: 'ProfileTabNotifications' })
 
 const { apis } = useAppContext()

@@ -26,6 +26,12 @@ import ChatContextMenu from './ChatContextMenu.vue'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
 import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
+/**
+ * 会话列表栏：搜索、发起聊天与会话列表，聊天面板的左栏
+ *
+ * 有关键字时按名字筛会话，另在全部会话的聊天记录里搜；隐藏的会话只在搜索时列出
+ * 选中、发起与定位交给聊天面板处理，置顶、免打扰与隐藏在这里的右键菜单里改
+ */
 defineOptions({ name: 'ChatConversationList' })
 
 const emit = defineEmits<{

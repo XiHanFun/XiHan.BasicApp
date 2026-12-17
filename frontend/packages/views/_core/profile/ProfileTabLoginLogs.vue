@@ -15,6 +15,9 @@ import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
 import { formatDate } from '~/utils'
 
+/**
+ * 登录日志页签：本人的登录、登出与账号安全事件记录，分页只读
+ */
 defineOptions({ name: 'ProfileTabLoginLogs' })
 
 const { apis } = useAppContext()

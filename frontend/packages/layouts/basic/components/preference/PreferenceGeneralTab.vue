@@ -12,6 +12,9 @@ import LocaleSwitcher from '~/components/common/LocaleSwitcher.vue'
 import TimezoneSwitcher from '~/components/common/TimezoneSwitcher.vue'
 import { useSiteStore } from '~/stores'
 
+/**
+ * 偏好设置的通用页：语言、时区、动态标题、各类设置的跨端同步开关与检查更新
+ */
 defineOptions({ name: 'PreferenceGeneralTab' })
 const props = defineProps<{ appStore: ReturnType<typeof useAppStore> }>()
 const appStore = props.appStore

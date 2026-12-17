@@ -17,6 +17,7 @@ import { copyToClipboard, formatDate, webhookEventLabels, webhookEventNamesText,
 
 /**
  * 个人中心「Webhook 订阅」：本人在当前一侧的订阅，新建即启用
+ *
  * 签名密钥只在新建与重置后显示一次；连续失败达到阈值被自动停用的，修好接收方后打开开关即恢复
  */
 defineOptions({ name: 'ProfileTabWebhooks' })

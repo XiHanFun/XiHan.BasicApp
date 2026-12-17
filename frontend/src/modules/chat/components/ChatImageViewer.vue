@@ -9,6 +9,7 @@ import { XhImageViewerCloseTrigger, XhImageViewerContent, XhImageViewerCounter, 
 
 /**
  * 一组图片的看片浮层：消息流的会话图片组与「图片与文件」里的图片都用它
+ *
  * 计数、翻页、工具条、关闭各自钉在浮层的一条边上，都是 content 的直接子件；只有一张时不出计数与翻页
  */
 defineOptions({ name: 'ChatImageViewer' })

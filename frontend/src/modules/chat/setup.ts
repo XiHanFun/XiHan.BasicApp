@@ -30,7 +30,7 @@ export default function setup(): void {
     titleKey: 'chat.welcome.title',
     descriptionKey: 'chat.welcome.description',
     pointKeys: ['chat.welcome.point_chat', 'chat.welcome.point_call', 'chat.welcome.point_share'],
-    demo: () => import('./components/WelcomeDemo.vue'),
+    demo: () => import('./components/ChatWelcomeDemo.vue'),
     page: 'chat.conversations',
     action: { labelKey: 'chat.welcome.action', to: '/chat/conversations' },
   })

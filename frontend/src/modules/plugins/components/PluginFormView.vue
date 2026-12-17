@@ -12,6 +12,12 @@ import { PLUGIN_API, PLUGIN_CONTEXT, supportsPluginApi } from '~/plugin-runtime/
 import { endpointUrl } from '~/request'
 import { findPluginForm, loadScriptPage, pluginContext } from '../runtime'
 
+/**
+ * 插件单据视图：审批详情里插件业务单据组件的外壳，按组件路径加载插件的单据脚本
+ *
+ * 审批详情给的单据 ID、单据数据、查看方式与当前节点原样交给插件的组件
+ * 不可用（接口版本不兼容、脚本加载失败、找不到单据组件）时说明原因并按原样显示单据数据
+ */
 defineOptions({ name: 'PluginFormView', inheritAttrs: false })
 
 const props = defineProps<{
@@ -53,7 +59,6 @@ onMounted(async () => {
 </script>
 
 <template>
-  <!-- 审批详情给的单据 ID、单据数据、查看方式与当前节点原样交给插件的组件；不可用时说明原因并按原样显示单据数据 -->
   <component :is="form" v-if="state === 'ready' && form" v-bind="attrs" />
   <div v-else-if="state !== 'loading'" class="flex flex-col gap-2">
     <p class="text-sm text-muted-foreground" role="status">

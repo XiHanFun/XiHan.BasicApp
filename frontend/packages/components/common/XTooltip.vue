@@ -9,7 +9,9 @@ import type { VNodeArrayChildren, VNodeChild } from 'vue'
 import { XhTooltipArrow, XhTooltipContent, XhTooltipPositioner, XhTooltipRoot, XhTooltipTrigger } from '@xihan-ui/vue'
 import { Comment, Fragment, isVNode, Text, useSlots } from 'vue'
 
-/** 悬停说明：包住任意一个元素或组件（按钮、开关、图标），它自己就是触发器 */
+/**
+ * 悬停说明：包住任意一个元素或组件（按钮、开关、图标），它自己就是触发器
+ */
 defineOptions({ name: 'XTooltip' })
 
 withDefaults(defineProps<{

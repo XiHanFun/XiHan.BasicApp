@@ -14,8 +14,8 @@ import type { SelectOption } from '~/types'
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhClipboardControl, XhClipboardCopyTrigger, XhClipboardIndicator, XhClipboardInput, XhClipboardLabel, XhClipboardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerFooter, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AccessRoleDataScopeEditor from '@/modules/access/views/roles/components/AccessRoleDataScopeEditor.vue'
 import DataScopeDimensionFields from '@/modules/access/views/roles/components/DataScopeDimensionFields.vue'
-import DataScopeEditor from '@/modules/access/views/roles/components/DataScopeEditor.vue'
 import GrantConditionsDrawer from '@/modules/access/views/roles/components/GrantConditionsDrawer.vue'
 import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, schemaGuideTarget, SchemaPage, XDataTable, XDatePicker, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect, XUserAvatar } from '~/components'
 import { dialog, toast, useFieldErrors } from '~/composables'
@@ -1758,7 +1758,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
               <XhAlertDescription>{{ dataScope.error.value }}</XhAlertDescription>
             </XhAlertContent>
           </XhAlertRoot>
-          <DataScopeEditor v-model="dataScope.draft.value" :department-tree="dataScope.tree.value" allow-inherit :readonly="!canEditDataScope || dataScope.loading.value" />
+          <AccessRoleDataScopeEditor v-model="dataScope.draft.value" :department-tree="dataScope.tree.value" allow-inherit :readonly="!canEditDataScope || dataScope.loading.value" />
           <DataScopeDimensionFields
             v-if="dataScope.draft.value.dataScope !== null"
             :dimensions="dataScope.dimensions.dimensions.value"

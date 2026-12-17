@@ -12,6 +12,7 @@ import XUserAvatar from './XUserAvatar.vue'
 
 /**
  * 灵动岛两侧小件：图标、头像、进度环、短文本、计时，或调用方自己的组件
+ *
  * 颜色缺省继承外层（状态色由外层给），tone 显式指定时覆盖
  */
 defineOptions({ name: 'DynamicIslandAccessory' })

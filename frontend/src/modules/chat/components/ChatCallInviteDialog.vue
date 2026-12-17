@@ -44,6 +44,7 @@ import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
 /**
  * 在群聊或部门群里发起通话：从会话成员里点名邀请
+ *
  * 不在线的列出但选不了（响不了铃）；连自己在内不超过这种通话的人数上限，选满了别的就选不了
  */
 defineOptions({ name: 'ChatCallInviteDialog' })

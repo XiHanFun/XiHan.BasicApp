@@ -11,6 +11,11 @@ import { useI18n } from 'vue-i18n'
 import { PLUGIN_API, PLUGIN_CONTEXT, supportsPluginApi } from '~/plugin-runtime/context'
 import { findPluginPage, loadScriptPage, pluginContext, scriptUrl } from '../runtime'
 
+/**
+ * 插件脚本页面：菜单里脚本类插件页面的外壳，加载页面脚本并渲染它缺省导出的组件
+ *
+ * 由插件视图来源按菜单的组件路径解析出来；接口版本不兼容、脚本加载失败或找不到页面时显示空状态说明
+ */
 defineOptions({ name: 'PluginScriptView' })
 
 const props = defineProps<{

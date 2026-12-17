@@ -3,16 +3,18 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  按字段权限渲染流程绑定的表单：发起中心填表与办理时看表、改可写字段共用
-  渲染器（<xh-form-renderer>）按模板排布、校验与联动；字段权限经控制器强制只读与隐藏，后端按同一份权限复核
--->
 <script setup lang="ts">
 import type { FormAccess, FormDocument, FormRendererEventMap, XhFormRenderer } from '~/designers/form'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { applyFormAccess, ensureFormRenderer, parseFormDocument, pickWritable } from '~/designers/form'
 
+/**
+ * 流程表单视图：按字段权限渲染流程绑定的表单，发起中心填表与办理时看表、改可写字段共用
+ *
+ * 渲染器（<xh-form-renderer>）按模板排布、校验与联动；字段权限经控制器强制只读与隐藏，后端按同一份权限复核
+ * 宿主提交前调 collect()，整表校验通过才交出可写字段的值
+ */
 defineOptions({ name: 'WorkflowFormView' })
 
 const props = defineProps<{

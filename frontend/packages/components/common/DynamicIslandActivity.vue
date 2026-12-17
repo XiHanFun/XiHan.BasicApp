@@ -15,6 +15,7 @@ import DynamicIslandBlocks from './DynamicIslandBlocks.vue'
 
 /**
  * 灵动岛一条活动的展开视图：卡片与面板里的每一行都用它
+ *
  * 首行是 leading、标题与 trailing，其下副文本、内容块、进度、已用时与操作都铺满整宽，不给小件单留一列
  * 可点击时整条由一枚铺满的按钮承接（操作、移除钮与自定义内容浮在它上面，各管各的点击）
  */

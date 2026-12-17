@@ -3,11 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  流程定义的表单设置：绑定哪张表单模板、谁能发起，以及开始节点与各人工任务对每个字段可写、只读还是隐藏
-  读写的是设计器此刻的定义文档（见 form-settings.ts），应用后整份换进设计器、能撤销；绑定、字段与可发起范围由后端在保存与发布时复核
-  绑定总取模板最新的已发布版本：字段权限表按这一版的字段列，存进文档的也是这一版
--->
 <script setup lang="ts">
 import type { FormNodeAccess, FormSettings } from './form-settings'
 import type { XDataTableColumn } from '~/components'
@@ -23,6 +18,13 @@ import { loadOrganizationDirectory } from '../../../components/workflow-director
 import WorkflowUserPicker from '../../../components/WorkflowUserPicker.vue'
 import { accessOf, keepFields, readFormSettings, withAccess } from './form-settings'
 
+/**
+ * 流程定义的表单设置弹窗：绑定哪张表单模板、谁能发起，以及开始节点与各人工任务对每个字段可写、只读还是隐藏
+ *
+ * 由设计器菜单栏打开，读写设计器此刻的定义文档（见 form-settings.ts），应用后整份换进设计器、能撤销
+ * 绑定总取模板最新的已发布版本：字段权限表按这一版的字段列，存进文档的也是这一版
+ * 绑定、字段与可发起范围由后端在保存与发布时复核
+ */
 defineOptions({ name: 'FormSettingsModal' })
 
 const props = defineProps<{

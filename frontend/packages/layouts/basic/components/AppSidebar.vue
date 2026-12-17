@@ -24,6 +24,12 @@ import SidebarCollapseButton from './sidebar/SidebarCollapseButton.vue'
 import SidebarFixedButton from './sidebar/SidebarFixedButton.vue'
 import SidebarMenu from './sidebar/SidebarMenu.vue'
 
+/**
+ * 侧栏：品牌、菜单与底部的折叠、固定钮，按布局摆成单列，或主列加副栏的双列
+ *
+ * 几何尺寸与显隐由布局算好传入，收起、悬停展开与副栏开合经 v-model 交回布局
+ * mode 为 header-logo 时只出品牌，摆在顶栏左端
+ */
 defineOptions({ name: 'AppSidebar' })
 
 const props = withDefaults(defineProps<Props>(), {

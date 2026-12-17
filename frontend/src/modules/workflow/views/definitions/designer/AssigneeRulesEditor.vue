@@ -16,6 +16,7 @@ import { ASSIGNEE_RULE_TYPE_MAP, ASSIGNEE_RULE_TYPES, createRule, isRuleComplete
 
 /**
  * 受理人规则编辑器：一组 `{ type, values }`，按顺序解析并合并（依次审批按此顺序排队）
+ *
  * 角色 / 部门 / 岗位按编码选择，用户按主键选择，主管按层级，表达式引用流程变量
  */
 defineOptions({ name: 'AssigneeRulesEditor' })

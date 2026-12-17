@@ -16,8 +16,8 @@ import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, SchemaPage, st
 import { toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
+import AccessRoleDataScopeEditor from './components/AccessRoleDataScopeEditor.vue'
 import DataScopeDimensionFields from './components/DataScopeDimensionFields.vue'
-import DataScopeEditor from './components/DataScopeEditor.vue'
 import GrantConditionsDrawer from './components/GrantConditionsDrawer.vue'
 import GrantWindowDialog from './components/GrantWindowDialog.vue'
 import GrantWindowFields from './components/GrantWindowFields.vue'
@@ -1203,7 +1203,7 @@ async function saveScope() {
             <div class="xh-loading-stage__veil">
               <XhSpinner />
             </div>
-            <DataScopeEditor v-model="scopeEditor.draft.value" :department-tree="scopeEditor.tree.value" :readonly="scopeEditor.saving.value" :error="scopeErrors.error('departments')" />
+            <AccessRoleDataScopeEditor v-model="scopeEditor.draft.value" :department-tree="scopeEditor.tree.value" :readonly="scopeEditor.saving.value" :error="scopeErrors.error('departments')" />
             <DataScopeDimensionFields
               :dimensions="scopeEditor.dimensions.dimensions.value"
               :values="scopeEditor.dimensions.values.value"

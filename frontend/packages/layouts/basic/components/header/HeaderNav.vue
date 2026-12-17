@@ -12,6 +12,11 @@ import { RouterLink } from 'vue-router'
 import { XDropdown } from '~/components'
 import { Icon } from '~/iconify'
 
+/**
+ * 顶栏面包屑：按路由层级列出当前页的路径，首页项与图标随偏好设置
+ *
+ * 顶栏出横向菜单的布局里不显示；有多个同级页面的那层点开是同级下拉，选中交给 AppHeader 跳转
+ */
 defineOptions({ name: 'HeaderNav' })
 
 const props = defineProps<{

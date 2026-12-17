@@ -16,7 +16,9 @@ import {
 } from '@xihan-ui/vue'
 import { useControlAttrs } from './control-attrs'
 
-/** 可增删的标签串：回车成条，退格/叉号删条 */
+/**
+ * 可增删的标签串：回车成条，退格/叉号删条
+ */
 defineOptions({ name: 'XTagsInput', inheritAttrs: false })
 
 withDefaults(defineProps<{

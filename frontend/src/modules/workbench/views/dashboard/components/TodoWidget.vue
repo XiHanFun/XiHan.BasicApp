@@ -11,6 +11,11 @@ import { XInput } from '~/components'
 import { Icon } from '~/iconify'
 import WidgetCard from './WidgetCard.vue'
 
+/**
+ * 便签待办小组件：随手记的待办清单
+ *
+ * 只存在本机浏览器的 localStorage，不同步到服务端，换设备看不到
+ */
 defineOptions({ name: 'TodoWidget' })
 
 interface Todo {

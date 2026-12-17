@@ -12,6 +12,11 @@ import { useRouter } from 'vue-router'
 import { Icon } from '~/iconify'
 import { PAGE_GUIDE_HOST, useSplitViewStore } from '~/stores'
 
+/**
+ * 分屏副侧：把分屏右侧标签对应的路由页面直接渲染在本应用里
+ *
+ * 由布局的分屏副面板挂载，对调左右只换视觉顺序、不重挂；解析不出页面时显示加载失败
+ */
 defineOptions({ name: 'SplitPane' })
 
 const { t } = useI18n()

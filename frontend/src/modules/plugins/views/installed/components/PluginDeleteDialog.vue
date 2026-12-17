@@ -28,6 +28,11 @@ import { plugins as pluginsApi } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
 import { referenceKindLabel } from '../use-plugins'
 
+/**
+ * 卸载插件对话框：列出要一并删掉的权限码与各处引用，确认后卸载
+ *
+ * 由已装插件列表打开；每次打开都重取卸载预览，取回前不能确认，失败原因留在对话框里
+ */
 defineOptions({ name: 'PluginDeleteDialog' })
 
 const props = defineProps<{

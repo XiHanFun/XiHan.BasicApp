@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  模拟打印数据填写弹窗
-  职责：根据当前模板实际字段绑定生成表单，管理单对象/对象数组样例，并仅在内存中向预览入口提交纯打印数据
--->
 <script setup lang="ts">
 import type { PrintSampleFormField, PrintSampleFormSchema } from '~/printing'
 import type { PrintDocument } from '~/printing/designer'
@@ -29,6 +25,12 @@ import {
 import TableEditor from './PrintSampleTableEditor.vue'
 import ValueEditor from './PrintSampleValueEditor.vue'
 
+/**
+ * 模拟打印数据弹窗：按当前模板实际绑定的字段生成表单，填写单条或多条样例后预览
+ *
+ * 由打印模板列表与编辑器打开；样例只在内存里，交给预览的是去掉记录标识的纯打印数据，关闭即清空
+ * 初值取所绑数据源的样例工厂，自由模板是一条按字段生成的空白记录
+ */
 defineOptions({ name: 'PrintSampleDataModal' })
 
 const props = defineProps<{

@@ -3,11 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  报表全屏编辑器
-  职责：设计已有报表的草稿、阻止未保存离开；编辑器的操作（数据集、发布、版本记录）挂进设计器的菜单栏，保存走设计器的 save 命令，
-  回列表用设计器自带的关闭钮；报表名称与编码放在菜单栏正中，发布状态与保存状态放在状态栏右端。名称、编码、分类等在列表页的编辑弹窗里改
--->
 <script setup lang="ts">
 import type { ReportDetail } from './models'
 import { XhDialogContent, XhDialogRoot, XhDialogTitle } from '@xihan-ui/vue'
@@ -22,6 +17,12 @@ import PublishModal from './ReportPublishModal.vue'
 import VersionsDrawer from './ReportVersionsDrawer.vue'
 import { useReportEditor } from './use-report-editor'
 
+/**
+ * 报表全屏编辑器：设计已有报表的草稿，有未保存的修改时拦下离开
+ *
+ * 数据集、发布、版本记录挂进设计器的菜单栏，保存走设计器的 save 命令，回列表用设计器自带的关闭钮
+ * 报表名称与编码放在菜单栏正中，发布状态与保存状态放在状态栏右端；名称、编码、分类等在列表页的编辑弹窗里改
+ */
 defineOptions({ name: 'ReportEditor' })
 
 const props = defineProps<{

@@ -13,7 +13,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { CODE_LOGIN_PATH, EMAIL_LOGIN_PATH, LOGIN_PATH, QRCODE_LOGIN_PATH } from '~/constants'
 
 /**
- * 登录方式切换。四种入口互斥、各自是一条路由，走线形标签页：
+ * 登录方式切换：四种入口互斥、各自是一条路由，走线形标签页
+ *
  * 表单由路由渲染，这里把它接进当前标签的面板里——只摆一条 tablist 而没有 tabpanel 是错的语义，
  * 触发器上的 aria-controls 会指向一个不存在的区域
  * 标签用 page.auth.entry.* 短说法，不借页面标题键：登录卡片右栏固定宽，长标题会把扫码入口挤出容器

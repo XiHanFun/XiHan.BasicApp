@@ -14,6 +14,11 @@ import { useUserStore } from '~/stores'
 import { CHAT_PERMISSIONS } from '../constants'
 import { useChatStore } from '../store'
 
+/**
+ * 顶栏的聊天按钮：带未读角标，点开浮动聊天面板
+ *
+ * 经壳层扩展登记进顶栏工具条；没有聊天查看权限时不渲染
+ */
 defineOptions({ name: 'ChatHeaderButton' })
 
 const { t } = useI18n()

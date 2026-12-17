@@ -12,6 +12,11 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useTheme } from '~/hooks'
 
+/**
+ * 表情选择面板：emoji-mart 选择器的宿主，选中即交出系统字体渲染的表情字符
+ *
+ * 连同表情数据一起拆包，输入区首次点开表情时才加载；跟随应用的主题与语言
+ */
 defineOptions({ name: 'ChatEmojiPicker' })
 
 const emit = defineEmits<{

@@ -4,6 +4,11 @@
 -->
 
 <script setup lang="ts">
+/**
+ * 布局缩略图：偏好设置布局页选项卡片上的示意图，各块从品牌色兑出，随主题色变
+ *
+ * type 取布局模式键，或内容宽度的 content-fluid / content-fixed；认不出的只画一块底
+ */
 defineOptions({ name: 'LayoutPreviewSvg' })
 defineProps<{ type: string }>()
 </script>

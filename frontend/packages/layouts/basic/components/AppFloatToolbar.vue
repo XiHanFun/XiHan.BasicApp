@@ -20,6 +20,7 @@ import { useWidgetPlacement } from '../composables'
 
 /**
  * 悬浮工具组：命令面板、语言、时区、主题、全屏与偏好设置里，位置落到「悬浮」的都收进这一组
+ *
  * 落位与顶栏共用 useWidgetPlacement 判定，同一个工具不会两处同时出现；一个都没有时整组不渲染
  *
  * 拖动与贴边交给组件库（draggable）：按住触发器可拖到任意处，松手贴向左右两边里近的那条，

@@ -10,6 +10,9 @@ import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
 import WidgetCard from './WidgetCard.vue'
 
+/**
+ * 欢迎小组件：产品简介与当前版本，附文档、更新日志与三处源码仓库的链接
+ */
 defineOptions({ name: 'WelcomeWidget' })
 
 const { t } = useI18n()

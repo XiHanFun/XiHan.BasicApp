@@ -12,6 +12,12 @@ import { Icon } from '~/iconify'
 import { formatDate } from '~/utils'
 import { useWidgetData } from './widget-data'
 
+/**
+ * 公告轮播小组件：本人收件箱里最近发布的几条公告
+ *
+ * 取工作台的 notification.announcements，不含系统投递的待办与安全提醒
+ * 整张卡就是轮播，不套 WidgetCard；公告没带链接时点开进收件箱
+ */
 defineOptions({ name: 'AnnouncementWidget' })
 
 interface Announcement { id: string, title: string, kind?: string | null, time?: string | null, link?: string | null }
@@ -22,7 +28,6 @@ const INBOX_PATH = '/notification/inbox'
 const { t } = useI18n()
 const router = useRouter()
 
-// 轮播公告：本人收件箱里最近发布的几条公告（工作台 notification.announcements，不含系统投递的待办与安全提醒）
 const { data, loading } = useWidgetData('notification.announcements')
 const announcements = computed<Announcement[]>(() => data.value?.items ?? [])
 /** 不止一条才轮播：只有一条时不自动翻页，也不画翻页、播放与指示点 */

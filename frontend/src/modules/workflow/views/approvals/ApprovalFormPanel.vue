@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  审批详情里流程绑定的表单：按我在这条流程里的字段权限渲染单据（approvals.get-form）
-  有我的待办时按那个节点的权限，可写的字段能改，办理时随结果一并提交；没有待办只读看。流程没绑表单时显示 fallback 插槽
--->
 <script setup lang="ts">
 import type { ResponseOf } from '~/contracts'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -16,6 +12,12 @@ import { approvals } from '~/contracts'
 import WorkflowFormView from '../../components/WorkflowFormView.vue'
 import { standardOutcome } from '../instances/instance-labels'
 
+/**
+ * 审批详情里流程绑定的表单：按我在这条流程里的字段权限渲染单据（approvals.get-form）
+ *
+ * 有我的待办时按那个节点的权限，可写的字段能改，办理时经 getVariables() 随结果一并提交；没有待办只读看
+ * 流程没绑表单时显示 fallback 插槽
+ */
 defineOptions({ name: 'ApprovalFormPanel' })
 
 const props = defineProps<{

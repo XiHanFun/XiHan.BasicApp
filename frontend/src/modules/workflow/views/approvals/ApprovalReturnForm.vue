@@ -15,6 +15,7 @@ import { returnOptions, STARTER_TARGET } from './approval-return'
 
 /**
  * 审批详情办理区的「退回」：选退回到哪个节点或发起人后提交，意见用办理区的同一个输入框
+ *
  * 可选的节点由后端给出、最近走过的在前，缺省选第一个（上一步）；退回给发起人时发起人改过后重新提交，流程不结束
  */
 defineOptions({ name: 'ApprovalReturnForm' })

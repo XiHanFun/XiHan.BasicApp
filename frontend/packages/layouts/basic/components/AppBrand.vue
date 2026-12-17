@@ -4,6 +4,9 @@
 -->
 
 <script setup lang="ts">
+/**
+ * 应用品牌：站点徽标加站点名，收起时只留徽标；经 SidebarBrand 摆进侧栏顶部与顶栏左端
+ */
 defineOptions({ name: 'AppBrand' })
 
 const props = withDefaults(defineProps<AppBrandProps>(), {

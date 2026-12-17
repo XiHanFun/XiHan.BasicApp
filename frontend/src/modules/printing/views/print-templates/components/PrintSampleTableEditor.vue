@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  模拟打印明细表编辑器
-  职责：按数据源列定义编辑明细行，提供稳定行标识，并确保内部 UUID 不进入最终打印数据
--->
 <script setup lang="ts">
 import type { PrintSampleFormField, PrintTableColumn } from '~/printing'
 import { XhButton, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle } from '@xihan-ui/vue'
@@ -21,6 +17,11 @@ import {
 } from '~/printing'
 import ValueEditor from './PrintSampleValueEditor.vue'
 
+/**
+ * 模拟打印明细表编辑器：按数据源的列定义编辑一张明细表的各行
+ *
+ * 用在模拟打印数据弹窗的明细表字段里；行带内部 UUID 只为渲染稳定，交出的明细不含它
+ */
 defineOptions({ name: 'PrintSampleTableEditor' })
 
 const props = defineProps<{

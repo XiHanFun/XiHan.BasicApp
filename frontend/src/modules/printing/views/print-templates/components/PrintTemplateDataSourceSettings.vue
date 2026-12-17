@@ -3,9 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  打印模板的数据源：可选的数据源、它的用途说明、切换为自由模板与字段清单
--->
 <script setup lang="ts">
 import type { PrintTemplateFormModel } from './models'
 import type { PrintFieldKind } from '~/printing'
@@ -36,6 +33,11 @@ import { toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { ensureRemotePrintDataSourcesLoaded, getPrintDataSource, listPrintDataSources } from '~/printing'
 
+/**
+ * 打印模板的数据源设置：可选的数据源、它的用途说明、切换为自由模板与字段清单
+ *
+ * 摆在模板元数据表单里，只改弹窗里的草稿；已绑的数据源前端没登记时照样列在下拉里并标明
+ */
 defineOptions({ name: 'PrintTemplateDataSourceSettings' })
 
 const model = defineModel<PrintTemplateFormModel>({ required: true })

@@ -13,8 +13,11 @@ import { sourceTypeLabelKey, splitByHit, STATUS_TONE, statusLabelKey } from '../
 
 /**
  * 知识文档详情抽屉：索引状态、来源与原文
+ *
  * 从命中片段打开时在原文里标出片段并滚到那里；空值不显示
  */
+defineOptions({ name: 'KnowledgeDocumentDrawer' })
+
 const props = withDefaults(
   defineProps<{
     document?: KnowledgeDetail | null

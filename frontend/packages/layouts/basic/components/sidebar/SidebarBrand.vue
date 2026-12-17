@@ -8,6 +8,11 @@ import { computed } from 'vue'
 import { LAYOUT_HEADER_HEIGHT } from '../../composables'
 import AppBrand from '../AppBrand.vue'
 
+/**
+ * 侧栏品牌区：与顶栏同高的一条，里面摆 AppBrand
+ *
+ * 侧栏顶部与顶栏左端（AppSidebar 的 header-logo 模式）都用它，点击由 AppSidebar 带回首页
+ */
 defineOptions({ name: 'SidebarBrand' })
 
 const props = defineProps<SidebarBrandProps>()

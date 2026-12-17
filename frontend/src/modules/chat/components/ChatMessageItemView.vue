@@ -26,6 +26,12 @@ import ChatAssistantMarkdown from './ChatAssistantMarkdown.vue'
 import ChatMessageImage from './ChatMessageImage.vue'
 import ChatMessageVideo from './ChatMessageVideo.vue'
 
+/**
+ * 一条聊天消息：头像、气泡、回应与元信息，按消息类型画文本、图片、文件、语音、通话、聊天记录与公告
+ *
+ * 只管显示与交出事件，右键菜单、资料卡、看片浮层与转发都由消息区统一承载
+ * 语音与视频同一时刻只有一个出声：开始播放即占住聊天 store 的播放位，别的让位
+ */
 defineOptions({ name: 'ChatMessageItemView' })
 
 const props = defineProps<{

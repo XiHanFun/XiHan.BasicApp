@@ -14,6 +14,11 @@ import { usePageScrollLock } from '~/composables/useScrollLock'
 import { Icon } from '~/iconify'
 import { useLayoutBridgeStore, useSplitViewStore, useTabbarStore } from '~/stores'
 
+/**
+ * 标签总览：铺满视口的玻璃遮罩，把已打开的标签摆成卡片网格，可搜索、跳转、关闭与拖拽排序
+ *
+ * 布局里常驻一个，标签栏的总览钮与全局快捷键经 layoutBridgeStore 请求，开着时再请求一次即关
+ */
 defineOptions({ name: 'AppTabOverview' })
 
 const route = useRoute()

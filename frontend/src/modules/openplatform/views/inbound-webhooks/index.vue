@@ -12,7 +12,7 @@ import { renderTag, SchemaPage } from '~/components'
 import { toast } from '~/composables'
 import { inboundWebhooks } from '~/contracts'
 import { ApiError } from '~/request'
-import InboundWebhookDrawer from './components/InboundWebhookDrawer.vue'
+import OpenPlatformInboundWebhookDrawer from './components/OpenPlatformInboundWebhookDrawer.vue'
 import { canReplay, formatBytes, inboundWebhookResource, replaySummary, statusLabel, statusOptions, statusTone } from './inbound-webhook'
 
 /**
@@ -271,6 +271,6 @@ function onAction(payload: SchemaActionPayload) {
 
 <template>
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
-    <InboundWebhookDrawer v-model:show="detailVisible" :loading="detailLoading" :detail="detail" />
+    <OpenPlatformInboundWebhookDrawer v-model:show="detailVisible" :loading="detailLoading" :detail="detail" />
   </SchemaPage>
 </template>

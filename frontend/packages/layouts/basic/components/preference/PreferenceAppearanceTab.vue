@@ -17,6 +17,11 @@ import { ALL_THEME_COLORS, CHART_PALETTES, DEFAULT_THEME_COLOR, THEME_COLOR_PRES
 import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 
+/**
+ * 偏好设置的外观页：明暗模式、主题色、圆角、密度、导航、字体、动画、图表配色、交互、效果等
+ *
+ * 直接改传入的 appStore（抽屉开着时是草稿）；明暗模式例外，经事件交给抽屉切换并播扩散动画
+ */
 defineOptions({ name: 'PreferenceAppearanceTab' })
 
 const props = defineProps<PreferenceAppearanceTabProps>()

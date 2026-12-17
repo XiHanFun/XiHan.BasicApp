@@ -14,6 +14,12 @@ import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
 import { formatDate } from '~/utils'
 
+/**
+ * 登录设备页签：本人在线的会话与记住了的受信设备，可逐个下线或取消信任
+ *
+ * 从安全提醒的「不是我」进来时一进页就问要不要处置：下线别处的会话并取消全部设备的信任
+ * 平台没开放「记住这台设备」时不出受信设备这一节
+ */
 defineOptions({ name: 'ProfileTabDevices' })
 
 /** notMe：从安全提醒的「不是我」进来，一进页就问要不要处置 */

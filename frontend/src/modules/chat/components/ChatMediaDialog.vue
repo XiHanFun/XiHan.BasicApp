@@ -22,6 +22,7 @@ import ChatMessageImage from './ChatMessageImage.vue'
 
 /**
  * 会话的图片与文件：把会话里发过的图片、文件按时间倒着列出来，逐页往下取
+ *
  * 图片点开是这一组的看片浮层；文件点了下载，另能定位到它所在的那条消息
  */
 defineOptions({ name: 'ChatMediaDialog' })

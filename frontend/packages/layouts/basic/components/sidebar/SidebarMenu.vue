@@ -13,6 +13,11 @@ import { computed, ref, watch } from 'vue'
 import { menuAncestors, revealExpanded } from './menu-expansion'
 import SidebarMenuNodes from './SidebarMenuNodes.vue'
 
+/**
+ * 侧栏菜单：把菜单选项渲成组件库的侧栏导航，单列侧栏、双列的主列与副栏都用它
+ *
+ * 宽度跟着外层侧栏走，不用组件库侧栏自带的固定宽；收起时子级以浮层弹出
+ */
 defineOptions({ name: 'SidebarMenu' })
 
 const props = defineProps<SidebarMenuPropsContract & {

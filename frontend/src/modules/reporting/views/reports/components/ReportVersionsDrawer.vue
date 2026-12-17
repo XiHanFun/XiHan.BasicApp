@@ -3,9 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  报表的版本记录：新的在前，标出最新发布的那个；任一版本可以恢复成草稿（恢复后再发布才生效）
--->
 <script setup lang="ts">
 import type { ReportVersion } from './models'
 import type { XDataTableColumn } from '~/components'
@@ -17,6 +14,11 @@ import { toast } from '~/composables'
 import { reports } from '~/contracts'
 import { formatDate } from '~/utils'
 
+/**
+ * 报表版本记录抽屉：新的在前，标出最新发布的那个
+ *
+ * 由报表编辑器的菜单栏打开；任一版本可以恢复成草稿，恢复后再发布才生效
+ */
 defineOptions({ name: 'ReportVersionsDrawer' })
 
 const props = defineProps<{

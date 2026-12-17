@@ -3,16 +3,17 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  发布报表：写一句版本说明，把草稿冻成新的版本；报表中心、大屏与按编码解析从此用它
-  有未保存的修改时先保存再发布
--->
 <script setup lang="ts">
 import { XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XInput } from '~/components'
 
+/**
+ * 发布报表弹窗：写一句版本说明，把草稿冻成新的版本；报表中心、大屏与按编码解析从此用它
+ *
+ * 由报表编辑器的菜单栏打开；有未保存的修改时先保存再发布
+ */
 defineOptions({ name: 'ReportPublishModal' })
 
 const props = defineProps<{

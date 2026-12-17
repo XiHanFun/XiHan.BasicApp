@@ -14,6 +14,7 @@ import { HTTP_CALL_MAX_HEADERS, HTTP_CALL_MAX_TIMEOUT, HTTP_CALL_METHODS, httpCa
 
 /**
  * HTTP 调用作业的参数：地址、方法、等响应的秒数、请求头（逐行，可标为密钥）与请求体
+ *
  * 新建作业选了 HTTP 调用类型时代替参数 JSON，放在父表单的两列网格里；请求头是字段数组的表格，
  * 字段的标签接到表格上，格里的控件用字段边界断开、各取列名；
  * 标为密钥的请求头由后端加密存储、之后不再回显，GET 与 HEAD 不显示请求体

@@ -39,6 +39,11 @@ import { Icon } from '~/iconify'
 import { NotificationStatus, NotificationType } from '~/types/enums'
 import AppIconButton from '../AppIconButton.vue'
 
+/**
+ * 通知浮层：顶栏的铃铛与未读角标，点开分「站内信」「提及我」两页列出通知
+ *
+ * 只管展示，列表由 AppHeader 拉取后传入；点开未读的一条即标已读，需确认的另有确认钮，读写都以事件交回
+ */
 defineOptions({ name: 'NotificationPopover' })
 
 const props = defineProps<{

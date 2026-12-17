@@ -20,6 +20,7 @@ import { VNodeRender } from './VNodeRender'
 
 /**
  * 树节点的递归渲染：分支自带展开把手；单选在行尾画对号，多选与可勾选在行首画勾选框
+ *
  * 几种模式同一写法，指示位按机器状态画出对号、方框与半选的横杠
  */
 defineOptions({ name: 'XTreeNodes' })

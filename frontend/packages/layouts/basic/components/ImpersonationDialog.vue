@@ -26,6 +26,11 @@ import { dialogWidthStyle, XInput, XSelect } from '~/components'
 import { Icon } from '~/iconify'
 import { useAuthStore, useUserStore } from '~/stores'
 
+/**
+ * 模仿登录对话框：检索可模仿的账号，选中即以其身份重建会话
+ *
+ * 由顶栏用户菜单打开，服务端判定能发起时才有那一项；平台侧先选范围（平台账号或某个租户的成员），租户侧固定本租户
+ */
 defineOptions({ name: 'ImpersonationDialog' })
 
 const show = defineModel<boolean>('show', { default: false })

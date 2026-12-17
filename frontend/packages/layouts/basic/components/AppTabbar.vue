@@ -25,6 +25,12 @@ import {
 import TabbarContextMenu from './tabbar/TabbarContextMenu.vue'
 import TabbarTabItem from './tabbar/TabbarTabItem.vue'
 
+/**
+ * 标签栏：已打开页面的标签，右端是页面引导、更多、标签总览、刷新与最大化
+ *
+ * 右键标签与「更多」钮打开同一份菜单（关闭、固定、分屏、收藏、新窗口打开等）；拖拽排序时固定与非固定的标签不互换
+ * 并进分屏的右侧标签不单独出现，由锚定标签显示成双标题；分屏两侧任一标签不在了就收起分屏
+ */
 defineOptions({ name: 'AppTabbar' })
 
 const route = useRoute()

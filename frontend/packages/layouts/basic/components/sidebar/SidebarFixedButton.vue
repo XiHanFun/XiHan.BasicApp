@@ -6,6 +6,11 @@
 <script setup lang="ts">
 import { Icon } from '~/iconify'
 
+/**
+ * 侧栏固定钮：贴在侧栏右下角的图钉，切换偏好里的 sidebarExpandOnHover
+ *
+ * 钉住时侧栏与双列副栏常驻占位；取消后指针移开即收起，悬停时再浮出
+ */
 defineOptions({ name: 'SidebarFixedButton' })
 
 const expandOnHover = defineModel<boolean>('expandOnHover', { default: true })

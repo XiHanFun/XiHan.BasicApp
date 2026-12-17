@@ -20,6 +20,14 @@ import { copyToClipboard, downloadBlob, formatDate, passwordPolicyError } from '
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import ProfilePasskeys from './ProfilePasskeys.vue'
 
+/**
+ * 账号安全页签：修改密码、两步验证、恢复码、通行密钥，以及停用或注销账号
+ *
+ * 两步验证的认证器、邮箱、手机各自开关；改动后经 updated 让个人中心重取资料
+ * 停用或注销成功后会话已被服务端吊销，清掉本地登录态并整页回登录页
+ */
+defineOptions({ name: 'ProfileTabSecurity' })
+
 const props = defineProps<{ profile: UserProfile | null }>()
 const emit = defineEmits<{ updated: [] }>()
 

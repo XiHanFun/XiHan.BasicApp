@@ -49,6 +49,12 @@ import ChatMessageItemView from './ChatMessageItemView.vue'
 import ChatPresenceBadge from './ChatPresenceBadge.vue'
 import ChatRecordDialog from './ChatRecordDialog.vue'
 
+/**
+ * 会话消息区：会话头、会话内搜索、通话横幅、公告与置顶、消息流和输入区，聊天面板的中栏
+ *
+ * 消息与头像的右键菜单、多选、转发、聊天记录和看片浮层都在这里统一承载，单条消息只交出事件
+ * 拖到消息流上的文件交给输入区暂存待发
+ */
 defineOptions({ name: 'ChatMessageThread' })
 
 const props = withDefaults(defineProps<{

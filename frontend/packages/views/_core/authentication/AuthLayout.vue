@@ -14,6 +14,12 @@ import AuthEntrySwitcher from './AuthEntrySwitcher.vue'
 import LoginToolbar from './LoginToolbar.vue'
 import { useAuthNotice } from './use-auth-notice'
 
+/**
+ * 认证页外框：登录、注册、找回密码与第三方登录回调共用的背景、玻璃卡片与页脚，子页在表单面板里切换
+ *
+ * 表单面板的位置由右上角工具条切换，只在本页生效；登录的几种入口外面再套入口切换器，只列登录配置开放的方式
+ * 只读演示环境下常驻一条提示，不占表单
+ */
 defineOptions({ name: 'AuthLayout' })
 
 const formAlign = ref<LoginFormAlign>('right')

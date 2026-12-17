@@ -15,6 +15,11 @@ import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
 import { copyToClipboard, formatDate } from '~/utils'
 
+/**
+ * OAuth 应用页签：本人创建的 OAuth 客户端，以及本人授权过的第三方应用
+ *
+ * 机密客户端的密钥只在创建或重置后显示这一次，离开页面就再也看不到
+ */
 defineOptions({ name: 'ProfileTabOAuth' })
 
 const { apis } = useAppContext()

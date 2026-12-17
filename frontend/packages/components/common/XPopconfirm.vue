@@ -16,7 +16,9 @@ import {
 } from '@xihan-ui/vue'
 import { useI18n } from 'vue-i18n'
 
-/** 就地确认：触发元素放 trigger 插槽，确认文案走 default 插槽或 description 属性 */
+/**
+ * 就地确认：触发元素放 trigger 插槽，确认文案走 default 插槽或 description 属性
+ */
 defineOptions({ name: 'XPopconfirm' })
 
 withDefaults(defineProps<{

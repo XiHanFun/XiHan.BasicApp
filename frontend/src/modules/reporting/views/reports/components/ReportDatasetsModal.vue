@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  报表用到的数据集：从后端登记的目录里勾选，确定后在设计器里记为一步撤销
-  加入的数据集带上它的参数（补成同名报表参数）；移出的数据集还有卡片或视图在用时不移出
--->
 <script setup lang="ts">
 import type { ReportDatasetInfo } from '~/reporting'
 import { XhFieldControl, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
@@ -16,6 +12,11 @@ import { XEditModal, XFieldLabel, XSelect } from '~/components'
 import { toast } from '~/composables'
 import { loadReportDatasets } from '~/reporting'
 
+/**
+ * 报表数据集弹窗：从后端登记的目录里勾选报表用到的数据集，确定后在设计器里记为一步撤销
+ *
+ * 由报表编辑器的菜单栏打开；加入的数据集带上它的参数（补成同名报表参数），移出的数据集还有卡片或视图在用时不移出
+ */
 defineOptions({ name: 'ReportDatasetsModal' })
 
 const props = defineProps<{

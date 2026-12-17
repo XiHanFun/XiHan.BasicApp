@@ -8,6 +8,7 @@ import { ref, watch } from 'vue'
 
 /**
  * 通话里一个人的声音：不显示的音频元素，画面关着、通话窗收拢时照样出声
+ *
  * 每个人各一个：多人通话里谁的声音到了就放谁的；选了扬声器就都从它出
  */
 defineOptions({ name: 'ChatCallAudio' })

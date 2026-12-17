@@ -13,6 +13,7 @@ import { VNodeRender } from '../common/VNodeRender'
 
 /**
  * 列表的合计：分页栏里的一颗按钮
+ *
  * 浮出时一项一行、一组合计一列，列再多也不用横向滚动；固定在底部时按钮只管合计行的收放，行由表格面板画
  */
 defineOptions({ name: 'SchemaTotals' })

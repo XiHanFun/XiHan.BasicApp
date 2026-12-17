@@ -12,7 +12,7 @@ import { renderTag, SchemaPage } from '~/components'
 import { toast } from '~/composables'
 import { webhookDeliveries } from '~/contracts'
 import { ApiError } from '~/request'
-import WebhookDeliveryDrawer from './components/WebhookDeliveryDrawer.vue'
+import OpenPlatformWebhookDeliveryDrawer from './components/OpenPlatformWebhookDeliveryDrawer.vue'
 import { canRedeliver, failureLabel, formatElapsed, redeliverSummary, statusLabel, statusOptions, statusTone, webhookDeliveryResource } from './webhook-delivery'
 
 /**
@@ -282,6 +282,6 @@ function onAction(payload: SchemaActionPayload) {
 
 <template>
   <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
-    <WebhookDeliveryDrawer v-model:show="detailVisible" :loading="detailLoading" :detail="detail" />
+    <OpenPlatformWebhookDeliveryDrawer v-model:show="detailVisible" :loading="detailLoading" :detail="detail" />
   </SchemaPage>
 </template>

@@ -6,7 +6,9 @@
 <script setup lang="ts">
 import { XhButton } from '@xihan-ui/vue'
 
-/** 顶栏图标钮：组件库的 ghost 钮，高度取 md 档控件、随密度走；开着面板时的品牌色在全局 .app-icon-btn--active */
+/**
+ * 顶栏图标钮：组件库的 ghost 钮，高度取 md 档控件、随密度走；开着面板时的品牌色在全局 .app-icon-btn--active
+ */
 defineOptions({ name: 'AppIconButton', inheritAttrs: false })
 
 withDefaults(defineProps<{

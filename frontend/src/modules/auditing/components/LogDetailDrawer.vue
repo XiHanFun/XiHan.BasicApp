@@ -16,10 +16,13 @@ import { buildLogDetailView } from './log-detail-view'
 import { gotoTraceDimension } from './trace-nav'
 
 /**
- * 日志详情抽屉（各日志页与链路追踪共用）
- * 抬头一眼看懂「谁、什么时候、做了什么、成没成功」，其余字段按分组排成描边、标签在上的描述列表，
+ * 日志详情抽屉：各日志页、链路追踪与升级记录共用，显示哪些字段由调用方的 schema 描述
+ *
+ * 抬头一眼看懂「谁、什么时候、做了什么、成没成功」，其余字段按分组排成描边、标签在上的描述列表
  * 原始数据（请求体、堆栈、User-Agent 等）排在最后；空值不显示，标识类的值可复制，追踪维度可点开链路追踪
  */
+defineOptions({ name: 'LogDetailDrawer' })
+
 const props = withDefaults(
   defineProps<{
     schema: LogDetailSchema

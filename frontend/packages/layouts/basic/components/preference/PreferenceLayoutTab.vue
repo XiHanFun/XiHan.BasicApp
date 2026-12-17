@@ -11,6 +11,11 @@ import { useI18n } from 'vue-i18n'
 import { XHelpTip as PrefTip, XNumberInput, XSelect } from '~/components'
 import LayoutPreviewSvg from './LayoutPreviewSvg.vue'
 
+/**
+ * 偏好设置的布局页：布局模式、内容宽度、侧栏、顶栏、导航菜单、面包屑、标签栏、工具栏与底栏
+ *
+ * 布局模式与内容宽度经事件交回抽屉，其余直接改传入的 appStore；当前布局用不上的项置灰而不隐藏
+ */
 defineOptions({ name: 'PreferenceLayoutTab' })
 
 const props = defineProps<PreferenceLayoutTabProps>()

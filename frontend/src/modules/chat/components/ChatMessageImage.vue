@@ -8,6 +8,11 @@ import { XhImageFallback, XhImageImage, XhImageRoot, XhSpinner } from '@xihan-ui
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
 
+/**
+ * 聊天图片：消息气泡与会话图片列表里的一张图，点开交给外层的看片浮层
+ *
+ * 地址还在按会话换签名时先占一块同尺寸的位，图出来前后不跳
+ */
 defineOptions({ name: 'ChatMessageImage' })
 
 defineProps<{

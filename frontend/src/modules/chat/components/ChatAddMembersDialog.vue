@@ -23,7 +23,9 @@ import { getChatApi } from '../api-contract'
 import { chatErrorText } from './chat-helpers'
 import ChatMemberPicker from './ChatMemberPicker.vue'
 
-/** 往群里加成员：已在群里的人照样列出、标注而不可选 */
+/**
+ * 往群里加成员：已在群里的人照样列出、标注而不可选
+ */
 defineOptions({ name: 'ChatAddMembersDialog' })
 
 const props = defineProps<{

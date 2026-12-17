@@ -26,6 +26,7 @@ import ApprovalReturnForm from './ApprovalReturnForm.vue'
 
 /**
  * 审批详情抽屉：业务单据 + 办理区 + 审批轨迹
+ *
  * 单据由审批业务登记的视图组件渲染（组件路径与菜单的组件路径同口径，按页面登记表解析；props：businessId / data / mode / nodeId）；
  * 组件若暴露 getVariables()，办理与重新提交时把返回值作为附加变量一并提交（审批人补填、发起人改过的业务字段）；
  * 不是审批业务的流程绑了表单时，单据区按我的字段权限渲染表单（ApprovalFormPanel），办理与重新提交时只提交本节点可写的字段；

@@ -20,6 +20,11 @@ import AppIconButton from '../AppIconButton.vue'
 import HeaderSearchTrigger from './HeaderSearchTrigger.vue'
 import NotificationPopover from './NotificationPopover.vue'
 
+/**
+ * 顶栏右侧工具区：命令面板入口、语言、时区、主题、全屏、偏好设置、模块注册的按钮、通知、上下文切换与用户菜单
+ *
+ * 数据由 AppHeader 传入，主题、全屏、偏好、通知与用户菜单的动作以事件交回它处理；语言与时区由各自的切换器直接应用
+ */
 defineOptions({ name: 'HeaderToolbar' })
 
 const props = defineProps<HeaderToolbarPropsContract & {

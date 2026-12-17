@@ -9,6 +9,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
 
+/**
+ * 侧栏折叠钮：贴在侧栏左下角，单列时把整栏收成图标，双列时收起副栏
+ */
 defineOptions({ name: 'SidebarCollapseButton' })
 
 const props = defineProps<{ collapsed: boolean }>()

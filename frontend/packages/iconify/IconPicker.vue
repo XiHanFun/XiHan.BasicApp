@@ -13,6 +13,11 @@ import { Icon } from './icon'
 import { ICON_SET_META, loadIconNames } from './offline'
 import { useScrollStrip } from './scroll-strip'
 
+/**
+ * 图标选择器：值为「图标集:名称」串，不带前缀的值按 lucide 认
+ *
+ * 表单里是一颗显示当前图标的触发钮，点开弹窗按本地收录的图标集分页、可搜索与清空；没装好的图标集切过去时才装
+ */
 defineOptions({ name: 'IconPicker' })
 
 const props = withDefaults(defineProps<Props>(), {

@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  聊天审计的通话详情：一通电话的摘要 + 参与者表（发起人在前）
-  只有状态与时间：媒体在浏览器之间直连、不经服务端，没有通话内容可看；表格与列表页同样式
--->
 <script setup lang="ts">
 import type { ChatAuditCallParticipant, ChatAuditCallRow } from '../use-chat-audit'
 import type { XDataTableColumn } from '~/components'
@@ -19,6 +15,11 @@ import { formatDate } from '~/utils'
 import { callMediaIcon, callMediaLabel } from '../../../call/call-helpers'
 import { callOutcomeLabel, callOutcomeTone, conversationTypeLabel, participantStatusLabel, participantStatusTone } from '../use-chat-audit'
 
+/**
+ * 聊天审计的通话详情：一通电话的摘要与参与者表（发起人在前）
+ *
+ * 只有状态与时间：媒体在浏览器之间直连、不经服务端，没有通话内容可看；表格与列表页同样式
+ */
 defineOptions({ name: 'ChatAuditCallDialog' })
 
 defineProps<{

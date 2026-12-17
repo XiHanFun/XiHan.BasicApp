@@ -11,6 +11,7 @@ import DynamicIslandAccessory from './DynamicIslandAccessory.vue'
 
 /**
  * 灵动岛内容块：文本、大号数值、线形进度、列表、网格、图片，或调用方自己的组件
+ *
  * 自上而下按数组顺序排，块与块之间同一档间距
  */
 defineOptions({ name: 'DynamicIslandBlocks' })

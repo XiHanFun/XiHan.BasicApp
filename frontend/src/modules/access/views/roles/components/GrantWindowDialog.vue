@@ -11,6 +11,11 @@ import { XEditModal } from '~/components'
 import { emptyGrantWindow, isGrantWindowValid } from '../grant-window'
 import GrantWindowFields from './GrantWindowFields.vue'
 
+/**
+ * 有效期弹窗：改角色里一条已有的权限授予、拒绝或成员指派的生效与到期时间
+ *
+ * 每次打开从现值复制一份草稿，到期不晚于生效时保存不可点；弹窗只交出草稿，提交由调用方做
+ */
 defineOptions({ name: 'GrantWindowDialog' })
 
 const props = defineProps<{

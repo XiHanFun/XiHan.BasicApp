@@ -11,6 +11,7 @@ import { useSiteStore } from '~/stores'
 
 /**
  * 只读演示环境的标识
+ *
  * 站点解析下发 demoReadOnly 时常驻顶栏：写入一律被后端拒绝，访客一眼知道改动不会生效
  */
 defineOptions({ name: 'DemoReadOnlyBadge' })

@@ -16,6 +16,9 @@ import { formatDate } from '~/utils'
 /** 热力图逐日数据点：组件库按 ISO 日期串铺网格，缺的日子自动算 0 */
 interface HeatmapPoint { date: string, count: number }
 
+/**
+ * 活跃统计页签：本人今日、本周、本月的登录、访问、操作次数与在线时长，另有近一年逐日操作量的热力图
+ */
 defineOptions({ name: 'ProfileTabStats' })
 
 const { apis } = useAppContext()

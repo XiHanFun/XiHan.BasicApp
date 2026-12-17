@@ -17,6 +17,11 @@ import { useI18n } from 'vue-i18n'
 import { Icon, renderTag, XDataTable } from '~/components'
 import { upgradeChanges } from '../use-plugins'
 
+/**
+ * 插件升级变化：新版本相对当前版本增减的操作、权限码与页面
+ *
+ * 用在安装向导升级时的核对步骤；去掉了权限码或页面时附一条提醒说明后果
+ */
 defineOptions({ name: 'PluginUpgradeChanges' })
 
 const props = defineProps<{

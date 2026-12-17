@@ -20,12 +20,12 @@ import { ApiError, throwOnFailed } from '~/request'
 import { downloadBlob, formatDate } from '~/utils'
 import { IMPORT_ACCEPT, importSummary } from './definition-transfer'
 import DefinitionCopyModal from './DefinitionCopyModal.vue'
-import MetadataModal from './DefinitionMetadataModal.vue'
 import DefinitionSimulateDrawer from './DefinitionSimulateDrawer.vue'
 import { readFormSettings } from './designer/form-settings'
 import { serverDiagnostics } from './designer/server-diagnostics'
 import WorkflowDesigner from './designer/WorkflowDesigner.vue'
 import WorkflowGraphView from './designer/WorkflowGraphView.vue'
+import WorkflowDefinitionMetadataModal from './WorkflowDefinitionMetadataModal.vue'
 
 defineOptions({ name: 'WorkflowDefinitionsView' })
 
@@ -754,7 +754,7 @@ function onAction(payload: SchemaActionPayload) {
     </XhDrawerRoot>
 
     <!-- 新建、编辑元数据：编码、名称、分类、描述 -->
-    <MetadataModal
+    <WorkflowDefinitionMetadataModal
       v-model:show="metadataVisible"
       :detail="metadataDetail"
       :business-types="businessTypes"

@@ -8,6 +8,9 @@ import { ref, shallowRef, watch } from 'vue'
 import { scrollRootRef } from '~/composables/useScrollRoot'
 import { Icon } from '~/iconify'
 
+/**
+ * 回到顶部钮：布局里常驻一个，盯着正文的滚动容器，滚远了才出现；进出分屏换了容器也跟着换
+ */
 defineOptions({ name: 'AppBackTop' })
 
 // 真正在滚的那个容器由布局登记，交给组件库当滚动源

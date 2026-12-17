@@ -23,6 +23,11 @@ import { dialogWidthStyle, NotificationContent } from '~/components'
 import { ApiError, ErrorCodes } from '~/request'
 import { useAppContext, useGuideStore, useWelcomeStore } from '~/stores'
 
+/**
+ * 公告闸门：进入壳层后先逐条弹必读公告，点「我已阅读」才放行，再逐条弹登录弹窗公告
+ *
+ * 布局里常驻一个，挂载时取一次；出场排在欢迎层之后、页面引导之前
+ */
 defineOptions({ name: 'NotificationGate' })
 
 const { t } = useI18n()

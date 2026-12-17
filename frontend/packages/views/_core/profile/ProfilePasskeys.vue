@@ -17,6 +17,7 @@ import { formatDate, isPasskeyCancelled, passkeysSupported } from '~/utils'
 
 /**
  * 账号安全里的通行密钥：登录方式开放了才出现
+ *
  * 添加先核对当前密码，再由浏览器创建；浏览器不支持时照样列出、改名与删除，只是不能添加
  */
 defineOptions({ name: 'ProfilePasskeys' })

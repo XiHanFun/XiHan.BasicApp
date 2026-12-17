@@ -37,6 +37,12 @@ import PreferenceGeneralTab from './preference/PreferenceGeneralTab.vue'
 import PreferenceLayoutTab from './preference/PreferenceLayoutTab.vue'
 import PreferenceShortcutTab from './preference/PreferenceShortcutTab.vue'
 
+/**
+ * 偏好设置抽屉：外观、布局、快捷键、通用四页，底部可保存、复制、恢复默认与清缓存退出
+ *
+ * 布局里常驻一个，顶栏、悬浮组、命令面板与欢迎页的入口都经 layoutBridgeStore 打开
+ * 打开即进入草稿，改动只作预览；点保存才写本地并按同步开关上行，没保存就关掉则还原
+ */
 defineOptions({ name: 'AppPreferenceDrawer' })
 
 const appStore = useAppStore()

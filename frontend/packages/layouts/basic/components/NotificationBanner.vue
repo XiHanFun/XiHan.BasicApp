@@ -13,6 +13,11 @@ import { Icon } from '~/iconify'
 import { notificationSummary } from '~/utils'
 import { resolveBannerTone, useBannerNotices } from '../composables/use-banner-notices'
 
+/**
+ * 横幅公告：正文区顶部紧贴标签栏的一条，多条时轮播并带圆点切换，悬停暂停
+ *
+ * 取数、排序、轮播与关闭记忆都在 useBannerNotices，这里只管展示；关掉的公告只记在本机
+ */
 defineOptions({ name: 'NotificationBanner' })
 
 const { t } = useI18n()

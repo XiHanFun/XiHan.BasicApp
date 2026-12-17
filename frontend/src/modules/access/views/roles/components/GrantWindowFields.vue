@@ -11,6 +11,11 @@ import { useI18n } from 'vue-i18n'
 import { XDatePicker, XFieldLabel, XInput } from '~/components'
 import { isGrantWindowValid } from '../grant-window'
 
+/**
+ * 有效期字段组：生效时间与到期时间，权限授予与拒绝另带原因
+ *
+ * 权限与成员抽屉里填新加条目的有效期，有效期弹窗里改已有条目也用它；留空即立即生效、长期有效
+ */
 defineOptions({ name: 'GrantWindowFields' })
 
 defineProps<{

@@ -19,7 +19,9 @@ import { CHAT_MAX_GROUP_NAME_LENGTH } from '../types'
 import { chatErrorText } from './chat-helpers'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
 
-/** 编辑群信息（群主与管理员）：头像、名称、公告与描述；部门群的名称随部门、不能改 */
+/**
+ * 编辑群信息（群主与管理员）：头像、名称、公告与描述；部门群的名称随部门、不能改
+ */
 defineOptions({ name: 'ChatGroupInfoDialog' })
 
 const props = defineProps<{

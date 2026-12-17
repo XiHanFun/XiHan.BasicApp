@@ -16,6 +16,11 @@ import { useChatStore } from '../store'
 import { chatErrorText } from './chat-helpers'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
 
+/**
+ * 转发对话框：选一个会话，把同一会话里的一条或多条消息转过去
+ *
+ * 由服务端复制到目标会话，可逐条转或合并成一条聊天记录；原会话不在候选里
+ */
 defineOptions({ name: 'ChatForwardDialog' })
 
 const props = withDefaults(defineProps<{

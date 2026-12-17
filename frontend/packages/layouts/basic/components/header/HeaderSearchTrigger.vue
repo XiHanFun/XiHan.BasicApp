@@ -13,7 +13,8 @@ import { useAppStore, useLayoutBridgeStore } from '~/stores'
 import AppIconButton from '../AppIconButton.vue'
 
 /**
- * 顶栏的命令面板入口：只是一颗按钮，面板本身由布局层的 AppGlobalSearch 常驻承载，
+ * 顶栏的命令面板入口：只是一颗按钮，面板本身由布局层的 AppGlobalSearch 常驻承载
+ *
  * 入口放到悬浮组或隐藏时，快捷键照样能打开面板
  */
 defineOptions({ name: 'HeaderSearchTrigger' })

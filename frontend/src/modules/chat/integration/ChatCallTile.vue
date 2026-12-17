@@ -10,6 +10,7 @@ import { Icon } from '~/iconify'
 
 /**
  * 通话窗里的一格：一个人的画面（没有画面时是头像），或一块共享的屏幕；左下角是名字与状态
+ *
  * 画面一律静音：声音走各人自己的音频元素
  */
 defineOptions({ name: 'ChatCallTile' })

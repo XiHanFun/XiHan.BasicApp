@@ -19,6 +19,7 @@ import { simulationEnd, simulationForm, simulationNodes, simulationProblems, sim
 
 /**
  * 推演流程定义：按发起人、起始变量与每个审批节点假定的结论把定义走一遍，看会经过哪些节点、找到哪些人
+ *
  * 只读，不发起流程；推演的是已保存的定义
  */
 defineOptions({ name: 'DefinitionSimulateDrawer' })

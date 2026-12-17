@@ -19,6 +19,7 @@ import WidgetCard from './WidgetCard.vue'
 
 /**
  * 运行期小组件（插件贡献的）：前端不认得它的键，标题、说明与图标由后端按调用方区域给出，按形态通用渲染
+ *
  * 列表：标题栏是总数，正文是条目，点一条跳到它的站内链接；图表：每条线一个系列，横轴取分类
  */
 defineOptions({ name: 'RuntimeWidget' })

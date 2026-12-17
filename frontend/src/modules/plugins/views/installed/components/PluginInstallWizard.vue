@@ -54,6 +54,11 @@ import { approvedGrants, carriedOptional, grantLabel, isolationLabel, SCRIPT_GRA
 import PluginContributionsView from './PluginContributionsView.vue'
 import PluginUpgradeChanges from './PluginUpgradeChanges.vue'
 
+/**
+ * 插件安装向导：上传插件包、看核对报告并批准授予、装好三步，升级已装的插件也走它
+ *
+ * 由已装插件列表打开；核对报告列出签名、相对当前版本的变化、贡献与风险提示，必需授予一并批准、可选授予逐项勾选
+ */
 defineOptions({ name: 'PluginInstallWizard' })
 
 /** 给了 upgrade 即升级这个插件：核对带上插件 ID，对照当前版本，授予预选原来批准过的可选项 */

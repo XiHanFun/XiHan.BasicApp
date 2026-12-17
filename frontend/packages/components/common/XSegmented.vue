@@ -8,7 +8,9 @@ import { XhRadioGroupRoot } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useControlAttrs } from './control-attrs'
 
-/** 分段选择器：一组互斥选项排成按钮条，用于视图切换、格式切换这类小集合 */
+/**
+ * 分段选择器：一组互斥选项排成按钮条，用于视图切换、格式切换这类小集合
+ */
 defineOptions({ name: 'XSegmented', inheritAttrs: false })
 
 const props = withDefaults(defineProps<{

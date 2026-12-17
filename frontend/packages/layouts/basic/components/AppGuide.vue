@@ -28,6 +28,7 @@ import { useGuideStore, useWelcomeStore } from '~/stores'
 
 /**
  * 界面引导的播放器：壳层常驻一份，播 guide store 里排好的那串章节
+ *
  * 也管自动播放的时机：欢迎层看完、登录后的公告处理完、页面数据回来并进场之后，没看过的章节才开始
  */
 defineOptions({ name: 'AppGuide' })

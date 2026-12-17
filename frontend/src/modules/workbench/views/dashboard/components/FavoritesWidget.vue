@@ -12,13 +12,17 @@ import { Icon } from '~/iconify'
 import { useFavoritesStore } from '~/stores'
 import WidgetCard from './WidgetCard.vue'
 
+/**
+ * 收藏入口小组件：收藏夹里的常用菜单排成图标格，点一下直达
+ *
+ * 数据就是右键标签收藏的那份收藏夹，开着同步时跨端一致
+ */
 defineOptions({ name: 'FavoritesWidget' })
 
 const { t, te } = useI18n()
 const router = useRouter()
 const favoritesStore = useFavoritesStore()
 
-// 收藏入口：复用「收藏夹」数据（右键标签收藏的常用菜单），跨端同步
 // 入口图标按位置轮换着色，只为彼此区分、不表语义，取组件库的色相色阶
 const QUICK_PALETTE = [
   'var(--xh-color-blue-500)',

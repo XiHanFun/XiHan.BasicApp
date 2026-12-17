@@ -23,7 +23,7 @@ export default function setup(): void {
     titleKey: 'workbench.welcome.title',
     descriptionKey: 'workbench.welcome.description',
     pointKeys: ['workbench.welcome.point_widgets', 'workbench.welcome.point_arrange', 'workbench.welcome.point_favorites'],
-    demo: () => import('./components/WelcomeDemo.vue'),
+    demo: () => import('./components/WorkbenchWelcomeDemo.vue'),
     page: 'workbench.dashboard',
     action: { labelKey: 'workbench.welcome.action', to: '/workbench/dashboard' },
   })

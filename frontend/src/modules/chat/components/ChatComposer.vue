@@ -35,6 +35,12 @@ import {
 } from '../types'
 import { chatErrorText, messageBodyLabel } from './chat-helpers'
 
+/**
+ * 聊天输入区：正文、表情、@ 成员、图片与文件附件、语音消息，挂在消息区底部
+ *
+ * 草稿按会话存在聊天 store，待发附件只留在内存、发送时才上传；回复与编辑由消息区经 store 交进来
+ * 对外交出 acceptsFiles 与 addFiles，消息区把拖进来的文件交给它暂存
+ */
 defineOptions({ name: 'ChatComposer' })
 
 const props = defineProps<{

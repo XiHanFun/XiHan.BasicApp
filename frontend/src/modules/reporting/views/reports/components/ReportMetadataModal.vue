@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  报表的新增、编辑弹窗：只改元数据（名称、编码、分类、刷新间隔、状态、开放给租户、排序、备注），定义在设计器里改
-  新增时按选的主体种类与数据集建一份起点定义；编辑时沿用详情里的草稿与并发戳
--->
 <script setup lang="ts">
 import type { ReportDetail, ReportFormModel } from './models'
 import type { ReportDatasetInfo } from '~/reporting'
@@ -34,6 +30,11 @@ import {
   toReportUpdateInput,
 } from './report-form'
 
+/**
+ * 报表的新增、编辑弹窗：只改元数据（名称、编码、分类、刷新间隔、状态、开放给租户、排序、备注），定义在设计器里改
+ *
+ * 新增时按选的主体种类与数据集建一份起点定义；编辑时沿用详情里的草稿与并发戳
+ */
 defineOptions({ name: 'ReportMetadataModal' })
 
 const props = defineProps<{

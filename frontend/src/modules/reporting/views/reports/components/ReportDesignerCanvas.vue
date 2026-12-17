@@ -3,12 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  报表设计器工作区
-  职责：承载 XiHan 报表设计器（<xh-report-designer>），给它取数回调（画布与预览按调用方的权限取真实数据）与表达式引擎，
-  装上宿主的扩展（数据集、发布与版本记录挂进菜单栏）；数据集只能取自后端目录，设计器里只改字段的标题与计算字段、增删报表参数。
-  宿主的标题（菜单栏正中）与保存状态（状态栏右端）经默认插槽放进设计器；画布、物料、属性、问题列表、JSON 编辑与菜单栏都由设计器提供
--->
 <script setup lang="ts">
 import type { ReportDocument, ReportOperation } from '~/reporting'
 import type { ReportDesignerEventMap, ReportDesignerExtension, XhReportDesigner } from '~/reporting/designer'
@@ -21,6 +15,13 @@ import { createReportDataSource, reportExpressionEngine } from '~/reporting'
 import { ensureReportDesigner } from '~/reporting/designer'
 import { REPORT_PAGE_CODE } from './models'
 
+/**
+ * 报表设计器工作区：承载 XiHan 报表设计器（<xh-report-designer>），交给它取数回调与表达式引擎
+ *
+ * 画布与预览按调用方的权限取真实数据；宿主的扩展把数据集、发布与版本记录挂进菜单栏
+ * 数据集只能取自后端目录，设计器里只改字段的标题与计算字段、增删报表参数
+ * 宿主的标题（菜单栏正中）与保存状态（状态栏右端）经默认插槽放进设计器；画布、物料、属性、问题列表、JSON 编辑与菜单栏都由设计器提供
+ */
 defineOptions({ name: 'ReportDesignerCanvas' })
 
 const props = defineProps<{

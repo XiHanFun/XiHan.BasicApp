@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  打印模板的元数据表单：名称、编码（创建后不可修改）、数据源、新建时的初始状态、
-  全局模板是否允许租户使用、排序与备注。放在列表页的新增、编辑弹窗里
--->
 <script setup lang="ts">
 import type { PrintTemplateFormModel } from './models'
 import {
@@ -22,6 +18,11 @@ import { useI18n } from 'vue-i18n'
 import { XFieldLabel, XInput, XNumberInput } from '~/components'
 import PrintTemplateDataSourceSettings from './PrintTemplateDataSourceSettings.vue'
 
+/**
+ * 打印模板的元数据表单：名称、编码、数据源、初始状态、是否允许租户使用、排序与备注
+ *
+ * 放在列表页的新增、编辑弹窗里；编码创建后不可修改，初始状态只在新建时填，是否允许租户使用只对全局模板显示
+ */
 defineOptions({ name: 'PrintTemplateMetadataForm' })
 
 defineProps<{

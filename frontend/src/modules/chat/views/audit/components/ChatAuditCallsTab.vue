@@ -26,7 +26,11 @@ import {
 import ChatAuditCallDialog from './ChatAuditCallDialog.vue'
 import ChatAuditMembersDialog from './ChatAuditMembersDialog.vue'
 
-// 聊天审计的「通话记录」页签：当前一侧全部会话的通话——谁发起的、谁在里面、结果与时长；媒体不经服务端，没有通话内容可看
+/**
+ * 聊天审计的「通话记录」页签：当前一侧全部会话的通话，谁发起的、谁在里面、结果与时长
+ *
+ * 媒体不经服务端，没有通话内容可看
+ */
 defineOptions({ name: 'ChatAuditCallsTab' })
 
 const { t } = useI18n()

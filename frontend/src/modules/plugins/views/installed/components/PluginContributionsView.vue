@@ -10,6 +10,11 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, XDataTable } from '~/components'
 
+/**
+ * 插件贡献清单：插件带来的操作、权限码、页面与回调要持有的宿主权限码
+ *
+ * 用在安装向导的核对步骤与插件详情的贡献页；没有回调时不显示回调一节
+ */
 defineOptions({ name: 'PluginContributionsView' })
 
 const props = defineProps<{

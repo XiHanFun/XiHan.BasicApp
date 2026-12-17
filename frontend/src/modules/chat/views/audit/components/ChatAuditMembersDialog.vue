@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  聊天审计的会话成员（方案 H4）：会话摘要 + 现有成员表（按角色再按入会时间）
-  持有审计权限即可看，不要求是成员；表格与列表页同样式（XDataTable 缺省尺寸 + 列分隔线）
--->
 <script setup lang="ts">
 import type { ChatAuditMember, ChatAuditMembers } from '../use-chat-audit'
 import type { XDataTableColumn } from '~/components'
@@ -17,6 +13,11 @@ import { Icon, renderTag, XDataTable } from '~/components'
 import { formatDate } from '~/utils'
 import { conversationTypeLabel, memberRoleLabel, memberRoleTone } from '../use-chat-audit'
 
+/**
+ * 聊天审计的会话成员：会话摘要与现有成员表（按角色再按入会时间）
+ *
+ * 持有审计权限即可看，不要求是成员；表格与列表页同样式（XDataTable 缺省尺寸 + 列分隔线）
+ */
 defineOptions({ name: 'ChatAuditMembersDialog' })
 
 const props = defineProps<{

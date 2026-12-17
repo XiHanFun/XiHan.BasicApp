@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  业务编号规则预览面板
-  职责：按已保存规则的格式执行不消耗流水的单个或连续批量预览，批量数量限制为 1～50，并展示周期、日期段和示例流水区间
--->
 <script setup lang="ts">
 import type { RuleRow } from '../use-numbering-rules'
 import type { XDataTableColumn } from '~/components'
@@ -17,6 +13,11 @@ import { Icon, XDataTable, XInput, XNumberInput, XSegmented } from '~/components
 import { toast, useFieldErrors } from '~/composables'
 import { PREVIEW_MAX_COUNT, previewProblems, useNumberingPreview } from '../use-numbering-rules'
 
+/**
+ * 编号预览弹窗：编号规则列表的行操作打开，按已保存的规则格式试出单个或连续一批编号
+ *
+ * 预览不消耗流水；批量一次 1～50 个，另列出周期、日期段与示例流水区间
+ */
 defineOptions({ name: 'NumberingPreviewModal' })
 
 const props = defineProps<{

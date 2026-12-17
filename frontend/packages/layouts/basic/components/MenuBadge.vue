@@ -85,7 +85,6 @@ export function renderHorizontalBadgeLabel(
  * 1. 模板用法：<MenuBadge :text="label" :badge="info" mode="sidebar" />
  * 2. 渲染函数：renderSidebarBadgeLabel / renderHorizontalBadgeLabel
  */
-
 defineOptions({ name: 'MenuBadge' })
 
 const props = withDefaults(defineProps<{

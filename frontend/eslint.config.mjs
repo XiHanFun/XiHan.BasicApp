@@ -64,9 +64,11 @@ export default antfu(
     },
   },
   {
-    // 公共组件的文件名就是组件名（defineOptions 的 name），文件树、开发工具与报错栈里是同一个名字
+    // 组件的文件名就是组件名（defineOptions 的 name），文件树、开发工具与报错栈里是同一个名字
+    // 页面不在此列：index.vue 的路径由后端页面登记决定，_core 下小写开头的是路由视图
     name: 'xihan/components-file-name',
-    files: ['packages/components/**/*.vue'],
+    files: ['packages/**/*.vue', 'src/**/*.vue'],
+    ignores: ['**/index.vue', 'packages/views/_core/**/[a-z]*.vue'],
     rules: {
       'vue/match-component-file-name': [
         'error',

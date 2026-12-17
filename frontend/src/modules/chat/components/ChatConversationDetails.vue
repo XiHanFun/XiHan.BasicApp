@@ -31,6 +31,7 @@ import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
 /**
  * 会话详情：会话资料、群公告、个人设置（置顶、免打扰）与成员治理
+ *
  * 宽屏嵌在消息流旁边当第三栏，窄处顶替消息流（由聊天面板决定，这里只换头上的关闭 / 返回钮）
  */
 defineOptions({ name: 'ChatConversationDetails' })

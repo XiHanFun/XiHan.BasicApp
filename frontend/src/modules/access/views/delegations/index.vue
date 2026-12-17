@@ -8,8 +8,8 @@ import { XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger }
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '~/stores'
-import DelegationsTab from './components/DelegationsTab.vue'
-import PermissionRequestsTab from './components/PermissionRequestsTab.vue'
+import AccessDelegationsTab from './components/AccessDelegationsTab.vue'
+import AccessPermissionRequestsTab from './components/AccessPermissionRequestsTab.vue'
 
 /**
  * 授权申请页（一页两签，设计稿 D3）：页面码与路由仍是 access.delegations / /access/delegations，
@@ -44,10 +44,10 @@ watch(showDelegations, (visible) => {
         <XhTabsIndicator />
       </XhTabsList>
       <XhTabsContent value="request">
-        <PermissionRequestsTab />
+        <AccessPermissionRequestsTab />
       </XhTabsContent>
       <XhTabsContent v-if="showDelegations" value="delegation">
-        <DelegationsTab />
+        <AccessDelegationsTab />
       </XhTabsContent>
     </XhTabsRoot>
   </div>

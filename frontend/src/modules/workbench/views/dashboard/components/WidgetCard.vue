@@ -6,6 +6,11 @@
 <script setup lang="ts">
 import { Icon } from '~/iconify'
 
+/**
+ * 看板小组件的卡片外壳：标题栏放图标、标题、标签位与右侧操作位，下面是可滚动的内容区
+ *
+ * 除公告轮播外的看板小组件都套这层
+ */
 defineOptions({ name: 'WidgetCard' })
 
 defineProps<{

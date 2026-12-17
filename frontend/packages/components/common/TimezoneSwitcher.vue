@@ -15,6 +15,7 @@ import XCombobox from './XCombobox.vue'
 
 /**
  * 时区切换组件（统一封装：选项 + 切换逻辑）
+ *
  * - variant=select：行内可搜索下拉（个人中心）。四百多条目录必须能筛，故用 combobox 而非 select；
  *   输入框文字、本地筛选、空态与加载态都交给 XCombobox
  * - variant=dropdown：触发器 + 菜单（顶栏），触发器经默认插槽传入

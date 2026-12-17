@@ -26,6 +26,7 @@ import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
 /**
  * 选人：左边是可勾选的候选列表（搜索、最近联系人、按部门筛、逐页加载），多选时右边列出已选的人
+ *
  * 已选的人跨搜索与翻页保留；值恒为用户主键数组，单选时至多一项
  */
 defineOptions({ name: 'ChatMemberPicker' })

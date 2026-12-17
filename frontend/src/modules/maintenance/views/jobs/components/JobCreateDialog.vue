@@ -16,7 +16,8 @@ import JobRetryFields from './JobRetryFields.vue'
 import JobScheduleEditor from './JobScheduleEditor.vue'
 
 /**
- * 新建作业：按已登记的作业类型运行时登记，
+ * 新建作业：按已登记的作业类型运行时登记
+ *
  * 填作业名、类型、计划（Cron 构建器或间隔秒数）与时区、参数（JSON 对象；HTTP 调用改填地址、方法、请求头与请求体）、重试与执行时限、是否允许并发与说明
  * 必填、作业名文法、参数是不是 JSON 对象、HTTP 调用的地址与请求头和重试间隔在提交前校验，落在字段下方；
  * 保存走 jobs.create，后端拒绝的（作业名重复、类型没登记、计划写错等）弹提示

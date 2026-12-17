@@ -3,10 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!--
-  表单模板的新增与编辑弹窗：编码、名称、分类、说明与排序
-  新增建一份空白草稿，存好后由列表页接着打开设计器；编辑沿用详情里的草稿与并发戳
--->
 <script setup lang="ts">
 import type { FormTemplateDetail, FormTemplateFormModel } from './form-template-model'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot } from '@xihan-ui/vue'
@@ -23,6 +19,11 @@ import {
   toFormTemplateUpdateInput,
 } from './form-template-model'
 
+/**
+ * 表单模板的新增与编辑弹窗：编码、名称、分类、说明与排序
+ *
+ * 新增建一份空白草稿，存好后由列表页接着打开设计器；编辑沿用详情里的草稿与并发戳
+ */
 defineOptions({ name: 'FormTemplateMetadataModal' })
 
 const props = defineProps<{

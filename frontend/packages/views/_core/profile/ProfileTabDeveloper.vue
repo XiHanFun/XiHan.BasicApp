@@ -15,6 +15,13 @@ import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
 import { copyToClipboard, formatDate } from '~/utils'
 
+/**
+ * 开发者页签：本人的 API 凭证，以及调用时的签名算法与 IP 白名单
+ *
+ * 凭证密钥只在创建或滚动后显示这一次，离开页面就再也看不到；签名算法与白名单作用于本人全部凭证，验签时服务端读取
+ */
+defineOptions({ name: 'ProfileTabDeveloper' })
+
 const { apis } = useAppContext()
 const { t } = useI18n()
 

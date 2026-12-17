@@ -10,7 +10,9 @@ import { XhTreeLabel, XhTreeRoot, XhTreeTree } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import XTreeNodes from './XTreeNodes.vue'
 
-/** 层级列表：点行只管选中，展开交给箭头与左右方向键。选中、勾选与展开集合都双向绑定 */
+/**
+ * 层级列表：点行只管选中，展开交给箭头与左右方向键。选中、勾选与展开集合都双向绑定
+ */
 defineOptions({ name: 'XTree' })
 
 const props = withDefaults(defineProps<{

@@ -14,6 +14,11 @@ import LockScreen from '~/components/common/LockScreen.vue'
 import { useGlobalShortcuts, useHtmlStyle } from '~/composables'
 import { useXhUiConfig } from '~/hooks'
 
+/**
+ * 应用根组件：路由出口之外常驻锁屏、二次验证框、水印与灵动岛
+ *
+ * 这几样全应用各一个、与路由无关，所以挂在根上；挂载后撤下 index.html 里的首屏加载层
+ */
 defineOptions({ name: 'App' })
 
 // 组件库的语言标记与内建文案（日期选择器的星期、分页/下拉的读屏名等）随应用 locale 切换

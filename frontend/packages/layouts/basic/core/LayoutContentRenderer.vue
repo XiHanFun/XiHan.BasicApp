@@ -12,6 +12,11 @@ interface LayoutContentRendererProps {
   transitionName: string
 }
 
+/**
+ * 正文路由出口：渲染当前页面，按已打开的标签缓存、播切页动画，导航期间可罩上加载动画
+ *
+ * 普通正文与分屏的锚定侧都用它，同一时刻只挂一个；标签刷新换 key 即重建该页
+ */
 defineOptions({ name: 'LayoutContentRenderer' })
 
 defineProps<LayoutContentRendererProps>()
