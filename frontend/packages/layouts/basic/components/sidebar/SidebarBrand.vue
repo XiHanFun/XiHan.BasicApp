@@ -25,8 +25,7 @@ interface SidebarBrandProps {
   sidebarCollapsedShowTitle: boolean
 }
 
-// Keep logo behavior consistent with xihan:
-// collapsed menu still uses collapsed logo text state.
+// 侧栏收起时品牌只留徽标；「收起时显示菜单名称」只管菜单项，不让品牌带出站点名
 const showCollapsed = computed(() => props.collapsed)
 </script>
 

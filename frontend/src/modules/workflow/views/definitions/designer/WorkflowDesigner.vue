@@ -255,7 +255,6 @@ function applyJsonToCanvas() {
 }
 
 // ── 保存 ───────────────────────────────────────────────────────
-/** 设计器的 save 命令派发 save；正在保存时不再提交。错误级问题拦下保存，警告不拦；问题明细在设计器的问题列表里 */
 /** 宿主存好后调用：记为已保存，设计器随之删掉本机草稿，下次打开不再提示恢复 */
 function markSaved() {
   designerRef.value?.markSaved()
@@ -270,6 +269,7 @@ function handleClose() {
   emit('close')
 }
 
+/** 设计器的 save 命令派发 save；正在保存时不再提交。错误级问题拦下保存，警告不拦；问题明细在设计器的问题列表里 */
 function handleSave() {
   const designer = designerRef.value
   if (props.saving || !designer)
