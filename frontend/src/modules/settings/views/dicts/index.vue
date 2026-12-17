@@ -990,10 +990,11 @@ function formatBoolean(value: boolean): string {
   flex: 1;
 }
 
-/* 主表当前行：淡淡的品牌底 + 名称转品牌色，与勾选态（品牌淡底）拉开一档 */
+/* 主表当前行：淡淡的品牌底 + 名称转品牌色，与勾选态（品牌淡底）拉开一档；手机上排成卡片时是当前那张卡片的底 */
 .dict-mgmt :deep(.dict-row--active) {
   --xh-collection-bg-rest: color-mix(in srgb, var(--xh-fg-brand) 6%, var(--xh-bg-surface));
   --xh-collection-fg-rest: var(--xh-fg-brand);
+  --xh-card-bg: color-mix(in srgb, var(--xh-fg-brand) 6%, var(--xh-bg-surface));
 }
 
 .dict-mgmt__value-block {

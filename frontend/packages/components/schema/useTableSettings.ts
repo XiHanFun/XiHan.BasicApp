@@ -49,6 +49,12 @@ export type TableAlign = 'left' | 'center' | 'right'
 /** 合计放在哪：固定在表格底部，或点分页栏的按钮浮出 */
 export type TableTotalsPlacement = 'footer' | 'popover'
 
+/** 手机上怎么排：一行一张卡片，或照旧是横向滚动的表格 */
+export type TableMobileLayout = 'cards' | 'table'
+
+/** 手机上缺省排成卡片：列多时不用左右拖，上下滑就能看完一行 */
+const DEFAULT_MOBILE_LAYOUT: TableMobileLayout = 'cards'
+
 /** 合计缺省固定在底部：打开页面就看得到 */
 const DEFAULT_TOTALS_PLACEMENT: TableTotalsPlacement = 'footer'
 
@@ -103,6 +109,8 @@ interface PersistedTableSettings {
   showIndex?: boolean
   /** 合计的位置 */
   totalsPlacement?: TableTotalsPlacement
+  /** 手机上怎么排 */
+  mobileLayout?: TableMobileLayout
   /** @deprecated 旧的默认多字段排序，只用于迁移到列内 sort */
   defaultSorts?: TableDefaultSort[]
   /** @deprecated 旧的单字段默认排序，只用于迁移 */
@@ -147,6 +155,7 @@ export function useTableSettings(
   const selectable = ref<boolean>(defaultSelectable)
   const showIndex = ref<boolean>(true)
   const totalsPlacement = ref<TableTotalsPlacement>(DEFAULT_TOTALS_PLACEMENT)
+  const mobileLayout = ref<TableMobileLayout>(DEFAULT_MOBILE_LAYOUT)
 
   /** 应用一份持久化设置（按 key 合并，丢弃已不存在的列、追加新列） */
   function applyPersisted(persisted: PersistedTableSettings) {
@@ -190,6 +199,7 @@ export function useTableSettings(
     selectable.value = persisted.selectable ?? defaultSelectable
     showIndex.value = persisted.showIndex ?? true
     totalsPlacement.value = persisted.totalsPlacement ?? DEFAULT_TOTALS_PLACEMENT
+    mobileLayout.value = persisted.mobileLayout ?? DEFAULT_MOBILE_LAYOUT
   }
 
   /** 从 localStorage 恢复 */
@@ -218,6 +228,7 @@ export function useTableSettings(
       selectable: selectable.value,
       showIndex: showIndex.value,
       totalsPlacement: totalsPlacement.value,
+      mobileLayout: mobileLayout.value,
     }
     storage.set(storageKey, data)
     sync.save('table', data)
@@ -290,6 +301,10 @@ export function useTableSettings(
     totalsPlacement.value = value
   }
 
+  function setMobileLayout(value: TableMobileLayout) {
+    mobileLayout.value = value
+  }
+
   /** 循环切换列的默认排序（无 → 升 → 降），多列时优先级按列顺序 */
   function cycleSort(key: string) {
     const target = columns.value.find(c => c.key === key)
@@ -328,6 +343,7 @@ export function useTableSettings(
     selectable.value = defaultSelectable
     showIndex.value = true
     totalsPlacement.value = DEFAULT_TOTALS_PLACEMENT
+    mobileLayout.value = DEFAULT_MOBILE_LAYOUT
   }
 
   // 字段变化（如权限变更导致列增减）时重建并尝试恢复
@@ -355,6 +371,7 @@ export function useTableSettings(
     selectable,
     showIndex,
     totalsPlacement,
+    mobileLayout,
     defaultSorts,
     visibleKeys,
     columnOrder,
@@ -368,6 +385,7 @@ export function useTableSettings(
     setSelectable,
     setShowIndex,
     setTotalsPlacement,
+    setMobileLayout,
     cycleSort,
     move,
     setDensity,

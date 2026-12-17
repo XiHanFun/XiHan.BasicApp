@@ -12,7 +12,7 @@ import type { ApiId } from '~/types/contracts'
 import { XhButton, XhButtonIndicator, XhButtonLabel, XhCardContent, XhCardRoot, XhMenuRoot, XhSkeletonItem, XhSkeletonRoot } from '@xihan-ui/vue'
 import { computed, onMounted, ref, useSlots, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { dialog, toast, usePageGuide } from '~/composables'
+import { dialog, toast, useIsMobile, usePageGuide } from '~/composables'
 import { islandStart } from '~/composables/useDynamicIsland'
 import { usePermission } from '~/hooks'
 import { Icon } from '~/iconify'
@@ -126,6 +126,10 @@ const peekFields = computed<ListFieldSchema[]>(() =>
 
 /** 列设置（显隐/顺序/固定/密度/风格/多选/序号/合计位置/列宽/每列默认排序，按 pageCode 持久化）。多选默认打开 */
 const settings = useTableSettings(props.schema.pageCode, columnFields, { defaultSelectable: true })
+
+const { isMobile } = useIsMobile()
+/** 手机上一行排成一张卡片（表格设置里可改回表格）：表格面板与骨架屏按同一个判定 */
+const cardMode = computed(() => isMobile.value && settings.mobileLayout.value === 'cards')
 
 // 初始默认排序先取本地的（restore 同步执行），首次加载前等后端那份回来再取一次（见 onMounted）；列头排序与套用预设只改本次会话
 if (settings.defaultSorts.value.length) {
@@ -721,6 +725,11 @@ const SKELETON_CELL_FILL = [
 
 const skeletonRowHeight = computed(() => SKELETON_ROW_HEIGHT[settings.density.value])
 
+/** 卡片骨架：几张卡、每张几行，值的骨架条按行轮换长短 */
+const SKELETON_CARDS = 3
+const SKELETON_CARD_LINES = 4
+const SKELETON_CARD_FILL = ['46%', '34%', '52%', '28%']
+
 const skeletonColumns = computed(() => {
   // 前缀列（展开/多选/序号）不在 columns 里——它们由表格面板按开关插入，骨架屏照同一套开关补上
   const prefix: Array<{ key: string, width: string, control: boolean, fill: string }> = []
@@ -867,6 +876,7 @@ const skeletonColumns = computed(() => {
               :selectable="settings.selectable.value"
               :show-index="settings.showIndex.value"
               :totals-placement="totalsColumns.length > 0 ? settings.totalsPlacement.value : undefined"
+              :mobile-layout="settings.mobileLayout.value"
               @move="settings.move"
               @reset="onResetTableSettings"
               @set-density="settings.setDensity"
@@ -877,6 +887,7 @@ const skeletonColumns = computed(() => {
               @set-selectable="settings.setSelectable"
               @set-show-index="settings.setShowIndex"
               @set-totals-placement="settings.setTotalsPlacement"
+              @set-mobile-layout="settings.setMobileLayout"
               @cycle-sort="onCycleSort"
               @toggle-visible="settings.toggleVisible"
               @save="onSaveTableSettings"
@@ -899,7 +910,20 @@ const skeletonColumns = computed(() => {
              开着表格设置同步时也等后端那份回来，免得先按本地旧的列顺序、显隐与宽度摆出表格再换 -->
         <!-- 骨架即撤、表格淡入 -->
         <Transition name="app-fade">
-          <XhSkeletonRoot v-if="!firstLoaded || !settings.ready.value" class="xh-table-skeleton" aria-hidden="true">
+          <!-- 手机上排成卡片时骨架也是几张卡片：卡头一条，正文几行「列名—值」 -->
+          <XhSkeletonRoot v-if="(!firstLoaded || !settings.ready.value) && cardMode" class="xh-table-skeleton xh-card-skeleton" aria-hidden="true">
+            <div v-for="card in SKELETON_CARDS" :key="card" class="xh-skel-card">
+              <div class="xh-skel-card__head">
+                <XhSkeletonItem v-if="settings.selectable.value" class="xh-skel-bar xh-skel-bar--square size-4.5" />
+                <XhSkeletonItem class="xh-skel-bar h-3.5" style="inline-size: 24%" />
+              </div>
+              <div v-for="line in SKELETON_CARD_LINES" :key="line" class="xh-skel-card__line">
+                <XhSkeletonItem class="xh-skel-bar h-3.5" style="inline-size: 22%" />
+                <XhSkeletonItem class="xh-skel-bar h-3.5" :style="{ inlineSize: SKELETON_CARD_FILL[(card + line) % SKELETON_CARD_FILL.length] }" />
+              </div>
+            </div>
+          </XhSkeletonRoot>
+          <XhSkeletonRoot v-else-if="!firstLoaded || !settings.ready.value" class="xh-table-skeleton" aria-hidden="true">
             <div class="xh-skel-row xh-skel-row--head" :style="{ height: `${skeletonRowHeight}px` }">
               <div
                 v-for="col in skeletonColumns"
@@ -949,6 +973,7 @@ const skeletonColumns = computed(() => {
             :totals="totals"
             :totals-columns="totalsColumns"
             :totals-placement="settings.totalsPlacement.value"
+            :cards="cardMode"
             :tree="!!schema.tree"
             :children-key="schema.tree?.childrenKey ?? 'children'"
             :default-expand-all="schema.tree?.defaultExpandAll ?? true"
@@ -1081,6 +1106,33 @@ const skeletonColumns = computed(() => {
   box-sizing: border-box;
   min-width: 0;
   padding: 0 var(--xh-space-3);
+}
+
+/* 卡片骨架：与表格面板里的卡片同一副外形与间距 */
+.xh-card-skeleton {
+  gap: var(--xh-space-2_5);
+}
+
+.xh-skel-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--xh-space-3);
+  padding: var(--xh-space-3);
+  border: var(--xh-stroke-thin) solid var(--xh-border-default);
+  border-radius: var(--xh-shape-surface);
+}
+
+.xh-skel-card__head,
+.xh-skel-card__line {
+  display: flex;
+  gap: var(--xh-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.xh-skel-card__head {
+  justify-content: flex-start;
 }
 
 .xh-skel-bar {

@@ -4,17 +4,18 @@
 -->
 
 <script setup lang="ts">
-import type { ColumnSetting, TableAlign, TableDensity, TableStyle, TableTotalsPlacement } from './useTableSettings'
+import type { ColumnSetting, TableAlign, TableDensity, TableMobileLayout, TableStyle, TableTotalsPlacement } from './useTableSettings'
 import { XhButton, XhCheckbox, XhPopoverContent, XhPopoverPositioner, XhPopoverRoot, XhPopoverTitle, XhPopoverTrigger, XhSeparator, XhSortableItem, XhSortableItemDragTrigger, XhSortableLiveRegion, XhSortableRoot, XhToggleGroupItem, XhToggleGroupRoot } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useIsMobile } from '~/composables'
 import { Icon } from '~/iconify'
 import { useAppStore } from '~/stores'
 import SyncStatusBadge from '../common/SyncStatusBadge.vue'
 import XNumberInput from '../common/XNumberInput.vue'
 
 /**
- * 表格设置：列的显隐、固定与顺序，以及密度、风格与对齐
+ * 表格设置：列的显隐、固定与顺序，以及密度、风格、对齐与手机上的排法
  */
 defineOptions({ name: 'SchemaTableSettings' })
 
@@ -33,6 +34,8 @@ const props = defineProps<{
   showIndex: boolean
   /** 合计的位置；列表没有合计时不给，也就不出这一项 */
   totalsPlacement?: TableTotalsPlacement
+  /** 手机上怎么排：卡片或表格 */
+  mobileLayout: TableMobileLayout
 }>()
 
 const emit = defineEmits<{
@@ -46,6 +49,7 @@ const emit = defineEmits<{
   setSelectable: [value: boolean]
   setShowIndex: [value: boolean]
   setTotalsPlacement: [value: TableTotalsPlacement]
+  setMobileLayout: [value: TableMobileLayout]
   cycleSort: [key: string]
   reset: []
   save: []
@@ -53,6 +57,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const { isMobile } = useIsMobile()
 
 const densityOptions = computed<Array<{ label: string, value: TableDensity }>>(() => [
   {
@@ -95,6 +100,17 @@ const totalsOptions = computed<Array<{ label: string, value: TableTotalsPlacemen
   },
 ])
 
+const mobileLayoutOptions = computed<Array<{ label: string, value: TableMobileLayout }>>(() => [
+  {
+    label: t('component.schema_table_settings.mobile_layout_cards'),
+    value: 'cards',
+  },
+  {
+    label: t('component.schema_table_settings.mobile_layout_table'),
+    value: 'table',
+  },
+])
+
 const styleOptions = computed<Array<{ label: string, key: keyof TableStyle }>>(() => [
   {
     label: t('component.schema_table_settings.striped'),
@@ -131,6 +147,12 @@ function onTotalsChange(value: string | string[] | null) {
   // 位置单选且不许清空，这里只会收到一个值
   if (typeof value === 'string')
     emit('setTotalsPlacement', value as TableTotalsPlacement)
+}
+
+function onMobileLayoutChange(value: string | string[] | null) {
+  // 单选且不许清空，这里只会收到一个值
+  if (typeof value === 'string')
+    emit('setMobileLayout', value as TableMobileLayout)
 }
 
 function onStyleChange(value: string | string[] | null) {
@@ -266,6 +288,22 @@ function onSort(details: { from: number, to: number }) {
           </div>
 
           <XhSeparator class="my-1" />
+
+          <!-- 手机上排成卡片还是表格：只在手机上出，单选、不许清空 -->
+          <div v-if="isMobile" class="flex gap-2 items-center justify-between">
+            <span class="text-xs text-foreground/60">{{ t('component.schema_table_settings.mobile_layout_label') }}</span>
+            <XhToggleGroupRoot
+              size="sm"
+              :value="mobileLayout"
+              :allow-empty="false"
+              :aria-label="t('component.schema_table_settings.mobile_layout_label')"
+              @update:value="onMobileLayoutChange"
+            >
+              <XhToggleGroupItem v-for="opt in mobileLayoutOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </XhToggleGroupItem>
+            </XhToggleGroupRoot>
+          </div>
 
           <!-- 密度：三档单选、不许清空 -->
           <div class="flex gap-2 items-center justify-between">

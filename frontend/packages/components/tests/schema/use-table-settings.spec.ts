@@ -1,6 +1,7 @@
 /**
  * 表格设置的对齐：数据列一起换，缺省靠起始边；随「保存」落地、随「恢复默认」回到靠左
  * 合计的位置：缺省浮出，随「保存」落地
+ * 手机上的排法：缺省卡片，随「保存」落地、随「恢复默认」回到卡片
  * 密度与竖线：直接存组件库的尺寸档与 split，旧值 small / medium / large 与 singleLine 读到时换算
  * 跨端同步换成替身：这里只看本地状态与本地存储
  */
@@ -98,6 +99,34 @@ describe('useTableSettings 合计的位置', () => {
     second.settings.resetDefault()
     expect(second.settings.totalsPlacement.value).toBe('footer')
     second.stop()
+  })
+})
+
+describe('useTableSettings 手机上的排法', () => {
+  it('缺省卡片；改成表格随「保存」落地，「恢复默认」回到卡片', () => {
+    const first = setup('mobile-test')
+    expect(first.settings.mobileLayout.value).toBe('cards')
+    first.settings.setMobileLayout('table')
+    first.settings.save()
+    expect(storage.get<{ mobileLayout?: string }>('xh:table-settings:mobile-test')?.mobileLayout).toBe('table')
+    first.stop()
+
+    const second = setup('mobile-test')
+    expect(second.settings.mobileLayout.value).toBe('table')
+    second.settings.resetDefault()
+    expect(second.settings.mobileLayout.value).toBe('cards')
+    second.stop()
+  })
+
+  it('存下的设置没有这一项时按卡片读', () => {
+    storage.set('xh:table-settings:mobile-missing', {
+      columns: [
+        { key: 'name', visible: true },
+      ],
+    })
+    const { settings, stop } = setup('mobile-missing')
+    expect(settings.mobileLayout.value).toBe('cards')
+    stop()
   })
 })
 

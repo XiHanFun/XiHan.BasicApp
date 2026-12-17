@@ -4,12 +4,18 @@
 -->
 
 <script setup lang="ts" generic="TRow extends object">
-import type { TableColumnDef, TableRowDef, TableSelection, TableSortDescriptor } from '@xihan-ui/headless'
+import type { CheckboxCheckedState, TableColumnDef, TableRowDef, TableSelection, TableSortDescriptor } from '@xihan-ui/headless'
 import type { VNodeChild } from 'vue'
 import type { ListFieldSchema, SchemaColumn, SchemaSortRule } from './types'
 import type { TableTotalsPlacement } from './useTableSettings'
 import {
   XhButton,
+  XhCardContent,
+  XhCardHeader,
+  XhCardRoot,
+  XhCheckbox,
+  XhSpinner,
+  XhSpinnerLabel,
   XhTableBody,
   XhTableCell,
   XhTableColumnHeader,
@@ -26,7 +32,7 @@ import {
   XhTableSelectAllTrigger,
   XhTableSortTrigger,
 } from '@xihan-ui/vue'
-import { computed, mergeProps, ref } from 'vue'
+import { computed, mergeProps, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useIsMobile } from '~/composables'
 import { Icon } from '~/iconify'
@@ -39,6 +45,8 @@ import { useRowPeek } from './useRowPeek'
 
 /**
  * 列表页的表格区：表格占满中段并在内部滚动，分页栏固定在底部
+ *
+ * cards 时一行排成一张卡片（手机上用），列名与值逐行排开，不用横向滚动
  */
 defineOptions({ name: 'SchemaTablePanel' })
 
@@ -99,6 +107,8 @@ const props = withDefaults(defineProps<{
   rowExpandable?: (row: TRow) => boolean
   /** 逐行附加属性（class / style / 事件），主从页用它做整行点选与当前行高亮 */
   rowProps?: (row: TRow, rowIndex: number) => Record<string, unknown>
+  /** 一行排成一张卡片：卡头放勾选、序号与行操作，正文逐行排列名与值 */
+  cards?: boolean
 }>(), {
   loading: false,
   rowKey: 'basicId',
@@ -126,6 +136,7 @@ const props = withDefaults(defineProps<{
   renderExpand: undefined,
   rowExpandable: undefined,
   rowProps: undefined,
+  cards: false,
 })
 const emit = defineEmits<{
   'update:page': [value: number]
@@ -244,6 +255,53 @@ const flatRows = computed<FlatRow[]>(() => {
   walk(props.data, 0, '')
   return out
 })
+
+// ── 卡片 ──────────────────────────────────────────────────────────────
+/** 卡片正文逐行排的列；操作列收进卡头 */
+const cardColumns = computed(() => props.columns.filter(column => column.key !== ACTION_COL))
+const actionColumn = computed(() => props.columns.find(column => column.key === ACTION_COL))
+/** 卡头里有东西才出卡头 */
+const cardHead = computed(() => props.selectable || props.showIndex || props.tree || !!actionColumn.value || !!props.renderExpand)
+
+const checkedSet = computed(() => new Set(props.checkedKeys.map(String)))
+
+/** 卡片没有列头，本页全选放在列表顶上：一部分勾上时是半选 */
+const allChecked = computed<CheckboxCheckedState>(() => {
+  const count = flatRows.value.filter(r => checkedSet.value.has(r.key)).length
+  if (count === 0)
+    return false
+  return count === flatRows.value.length
+    ? true
+    : 'indeterminate'
+})
+
+function toggleAll(checked: CheckboxCheckedState): void {
+  emit('update:checkedKeys', checked === true
+    ? flatRows.value.map(r => r.key)
+    : [])
+}
+
+function toggleCard(key: string, checked: CheckboxCheckedState): void {
+  const rest = props.checkedKeys.map(String).filter(k => k !== key)
+  emit('update:checkedKeys', checked === true
+    ? [...rest, key]
+    : rest)
+}
+
+/** 卡片下方展开的详情（renderExpand） */
+const cardDetailOpen = ref<Set<string>>(new Set())
+function toggleCardDetail(key: string): void {
+  const next = new Set(cardDetailOpen.value)
+  if (next.has(key))
+    next.delete(key)
+  else
+    next.add(key)
+  cardDetailOpen.value = next
+}
+
+/** 换页后从第一张卡片看起 */
+const cardsRef = ref<HTMLElement | null>(null)
+watch(() => props.page, () => cardsRef.value?.scrollTo({ top: 0 }))
 
 // ── 列 ────────────────────────────────────────────────────────────────
 /** 列首前缀：展开列、多选列、序号列（按需依次插入到数据列之前） */
@@ -393,6 +451,10 @@ const totalsShown = ref(true)
 const footerTotals = computed(() => hasTotals.value && props.totalsPlacement === 'footer' && totalsShown.value
   ? props.totals
   : [])
+/** 卡片没有表尾，合计一律点按钮浮出 */
+const totalsButtonPlacement = computed<TableTotalsPlacement>(() => props.cards
+  ? 'popover'
+  : props.totalsPlacement)
 
 /** 合计行里写「合计」的那一格：第一个没有合计的数据列，每列都有合计时是序号列 */
 const totalsLabelKey = computed(() =>
@@ -427,7 +489,101 @@ function rowAttrs(row: TRow, rowIndex: number) {
 <template>
   <!-- 定高 flex 列：表格占满中段并在内部滚动，分页栏固定底部，整体不撑破父容器 -->
   <div class="xh-table-panel">
+    <!-- 卡片：一行一张，卡头放勾选、序号与行操作，正文逐行排列名与值；与表格占同一块、自己纵向滚动 -->
+    <div
+      v-if="cards"
+      ref="cardsRef"
+      class="xh-table-cards"
+      :data-density="density"
+      :aria-busy="loading || undefined"
+    >
+      <div v-if="selectable && flatRows.length" class="xh-table-cards__bar">
+        <XhCheckbox :checked="allChecked" data-guide="schema.select" @update:checked="toggleAll">
+          {{ t('component.schema_table.select_all') }}
+        </XhCheckbox>
+      </div>
+      <ul v-if="flatRows.length" class="xh-table-cards__list" :data-loading="loading || undefined">
+        <li
+          v-for="(item, rowIndex) in flatRows"
+          :key="item.key"
+          :style="item.level ? { marginInlineStart: `calc(${item.level} * var(--xh-space-4))` } : undefined"
+        >
+          <!-- 第一张带上引导锚点：与表格第一行同名，页面引导照样找得到 -->
+          <XhCardRoot
+            class="xh-table-card"
+            :data-selected="checkedSet.has(item.key) || undefined"
+            :data-guide="rowIndex === 0 ? 'schema.first-row' : undefined"
+            v-bind="rowProps?.(item.row, rowIndex)"
+          >
+            <XhCardHeader v-if="cardHead">
+              <div class="xh-table-card__head">
+                <XhCheckbox
+                  v-if="selectable"
+                  :checked="checkedSet.has(item.key)"
+                  :aria-label="t('component.schema_table.select_row', { index: item.indexLabel })"
+                  @update:checked="(value: CheckboxCheckedState) => toggleCard(item.key, value)"
+                />
+                <XhButton
+                  v-if="tree && item.branch"
+                  variant="ghost"
+                  size="sm"
+                  icon-only
+                  class="xh-table-panel__tree-toggle"
+                  :aria-expanded="isTreeOpen(item.key)"
+                  :aria-label="isTreeOpen(item.key) ? t('component.schema_table.tree_collapse') : t('component.schema_table.tree_expand')"
+                  @click="toggleTreeRow(item.key)"
+                >
+                  <Icon :icon="isTreeOpen(item.key) ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+                </XhButton>
+                <span v-if="showIndex" class="xh-table-card__index">
+                  {{ t('component.schema_table.index') }} {{ item.indexLabel }}
+                </span>
+                <span class="xh-table-card__head-end">
+                  <XhButton
+                    v-if="renderExpand && (rowExpandable?.(item.row) ?? true)"
+                    variant="ghost"
+                    size="sm"
+                    icon-only
+                    :aria-expanded="cardDetailOpen.has(item.key)"
+                    :aria-label="cardDetailOpen.has(item.key) ? t('component.schema_table.detail_collapse') : t('component.schema_table.detail_expand')"
+                    @click="toggleCardDetail(item.key)"
+                  >
+                    <Icon :icon="cardDetailOpen.has(item.key) ? 'lucide:chevron-up' : 'lucide:chevron-down'" />
+                  </XhButton>
+                  <span v-if="actionColumn" :data-guide-cell="rowIndex === 0 ? actionColumn.key : undefined">
+                    <VNodeRender :content="actionColumn.render(item.row, rowIndex)" />
+                  </span>
+                </span>
+              </div>
+            </XhCardHeader>
+            <XhCardContent>
+              <dl class="xh-table-card__fields">
+                <div v-for="column in cardColumns" :key="column.key" class="xh-table-card__field">
+                  <dt>{{ column.title }}</dt>
+                  <dd :data-guide-cell="rowIndex === 0 ? column.key : undefined">
+                    <VNodeRender :content="column.render(item.row, rowIndex)" />
+                  </dd>
+                </div>
+              </dl>
+              <div v-if="renderExpand && cardDetailOpen.has(item.key)" class="xh-table-card__detail">
+                <VNodeRender :content="renderExpand(item.row)" />
+              </div>
+            </XhCardContent>
+          </XhCardRoot>
+        </li>
+      </ul>
+      <div v-else-if="loading" class="xh-table-cards__state">
+        <XhSpinner size="sm" :label="t('component.schema_table.loading')">
+          <XhSpinnerLabel />
+        </XhSpinner>
+      </div>
+      <p v-else class="xh-table-cards__state">
+        {{ t('component.schema_table.empty') }}
+      </p>
+    </div>
+
     <XhTableRoot
+      v-else
       :key="remountKey"
       class="xh-table-panel__grid"
       :columns="tableColumns"
@@ -578,7 +734,7 @@ function rowAttrs(row: TRow, rowIndex: number) {
           v-model:shown="totalsShown"
           :columns="totalsColumns"
           :totals="totals"
-          :placement="totalsPlacement"
+          :placement="totalsButtonPlacement"
         />
         <slot name="footer-actions" />
       </div>
@@ -665,6 +821,146 @@ function rowAttrs(row: TRow, rowIndex: number) {
   inline-size: var(--xh-glyph-size-sm);
   block-size: var(--xh-glyph-size-sm);
   margin-inline-end: var(--xh-space-1);
+}
+
+/* 卡片列表：占表格那一块，自己纵向滚动；字段行距随密度 */
+.xh-table-cards {
+  --xh-table-card-field-py: var(--xh-space-1_5);
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 键盘聚焦、跳到某张卡时让出顶上全选条的高度（一行字 + 条的下内衬），卡头不被它盖住 */
+  scroll-padding-block-start: calc(1lh + var(--xh-space-2) + var(--xh-space-1));
+}
+
+.xh-table-cards[data-density='sm'] {
+  --xh-table-card-field-py: var(--xh-space-1);
+}
+
+.xh-table-cards[data-density='lg'] {
+  --xh-table-card-field-py: var(--xh-space-2_5);
+}
+
+/* 全选条：贴在列表顶上，滚动时不走 */
+.xh-table-cards__bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding-block-end: var(--xh-space-2);
+  background: var(--xh-bg-surface);
+}
+
+.xh-table-cards__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--xh-space-2_5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--xh-motion-duration-micro) var(--xh-motion-ease-enter);
+}
+
+/* 已有卡片时重新取数：留着上一帧淡下、不接指针，取完再淡回，与表格一致 */
+.xh-table-cards__list[data-loading] {
+  opacity: var(--xh-state-disabled-opacity);
+  pointer-events: none;
+}
+
+/* 加载中与暂无数据：与表格的占位同一副，居中、次级色 */
+.xh-table-cards__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding-block: var(--xh-space-6);
+  font-size: var(--xh-font-size-sm);
+  color: var(--xh-fg-muted);
+}
+
+/* 卡片：内衬收一档；勾上的与表格勾选行同一种品牌淡底 */
+.xh-table-card {
+  --xh-card-p: var(--xh-space-3);
+
+  transition: background-color var(--xh-motion-duration-micro) var(--xh-motion-ease-enter);
+}
+
+.xh-table-card[data-selected] {
+  --xh-card-bg: var(--xh-bg-brand-subtle);
+}
+
+.xh-table-card__head {
+  display: flex;
+  gap: var(--xh-space-2);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.xh-table-card__index {
+  font-size: var(--xh-font-size-sm);
+  font-weight: var(--xh-font-weight-medium);
+  color: var(--xh-fg-default);
+  white-space: nowrap;
+}
+
+/* 详情开关与行操作贴在卡头行尾 */
+.xh-table-card__head-end {
+  display: flex;
+  gap: var(--xh-space-1);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+/* 字段一行一个：列名在前、值靠行尾，长值折行不撑宽 */
+.xh-table-card__fields {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.xh-table-card__field {
+  display: flex;
+  gap: var(--xh-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  padding-block: var(--xh-table-card-field-py);
+  font-size: var(--xh-font-size-sm);
+}
+
+.xh-table-card__field + .xh-table-card__field {
+  border-block-start: var(--xh-stroke-thin) solid var(--xh-border-subtle);
+}
+
+.xh-table-card__field dt {
+  flex: none;
+  max-inline-size: 40%;
+  color: var(--xh-fg-muted);
+}
+
+.xh-table-card__field dd {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--xh-fg-default);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* 值是一块排好的内容（两行的用户信息、一排标签）时收到自身宽度、贴到行尾，与一行字的值对齐；
+   列的 render 不带本组件的 scope，用 :deep() 打进去 */
+.xh-table-card__field dd > :deep(:is(div, p, ul, ol)) {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
+.xh-table-card__detail {
+  margin-block-start: var(--xh-space-2);
+  padding-block-start: var(--xh-space-2);
+  border-block-start: var(--xh-stroke-thin) solid var(--xh-border-subtle);
 }
 
 /* 底部统计 + 分页：固定在底，不随表格滚动 */
