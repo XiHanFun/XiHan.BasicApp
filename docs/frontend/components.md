@@ -93,7 +93,7 @@ async function onSubmit() {
 | `SchemaPage` | Schema 驱动的列表页引擎，见 [Schema 驱动页面](./schema-page) |
 | `XDataTable` | 不走 Schema 的次级表格（抽屉、弹窗、面板里）：缺省 `md` 尺寸 + 列分隔线，与列表页同样式；传 `pagination` 出同款分页底栏，`selectable` 出勾选列，`max-height` 缺省 24rem；`rowKey` 缺省 `basicId`，行没有这个字段（契约行多用 `id`）时要显式传 `row-key`；大量只读行放 `shallowRef` |
 | `XPageShell` | 整屏页面外壳：`#header` 插槽吸顶，内容区内部滚动，不用 JS 定高 |
-| `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，小屏自动收窄）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
+| `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，字符串写完整的 CSS 长度如 `'80vw'`，小屏自动收窄）、`draggable`（按住标题栏拖动，键盘在标题栏的拖动把手上用方向键挪，缺省关）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
 | `XFieldLabel` | 字段名，可带 `help`（问号提示），与偏好设置各项同款 |
 | `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |

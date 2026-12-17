@@ -13,6 +13,7 @@ import {
   XhDialogBody,
   XhDialogCloseTrigger,
   XhDialogContent,
+  XhDialogDragTrigger,
   XhDialogFooter,
   XhDialogHeader,
   XhDialogRoot,
@@ -32,6 +33,11 @@ const props = withDefaults(defineProps<{
   title?: string
   /** 弹窗宽度：数字按 px（缺省 640px，小屏自动收窄） */
   width?: DialogWidth
+  /**
+   * 可拖动：按住标题栏挪动弹窗，键盘在标题栏的拖动把手上用方向键挪
+   * 弹窗始终留在视口内，每次打开从居中起
+   */
+  draggable?: boolean
   /** 保存按钮 loading */
   loading?: boolean
   /** 保存按钮禁用 */
@@ -62,6 +68,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   title: undefined,
   width: 640,
+  draggable: false,
   loading: false,
   saveDisabled: false,
   saveText: undefined,
@@ -94,6 +101,7 @@ function handleCancel() {
   <XhDialogRoot
     :open="show"
     :initial-focus="initialFocus ?? FIRST_CONTROL_SELECTOR"
+    :draggable="draggable"
     @update:open="(value: boolean) => emit('update:show', value)"
   >
     <XhDialogContent class="xh-edit-modal" :style="modalStyle">
@@ -103,6 +111,8 @@ function handleCancel() {
         <XhDialogTitle>
           {{ title }}
         </XhDialogTitle>
+        <!-- 拖动把手铺满标题栏，是键盘挪动弹窗的入口；初始焦点越过它 -->
+        <XhDialogDragTrigger v-if="draggable" />
       </XhDialogHeader>
       <XhDialogCloseTrigger />
 
