@@ -83,7 +83,7 @@ registerWelcomeHighlights({
   titleKey: 'report.welcome.title',
   descriptionKey: 'report.welcome.description',
   pointKeys: ['report.welcome.point_export', 'report.welcome.point_share'],
-  demo: () => import('./components/WelcomeDemo.vue'),
+  demo: () => import('./components/ReportWelcomeDemo.vue'),
   page: 'report.dashboards',
   action: { labelKey: 'report.welcome.action', to: '/report/dashboards' },
 })
@@ -179,7 +179,7 @@ onMounted(() => loop.start())
 ## 扩展与二次开发
 
 - **加一屏**：在模块的 `setup.ts` 里 `registerWelcomeHighlights(...)`，文案键补进模块十个区域的 `locales/<区域>.ts`，演示组件放在模块的 `components/` 下，用 `XArtboard` 包起来；要归进某一章，排序号取那一章的章节屏之后、下一章之前的空号，再用 `covers` 指明演示的是哪几条。
-- **章节演示的写法**：外层用 `DemoScene`（底部一排点亮正在演示的条目，名字用 `useDemoSteps` 取条目标题），按条换场用 `DemoSwap` 的具名插槽 `p0`、`p1`…，里面用 `DemoCard`、`DemoChip`、`DemoCode` 拼；演示里尽量只放代码里的名字、数字与图标，要说的话写在左侧文案里。
+- **章节演示的写法**：外层用 `WelcomeDemoScene`（底部一排点亮正在演示的条目，名字用 `useDemoSteps` 取条目标题），按条换场用 `WelcomeDemoSwap` 的具名插槽 `p0`、`p1`…，里面用 `WelcomeDemoCard`、`WelcomeDemoChip`、`WelcomeDemoCode` 拼；演示里尽量只放代码里的名字、数字与图标，要说的话写在左侧文案里。
 - **加一章**：登记一个带 `items` 的章节屏，排序号取整百；章号按出现的先后自动编，不用写进文案。
 - **替换壳层的某一屏**：用同一条版本线、同一个 `key` 再登记一次即覆盖；登记要在模块 `setup` 钩子里（应用挂载之前）做。
 - **只给部分人看**：优先用 `page`（跟随后端页面下发），其次 `permission`，都表达不了的再写 `when`。

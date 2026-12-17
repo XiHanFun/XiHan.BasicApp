@@ -101,7 +101,7 @@ async function onSubmit() {
 | `SchemaPage` | Schema 驱动的列表页引擎，见 [Schema 驱动页面](./schema-page) |
 | `XDataTable` | 不走 Schema 的次级表格（抽屉、弹窗、面板里）：缺省 `md` 尺寸 + 列分隔线，与列表页同样式；传 `pagination` 出同款分页底栏，`selectable` 出勾选列，`max-height` 缺省 24rem；`rowKey` 缺省 `basicId`，行没有这个字段（契约行多用 `id`）时要显式传 `row-key`；大量只读行放 `shallowRef` |
 | `XPageShell` | 整屏页面外壳：`#header` 插槽吸顶，内容区内部滚动，不用 JS 定高 |
-| `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，小屏自动收窄）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
+| `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，字符串写完整的 CSS 长度如 `'80vw'`，小屏自动收窄）、`draggable`（按住标题栏拖动，键盘在标题栏的拖动把手上用方向键挪，缺省关）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
 | `XFieldLabel` | 字段名，可带 `help`（问号提示），与偏好设置各项同款 |
 | `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |
@@ -139,8 +139,9 @@ async function onSubmit() {
 | --- | --- |
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
 | `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑 |
-| `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文） |
-| `NotificationContent` | 通知正文渲染（异步加载） |
+| `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文）；HTML 正文给字段传 `plain-text="htmlPlainText"`，摘要与字数按纯文字算 |
+| `XRichTextEditor` | 富文本编辑器（Tiptap，异步加载）：`v-model` 收发 HTML，清空后是空串；工具栏用组件库的工具条、色板与浮层，编辑区与 `NotificationContent` 的 HTML 正文共用一套排版（通知公告的 HTML 正文） |
+| `NotificationContent` | 通知正文渲染（异步加载）：HTML 正文先净化再显示 |
 | `XJsonBlock` | JSON 只读查看：按层展开、长串截断、限高滚动 |
 | `XChartInView` | 进入视口才挂载的图表壳（工作台），配合偏好里的「视口内动画」 |
 | `XArtboard` | 按固定的设计尺寸排版再整体缩放的画板（`columns` × `rows`，以 4 号间距为单位），给只当画面看的演示用，见[新版欢迎页](./welcome#演示组件) |
@@ -148,7 +149,7 @@ async function onSubmit() {
 | `XTooltip`、`XDropdown` | 提示与下拉菜单 |
 | `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
-公共组件里没有富文本编辑器与 JSON 编辑器：正文用 Markdown 编辑器，代码与模板用 `XCodeEditor`。
+公共组件里没有 JSON 编辑器：JSON 只读查看用 `XJsonBlock`，代码与模板用 `XCodeEditor`。
 
 ### 命令式服务
 
@@ -195,7 +196,7 @@ async function onSubmit() {
 
 加一个公共组件：
 
-1. 在 `packages/components/common/` 建 `X<名字>.vue`，文件以版权头开头，`defineOptions({ name: 'X<名字>' })`；
+1. 在 `packages/components/common/` 建 `X<名字>.vue`，文件以版权头开头，`defineOptions({ name: 'X<名字>' })`：文件名就是组件名（ESLint 的 `vue/match-component-file-name` 守护），`defineOptions` 正上方写一段 JSDoc，首句说它是什么，空一行再写用法上的约束；
 2. 在 `packages/components/common/index.ts` 导出；
 3. 文案写进壳层的 10 个区域文件（`packages/locales/langs/`），样式只取 `--xh-*` 令牌；
 4. 测试放 `packages/components/tests/common/`，命名 `*.spec.ts`。
@@ -697,7 +698,7 @@ pnpm build
 | 门禁 | 检查 |
 | --- | --- |
 | `type-check` | `vue-tsc --noEmit` |
-| `lint` | oxlint + eslint（`@antfu/eslint-config`）+ stylelint（`.css` 与 `.vue` 的 `<style>`）；`packages/` 不得引用 `@/` |
+| `lint` | oxlint + eslint（`@antfu/eslint-config`）+ stylelint（`.css` 与 `.vue` 的 `<style>`）；`packages/` 不得引用 `@/`；组件的文件名与 `defineOptions` 的 `name` 一致（页面除外） |
 | `px:check` | 裸 px 按文件计数：样式、模板（行内 style、Tailwind 任意值）与脚本都算（`scripts/px-allowlist.json`，`--update` 收紧） |
 | `token:check` | 引用的 `--xh-*` 令牌在已安装的组件库里存在 |
 | `i18n:check` | 各区域键集对称；源码静态引用的 `t('…')` 键存在；附加语言（`src/languages`）没有多出来的键 |
@@ -756,7 +757,7 @@ pnpm e2e
 
 - **先定契约再分工**：跨前后端的功能，先把操作 ID、请求 / 响应、权限码、页面登记和错误码定下来并导出契约，前后端再并行；前端可以先用 `configureRequest({ fetch })` 的假响应写单测。
 - **用代码生成起页面骨架**：代码生成的前端模板（后端 `CodeGeneration/Seeds/Templates/Frontend/*.sbn`）按本页的写法出页面与 schema，适合大批量的增删改查页；生成后照常按门禁收口（见[代码生成](../backend/code-generation)）。
-- **一个页面一组文件**：`index.vue`、`use-<页面>.ts`、需要时再拆子组件到 `components/`；测试跟着子路径放，找起来不费劲。
+- **一个页面一组文件**：`index.vue`、`use-<页面>.ts`、需要时再拆子组件到 `components/`；子组件的文件名就是组件名、带模块前缀（如 `CodegenTablePanel.vue`），`defineOptions` 上方一段说明写它是什么；测试跟着子路径放，找起来不费劲。
 - **别把门禁当噪音**：`px-allowlist.json` 只许减不许增，`permissions:check` 报错说明权限码对不上后端，都应该修代码而不是放宽规则。
 - **改了列表页引擎、登录、壳层或路由，跑一遍 `pnpm e2e`**：单测覆盖不到跨页面的主干流程。
 
@@ -2628,7 +2629,7 @@ async function onSubmit() {
   visible: row => editor.isOwn(asRow(row)), permission: 'settings.configs.update' }
 ```
 
-- `scope: 'page' | 'row' | 'batch'`：分别出现在工具栏、行操作菜单、勾选后的批量浮条。
+- `scope: 'page' | 'row' | 'batch'`：分别出现在工具栏、行操作菜单、勾选后的批量浮条。批量浮条在页脚，电脑上一排按钮，按钮多时折行；手机上批量启停、页面声明的批量操作与批量删除收进一颗「批量操作」菜单，删除在最后。
 - `tone`（组件库语气，如 `brand`、`danger`、`warning`）、`confirm` 与 `confirmText`（行级可传函数，写明操作对象）、`disabled`。
 - `permission` 直接填操作的权限码，没有权限的按钮不显示。
 - `visible` 处理业务上的可见性，例如租户看到平台参数只能「覆盖此参数」，不能编辑。
@@ -2736,6 +2737,16 @@ export function configsResource(): SchemaResource<ConfigRow> {
 - 本地 CSV 导出整棵树。
 
 菜单、部门页是树表。代码生成器也带树表模板（`TreePage.sbn` / `TreeSchema.sbn`），生成的页面与手写的同构。
+
+## 手机上排成卡片
+
+屏幕宽度不到 768px（手机）时，列表一行排成一张卡片：卡头是勾选框、序号与行操作的「更多」，正文一行一个字段，列名在左、值靠右，按表格设置里的显隐与顺序排；列再多也只上下滑动，不用左右拖。页面不用另写什么，字段的 `render` 照用。
+
+- 本页全选在卡片列表顶上，滚动时贴在顶部；勾上的卡片换成品牌淡底，批量操作在页脚的「批量操作」菜单里。
+- 树表的卡片按层级缩进，展开开关在卡头；有 `renderExpand` 的卡头多一颗开关，详情接在正文下面。
+- 卡片没有列头，排序用表格设置里每列的升 / 降箭头；合计一律点分页栏的「合计」浮出。
+- 页面传了 `rowProps` 的（主从页点行看明细），属性落在卡片上，点卡片与点行一样；当前行的样式要对卡片也生效，在同一个类上再写 `--xh-card-bg`。
+- 表格设置的第一项「手机显示」可以改回表格，只在手机上出现，保存后随表格设置同步。
 
 ## 导出与导入
 
@@ -3154,7 +3165,7 @@ registerWelcomeHighlights({
   titleKey: 'report.welcome.title',
   descriptionKey: 'report.welcome.description',
   pointKeys: ['report.welcome.point_export', 'report.welcome.point_share'],
-  demo: () => import('./components/WelcomeDemo.vue'),
+  demo: () => import('./components/ReportWelcomeDemo.vue'),
   page: 'report.dashboards',
   action: { labelKey: 'report.welcome.action', to: '/report/dashboards' },
 })
@@ -3250,7 +3261,7 @@ onMounted(() => loop.start())
 ## 扩展与二次开发
 
 - **加一屏**：在模块的 `setup.ts` 里 `registerWelcomeHighlights(...)`，文案键补进模块十个区域的 `locales/<区域>.ts`，演示组件放在模块的 `components/` 下，用 `XArtboard` 包起来；要归进某一章，排序号取那一章的章节屏之后、下一章之前的空号，再用 `covers` 指明演示的是哪几条。
-- **章节演示的写法**：外层用 `DemoScene`（底部一排点亮正在演示的条目，名字用 `useDemoSteps` 取条目标题），按条换场用 `DemoSwap` 的具名插槽 `p0`、`p1`…，里面用 `DemoCard`、`DemoChip`、`DemoCode` 拼；演示里尽量只放代码里的名字、数字与图标，要说的话写在左侧文案里。
+- **章节演示的写法**：外层用 `WelcomeDemoScene`（底部一排点亮正在演示的条目，名字用 `useDemoSteps` 取条目标题），按条换场用 `WelcomeDemoSwap` 的具名插槽 `p0`、`p1`…，里面用 `WelcomeDemoCard`、`WelcomeDemoChip`、`WelcomeDemoCode` 拼；演示里尽量只放代码里的名字、数字与图标，要说的话写在左侧文案里。
 - **加一章**：登记一个带 `items` 的章节屏，排序号取整百；章号按出现的先后自动编，不用写进文案。
 - **替换壳层的某一屏**：用同一条版本线、同一个 `key` 再登记一次即覆盖；登记要在模块 `setup` 钩子里（应用挂载之前）做。
 - **只给部分人看**：优先用 `page`（跟随后端页面下发），其次 `permission`，都表达不了的再写 `when`。

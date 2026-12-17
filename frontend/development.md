@@ -217,7 +217,7 @@ pnpm build
 | 门禁 | 检查 |
 | --- | --- |
 | `type-check` | `vue-tsc --noEmit` |
-| `lint` | oxlint + eslint（`@antfu/eslint-config`）+ stylelint（`.css` 与 `.vue` 的 `<style>`）；`packages/` 不得引用 `@/` |
+| `lint` | oxlint + eslint（`@antfu/eslint-config`）+ stylelint（`.css` 与 `.vue` 的 `<style>`）；`packages/` 不得引用 `@/`；组件的文件名与 `defineOptions` 的 `name` 一致（页面除外） |
 | `px:check` | 裸 px 按文件计数：样式、模板（行内 style、Tailwind 任意值）与脚本都算（`scripts/px-allowlist.json`，`--update` 收紧） |
 | `token:check` | 引用的 `--xh-*` 令牌在已安装的组件库里存在 |
 | `i18n:check` | 各区域键集对称；源码静态引用的 `t('…')` 键存在；附加语言（`src/languages`）没有多出来的键 |
@@ -276,7 +276,7 @@ pnpm e2e
 
 - **先定契约再分工**：跨前后端的功能，先把操作 ID、请求 / 响应、权限码、页面登记和错误码定下来并导出契约，前后端再并行；前端可以先用 `configureRequest({ fetch })` 的假响应写单测。
 - **用代码生成起页面骨架**：代码生成的前端模板（后端 `CodeGeneration/Seeds/Templates/Frontend/*.sbn`）按本页的写法出页面与 schema，适合大批量的增删改查页；生成后照常按门禁收口（见[代码生成](../backend/code-generation)）。
-- **一个页面一组文件**：`index.vue`、`use-<页面>.ts`、需要时再拆子组件到 `components/`；测试跟着子路径放，找起来不费劲。
+- **一个页面一组文件**：`index.vue`、`use-<页面>.ts`、需要时再拆子组件到 `components/`；子组件的文件名就是组件名、带模块前缀（如 `CodegenTablePanel.vue`），`defineOptions` 上方一段说明写它是什么；测试跟着子路径放，找起来不费劲。
 - **别把门禁当噪音**：`px-allowlist.json` 只许减不许增，`permissions:check` 报错说明权限码对不上后端，都应该修代码而不是放宽规则。
 - **改了列表页引擎、登录、壳层或路由，跑一遍 `pnpm e2e`**：单测覆盖不到跨页面的主干流程。
 

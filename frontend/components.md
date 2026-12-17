@@ -95,7 +95,7 @@ async function onSubmit() {
 | `SchemaPage` | Schema 驱动的列表页引擎，见 [Schema 驱动页面](./schema-page) |
 | `XDataTable` | 不走 Schema 的次级表格（抽屉、弹窗、面板里）：缺省 `md` 尺寸 + 列分隔线，与列表页同样式；传 `pagination` 出同款分页底栏，`selectable` 出勾选列，`max-height` 缺省 24rem；`rowKey` 缺省 `basicId`，行没有这个字段（契约行多用 `id`）时要显式传 `row-key`；大量只读行放 `shallowRef` |
 | `XPageShell` | 整屏页面外壳：`#header` 插槽吸顶，内容区内部滚动，不用 JS 定高 |
-| `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，小屏自动收窄）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
+| `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，字符串写完整的 CSS 长度如 `'80vw'`，小屏自动收窄）、`draggable`（按住标题栏拖动，键盘在标题栏的拖动把手上用方向键挪，缺省关）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
 | `XFieldLabel` | 字段名，可带 `help`（问号提示），与偏好设置各项同款 |
 | `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |
@@ -133,8 +133,9 @@ async function onSubmit() {
 | --- | --- |
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
 | `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑 |
-| `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文） |
-| `NotificationContent` | 通知正文渲染（异步加载） |
+| `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文）；HTML 正文给字段传 `plain-text="htmlPlainText"`，摘要与字数按纯文字算 |
+| `XRichTextEditor` | 富文本编辑器（Tiptap，异步加载）：`v-model` 收发 HTML，清空后是空串；工具栏用组件库的工具条、色板与浮层，编辑区与 `NotificationContent` 的 HTML 正文共用一套排版（通知公告的 HTML 正文） |
+| `NotificationContent` | 通知正文渲染（异步加载）：HTML 正文先净化再显示 |
 | `XJsonBlock` | JSON 只读查看：按层展开、长串截断、限高滚动 |
 | `XChartInView` | 进入视口才挂载的图表壳（工作台），配合偏好里的「视口内动画」 |
 | `XArtboard` | 按固定的设计尺寸排版再整体缩放的画板（`columns` × `rows`，以 4 号间距为单位），给只当画面看的演示用，见[新版欢迎页](./welcome#演示组件) |
@@ -142,7 +143,7 @@ async function onSubmit() {
 | `XTooltip`、`XDropdown` | 提示与下拉菜单 |
 | `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
-公共组件里没有富文本编辑器与 JSON 编辑器：正文用 Markdown 编辑器，代码与模板用 `XCodeEditor`。
+公共组件里没有 JSON 编辑器：JSON 只读查看用 `XJsonBlock`，代码与模板用 `XCodeEditor`。
 
 ### 命令式服务
 
@@ -189,7 +190,7 @@ async function onSubmit() {
 
 加一个公共组件：
 
-1. 在 `packages/components/common/` 建 `X<名字>.vue`，文件以版权头开头，`defineOptions({ name: 'X<名字>' })`；
+1. 在 `packages/components/common/` 建 `X<名字>.vue`，文件以版权头开头，`defineOptions({ name: 'X<名字>' })`：文件名就是组件名（ESLint 的 `vue/match-component-file-name` 守护），`defineOptions` 正上方写一段 JSDoc，首句说它是什么，空一行再写用法上的约束；
 2. 在 `packages/components/common/index.ts` 导出；
 3. 文案写进壳层的 10 个区域文件（`packages/locales/langs/`），样式只取 `--xh-*` 令牌；
 4. 测试放 `packages/components/tests/common/`，命名 `*.spec.ts`。
