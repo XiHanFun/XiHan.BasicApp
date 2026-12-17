@@ -365,6 +365,7 @@ export default {
       batch_delete_title: 'Eliminar en lote',
       batch_disable: 'Desactivar en lote',
       batch_enable: 'Activar en lote',
+      batch_menu: 'Acciones en lote',
       batch_status_confirm: 'Confirmar {label}',
       cancel: 'Cancelar',
       clear_selection: 'Borrar selección',

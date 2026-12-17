@@ -365,6 +365,7 @@ export default {
       batch_delete_title: '一括削除',
       batch_disable: '一括無効化',
       batch_enable: '一括有効化',
+      batch_menu: '一括操作',
       batch_status_confirm: '{label}を確定',
       cancel: 'キャンセル',
       clear_selection: '選択を解除',

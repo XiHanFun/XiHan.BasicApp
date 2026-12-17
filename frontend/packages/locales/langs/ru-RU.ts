@@ -365,6 +365,7 @@ export default {
       batch_delete_title: 'Массовое удаление',
       batch_disable: 'Массово отключить',
       batch_enable: 'Массово включить',
+      batch_menu: 'Массовые действия',
       batch_status_confirm: 'Подтвердить: {label}',
       cancel: 'Отмена',
       clear_selection: 'Снять выделение',

@@ -974,10 +974,11 @@ function rowAttrs(row: TRow, rowIndex: number) {
   padding-top: var(--xh-space-2);
 }
 
-/* 左侧：统计 + 批量浮条 */
+/* 左侧：统计 + 批量浮条；放不下一行时批量浮条折到统计下面，不被页脚裁掉 */
 .xh-table-panel__footer-left {
   display: flex;
-  gap: var(--xh-space-3);
+  flex-wrap: wrap;
+  gap: var(--xh-space-2) var(--xh-space-3);
   align-items: center;
   min-width: 0;
 }

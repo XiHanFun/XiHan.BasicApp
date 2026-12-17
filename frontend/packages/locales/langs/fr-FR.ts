@@ -365,6 +365,7 @@ export default {
       batch_delete_title: 'Supprimer en lot',
       batch_disable: 'Désactiver en lot',
       batch_enable: 'Activer en lot',
+      batch_menu: 'Actions en lot',
       batch_status_confirm: 'Confirmer : {label}',
       cancel: 'Annuler',
       clear_selection: 'Effacer la sélection',

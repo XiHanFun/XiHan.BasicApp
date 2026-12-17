@@ -18,7 +18,10 @@ import { usePermission } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppContext, useAppStore } from '~/stores'
 import { deepClone } from '~/utils'
+import { VNodeRender } from '../common/VNodeRender'
 import XIconButton from '../common/XIconButton.vue'
+import { actionMenuPrefix } from './action-menu'
+import { actionMenuTone } from './action-tone'
 import { schemaGuideChapter, schemaPageGuideChapter } from './guide'
 import { formatFieldText } from './renderer'
 import { renderRowActionMenu } from './row-action-menu'
@@ -465,6 +468,54 @@ function handleBatchStatus(enabled: boolean) {
       }
     },
   })
+}
+
+/** 内置批量操作在菜单里的键，与页面声明的批量操作分开 */
+const BATCH_MENU_ENABLE = '__batch_enable__'
+const BATCH_MENU_DISABLE = '__batch_disable__'
+const BATCH_MENU_DELETE = '__batch_delete__'
+
+/** 手机上一排按钮放不下：批量启停、页面声明的批量操作与批量删除收进一颗「批量操作」菜单，删除放最后 */
+const batchMenuOptions = computed<MenuNode[]>(() => [
+  ...(canBatchStatus.value
+    ? [
+        {
+          value: BATCH_MENU_ENABLE,
+          label: t('component.schema_page.batch_enable'),
+        },
+        {
+          value: BATCH_MENU_DISABLE,
+          label: t('component.schema_page.batch_disable'),
+          tone: 'warning' as const,
+        },
+      ]
+    : []),
+  ...batchActions.value.map(action => ({
+    value: action.key,
+    label: action.title,
+    tone: actionMenuTone(action.tone),
+  })),
+  ...(canBatchRemove.value
+    ? [
+        {
+          value: BATCH_MENU_DELETE,
+          label: t('component.schema_page.batch_delete'),
+          tone: 'danger' as const,
+        },
+      ]
+    : []),
+])
+const batchMenuPrefix = computed(() => actionMenuPrefix(batchActions.value))
+
+function onBatchMenuSelect(value: string) {
+  if (value === BATCH_MENU_ENABLE)
+    handleBatchStatus(true)
+  else if (value === BATCH_MENU_DISABLE)
+    handleBatchStatus(false)
+  else if (value === BATCH_MENU_DELETE)
+    handleBatchRemove()
+  else
+    onBatchAction(value)
 }
 
 function reload() {
@@ -993,49 +1044,70 @@ const skeletonColumns = computed(() => {
                 <XhButton variant="ghost" size="sm" @click="clearSelection">
                   {{ t('component.schema_page.clear_selection') }}
                 </XhButton>
-                <XhButton
-                  v-if="canBatchStatus"
-                  size="sm"
-                  variant="solid"
-                  tone="success"
-                  :loading="batchStatusUpdating"
-                  @click="handleBatchStatus(true)"
+                <!-- 手机上一排按钮放不下，收进一颗菜单（与行上的「更多」同款）；菜单按落定那一侧的可用高度铺开 -->
+                <XhMenuRoot
+                  v-if="isMobile && batchMenuOptions.length"
+                  trigger-as-child
+                  fit-available-height
+                  :collection="batchMenuOptions"
+                  @item-select="(details: { value: string }) => onBatchMenuSelect(details.value)"
                 >
-                  <XhButtonIndicator />
-                  <XhButtonLabel>{{ t('component.schema_page.batch_enable') }}</XhButtonLabel>
-                </XhButton>
-                <XhButton
-                  v-if="canBatchStatus"
-                  size="sm"
-                  variant="solid"
-                  tone="warning"
-                  :loading="batchStatusUpdating"
-                  @click="handleBatchStatus(false)"
-                >
-                  <XhButtonIndicator />
-                  <XhButtonLabel>{{ t('component.schema_page.batch_disable') }}</XhButtonLabel>
-                </XhButton>
-                <XhButton
-                  v-if="canBatchRemove"
-                  size="sm"
-                  variant="solid"
-                  tone="danger"
-                  :loading="batchRemoving"
-                  @click="handleBatchRemove"
-                >
-                  <XhButtonIndicator />
-                  <XhButtonLabel>{{ t('component.schema_page.batch_delete') }}</XhButtonLabel>
-                </XhButton>
-                <XhButton
-                  v-for="action in batchActions"
-                  :key="action.key"
-                  size="sm"
-                  variant="outline"
-                  :tone="action.tone ?? 'neutral'"
-                  @click="onBatchAction(action.key)"
-                >
-                  {{ action.title }}
-                </XhButton>
+                  <template #trigger>
+                    <XhButton size="sm" variant="outline" :loading="batchStatusUpdating || batchRemoving">
+                      <XhButtonIndicator />
+                      <XhButtonLabel>{{ t('component.schema_page.batch_menu') }}</XhButtonLabel>
+                      <Icon icon="lucide:chevron-down" />
+                    </XhButton>
+                  </template>
+                  <template v-if="batchMenuPrefix" #item-prefix="node">
+                    <VNodeRender :content="batchMenuPrefix!(node)" />
+                  </template>
+                </XhMenuRoot>
+                <template v-else>
+                  <XhButton
+                    v-if="canBatchStatus"
+                    size="sm"
+                    variant="solid"
+                    tone="success"
+                    :loading="batchStatusUpdating"
+                    @click="handleBatchStatus(true)"
+                  >
+                    <XhButtonIndicator />
+                    <XhButtonLabel>{{ t('component.schema_page.batch_enable') }}</XhButtonLabel>
+                  </XhButton>
+                  <XhButton
+                    v-if="canBatchStatus"
+                    size="sm"
+                    variant="solid"
+                    tone="warning"
+                    :loading="batchStatusUpdating"
+                    @click="handleBatchStatus(false)"
+                  >
+                    <XhButtonIndicator />
+                    <XhButtonLabel>{{ t('component.schema_page.batch_disable') }}</XhButtonLabel>
+                  </XhButton>
+                  <XhButton
+                    v-if="canBatchRemove"
+                    size="sm"
+                    variant="solid"
+                    tone="danger"
+                    :loading="batchRemoving"
+                    @click="handleBatchRemove"
+                  >
+                    <XhButtonIndicator />
+                    <XhButtonLabel>{{ t('component.schema_page.batch_delete') }}</XhButtonLabel>
+                  </XhButton>
+                  <XhButton
+                    v-for="action in batchActions"
+                    :key="action.key"
+                    size="sm"
+                    variant="outline"
+                    :tone="action.tone ?? 'neutral'"
+                    @click="onBatchAction(action.key)"
+                  >
+                    {{ action.title }}
+                  </XhButton>
+                </template>
               </div>
             </template>
           </SchemaTablePanel>
@@ -1143,8 +1215,10 @@ const skeletonColumns = computed(() => {
   border-radius: var(--xh-shape-inset);
 }
 
+/* 按钮多、文案长时自己折行，不撑出页脚 */
 .xh-batch-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--xh-space-2);
   align-items: center;
 }

@@ -365,6 +365,7 @@ export default {
       batch_delete_title: '批次刪除',
       batch_disable: '批次關閉',
       batch_enable: '批次啟用',
+      batch_menu: '批次操作',
       batch_status_confirm: '確認{label}',
       cancel: '取消操作',
       clear_selection: '清空選擇',

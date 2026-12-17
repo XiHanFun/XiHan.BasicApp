@@ -365,6 +365,7 @@ export default {
       batch_delete_title: '일괄 삭제',
       batch_disable: '일괄 비활성화',
       batch_enable: '일괄 활성화',
+      batch_menu: '일괄 작업',
       batch_status_confirm: '{label} 확인',
       cancel: '취소',
       clear_selection: '선택 해제',

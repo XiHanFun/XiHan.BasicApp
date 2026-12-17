@@ -365,6 +365,7 @@ export default {
       batch_delete_title: 'Massenlöschung',
       batch_disable: 'Massendeaktivierung',
       batch_enable: 'Massenaktivierung',
+      batch_menu: 'Massenaktionen',
       batch_status_confirm: '{label} bestätigen',
       cancel: 'Abbrechen',
       clear_selection: 'Auswahl aufheben',

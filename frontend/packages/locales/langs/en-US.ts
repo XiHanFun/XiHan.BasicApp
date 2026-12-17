@@ -365,6 +365,7 @@ export default {
       batch_delete_title: 'Batch Delete',
       batch_disable: 'Batch Disable',
       batch_enable: 'Batch Enable',
+      batch_menu: 'Batch Actions',
       batch_status_confirm: 'Confirm {label}',
       cancel: 'Cancel',
       clear_selection: 'Clear selection',
