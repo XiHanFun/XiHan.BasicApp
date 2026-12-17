@@ -145,19 +145,18 @@ function toggleExpand() {
 }
 
 /* 单个搜索项：上下布局（标题在上、控件在下），常用/高级统一宽度
-   项本身就是字段根，字段族控件由组件库铺满字段宽；小屏项占满整行时控件跟着铺开 */
+   项本身就是字段根，字段族控件由组件库铺满字段宽；小屏项占满整行时控件跟着铺开
+   标题与控件的间距、标题行高随组件库的字段，与弹窗里的表单一致 */
 .xh-search__item {
   display: flex;
   flex-direction: column;
-  gap: var(--xh-space-0_5);
   inline-size: var(--xh-search-item-w);
 }
 
-/* 搜索标题：小字号、常规字重、紧靠控件 */
+/* 搜索标题：小字号、常规字重 */
 .xh-search__label {
   font-size: var(--xh-font-size-xs);
   font-weight: 400;
-  line-height: 1.4;
   color: var(--xh-fg-subtle);
 }
 
