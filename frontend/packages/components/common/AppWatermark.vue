@@ -7,6 +7,9 @@
 import { XhWatermarkRoot } from '@xihan-ui/vue'
 import { useAppStore, useSiteStore } from '~/stores'
 
+/**
+ * 全屏水印：偏好设置里开了才出现，文字取偏好里填的，没填用站点名
+ */
 defineOptions({ name: 'AppWatermark' })
 
 const appStore = useAppStore()

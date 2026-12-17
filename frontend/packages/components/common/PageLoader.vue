@@ -8,6 +8,11 @@ import { useIntersectionObserver } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { buildPath, getDetailScale, getLoaderConfig, getParticle, getRotation } from './math-curve-loaders'
 
+/**
+ * 加载动画：沿数学曲线运动的粒子，name 对应偏好设置里的加载动画
+ *
+ * 不在可视区时停帧；preview 用在偏好设置的选择器里，同时铺很多个，降配保证流畅
+ */
 defineOptions({ name: 'PageLoader' })
 
 const props = withDefaults(defineProps<{

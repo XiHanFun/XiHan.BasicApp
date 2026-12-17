@@ -8,8 +8,8 @@ import type { GrantTransferSide } from './grant-transfer'
 import type { PermissionGrantItem } from './permission-grant-panel'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import GrantTransfer from './GrantTransfer.vue'
 import { groupPermissions } from './permission-grant-panel'
+import XGrantTransfer from './XGrantTransfer.vue'
 
 /**
  * 权限穿梭框：按资源分段、条目为「权限名 + 权限码」的授权穿梭框
@@ -53,7 +53,7 @@ const groups = computed(() => groupPermissions(props.items, props.otherGroupLabe
 </script>
 
 <template>
-  <GrantTransfer
+  <XGrantTransfer
     :items="items"
     :value="value"
     :groups="groups"
@@ -69,5 +69,5 @@ const groups = computed(() => groupPermissions(props.items, props.otherGroupLabe
     <template v-if="$slots.suffix" #suffix="slotProps">
       <slot name="suffix" v-bind="slotProps" />
     </template>
-  </GrantTransfer>
+  </XGrantTransfer>
 </template>

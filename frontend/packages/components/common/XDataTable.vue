@@ -54,6 +54,11 @@ export interface XDataTablePagination {
   compact?: boolean
 }
 
+/**
+ * 次级表格：抽屉、弹窗、面板里不走 Schema 的表格，与列表页同样式
+ *
+ * 缺省 md 尺寸带列分隔线；给 pagination 出列表页同款底栏，selectable 出勾选列
+ */
 defineOptions({ name: 'XDataTable' })
 
 const props = withDefaults(defineProps<{

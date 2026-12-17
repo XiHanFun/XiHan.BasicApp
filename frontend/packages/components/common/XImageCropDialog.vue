@@ -12,12 +12,13 @@ import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
 import { exportCroppedImage, initialCropRect } from './image-crop'
 
-defineOptions({ name: 'XImageCropDialog' })
-
 /**
  * 选好图片后的裁剪弹窗：source 有值即打开，确认后交出裁好的那张
+ *
  * loading 为上传中：裁切器与取消都停用，关不掉
  */
+defineOptions({ name: 'XImageCropDialog' })
+
 const props = withDefaults(defineProps<{
   source: ImageCropSource | null
   title: string

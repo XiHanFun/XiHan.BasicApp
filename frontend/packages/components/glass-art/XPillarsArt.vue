@@ -10,7 +10,7 @@ import darkLoop from './assets/pillars-dark.avif'
 import lightIntro from './assets/pillars-light-intro.avif'
 import lightStill from './assets/pillars-light-still.avif'
 import lightLoop from './assets/pillars-light.avif'
-import GlassArt from './GlassArt.vue'
+import XGlassArt from './XGlassArt.vue'
 
 /**
  * XiHan.UI 的玻璃动图：十六根水晶柱沿对角线一波一波从空中落下，拼成一片；整体边转边组装，拼好后一直匀速旋转
@@ -22,5 +22,5 @@ const light = { intro: lightIntro, loop: lightLoop, still: lightStill }
 </script>
 
 <template>
-  <GlassArt :dark="dark" :light="light" />
+  <XGlassArt :dark="dark" :light="light" />
 </template>

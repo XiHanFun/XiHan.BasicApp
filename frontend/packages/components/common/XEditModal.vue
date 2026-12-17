@@ -24,6 +24,12 @@ import { useI18n } from 'vue-i18n'
 import { dialogWidthStyle } from './dialog-width'
 import { FIRST_CONTROL_SELECTOR } from './edit-modal-focus'
 
+/**
+ * 新增 / 编辑弹窗的统一外壳：头、正文、尾三段，尾部是取消与保存
+ *
+ * 表单配合全局 .xh-edit-form-grid 网格（两列、紧凑行距与标签），跨整行的字段加 .xh-span-2
+ * 给了 formId，保存钮就是那张表单的提交钮，校验通过才提交；点遮罩与 Esc 都按取消收场
+ */
 defineOptions({ name: 'XEditModal' })
 
 const props = withDefaults(defineProps<{
@@ -31,7 +37,7 @@ const props = withDefaults(defineProps<{
   show: boolean
   /** 弹窗标题 */
   title?: string
-  /** 弹窗宽度：数字按 px（缺省 640px，小屏自动收窄） */
+  /** 弹窗宽度：数字按 px，字符串写完整的 CSS 长度（缺省 640px，小屏自动收窄） */
   width?: DialogWidth
   /**
    * 可拖动：按住标题栏挪动弹窗，键盘在标题栏的拖动把手上用方向键挪
@@ -95,9 +101,6 @@ function handleCancel() {
 </script>
 
 <template>
-  <!-- 新增/编辑弹窗统一外壳（以用户页为基准）：
-       表单内容配合全局 .xh-edit-form-grid 网格（两列/紧凑行距/紧凑标签），跨整行字段加 .xh-span-2
-       点遮罩与 Esc 都按取消收场（组件库的缺省） -->
   <XhDialogRoot
     :open="show"
     :initial-focus="initialFocus ?? FIRST_CONTROL_SELECTOR"

@@ -7,7 +7,7 @@
 import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
-import FileRefUpload from '~/components/common/FileRefUpload.vue'
+import XFileRefUpload from '~/components/common/XFileRefUpload.vue'
 import { toast } from '~/composables'
 import { ResumableUploadError } from '~/files'
 import { $t, i18n } from '~/locales'
@@ -23,7 +23,7 @@ function mountWith(apis: { getFileApi?: (fileId: string) => Promise<{ originalNa
       uploadFileApi: apis.uploadFileApi ?? vi.fn(),
     } as never,
   })
-  return mount(FileRefUpload, {
+  return mount(XFileRefUpload, {
     props: { value: null, kind: 'file', ...props },
     global: {
       plugins: [i18n],

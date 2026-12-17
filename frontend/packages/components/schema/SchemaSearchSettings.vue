@@ -22,6 +22,9 @@ import { useAppStore } from '~/stores'
 import SyncStatusBadge from '../common/SyncStatusBadge.vue'
 import XTooltip from '../common/XTooltip.vue'
 
+/**
+ * 搜索字段设置：调整各字段的显隐、是否放进常用与先后顺序
+ */
 defineOptions({ name: 'SchemaSearchSettings' })
 
 defineProps<{

@@ -6,7 +6,7 @@
 import { defineAsyncComponent } from 'vue'
 
 /** 四件玻璃动图：用到才加载，素材按明暗与播放段落各自取 */
-export const XLayersArt = defineAsyncComponent(() => import('./LayersArt.vue'))
-export const XPillarsArt = defineAsyncComponent(() => import('./PillarsArt.vue'))
-export const XPanelsArt = defineAsyncComponent(() => import('./PanelsArt.vue'))
-export const XCubeArt = defineAsyncComponent(() => import('./CubeArt.vue'))
+export const XLayersArt = defineAsyncComponent(() => import('./XLayersArt.vue'))
+export const XPillarsArt = defineAsyncComponent(() => import('./XPillarsArt.vue'))
+export const XPanelsArt = defineAsyncComponent(() => import('./XPanelsArt.vue'))
+export const XCubeArt = defineAsyncComponent(() => import('./XCubeArt.vue'))

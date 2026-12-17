@@ -17,6 +17,9 @@ import XIconButton from '../common/XIconButton.vue'
 import { actionMenuPrefix } from './action-menu'
 import { actionMenuTone } from './action-tone'
 
+/**
+ * 列表页的页面级操作按钮：超过 maxButtons 的收进「更多」
+ */
 defineOptions({ name: 'SchemaActionPanel' })
 
 const props = withDefaults(defineProps<{

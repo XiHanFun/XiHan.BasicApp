@@ -11,13 +11,13 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
 
-/**
- * 布局位置切换组件（登录页等用：居左/居中/居右）
- * - 触发器经默认插槽传入；受控值 v-model:value
- * - 下拉项含图标 + i18n 文案，当前选中项高亮（主色 + 加粗）
- */
 export type LayoutAlign = 'left' | 'center' | 'right'
 
+/**
+ * 布局位置切换：登录页等处选居左、居中、居右
+ *
+ * 触发器经默认插槽传入，值走 v-model:value；下拉项带图标与文案，当前项高亮
+ */
 defineOptions({ name: 'LayoutAlignSwitcher' })
 
 const props = withDefaults(defineProps<{

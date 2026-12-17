@@ -13,6 +13,9 @@ import { useAppStore } from '~/stores'
 import SyncStatusBadge from '../common/SyncStatusBadge.vue'
 import XNumberInput from '../common/XNumberInput.vue'
 
+/**
+ * 表格设置：列的显隐、固定与顺序，以及密度、风格与对齐
+ */
 defineOptions({ name: 'SchemaTableSettings' })
 
 const props = defineProps<{

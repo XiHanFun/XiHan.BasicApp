@@ -37,6 +37,11 @@ import { useSchemaTable } from './useSchemaTable'
 import { useSearchSettings } from './useSearchSettings'
 import { useTableSettings } from './useTableSettings'
 
+/**
+ * Schema 驱动的列表页引擎：一份 PageSchema 铺出搜索、操作、表格、分页与导入导出
+ *
+ * 页面级、行级与批量操作统一经 action 事件上抛，具体逻辑由页面处理
+ */
 defineOptions({ name: 'SchemaPage' })
 
 const props = defineProps<{

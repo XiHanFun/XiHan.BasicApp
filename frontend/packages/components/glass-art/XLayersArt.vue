@@ -10,7 +10,7 @@ import darkLoop from './assets/layers-dark.avif'
 import lightIntro from './assets/layers-light-intro.avif'
 import lightStill from './assets/layers-light-still.avif'
 import lightLoop from './assets/layers-light.avif'
-import GlassArt from './GlassArt.vue'
+import XGlassArt from './XGlassArt.vue'
 
 /**
  * XiHan.Framework 的玻璃动图：底板从下面升起，中间板与排满小方块的顶层依次从上方落下叠好；整体边转边组装，拼好后一直匀速旋转
@@ -22,5 +22,5 @@ const light = { intro: lightIntro, loop: lightLoop, still: lightStill }
 </script>
 
 <template>
-  <GlassArt :dark="dark" :light="light" />
+  <XGlassArt :dark="dark" :light="light" />
 </template>

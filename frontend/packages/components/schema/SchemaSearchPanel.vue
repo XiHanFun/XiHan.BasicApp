@@ -11,6 +11,9 @@ import { useIsMobile } from '~/composables'
 import XIconButton from '../common/XIconButton.vue'
 import SchemaSearchField from './SchemaSearchField.vue'
 
+/**
+ * 列表页的搜索区：常用字段常驻，高级字段展开后滑入
+ */
 defineOptions({ name: 'SchemaSearchPanel' })
 
 const props = defineProps<{

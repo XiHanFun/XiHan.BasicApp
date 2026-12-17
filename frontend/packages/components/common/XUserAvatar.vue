@@ -8,6 +8,11 @@ import { XhAvatarFallback, XhAvatarImage, XhAvatarRoot } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useAvatarUrl } from '~/composables'
 
+/**
+ * 用户头像：全应用唯一的一份，顶栏、用户列表、聊天、锁屏都用它，同一个人处处同一副样子
+ *
+ * avatar 可以是文件 ID 或直链，文件 ID 按需换成签名地址；没有图或加载失败时显示名称的首字
+ */
 defineOptions({ name: 'XUserAvatar' })
 
 const props = withDefaults(defineProps<{
@@ -61,8 +66,7 @@ const initials = computed(() => {
 </script>
 
 <template>
-  <!-- 全应用唯一的用户头像：顶栏、用户列表、聊天、锁屏都用它，同一个人处处同一副样子
-       回退字与底色走组件库的品牌语气，不在应用里另配颜色；尺寸与圆角经头像的公开槽给
+  <!-- 回退字与底色走组件库的品牌语气，不在应用里另配颜色；尺寸与圆角经头像的公开槽给
        src / alt 是根部件的属性：写在 image 部件上状态机拿不到地址；图片没给 / 加载失败时自动显示回退 -->
   <XhAvatarRoot
     class="xh-user-avatar"

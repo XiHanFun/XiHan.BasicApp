@@ -8,7 +8,7 @@ import type { IslandAccessory } from '~/composables/useDynamicIsland'
 import { computed } from 'vue'
 import { Icon } from '~/iconify'
 import { formatElapsed } from './dynamic-island-view'
-import XUserAvatar from './UserAvatar.vue'
+import XUserAvatar from './XUserAvatar.vue'
 
 /**
  * 灵动岛两侧小件：图标、头像、进度环、短文本、计时，或调用方自己的组件

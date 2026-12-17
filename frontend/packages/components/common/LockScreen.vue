@@ -9,9 +9,15 @@ import { useI18n } from 'vue-i18n'
 import { ENROLL_EMAIL, ENROLL_PHONE, ENROLL_TOTP, useLockScreen, usePageScrollLock } from '~/composables'
 import { Icon } from '~/iconify'
 import { useUserStore } from '~/stores'
-import UserAvatar from './UserAvatar.vue'
 import XInput from './XInput.vue'
+import XUserAvatar from './XUserAvatar.vue'
 
+/**
+ * 锁屏：盖住整个应用，输入锁屏密码解锁
+ *
+ * 首次锁屏先设锁屏密码；服务端要求改密码或登记两步验证时也由它挡住会话，在这里办完才放行
+ * 各阶段的状态与动作都在 useLockScreen
+ */
 defineOptions({ name: 'LockScreen' })
 
 const { t } = useI18n()
@@ -85,7 +91,7 @@ usePageScrollLock(() => lockMode.value !== 'off')
       </div>
       <div class="lock-screen-card">
         <!-- 用户信息 -->
-        <UserAvatar
+        <XUserAvatar
           class="lock-screen-avatar"
           :size="72"
           :avatar="userStore.avatar"

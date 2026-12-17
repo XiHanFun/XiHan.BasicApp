@@ -8,7 +8,7 @@
 import type { GrantTransferGroup, GrantTransferItem } from '~/components/common/grant-transfer'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import XGrantTransfer from '~/components/common/GrantTransfer.vue'
+import XGrantTransfer from '~/components/common/XGrantTransfer.vue'
 import { i18n } from '~/locales'
 
 const requests: GrantTransferItem[] = [

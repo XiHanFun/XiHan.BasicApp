@@ -10,6 +10,11 @@ import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
 import { useSiteStore } from '~/stores'
 
+/**
+ * 同步标记：偏好设置分类标题后面，标出这一类设置是同步到服务端还是只存本机
+ *
+ * 只读演示环境不同步用户设置，开关开着也标本机
+ */
 defineOptions({ name: 'SyncStatusBadge' })
 
 const props = defineProps<{

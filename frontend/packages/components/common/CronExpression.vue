@@ -9,7 +9,7 @@ import { useFieldControl, XhButton, XhInputGroupRoot, XhRadioGroupItem, XhRadioG
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
-import XEditModal from './EditModal.vue'
+import XEditModal from './XEditModal.vue'
 import XInput from './XInput.vue'
 import XNumberInput from './XNumberInput.vue'
 import XSelect from './XSelect.vue'

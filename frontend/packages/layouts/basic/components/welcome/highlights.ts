@@ -127,7 +127,7 @@ export function registerShellWelcomeHighlights(): void {
       ['messaging', 'lucide:send'],
       ['scheduling', 'lucide:calendar-clock'],
     ], {
-      art: () => import('~/components/glass-art/LayersArt.vue'),
+      art: () => import('~/components/glass-art/XLayersArt.vue'),
     }),
     ...topics('framework', 'info', [
       {
@@ -183,7 +183,7 @@ export function registerShellWelcomeHighlights(): void {
       ['sound', 'lucide:audio-lines'],
       ['designer_kit', 'lucide:drafting-compass'],
     ], {
-      art: () => import('~/components/glass-art/PillarsArt.vue'),
+      art: () => import('~/components/glass-art/XPillarsArt.vue'),
     }),
     ...topics('ui', 'success', [
       {
@@ -241,7 +241,7 @@ export function registerShellWelcomeHighlights(): void {
     ], {
       // 四款设计器都随可选模块装配：一个都看不到时整章不出现
       when: designersVisible,
-      art: () => import('~/components/glass-art/PanelsArt.vue'),
+      art: () => import('~/components/glass-art/XPanelsArt.vue'),
     }),
     ...topics('designers', 'warning', [
       {
@@ -302,7 +302,7 @@ export function registerShellWelcomeHighlights(): void {
       ['approvals', 'lucide:stamp', 'workflow.approvals'],
       ['ai', 'lucide:bot-message-square', 'ai.assistants'],
     ], {
-      art: () => import('~/components/glass-art/CubeArt.vue'),
+      art: () => import('~/components/glass-art/XCubeArt.vue'),
     }),
     ...topics('app', 'brand', [
       {

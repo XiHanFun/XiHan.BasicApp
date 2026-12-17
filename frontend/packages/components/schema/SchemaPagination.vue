@@ -18,6 +18,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
 
+/**
+ * 列表页的分页底栏：条数、页码与每页数量
+ */
 defineOptions({ name: 'SchemaPagination' })
 
 const props = withDefaults(defineProps<{

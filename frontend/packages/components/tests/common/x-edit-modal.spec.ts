@@ -7,7 +7,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h } from 'vue'
-import EditModal from '~/components/common/EditModal.vue'
+import XEditModal from '~/components/common/XEditModal.vue'
 import { i18n } from '~/locales'
 
 const wrappers: VueWrapper[] = []
@@ -19,7 +19,7 @@ afterEach(() => {
 })
 
 async function mountModal(props: { draggable?: boolean } = {}) {
-  const wrapper = mount(EditModal, {
+  const wrapper = mount(XEditModal, {
     props: { show: true, title: '编辑用户', ...props },
     slots: {
       default: () => h('input', { 'aria-label': '用户名' }),

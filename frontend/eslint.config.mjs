@@ -63,4 +63,18 @@ export default antfu(
       ],
     },
   },
+  {
+    // 公共组件的文件名就是组件名（defineOptions 的 name），文件树、开发工具与报错栈里是同一个名字
+    name: 'xihan/components-file-name',
+    files: ['packages/components/**/*.vue'],
+    rules: {
+      'vue/match-component-file-name': [
+        'error',
+        {
+          extensions: ['vue'],
+          shouldMatchCase: true,
+        },
+      ],
+    },
+  },
 )

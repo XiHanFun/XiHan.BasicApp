@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import XUserAvatar from '~/components/common/UserAvatar.vue'
+import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { Icon } from '~/iconify'
 
 /**

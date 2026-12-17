@@ -22,6 +22,12 @@ declare global {
   }
 }
 
+/**
+ * 代码编辑器：monaco 的封装，只读预览与模板编辑都用它
+ *
+ * 语言取 language，没给按 fileName 的扩展名推断；主题跟随应用的亮暗色
+ * monaco 体积大，由 index.ts 异步导出，不进首屏依赖图
+ */
 defineOptions({ name: 'XCodeEditor' })
 
 const props = withDefaults(defineProps<{

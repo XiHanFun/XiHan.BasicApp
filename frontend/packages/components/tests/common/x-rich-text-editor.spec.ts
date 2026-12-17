@@ -10,7 +10,7 @@ import { EditorContent } from '@tiptap/vue-3'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
-import RichTextEditor from '~/components/common/RichTextEditor.vue'
+import XRichTextEditor from '~/components/common/XRichTextEditor.vue'
 import { i18n } from '~/locales'
 
 const wrappers: VueWrapper[] = []
@@ -21,7 +21,7 @@ afterEach(() => {
 })
 
 async function mountEditor(props: { modelValue?: string, disabled?: boolean } = {}) {
-  const wrapper = mount(RichTextEditor, {
+  const wrapper = mount(XRichTextEditor, {
     props,
     attachTo: document.body,
     global: {

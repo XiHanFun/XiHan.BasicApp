@@ -3,7 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!-- Markdown 编辑器封装模块：统一编辑、预览、主题以及图片上传交互 -->
 <script setup lang="ts">
 import type { ToolbarNames } from 'md-editor-v3'
 import { MdEditor as Editor, MdPreview } from 'md-editor-v3'
@@ -13,6 +12,11 @@ import { useAppStore } from '~/stores'
 import './md-editor-config'
 import 'md-editor-v3/lib/style.css'
 
+/**
+ * Markdown 编辑器：md-editor-v3 的封装，统一编辑、预览、主题与图片上传
+ *
+ * 主题跟随应用的亮暗色，语言跟随应用语言（编辑器只内置中英，其余语言用英文）；图片上传经 uploadImg 交给调用方
+ */
 defineOptions({ name: 'XMdEditor' })
 
 const props = withDefaults(defineProps<{

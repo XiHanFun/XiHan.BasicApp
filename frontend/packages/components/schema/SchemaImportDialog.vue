@@ -40,6 +40,11 @@ import XDataTable from '../common/XDataTable.vue'
 import { useImportCenter } from './useImportCenter'
 import { useSchemaImport } from './useSchemaImport'
 
+/**
+ * 列表页的导入弹窗：下载模板、上传文件、看结果与失败行
+ *
+ * 给 importCenter 时交给后端解析与写入（CSV 与 XLSX）；只给 create 时在浏览器里解析 CSV、逐行创建
+ */
 defineOptions({ name: 'SchemaImportDialog' })
 
 const props = defineProps<{

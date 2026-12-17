@@ -10,7 +10,7 @@ import darkLoop from './assets/cube-dark.avif'
 import lightIntro from './assets/cube-light-intro.avif'
 import lightStill from './assets/cube-light-still.avif'
 import lightLoop from './assets/cube-light.avif'
-import GlassArt from './GlassArt.vue'
+import XGlassArt from './XGlassArt.vue'
 
 /**
  * XiHan.BasicApp 的玻璃动图：八块玻璃方块从上方依次落下（先底层、再上层），拼成一个中间发蓝光的大立方；整体边转边组装，拼好后一直匀速旋转
@@ -22,5 +22,5 @@ const light = { intro: lightIntro, loop: lightLoop, still: lightStill }
 </script>
 
 <template>
-  <GlassArt :dark="dark" :light="light" />
+  <XGlassArt :dark="dark" :light="light" />
 </template>

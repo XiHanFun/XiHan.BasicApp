@@ -1,14 +1,14 @@
 /**
- * 用户头像（UserAvatar.vue）的回退字：
+ * 用户头像（XUserAvatar.vue）的回退字：
  * 取名字的前两个字，头像里放不下第二个就只放一个（顶栏 24px 的头像放两个汉字会撑出圆外）；拉丁字母窄，小头像也放两个；没名字给「?」
  */
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
-import UserAvatar from '~/components/common/UserAvatar.vue'
+import XUserAvatar from '~/components/common/XUserAvatar.vue'
 
 function fallbackOf(props: { name?: null | string, size?: number }): string {
-  const wrapper = mount(UserAvatar, { props })
+  const wrapper = mount(XUserAvatar, { props })
   const text = wrapper.get('[data-scope="avatar"][data-part="fallback"]').text()
   wrapper.unmount()
   return text

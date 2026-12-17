@@ -8,6 +8,11 @@ import type { ActionVariant } from '@xihan-ui/core'
 import { XhButton, XhSpinner, XhTooltipArrow, XhTooltipContent, XhTooltipPositioner, XhTooltipRoot, XhTooltipTrigger } from '@xihan-ui/vue'
 import { Icon } from '~/iconify'
 
+/**
+ * 纯图标按钮：带提示，提示文字同时是读屏名
+ *
+ * 根是提示的 fragment，落在标签上的属性转交给按钮
+ */
 defineOptions({ name: 'XIconButton', inheritAttrs: false })
 
 withDefaults(defineProps<{

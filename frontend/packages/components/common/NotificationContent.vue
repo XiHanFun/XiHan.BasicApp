@@ -10,6 +10,11 @@ import { computed, onBeforeUnmount, useId } from 'vue'
 import { NotificationContentFormat } from '~/types/enums'
 import './rich-text.css'
 
+/**
+ * 通知正文：按正文格式显示 Markdown、HTML 或纯文本
+ *
+ * 只有明确是 Markdown 才解析，格式缺省或未知都按纯文本；HTML 净化后显示，排版与富文本编辑器同一套
+ */
 defineOptions({ name: 'NotificationContent' })
 
 const props = defineProps<{

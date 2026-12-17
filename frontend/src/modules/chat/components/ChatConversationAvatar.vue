@@ -6,7 +6,7 @@
 <script lang="ts" setup>
 import type { ChatConversationType } from '~/contracts'
 import { computed } from 'vue'
-import XUserAvatar from '~/components/common/UserAvatar.vue'
+import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { useChatFileUrl } from '../composables/useChatFileUrl'
 
 defineOptions({ name: 'ChatConversationAvatar' })

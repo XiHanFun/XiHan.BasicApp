@@ -8,8 +8,14 @@ import type { DialogWidth } from './dialog-width'
 import { useFieldControl, XhButton } from '@xihan-ui/vue'
 import { computed, ref, watch } from 'vue'
 import { Icon } from '../../iconify'
-import XEditModal from './EditModal.vue'
+import XEditModal from './XEditModal.vue'
 
+/**
+ * 长正文字段：表单里只放摘要与字数，点开在大弹窗里编辑
+ *
+ * 编辑器由调用方经 editor 插槽给（Markdown、纯文本、富文本、代码各页自选），弹窗里改的是草稿，确定才回写
+ * 摘要与字数按 plainText 取出的文字算，HTML 正文不把标签显示出来
+ */
 defineOptions({ name: 'XContentEditorField' })
 
 const props = withDefaults(defineProps<{

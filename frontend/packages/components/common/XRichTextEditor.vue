@@ -3,7 +3,6 @@
   Licensed under the MIT License. See LICENSE in the project root for license information.
 -->
 
-<!-- 富文本编辑器：Tiptap 管文档与编辑命令，工具栏全用组件库的部件拼，产出 HTML -->
 <script setup lang="ts">
 import type { ColorSwatchPickerNode } from '@xihan-ui/headless'
 import { Highlight } from '@tiptap/extension-highlight'
@@ -32,6 +31,11 @@ import { Icon } from '../../iconify'
 import XInput from './XInput.vue'
 import './rich-text.css'
 
+/**
+ * 富文本编辑器：Tiptap 管文档与编辑命令，工具栏全用组件库的部件拼，v-model 收发 HTML
+ *
+ * Tiptap 体积大，由 index.ts 异步导出；清空后发空串，表单的必填才拦得住
+ */
 defineOptions({ name: 'XRichTextEditor' })
 
 const props = withDefaults(defineProps<{

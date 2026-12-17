@@ -8,6 +8,9 @@ import type { ListFieldSchema } from './types'
 import { computed, nextTick, ref, watch } from 'vue'
 import { formatFieldText } from './renderer'
 
+/**
+ * 列表行速览卡：在光标右下浮出，列出全部可读字段（含表格隐藏的列）
+ */
 defineOptions({ name: 'SchemaRowPeek' })
 
 const props = defineProps<{

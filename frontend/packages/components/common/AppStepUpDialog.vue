@@ -13,7 +13,7 @@ import { auth as authApi } from '~/contracts'
 import { Icon } from '~/iconify'
 import { ApiError, ErrorCodes } from '~/request'
 import { useAuthStore } from '~/stores'
-import EditModal from './EditModal.vue'
+import XEditModal from './XEditModal.vue'
 import XFieldLabel from './XFieldLabel.vue'
 import XInput from './XInput.vue'
 import XSelect from './XSelect.vue'
@@ -214,7 +214,7 @@ function onShowChange(value: boolean) {
 </script>
 
 <template>
-  <EditModal
+  <XEditModal
     :show="open"
     :title="t('component.step_up.title')"
     :width="440"
@@ -306,7 +306,7 @@ function onShowChange(value: boolean) {
         </XhFieldRoot>
       </template>
     </XhFormRoot>
-  </EditModal>
+  </XEditModal>
 </template>
 
 <style scoped>

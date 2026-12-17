@@ -7,6 +7,9 @@
 import type { TreeSelectOption } from '~/types'
 import { XhTreeSelectBranch, XhTreeSelectBranchContent, XhTreeSelectBranchControl, XhTreeSelectBranchText, XhTreeSelectBranchTrigger, XhTreeSelectItem, XhTreeSelectItemIndicator, XhTreeSelectItemText } from '@xihan-ui/vue'
 
+/**
+ * XTreeSelect 的树节点：按选项递归铺出分支与叶子
+ */
 defineOptions({ name: 'XTreeSelectNodes' })
 
 defineProps<{

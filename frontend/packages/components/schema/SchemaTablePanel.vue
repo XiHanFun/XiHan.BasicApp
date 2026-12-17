@@ -37,6 +37,9 @@ import SchemaTotals from './SchemaTotals.vue'
 import { indexColWidth, PREFIX_COL_W } from './selectors'
 import { useRowPeek } from './useRowPeek'
 
+/**
+ * 列表页的表格区：表格占满中段并在内部滚动，分页栏固定在底部
+ */
 defineOptions({ name: 'SchemaTablePanel' })
 
 const props = withDefaults(defineProps<{

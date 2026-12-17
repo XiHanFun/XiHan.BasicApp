@@ -188,7 +188,7 @@ async function onSubmit() {
 
 加一个公共组件：
 
-1. 在 `packages/components/common/` 建 `X<名字>.vue`，文件以版权头开头，`defineOptions({ name: 'X<名字>' })`；
+1. 在 `packages/components/common/` 建 `X<名字>.vue`，文件以版权头开头，`defineOptions({ name: 'X<名字>' })`：文件名就是组件名（ESLint 的 `vue/match-component-file-name` 守护），`defineOptions` 正上方写一段 JSDoc，首句说它是什么，空一行再写用法上的约束；
 2. 在 `packages/components/common/index.ts` 导出；
 3. 文案写进壳层的 10 个区域文件（`packages/locales/langs/`），样式只取 `--xh-*` 令牌；
 4. 测试放 `packages/components/tests/common/`，命名 `*.spec.ts`。

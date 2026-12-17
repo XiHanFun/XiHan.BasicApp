@@ -11,6 +11,11 @@ import { computed } from 'vue'
 import { useControlAttrs } from './control-attrs'
 import XTreeSelectNodes from './XTreeSelectNodes.vue'
 
+/**
+ * 树形下拉（单选）：组件库的树值恒为字符串，数字选项值喂进去前转一道，选中回传字符串
+ *
+ * 字段挂来的 id 与 aria-* 转交给触发器，见 control-attrs.ts
+ */
 defineOptions({ name: 'XTreeSelect', inheritAttrs: false })
 
 const props = withDefaults(defineProps<{

@@ -17,6 +17,12 @@ import { defaultLeading, defaultTrailing, usesElapsed } from './dynamic-island-v
 import DynamicIslandAccessory from './DynamicIslandAccessory.vue'
 import DynamicIslandActivity from './DynamicIslandActivity.vue'
 
+/**
+ * 灵动岛：屏幕顶部正中的胶囊，呈现进行中的任务、刚完成的结果和要一直看得见的状态
+ *
+ * 折叠、卡片、展开三层叠着交叉淡变；偏好设置里关掉时不呈现，任务的结果改由轻提示报出
+ * 调用方经 ~/composables 往岛上放活动，不碰组件本身
+ */
 defineOptions({ name: 'DynamicIsland' })
 
 const { t } = useI18n()
