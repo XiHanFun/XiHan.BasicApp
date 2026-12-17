@@ -1,7 +1,7 @@
 /**
  * 登录页（login.vue）与第三方登录的衔接：
  * 回调换票据时账号开了双因素，store 记下挑战、带着回跳地址回到登录页，登录页直接从验证阶段接着走（第二段凭挑战票据）；
- * 第三方登录按钮带上「租户」一栏与回跳地址整页跳去发起；登录配置取不到时弹带「重试」的常驻提示（不占表单），取到之前不能提交
+ * 第三方登录按钮带上「租户」一栏与回跳地址整页跳去发起；登录配置还在取时不能提交，取不到时弹带「重试」的常驻提示（不占表单）、账号密码照常可提交
  */
 import type { Router } from 'vue-router'
 import type { AppContextApis } from '~/types'
@@ -12,7 +12,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { toast } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
 import { i18n } from '~/locales'
-import { configureRequest } from '~/request'
+import { ApiError, configureRequest } from '~/request'
 import { registerAppContext, useAuthStore, useSiteStore } from '~/stores'
 import LoginPage from '~/views/_core/authentication/login.vue'
 
@@ -211,7 +211,26 @@ describe('登录配置取不到', () => {
     registrationEnabled: false,
   }
 
-  it('弹带「重试」的常驻提示、不占表单；取到之前提交钮禁用，重试取到后照常要验证码', async () => {
+  const submitButton = (wrapper: Awaited<ReturnType<typeof open>>) =>
+    wrapper.findAll('button').find(button => button.text() === t('page.login.login_btn'))!
+
+  async function fillCredentials(wrapper: Awaited<ReturnType<typeof open>>) {
+    await wrapper.find('input[autocomplete="username"]').setValue('admin')
+    await wrapper.find('input[autocomplete="current-password"]').setValue('Passw0rd!')
+  }
+
+  it('还在取时提交钮禁用，回车也不提交', async () => {
+    getLoginConfigApi.mockReturnValueOnce(new Promise(() => {}))
+    const login = vi.spyOn(useAuthStore(), 'login').mockResolvedValue(null)
+    const wrapper = await open(LOGIN_PATH)
+    expect(submitButton(wrapper).attributes('disabled')).toBeDefined()
+    await fillCredentials(wrapper)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(login).not.toHaveBeenCalled()
+  })
+
+  it('弹带「重试」的常驻提示、不占表单；提交钮照常可用，重试取到后照常要验证码', async () => {
     const danger = vi.spyOn(toast, 'danger').mockReturnValue('config-notice')
     const dismiss = vi.spyOn(toast, 'dismiss')
     getLoginConfigApi.mockRejectedValueOnce(new Error('网络不可用'))
@@ -221,8 +240,8 @@ describe('登录配置取不到', () => {
       duration: 0,
       actionLabel: t('page.auth.load_config_retry'),
     }))
-    const submit = () => wrapper.findAll('button').find(button => button.text() === t('page.login.login_btn'))!
-    expect(submit().attributes('disabled')).toBeDefined()
+    const submit = () => submitButton(wrapper)
+    expect(submit().attributes('disabled')).toBeUndefined()
     expect(getCaptchaApi).not.toHaveBeenCalled()
 
     getLoginConfigApi.mockResolvedValue({ ...READY, captchaEnabled: true })
@@ -233,6 +252,39 @@ describe('登录配置取不到', () => {
     expect(wrapper.find('img[src^="data:image/svg+xml"]').exists()).toBe(true)
     // 按了「重试」的那条已随按钮收起，不再另撤
     expect(dismiss).not.toHaveBeenCalled()
+  })
+
+  it('取不到时只凭账号密码提交；服务端要验证码就再取配置，取到即出验证码', async () => {
+    vi.spyOn(toast, 'danger').mockReturnValue('config-notice')
+    getLoginConfigApi.mockRejectedValueOnce(new Error('参数写错'))
+    const login = vi.spyOn(useAuthStore(), 'login')
+      .mockRejectedValueOnce(new ApiError(400, { code: 'IDENTITY_VALIDATION_007', detail: '验证码错误或已过期' }))
+    const wrapper = await open(LOGIN_PATH)
+    await fillCredentials(wrapper)
+    getLoginConfigApi.mockResolvedValue({ ...READY, captchaEnabled: true })
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(login).toHaveBeenCalledWith(expect.objectContaining({
+      username: 'admin',
+      password: 'Passw0rd!',
+      captchaId: undefined,
+      captchaCode: undefined,
+    }), undefined)
+    expect(getLoginConfigApi).toHaveBeenCalledTimes(2)
+    expect(getCaptchaApi).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('img[src^="data:image/svg+xml"]').exists()).toBe(true)
+  })
+
+  it('取不到时别的登录错误不再取配置', async () => {
+    vi.spyOn(toast, 'danger').mockReturnValue('config-notice')
+    getLoginConfigApi.mockRejectedValueOnce(new Error('参数写错'))
+    vi.spyOn(useAuthStore(), 'login')
+      .mockRejectedValueOnce(new ApiError(401, { code: 'IDENTITY_DENIED_001', detail: '用户名或密码错误' }))
+    const wrapper = await open(LOGIN_PATH)
+    await fillCredentials(wrapper)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(getLoginConfigApi).toHaveBeenCalledTimes(1)
   })
 
   it('重试取到后焦点移到第一个输入框', async () => {

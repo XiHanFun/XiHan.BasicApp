@@ -206,8 +206,8 @@ function handleOAuthLogin(provider: typeof oauthProviders.value[number]) {
 }
 
 /**
- * 登录配置的状态：是否要验证码、有哪些登录方式都由它定，取到之前不能提交账号密码
- * 取不到（后端没起来、断网）时停在 failed，弹带「重试」的常驻提示，不按缺省值放出一张没有验证码的表单
+ * 登录配置的状态：要不要验证码、开放哪些登录方式与注册入口都由它定，还在取时不能提交账号密码
+ * 取不到（后端没起来、断网、参数写坏）时停在 failed，弹带「重试」的常驻提示；账号密码登录总是开放，按缺省照常可提交
  */
 const configState = ref<'failed' | 'pending' | 'ready'>('pending')
 /** 正在取配置：重试在途时不再重复发起 */
@@ -347,8 +347,8 @@ async function applyTwoFactorChallenge(result: LoginResponse) {
 async function onSubmit() {
   if (authStore.loginLoading)
     return
-  // 账号密码阶段要先有登录配置（提交钮此时也是禁用的；回车的隐式提交照样到这里）
-  if (tfStage.value === 'credentials' && configState.value !== 'ready')
+  // 登录配置还在取时等它（提交钮此时也是禁用的；回车的隐式提交照样到这里）
+  if (tfStage.value === 'credentials' && configState.value === 'pending')
     return
   try {
     if (tfStage.value === 'credentials') {
@@ -384,6 +384,10 @@ async function onSubmit() {
       if (err instanceof ApiError && err.code === CAPTCHA_INVALID)
         captchaCode.value = []
       void refreshCaptcha()
+    }
+    // 没取到配置时按不要验证码提交，服务端却要：再取一次配置，取到即出验证码
+    else if (tfStage.value === 'credentials' && configState.value === 'failed' && err instanceof ApiError && err.code === CAPTCHA_INVALID) {
+      void prepareLogin()
     }
   }
 }
@@ -826,8 +830,8 @@ const onAuthInvalid = useAuthFormInvalid()
           </div>
 
           <!-- 在途由表单自己报：onSubmit 返回的 Promise 落定前提交钮带 data-loading、再按不重复提交 -->
-          <!-- 登录配置取到之前只锁提交钮（输入框照常可填）：原生 disabled 挡提交，data-disabled 让动作控件家族画禁用面 -->
-          <XhFormSubmitTrigger class="auth-submit" v-bind="configState === 'ready' ? {} : { 'disabled': true, 'data-disabled': '' }">
+          <!-- 登录配置还在取时只锁提交钮（输入框照常可填）：原生 disabled 挡提交，data-disabled 让动作控件家族画禁用面 -->
+          <XhFormSubmitTrigger class="auth-submit" v-bind="configState === 'pending' ? { 'disabled': true, 'data-disabled': '' } : {}">
             {{ t('page.login.login_btn') }}
           </XhFormSubmitTrigger>
         </XhFormRoot>
