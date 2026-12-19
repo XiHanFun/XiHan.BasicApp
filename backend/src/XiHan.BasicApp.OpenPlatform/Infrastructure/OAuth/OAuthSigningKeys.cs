@@ -45,6 +45,9 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
     private readonly SemaphoreSlim _loading = new(1, 1);
     private volatile Snapshot? _snapshot;
 
+    // 失效过几次：载入前后对不上，说明读到的可能是改动之前的
+    private int _version;
+
     /// <summary>
     /// 此刻签名的密钥
     /// </summary>
@@ -105,7 +108,12 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
     /// <remarks>
     /// 轮换与停用后调用；别的实例按重读间隔跟上
     /// </remarks>
-    public void Invalidate() => _snapshot = null;
+    public void Invalidate()
+    {
+        // 先加版本再清：正在载入的据此不把旧的一份留下
+        Interlocked.Increment(ref _version);
+        _snapshot = null;
+    }
 
     /// <inheritdoc />
     public void Dispose() => _loading.Dispose();
@@ -145,6 +153,7 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
                 return current;
             }
 
+            var version = Volatile.Read(ref _version);
             var loaded = await LoadAsync(cancellationToken).ConfigureAwait(false);
             // 一把能用的都没有（首次使用，或私钥都解不开了）：生成一把写进库再读
             if (loaded.Rows.Count == 0)
@@ -158,7 +167,13 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
                 throw new InvalidOperationException("No usable OAuth signing key could be loaded.");
             }
 
+            // 载入期间没有失效过才留下；失效过的只给这一次用，下次重读
             _snapshot = loaded;
+            if (Volatile.Read(ref _version) != version)
+            {
+                _snapshot = null;
+            }
+
             return loaded;
         }
         finally

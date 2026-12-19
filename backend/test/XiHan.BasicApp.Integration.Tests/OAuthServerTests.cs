@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -11,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
+using XiHan.BasicApp.Runtime.Security;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -185,6 +188,66 @@ public sealed class OAuthServerTests : IDisposable
         Assert.Equal("invalid_grant", (await FormAsync(server, "/api/oauth2/token", new() { ["grant_type"] = "authorization_code", ["code"] = pending, ["redirect_uri"] = Callback }, basic: "rp-app:" + secret)).Body.GetProperty("error").GetString());
         Assert.Equal("OPENPLATFORM_NOTFOUND_002", (await SendAsync(server, HttpMethod.Post, "/api/oauth-consents:revoke", """{"clientId":"rp-app"}""", tenant)).Body.GetProperty("code").GetString());
         Assert.False((await SendAsync(server, HttpMethod.Get, "/api/oauth-consents:resolve" + Query("rp-app"), null, tenant)).Body.GetProperty("skipConsent").GetBoolean());
+    }
+
+    [Fact]
+    public async Task UserInfo_ThatCannotBeRead_IsAServerError_NotAnInvalidToken()
+    {
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        Assert.Equal(HttpStatusCode.Unauthorized, await UserInfoStatusAsync(server, "unknown"));
+
+        // 库读不了与令牌无关：回 401 的话，客户端会把还有效的令牌丢掉
+        using (var client = _database.Client())
+        {
+            await client.Ado.ExecuteCommandAsync("DROP TABLE sys_oauth_token");
+        }
+
+        Assert.Equal(HttpStatusCode.InternalServerError, await UserInfoStatusAsync(server, "unknown"));
+    }
+
+    [Fact]
+    public async Task SigningKeys_InvalidatedWhileLoading_AreReadAgain()
+    {
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var secrets = new WatchedSecrets(server.Services.GetRequiredService<ISecretProtector>());
+        using var keys = ActivatorUtilities.CreateInstance<OAuthSigningKeys>(server.Services, secrets);
+
+        // 第一次用到自动生成一把
+        Assert.Single(await keys.KeysAsync(CancellationToken.None));
+
+        // 载入途中别的请求轮换了密钥：读到的可能是轮换之前的，只给这一次用
+        keys.Invalidate();
+        secrets.Unprotecting = keys.Invalidate;
+        await keys.KeysAsync(CancellationToken.None);
+        secrets.Unprotecting = null;
+        var reads = secrets.Unprotected;
+        await keys.KeysAsync(CancellationToken.None);
+        Assert.Equal(reads + 1, secrets.Unprotected);
+
+        // 这一次载入期间没有失效，之后照常用内存里的
+        await keys.KeysAsync(CancellationToken.None);
+        Assert.Equal(reads + 1, secrets.Unprotected);
+    }
+
+    /// <summary>
+    /// 记下解密次数、解密时可插一个动作的加密服务
+    /// </summary>
+    private sealed class WatchedSecrets(ISecretProtector inner) : ISecretProtector
+    {
+        public Action? Unprotecting { get; set; }
+
+        public int Unprotected { get; private set; }
+
+        public string Protect(string purpose, string plaintext) => inner.Protect(purpose, plaintext);
+
+        public bool TryUnprotect(string purpose, string ciphertext, [NotNullWhen(true)] out string? plaintext)
+        {
+            Unprotected++;
+            Unprotecting?.Invoke();
+            return inner.TryUnprotect(purpose, ciphertext, out plaintext);
+        }
     }
 
     [Fact]

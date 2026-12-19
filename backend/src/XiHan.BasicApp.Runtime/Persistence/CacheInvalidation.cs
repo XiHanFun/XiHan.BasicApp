@@ -71,10 +71,29 @@ public static class CacheInvalidation
     }
 
     /// <summary>
+    /// 失效一份进程内的缓存
+    /// </summary>
+    /// <remarks>
+    /// 与 <see cref="RemoveAsync"/> 一样在调用里只记下，调用的工作单元结束之后才执行；不在调用里立即执行
+    /// </remarks>
+    /// <param name="invalidate">丢掉缓存的动作，不应抛出</param>
+    public static void Run(Action invalidate)
+    {
+        ArgumentNullException.ThrowIfNull(invalidate);
+        if (_current.Value is { } batch)
+        {
+            batch.Add(invalidate);
+            return;
+        }
+
+        invalidate();
+    }
+
+    /// <summary>
     /// 开一段推迟失效的范围
     /// </summary>
     /// <remarks>
-    /// 范围里经 <see cref="RemoveAsync"/> 与 <see cref="RemoveManyAsync"/> 的失效都记下；释放时先还原外层范围，再按缓存一次往返删除记下的键
+    /// 范围里经 <see cref="RemoveAsync"/>、<see cref="RemoveManyAsync"/> 与 <see cref="Run"/> 的失效都记下；释放时先还原外层范围，再丢掉进程内的缓存、按缓存一次往返删除记下的键
     /// 嵌套的调用各有自己的工作单元，各自的范围在各自结束时执行，不并入外层
     /// </remarks>
     /// <returns>范围句柄</returns>
@@ -95,6 +114,8 @@ public static class CacheInvalidation
 
         private readonly List<(ISharedCache Cache, CacheKey Key)> _pending = [];
 
+        private readonly List<Action> _local = [];
+
         /// <summary>
         /// 记下一个要失效的键
         /// </summary>
@@ -105,6 +126,18 @@ public static class CacheInvalidation
             lock (_gate)
             {
                 _pending.Add((cache, key));
+            }
+        }
+
+        /// <summary>
+        /// 记下一份要失效的进程内缓存
+        /// </summary>
+        /// <param name="invalidate">丢掉缓存的动作</param>
+        public void Add(Action invalidate)
+        {
+            lock (_gate)
+            {
+                _local.Add(invalidate);
             }
         }
 
@@ -130,16 +163,25 @@ public static class CacheInvalidation
         }
 
         /// <summary>
-        /// 从缓存删除记下的全部键
+        /// 执行记下的全部失效
         /// </summary>
         private async ValueTask FlushAsync()
         {
             // 锁里只取走去重后的清单并清空，删除在锁外做
             (ISharedCache Cache, CacheKey Key)[] pending;
+            Action[] local;
             lock (_gate)
             {
                 pending = [.. _pending.Distinct()];
                 _pending.Clear();
+                local = [.. _local];
+                _local.Clear();
+            }
+
+            // 进程内的先做：共享缓存删除失败会抛出，不能连累它们
+            foreach (var invalidate in local)
+            {
+                invalidate();
             }
 
             // 工作单元已经结束，调用的取消令牌可能已触发，失效仍要做完；同一缓存的键一次往返删除，删除失败照常抛出

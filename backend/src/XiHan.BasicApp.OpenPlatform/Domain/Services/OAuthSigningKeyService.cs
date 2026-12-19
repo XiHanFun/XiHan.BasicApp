@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -59,8 +60,8 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
             return added.Error!;
         }
 
-        // 本实例下次用到时重读，把新公钥公布出去
-        signing.Invalidate();
+        // 提交之后本实例下次用到时重读，把新公钥公布出去；提交之前就丢，别的请求会把旧的一份读回来
+        CacheInvalidation.Run(signing.Invalidate);
         return row;
     }
 
@@ -103,7 +104,8 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
             return updated.Error!;
         }
 
-        signing.Invalidate();
+        // 提交之后才丢掉本实例读到的，否则停用的公钥会被别的请求读回来、接着公布
+        CacheInvalidation.Run(signing.Invalidate);
         return key;
     }
 

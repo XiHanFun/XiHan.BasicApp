@@ -8,6 +8,7 @@ using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
 
@@ -68,6 +69,26 @@ public sealed class ReadCachesTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
         Assert.Null(await EffectiveAsync(server, "contoso", "cache.token"));
         Assert.Null(await EffectiveAsync(server, null, "cache.token"));
+    }
+
+    [Fact]
+    public async Task InProcessCaches_AreInvalidatedAfterTheInvocation_NotDuringIt()
+    {
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var invalidated = 0;
+
+        // 调用还没提交：这时丢掉，别的请求会把改动之前的读回来
+        var during = await SettingsTestHost.InvokeAsync(server, null, _ =>
+        {
+            CacheInvalidation.Run(() => invalidated++);
+            return ValueTask.FromResult(invalidated);
+        });
+        Assert.Equal((0, 1), (during, invalidated));
+
+        // 不在调用里的没有提交可等，立即执行
+        CacheInvalidation.Run(() => invalidated++);
+        Assert.Equal(2, invalidated);
     }
 
     [Fact]

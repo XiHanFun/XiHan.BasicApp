@@ -234,7 +234,14 @@ public static class OAuthEndpoints
         }
 
         var outcome = await RunAsync(http, async (services, ct) => await services.GetRequiredService<OAuthTokenService>().UserInfoAsync(token, ct).ConfigureAwait(false)).ConfigureAwait(false);
-        // 令牌无效、应用停用或用户不正常都没有声明，一律按令牌无效回 401（读取本身失败也走这里）
+        // 读取本身失败与令牌无关，回 500，客户端不会因此丢掉还有效的令牌
+        if (!outcome.Ok)
+        {
+            await WriteErrorAsync(http, StatusCodes.Status500InternalServerError, "server_error", "Internal server error.").ConfigureAwait(false);
+            return;
+        }
+
+        // 令牌无效、应用停用或用户不正常都没有声明，一律按令牌无效回 401
         if (outcome.Value is not { } claims)
         {
             http.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
