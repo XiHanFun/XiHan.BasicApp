@@ -52719,7 +52719,7 @@ export interface operations {
                     userIds: string[];
                     /**
                      * Format: date-time
-                     * @description 新指派的生效时间；为空即立即生效（已是成员的不改，改有效期走 roles.update-member）
+                     * @description 新指派的生效时间；为空即立即生效（没到期的成员不改，改有效期走 roles.update-member）
                      */
                     effectiveAt?: string | null;
                     /**
@@ -53104,7 +53104,7 @@ export interface operations {
                     userIds: string[];
                     /**
                      * Format: date-time
-                     * @description 新指派的生效时间；为空即立即生效（已是成员的不改，改有效期走 roles.update-member）
+                     * @description 新指派的生效时间；为空即立即生效（没到期的成员不改，改有效期走 roles.update-member）
                      */
                     effectiveAt?: string | null;
                     /**

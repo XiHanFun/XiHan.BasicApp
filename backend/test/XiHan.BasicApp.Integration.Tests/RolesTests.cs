@@ -3,7 +3,12 @@
 
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.Framework.Domain.Specifications;
+using XiHan.Framework.Persistence.Abstractions.Queries;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Security.Abstractions.Permissions;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -12,7 +17,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证角色的管理、授予与指派
 /// </summary>
 /// <remarks>
-/// 创建 / 唯一码 / 授予与撤销（目录校验、逐项结果）/ 指派与解除（角色进令牌、刷新后生效）/ 成员 / 删除（内建不可删）；租户侧角色只在本租户可见
+/// 创建 / 唯一码 / 授予与撤销（目录校验、逐项结果）/ 指派与解除（角色进令牌、刷新后生效）/ 到期后再指派 / 成员 / 删除（内建不可删）；租户侧角色只在本租户可见
 /// </remarks>
 public sealed class RolesTests : IDisposable
 {
@@ -122,6 +127,52 @@ public sealed class RolesTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, roles.StatusCode);
         Assert.Equal(["admin"], rolesBody.GetProperty("items").EnumerateArray().Select(static r => r.GetProperty("code").GetString()).ToList());
         Assert.True(rolesBody.GetProperty("items")[0].GetProperty("isBuiltIn").GetBoolean());
+    }
+
+    [Fact]
+    public async Task AssigningAgain_RenewsExpiredMembers_AndLeavesTheOthersAlone()
+    {
+        await using var server = await StartAsync();
+        var admin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var (_, role) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/roles", """{"code":"auditor","name":"Auditor"}""", admin));
+        var roleId = role.GetProperty("id").GetString()!;
+        await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{roleId}:grant", """{"permissions":["identity.users.read"]}""", admin));
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in new[] { "bob", "carol" })
+        {
+            ids[name] = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", $$"""{"userName":"{{name}}","displayName":"{{name}}","password":"Pass@123456"}""", admin))).Body.GetProperty("id").GetString()!;
+        }
+
+        async Task AssignAsync(DateTimeOffset? expiresAt)
+        {
+            var (assigned, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{roleId}:assign", JsonSerializer.Serialize(new { userIds = ids.Values, expiresAt }), admin));
+            Assert.Equal((HttpStatusCode.OK, 2), (assigned.StatusCode, body.GetProperty("succeeded").GetArrayLength()));
+        }
+
+        async Task<Dictionary<string, JsonElement>> ExpiriesAsync()
+            => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/roles/{roleId}:members", token: admin))).Body.GetProperty("items").EnumerateArray().ToDictionary(static m => m.GetProperty("userName").GetString()!, static m => m.GetProperty("expiresAt"), StringComparer.Ordinal);
+
+        // 两人都有一年的有效期，bob 的已经到期
+        var nextYear = new DateTimeOffset(DateTime.UtcNow.Date.AddYears(1), TimeSpan.Zero);
+        await AssignAsync(nextYear);
+        (await server.InvokeAsync(async ctx =>
+        {
+            var members = ctx.Services.GetRequiredService<IRepository<SysUserRole, Guid>>();
+            var bobId = Guid.Parse(ids["bob"]);
+            var row = Assert.Single(await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == bobId)), ctx.CancellationToken));
+            row.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+            return await members.UpdateAsync(row, ctx.CancellationToken);
+        })).ThrowIfFailure();
+        var expired = (await AuthFlowTests.LoginAsync(server, "bob", "Pass@123456")).GetProperty("accessToken").GetString()!;
+        Assert.Equal(HttpStatusCode.Forbidden, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:list", "{}", expired))).Response.StatusCode);
+
+        // 再指派：到期的按这次的有效期续上、重新有权限，没到期的有效期不变
+        await AssignAsync(expiresAt: null);
+        var renewed = (await AuthFlowTests.LoginAsync(server, "bob", "Pass@123456")).GetProperty("accessToken").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:list", "{}", renewed))).Response.StatusCode);
+        var expiries = await ExpiriesAsync();
+        Assert.Equal(JsonValueKind.Null, expiries["bob"].ValueKind);
+        Assert.Equal(nextYear, expiries["carol"].GetDateTimeOffset());
     }
 
     [Fact]

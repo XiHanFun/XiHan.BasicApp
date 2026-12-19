@@ -61059,7 +61059,7 @@
                     "maxItems": 100
                   },
                   "effectiveAt": {
-                    "description": "\u65B0\u6307\u6D3E\u7684\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548\uFF08\u5DF2\u662F\u6210\u5458\u7684\u4E0D\u6539\uFF0C\u6539\u6709\u6548\u671F\u8D70 roles.update-member\uFF09",
+                    "description": "\u65B0\u6307\u6D3E\u7684\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548\uFF08\u6CA1\u5230\u671F\u7684\u6210\u5458\u4E0D\u6539\uFF0C\u6539\u6709\u6548\u671F\u8D70 roles.update-member\uFF09",
                     "type": [
                       "string",
                       "null"
@@ -61813,7 +61813,7 @@
                     "maxItems": 100
                   },
                   "effectiveAt": {
-                    "description": "\u65B0\u6307\u6D3E\u7684\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548\uFF08\u5DF2\u662F\u6210\u5458\u7684\u4E0D\u6539\uFF0C\u6539\u6709\u6548\u671F\u8D70 roles.update-member\uFF09",
+                    "description": "\u65B0\u6307\u6D3E\u7684\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548\uFF08\u6CA1\u5230\u671F\u7684\u6210\u5458\u4E0D\u6539\uFF0C\u6539\u6709\u6548\u671F\u8D70 roles.update-member\uFF09",
                     "type": [
                       "string",
                       "null"
