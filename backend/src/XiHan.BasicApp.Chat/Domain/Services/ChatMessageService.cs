@@ -96,7 +96,7 @@ public sealed class ChatMessageService(
             return Error.Denied(ChatErrors.Silenced, ChatMessages.Silenced);
         }
 
-        // 提及所有人会打扰每一个成员：只在群聊里、只给群主与管理员（部门群没有群主与管理员，用不了）
+        // 提及所有人会打扰每一个成员：只在群聊里、只给群主与管理员，部门群的群主也用不了
         if (request.MentionAll)
         {
             if (conversation.Type != ChatConversationType.Group)

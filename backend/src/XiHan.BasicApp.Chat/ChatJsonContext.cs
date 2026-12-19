@@ -107,5 +107,6 @@ namespace XiHan.BasicApp.Chat;
 [JsonSerializable(typeof(ChatCallSignalPayload))]
 [JsonSerializable(typeof(ChatPolicySettings))]
 [JsonSerializable(typeof(MembershipChanged))]
+[JsonSerializable(typeof(DepartmentChanged))]
 [JsonSerializable(typeof(PresenceChanged))]
 public sealed partial class ChatJsonContext : JsonSerializerContext;

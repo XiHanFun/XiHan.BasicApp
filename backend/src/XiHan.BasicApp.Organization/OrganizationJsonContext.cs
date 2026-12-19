@@ -3,6 +3,7 @@
 
 using System.Text.Json.Serialization;
 using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Contracts.Organization;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Organization.Infrastructure;
 using XiHan.BasicApp.Organization.Operations.Departments;
@@ -12,7 +13,7 @@ using XiHan.BasicApp.Organization.Operations.Positions;
 namespace XiHan.BasicApp.Organization;
 
 /// <summary>
-/// 组织包操作的请求 / 响应序列化上下文
+/// 组织包操作的请求 / 响应与内部领域事件的序列化上下文
 /// </summary>
 /// <remarks>
 /// 源生成；枚举按字符串
@@ -46,4 +47,5 @@ namespace XiHan.BasicApp.Organization;
 [JsonSerializable(typeof(PageResult<MembershipResponse>))]
 [JsonSerializable(typeof(PageRequest))]
 [JsonSerializable(typeof(BatchResult))]
+[JsonSerializable(typeof(DepartmentChanged))]
 public sealed partial class OrganizationJsonContext : JsonSerializerContext;

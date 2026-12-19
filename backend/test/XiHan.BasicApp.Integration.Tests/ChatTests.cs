@@ -31,7 +31,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证在线聊天
 /// </summary>
 /// <remarks>
-/// 单聊按两人唯一，群聊的治理（加人、移出、退群、改信息与公告、转让群主、设管理员、禁言、解散），部门群只有本部门的人能进、随部门归属事件同步成员；
+/// 单聊按两人唯一，群聊的治理（加人、移出、退群、改信息与公告、转让群主、设管理员、禁言、解散），部门群只有本部门的人能进、随部门归属事件同步成员，部门负责人是群主；
 /// 消息的发送、撤回、编辑、回应、置顶、已读与搜索（会话内与跨会话），提及所有人只给群主与管理员；会话里图片与文件的汇总，聊天里看一个人的资料；附件以会话为访问范围、服务端转发（一条或多条，逐条或合并成一条聊天记录）、聊天审计的详情与成员（方案 H1、H2、H4）；
 /// 敏感词与保留清理读 <c>chat.policy</c>；推送经聊天 Hub 在提交之后发出；平台一侧同样能聊天；模块可以关掉
 /// </remarks>
@@ -351,7 +351,7 @@ public sealed class ChatTests : IDisposable
         var conversation = opened.GetProperty("conversationId").GetString()!;
         Assert.Equal(2, (await ConversationAsync(server, users["bob"], conversation)).GetProperty("memberCount").GetInt32());
 
-        // 部门群没有群主与管理员：改名、改公告都不行
+        // 部门没设负责人，部门群就没有群主：改名、改公告都不行
         Assert.Equal("CHAT_DENIED_002", (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:update-info", new { conversationId = conversation, announcement = "x" }, users["alice"])).Body.GetProperty("code").GetString());
 
         // 进了部门即入群、移出部门即出群（经发件箱与订阅，按处理时的归属核对）
@@ -371,6 +371,99 @@ public sealed class ChatTests : IDisposable
         Assert.False(carolStray.Task.IsCompleted);
         await EventuallyAsync(async () => (await MineAsync(server, users["carol"])).All(c => c.GetProperty("conversationId").GetString() != conversation));
         Assert.Equal(2, (await ConversationAsync(server, users["alice"], conversation)).GetProperty("memberCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task DepartmentChat_IsOwnedByTheLeader_AndFollowsTheDepartment()
+    {
+        var (server, users) = await StartAsync();
+        await using var running = server;
+        var (alice, bob, carol) = (users["alice"], users["bob"], users["carol"]);
+        var organizer = TestTokens.Issue("root", "acme", Organizer);
+        var departmentId = (await CallAsync(server, HttpMethod.Post, "/api/departments", new { code = "rnd", name = "R&D", leaderUserId = bob }, organizer)).Body.GetProperty("id").GetString()!;
+        await JoinAsync(alice);
+        var bobJoined = await JoinAsync(bob);
+
+        // 谁打开都一样：群主是部门负责人，打开的人只是普通成员
+        var conversation = (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:open-department", new { departmentId }, alice)).Body.GetProperty("conversationId").GetString()!;
+        Assert.Equal("Member", await RoleAsync(alice));
+        Assert.Equal("Owner", await RoleAsync(bob));
+
+        // 群主能改公告、禁言、置顶消息；名称随部门不能改，转让、设管理员、加人与解散仍只在群聊
+        Assert.Equal("CHAT_DENIED_002", await CodeAsync("/api/chat-conversations:update-info", new { conversationId = conversation, announcement = "x" }, alice));
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:update-info", new { conversationId = conversation, announcement = "Weekly meeting moved" }, bob)).Status);
+        Assert.Equal("Weekly meeting moved", (await ConversationAsync(server, alice, conversation)).GetProperty("announcement").GetString());
+        Assert.Equal("CHAT_VALIDATION_006", await CodeAsync("/api/chat-conversations:update-info", new { conversationId = conversation, conversationName = "Another name" }, bob));
+        Assert.Equal("CHAT_VALIDATION_003", await CodeAsync("/api/chat-conversations:transfer-owner", new { conversationId = conversation, newOwnerUserId = alice }, bob));
+        Assert.Equal("CHAT_VALIDATION_003", await CodeAsync("/api/chat-conversations:dissolve", new { conversationId = conversation }, bob));
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:silence-members", new { conversationId = conversation, userIds = new[] { alice }, isSilenced = true }, bob)).Status);
+        Assert.Equal("CHAT_DENIED_004", await CodeAsync("/api/chat-messages:send", new { conversationId = conversation, messageType = "Text", content = "hi" }, alice));
+
+        // 改名并换负责人：群名与群主跟着变，接手的人解除禁言，群里的人收到会话变更
+        await using var bobHub = Connect(server, (await AuthFlowTests.LoginAsync(server, "bob", Password, "acme")).GetProperty("accessToken").GetString()!);
+        var infoChanged = ExpectChange(bobHub, "info-changed");
+        await bobHub.StartAsync();
+        await UpdateAsync("Research", alice);
+        Assert.Equal(conversation, (await infoChanged.Task.WaitAsync(_wait)).GetProperty("conversationId").GetString());
+        await EventuallyAsync(async () => await RoleAsync(alice) == "Owner");
+        Assert.Equal("Member", await RoleAsync(bob));
+        Assert.Equal("Research", (await ConversationAsync(server, bob, conversation)).GetProperty("displayName").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Post, "/api/chat-messages:send", new { conversationId = conversation, messageType = "Text", content = "hi" }, alice)).Status);
+
+        // 负责人不在这个部门：群里没有群主；他进了部门就当上，离开部门又没有了
+        await UpdateAsync("Research", carol);
+        await EventuallyAsync(async () => await RoleAsync(alice) == "Member");
+        Assert.Equal("CHAT_DENIED_002", await CodeAsync("/api/chat-conversations:update-info", new { conversationId = conversation, announcement = "x" }, alice));
+        var carolJoined = await JoinAsync(carol);
+        await EventuallyAsync(async () => (await MineAsync(server, carol)).Any(c => c.GetProperty("conversationId").GetString() == conversation));
+        Assert.Equal("Owner", await RoleAsync(carol));
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Delete, $"/api/memberships?ids={carolJoined}", null, organizer)).Status);
+        await EventuallyAsync(async () => (await ConversationAsync(server, alice, conversation)).GetProperty("memberCount").GetInt32() == 2);
+        Assert.DoesNotContain(await MembersAsync(), static m => m.GetProperty("memberRole").GetString() == "Owner");
+
+        // 漏了事件的旧群（这里直接改库）：对齐种子补上名称与群主，再跑一次不变
+        await UpdateAsync("Labs", bob);
+        await EventuallyAsync(async () => await RoleAsync(bob) == "Owner");
+        using (var client = _database.Client())
+        {
+            var id = Guid.Parse(conversation);
+            await client.Updateable<SysChatConversation>().SetColumns(c => new SysChatConversation { Name = "Old", OwnerUserId = null }).Where(c => c.Id == id).ExecuteCommandAsync();
+            await client.Updateable<SysChatConversationMember>().SetColumns(m => m.Role == ChatMemberRole.Member).Where(m => m.ConversationId == id).ExecuteCommandAsync();
+        }
+
+        Assert.Equal("Member", await RoleAsync(bob));
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            await server.RunSeedersAsync(["chat.department-conversations"]);
+            Assert.Equal(("Labs", "Owner"), ((await ConversationAsync(server, bob, conversation)).GetProperty("displayName").GetString(), await RoleAsync(bob)));
+        }
+
+        // 群主离开部门时群还在，别人照常聊
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Delete, $"/api/memberships?ids={bobJoined}", null, organizer)).Status);
+        await EventuallyAsync(async () => (await MembersAsync()).Count == 1);
+        await SendTextAsync(server, alice, conversation, "still here");
+
+        async Task<string> JoinAsync(string userId)
+        {
+            var (status, body) = await CallAsync(server, HttpMethod.Post, "/api/memberships", new { userId, departmentId }, organizer);
+            Assert.True(status == HttpStatusCode.Created, body.ToString());
+            return body.GetProperty("id").GetString()!;
+        }
+
+        async Task UpdateAsync(string name, string leaderUserId)
+        {
+            var (status, body) = await CallAsync(server, HttpMethod.Put, $"/api/departments/{departmentId}", new { name, leaderUserId, departmentType = "Department", status = "Active" }, organizer);
+            Assert.True(status == HttpStatusCode.OK, body.ToString());
+        }
+
+        async Task<string?> CodeAsync(string path, object body, string user)
+            => (await CallAsync(server, HttpMethod.Post, path, body, user)).Body.GetProperty("code").GetString();
+
+        async Task<List<JsonElement>> MembersAsync()
+            => [.. (await CallAsync(server, HttpMethod.Get, $"/api/chat-conversations:members?conversationId={conversation}", null, alice)).Body.GetProperty("items").EnumerateArray()];
+
+        async Task<string?> RoleAsync(string user)
+            => (await MembersAsync()).Single(m => m.GetProperty("userId").GetString() == user).GetProperty("memberRole").GetString();
     }
 
     [Fact]
@@ -684,9 +777,9 @@ public sealed class ChatTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await SendToAllAsync(bob, group)).Status);
         Assert.False((await SendTextAsync(server, carol, group, "plain")).GetProperty("mentionAll").GetBoolean());
 
-        // 部门群没有群主与管理员，用不了
+        // 部门群用不了，群主也一样
         var organizer = TestTokens.Issue("root", "acme", Organizer);
-        var departmentId = (await CallAsync(server, HttpMethod.Post, "/api/departments", new { code = "rnd", name = "R&D" }, organizer)).Body.GetProperty("id").GetString()!;
+        var departmentId = (await CallAsync(server, HttpMethod.Post, "/api/departments", new { code = "rnd", name = "R&D", leaderUserId = alice }, organizer)).Body.GetProperty("id").GetString()!;
         Assert.Equal(HttpStatusCode.Created, (await CallAsync(server, HttpMethod.Post, "/api/memberships", new { userId = alice, departmentId }, organizer)).Status);
         var department = (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:open-department", new { departmentId }, alice)).Body.GetProperty("conversationId").GetString()!;
         Assert.Equal("CHAT_VALIDATION_033", (await SendToAllAsync(alice, department)).Body.GetProperty("code").GetString());
@@ -1122,6 +1215,7 @@ public sealed class ChatTests : IDisposable
             .. ChatPermissions.All.SelectMany(static p => TestGrants.BothSides(GrantSubject.ForRole(Chatter), p.Code)),
             .. TestGrants.BothSides(GrantSubject.ForRole(Chatter), "identity.users.create"),
             TestGrants.AnyTenant(GrantSubject.ForRole(Organizer), OrganizationPermissions.DepartmentsCreate),
+            TestGrants.AnyTenant(GrantSubject.ForRole(Organizer), OrganizationPermissions.DepartmentsUpdate),
             TestGrants.AnyTenant(GrantSubject.ForRole(Organizer), OrganizationPermissions.MembershipsCreate),
             TestGrants.AnyTenant(GrantSubject.ForRole(Organizer), OrganizationPermissions.MembershipsDelete),
         ]);

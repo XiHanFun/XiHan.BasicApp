@@ -37,6 +37,13 @@ public sealed record ChatCaller(Guid UserId, string Side)
 }
 
 /// <summary>
+/// 部门群对齐到部门的结果
+/// </summary>
+/// <param name="Conversation">对齐之后的会话</param>
+/// <param name="Changed">这次改了名称、群主或成员角色为真</param>
+public sealed record DepartmentAlignment(SysChatConversation Conversation, bool Changed);
+
+/// <summary>
 /// 聊天的规则常量
 /// </summary>
 public static class ChatRules

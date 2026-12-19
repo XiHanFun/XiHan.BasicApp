@@ -240,7 +240,7 @@ public sealed class ChatStore(SideRows rows, SqlSugarUnitOfWork unitOfWork, IRep
             return member;
         }
 
-        // 部门群与单聊没有群主与管理员，谁来都会在这里被拒
+        // 单聊没有群主与管理员；部门群只有群主（部门负责人），没有群主时谁来都会在这里被拒
         return found.Role is ChatMemberRole.Owner or ChatMemberRole.Admin
             ? found
             : Error.Denied(ChatErrors.ManagerRequired, ChatMessages.ManagerRequired);

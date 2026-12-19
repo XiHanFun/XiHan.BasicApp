@@ -83,6 +83,8 @@ public sealed class OrganizationFeature : IFeature
         context.Services.AddDomainEvent(Topics.OrganizationMembershipChanged, Topics.OrganizationMembershipChanged, PublicEventsJsonContext.Default.MembershipChanged, static e => e.UserId.ToString());
         // 也是公开事件：登记后 Webhook 订阅才列出，显示名在本包的消息目录
         context.Services.AddPublicEvent(Topics.OrganizationMembershipChanged);
+        // 部门改名与换负责人：只给别的包用，不登记成公开事件，信封的 subject 是部门
+        context.Services.AddDomainEvent(Topics.OrganizationDepartmentChanged, Topics.OrganizationDepartmentChanged, OrganizationJsonContext.Default.DepartmentChanged, static e => e.DepartmentId.ToString());
         // 通知按部门找人（含下级部门）
         context.Services.AddScoped<IRecipientSource, DepartmentRecipientSource>();
         context.Services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();

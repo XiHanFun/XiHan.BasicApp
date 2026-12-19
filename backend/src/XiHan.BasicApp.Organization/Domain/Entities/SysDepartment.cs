@@ -3,6 +3,7 @@
 
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Entities;
+using XiHan.BasicApp.Contracts.Organization;
 using XiHan.Framework.Persistence.Abstractions;
 
 namespace XiHan.BasicApp.Organization.Domain.Entities;
@@ -18,11 +19,12 @@ namespace XiHan.BasicApp.Organization.Domain.Entities;
 /// 整租户的部门连同各部门成员数作为一份读穿缓存（<c>DepartmentSnapshots</c>）：部门树与选择器每次都要全量，一个租户的部门以百计，整份缓存比逐级查便宜；部门与归属写入即在工作单元结束后失效，只在只读操作里回填（写事务里读会把未提交的行写进缓存），60 秒过期兜住从库的延迟
 /// 软删除，还有子部门或成员的不能删，免得留下孤儿节点与悬空的任职；它的闭包行随之物理删除
 /// 不用的部门改停用而不是删除：数据与任职都留着，但按编码找成员与负责人、字段安全、权限条件的部门属性与 Chat 的部门树只认启用的部门
+/// 是聚合根：改名与换负责人记领域事件 <see cref="DepartmentChanged"/>，随写入进发件箱、与部门同一事务提交；Chat 据此对齐部门群的名称与群主
 /// Access 与 Chat 直接引用本包读仓储；Identity 在本包之下，Workflow 与 Notification 不引用本包，都经 Contracts 的组织目录与接收人来源读部门
 /// </remarks>
 [SugarTable(TableName = "sys_department", TableDescription = "部门（租户库实体，严格按租户过滤）")]
 [EntityIndex(nameof(TenantId), nameof(Code), IsUnique = true, Name = "ux_sys_department_tenant_id_code")]
-public sealed class SysDepartment : TenantScopedAuditedEntity
+public sealed class SysDepartment : TenantScopedAggregateRoot
 {
     /// <summary>
     /// 部门编码：租户内唯一，字母或数字开头，只含字母、数字、<c>.</c>、<c>_</c>、<c>-</c>，最长 64
@@ -95,6 +97,12 @@ public sealed class SysDepartment : TenantScopedAuditedEntity
     /// </summary>
     [SugarColumn(ColumnName = "description", Length = 512, IsNullable = true, ColumnDescription = "说明")]
     public string? Description { get; set; }
+
+    /// <summary>
+    /// 记下部门的名称或负责人变了
+    /// </summary>
+    /// <param name="at">发生时间（UTC）</param>
+    public void RecordChanged(DateTimeOffset at) => Raise(new DepartmentChanged(Id, at));
 }
 
 /// <summary>

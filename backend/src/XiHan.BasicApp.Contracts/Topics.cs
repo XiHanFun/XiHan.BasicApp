@@ -21,6 +21,14 @@ public static class Topics
     public const string OrganizationMembershipChanged = "basicapp.organization.membership-changed";
 
     /// <summary>
+    /// 部门的名称或负责人变了
+    /// </summary>
+    /// <remarks>
+    /// Organization 发出，载荷 <see cref="Organization.DepartmentChanged"/>；Chat 据此对齐部门群的名称与群主。包间自用，不是公开事件
+    /// </remarks>
+    public const string OrganizationDepartmentChanged = "basicapp.organization.department-changed";
+
+    /// <summary>
     /// 建了一个用户
     /// </summary>
     /// <remarks>

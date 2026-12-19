@@ -344,7 +344,7 @@ Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的�
 目前订阅消息的处理器：
 
 - Realtime：断开连接，广播订阅，每个实例各收一份（RabbitMQ 上按 `InstanceId` 给每个实例建自己的队列）。
-- Chat：Organization 的部门归属变更（部门群同步）与 Realtime 的上线、离线（在线状态推送），见[实体基类](./backend/entity)里的领域事件。
+- Chat：Organization 的部门归属变更、部门改名与换负责人（部门群同步）与 Realtime 的上线、离线（在线状态推送），见[实体基类](./backend/entity)里的领域事件。
 - Workflow：引擎的任务创建、转办、实例故障（发待办与故障通知），以及实例完成（审批业务的结论转成公开事件）。
 - OpenPlatform：出站 Webhook 的投递，以及每个公开事件（为订阅了它的 Webhook 入队）。
 - Plugins：插件变更，广播订阅，各节点各自对齐；每个公开事件也为进程外插件订阅一份。

@@ -56,7 +56,8 @@ public sealed class DemoChatSeedTests : IDisposable
         Assert.Equal((2, 3), (Unread(mine, ReleaseGroup), Unread(mine, "公司全员群")));
         var (_, rdMembers) = await CallAsync(server, HttpMethod.Get, $"/api/chat-conversations:members?conversationId={Id(rd)}", null, manager);
         Assert.Equal(["huangli", "lead", "manager"], rdMembers.GetProperty("items").EnumerateArray().Select(static m => m.GetProperty("userName").GetString()).Order(StringComparer.Ordinal));
-        Assert.All(rdMembers.GetProperty("items").EnumerateArray(), static m => Assert.Equal("Member", m.GetProperty("memberRole").GetString()));
+        // 部门群的群主就是部门负责人，其余都是普通成员
+        Assert.All(rdMembers.GetProperty("items").EnumerateArray(), static m => Assert.Equal(m.GetProperty("userName").GetString() == "manager" ? "Owner" : "Member", m.GetProperty("memberRole").GetString()));
 
         // 主管：群管理员，全员群免打扰但照样有未读
         mine = await MineAsync(server, lead);

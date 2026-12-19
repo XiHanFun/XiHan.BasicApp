@@ -60,9 +60,12 @@ public sealed class SysChatConversation : TenantScopedAuditedEntity
     public Guid? DepartmentId { get; set; }
 
     /// <summary>
-    /// 群主（只有群聊有）
+    /// 群主
     /// </summary>
-    [SugarColumn(ColumnName = "owner_user_id", IsNullable = true, ColumnDescription = "群主（只有群聊有）")]
+    /// <remarks>
+    /// 群聊是发起人或接手的人；部门群是部门负责人，没设负责人或他不在部门里即为空；单聊与助手会话为空
+    /// </remarks>
+    [SugarColumn(ColumnName = "owner_user_id", IsNullable = true, ColumnDescription = "群主")]
     public Guid? OwnerUserId { get; set; }
 
     /// <summary>

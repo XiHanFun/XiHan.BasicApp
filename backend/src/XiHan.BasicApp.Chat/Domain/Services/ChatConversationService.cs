@@ -18,8 +18,8 @@ namespace XiHan.BasicApp.Chat.Domain.Services;
 /// 会话与群治理（作用域）
 /// </summary>
 /// <remarks>
-/// 单聊按两人唯一；建群含群主至少两人、发起人为群主；部门群只有本部门的成员能进、打开时补齐部门成员，没有群主与管理员（方案 H3）；
-/// 群治理（加人、移出、改信息、转让群主、禁言、设管理员、解散）只在群聊，群主不能退群或被移出，只能转让或解散。治理产生的系统提示与会话变更在提交之后推给成员
+/// 单聊按两人唯一；建群含群主至少两人、发起人为群主；部门群只有本部门的成员能进、打开时补齐部门成员，群主就是部门负责人、没有管理员，名称随部门（方案 H3）；
+/// 群治理里改信息与禁言在群聊与部门群都行，加人、移出、转让群主、设管理员与解散只在群聊；群聊的群主不能退群或被移出，只能转让或解散。治理产生的系统提示与会话变更在提交之后推给成员
 /// 平台没有部门（部门是租户库实体），部门群只在租户一侧
 /// </remarks>
 /// <param name="store">按侧读写聊天表</param>
@@ -145,7 +145,7 @@ public sealed class ChatConversationService(
     }
 
     /// <summary>
-    /// 打开部门群，没有即建，并把部门现有的成员补进群
+    /// 打开部门群，没有即建，并把部门现有的成员补进群、名称与群主对齐到部门
     /// </summary>
     /// <remarks>
     /// 只有本部门的成员能进；离开部门的成员保留会话历史、不在这里移除（移除随部门归属事件）
@@ -201,8 +201,84 @@ public sealed class ChatConversationService(
             }
         }
 
+        // 新建或补过人、漏了部门的变更事件时才去加锁对齐名称与群主，平常打开不写库
+        if (created || missing.Count > 0 || conversation.Name != department.Name || conversation.OwnerUserId != OwnerOf(department, existing))
+        {
+            var aligned = await AlignDepartmentAsync(caller.Side, conversation.Id, context.CancellationToken).ConfigureAwait(false);
+            if (!aligned.TryGetValue(out var alignment))
+            {
+                return aligned.Error!;
+            }
+
+            conversation = alignment.Conversation;
+            // 已有的群里还有别人开着，告诉他们重取；刚建的群没人开着，不用推
+            if (alignment.Changed && !created)
+            {
+                await push.ChangedAsync(caller.Side, conversation.Id, ChatRealtimeMethods.ChangeTypes.InfoChanged, [.. existing, .. missing], context.CancellationToken).ConfigureAwait(false);
+            }
+        }
+
         return OpenedOf(conversation, created);
     }
+
+    /// <summary>
+    /// 把部门群的名称与群主对齐到部门现在的资料
+    /// </summary>
+    /// <remarks>
+    /// 名称就是部门的名称；群主是部门负责人，没设负责人、或他不在群里（不在这个部门）就没有群主
+    /// 当上群主的人一并解除禁言：群主不能被禁言，留着就没人能替他解除了。原来就对得上时什么都不写，重复调用没有副作用
+    /// </remarks>
+    /// <param name="side">侧（租户 ID）</param>
+    /// <param name="conversationId">部门群</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>对齐之后的会话与这次有没有改动，会话不存在为失败</returns>
+    public async Task<Result<DepartmentAlignment>> AlignDepartmentAsync(string side, Guid conversationId, CancellationToken cancellationToken)
+    {
+        // 先锁住会话行，再读部门与成员：换负责人与他进出部门的消息可能同时在处理，后拿到锁的那个看得到前一个写下的
+        var found = await store.LockedConversationAsync(side, conversationId, cancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var conversation))
+        {
+            return found.Error!;
+        }
+
+        // 部门已经删了就保持原样：删之前成员都已移出，群里没有人了
+        if (conversation.DepartmentId is not { } departmentId || !(await departments.FindAsync(departmentId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var department))
+        {
+            return new DepartmentAlignment(conversation, false);
+        }
+
+        var members = await store.MembersAsync(side, conversationId, cancellationToken).ConfigureAwait(false);
+        var owner = OwnerOf(department, members.Select(static m => m.UserId).ToHashSet());
+        // 不再是负责人的退回普通成员，只写角色这一列
+        var demoted = members.Where(m => m.Role == ChatMemberRole.Owner && m.UserId != owner).ToList();
+        demoted.ForEach(static m => m.Role = ChatMemberRole.Member);
+        await store.Rows.UpdateColumnsAsync(demoted, [nameof(SysChatConversationMember.Role)], cancellationToken).ConfigureAwait(false);
+        // 负责人当上群主
+        var promoted = members.Where(m => m.Role != ChatMemberRole.Owner && m.UserId == owner).ToList();
+        promoted.ForEach(static m => (m.Role, m.IsSilenced) = (ChatMemberRole.Owner, false));
+        await store.Rows.UpdateColumnsAsync(promoted, [nameof(SysChatConversationMember.Role), nameof(SysChatConversationMember.IsSilenced)], cancellationToken).ConfigureAwait(false);
+
+        var changed = demoted.Count > 0 || promoted.Count > 0;
+        // 会话行上的名称与群主有一个对不上才写
+        if (conversation.Name != department.Name || conversation.OwnerUserId != owner)
+        {
+            conversation.Name = department.Name;
+            conversation.OwnerUserId = owner;
+            await store.Rows.UpdateAsync(conversation, cancellationToken).ConfigureAwait(false);
+            changed = true;
+        }
+
+        return new DepartmentAlignment(conversation, changed);
+    }
+
+    /// <summary>
+    /// 部门群该由谁当群主
+    /// </summary>
+    /// <param name="department">部门</param>
+    /// <param name="memberIds">群成员</param>
+    /// <returns>部门负责人；没设或他不在群里为空</returns>
+    private static Guid? OwnerOf(SysDepartment department, HashSet<Guid> memberIds)
+        => department.LeaderUserId is { } leader && memberIds.Contains(leader) ? leader : null;
 
     /// <summary>
     /// 加群成员（群主或管理员，只在群聊）

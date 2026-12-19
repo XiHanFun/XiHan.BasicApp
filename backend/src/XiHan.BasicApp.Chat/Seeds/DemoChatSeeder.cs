@@ -188,7 +188,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 var pairKey = ChatRules.PairKeyOf(pair[0], pair[1]);
                 return existing.Exists(c => c.Type == ChatConversationType.Single && c.PairKey == pairKey)
                     ? null
-                    : new Pending(script, [.. script.Members.Keys], script.Name, null, pairKey);
+                    : new Pending(script, [.. script.Members.Keys], script.Name, null, pairKey, null);
             }
             case ChatConversationType.Department:
             {
@@ -200,13 +200,15 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                     return null;
                 }
 
-                return new Pending(script, department.Members, department.Department.Name, department.Department.Id, null);
+                // 部门群的群主就是部门负责人，他不在部门里就没有群主
+                var leader = department.Members.Find(name => users[name].Id == department.Department.LeaderUserId);
+                return new Pending(script, department.Members, department.Department.Name, department.Department.Id, null, leader);
             }
             // 群聊按群名判断写过没有
             default:
                 return existing.Exists(c => c.Type == script.Type && c.Name == script.Name)
                     ? null
-                    : new Pending(script, [.. script.Members.Keys], script.Name, null, null);
+                    : new Pending(script, [.. script.Members.Keys], script.Name, null, null, script.Owner);
         }
     }
 
@@ -256,7 +258,8 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
     /// <param name="Name">会话名，单聊为空</param>
     /// <param name="DepartmentId">部门群的部门，其余为空</param>
     /// <param name="PairKey">单聊的唯一键，其余为空</param>
-    private sealed record Pending(DemoChatScript Script, List<string> Members, string? Name, Guid? DepartmentId, string? PairKey);
+    /// <param name="Owner">群主的登录名，部门群取部门负责人，单聊为空</param>
+    private sealed record Pending(DemoChatScript Script, List<string> Members, string? Name, Guid? DepartmentId, string? PairKey, string? Owner);
 
     /// <summary>
     /// 把剧本换成行并批量写入
@@ -293,7 +296,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 Name = pending.Name,
                 PairKey = pending.PairKey,
                 DepartmentId = pending.DepartmentId,
-                OwnerUserId = script.Owner is { } owner ? users[owner].Id : null,
+                OwnerUserId = pending.Owner is { } owner ? users[owner].Id : null,
                 Announcement = script.Announcement,
                 Description = script.Description,
                 CreatedAt = script.CreatedAt,
@@ -623,7 +626,8 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 TenantId = side,
                 ConversationId = conversation.Id,
                 UserId = users[userName].Id,
-                Role = script.Type is ChatConversationType.Group ? state.Role : ChatMemberRole.Member,
+                // 部门群的剧本不写角色，只有群主与普通成员
+                Role = script.Type is ChatConversationType.Group ? state.Role : users[userName].Id == conversation.OwnerUserId ? ChatMemberRole.Owner : ChatMemberRole.Member,
                 UnreadCount = unread,
                 LastReadMessageId = lastRead?.Id,
                 LastReadSeq = lastRead?.Seq ?? 0,

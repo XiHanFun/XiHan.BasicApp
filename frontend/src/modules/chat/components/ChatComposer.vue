@@ -219,7 +219,7 @@ function buildReplyPreview(): null | string {
   return `${target.senderUserName ?? ''}: ${messageBodyLabel(target)}`.slice(0, 300)
 }
 
-/** 群聊里只有群主与管理员能提及所有人（部门群没有群主与管理员，用不了） */
+/** 群聊里只有群主与管理员能提及所有人，部门群的群主也用不了 */
 const canMentionAll = computed(() => {
   const conversation = chatStore.conversations.find(item => item.conversationId === props.conversationId)
   return conversation?.conversationType === 'Group'
