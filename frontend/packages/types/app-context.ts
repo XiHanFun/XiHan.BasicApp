@@ -252,8 +252,8 @@ export interface AppContextApis {
     markRead: (id: string, userId?: string, tenantId?: null | string) => Promise<unknown>
     popup: () => Promise<AppUserInboxDisplayItem[]>
   }
-  /** 由文件主键换取对象存储预签名访问 URL（头像）；文件服务接入前显式拒绝，头像退回首字母 */
-  getFilePresignedUrlApi: (fileId: string) => Promise<string>
+  /** 由文件主键换取签名访问地址（头像、表格里的文件列），连同它的到期时间；换不到即拒绝，头像退回首字母 */
+  getFilePresignedUrlApi: (fileId: string) => Promise<{ url: string, expiresAt: string }>
   /**
    * 文件引用上传（业务表单里的上传控件）：存进文件库，返回文件 ID 与原始文件名
    * 中断了可以续传的抛 `~/files` 的 `ResumableUploadError`，再传同一个文件只补缺的部分

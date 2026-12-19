@@ -18,11 +18,36 @@ import { toAbsoluteFileUrl } from '~/utils'
  *
  * 直链与换取结果统一经 utils/toAbsoluteFileUrl 解析：后端根相对路径（/uploads/...）
  * 会拼上后端源（生产环境前后端跨源），绝对 URL 原样返回
- * 预签名 URL 会过期，因此仅做内存缓存（同一 fileId 不重复请求），不持久化
+ * 预签名 URL 会过期，因此仅做内存缓存（同一 fileId 不重复请求）、到期前换新，不持久化
  */
 
-const presignedCache = new Map<string, string>()
+/** 换到的签名地址，与该换新的时刻（毫秒） */
+interface PresignedEntry {
+  url: string
+  renewAt: number
+}
+
+/** 有效期过了这个比例就换新：留出余量，拿到手的地址不会刚摆上就失效 */
+const RENEW_RATIO = 0.8
+
+const presignedCache = new Map<string, PresignedEntry>()
 const inflight = new Map<string, Promise<string>>()
+
+/** 缓存着、还没到换新时刻的地址；没有或该换新了为 undefined，由调用方去换 */
+function cachedUrl(fileId: string): string | undefined {
+  const entry = presignedCache.get(fileId)
+  return entry && Date.now() < entry.renewAt
+    ? entry.url
+    : undefined
+}
+
+/** 记下换到的地址；按本机时钟算已经过期的不记，下次用时再换 */
+function remember(fileId: string, url: string, expiresAt: string): void {
+  const now = Date.now()
+  const lifetime = new Date(expiresAt).getTime() - now
+  if (lifetime > 0)
+    presignedCache.set(fileId, { url, renewAt: now + lifetime * RENEW_RATIO })
+}
 
 /** 判断是否为可直接显示的 URL（外链 / 绝对路径 / data: 等），无需走预签名换取 */
 function isDirectUrl(value: string): boolean {
@@ -31,7 +56,7 @@ function isDirectUrl(value: string): boolean {
 
 /**
  * 把 avatar 原始值解析成 <img src> 可用的 URL
- * 空值为 ''，直链原样返回，fileId 经预签名端点换取（内存缓存、并发去重）
+ * 空值为 ''，直链原样返回，fileId 经预签名端点换取（内存缓存、到期前换新、并发去重）
  */
 export async function resolveAvatarUrl(avatar: null | string | undefined): Promise<string> {
   const raw = (avatar ?? '').trim()
@@ -42,7 +67,7 @@ export async function resolveAvatarUrl(avatar: null | string | undefined): Promi
     return toAbsoluteFileUrl(raw)
   }
 
-  const cached = presignedCache.get(raw)
+  const cached = cachedUrl(raw)
   if (cached) {
     return cached
   }
@@ -52,10 +77,10 @@ export async function resolveAvatarUrl(avatar: null | string | undefined): Promi
     const { apis } = useAppContext()
     pending = apis
       .getFilePresignedUrlApi(raw)
-      .then((url) => {
-        const absolute = toAbsoluteFileUrl(url ?? '')
+      .then(({ url, expiresAt }) => {
+        const absolute = toAbsoluteFileUrl(url)
         if (absolute) {
-          presignedCache.set(raw, absolute)
+          remember(raw, absolute, expiresAt)
         }
         return absolute
       })
@@ -85,7 +110,7 @@ function peekAvatarUrl(trimmed: string): null | string {
   if (isDirectUrl(trimmed)) {
     return toAbsoluteFileUrl(trimmed)
   }
-  return presignedCache.get(trimmed) ?? null
+  return cachedUrl(trimmed) ?? null
 }
 
 /** 响应式头像 URL：解析中或失败时为 ''，由组件的 fallback-src 兜底 */

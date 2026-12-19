@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.mocked(exportCroppedImage).mockReset()
   vi.mocked(releaseImageCropSource).mockReset()
   registerAppContext({ apis: apis as unknown as AppContextApis })
-  apis.getFilePresignedUrlApi.mockResolvedValue('https://cdn.example/avatar.png')
+  apis.getFilePresignedUrlApi.mockResolvedValue({ url: 'https://cdn.example/avatar.png', expiresAt: '2099-01-01T00:00:00Z' })
 })
 
 const mounted: Array<{ unmount: () => void }> = []

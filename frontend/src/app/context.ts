@@ -785,7 +785,13 @@ export function registerApplicationContext(router: Router): void {
       activate: roleIds => authOps.activateRoles({ roleIds }),
     },
     // 文件引用（头像、表格里的文件列）：files.presign 签发的签名地址补上接口前缀，图片标签不带令牌也能取
-    getFilePresignedUrlApi: async fileId => endpointUrl((await fileOps.presign({ id: fileId })).url),
+    getFilePresignedUrlApi: async (fileId) => {
+      const signed = await fileOps.presign({ id: fileId })
+      return {
+        url: endpointUrl(signed.url),
+        expiresAt: signed.expiresAt,
+      }
+    },
     // 文件引用上传（代码生成的页面里的上传控件）：与文件库同一条上传路径（秒传、大文件分片、中断续传）；回填时按 ID 取原始文件名
     uploadFileApi: async (file, options) => {
       const uploaded = await uploadFile(file, options)

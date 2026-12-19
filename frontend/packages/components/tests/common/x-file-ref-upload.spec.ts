@@ -19,7 +19,7 @@ function mountWith(apis: { getFileApi?: (fileId: string) => Promise<{ originalNa
   registerAppContext({
     apis: {
       getFileApi: apis.getFileApi ?? vi.fn(async () => ({ originalName: 'a.txt' })),
-      getFilePresignedUrlApi: vi.fn(async () => ''),
+      getFilePresignedUrlApi: vi.fn(async () => ({ url: '', expiresAt: '2099-01-01T00:00:00Z' })),
       uploadFileApi: apis.uploadFileApi ?? vi.fn(),
     } as never,
   })
