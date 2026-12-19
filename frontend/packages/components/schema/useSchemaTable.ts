@@ -76,8 +76,11 @@ export function useSchemaTable<TRow extends object>(
   /** 最近一次 load 的序号：翻页、搜索连着发时先发的可能后回来，只有最后一次的结果、失败与收尾算数 */
   let latestLoad = 0
 
-  /** 按当前条件取数；失败提示并清空列表 */
-  async function load() {
+  /**
+   * 按当前条件取数；失败提示并清空列表
+   * 停着的那一页没了（末页删空、别处删了数据）就退到最后一页重取，不把人留在空白页上
+   */
+  async function load(): Promise<void> {
     const ticket = ++latestLoad
     loading.value = true
     try {
@@ -103,8 +106,17 @@ export function useSchemaTable<TRow extends object>(
       if (ticket !== latestLoad) {
         return
       }
+      const totalCount = result.page?.totalCount ?? 0
+      const lastPage = Math.max(1, Math.ceil(totalCount / pageSize.value))
+      if (result.items.length === 0 && page.value > lastPage) {
+        page.value = lastPage
+        // 还有数据才重取；页码只减不增，不会来回取，加载态由新的那次收起
+        if (totalCount > 0) {
+          return load()
+        }
+      }
       rows.value = result.items
-      total.value = result.page?.totalCount ?? 0
+      total.value = totalCount
       totals.value = result.totals ?? []
     }
     catch (error) {

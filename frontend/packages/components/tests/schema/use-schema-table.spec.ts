@@ -1,7 +1,8 @@
 /**
  * 列表取数（useSchemaTable.load）的先后
  * 锁定：连着翻页、搜索时先发的请求后回来，不覆盖最后一次的结果；先发的失败不清空、不提示；
- * 合计与行同进退；loading 等最后一次收尾才放开；重置清空筛选与页码，排序换成调用方给的（页面给默认排序）
+ * 合计与行同进退；loading 等最后一次收尾才放开；重置清空筛选与页码，排序换成调用方给的（页面给默认排序）；
+ * 停着的那一页没了（末页删空）就退到最后一页
  */
 import type { PageSchema } from '~/components/schema/types'
 import type { PageResult } from '~/types/contracts'
@@ -176,6 +177,60 @@ describe('重置', () => {
 
     table.reset()
     expect(table.sorts.value).toEqual([])
+    expect(calls).toHaveLength(2)
+  })
+})
+
+describe('停着的那一页没了', () => {
+  it('末页删到一行不剩：退到最后一页重取，不停在空白页；期间一直是加载态', async () => {
+    const calls: Pending[] = []
+    const table = useSchemaTable(schemaWith(calls))
+    table.changePageSize(20)
+    table.changePage(3)
+    calls[1]!.resolve(pageOf(['last'], 41))
+    await settle()
+
+    // 删掉第 3 页仅有的那一行后重取
+    void table.load()
+    calls[2]!.resolve(pageOf([], 40))
+    await settle()
+    expect(table.page.value).toBe(2)
+    expect(table.loading.value).toBe(true)
+    expect(calls).toHaveLength(4)
+
+    calls[3]!.resolve(pageOf(['previous'], 40))
+    await settle()
+    expect(table.rows.value).toStrictEqual([
+      { id: 'previous' },
+    ])
+    expect(table.total.value).toBe(40)
+    expect(table.loading.value).toBe(false)
+  })
+
+  it('全删光了：页码回到 1，不再重取', async () => {
+    const calls: Pending[] = []
+    const table = useSchemaTable(schemaWith(calls))
+    table.changePage(2)
+    calls[0]!.resolve(pageOf([], 0))
+    await settle()
+
+    expect(table.page.value).toBe(1)
+    expect(table.rows.value).toStrictEqual([])
+    expect(table.total.value).toBe(0)
+    expect(table.loading.value).toBe(false)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('总数说这一页该有内容却是空的：照样显示空页，不反复重取', async () => {
+    const calls: Pending[] = []
+    const table = useSchemaTable(schemaWith(calls))
+    table.changePageSize(20)
+    table.changePage(2)
+    calls[1]!.resolve(pageOf([], 30))
+    await settle()
+
+    expect(table.page.value).toBe(2)
+    expect(table.loading.value).toBe(false)
     expect(calls).toHaveLength(2)
   })
 })
