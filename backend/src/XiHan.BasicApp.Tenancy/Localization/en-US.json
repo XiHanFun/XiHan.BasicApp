@@ -132,6 +132,7 @@
   "jobs.tenancy.tenants.remind.description": "Remind the administrators of active tenants before they expire, as set in tenancy.expiry-reminder, and copy platform operators if configured. Each reminder point is sent once per expiry time.",
   "tenancy.expiry_reminder.invalid": "The value of setting {key} is invalid; tenant expiry reminders were not sent.",
   "tenancy.expiry_reminder.no_recipients": "Tenant '{tenantId}' has no administrator who can receive the expiry reminder.",
+  "tenancy.expiry_reminder.outcome_unknown": "Delivery of the expiry reminder for tenant '{tenantId}' started, but its outcome was not recorded.",
   "tenancy.expiry_reminder.title": "Your tenant expires in {days} day(s)",
   "tenancy.expiry_reminder.content": "The subscription of '{tenant}' ends at {expiresAt}, {days} day(s) from now. After that, accounts in the tenant can no longer sign in. Please renew in time.",
   "tenancy.expiry_reminder.platform_title": "Tenant '{tenant}' expires in {days} day(s)",

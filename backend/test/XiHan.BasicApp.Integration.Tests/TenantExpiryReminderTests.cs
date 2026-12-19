@@ -4,6 +4,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Persistence;
@@ -178,5 +179,47 @@ public sealed class TenantExpiryReminderTests : IDisposable
         Assert.Equal(5, (await NoticesAsync(platform, TenantExpiryReminderJob.PlatformLink)).Count);
         var quiet = Assert.Single((await ReminderAsync(contoso)).GetProperty("sent").EnumerateArray());
         Assert.Equal((7, 1, 0), (quiet.GetProperty("days").GetInt32(), quiet.GetProperty("recipientCount").GetInt32(), quiet.GetProperty("platformRecipientCount").GetInt32()));
+    }
+
+    /// <summary>
+    /// 发给平台运营的一律投不进，租户那侧不受影响
+    /// </summary>
+    private sealed class PlatformRefusedInbox : IInboxDelivery
+    {
+        public Task<Result<int>> DeliverAsync(InvocationContext context, InboxMessage message)
+            => Task.FromResult<Result<int>>(message.Link == TenantExpiryReminderJob.PlatformLink ? Error.Literal("TEST_UNAVAILABLE_001", "The platform inbox is down.") : 0);
+    }
+
+    [Fact]
+    public async Task Reminder_IsNotSentToTheTenantAgain_WhenThePlatformNoticeFails()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, DatabaseProviders.Sqlite, configure: static builder => builder.Services.AddScoped<IInboxDelivery, PlatformRefusedInbox>());
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var platform = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var (created, tenant) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants", JsonSerializer.Serialize(new { tenantId = "contoso", name = "Contoso", expiresAt = DateTimeOffset.UtcNow.AddDays(5) }), platform));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, tenant.ToString());
+        var id = tenant.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/tenants/{id}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", platform))).Response.StatusCode);
+        var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Admin@123456", "contoso")).GetProperty("accessToken").GetString()!;
+
+        async Task<Result> RunAsync() => await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+            await ctx.Services.GetRequiredService<TenantExpiryReminderJob>().RunAsync(JobRun.Create(new JobName(TenantExpiryReminderJob.Name), DateTimeOffset.UtcNow, JobTrigger.Manual), ctx));
+        async Task<int> NoticesAsync()
+        {
+            var (_, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/inbox:list", """{"page":{"index":1,"size":100}}""", admin));
+            return body.GetProperty("items").EnumerateArray().Count(static n => n.GetProperty("link").GetString() == TenantExpiryReminderJob.TenantLink);
+        }
+
+        // 平台那一条发不出：作业如实失败，租户已经收到的照记
+        Assert.True((await RunAsync()).IsFailure);
+        Assert.Equal(1, await NoticesAsync());
+        var (_, detail) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/tenants/{id}", token: platform));
+        var sent = Assert.Single(detail.GetProperty("expiryReminder").GetProperty("sent").EnumerateArray());
+        Assert.Equal((1, 0, JsonValueKind.Null), (sent.GetProperty("recipientCount").GetInt32(), sent.GetProperty("platformRecipientCount").GetInt32(), sent.GetProperty("errorCode").ValueKind));
+
+        // 下一轮不因为平台那一条没发出就再给租户发一遍
+        Assert.True((await RunAsync()).IsSuccess);
+        Assert.Equal(1, await NoticesAsync());
     }
 }

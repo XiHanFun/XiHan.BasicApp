@@ -92,6 +92,11 @@ public static class TenancyErrors
     public const string NoInitializer = "TENANCY_UNAVAILABLE_001";
 
     /// <summary>
+    /// 到期提醒占下之后没记下结果（投递途中进程退出，或结果写不进库）
+    /// </summary>
+    public const string ExpiryReminderOutcomeUnknown = "TENANCY_UNAVAILABLE_002";
+
+    /// <summary>
     /// 免费套餐不能标价
     /// </summary>
     public const string FreeEditionPriced = "TENANCY_VALIDATION_004";

@@ -132,6 +132,7 @@
   "jobs.tenancy.tenants.remind.description": "按参数 tenancy.expiry-reminder 在到期前提醒生效租户的管理员，并按设置抄送平台运营；同一个到期时间的每个提醒点只发一次。",
   "tenancy.expiry_reminder.invalid": "参数 {key} 的值不对，租户到期提醒没有发出。",
   "tenancy.expiry_reminder.no_recipients": "租户 '{tenantId}' 没有可以接收到期提醒的管理员。",
+  "tenancy.expiry_reminder.outcome_unknown": "租户 '{tenantId}' 的到期提醒已开始投递，但结果没有记下。",
   "tenancy.expiry_reminder.title": "租户将于 {days} 天后到期",
   "tenancy.expiry_reminder.content": "「{tenant}」的使用期限到 {expiresAt}，还剩 {days} 天。到期后租户内的账号将无法登录，请及时续期。",
   "tenancy.expiry_reminder.platform_title": "租户「{tenant}」将于 {days} 天后到期",

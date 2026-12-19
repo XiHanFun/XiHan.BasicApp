@@ -430,6 +430,14 @@ public static class TenancyMessages
     public const string ExpiryReminderNoRecipients = "tenancy.expiry_reminder.no_recipients";
 
     /// <summary>
+    /// 到期提醒已开始投递，但结果没有记下
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>tenantId</c>
+    /// </remarks>
+    public const string ExpiryReminderOutcomeUnknown = "tenancy.expiry_reminder.outcome_unknown";
+
+    /// <summary>
     /// 发给租户管理员的提醒标题
     /// </summary>
     /// <remarks>

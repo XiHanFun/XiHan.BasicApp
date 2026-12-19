@@ -132,6 +132,7 @@
   "jobs.tenancy.tenants.remind.description": "Lembra os administradores dos locatários ativos antes do vencimento conforme tenancy.expiry-reminder e, se configurado, avisa também os operadores da plataforma. Cada ponto de lembrete é enviado uma única vez por data de vencimento.",
   "tenancy.expiry_reminder.invalid": "O valor da configuração {key} é inválido; os lembretes de vencimento dos locatários não foram enviados.",
   "tenancy.expiry_reminder.no_recipients": "O locatário '{tenantId}' não tem nenhum administrador que possa receber o lembrete de vencimento.",
+  "tenancy.expiry_reminder.outcome_unknown": "A entrega do lembrete de vencimento do locatário '{tenantId}' começou, mas o resultado não foi registrado.",
   "tenancy.expiry_reminder.title": "Seu locatário vence em {days} dia(s)",
   "tenancy.expiry_reminder.content": "A assinatura de '{tenant}' termina em {expiresAt}, daqui a {days} dia(s). Depois disso, as contas do locatário não poderão mais entrar. Renove a tempo.",
   "tenancy.expiry_reminder.platform_title": "O locatário '{tenant}' vence em {days} dia(s)",

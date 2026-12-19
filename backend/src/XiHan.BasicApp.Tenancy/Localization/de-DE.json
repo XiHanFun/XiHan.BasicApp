@@ -132,6 +132,7 @@
   "jobs.tenancy.tenants.remind.description": "Erinnert die Administratoren aktiver Mandanten vor dem Ablauf gemäß tenancy.expiry-reminder und informiert bei entsprechender Einstellung auch die Plattformbetreiber. Jeder Erinnerungszeitpunkt wird pro Ablaufzeit nur einmal gesendet.",
   "tenancy.expiry_reminder.invalid": "Der Wert der Einstellung {key} ist ungültig; die Ablauferinnerungen für Mandanten wurden nicht gesendet.",
   "tenancy.expiry_reminder.no_recipients": "Der Mandant '{tenantId}' hat keinen Administrator, der die Ablauferinnerung erhalten kann.",
+  "tenancy.expiry_reminder.outcome_unknown": "Die Zustellung der Ablauferinnerung für den Mandanten '{tenantId}' wurde begonnen, aber ihr Ergebnis wurde nicht erfasst.",
   "tenancy.expiry_reminder.title": "Ihr Mandant läuft in {days} Tag(en) ab",
   "tenancy.expiry_reminder.content": "Das Abonnement von '{tenant}' endet am {expiresAt}, in {days} Tag(en). Danach können sich die Konten des Mandanten nicht mehr anmelden. Bitte verlängern Sie rechtzeitig.",
   "tenancy.expiry_reminder.platform_title": "Der Mandant '{tenant}' läuft in {days} Tag(en) ab",

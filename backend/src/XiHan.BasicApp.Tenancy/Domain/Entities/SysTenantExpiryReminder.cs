@@ -11,9 +11,9 @@ namespace XiHan.BasicApp.Tenancy.Domain.Entities;
 /// </summary>
 /// <remarks>
 /// 到期提醒作业每跨过一个提醒点记一行，不改租户本身：作业不碰 <see cref="SysTenant"/> 的并发戳与差异日志，运营同时编辑租户也不会撞上
-/// 按（租户, 到期时间, 提醒点）唯一：同一个到期时间的同一个提醒点只发一次，并发的两次运行由唯一索引挡下第二次；续期改了到期时间即是新的一组，从头算
-/// 每个提醒点只尝试一次：租户那侧投不进（独立库未就绪、没有管理员）也记一行、带原因，不反复重试；平台运营那一条照常发
-/// 只增记录、不删：租户删除后留着无害，详情只读当前到期时间的那几行
+/// 按（租户, 到期时间, 提醒点）唯一：同一个到期时间的同一个提醒点只发一次。投递之前先写下这一行占住，并发的两次运行由唯一索引挡下第二次；续期改了到期时间即是新的一组，从头算
+/// 每个提醒点只尝试一次：占住时先记成结果未知，投递完改成送达人数或没送达的原因（独立库未就绪、没有管理员），不反复重试；平台运营那一条照常发
+/// 只补记结果、不删：租户删除后留着无害，详情只读当前到期时间的那几行
 /// </remarks>
 [SugarTable(TableName = "sys_tenant_expiry_reminder", TableDescription = "租户到期提醒的一次结果（平台库）")]
 [SugarIndex("ux_sys_tenant_expiry_reminder_tenant_id_expires_at_days", nameof(TenantId), OrderByType.Asc, nameof(ExpiresAt), OrderByType.Asc, nameof(Days), OrderByType.Asc, true)]

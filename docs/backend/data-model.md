@@ -76,7 +76,7 @@
 | --- | --- |
 | `SysTenant` | 租户：目录键 `TenantId`、名称、状态、到期、管理员（即所有者）、套餐、配额、隔离方式与独立库状态；与框架 `TenantRecord` 同事务同步 |
 | `SysTenantMember` | 租户成员与运维支持成员，带生效与到期 |
-| `SysTenantExpiryReminder` | 到期提醒的结果：租户、到期时间与提醒点唯一，同一个提醒点只发一次；记收件人数与投不进的原因，只增不删 |
+| `SysTenantExpiryReminder` | 到期提醒的结果：租户、到期时间与提醒点唯一，同一个提醒点只发一次；投递前先占住，投完补记收件人数或投不进的原因，不删 |
 | `SysEdition` / `SysEditionGrant` | 套餐（价格、计费周期、用户与存储配额）与权限白名单 |
 
 ### 授权（Access）

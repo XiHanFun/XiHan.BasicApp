@@ -30,9 +30,9 @@ namespace XiHan.BasicApp.Tenancy.Jobs;
 /// </summary>
 /// <remarks>
 /// 内建作业，每小时一次，参数 <see cref="ExpiryReminderSettings.ConfigKey"/>。只看生效、有到期时间、还没到期的租户：剩余时间落进的最小提醒点，这个到期时间下还没记过不大于它的提醒点才发，错过的更早的点不补发
-/// 租户那侧经 <see cref="ITenantScopeRunner"/> 进该租户发给所有者与参数里角色的成员，走 Contracts 的站内投递（系统类，可带邮件、短信）；随后在平台一侧记一行 <see cref="SysTenantExpiryReminder"/>，参数里有平台角色就同一事务里给他们发一条
-/// 每个提醒点只尝试一次：租户那侧投不进（停用的目录、未就绪的独立库、没有管理员）也记下原因，平台那一条照常发。文案按收件人的界面语言，到期时间按各侧的业务时区写
-/// Notification 没装、参数关着即什么也不做；参数写错即作业失败；记账失败的租户只记日志、计入失败
+/// 先在平台一侧写下一行 <see cref="SysTenantExpiryReminder"/> 占住这个提醒点，再经 <see cref="ITenantScopeRunner"/> 进该租户发给所有者与参数里角色的成员，走 Contracts 的站内投递（系统类，可带邮件、短信）；随后补记结果，参数里有平台角色就再给他们发一条
+/// 每个提醒点只尝试一次：租户那侧投不进（停用的目录、未就绪的独立库、没有管理员）也记下原因，平台那一条照常发；哪一步出错都不重发。文案按收件人的界面语言，到期时间按各侧的业务时区写
+/// Notification 没装、参数关着即什么也不做；参数写错即作业失败；占不住、结果记不下或平台那一条发不出的租户只记日志、计入失败
 /// </remarks>
 /// <param name="runner">按租户发起调用</param>
 /// <param name="localizer">文案</param>
@@ -109,20 +109,45 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
         }
 
         var failures = 0;
-        // 逐个租户：先进该租户投递，再回平台一侧记账；两次调用各有自己的事务，一个租户出错不影响其余
+        // 逐个租户走四步，每一步各有自己的事务，一个租户出错不影响其余
         foreach (var reminder in due)
         {
+            // 先占住这个提醒点再投递：之后哪一步出错，下一轮都不会重发；占不住（写不进库，或另一次运行刚占了）就不发
+            var recordId = Guid.Empty;
+            var claimed = await runner.RunAsync(TenantIds.Platform, async ctx =>
+            {
+                var record = NewRecord(ctx, reminder);
+                recordId = record.Id;
+                return await ctx.Services.GetRequiredService<IRepository<SysTenantExpiryReminder, Guid>>().AddAsync(record, ctx.CancellationToken).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+            if (claimed.IsFailure)
+            {
+                failures++;
+                LogRecordFailed(logger, reminder.TenantId, reminder.Days, claimed.Error!.Code);
+                continue;
+            }
+
+            // 进该租户投递；没送达的原因随结果记下，不算作业失败
             var delivered = await DeliverToTenantAsync(reminder, settings, cancellationToken).ConfigureAwait(false);
-            var recorded = await runner.RunAsync(TenantIds.Platform, ctx => RecordAsync(ctx, reminder, settings, delivered), cancellationToken).ConfigureAwait(false);
-            // 没记上账的下一轮会再发一次，算失败；记上了但租户那侧没送达的只写日志
+            if (delivered.IsFailure)
+            {
+                LogTenantUndelivered(logger, reminder.TenantId, reminder.Days, delivered.Error!.Code);
+            }
+
+            // 回平台一侧补记结果，再发给平台运营；两步分开提交，平台那一条发不出不连累已记下的结果
+            var recorded = await runner.RunAsync(TenantIds.Platform, ctx => RecordAsync(ctx, recordId, reminder, delivered), cancellationToken).ConfigureAwait(false);
             if (recorded.IsFailure)
             {
                 failures++;
                 LogRecordFailed(logger, reminder.TenantId, reminder.Days, recorded.Error!.Code);
+                continue;
             }
-            else if (delivered.IsFailure)
+
+            var notified = await runner.RunAsync(TenantIds.Platform, ctx => NotifyPlatformAsync(ctx, recordId, reminder, settings, delivered), cancellationToken).ConfigureAwait(false);
+            if (notified.IsFailure)
             {
-                LogTenantUndelivered(logger, reminder.TenantId, reminder.Days, delivered.Error!.Code);
+                failures++;
+                LogPlatformUndelivered(logger, reminder.TenantId, reminder.Days, notified.Error!.Code);
             }
         }
 
@@ -228,57 +253,121 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
     }
 
     /// <summary>
-    /// 在平台一侧记下这一次，并按参数发给平台运营
+    /// 占住一个提醒点的记录，先记成结果未知
     /// </summary>
     /// <param name="context">平台一侧的调用上下文</param>
     /// <param name="reminder">这一次提醒</param>
-    /// <param name="settings">提醒参数</param>
-    /// <param name="delivered">租户那侧的结果：送达人数，或没送达的原因</param>
-    /// <returns>发给平台运营或写记录失败即失败，两样一起回滚</returns>
-    private async ValueTask<Result> RecordAsync(InvocationContext context, DueReminder reminder, ExpiryReminderSettings settings, Result<int> delivered)
+    /// <returns>还没写库的记录</returns>
+    private static SysTenantExpiryReminder NewRecord(InvocationContext context, DueReminder reminder)
     {
-        var platformCount = 0;
-        // 参数里没写平台角色就不发给平台运营
-        if (settings.PlatformRoleCodes.Count > 0)
-        {
-            var directory = context.Services.GetServices<IRoleMemberDirectory>().ToList();
-            var operators = new List<Guid>();
-            foreach (var members in directory)
-            {
-                operators.AddRange(await members.MembersAsync(context, settings.PlatformRoleCodes).ConfigureAwait(false));
-            }
-
-            if (operators.Count > 0)
-            {
-                // 正文分两种：租户那侧送达了写人数，没送达写原因
-                var sent = await DeliverAsync(context, [.. operators.Distinct()], settings, PlatformLink, (locale, expiresAt) => (
-                    Render(locale, TenancyMessages.ExpiryReminderPlatformTitle, ("tenant", reminder.Name), ("days", reminder.RemainingDays)),
-                    delivered.TryGetValue(out var count)
-                        ? Render(locale, TenancyMessages.ExpiryReminderPlatformDelivered, ("tenant", reminder.Name), ("tenantId", reminder.TenantId), ("expiresAt", expiresAt), ("count", count))
-                        : Render(locale, TenancyMessages.ExpiryReminderPlatformUndelivered, ("tenant", reminder.Name), ("tenantId", reminder.TenantId), ("expiresAt", expiresAt), ("reason", ReasonOf(locale, delivered.Error!)))), reminder).ConfigureAwait(false);
-                if (!sent.TryGetValue(out platformCount))
-                {
-                    return sent.Error!;
-                }
-            }
-        }
-
-        // 每次都记一行，下一轮据此不再发；失败原因存消息键与参数，查看时按查看人的语言翻译
         var record = new SysTenantExpiryReminder
         {
             Id = context.Services.GetRequiredService<IIdGenerator<Guid>>().NewId(),
             TenantId = reminder.TenantId,
             ExpiresAt = reminder.ExpiresAt,
             Days = reminder.Days,
-            RecipientCount = delivered.TryGetValue(out var recipients) ? recipients : 0,
-            PlatformRecipientCount = platformCount,
-            ErrorCode = delivered.IsFailure ? delivered.Error!.Code : null,
-            ErrorMessage = delivered.IsFailure ? Truncate(delivered.Error!.Message, 1024) : null,
-            ErrorMessageKey = delivered.IsFailure ? delivered.Error!.MessageKey : null,
-            ErrorArguments = delivered.IsFailure && StoredErrors.ArgumentsOf(delivered.Error!) is { Length: <= 1024 } arguments ? arguments : null,
         };
-        var added = await context.Services.GetRequiredService<IRepository<SysTenantExpiryReminder, Guid>>().AddAsync(record, context.CancellationToken).ConfigureAwait(false);
-        return added.IsFailure ? added.Error! : Result.Success();
+        // 投递途中进程退出、之后没人补记时，详情里看到的就是这一条原因
+        Fail(record, Error.Unavailable(TenancyErrors.ExpiryReminderOutcomeUnknown, TenancyMessages.ExpiryReminderOutcomeUnknown, MessageArguments.Of(("tenantId", reminder.TenantId))));
+        return record;
+    }
+
+    /// <summary>
+    /// 把租户那侧的结果补记到占住的那一行
+    /// </summary>
+    /// <param name="context">平台一侧的调用上下文</param>
+    /// <param name="recordId">占住时写下的记录</param>
+    /// <param name="reminder">这一次提醒</param>
+    /// <param name="delivered">租户那侧的结果：送达人数，或没送达的原因</param>
+    /// <returns>记录不在或写入失败即失败</returns>
+    private static async ValueTask<Result> RecordAsync(InvocationContext context, Guid recordId, DueReminder reminder, Result<int> delivered)
+    {
+        var records = context.Services.GetRequiredService<IRepository<SysTenantExpiryReminder, Guid>>();
+        if (!(await records.FindAsync(recordId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var record))
+        {
+            return Error.Unavailable(TenancyErrors.ExpiryReminderOutcomeUnknown, TenancyMessages.ExpiryReminderOutcomeUnknown, MessageArguments.Of(("tenantId", reminder.TenantId)));
+        }
+
+        // 状态流转：结果未知 → 已送达（清掉原因、记人数）或没送达（换成真正的原因）
+        if (delivered.TryGetValue(out var recipients))
+        {
+            record.RecipientCount = recipients;
+            record.ErrorCode = null;
+            record.ErrorMessage = null;
+            record.ErrorMessageKey = null;
+            record.ErrorArguments = null;
+        }
+        else
+        {
+            Fail(record, delivered.Error!);
+        }
+
+        return await records.UpdateAsync(record, context.CancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 写上没送达的原因
+    /// </summary>
+    /// <remarks>
+    /// 存消息键与参数，查看时按查看人的语言翻译
+    /// </remarks>
+    /// <param name="record">提醒记录</param>
+    /// <param name="error">没送达的原因</param>
+    private static void Fail(SysTenantExpiryReminder record, Error error)
+    {
+        record.ErrorCode = error.Code;
+        record.ErrorMessage = Truncate(error.Message, 1024);
+        record.ErrorMessageKey = error.MessageKey;
+        record.ErrorArguments = StoredErrors.ArgumentsOf(error) is { Length: <= 1024 } arguments ? arguments : null;
+    }
+
+    /// <summary>
+    /// 按参数发给平台运营，并把人数补记到占住的那一行
+    /// </summary>
+    /// <param name="context">平台一侧的调用上下文</param>
+    /// <param name="recordId">占住时写下的记录</param>
+    /// <param name="reminder">这一次提醒</param>
+    /// <param name="settings">提醒参数</param>
+    /// <param name="delivered">租户那侧的结果：送达人数，或没送达的原因</param>
+    /// <returns>没有要发的人即成功；投递或补记失败即失败，两样一起回滚</returns>
+    private async ValueTask<Result> NotifyPlatformAsync(InvocationContext context, Guid recordId, DueReminder reminder, ExpiryReminderSettings settings, Result<int> delivered)
+    {
+        // 参数里没写平台角色就不发给平台运营
+        if (settings.PlatformRoleCodes.Count == 0)
+        {
+            return Result.Success();
+        }
+
+        var operators = new List<Guid>();
+        foreach (var members in context.Services.GetServices<IRoleMemberDirectory>())
+        {
+            operators.AddRange(await members.MembersAsync(context, settings.PlatformRoleCodes).ConfigureAwait(false));
+        }
+
+        if (operators.Count == 0)
+        {
+            return Result.Success();
+        }
+
+        // 正文分两种：租户那侧送达了写人数，没送达写原因
+        var sent = await DeliverAsync(context, [.. operators.Distinct()], settings, PlatformLink, (locale, expiresAt) => (
+            Render(locale, TenancyMessages.ExpiryReminderPlatformTitle, ("tenant", reminder.Name), ("days", reminder.RemainingDays)),
+            delivered.TryGetValue(out var count)
+                ? Render(locale, TenancyMessages.ExpiryReminderPlatformDelivered, ("tenant", reminder.Name), ("tenantId", reminder.TenantId), ("expiresAt", expiresAt), ("count", count))
+                : Render(locale, TenancyMessages.ExpiryReminderPlatformUndelivered, ("tenant", reminder.Name), ("tenantId", reminder.TenantId), ("expiresAt", expiresAt), ("reason", ReasonOf(locale, delivered.Error!)))), reminder).ConfigureAwait(false);
+        if (!sent.TryGetValue(out var platformCount))
+        {
+            return sent.Error!;
+        }
+
+        var records = context.Services.GetRequiredService<IRepository<SysTenantExpiryReminder, Guid>>();
+        if (!(await records.FindAsync(recordId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var record))
+        {
+            return Result.Success();
+        }
+
+        record.PlatformRecipientCount = platformCount;
+        return await records.UpdateAsync(record, context.CancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -389,7 +478,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
     /// </summary>
     /// <param name="logger">日志</param>
     /// <param name="due">这一轮要提醒的租户数</param>
-    /// <param name="failures">没记上账的租户数</param>
+    /// <param name="failures">占不住、结果没记下或平台那一条没发出的租户数</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Tenant expiry reminder handled {Due} tenants with {Failures} failures.")]
     private static partial void LogReminded(ILogger logger, int due, int failures);
 
@@ -412,6 +501,16 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
     /// <param name="code">失败的错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Recording the {Days}-day expiry reminder of tenant '{TenantId}' failed: {Code}.")]
     private static partial void LogRecordFailed(ILogger logger, string tenantId, int days, string code);
+
+    /// <summary>
+    /// 记下平台运营那一条没有发出
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="days">提醒点</param>
+    /// <param name="code">失败的错误码</param>
+    [LoggerMessage(EventId = 4, Level = LogLevel.Error, Message = "Notifying the platform of the {Days}-day expiry reminder of tenant '{TenantId}' failed: {Code}.")]
+    private static partial void LogPlatformUndelivered(ILogger logger, string tenantId, int days, string code);
 
     /// <summary>
     /// 一个要发的提醒
