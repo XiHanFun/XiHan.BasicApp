@@ -386,6 +386,33 @@ describe('助手增量气泡', () => {
     expect(store.assistantStreams.a?.streaming).toBe(true)
   })
 
+  it('发送失败不触发；重发成功了再触发一轮助手回复', async () => {
+    let replyCalls = 0
+    registerChatAssistantProvider(fakeProvider({
+      reply: () => {
+        replyCalls += 1
+        return new Promise(() => {})
+      },
+    }))
+    const store = setup({
+      myConversations: () => Promise.resolve([
+        conversation({ conversationId: 'a', conversationType: 'Assistant' }),
+      ]),
+      sendMessage: () => Promise.reject(new Error('断网')),
+    })
+    await store.loadConversations()
+    await expect(store.sendMessage({ conversationId: 'a', messageType: 'Text', content: '问一句' })).rejects.toThrow('断网')
+    expect(replyCalls).toBe(0)
+
+    const { clientMessageId } = store.messages.a![0]!
+    setChatApi(createApi({
+      sendMessage: () => Promise.resolve(message({ messageId: '900', clientMessageId })),
+    }))
+    await store.retryMessage('a', clientMessageId!)
+    await vi.waitFor(() => expect(replyCalls).toBe(1))
+    expect(store.assistantStreams.a?.streaming).toBe(true)
+  })
+
   it('往普通单聊发消息不会触发助手回复', async () => {
     let replyCalls = 0
     registerChatAssistantProvider(fakeProvider({

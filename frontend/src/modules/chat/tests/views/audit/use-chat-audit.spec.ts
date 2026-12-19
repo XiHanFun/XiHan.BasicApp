@@ -409,6 +409,22 @@ describe('useAuditLoader', () => {
     expect(loader.loading.value).toBe(false)
   })
 
+  it('先开的那条失败得晚：不抛给调用方，后开的弹窗不受影响', async () => {
+    const pending = new Map<string, { resolve: (value: string) => void, reject: (error: Error) => void }>()
+    const loader = useAuditLoader((key: string) => new Promise<string>((resolve, reject) => {
+      pending.set(key, { resolve, reject })
+    }))
+
+    const first = loader.show('a')
+    const second = loader.show('b')
+    pending.get('b')!.resolve('B')
+    await second
+    pending.get('a')!.reject(new Error('超时'))
+
+    await expect(first).resolves.toBeUndefined()
+    expect(loader.value.value).toBe('B')
+  })
+
   it('加载失败抛给调用方提示，loading 复位', async () => {
     const loader = useAuditLoader(() => Promise.reject(new Error('denied')))
 

@@ -882,14 +882,27 @@ const isDetached = computed(() =>
     ? Boolean(chatStore.detachedConversations[conversationId.value])
     : false)
 
+/** 清掉搜索结果；还在途的那次作废，回来也不再填进来 */
+function clearSearchResults() {
+  searchSeq += 1
+  searchLoading.value = false
+  searchResults.value = []
+  searchHasMore.value = false
+}
+
+/** 搜索回到空白：关键字与结果都清掉 */
+function resetSearch() {
+  searchKeyword.value = ''
+  clearSearchResults()
+}
+
 /** 在当前会话里搜聊天记录；loadMore 为真接着往下取，否则从头搜 */
 async function runSearch(loadMore = false) {
   const id = conversationId.value
   const keyword = searchKeyword.value.trim()
   // 没有关键字：清掉上次的结果，不发请求
   if (!id || !keyword) {
-    searchResults.value = []
-    searchHasMore.value = false
+    clearSearchResults()
     return
   }
   // 只认最后一次请求：慢响应不覆盖新关键字的结果
@@ -1001,9 +1014,7 @@ function toggleSearch() {
   showSearch.value = !showSearch.value
   // 收起时清掉关键字与结果，下次从空白开始
   if (!showSearch.value) {
-    searchKeyword.value = ''
-    searchResults.value = []
-    searchHasMore.value = false
+    resetSearch()
   }
 }
 
@@ -1049,8 +1060,9 @@ async function handleRecall(item: ChatLocalMessage) {
   }
 }
 
-// 会话切换：滚到底部
+// 会话切换：上一个会话的搜索清掉，滚到底部
 watch(conversationId, (id) => {
+  resetSearch()
   if (id) {
     scrollToBottom()
   }
@@ -1158,7 +1170,7 @@ onBeforeUnmount(() => {
         :placeholder="t('chat.thread.search_placeholder')"
         :aria-label="t('chat.thread.search')"
         @enter="runSearch(false)"
-        @clear="searchResults = []"
+        @clear="clearSearchResults"
       >
         <template #prefix>
           <Icon icon="lucide:search" width="14" height="14" class="text-muted-foreground" />

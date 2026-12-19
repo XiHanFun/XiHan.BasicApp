@@ -460,6 +460,18 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 消息发成了（首次发送与重发共用）：换掉占位、会话列表前移、响一声；助手会话再请求一次回复 */
+  function settleSent(saved: ChatMessageItem) {
+    reconcileSaved(saved)
+    touchConversationBySend(saved)
+    // 发出去了才响：失败不响，重发成功时再补这一声；是否发声随偏好「消息提示音」
+    playNotificationSound('send')
+    // 助手会话：消息落库后由前端单独发起一次回复请求，生成期间增量走推送
+    if (conversationTypeOf(saved.conversationId) === 'Assistant') {
+      void requestAssistantReply(saved.conversationId)
+    }
+  }
+
   /** 发送消息：本地占位先上屏（发送中），回执到了换成正式消息；失败标成可重发并抛出 */
   async function sendMessage(
     input: Omit<ChatMessageSendInput, 'clientMessageId'>,
@@ -497,15 +509,7 @@ export const useChatStore = defineStore('chat', () => {
       local,
     ]
     try {
-      const saved = await api().sendMessage({ ...input, clientMessageId })
-      reconcileSaved(saved)
-      touchConversationBySend(saved)
-      // 发出去了才响：失败不响，重发成功时再补这一声；是否发声随偏好「消息提示音」
-      playNotificationSound('send')
-      // 助手会话：消息落库后由前端单独发起一次回复请求，生成期间增量走推送
-      if (conversationTypeOf(input.conversationId) === 'Assistant') {
-        void requestAssistantReply(input.conversationId)
-      }
+      settleSent(await api().sendMessage({ ...input, clientMessageId }))
     }
     catch (error) {
       // 发送中 → 失败：占位留在列表里，等用户重发或移除
@@ -528,7 +532,7 @@ export const useChatStore = defineStore('chat', () => {
     item.failed = false
     item.pending = true
     try {
-      const saved = await api().sendMessage({
+      settleSent(await api().sendMessage({
         conversationId,
         messageType: item.messageType,
         content: item.content,
@@ -537,10 +541,7 @@ export const useChatStore = defineStore('chat', () => {
         mentionedUserIds: item.mentionedUserIds,
         mentionAll: item.mentionAll,
         clientMessageId,
-      })
-      reconcileSaved(saved)
-      touchConversationBySend(saved)
-      playNotificationSound('send')
+      }))
     }
     catch (error) {
       item.pending = false
