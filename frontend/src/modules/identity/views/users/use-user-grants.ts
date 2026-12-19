@@ -56,10 +56,9 @@ function describe(error: unknown): string {
     : String(error)
 }
 
-/** 逐项拒绝的权限码与原因拼成一条报错 */
-function throwOnFailedPermissions(result: { failed: { permission: string, message: string }[] }): void {
-  if (result.failed.length > 0)
-    throw new Error(result.failed.map(f => `${f.permission}: ${f.message}`).join('; '))
+/** 逐项失败的权限码与原因，一项一句 */
+function reasonsOf(failed: readonly { permission: string, message: string }[]): string[] {
+  return failed.map(f => `${f.permission}: ${f.message}`)
 }
 
 /** 直接授权抽屉：授予与拒绝两个页签共用一份草稿，保存时按差量提交 */
@@ -137,6 +136,7 @@ export function useUserGrants(outsideGroup: () => string) {
   /**
    * 保存：按差量依次撤销、授予、拒绝；没有变化返回 null
    * 返回各类的条数与转为审批的说明（触犯需审批的约束规则，已替用户发起授权申请，不算授予）
+   * 有没成的就重取之后抛出，抽屉里是服务端的现状，原因与转审批的说明都写在报错里
    */
   async function save(): Promise<{ grant: number, deny: number, revoke: number, submitted: string[] } | null> {
     const target = user.value
@@ -151,19 +151,33 @@ export function useUserGrants(outsideGroup: () => string) {
     const opened = seq
     loading.value = true
     try {
-      // 三步依次提交，哪一步有被拒的就带着原因抛出，后面的不再提交
-      if (diff.revoke.length > 0)
-        throwOnFailedPermissions(await userGrantsApi.revoke({ userId: target.id, permissions: diff.revoke }))
-      let submitted: string[] = []
-      if (diff.grant.length > 0) {
-        // 转为审批的不算失败，说明留给页面提示
-        const granted = partitionApprovals((await userGrantsApi.grant({ userId: target.id, permissions: diff.grant })).failed)
-        throwOnFailedPermissions(granted)
-        submitted = granted.submitted.map(f => `${f.permission}: ${f.message}`)
+      const failed: string[] = []
+      const submitted: string[] = []
+      try {
+        // 三步依次提交，逐项被拒的记下原因，别的照常提交
+        if (diff.revoke.length > 0)
+          failed.push(...reasonsOf((await userGrantsApi.revoke({ userId: target.id, permissions: diff.revoke })).failed))
+        if (diff.grant.length > 0) {
+          // 转为审批的不算失败，说明单独带回
+          const granted = partitionApprovals((await userGrantsApi.grant({ userId: target.id, permissions: diff.grant })).failed)
+          failed.push(...reasonsOf(granted.failed))
+          submitted.push(...reasonsOf(granted.submitted))
+        }
+        if (diff.deny.length > 0)
+          failed.push(...reasonsOf((await userGrantsApi.deny({ userId: target.id, permissions: diff.deny })).failed))
       }
-      if (diff.deny.length > 0)
-        throwOnFailedPermissions(await userGrantsApi.deny({ userId: target.id, permissions: diff.deny }))
+      catch (e) {
+        // 整个请求失败（断网、没权限）：后面的步骤不再提交
+        failed.push((e as Error).message)
+      }
+      // 没全成时前面几步也可能已落地：先按服务端重取，再把原因抛给页面
       await reloadGrants(target.id, opened)
+      if (failed.length > 0) {
+        throw new Error([
+          ...failed,
+          ...submitted,
+        ].join('; '))
+      }
       return {
         grant: diff.grant.length - submitted.length,
         deny: diff.deny.length,

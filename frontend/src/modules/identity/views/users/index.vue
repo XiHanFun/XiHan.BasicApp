@@ -746,7 +746,7 @@ function onAction(payload: SchemaActionPayload) {
     case 'edit':
       if (row) {
         userErrors.clear()
-        editor.startEdit(row)
+        void openEdit(row)
       }
       break
     case 'assignRoles':
@@ -815,6 +815,16 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('identity.users.edit_title', { name: editor.form.userName })
   : t('identity.users.create_title'))
 
+/** 打开编辑弹窗，登录策略取不到时提示；弹窗里没有那一栏，保存也不会改它 */
+async function openEdit(row: UserRow) {
+  try {
+    await editor.startEdit(row)
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.load_failed'))
+  }
+}
+
 /** 提交用户弹窗，存好后刷新列表；弹窗由 editor 自己关 */
 async function onSubmit() {
   // 没填对的报在字段下方，不发请求
@@ -880,6 +890,7 @@ async function resetTwoFactor(row: UserRow) {
   try {
     await resetUserTwoFactor(row.id)
     toast.success(t('identity.users.two_factor_reset'))
+    reload()
   }
   catch (error) {
     toast.danger((error as Error).message || t('common.messages.operation_failed'))
@@ -1137,7 +1148,7 @@ async function openRoles(row: UserRow) {
   }
 }
 
-/** 保存角色分配，没有改动就不发请求 */
+/** 保存角色分配，没有改动就不发请求；成败都刷新列表上的角色 */
 async function saveRoles() {
   if (!roleAssign.dirty.value) {
     toast.info(t('identity.users.roles_no_change'))
@@ -1154,6 +1165,8 @@ async function saveRoles() {
   catch (error) {
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
+  // 逐个提交，有被拒的时候别的也可能已落地
+  reload()
 }
 
 // ── 所属部门抽屉 ──
@@ -1172,22 +1185,25 @@ async function openDepartments(row: UserRow) {
   }
 }
 
-/** 加入选中的部门；没选部门时什么也不做 */
+/** 加入选中的部门，列表上的部门跟着刷新；没选部门时什么也不做 */
 async function onAddDepartment() {
   try {
-    if (await departments.add())
+    if (await departments.add()) {
       toast.success(t('identity.users.department_added'))
+      reload()
+    }
   }
   catch (error) {
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
-/** 把一条归属设为主部门 */
+/** 把一条归属设为主部门，列表上的部门跟着刷新 */
 async function onSetPrimaryDepartment(membership: MembershipRow) {
   try {
     await departments.setPrimary(membership)
     toast.success(t('identity.users.primary_department_set', { name: membership.departmentName }))
+    reload()
   }
   catch (error) {
     toast.danger((error as Error).message || t('common.messages.save_failed'))
@@ -1201,11 +1217,12 @@ function confirmRemoveDepartment(membership: MembershipRow) {
     content: t('identity.users.confirm_remove_department', { name: membership.departmentName }),
     badge: 'warning',
     tone: 'danger',
-    /** 确认后移出；被拒时只提示原因 */
+    /** 确认后移出并刷新列表；被拒时只提示原因 */
     onOk: async () => {
       try {
         await departments.remove(membership.id)
         toast.success(t('identity.users.department_removed'))
+        reload()
       }
       catch (error) {
         toast.danger((error as Error).message || t('common.messages.delete_failed'))

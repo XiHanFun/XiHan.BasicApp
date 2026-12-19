@@ -334,11 +334,10 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
     loadedPolicy.value = { allowMultiLogin: policy.allowMultiLogin, maxLoginDevices: policy.maxLoginDevices }
   }
 
-  /** 打开编辑弹窗：先用列表行填表，登录策略另取，到了再显示 */
-  function startEdit(row: UserRow) {
+  /** 打开编辑弹窗：先用列表行填表，登录策略另取，到了再显示；取不到时抛出（弹窗照样打开，没有这一栏），由页面提示 */
+  async function startEdit(row: UserRow): Promise<void> {
     mode.value = 'edit'
     editing.value = row
-    void loadLoginPolicy(row)
     reset({
       userName: row.userName,
       displayName: row.displayName,
@@ -353,6 +352,14 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
       remark: row.remark ?? '',
     })
     open.value = true
+    try {
+      await loadLoginPolicy(row)
+    }
+    catch (error) {
+      // 期间换了编辑对象，那次出错也不提示
+      if (editing.value?.id === row.id)
+        throw error
+    }
   }
 
   /** 保存成功关掉弹窗并返回 true；只读不发请求返回 false；被拒时抛出，弹窗保持打开 */
