@@ -69,7 +69,7 @@ public sealed class GetAiProvider(AiProviderService service) : IOperation<AiProv
 /// 新建提供商
 /// </summary>
 /// <remarks>
-/// <c>POST /api/ai-providers</c>。编码已被占用 <c>AI_CONFLICT_101</c>（并发重复由部分唯一索引兜住）；API 密钥加密存储；设为缺省时别的提供商取消缺省
+/// <c>POST /api/ai-providers</c>。编码已被占用 <c>AI_CONFLICT_101</c>（并发重复由部分唯一索引兜住）；停用的不能设为缺省 <c>AI_CONFLICT_102</c>；API 密钥加密存储；设为缺省时别的提供商取消缺省
 /// </remarks>
 /// <param name="providers">提供商仓储</param>
 /// <param name="service">提供商规则</param>
@@ -92,6 +92,12 @@ public sealed class CreateAiProvider(IRepository<SysAiProvider, Guid> providers,
         if (await service.CodeTakenAsync(code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(AIErrors.ProviderCodeTaken, AIMessages.ProviderCodeTaken, MessageArguments.Of(("code", code)));
+        }
+
+        // 停用的不在提供商目录里，不能当缺省
+        if (request.IsDefault && request.Status != AiStatus.Active)
+        {
+            return Error.Conflict(AIErrors.ProviderDisabled, AIMessages.ProviderDisabled, MessageArguments.Of(("code", code)));
         }
 
         var provider = new SysAiProvider
@@ -139,7 +145,7 @@ public sealed class CreateAiProvider(IRepository<SysAiProvider, Guid> providers,
 /// </summary>
 /// <remarks>
 /// <c>PUT /api/ai-providers/{id}</c>。编码不可改；API 密钥留空即保留；交回的并发戳与当前的不同即冲突
-/// 设为缺省时别的提供商取消缺省。提交之后重载 Provider 目录，新的调用即用新配置
+/// 设为缺省时别的提供商取消缺省，停用的不能设 <c>AI_CONFLICT_102</c>。提交之后重载 Provider 目录，新的调用即用新配置
 /// </remarks>
 /// <param name="providers">提供商仓储</param>
 /// <param name="service">提供商规则</param>
@@ -160,6 +166,12 @@ public sealed class UpdateAiProvider(IRepository<SysAiProvider, Guid> providers,
         if (!found.TryGetValue(out var provider))
         {
             return found.Error!;
+        }
+
+        // 停用的不能当缺省；启停另有操作，这里看库里现在的状态
+        if (request.IsDefault && provider.Status != AiStatus.Active)
+        {
+            return Error.Conflict(AIErrors.ProviderDisabled, AIMessages.ProviderDisabled, MessageArguments.Of(("code", provider.Code)));
         }
 
         // 留空的密钥保留旧值（只有空白的也算留空），但不能跟着改过的地址走：只有改配置权限的人也能把它发到自己的服务器

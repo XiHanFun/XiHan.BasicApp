@@ -151,6 +151,13 @@ public sealed class AIProvidersTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal(AIErrors.ProviderDisabled, refusedBody.GetProperty("code").GetString());
 
+        // 新建与修改同样守住：停用的不能带着缺省存下来，原来的缺省不动
+        var (idle, idleBody) = await SendAsync(server, HttpMethod.Post, "/api/ai-providers", Json(new { code = "idle", name = "Idle", chatModel = "m", vendor = "OpenAI", isDefault = true, status = "Disabled" }), admin);
+        Assert.Equal((HttpStatusCode.Conflict, AIErrors.ProviderDisabled), (idle.StatusCode, idleBody.GetProperty("code").GetString()));
+        var (promoted, promotedBody) = await SendAsync(server, HttpMethod.Put, $"/api/ai-providers/{main}", Json(new { concurrencyStamp = disabledBody.GetProperty("concurrencyStamp").GetString(), name = "Main", chatModel = "chat-b", vendor = "DeepSeek", endpoint = FakeOpenAIHandler.Endpoint, order = 5, isDefault = true }), admin);
+        Assert.Equal((HttpStatusCode.Conflict, AIErrors.ProviderDisabled), (promoted.StatusCode, promotedBody.GetProperty("code").GetString()));
+        Assert.True((await SendAsync(server, HttpMethod.Get, $"/api/ai-providers/{deepseek.GetProperty("id").GetString()}", null, admin)).Body.GetProperty("isDefault").GetBoolean());
+
         // 删除：批量，不存在的逐项报不存在
         var missing = Guid.NewGuid();
         var (deleted, deletedBody) = await SendAsync(server, HttpMethod.Delete, $"/api/ai-providers?ids={main}&ids={missing}", null, admin);

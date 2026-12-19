@@ -122,20 +122,21 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// <inheritdoc />
     public Result<IChatClient> ResolveChatClient(string? name = null)
     {
-        var snapshot = Volatile.Read(ref _snapshot);
-        var resolved = name ?? snapshot.Default;
-        if (resolved is null)
-        {
-            return Error.NotFound(FrameworkAIErrors.ProviderNotFound, FrameworkAIMessages.DefaultProviderMissing);
-        }
-
-        if (!snapshot.Options.TryGetValue(resolved, out var options))
-        {
-            return NotFound(resolved);
-        }
-
+        // 快照也在锁内读：重载换上新快照之后才进锁丢旧客户端，锁外读到的旧配置会在丢完之后又建一个缓存起来
         lock (_lock)
         {
+            var snapshot = Volatile.Read(ref _snapshot);
+            var resolved = name ?? snapshot.Default;
+            if (resolved is null)
+            {
+                return Error.NotFound(FrameworkAIErrors.ProviderNotFound, FrameworkAIMessages.DefaultProviderMissing);
+            }
+
+            if (!snapshot.Options.TryGetValue(resolved, out var options))
+            {
+                return NotFound(resolved);
+            }
+
             if (_chatClients.TryGetValue(resolved, out var cached))
             {
                 return Result.Success(cached);
@@ -160,22 +161,22 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// <inheritdoc />
     public Result<IEmbeddingGenerator<string, Embedding<float>>> ResolveEmbeddingGenerator(string? name = null)
     {
-        var snapshot = Volatile.Read(ref _snapshot);
-        var resolved = name ?? snapshot.Default;
-        // 没指名又没有缺省提供商
-        if (resolved is null)
-        {
-            return Error.NotFound(FrameworkAIErrors.ProviderNotFound, FrameworkAIMessages.DefaultEmbeddingProviderMissing);
-        }
-
-        if (!snapshot.Options.TryGetValue(resolved, out var options))
-        {
-            return NotFound(resolved);
-        }
-
-        // 取缓存与创建都在锁内：同名并发解析只建一个实例
+        // 读快照、取缓存与创建都在锁内：同名并发解析只建一个实例，也不会拿重载前的旧配置去建
         lock (_lock)
         {
+            var snapshot = Volatile.Read(ref _snapshot);
+            var resolved = name ?? snapshot.Default;
+            // 没指名又没有缺省提供商
+            if (resolved is null)
+            {
+                return Error.NotFound(FrameworkAIErrors.ProviderNotFound, FrameworkAIMessages.DefaultEmbeddingProviderMissing);
+            }
+
+            if (!snapshot.Options.TryGetValue(resolved, out var options))
+            {
+                return NotFound(resolved);
+            }
+
             if (_generators.TryGetValue(resolved, out var cached))
             {
                 return Result.Success(cached);
