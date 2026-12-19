@@ -100,6 +100,26 @@ public static class SchemaScripts
     }
 
     /// <summary>
+    /// 核对台账的版本能不能由这个应用升级
+    /// </summary>
+    /// <remarks>
+    /// 升级与预览共用，两边的结论始终一致
+    /// </remarks>
+    /// <param name="ledger">台账上的结构版本，新库为空</param>
+    /// <param name="target">应用带的结构版本</param>
+    /// <returns>认不出，或比应用带的还新即 <see cref="RuntimeErrors.SchemaNewerThanApp"/></returns>
+    public static Result CheckLedger(string? ledger, Version target)
+    {
+        // 新库还没有版本，没有什么可核对的
+        if (ledger is null || (Version.TryParse(ledger, out var current) && current <= target))
+        {
+            return Result.Success();
+        }
+
+        return Error.Literal(RuntimeErrors.SchemaNewerThanApp, $"The database schema version '{ledger}' is newer than this application ({NameOf(target)}).");
+    }
+
+    /// <summary>
     /// 版本号在台账里的写法（<c>主.次.修订</c>）
     /// </summary>
     /// <param name="version">版本号</param>

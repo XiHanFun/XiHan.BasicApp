@@ -291,6 +291,25 @@ public sealed class SchemaUpgradeTests
         }
     }
 
+    [Theory]
+    [InlineData("99.0.0")]
+    [InlineData("unknown")]
+    public async Task PlanAndUpgrade_BothRefuseALedgerThisAppCannotUpgrade(string ledger)
+    {
+        using var database = new SqliteDatabase();
+        Assert.True((await UpgradeAsync(database, NoScripts())).IsSuccess);
+        using (var client = new SqlSugarClient(new ConnectionConfig { DbType = DbType.Sqlite, ConnectionString = database.ConnectionString, IsAutoCloseConnection = true }))
+        {
+            await client.Ado.ExecuteCommandAsync("UPDATE sys_version SET db_version = @ledger", new { ledger });
+        }
+
+        // 预览不能看着没有要做的：照着它启动，升级会拒绝这个库
+        await using var app = Create(database.ConnectionString, DatabaseProviders.Sqlite, [new("XiHan:Persistence:SqlSugar:InitTables", "false"), new(SchemaOptions.ConfigurationSection + ":Directory", NoScripts())]);
+        var upgrader = app.Services.GetRequiredService<SchemaUpgrader>();
+        Assert.Equal(RuntimeErrors.SchemaNewerThanApp, (await upgrader.PlanAsync(SchemaUpgrader.PlatformDatabase, TestContext.Current.CancellationToken)).Error?.Code);
+        Assert.Equal(RuntimeErrors.SchemaNewerThanApp, (await upgrader.UpgradeAsync(TestContext.Current.CancellationToken)).Error?.Code);
+    }
+
     private static async Task<XiHan.Framework.Primitives.Result<SchemaUpgradeReport>> UpgradeAsync(SqliteDatabase database, string directory)
     {
         await using var app = Create(database.ConnectionString, DatabaseProviders.Sqlite, [new("XiHan:Persistence:SqlSugar:InitTables", "false"), new(SchemaOptions.ConfigurationSection + ":Directory", directory)]);

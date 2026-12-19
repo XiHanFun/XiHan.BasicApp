@@ -5,6 +5,7 @@ using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.Abstractions;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Runtime.Schema;
 
@@ -25,8 +26,8 @@ internal static class SchemaPlanning
     /// <param name="groups">实体按落点分到各自的连接上</param>
     /// <param name="versions">脚本目录里的版本（已按这个库的类型取了脚本）</param>
     /// <param name="tenant">是否租户独立库</param>
-    /// <returns>这个库的升级预览</returns>
-    public static SchemaPlan Plan(string database, ISqlSugarClient ledger, IEnumerable<IGrouping<ISqlSugarClient, Type>> groups, IReadOnlyList<SchemaVersionScripts> versions, bool tenant)
+    /// <returns>这个库的升级预览；台账的版本认不出或比应用带的还新即 <see cref="RuntimeErrors.SchemaNewerThanApp"/>，与真正升级时一样</returns>
+    public static Result<SchemaPlan> Plan(string database, ISqlSugarClient ledger, IEnumerable<IGrouping<ISqlSugarClient, Type>> groups, IReadOnlyList<SchemaVersionScripts> versions, bool tenant)
     {
         var provider = DatabaseProviders.NameOf(ledger.CurrentConnectionConfig.DbType);
         var target = SchemaScripts.Current(versions);
@@ -34,11 +35,18 @@ internal static class SchemaPlanning
         var versionTable = ledger.EntityMaintenance.GetEntityInfo<SysVersion>().DbTableName;
         var row = ledger.DbMaintenance.IsAnyTable(versionTable, false) ? ledger.Queryable<SysVersion>().First(v => v.Id == SysVersion.RowId) : null;
         var from = row?.DbVersion;
+        // 升级会拒绝的库不给预览，免得看着没有要做的、以为可以启动
+        var checkedVersion = SchemaScripts.CheckLedger(from, target);
+        if (checkedVersion.IsFailure)
+        {
+            return checkedVersion.Error!;
+        }
 
         var scripts = new List<SchemaPlanScript>();
         // 已有库才列脚本：比台账新的版本，从低到高；新库不跑脚本
-        if (from is not null && Version.TryParse(from, out var current))
+        if (from is not null)
         {
+            var current = Version.Parse(from);
             foreach (var version in versions.Where(v => v.Version > current))
             {
                 foreach (var file in tenant ? version.TenantFiles : version.Files)

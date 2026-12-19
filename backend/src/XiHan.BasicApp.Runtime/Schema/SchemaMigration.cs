@@ -96,13 +96,14 @@ internal static partial class SchemaMigration
         var from = row.DbVersion;
         var target = SchemaScripts.Current(versions);
         var targetName = SchemaScripts.NameOf(target);
-        Version? current = null;
         // 台账的版本认不出，或比这个应用带的还新：拒绝升级，免得旧应用跑在新结构上
-        if (from is not null && (!System.Version.TryParse(from, out current) || current > target))
+        var checkedVersion = SchemaScripts.CheckLedger(from, target);
+        if (checkedVersion.IsFailure)
         {
-            return Error.Literal(RuntimeErrors.SchemaNewerThanApp, $"The database schema version '{from}' is newer than this application ({targetName}).");
+            return checkedVersion.Error!;
         }
 
+        var current = from is null ? null : System.Version.Parse(from);
         var provider = DatabaseProviders.NameOf(client.CurrentConnectionConfig.DbType);
         var applied = new List<string>();
         // 已有库先跑比台账新的脚本；新库按实体直接建成最新结构，不重放脚本
