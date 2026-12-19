@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
+using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
@@ -100,6 +101,19 @@ public sealed partial class DataScopeDimensionsTests : IDisposable
         Assert.Equal((HttpStatusCode.BadRequest, "ACCESS_VALIDATION_063"), (withoutOverride.StatusCode, Code(withoutOverrideBody)));
         Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/user-data-scopes:set", $$"""{"userId":"{{dave}}"}""", admin))).Response.StatusCode);
         Assert.Equal(["sales", "support"], await VisiblePositions(daveToken));
+
+        // 删掉角色，它挑的取值一起删，不留没有主人的行
+        async Task<int> ValuesOfAsync(string roleId) => await SettingsTestHost.InvokeAsync(server, "contoso", async ctx =>
+        {
+            var subject = Guid.Parse(roleId);
+            var rows = await ctx.Services.GetRequiredService<IRepository<SysDataScopeDimensionValue, Guid>>().ListAsync(EntityQuery.All<SysDataScopeDimensionValue>(), ctx.CancellationToken);
+            return rows.Count(v => v.SubjectId == subject);
+        });
+        Assert.Equal(2, await ValuesOfAsync(lead));
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/roles/{lead}:unassign", $$"""{"userIds":["{{dave}}"]}""", admin))).Response.StatusCode);
+        var (_, removed) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/roles?ids={lead}", token: admin));
+        Assert.Equal([lead], removed.GetProperty("succeeded").EnumerateArray().Select(static i => i.GetString()));
+        Assert.Equal(0, await ValuesOfAsync(lead));
 
         // 平台角色也能挑维度（数据范围仍只能全部）
         var auditor = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/roles", """{"code":"auditor","name":"Auditor"}""", superadmin))).Body.GetProperty("id").GetString()!;

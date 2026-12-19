@@ -24,6 +24,7 @@ namespace XiHan.BasicApp.Access.Operations.Roles;
 /// <param name="members">指派仓储</param>
 /// <param name="service">角色域服务</param>
 /// <param name="scopes">角色数据范围服务（连同删自定义部门行）</param>
+/// <param name="dimensions">业务维度取值（连同删该角色的取值）</param>
 /// <param name="grants">角色授予</param>
 /// <param name="rules">授予规则（连同删 Deny 与有效期）</param>
 /// <param name="cache">指派缓存</param>
@@ -32,7 +33,7 @@ namespace XiHan.BasicApp.Access.Operations.Roles;
 /// <param name="delegations">委托（连同删委托该角色的记录）</param>
 /// <param name="conditions">权限条件（绑定没了连同删除）</param>
 [Operation(Id, Expose = Expose.Http, Permission = AccessPermissions.RolesDelete)]
-public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<SysUserRole, Guid> members, RoleService service, RoleGrants grants, RoleDataScopeService scopes, PermissionRuleWriter rules, RoleAssignments cache, FieldSecurityService fieldRules, RoleHierarchyService hierarchy, DelegationService delegations, PermissionConditionService conditions) : IOperation<RoleIdsRequest, BatchResult>
+public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<SysUserRole, Guid> members, RoleService service, RoleGrants grants, RoleDataScopeService scopes, DataScopeDimensionValueService dimensions, PermissionRuleWriter rules, RoleAssignments cache, FieldSecurityService fieldRules, RoleHierarchyService hierarchy, DelegationService delegations, PermissionConditionService conditions) : IOperation<RoleIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -100,11 +101,17 @@ public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<Sy
     private async Task<Result> RemoveAsync(SysRole role, CancellationToken cancellationToken)
     {
         var roleId = role.Id;
-        // 先清引用这个角色的数据：自定义范围的部门、以它为内容的委托、以它为目标的字段安全规则
+        // 先清引用这个角色的数据：自定义范围的部门、业务维度的取值、以它为内容的委托、以它为目标的字段安全规则
         var scopeRows = await scopes.ReplaceAsync(role, [], cancellationToken).ConfigureAwait(false);
         if (scopeRows.IsFailure)
         {
             return scopeRows;
+        }
+
+        var dimensionRows = await dimensions.ClearAsync(role.OwnerTenantId, DataScopeSubjectKind.Role, roleId, cancellationToken).ConfigureAwait(false);
+        if (dimensionRows.IsFailure)
+        {
+            return dimensionRows;
         }
 
         var delegated = await delegations.RemoveForRoleAsync(role, cancellationToken).ConfigureAwait(false);
