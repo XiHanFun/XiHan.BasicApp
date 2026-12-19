@@ -113,7 +113,7 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | `jobs.delete` | `maintenance.jobs.delete` | 只删运行时作业，连同触发器与等待中的运行；代码登记的逐项给 `MAINTENANCE_CONFLICT_004` |
 | `jobs.pause` / `resume` | `maintenance.jobs.update` | 批量；暂停后不再按计划触发，正在运行的不受影响，立即执行仍可；代码登记的作业重启后仍是暂停的 |
 | `jobs.trigger` | `maintenance.jobs.trigger` | 排进一个一次性的手动触发器，由任一节点执行，不等结果，返回触发器名 |
-| `jobs.reschedule` | `maintenance.jobs.reschedule` | 换计划，重试与时限按请求整体替换；作业只能有一个计划触发器（多个即 `MAINTENANCE_CONFLICT_002`），暂停状态保留 |
+| `jobs.reschedule` | `maintenance.jobs.reschedule` | 换计划，重试与时限按请求整体替换；作业只能有一个计划触发器（立即执行、故障恢复与失败重试排进的临时触发器不算，多个即 `MAINTENANCE_CONFLICT_002`），暂停状态保留 |
 | `jobs.restore` | `maintenance.jobs.reschedule` | 丢弃运行时改过的计划，按代码定义重新登记，暂停状态保留；没有代码定义的逐项 `SCHEDULING_NOTFOUND_005` |
 | `job-runs.list` | `maintenance.job-runs.read` | 运行历史，按计划时间倒序；可按作业、状态、触发方式、计划时间、是否失败、触发器名与节点筛选 |
 

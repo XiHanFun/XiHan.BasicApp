@@ -43,7 +43,7 @@ public sealed record JobTypesResponse(IReadOnlyList<string> Items);
 /// 改作业的计划、重试与执行时限
 /// </summary>
 /// <remarks>
-/// <c>POST /api/jobs/{id}:reschedule</c>（平台侧）。按作业现在的登记重新登记一次，换计划，重试与执行时限按请求整体替换（不填即不重试、不限时）：作业只能有一个计划触发器（立即执行与故障恢复留下的临时触发器不算、也不会被冲掉，多个即 <c>MAINTENANCE_CONFLICT_002</c>），
+/// <c>POST /api/jobs/{id}:reschedule</c>（平台侧）。按作业现在的登记重新登记一次，换计划，重试与执行时限按请求整体替换（不填即不重试、不限时）：作业只能有一个计划触发器（立即执行、故障恢复与失败重试留下的临时触发器不算、也不会被冲掉，多个即 <c>MAINTENANCE_CONFLICT_002</c>），
 /// 类型须在作业类型登记里（否则 <c>MAINTENANCE_CONFLICT_001</c>），暂停状态保留。代码登记的作业改过即标为 <c>Overridden</c>，
 /// 重启后代码定义没变就保留这次的修改，用 <c>jobs.restore</c> 改回代码定义
 /// </remarks>
@@ -91,7 +91,7 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
             return JobViews.NotFound(request.Id);
         }
 
-        // 立即执行与故障恢复留下的临时触发器不算（框架重新登记时保留它们，不会冲掉还没执行的立即执行）
+        // 立即执行、故障恢复与失败重试留下的临时触发器不算（框架重新登记时保留它们，不会冲掉还没执行的）
         var active = status.Triggers.Where(static t => !IsTransient(t.Name)).ToList();
         // 有多个计划触发器时不知道该换哪个，拒绝
         if (active.Count > 1)
@@ -130,12 +130,14 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
     }
 
     /// <summary>
-    /// 是否框架排进的临时触发器（立即执行、故障恢复）
+    /// 是否框架排进的临时触发器（立即执行、故障恢复、失败重试）
     /// </summary>
     /// <param name="trigger">触发器名</param>
-    /// <returns>名字带立即执行或故障恢复的前缀为真</returns>
+    /// <returns>名字带立即执行、故障恢复或失败重试的前缀为真</returns>
     private static bool IsTransient(string trigger) =>
-        trigger.StartsWith(JobSchedulerEngine.ManualTriggerPrefix, StringComparison.Ordinal) || trigger.StartsWith(JobSchedulerEngine.RecoveryTriggerPrefix, StringComparison.Ordinal);
+        trigger.StartsWith(JobSchedulerEngine.ManualTriggerPrefix, StringComparison.Ordinal)
+        || trigger.StartsWith(JobSchedulerEngine.RecoveryTriggerPrefix, StringComparison.Ordinal)
+        || trigger.StartsWith(JobSchedulerEngine.RetryTriggerPrefix, StringComparison.Ordinal);
 }
 
 /// <summary>

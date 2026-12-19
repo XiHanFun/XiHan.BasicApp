@@ -113,6 +113,22 @@ public sealed class MaintenanceJobsTests : IDisposable
         Assert.True(afterTrigger == HttpStatusCode.OK, afterTriggerBody.ToString());
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/jobs:restore", new { ids = _oauthCleanup }, platform)).Status);
 
+        // 失败后排着重试的作业同样能改计划（重试的临时触发器不算）：保留天数写成 0，立即执行即失败，重试排到十分钟后
+        Assert.Equal(HttpStatusCode.OK, (await SettingsTestHost.SetBuiltInConfigAsync(server, platform, "auditing.retention-days", "0")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/jobs/auditing.retention:reschedule", new { expression = "every 05:00:00", maxRetries = 1, retryDelaySeconds = 600 }, platform)).Status);
+        await SendAsync(server, HttpMethod.Post, "/api/jobs/auditing.retention:trigger", new { }, platform);
+        async Task<bool> RetryPendingAsync()
+            => (await SendAsync(server, HttpMethod.Get, "/api/jobs/auditing.retention", null, platform)).Body.GetProperty("triggers").EnumerateArray().Any(static t => t.GetProperty("name").GetString()!.StartsWith("retry-", StringComparison.Ordinal));
+        for (var attempt = 0; attempt < 150 && !await RetryPendingAsync(); attempt++)
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.True(await RetryPendingAsync());
+        var (withRetry, withRetryBody) = await SendAsync(server, HttpMethod.Post, "/api/jobs/auditing.retention:reschedule", new { expression = "every 06:00:00" }, platform);
+        Assert.True(withRetry == HttpStatusCode.OK, withRetryBody.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/jobs:restore", new { ids = _retention }, platform)).Status);
+
         // 作业类型：已登记的类型键
         var (typed, types) = await SendAsync(server, HttpMethod.Get, "/api/jobs:types", null, platform);
         Assert.Equal(HttpStatusCode.OK, typed);
