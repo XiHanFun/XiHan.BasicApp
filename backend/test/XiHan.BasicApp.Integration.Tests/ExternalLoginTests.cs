@@ -10,6 +10,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using XiHan.BasicApp.Identity.Infrastructure.External;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.Framework.Caching.Abstractions.Caches;
+using XiHan.Framework.Caching.Abstractions.Stores;
+using XiHan.Framework.Caching.InMemory;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -18,7 +22,8 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 登录页列出配置的提供商；发起即带 state 跳去授权页并种 Cookie；回调 state 与 Cookie 都对上才换身份、发一次性票据（用户拒绝、Cookie 不对都带错误回前端）；
-/// 没绑定的不能登录（拍板，不自动建号）；绑定要本人先领意图才能发起、票据只能由本人确认，票据分登录与绑定、只能用一次；绑定按注册地分开；绑定后能登录、资料随登录刷新；解绑后又不能登录
+/// 没绑定的不能登录（拍板，不自动建号）；绑定要本人先领意图才能发起、票据只能由本人确认，票据分登录与绑定、只能用一次；绑定按注册地分开；绑定后能登录、资料随登录刷新；解绑后又不能登录；
+/// 意图、state 与票据各只算一次，两个请求同时带着来也只有一个通过
 /// </remarks>
 public sealed class ExternalLoginTests : IDisposable
 {
@@ -27,9 +32,10 @@ public sealed class ExternalLoginTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
-    private Task<(BasicAppTestServer Server, string Platform, string Tenant)> StartAsync()
+    private Task<(BasicAppTestServer Server, string Platform, string Tenant)> StartAsync(Action<IServiceCollection>? services = null)
         => SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
         {
+            services?.Invoke(builder.Services);
             builder.Configuration["BasicApp:Auth:OAuth:Providers:0:Name"] = "github";
             builder.Configuration["BasicApp:Auth:OAuth:Providers:0:DisplayName"] = "GitHub";
             builder.Configuration["BasicApp:Auth:OAuth:Providers:0:ClientId"] = "gh-client";
@@ -189,6 +195,102 @@ public sealed class ExternalLoginTests : IDisposable
         Assert.Empty((await PostAsync(server, "/api/profile:unlink-external", new { provider = "github" }, tenant)).Body.GetProperty("items").EnumerateArray());
         Assert.Equal("IDENTITY_NOTFOUND_004", (await PostAsync(server, "/api/profile:unlink-external", new { provider = "github" }, tenant)).Body.GetProperty("code").GetString());
         Assert.Equal("IDENTITY_DENIED_015", (await PostAsync(server, "/api/auth:external-login", new { ticket = (await RoundTripAsync(server, "?mode=login&tenant=contoso"))["ticket"] })).Body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task IntentStateAndTicket_AreConsumedOnce_WhenTwoRequestsArriveTogether()
+    {
+        RacingCache? racing = null;
+        var (server, _, tenant) = await StartAsync(services => services.AddSingleton<ISharedCache>(provider => racing = new RacingCache(provider.GetRequiredService<InMemoryObjectCache>())));
+        await using var running = server;
+
+        // 两个请求都读到了值，再一起往下走
+        async Task<T[]> TogetherAsync<T>(string prefix, Func<Task<T>> send)
+        {
+            racing!.Race(prefix);
+            return await Task.WhenAll(send(), send());
+        }
+
+        // 绑定意图：只有一个能去授权页
+        var bindQuery = await BindQueryAsync(server, tenant);
+        var challenges = await TogetherAsync("identity:external:intent:", async () => (await server.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/oauth/github/challenge" + bindQuery))).Response.Headers.Location!.OriginalString);
+        Assert.Single(challenges, static target => target.StartsWith("https://github.com/login/oauth/authorize", StringComparison.Ordinal));
+        Assert.Single(challenges, static target => target.Contains("error=invalid_state", StringComparison.Ordinal));
+
+        // 回调的 state：只有一个换得到票据
+        var (challenge, _) = await server.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/oauth/github/challenge?mode=login&tenant=contoso"));
+        var state = QueryHelpers.ParseQuery(challenge.Headers.Location!.Query)["state"].ToString();
+        var cookie = challenge.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        var callbacks = await TogetherAsync("identity:external:state:", async () =>
+        {
+            var callback = new HttpRequestMessage(HttpMethod.Get, $"/api/oauth/github/callback?code=c-1&state={Uri.EscapeDataString(state)}");
+            callback.Headers.Add("Cookie", cookie);
+            var target = (await server.SendAsync(callback)).Response.Headers.Location!.OriginalString;
+            return QueryHelpers.ParseQuery(target[target.IndexOf('?', StringComparison.Ordinal)..]);
+        });
+        Assert.Single(callbacks, static query => query.TryGetValue("error", out var error) && error == "invalid_state");
+        var ticket = Assert.Single(callbacks, static query => query.ContainsKey("ticket"))["ticket"].ToString();
+
+        // 票据：只有一个走到「没有绑定」，另一个按用过处理
+        var logins = await TogetherAsync("identity:external:ticket:", async () => (await PostAsync(server, "/api/auth:external-login", new { ticket })).Body.GetProperty("code").GetString()!);
+        Assert.Equal(["IDENTITY_DENIED_015", "IDENTITY_VALIDATION_015"], logins.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// 让两个请求同时读到同一个键的缓存
+    /// </summary>
+    /// <remarks>
+    /// 选中的键读出来之后先等着，两个都读到了才一起放行；其余照常
+    /// </remarks>
+    private sealed class RacingCache(InMemoryObjectCache inner) : ISharedCache
+    {
+        private string? _prefix;
+        private int _readers;
+        private TaskCompletionSource _met = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ICacheStore Store => inner.Store;
+
+        public void Race(string prefix)
+        {
+            _readers = 0;
+            _met = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _prefix = prefix;
+        }
+
+        public async ValueTask<Maybe<T>> GetAsync<T>(CacheKey key, CancellationToken cancellationToken)
+        {
+            var value = await inner.GetAsync<T>(key, cancellationToken);
+            if (_prefix is { } prefix && key.Value.Contains(prefix, StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref _readers) == 2)
+                {
+                    _prefix = null;
+                    _met.SetResult();
+                }
+
+                await _met.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            }
+
+            return value;
+        }
+
+        public ValueTask<IReadOnlyList<Maybe<T>>> GetManyAsync<T>(IReadOnlyList<CacheKey> keys, CancellationToken cancellationToken) => inner.GetManyAsync<T>(keys, cancellationToken);
+
+        public ValueTask SetAsync<T>(CacheKey key, T value, CacheEntryOptions options, CancellationToken cancellationToken)
+            where T : notnull
+            => inner.SetAsync(key, value, options, cancellationToken);
+
+        public ValueTask SetManyAsync<T>(IReadOnlyList<KeyValuePair<CacheKey, T>> entries, CacheEntryOptions options, CancellationToken cancellationToken)
+            where T : notnull
+            => inner.SetManyAsync(entries, options, cancellationToken);
+
+        public ValueTask<bool> RemoveAsync(CacheKey key, CancellationToken cancellationToken) => inner.RemoveAsync(key, cancellationToken);
+
+        public ValueTask<IReadOnlyList<bool>> RemoveManyAsync(IReadOnlyList<CacheKey> keys, CancellationToken cancellationToken) => inner.RemoveManyAsync(keys, cancellationToken);
+
+        public ValueTask<T> GetOrCreateAsync<T>(CacheKey key, Func<CancellationToken, ValueTask<T>> factory, CacheEntryOptions options, CancellationToken cancellationToken)
+            where T : notnull
+            => inner.GetOrCreateAsync(key, factory, options, cancellationToken);
     }
 
     /// <summary>

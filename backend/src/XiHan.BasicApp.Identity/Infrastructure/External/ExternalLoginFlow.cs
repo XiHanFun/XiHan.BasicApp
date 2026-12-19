@@ -95,7 +95,7 @@ public static partial class ExternalLoginFlow
     /// <param name="ticket">前端带来的票据</param>
     /// <param name="mode">要的用途（<see cref="LoginMode"/> 或 <see cref="BindMode"/>）</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>取出的票据；不存在、过期或用途不符为空</returns>
+    /// <returns>取出的票据；不存在、过期、被别的请求先取走或用途不符为空</returns>
     public static async Task<ExternalTicket?> ConsumeTicketAsync(ISharedCache cache, string? ticket, string mode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cache);
@@ -111,8 +111,13 @@ public static partial class ExternalLoginFlow
             return null;
         }
 
-        // 取出就作废，再看用途：拿绑定的票据来登录（或反过来），票据也不留着
-        await cache.RemoveAsync(key, cancellationToken).ConfigureAwait(false);
+        // 取出就作废：同时带着同一张票据来的，只有删得掉的那个算数
+        if (!await cache.RemoveAsync(key, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        // 作废之后才看用途：拿绑定的票据来登录（或反过来），票据也不留着
         var parsed = DecodeTicket(raw);
         return parsed is not null && parsed.Mode == mode ? parsed : null;
     }
@@ -161,13 +166,13 @@ public static partial class ExternalLoginFlow
             var intentKey = new CacheKey("identity:external:intent:" + Hash(http.Request.Query["intent"].ToString()));
             var intent = await cache.GetAsync<string>(intentKey, http.RequestAborted).ConfigureAwait(false);
             var parts = intent.TryGetValue(out var rawIntent) ? rawIntent.Split('|') : [];
-            // 意图过期、用过，或不是为这个提供商领的，都不认
-            if (parts.Length != 2 || parts[0] != config.Name || !Guid.TryParseExact(parts[1], "N", out var owner))
+            // 意图过期、用过，或不是为这个提供商领的，都不认；对得上就作废，同时来的另一个请求删不到，也按用过处理
+            if (parts.Length != 2 || parts[0] != config.Name || !Guid.TryParseExact(parts[1], "N", out var owner)
+                || !await cache.RemoveAsync(intentKey, http.RequestAborted).ConfigureAwait(false))
             {
                 return Results.Redirect(FrontendUrl(options, ("error", "invalid_state"), ("provider", config.Name), ("mode", BindMode)));
             }
 
-            await cache.RemoveAsync(intentKey, http.RequestAborted).ConfigureAwait(false);
             userId = owner;
         }
 
@@ -217,14 +222,13 @@ public static partial class ExternalLoginFlow
         var browser = http.Request.Cookies[CookieName];
         // Cookie 只用这一次，对不对得上都删掉
         http.Response.Cookies.Delete(CookieName, new CookieOptions { Path = Prefix });
-        // 状态过期、不是这个提供商的，或不是同一个浏览器发起的，都不认
-        if (state is null || state.Provider != config.Name || browser is null || !FixedEquals(state.BrowserHash, Hash(browser)))
+        // 状态过期、不是这个提供商的，或不是同一个浏览器发起的，都不认；对上了就作废，同时来的另一个回调删不到，也按用过处理
+        if (state is null || state.Provider != config.Name || browser is null || !FixedEquals(state.BrowserHash, Hash(browser))
+            || !await cache.RemoveAsync(stateKey, http.RequestAborted).ConfigureAwait(false))
         {
             return Results.Redirect(FrontendUrl(options, ("error", "invalid_state"), ("provider", config.Name)));
         }
 
-        // 状态对上了就作废，同一个回调地址不能再用
-        await cache.RemoveAsync(stateKey, http.RequestAborted).ConfigureAwait(false);
         // 用户在第三方那边拒绝了授权，或没带回授权码
         if (http.Request.Query["error"].ToString().Length > 0 || http.Request.Query["code"].ToString() is not { Length: > 0 } code)
         {
