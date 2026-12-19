@@ -55,6 +55,7 @@ function toShellInboxItem(item: InboxItem): AppUserInboxItem {
   }
 }
 
+/** 收件箱条目 → 壳层要主动弹出的条目（横幅、弹窗、强制阅读）：比列表条目多出展示方式与优先级 */
 function toShellDisplayItem(item: InboxItem): AppUserInboxDisplayItem {
   return {
     ...toShellInboxItem(item),
@@ -84,9 +85,11 @@ function sceneOf(scene: number): 'Page' | 'Preference' {
     return 'Preference'
   if (scene === 1)
     return 'Page'
+  // 多出来的场景说明两边没对齐，报错而不是当成其中一个存下去
   throw new Error(`未知的用户设置场景 ${scene}`)
 }
 
+/** 用户设置 → 壳层的设置；场景换回枚举数值 */
 function toShellSetting(setting: ResponseOf<'user-settings.get'>) {
   return {
     scene: setting.scene === 'Page'
@@ -105,6 +108,7 @@ const TWO_FACTOR_FLAGS: Record<TwoFactorMethod, number> = {
   RecoveryCode: 8,
 }
 
+/** 壳层传来的位标志 → 契约的双因素方式；一次只认一种，认不出就报错 */
 function twoFactorMethodOf(flag: number | string): TwoFactorMethod {
   const found = (Object.keys(TWO_FACTOR_FLAGS) as TwoFactorMethod[]).find(method => TWO_FACTOR_FLAGS[method] === Number(flag))
   if (!found)
@@ -115,6 +119,7 @@ function twoFactorMethodOf(flag: number | string): TwoFactorMethod {
 /** 性别：壳层按数字传，0 未设置、1 男、2 女，契约是字面量 */
 const GENDER_CODES: Record<UserGender, number> = { Unknown: 0, Male: 1, Female: 2 }
 
+/** 壳层的性别数字 → 契约的字面量；认不出就报错 */
 function genderOf(code: number): UserGender {
   const found = (Object.keys(GENDER_CODES) as UserGender[]).find(gender => GENDER_CODES[gender] === code)
   if (!found)
@@ -127,6 +132,7 @@ type ProfileResponse = components['schemas']['ProfileResponse']
 
 /** 本人资料 → 个人中心的 UserProfile */
 function toShellProfile(profile: ProfileResponse): UserProfile {
+  // 锁定到期时间已经过了，就不再算锁定
   const lockedUntil = profile.lockoutEndAt && Date.parse(profile.lockoutEndAt) > Date.now()
     ? profile.lockoutEndAt
     : null
@@ -156,6 +162,7 @@ function toShellProfile(profile: ProfileResponse): UserProfile {
     ...(profile.user.remark
       ? { remark: profile.user.remark }
       : {}),
+    // 平台账号没有注册地租户
     tenantId: profile.user.homeTenantId === 'platform'
       ? null
       : profile.user.homeTenantId,
@@ -164,6 +171,7 @@ function toShellProfile(profile: ProfileResponse): UserProfile {
       : {}),
     isSystemAccount: profile.user.isSystemAccount,
     twoFactorEnabled: profile.twoFactorEnabled,
+    // 开着的几种方式合成一个位标志
     twoFactorMethod: profile.twoFactorMethods.reduce((bits, method) => bits | TWO_FACTOR_FLAGS[method], 0),
     emailVerified: profile.emailVerified,
     phoneVerified: profile.phoneVerified,
@@ -173,6 +181,7 @@ function toShellProfile(profile: ProfileResponse): UserProfile {
     ...(profile.userNameChangedAt
       ? { lastUserNameChangeTime: profile.userNameChangedAt }
       : {}),
+    // 没改过或冷却期已过才能改用户名
     canChangeUserName: !profile.userNameChangeableAt || Date.parse(profile.userNameChangeableAt) <= Date.now(),
     isLocked: profile.user.status === 'Locked' || lockedUntil !== null,
     ...(lockedUntil
@@ -243,6 +252,7 @@ function toShellSession(session: ResponseOf<'profile.sessions'>['items'][number]
   }
 }
 
+/** 可信设备 → 个人中心「受信设备」的条目；设备类型编号与登录设备同一套 */
 function toShellTrustedDevice(device: ResponseOf<'my-trusted-devices.list'>['items'][number]): TrustedDeviceItem {
   return {
     id: device.id,
@@ -291,6 +301,7 @@ const LOGIN_FAILURE_RESULTS: Record<string, LoginAuditResult> = {
 
 type MyLoginLog = ResponseOf<'my-login-logs.list'>['items'][number]
 
+/** 登录日志 → 壳层的登录结果：登录失败按错误码细分，其他事件失败一律是 Failed */
 function loginResultOf(log: MyLoginLog): LoginAuditResult {
   if (log.event === 'Login') {
     return log.succeeded
@@ -334,6 +345,7 @@ function toShellNotificationPreference(preference: ResponseOf<'profile.notificat
 
 type MyActivity = ResponseOf<'my-activity.summary'>
 
+/** 一段时间的活跃计数 → 壳层的同一组数字（在线时长单位是秒） */
 function toShellActivityPeriod(counts: MyActivity['today']): UserActivityPeriod {
   return {
     loginCount: counts.logins,
@@ -367,7 +379,7 @@ function toShellActivity(activity: MyActivity): UserActivity {
   }
 }
 
-/** 开放接口凭证 → 个人中心「开放接口」的凭证条目 */
+/** 通行密钥 → 个人中心「通行密钥」的条目 */
 function toShellPasskey(passkey: ResponseOf<'my-passkeys.update'>): PasskeyItem {
   return {
     id: passkey.id,
@@ -380,6 +392,7 @@ function toShellPasskey(passkey: ResponseOf<'my-passkeys.update'>): PasskeyItem 
   }
 }
 
+/** 开放接口凭证 → 个人中心「开放接口」的凭证条目 */
 function toShellCredential(credential: ResponseOf<'my-api-credentials.update'>): ApiCredentialItem {
   return {
     basicId: credential.id,
@@ -391,10 +404,12 @@ function toShellCredential(credential: ResponseOf<'my-api-credentials.update'>):
   }
 }
 
+/** 新建或滚动后带回的一次性密钥 → 壳层的密钥 */
 function toShellSecret(secret: ResponseOf<'my-api-credentials.create'>): ApiCredentialSecret {
   return { basicId: secret.id, appKey: secret.appKey, appSecret: secret.secret }
 }
 
+/** 开放接口的调用设置 → 壳层的设置：签名算法、可选算法与 IP 白名单 */
 function toShellCallSettings(settings: ResponseOf<'my-api-credentials.settings'>): ApiCallSettings {
   return {
     signAlgorithm: settings.signatureAlgorithm,
@@ -482,10 +497,12 @@ function splitRedirectUris(value: string): string[] {
 /** 时区目录：浏览器自带的 IANA 清单（后端时区目录接入后换成 metadata 操作） */
 function timeZoneOptions() {
   const now = new Date()
+  // 浏览器给不出清单时只剩 UTC 可选
   const ids = typeof Intl.supportedValuesOf === 'function'
     ? Intl.supportedValuesOf('timeZone')
     : ['UTC']
   return Promise.resolve(ids.map((id) => {
+    // 偏移取此刻的，从「GMT+08:00」里解析出分钟数；夏令时地区会随季节变，零时区只写「GMT」、按 0 算
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: id, timeZoneName: 'longOffset' }).formatToParts(now)
     const offset = parts.find(part => part.type === 'timeZoneName')?.value ?? 'GMT'
     const match = offset.match(/([+-])(\d{2}):(\d{2})/)
@@ -557,7 +574,7 @@ export function registerApplicationContext(router: Router): void {
       useAuthStore().markPasswordChanged()
       return changed
     },
-    // 个人中心：资料与账号安全概况、认证器双因素；邮箱 / 短信双因素要等 Notification 发码，停用与注销账号随个人中心批次
+    // 个人中心：本人资料与账号安全概况
     getProfileApi: async () => toShellProfile(await profileOps.get({})),
     // 个人资料（Identity 的 profile.update / change-username / remove-avatar 与宿主的头像上传端点，只要求已登录）：都回整份资料，会话里的用户随之换掉
     // 资料整体覆盖、空白当作没填，不收头像；改用户名凭当前密码、90 天一次（模仿会话被拒）
@@ -575,6 +592,7 @@ export function registerApplicationContext(router: Router): void {
       form.append('file', file, file.name)
       const profile = await uploadForm<ProfileResponse>('/api/profile/avatar', form, { onProgress })
       applyProfile(profile)
+      // 上传成功却没带回头像，报错而不是当作换好了
       if (!profile.user.avatarFileId)
         throw new Error('头像上传后的资料里没有头像')
       return { fileId: profile.user.avatarFileId }
@@ -591,6 +609,7 @@ export function registerApplicationContext(router: Router): void {
     sendChangePhoneCodeApi: input => profileOps.sendChangeContactCode({ channel: 'Phone', newValue: input.newPhone, password: input.password }),
     confirmChangeEmailApi: async code => applyProfile(await profileOps.changeContact({ channel: 'Email', code })),
     confirmChangePhoneApi: async code => applyProfile(await profileOps.changeContact({ channel: 'Phone', code })),
+    // 认证器双因素：先领密钥与二维码地址，再凭认证器上的码启用；关闭同样要验证码
     setup2FAApi: async () => {
       const setup = await profileOps.setupTotp({})
       return { sharedKey: setup.sharedKey, authenticatorUri: setup.authenticatorUri }
@@ -607,6 +626,7 @@ export function registerApplicationContext(router: Router): void {
     send2FASetupCodeApi: method => profileOps.sendTwoFactorCode({
       method: twoFactorMethodOf(method),
     }),
+    // 恢复码：重新生成即作废旧的那组，明文只在这次响应里
     generateRecoveryCodesApi: async () => {
       const result = await profileOps.generateRecoveryCodes({})
       return {
@@ -614,6 +634,7 @@ export function registerApplicationContext(router: Router): void {
         generatedAt: result.generatedAt,
       }
     },
+    // 停用与注销都凭当前密码
     deactivateAccountApi: async (password) => {
       await profileOps.deactivateAccount({ password })
     },
@@ -639,6 +660,7 @@ export function registerApplicationContext(router: Router): void {
       const result = await myPasskeyOps.delete({
         ids: [id],
       })
+      // 批量接口逐项报结果，没删成的在 failed 里，抛出来由页面提示
       throwOnFailed(result)
       return result
     },
@@ -659,6 +681,7 @@ export function registerApplicationContext(router: Router): void {
       const result = await myTrustedDeviceOps.delete({
         ids: [id],
       })
+      // 没取消成的在 failed 里，抛出来由页面提示
       throwOnFailed(result)
       return result
     },
@@ -809,6 +832,7 @@ export function registerApplicationContext(router: Router): void {
       })),
       get: async id => toImportTask(await importTaskOps.get({ id })),
       downloadResult: async (fileId) => {
+        // 签名地址以附件返回：代点一个临时链接触发下载，不离开当前页
         const anchor = document.createElement('a')
         anchor.href = endpointUrl((await fileOps.presign({ id: fileId, download: true })).url)
         anchor.rel = 'noopener'

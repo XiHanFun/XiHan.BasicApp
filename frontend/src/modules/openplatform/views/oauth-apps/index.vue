@@ -50,10 +50,12 @@ const resource = oauthAppResource()
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取应用列表，保存、启停与删除成功后调用 */
 function reloadApp() {
   void schemaPageRef.value?.reload()
 }
 
+/** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as OAuthAppRow
 const statusOptions = computed<SelectOption[]>(() => enabledOptions(t))
 const appTypeOptions = computed<SelectOption[]>(() => OAUTH_APP_TYPES.map(type => ({
@@ -87,18 +89,21 @@ const ownerOptions = computed<SelectOption[]>(() => [
   },
 ])
 
+/** 空值显示成短横 */
 function formatNullable(value: unknown) {
   return value === null || value === undefined || value === ''
     ? '-'
     : String(value)
 }
 
+/** 一组值用逗号连起来，没有就是短横 */
 function formatList(values: readonly string[]) {
   return values.length > 0
     ? values.join(', ')
     : '-'
 }
 
+/** 时间按本地格式显示，没有就是短横 */
 function formatNullableDate(value?: null | string) {
   return value
     ? formatDate(value)
@@ -326,7 +331,9 @@ const schema = computed<PageSchema>(() => ({
 const signingKeysVisible = ref(false)
 
 // ── 行/页面操作分发 ─────────────────────────────────────────────
+/** 分发页面与行操作；声明了 confirm 的 SchemaPage 已先问过，到这里就是确认过的 */
 function onAction(payload: SchemaActionPayload) {
+  // 新建与签名密钥是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -367,6 +374,7 @@ const currentDetail = ref<OAuthAppRow | null>(null)
 
 // ── 密钥抽屉 ────────────────────────────────────────────────────
 const secretVisible = ref(false)
+/** 刚生成的密钥；后端不再给第二次，关掉抽屉就看不到了 */
 const currentSecret = ref<OAuthAppSecret | null>(null)
 
 // ── 新增/编辑弹窗 ───────────────────────────────────────────────
@@ -382,9 +390,11 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开详情抽屉并取最新的应用 */
 async function handleView(row: OAuthAppRow) {
   detailVisible.value = true
   detailLoading.value = true
+  // 先清掉上一个应用，加载中不会看到别的内容
   currentDetail.value = null
   try {
     currentDetail.value = await oauthAppsApi.get({ id: row.id })
@@ -398,13 +408,16 @@ async function handleView(row: OAuthAppRow) {
   }
 }
 
+/** 打开新建弹窗，表单与报错回到初始 */
 function handleAdd() {
   Object.assign(appForm, emptyOAuthAppForm())
   fieldErrors.clear()
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗，按最新详情回填 */
 async function handleEdit(row: OAuthAppRow) {
+  // 列表里的行可能已经过时，先取一份最新的；取不到就不开弹窗
   try {
     const detail = await oauthAppsApi.get({ id: row.id })
     Object.assign(appForm, toOAuthAppForm(detail))
@@ -421,15 +434,19 @@ function changeGrantTypes(value: string[]) {
   appForm.grantTypes = normalizeGrantTypes(value)
 }
 
+/** 勾选授权范围，openid 去不掉 */
 function changeScopes(value: string[]) {
   appForm.scopes = normalizeScopes(value)
 }
 
+/** 保存应用：新建或整体修改，成功才关弹窗 */
 async function handleSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!fieldErrors.check())
     return
   submitLoading.value = true
   try {
+    // 有 ID 是编辑，没有是新建
     if (appForm.id) {
       await oauthAppsApi.update(toUpdateBody({ ...appForm, id: appForm.id }))
       toast.success(t('openplatform.oauth_apps.msg_save_success'))
@@ -451,6 +468,7 @@ async function handleSubmit() {
   }
 }
 
+/** 重置客户端密钥并弹出新的；旧密钥立即失效，接入方要换上 */
 async function handleRegenerateSecret(row: OAuthAppRow) {
   try {
     currentSecret.value = await oauthAppsApi.resetSecret({ id: row.id })
@@ -462,6 +480,7 @@ async function handleRegenerateSecret(row: OAuthAppRow) {
   }
 }
 
+/** 复制一段文本；浏览器可能不许写剪贴板，两种结果都提示 */
 function copyText(text: string, successMessage: string) {
   void copyToClipboard(text).then((copied) => {
     if (copied)
@@ -471,19 +490,23 @@ function copyText(text: string, successMessage: string) {
   })
 }
 
+/** 复制 Client ID */
 function copyClientId() {
   if (currentSecret.value)
     copyText(currentSecret.value.clientId, t('openplatform.oauth_apps.msg_client_id_copied'))
 }
 
+/** 复制客户端密钥；公开客户端没有密钥，不动 */
 function copySecret() {
   if (currentSecret.value?.clientSecret)
     copyText(currentSecret.value.clientSecret, t('openplatform.oauth_apps.msg_secret_copied'))
 }
 
+/** 切换应用的启停 */
 async function handleToggleStatus(row: OAuthAppRow) {
   const enabled = !row.isEnabled
   try {
+    // 没有单独的启停接口，资源里取最新一份、改掉启用状态再整体保存
     await resource.updateStatus?.(row.id, enabled)
     toast.success(enabled
       ? t('openplatform.oauth_apps.msg_app_enabled')
@@ -495,7 +518,9 @@ async function handleToggleStatus(row: OAuthAppRow) {
   }
 }
 
+/** 删除一个应用 */
 async function handleDelete(row: OAuthAppRow) {
+  // 批量接口逐项返回结果，被拒时资源把原因抛成错误，走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('openplatform.oauth_apps.msg_app_deleted'))

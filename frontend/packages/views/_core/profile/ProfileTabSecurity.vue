@@ -55,10 +55,10 @@ const pwdForm = ref({
   newPassword: '',
   confirmPassword: '',
 })
-// 校验时机由表单的 validate-on 统一定；确认密码挂 deps，先填它、再改新密码时跟着重验
 /** 设新密码的规则：取到登录页配置之前为空 */
 const passwordPolicy = ref<null | PasswordPolicy>(null)
 
+// 进页签先取密码规则，供新密码即时提示；取不到只影响提示，提交时后端照样校验
 onMounted(async () => {
   try {
     passwordPolicy.value = (await apis.getLoginConfigApi()).passwordPolicy
@@ -68,6 +68,7 @@ onMounted(async () => {
   }
 })
 
+// 校验时机由表单的 validate-on 统一定；确认密码挂 deps，先填它、再改新密码时跟着重验
 const pwdRules = computed<FormRules<typeof pwdForm.value>>(() => ({
   oldPassword: [
     {
@@ -104,6 +105,7 @@ const pwdRules = computed<FormRules<typeof pwdForm.value>>(() => ({
     },
   ],
 }))
+/** 修改密码；表单校验通过才会走到这里 */
 async function onSubmit() {
   if (!props.profile)
     return
@@ -114,6 +116,7 @@ async function onSubmit() {
       newPassword: pwdForm.value.newPassword,
     })
     toast.success(t('component.profile.security.msg_password_updated'))
+    // 改好即清空三个密码框，不把密码留在页面上
     pwdForm.value = {
       oldPassword: '',
       newPassword: '',
@@ -148,6 +151,7 @@ watch(() => props.profile?.twoFactorEnabled, (enabled) => {
     recoveryCodes.value = null
 })
 
+/** 生成一组恢复码并显示，旧的那组同时作废 */
 async function generateRecoveryCodes() {
   recoveryLoading.value = true
   try {
@@ -165,6 +169,7 @@ async function generateRecoveryCodes() {
 
 /** 已经有过一组时先确认：重新生成即作废旧的那组 */
 function startGenerateRecoveryCodes() {
+  // 从没生成过，没有旧码会作废，直接生成
   if (!recoveryGenerated.value) {
     void generateRecoveryCodes()
     return
@@ -179,12 +184,14 @@ function startGenerateRecoveryCodes() {
   })
 }
 
+/** 复制刚生成的这组恢复码，一行一个 */
 function copyRecoveryCodes() {
   if (!recoveryCodes.value)
     return
   void copyToClipboard(recoveryCodes.value.join('\n')).then(() => toast.success(t('component.profile.security.msg_copied')))
 }
 
+/** 把刚生成的这组恢复码存成文本文件 */
 function downloadRecoveryCodes() {
   if (!recoveryCodes.value)
     return
@@ -219,7 +226,7 @@ const tfPhoneCode = ref<string[]>([])
 const tfEmailCodeStr = computed(() => tfEmailCode.value.join(''))
 const tfPhoneCodeStr = computed(() => tfPhoneCode.value.join(''))
 
-// 禁用用验证码
+/** 正在关闭哪一种双因素（取上面的 TF_*），0 即没在关 */
 const tfDisableTarget = ref(0)
 const tfDisableCode = ref<string[]>([])
 const tfDisableCodeStr = computed(() => tfDisableCode.value.join(''))
@@ -235,6 +242,7 @@ function clearCountdown() {
 
 // -- TOTP 启用流程 --
 
+/** 开始绑定认证器：展开设置区并取密钥与二维码，这时还没启用 */
 async function startTotpSetup() {
   tfTotpSettingUp.value = true
   tfTotpCode.value = []
@@ -245,6 +253,7 @@ async function startTotpSetup() {
   }
   catch (e: unknown) {
     toast.danger(messageOf(e) || t('component.profile.security.err_init_failed'))
+    // 没取到密钥就没有二维码可扫，收起设置区，开关回到关
     tfTotpSettingUp.value = false
   }
   finally {
@@ -252,6 +261,7 @@ async function startTotpSetup() {
   }
 }
 
+/** 凭认证器上的六位码启用认证器双因素 */
 async function confirmEnableTotp() {
   // 没输满时按钮是禁用的，输满即自动提交
   if (tfTotpCodeStr.value.length < 6)
@@ -273,6 +283,7 @@ async function confirmEnableTotp() {
   }
 }
 
+/** 放弃绑定认证器，没确认过的密钥不生效 */
 function cancelTotpSetup() {
   tfTotpSettingUp.value = false
   tfTotpSetup.value = null
@@ -281,6 +292,7 @@ function cancelTotpSetup() {
 
 // -- 邮箱/手机 启用流程 --
 
+/** 往已验证的邮箱或手机发启用双因素的验证码，并开始重发倒计时 */
 async function sendSetupCode(method: number) {
   tfLoading.value = true
   try {
@@ -288,6 +300,7 @@ async function sendSetupCode(method: number) {
     toast.success(method === TF_EMAIL
       ? t('component.profile.security.msg_code_sent_email')
       : t('component.profile.security.msg_code_sent_phone'))
+    // 倒计时最长 60 秒，码的有效期更短时按有效期
     tfResendSeconds.value = Math.min(res.expiresInSeconds, 60)
   }
   catch (e: unknown) {
@@ -298,6 +311,7 @@ async function sendSetupCode(method: number) {
   }
 }
 
+/** 开始启用邮箱双因素：展开填码区并立即发码 */
 function startEmailSetup() {
   tfEmailSettingUp.value = true
   tfEmailCode.value = []
@@ -305,6 +319,7 @@ function startEmailSetup() {
   sendSetupCode(TF_EMAIL)
 }
 
+/** 开始启用手机双因素：展开填码区并立即发码 */
 function startPhoneSetup() {
   tfPhoneSettingUp.value = true
   tfPhoneCode.value = []
@@ -312,7 +327,9 @@ function startPhoneSetup() {
   sendSetupCode(TF_PHONE)
 }
 
+/** 凭邮箱收到的码启用邮箱双因素 */
 async function confirmEnableEmail() {
+  // 没输满时按钮是禁用的，输满即自动提交
   if (tfEmailCodeStr.value.length < 6)
     return
   tfLoading.value = true
@@ -332,7 +349,9 @@ async function confirmEnableEmail() {
   }
 }
 
+/** 凭手机收到的码启用手机双因素 */
 async function confirmEnablePhone() {
+  // 没输满时按钮是禁用的，输满即自动提交
   if (tfPhoneCodeStr.value.length < 6)
     return
   tfLoading.value = true
@@ -352,12 +371,14 @@ async function confirmEnablePhone() {
   }
 }
 
+/** 收起邮箱的填码区 */
 function cancelEmailSetup() {
   tfEmailSettingUp.value = false
   tfEmailCode.value = []
   clearCountdown()
 }
 
+/** 收起手机的填码区 */
 function cancelPhoneSetup() {
   tfPhoneSettingUp.value = false
   tfPhoneCode.value = []
@@ -366,15 +387,18 @@ function cancelPhoneSetup() {
 
 // -- 禁用流程 --
 
+/** 开始关闭一种双因素：展开填码区，凭验证码确认后才真正关掉 */
 function startDisable(method: number) {
   tfDisableTarget.value = method
   tfDisableCode.value = []
   clearCountdown()
+  // 认证器自己会出码，只有邮箱与手机要先发
   if (method !== TF_TOTP) {
     sendDisableCode(method)
   }
 }
 
+/** 发关闭邮箱或手机双因素用的验证码，并开始重发倒计时 */
 async function sendDisableCode(method: number) {
   tfLoading.value = true
   try {
@@ -390,7 +414,9 @@ async function sendDisableCode(method: number) {
   }
 }
 
+/** 凭验证码关掉正在操作的这种双因素 */
 async function confirmDisable() {
+  // 没输满时按钮是禁用的，输满即自动提交
   if (tfDisableCodeStr.value.length < 6)
     return
   tfLoading.value = true
@@ -410,6 +436,7 @@ async function confirmDisable() {
   }
 }
 
+/** 放弃关闭，收起填码区 */
 function cancelDisable() {
   tfDisableTarget.value = 0
   tfDisableCode.value = []
@@ -442,16 +469,19 @@ const accountErrors = useFieldErrors({
   root: accountFormId,
 })
 
+/** 打开停用或注销的确认弹窗，清掉上次填的密码与错误 */
 function openAccountAction(action: 'deactivate' | 'delete') {
   accountPassword.value = ''
   accountErrors.clear()
   accountAction.value = action
 }
 
+/** 点「停用账号」 */
 function handleDeactivateAccount() {
   openAccountAction('deactivate')
 }
 
+/** 点「注销账号」 */
 function handleDeleteAccount() {
   openAccountAction('delete')
 }
@@ -472,6 +502,7 @@ async function submitAccountAction() {
       toast.success(t('component.profile.security.msg_account_deleted'))
     }
     accountAction.value = null
+    // 留一会儿让用户看到成功提示，再清登录态回登录页
     setTimeout(() => {
       cleanupAuthAndRedirect()
     }, 1500)

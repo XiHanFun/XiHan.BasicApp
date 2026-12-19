@@ -109,6 +109,7 @@ watch(
   { immediate: true },
 )
 
+/** 切换登录方式就换到那条路由；已经在那条路由上不重复跳 */
 function onEntryChange(details: TabsValueChangeDetails) {
   const target = entryList.value.find(entry => entry.value === details.value)
   if (target && route.path !== target.path) {

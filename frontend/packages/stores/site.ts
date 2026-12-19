@@ -20,6 +20,7 @@ export const DEFAULT_SITE_NAME = 'XiHan.BasicApp'
 /** 站点设置里没有 Logo 时用前端自带的图标 */
 export const DEFAULT_SITE_LOGO = '/favicon.png'
 
+/** 站点素材的访问地址，没设置为 null */
 function assetUrl(asset: { url: string } | null | undefined): null | string {
   return asset
     ? endpointUrl(asset.url)
@@ -31,6 +32,7 @@ function applyFavicon(href: string): void {
   if (typeof document === 'undefined')
     return
   let link = document.querySelector<HTMLLinkElement>('link[rel~="icon"]')
+  // 页面里没有图标标签就补一个
   if (!link) {
     link = document.createElement('link')
     link.rel = 'icon'

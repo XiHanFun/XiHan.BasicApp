@@ -68,10 +68,12 @@ function updateText(value: string): void {
  * @returns 无返回值
  */
 function updateDate(value: null | number | [number, number]): void {
+  // 清空时交空串；日期区间这里用不到，同样当没填
   if (value == null || Array.isArray(value)) {
     emit('update:value', '')
     return
   }
+  // 按本地时间拼成文本，只有日期时间类型才带时分秒
   const date = new Date(value)
   const pad = (part: number) => String(part).padStart(2, '0')
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`

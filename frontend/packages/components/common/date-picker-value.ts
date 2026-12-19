@@ -68,6 +68,7 @@ export function resolveRangeChange(next: readonly string[]): [number, number] | 
   if (start != null && end != null) {
     return [start, end]
   }
+  // 两端都空是清空，要上抛；只剩一端则先不上抛
   if (start == null && end == null) {
     return null
   }

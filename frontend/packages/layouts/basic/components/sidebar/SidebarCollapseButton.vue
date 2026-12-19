@@ -24,6 +24,7 @@ const label = computed(() => props.collapsed
   ? t('sidebar.expand')
   : t('sidebar.collapse'))
 
+/** 通知外层收起或展开 */
 function toggle() {
   emit('update:collapsed', !props.collapsed)
 }

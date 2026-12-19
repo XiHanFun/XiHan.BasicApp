@@ -21,6 +21,7 @@ export function downloadByUrl(url: string, filename = '') {
   triggerAnchorDownload(url, filename)
 }
 
+/** 造一个临时链接并点它，让浏览器去下载；没给文件名就由浏览器决定 */
 function triggerAnchorDownload(url: string, filename: string) {
   const anchor = document.createElement('a')
   anchor.href = url

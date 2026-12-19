@@ -30,6 +30,7 @@ export interface RoleSaveResult {
 /** 后端 `PageInfo.MaxSize`：角色目录一次取全 */
 const ROLE_CATALOG_SIZE = 500
 
+/** 角色 → 穿梭框条目，停用的角色记下来，供行尾显示停用标签 */
 function toItem(role: Pick<RoleRow, 'code' | 'id' | 'name' | 'status'>): RoleGrantItem {
   return {
     basicId: role.id,
@@ -57,6 +58,7 @@ export function useUserRoles() {
     return draft.value.length !== current.size || draft.value.some(id => !current.has(id))
   })
 
+  /** 取角色目录与此人已有的角色，草稿回到已保存的样子 */
   async function load(userId: string) {
     const [catalog, mine] = await Promise.all([
       rolesApi.list({
@@ -95,15 +97,18 @@ export function useUserRoles() {
     }
   }
 
+  /** 穿梭框改动写进草稿；装载与保存中不收 */
   function change(next: string[]) {
     if (!loading.value)
       draft.value = next
   }
 
+  /** 保存：按差异逐个指派与撤销，没有变化不发请求 */
   async function save(): Promise<RoleSaveResult> {
     const current = user.value
     if (!current)
       return { assigned: 0, unassigned: 0, submitted: [] }
+    // 草稿与已保存的比较，得出要指派与要撤销的角色
     const before = new Set(assigned.value)
     const after = new Set(draft.value)
     const toAssign = draft.value.filter(id => !before.has(id))
@@ -117,6 +122,7 @@ export function useUserRoles() {
       let interrupted: unknown = null
       try {
         for (const roleId of toAssign) {
+          // 触犯需审批规则的已转为审批，不算失败，说明单独带回
           const result = partitionApprovals((await rolesApi.assign({
             id: roleId,
             userIds: [current.id],
@@ -138,6 +144,7 @@ export function useUserRoles() {
       await load(current.id)
       if (interrupted)
         throw interrupted
+      // 有被拒的就整条报错，已转审批的说明一并写上
       if (failed.length > 0) {
         throw new Error([
           ...failed,

@@ -94,6 +94,7 @@ function valueOf(axis: Axis, values: [string, string]): string {
     : 0]
 }
 
+/** 由品牌色派生一档：正数往底色调浅，负数往文字色调深 */
 function swatch(mix: number): string {
   return mix >= 0
     ? `color-mix(in oklch, ${SEEDS[seed.value]} ${100 - mix}%, var(--xh-bg-surface))`

@@ -34,14 +34,18 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 正在测试连接的那一行；没有在测为 null */
 const testingId = ref<null | string>(null)
 
+/** 重新加载列表当前页 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as ProviderRow
 
+/** 启停状态的显示名 */
 function statusLabel(status: ProviderStatus): string {
   return status === 'Active'
     ? t('common.statuses.enabled')
@@ -207,6 +211,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作：新建、测试连接、设为默认、编辑、启停、删除 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -246,6 +251,7 @@ function probeText(result: ProviderTestResult): string {
     const name = line.kind === 'chat'
       ? t('ai.providers.probe_chat')
       : t('ai.providers.probe_embedding')
+    // 失败给原因；成功给耗时，嵌入另带向量维度
     if (!line.success)
       return `${name} ${t('ai.providers.probe_failed', { message: line.message ?? '' })}`
     const dimensions = line.dimensions === null
@@ -253,12 +259,15 @@ function probeText(result: ProviderTestResult): string {
       : t('ai.providers.probe_dimensions', { n: line.dimensions })
     return `${name} ${t('ai.providers.probe_ok', { ms: line.elapsedMilliseconds })}${dimensions}`
   })
+  // 没配嵌入模型时说明不能用于知识库
   if (embeddingAbsent)
     text.push(t('ai.providers.probe_embedding_absent'))
   return text.join('\n')
 }
 
+/** 测试一个提供商的连接，结果用通知显示 */
 async function handleTest(row: ProviderRow) {
+  // 这一行进入测试中，同时出加载提示；要真的调一次模型，超时放长
   testingId.value = row.id
   const loading = toast.loading(t('ai.providers.testing'))
   try {
@@ -278,6 +287,7 @@ async function handleTest(row: ProviderRow) {
       })
     }
   }
+  // 下面是请求本身没成（无权限、超时等），与「测了但连不上」分开提示
   catch (error) {
     loading.destroy()
     toast.danger((error as Error).message || t('ai.providers.test_error'))
@@ -287,6 +297,7 @@ async function handleTest(row: ProviderRow) {
   }
 }
 
+/** 设为默认提供商，成功后刷新列表（原来的默认随之取消） */
 async function handleSetDefault(row: ProviderRow) {
   try {
     await aiProviders.setDefault({ id: row.id })
@@ -298,6 +309,7 @@ async function handleSetDefault(row: ProviderRow) {
   }
 }
 
+/** 取详情打开编辑弹窗；取不到就不打开，只提示 */
 async function handleEdit(row: ProviderRow) {
   try {
     fieldErrors.clear()
@@ -308,8 +320,10 @@ async function handleEdit(row: ProviderRow) {
   }
 }
 
+/** 启用与停用互换，成功后刷新列表 */
 async function handleToggle(row: ProviderRow) {
   try {
+    // 带上这一行的并发戳：列表加载之后别人改过的，后端拒绝并提示
     await aiProviders.setStatus({
       id: row.id,
       concurrencyStamp: row.concurrencyStamp,
@@ -325,6 +339,7 @@ async function handleToggle(row: ProviderRow) {
   }
 }
 
+/** 删除一个提供商并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: ProviderRow) {
   try {
     const result = await aiProviders.delete({
@@ -343,6 +358,7 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('ai.providers.modal_edit_title')
   : t('ai.providers.modal_add_title'))
 
+/** 提交提供商表单：前端查出问题就报在字段下方、不发请求；成功后提示并刷新列表，失败提示、弹窗留着 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return

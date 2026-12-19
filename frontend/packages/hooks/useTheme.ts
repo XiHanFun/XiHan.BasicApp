@@ -23,6 +23,7 @@ function hslToHex(h: number, s: number, l: number): string {
   const sl = s / 100
   const ll = l / 100
   const a = sl * Math.min(ll, 1 - ll)
+  /** 算出一个通道的十六进制值：n 取 0、8、4 依次是红、绿、蓝 */
   const f = (n: number) => {
     const k = (n + h / 30) % 12
     const color = ll - a * Math.max(Math.min(k - 3, 9 - k, 1), -1)
@@ -83,6 +84,7 @@ function calcRadius(r: number) {
 
 /** 将当前 uiRadius 同步到根元素 CSS 变量，供组件库之外的自定义元素使用 */
 function syncRadiusCssVars(r: number) {
+  // 没有页面的环境（如测试）不用写
   if (typeof document === 'undefined')
     return
   const { radius, cardRadius } = calcRadius(r)
@@ -98,6 +100,7 @@ const MATERIAL_PALETTE_STYLE_ID = 'xh-material-palette'
  * 主色色阶写到根元素内联，Material You 派生色调写成样式规则
  */
 function applyThemePalette(hex: string, dynamic: boolean) {
+  // 没有页面，或颜色不是完整的 #rrggbb：不动现有配色
   if (typeof document === 'undefined' || !hex?.startsWith('#') || hex.length < 7)
     return
   const scale = generatePrimaryScale(hex)
@@ -141,6 +144,7 @@ const sharedThemes = new WeakMap<object, SharedTheme>()
  * useTheme 调用方有十几处，各挂监听会把色阶与圆角重写多遍；故挂在游离作用域上随应用常驻，明暗判断也共用
  */
 function sharedThemeOf(appStore: ReturnType<typeof useAppStore>): SharedTheme {
+  // 装过就直接用，不重复挂监听
   const existing = sharedThemes.get(appStore)
   if (existing)
     return existing
@@ -168,6 +172,7 @@ function sharedThemeOf(appStore: ReturnType<typeof useAppStore>): SharedTheme {
   return shared
 }
 
+/** 主题的读取与切换：明暗、跟随系统、主题色 */
 export function useTheme() {
   const appStore = useAppStore()
   const { isDark, prefersDark } = sharedThemeOf(appStore)
@@ -190,6 +195,7 @@ export function useTheme() {
     }
   }
 
+  /** 切换明暗模式，从点击处扩散新主题；模式没变时什么都不做 */
   function animateThemeTransition(mode: 'light' | 'dark' | 'auto', e?: ThemeTransitionOrigin) {
     if (appStore.themeMode === mode)
       return
@@ -218,18 +224,22 @@ export function useTheme() {
     })
   }
 
+  /** 亮色换暗色，暗色与跟随系统都换成亮色；不带动画 */
   function toggleTheme() {
     appStore.toggleTheme()
   }
 
+  /** 按此刻呈现的明暗取反，带扩散动画；跟随系统时由此改成固定的明暗 */
   function toggleThemeWithTransition(e?: MouseEvent) {
     animateThemeTransition(isDark.value ? 'light' : 'dark', e)
   }
 
+  /** 明暗改为跟随系统 */
   function followSystem() {
     appStore.setFollowSystemTheme()
   }
 
+  /** 换主题色，色阶由 sharedThemeOf 里的监听重算 */
   function setThemeColor(color: string) {
     appStore.setThemeColor(color)
   }

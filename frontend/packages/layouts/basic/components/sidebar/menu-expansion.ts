@@ -11,6 +11,7 @@ import type { AppMenuOption } from '~/types'
  */
 export function menuAncestors(nodes: readonly AppMenuOption[], key: string, trail: readonly string[] = []): string[] | null {
   for (const node of nodes) {
+    // 找到了：一路走来的分支就是它的祖先
     if (node.key === key)
       return [...trail]
     if (node.children?.length) {

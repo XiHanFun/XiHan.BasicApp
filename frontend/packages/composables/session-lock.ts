@@ -4,7 +4,7 @@
  */
 
 // 与 useLockScreen 分开：这里是与 Vue 无关的纯锁定状态读写，
-// 供请求层（423 拦截）和入口（main.ts）调用；useLockScreen 才是绑定组件生命周期的那一层
+// 供请求层（会话锁定时的回调）和入口调用；useLockScreen 才是绑定组件生命周期的那一层
 import { LOCK_REASON_KEY, LOCK_STATE_KEY } from '~/constants'
 
 /**
@@ -37,6 +37,7 @@ const KNOWN_REASONS: ReadonlySet<string> = new Set([SESSION_LOCK_REASON_SCREEN, 
  */
 export const SESSION_LOCK_CHANGED_EVENT = 'xihan:session-lock-changed'
 
+/** 告诉本标签页锁定标记变了 */
 function notifyLockChanged() {
   window.dispatchEvent(new CustomEvent(SESSION_LOCK_CHANGED_EVENT))
 }
@@ -59,9 +60,9 @@ export function clearLockState() {
 }
 
 /**
- * 服务端 423 时由请求层调用，把本标签页拉回锁定态；只接管已知原因
+ * 请求因会话锁定（IDENTITY_DENIED_002）被拒时由请求层调用，把本标签页拉回锁定态；只接管已知原因
  * 其它原因（风控挂起等）弹一个打不开的口令框会把用户困死，交由调用方的错误提示
- * localStorage 标记只是 UI 状态，**不是安全边界**：锁定位存在 `SysUserSession.IsLocked`，中间件以 423 拒绝该会话的一切请求
+ * localStorage 标记只是 UI 状态，**不是安全边界**：锁定原因存在 `SysUserSession.LockReason`，服务端拒绝该会话的一切请求
  */
 export function markLockedFromServer(reason?: string | null) {
   // 只接管已知原因：锁屏 → 口令解锁框；强制改密 → 改密表单；强制双因素 → 开启双因素的表单。未知原因不接管，交由调用方错误提示

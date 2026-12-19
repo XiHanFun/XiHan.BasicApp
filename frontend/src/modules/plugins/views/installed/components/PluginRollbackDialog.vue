@@ -61,6 +61,7 @@ const busy = ref(false)
 const problem = ref<string | null>(null)
 const chosenOptional = ref<string[]>([])
 
+// 每次打开都重来，先勾上原来批准过的可选授予
 watch(show, (value) => {
   if (value && props.detail) {
     busy.value = false
@@ -69,6 +70,7 @@ watch(show, (value) => {
   }
 })
 
+/** 换到选中的版本，成功后关对话框并通知详情 */
 async function confirm() {
   const detail = props.detail
   const version = props.version
@@ -77,6 +79,7 @@ async function confirm() {
   busy.value = true
   problem.value = null
   try {
+    // 授予整组重新批准：必需的取换上的那个版本的，可选的只带勾上的
     await pluginsApi.rollback({
       id: detail.plugin.id,
       concurrencyStamp: detail.plugin.concurrencyStamp,

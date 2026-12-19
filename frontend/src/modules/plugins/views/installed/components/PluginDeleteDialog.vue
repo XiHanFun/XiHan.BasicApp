@@ -54,12 +54,14 @@ const problem = ref<string | null>(null)
 
 type ReferenceRow = PluginDeletePreview['references'][number]
 
+/** 报错文案：问题详情取正文（已本地化），其余取错误消息 */
 function messageOf(error: unknown): string {
   return error instanceof ApiError
     ? error.detail
     : (error as Error).message || t('common.messages.operation_failed')
 }
 
+// 每次打开都重取预览，授权与引用随时会变；先清掉上一个插件的
 watch(show, async (value) => {
   const plugin = props.plugin
   if (!value || !plugin)
@@ -78,6 +80,7 @@ watch(show, async (value) => {
   }
 })
 
+/** 卸载插件，成功后关对话框并通知列表 */
 async function confirm() {
   const plugin = props.plugin
   if (!plugin)
@@ -85,6 +88,7 @@ async function confirm() {
   deleting.value = true
   problem.value = null
   try {
+    // 批量接口逐项返回结果，被拒时抛成错误，原因留在对话框里
     throwOnFailed(await pluginsApi.delete({
       ids: [plugin.id],
     }))

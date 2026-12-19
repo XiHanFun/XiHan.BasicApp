@@ -52,6 +52,7 @@ export function parseCallRecord(content?: null | string): ChatCallRecord | null 
   if (typeof parsed !== 'object' || parsed === null) {
     return null
   }
+  // 逐个字段核对，有一个不对就整条当作读不出
   const record = parsed as Record<string, unknown>
   const media = ChatCallMedias.find(value => value === record.media)
   const reason = ChatCallEndReason.find(value => value === record.reason)
@@ -142,10 +143,12 @@ export function callRecordText(t: Translate, record: ChatCallRecord, viewer: Cha
       return t('chat.call.record_interrupted', {
         duration: formatCallDuration(record.durationSeconds),
       })
+    // 响铃途中被发起人取消：只有一对一里的接听方说是对方取消的
     case 'Cancelled':
       return outgoing || group
         ? t('chat.call.record_cancelled')
         : t('chat.call.record_cancelled_by_peer')
+    // 多人通话不点谁拒绝了，一律说没人接
     case 'Rejected':
       if (group) {
         return t('chat.call.record_no_answer')

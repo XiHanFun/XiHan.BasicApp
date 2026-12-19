@@ -46,6 +46,7 @@ const fieldErrors = useFieldErrors({
   root: formId,
 })
 
+// 每次打开都从空表单开始，不带上次选的人、原因与报错
 watch(show, (value) => {
   if (!value)
     return
@@ -54,6 +55,7 @@ watch(show, (value) => {
   fieldErrors.clear()
 })
 
+/** 把这条待办改给选中的人；没选人时停在字段下方的提示，后端拒绝时弹窗留着可以改选 */
 async function submit() {
   if (!fieldErrors.check() || !props.instanceId || !props.taskId || !targetUser.value)
     return

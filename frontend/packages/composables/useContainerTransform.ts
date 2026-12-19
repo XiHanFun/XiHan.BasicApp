@@ -13,7 +13,7 @@
  *   视觉上点击的行/按钮「长大」成了弹窗；
  * - 弹窗卸载时反向播放：幽灵从弹窗矩形收回点击源位置
  *
- * 弹窗在 弹窗的进场缩放动画中测量会失真：用 offsetWidth/offsetHeight（布局尺寸，
+ * 弹窗在进场缩放动画中测量会失真：用 offsetWidth/offsetHeight（布局尺寸，
  * 不受 transform 影响）+ 按计算样式的 transform 矩阵与 transform-origin 反解出布局位置
  */
 
@@ -42,6 +42,7 @@ let lastSource: SourceCapture | null = null
 /** 弹窗元素 → 关联的点击源/弹窗布局矩形（关闭反向动画用） */
 const linked = new WeakMap<Element, { source: DOMRect, modal: DOMRect }>()
 
+/** 系统是否要求减弱动效 */
 function reducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
@@ -55,9 +56,11 @@ function layoutRect(el: HTMLElement): DOMRect {
     : style.transform)
   const sx = matrix.a || 1
   const sy = matrix.d || 1
+  // 没有缩放，量到的就是布局矩形
   if (sx === 1 && sy === 1) {
     return rect
   }
+  // 缩放以 origin 为中心，把它造成的左上角偏移还原回去
   const [ox = 0, oy = 0] = style.transformOrigin.split(' ').map(Number.parseFloat)
   const left = rect.left + ox * sx - ox
   const top = rect.top + oy * sy - oy
@@ -66,6 +69,7 @@ function layoutRect(el: HTMLElement): DOMRect {
 
 /** 幽灵容器：定位在 to 矩形，从 from 矩形经 transform 飞入并末段淡出 */
 function morph(from: DOMRect, to: DOMRect, duration: number): void {
+  // 有一头没有宽度就没法换算缩放比，不播
   if (from.width <= 0 || to.width <= 0) {
     return
   }
@@ -86,6 +90,7 @@ function morph(from: DOMRect, to: DOMRect, duration: number): void {
   } as Partial<CSSStyleDeclaration>)
   document.body.appendChild(ghost)
 
+  // 起始帧用位移加缩放贴住来源矩形，结束帧回到目标矩形
   const dx = from.left - to.left
   const dy = from.top - to.top
   const sx = from.width / to.width
@@ -108,10 +113,12 @@ function morph(from: DOMRect, to: DOMRect, duration: number): void {
     ],
     { duration, easing: EASING, fill: 'forwards' },
   )
+  /** 播完或被打断都移除幽灵容器 */
   const cleanup = () => ghost.remove()
   animation.finished.then(cleanup).catch(cleanup)
 }
 
+/** 节点本身或它的后代里有没有弹窗正文；没有为 null */
 function findModal(node: Node): HTMLElement | null {
   if (!(node instanceof HTMLElement)) {
     return null
@@ -142,6 +149,7 @@ export function setupContainerTransform(options?: { enabled?: () => boolean }): 
   }
   installed = true
 
+  /** 此刻播不播：偏好开着，且系统没要求减弱动效 */
   const enabled = () => (options?.enabled
     ? options.enabled()
     : true) && !reducedMotion()
@@ -158,7 +166,9 @@ export function setupContainerTransform(options?: { enabled?: () => boolean }): 
   }
   document.addEventListener('pointerdown', onPointerDown, true)
 
+  /** 弹窗出现：从刚点过的元素长成弹窗 */
   const onModalOpened = (modal: HTMLElement) => {
+    // 离上一次点击太久，弹窗不是点出来的，没有来源可用
     if (!enabled() || !lastSource || Date.now() - lastSource.time > LINK_WINDOW) {
       return
     }
@@ -166,6 +176,7 @@ export function setupContainerTransform(options?: { enabled?: () => boolean }): 
     // 双 rAF：等弹窗完成首帧布局后测量（transform 失真由 layoutRect 反解）
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        // 等布局的这两帧里弹窗已经关了
         if (!modal.isConnected) {
           return
         }
@@ -173,12 +184,14 @@ export function setupContainerTransform(options?: { enabled?: () => boolean }): 
         if (modalRect.width <= 0) {
           return
         }
+        // 记下来源与弹窗的矩形，关闭时按原路收回
         linked.set(modal, { source, modal: modalRect })
         morph(source, modalRect, OPEN_DURATION)
       })
     })
   }
 
+  /** 弹窗移除：打开时有来源的，反向收回去 */
   const onModalClosed = (modal: HTMLElement) => {
     const link = linked.get(modal)
     if (!link || !enabled()) {
@@ -207,6 +220,7 @@ export function setupContainerTransform(options?: { enabled?: () => boolean }): 
   })
   observer.observe(document.body, { childList: true })
 
+  /** 卸载：摘掉监听，清掉记着的点击来源 */
   const dispose = () => {
     // 只有当前这次安装的持有者能卸载；重复卸载与卸载后再装互不干扰
     if (teardown !== dispose) {

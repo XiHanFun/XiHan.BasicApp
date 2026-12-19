@@ -18,6 +18,7 @@ const { t } = useI18n()
 
 const schemaPageRef = ref<InstanceType<typeof SchemaPage> | null>(null)
 const resource = onlineSessionsResource()
+/** 列配置与动作给的行不带类型，转成本页的行类型 */
 const asRow = (row: object) => row as OnlineSessionRow
 
 // ── 概览（30s 自动刷新） ─────────────────────────────────────────
@@ -25,6 +26,7 @@ const SUMMARY_REFRESH_MS = 30_000
 const summary = ref<SessionSummary | null>(null)
 let summaryTimer: ReturnType<typeof setInterval> | null = null
 
+/** 取概览数字 */
 async function loadSummary() {
   try {
     summary.value = await loadSessionSummary()
@@ -34,7 +36,9 @@ async function loadSummary() {
   }
 }
 
+/** 开始轮询概览：马上取一次，之后每 30 秒一次 */
 function startSummaryPolling() {
+  // 挂载与激活都会来开，已经在轮询就不再开一个
   if (summaryTimer) {
     return
   }
@@ -43,6 +47,7 @@ function startSummaryPolling() {
   summaryTimer = setInterval(() => void loadSummary(), SUMMARY_REFRESH_MS)
 }
 
+/** 停止轮询：切到别的标签或离开页面时用 */
 function stopSummaryPolling() {
   if (summaryTimer) {
     clearInterval(summaryTimer)
@@ -204,6 +209,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 行操作的分发，只有强制下线一个 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -213,6 +219,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 强制下线前先确认 */
 function confirmRevoke(row: OnlineSessionRow) {
   void dialog.confirm({
     badge: 'warning',
@@ -223,6 +230,7 @@ function confirmRevoke(row: OnlineSessionRow) {
     }),
     okText: t('identity.online_users.revoke_confirm'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后下线这条会话，概览与列表一并刷新；失败只提示 */
     onOk: async () => {
       try {
         await revokeSession(row.id, t('identity.online_users.revoke_reason'))

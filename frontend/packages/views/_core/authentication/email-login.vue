@@ -94,6 +94,7 @@ function handleSendCode() {
   void (async () => {
     try {
       const response = await apis.sendEmailLoginCodeApi(formData.value.email, formData.value.tenant || undefined)
+      // 发出去了才开始重发倒计时
       resendSeconds.value = 60
       if (response.debugCode) {
         formData.value.code = response.debugCode

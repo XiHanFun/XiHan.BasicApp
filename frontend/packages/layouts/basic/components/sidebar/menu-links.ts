@@ -26,6 +26,7 @@ export function useMenuExternalLinks(): (key: string) => string | undefined {
   const accessStore = useAccessStore()
   const linkByKey = computed(() => {
     const map = new Map<string, string>()
+    /** 逐层走菜单树，把带外链的条目按完整路径记下来 */
     const walk = (nodes: MenuRoute[], parentPath = '') => {
       for (const node of nodes) {
         const fullPath = resolveRouteFullPath(node.path, parentPath)

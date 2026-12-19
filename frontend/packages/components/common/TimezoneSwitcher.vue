@@ -81,6 +81,7 @@ const selectStyle = computed(() =>
           : props.selectWidth,
       })
 
+/** 选中一个时区：apply 时立即切换应用时区，受控时只把值交给调用方 */
 function choose(timezone: string) {
   if (props.apply) {
     // 落库并跨端同步；后端只返回 UTC，formatDate 按应用时区显示，切换后已渲染的时间随之重算

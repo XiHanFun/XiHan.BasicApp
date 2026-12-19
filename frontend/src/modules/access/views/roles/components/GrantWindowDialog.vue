@@ -34,11 +34,13 @@ const formId = useId()
 const draft = ref<PermissionWindowDraft>(emptyGrantWindow())
 const valid = computed(() => isGrantWindowValid(draft.value))
 
+// 打开时从现值复制草稿，取消不影响现值
 watch(show, (opened) => {
   if (opened)
     draft.value = { ...props.initial }
 }, { immediate: true })
 
+/** 交出草稿；到期不晚于生效的不交 */
 function onSubmit() {
   if (valid.value)
     emit('submit', { ...draft.value })

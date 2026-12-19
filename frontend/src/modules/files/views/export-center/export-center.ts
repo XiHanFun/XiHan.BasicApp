@@ -129,6 +129,7 @@ export interface AutoRefresh {
 export function createAutoRefresh(reload: () => void, isVisible: () => boolean, intervalMs = REFRESH_INTERVAL_MS): AutoRefresh {
   let timer: ReturnType<typeof setInterval> | null = null
   return {
+    /** 起定时器；已经在刷新就不再开一个 */
     start() {
       if (timer !== null)
         return
@@ -137,6 +138,7 @@ export function createAutoRefresh(reload: () => void, isVisible: () => boolean, 
           reload()
       }, intervalMs)
     },
+    /** 停掉定时器；没在刷新时不用处理 */
     stop() {
       if (timer === null)
         return
@@ -148,6 +150,7 @@ export function createAutoRefresh(reload: () => void, isVisible: () => boolean, 
 
 // ── 文案与色调 ──────────────────────────────────────────────────
 
+/** 任务状态的语气：成功绿、失败红、执行中蓝、待执行中性 */
 export function statusTone(status: ExportTaskStatus): ExportTaskTone {
   switch (status) {
     case 'Success': return 'success'
@@ -159,6 +162,7 @@ export function statusTone(status: ExportTaskStatus): ExportTaskTone {
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 任务状态的文案 */
 export function statusLabel(t: Translate, status: ExportTaskStatus): string {
   switch (status) {
     case 'Processing': return t('files.export_center.statuses.processing')
@@ -168,6 +172,7 @@ export function statusLabel(t: Translate, status: ExportTaskStatus): string {
   }
 }
 
+/** 导出范围的文案：当前页、全部，其余是按搜索条件筛出的结果 */
 export function scopeLabel(t: Translate, scope: ExportScope): string {
   switch (scope) {
     case 'CurrentPage': return t('files.export_center.scopes.current_page')

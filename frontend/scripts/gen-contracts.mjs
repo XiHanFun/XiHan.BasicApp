@@ -80,6 +80,7 @@ function collectOperations(doc) {
   return operations.sort((a, b) => a.id.localeCompare(b.id))
 }
 
+/** 生成 operations.ts：路由表、请求与响应类型的推导，以及按资源分组的调用函数 */
 function emitOperations(operations) {
   const lines = [HEADER]
   lines.push(`import type { CallOptions, RouteDef } from '~/request'`)
@@ -106,6 +107,7 @@ function emitOperations(operations) {
   lines.push(`export type ResponseOf<Id extends OperationId> = operations[Id]['responses'] extends infer R ? (SuccessCode<Id> extends keyof R ? JsonBody<R[SuccessCode<Id>]> : never) : never`)
   lines.push('')
 
+  // 操作 ID 的点号前是资源、后是动词：同一资源的操作归成一个对象，写出来就是 users.create(…)
   const byResource = new Map()
   for (const op of operations) {
     const [resource, verb] = op.id.split('.')
@@ -125,6 +127,7 @@ function emitOperations(operations) {
   return lines.join('\n')
 }
 
+/** 生成 permissions.ts：权限定义表、权限码类型，以及操作 → 权限码 / 策略名的映射 */
 function emitPermissions(doc, operations) {
   const definitions = doc.components?.['x-xihan-permissions'] ?? {}
   const codes = Object.keys(definitions).sort()
@@ -145,6 +148,7 @@ function emitPermissions(doc, operations) {
   lines.push('')
   lines.push('/** 操作 → 保护它的权限码（按钮即操作：门控直接用操作的权限码） */')
   lines.push('export const operationPermission: Partial<Record<OperationId, Permission>> = {')
+  // 匿名或只要求已登录的操作没有权限码，不进这张表
   for (const op of operations.filter(o => o.permission))
     lines.push(`  '${op.id}': '${op.permission}',`)
   lines.push('}')
@@ -164,10 +168,12 @@ function emitPermissions(doc, operations) {
  */
 function collectEnums(doc) {
   const found = new Map()
+  // 先收具名的枚举：它们各自就是一条 schema
   for (const [name, schema] of Object.entries(doc.components?.schemas ?? {})) {
     if (schema?.type === 'string' && Array.isArray(schema.enum) && schema.enum.every(v => typeof v === 'string'))
       found.set(pascal(name), schema.enum)
   }
+  /** 收一个 schema 里内联的枚举，嵌套的对象逐层往下；没有名字可拼的跳过 */
   const visitSchema = (schema, title) => {
     if (!schema || typeof schema !== 'object')
       return
@@ -175,6 +181,7 @@ function collectEnums(doc) {
     for (const [property, definition] of Object.entries(schema.properties ?? {})) {
       if (Array.isArray(definition?.enum) && definition.enum.every(v => typeof v === 'string') && name) {
         const key = `${pascal(name)}${pascal(property)}`
+        // 拼出来的名字撞上已收的就不覆盖，具名的优先
         if (!found.has(key))
           found.set(key, definition.enum)
       }
@@ -184,6 +191,7 @@ function collectEnums(doc) {
   }
   for (const [name, schema] of Object.entries(doc.components?.schemas ?? {}))
     visitSchema(schema, name)
+  // 请求体与响应里没进 components 的 schema 也看一遍
   for (const methods of Object.values(doc.paths ?? {})) {
     for (const operation of Object.values(methods)) {
       if (!operation || typeof operation !== 'object')
@@ -198,6 +206,7 @@ function collectEnums(doc) {
   ].sort(([a], [b]) => a.localeCompare(b))
 }
 
+/** 生成 enums.ts：每个枚举一份成员数组与同名类型，末尾汇总成一张表 */
 function emitEnums(enums) {
   const lines = [HEADER]
   lines.push('// 这里只有成员与类型；显示文案由各模块按成员写在自己的语言文件里')
@@ -223,8 +232,10 @@ function hubName(path) {
   return pascal(path.split('/').filter(Boolean).at(-1))
 }
 
+/** 生成 realtime.ts：Hub 路径、服务端推送的方法名与客户端可调的方法名 */
 function emitRealtime(manifest) {
   const hubs = manifest.hubs ?? []
+  // 几个 Hub 的方法合成一张表，去重并排序，重新生成时顺序不变
   const methods = [
     ...new Set(hubs.flatMap(hub => hub.methods ?? [])),
   ].sort()
@@ -259,6 +270,7 @@ function emitRealtime(manifest) {
   return lines.join('\n')
 }
 
+/** 生成 types.ts：openapi-typescript 按文档给出的全部类型 */
 async function emitTypes(doc) {
   const ast = await openapiTS(doc, { exportType: false, alphabetize: false })
   return `${HEADER}/* eslint-disable */\n${astToString(ast)}`

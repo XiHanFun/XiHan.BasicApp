@@ -51,12 +51,14 @@ const online = computed(() => chatStore.isUserOnline(props.userId))
 const canCall = computed(() => !isSelf.value && userStore.hasPermission(CHAT_PERMISSIONS.call))
 const callBusy = computed(() => callStore.call !== null || callStore.working)
 
+/** 失败提示：取不到通话设备说明原因，其余用后端的话 */
 function notifyFailure(error: unknown) {
   toast.danger(error instanceof ChatCallMediaError
     ? callMediaFailureText(t, error.failure)
     : chatErrorText(error) || t('common.messages.operation_failed'))
 }
 
+// 打开或换人时取资料；只认最后一次请求，取不到就提示并收起卡片
 watch([
   show,
   () => props.userId,
@@ -108,14 +110,17 @@ async function openSingle(): Promise<null | string> {
   }
 }
 
+/** 发消息：进到与他的单聊，成了收起卡片 */
 async function handleMessage() {
   if (await openSingle()) {
     show.value = false
   }
 }
 
+/** 打给他：先进到与他的单聊，再在那个会话里发起通话 */
 async function handleCall(media: ChatCallMedia) {
   const conversationId = await openSingle()
+  // 单聊没打开成（已提示过）：不往下打
   if (!conversationId) {
     return
   }
@@ -128,6 +133,7 @@ async function handleCall(media: ChatCallMedia) {
   }
 }
 
+/** 点共同的群：收起卡片并打开它 */
 function handleOpenGroup(conversationId: string) {
   show.value = false
   void chatStore.openConversation(conversationId)

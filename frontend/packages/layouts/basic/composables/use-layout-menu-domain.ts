@@ -38,18 +38,21 @@ export const MENU_TRAILING_ICONS: Record<MenuTrailingKind, string> = {
 
 type RouteRecordName = LayoutRouteRecord['name']
 
+/** 路由名转成菜单键；没名字或是 symbol 的为空 */
 function toRouteNameKey(name: RouteRecordName) {
   return typeof name === 'string' || typeof name === 'number'
     ? String(name)
     : undefined
 }
 
+/** 取路由上给布局用的元信息，没写当空对象 */
 function toLayoutMeta(record: LayoutRouteRecord): LayoutRouteMeta {
   return (record.meta ?? {}) as LayoutRouteMeta
 }
 
 const resolveFullPath = resolveRouteFullPath
 
+/** 后端下发的菜单逐层转成布局用的路由记录 */
 function normalizeMenuRoutes(menuRoutes: MenuRoute[]): LayoutRouteRecord[] {
   return menuRoutes.map((route) => {
     const normalized = {
@@ -57,6 +60,7 @@ function normalizeMenuRoutes(menuRoutes: MenuRoute[]): LayoutRouteRecord[] {
       name: route.name,
       meta: route.meta as unknown as LayoutRouteRecord['meta'],
     } as LayoutRouteRecord
+    // 重定向与子级有内容才带上
     if (route.redirect) {
       normalized.redirect = route.redirect
     }
@@ -67,6 +71,7 @@ function normalizeMenuRoutes(menuRoutes: MenuRoute[]): LayoutRouteRecord[] {
   })
 }
 
+/** 当前页是不是落在这一支里：路由名命中、路径相同或在它之下，任一即是 */
 function routeTreeContainsMatched(
   currentPath: string,
   node: LayoutRouteRecord,
@@ -83,12 +88,14 @@ function routeTreeContainsMatched(
     return true
   }
 
+  // 自己不是，再看下级里有没有
   const children = node.children ?? []
   return children.some(child =>
     routeTreeContainsMatched(currentPath, child, matchedNames, fullPath),
   )
 }
 
+/** 由路由树逐层生成菜单项，标签带上角标与尾部图标 */
 function buildMenuOptionsFromRoutes(
   routeList: LayoutRouteRecord[],
   config: BuildMenuOptionsConfig,
@@ -112,6 +119,7 @@ function buildMenuOptionsFromRoutes(
       continue
     }
 
+    // 菜单键：按路径取完整路径；按路由名时没名字的借第一个子项的键，再没有才用路径
     const key
       = config.keyBy === 'path'
         ? fullPath
@@ -172,6 +180,7 @@ function buildMenuOptionsFromRoutes(
   return options
 }
 
+/** 菜单数据源、当前所在的一级菜单，以及生成菜单项、找当前项、打开外链的工具 */
 export function useLayoutMenuDomain() {
   const route = useRoute()
   const router = useRouter()
@@ -193,6 +202,7 @@ export function useLayoutMenuDomain() {
     return baseMenuSource.value.filter(item => !toLayoutMeta(item).hidden)
   })
 
+  /** 当前路由从外到里，第一个出现在候选里的路由名；都不在为空 */
   function findMatchedRouteNameKey(candidates: LayoutRouteRecord[]) {
     for (const matchedRecord of route.matched) {
       const matchedName = toRouteNameKey(matchedRecord.name as RouteRecordName)
@@ -203,6 +213,7 @@ export function useLayoutMenuDomain() {
     return undefined
   }
 
+  /** 候选里当前页所在那一支的完整路径；都不沾边为空 */
   function findMatchedRoutePath(candidates: LayoutRouteRecord[], parentPath = '') {
     const matchedNames = new Set(
       route.matched
@@ -218,6 +229,7 @@ export function useLayoutMenuDomain() {
     return undefined
   }
 
+  // 当前的一级菜单：先按路由名直接命中，再看落在哪一支里，都没有就取第一个
   const activeRootKey = computed<string>(() => {
     const matchedNames = new Set(
       route.matched
@@ -242,6 +254,7 @@ export function useLayoutMenuDomain() {
   // 外链菜单（meta.link）按菜单键（路径与路由名两种）索引，供点击处理统一识别后新标签打开
   const externalLinkByKey = computed(() => {
     const map = new Map<string, string>()
+    /** 逐层走菜单树，把带外链的条目按路径与路由名各记一份 */
     const walk = (nodes: MenuRoute[], parentPath = '') => {
       for (const node of nodes) {
         const fullPath = resolveFullPath(node.path, parentPath)
@@ -267,6 +280,7 @@ export function useLayoutMenuDomain() {
   /** 若菜单键对应外链菜单则新标签打开并返回 true（命中后调用方应中止路由跳转） */
   function openExternalIfMatch(key: string): boolean {
     const link = externalLinkByKey.value.get(key)
+    // 不是外链，交回调用方走路由
     if (!link) {
       return false
     }

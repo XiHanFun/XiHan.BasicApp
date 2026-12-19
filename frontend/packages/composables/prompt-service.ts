@@ -58,6 +58,7 @@ export interface PromptOptions {
   onOk?: (values: Record<string, string>) => boolean | void | Promise<boolean | void>
 }
 
+/** 渲染一个输入项：密码用组件库的密码框，其余用普通文本框 */
 function renderField(field: PromptField, value: Record<string, string>): VNodeChild {
   const ariaLabel = field.label ?? field.placeholder ?? field.key
   const onUpdate = (next: string): void => {
@@ -89,6 +90,7 @@ function renderField(field: PromptField, value: Record<string, string>): VNodeCh
   }, () => h(XhTextFieldControl, null, () => h(XhTextFieldInput, { 'aria-label': ariaLabel })))
 }
 
+/** 弹窗正文：说明在上，输入项逐个排在下面 */
 function renderBody(options: PromptOptions, value: Record<string, string>): VNodeChild {
   return [
     options.description

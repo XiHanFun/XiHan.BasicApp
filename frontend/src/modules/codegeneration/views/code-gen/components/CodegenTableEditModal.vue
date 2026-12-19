@@ -56,6 +56,7 @@ const tableOptions = ref<SelectOption[]>([])
 const isTree = computed(() => form.templateType === 'Tree')
 const isMasterDetail = computed(() => form.templateType === 'MasterDetail')
 
+/** 空白表单，详情取回来之前先用它 */
 function emptyForm(): TableEditForm {
   return {
     tableName: '',
@@ -81,6 +82,7 @@ function emptyForm(): TableEditForm {
   }
 }
 
+/** 枚举值换成下拉选项 */
 function options<T extends string>(group: string, values: readonly T[]): SelectOption[] {
   return values.map(value => ({
     label: t(enumKey(group, value)),
@@ -105,6 +107,7 @@ const statusOptions = computed<SelectOption[]>(() => [
   },
 ])
 
+// 每次打开都重新取这张表的配置
 watch(
   () => props.show,
   (visible) => {
@@ -120,6 +123,7 @@ watch(
   },
 )
 
+/** 取表配置填进表单，列也取来作主键、树与主从字段的候选；取不到就收起弹窗 */
 async function loadDetail() {
   if (!props.tableId) {
     loading.value = false
@@ -157,6 +161,7 @@ async function loadDetail() {
       masterForeignKey: table.masterForeignKey ?? null,
       status: table.status,
     } satisfies TableEditForm)
+    // 主从表要选主表，先把候选取来
     if (form.templateType === 'MasterDetail')
       void ensureTableOptions()
   }
@@ -197,12 +202,14 @@ watch(() => form.templateType, (type) => {
   }
 })
 
+/** 只有空白的交 null，其余去掉首尾空白 */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
 }
 
+/** 校验后整体保存，成了收起弹窗 */
 async function handleSubmit() {
   const table = current.value
   if (!table || !fieldErrors.check())
@@ -227,10 +234,12 @@ async function handleSubmit() {
       enabledActions: serializeEnabledActions(form.enabledActions),
       databaseType: form.databaseType,
       primaryKeyColumn: form.primaryKeyColumn,
+      // 树与主从的字段只在对应模式下交，别的模式交空
       treeParentColumn: isTree.value ? form.treeParentColumn : null,
       treeNameColumn: isTree.value ? form.treeNameColumn : null,
       masterTableId: isMasterDetail.value ? form.masterTableId : null,
       masterForeignKey: isMasterDetail.value ? form.masterForeignKey : null,
+      // 数据源、选项与备注在这里没有入口，原样交回，免得保存时被写成空
       dataSourceId: table.dataSourceId ?? null,
       options: table.options ?? null,
       status: form.status,

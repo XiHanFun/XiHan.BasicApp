@@ -48,6 +48,7 @@ const props = withDefaults(defineProps<{
 
 const video = ref<HTMLVideoElement | null>(null)
 
+// 元素挂上或画面换了：把画面接到 video 元素
 watch([
   video,
   () => props.stream,

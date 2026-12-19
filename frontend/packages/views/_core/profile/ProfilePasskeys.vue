@@ -38,6 +38,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取我的通行密钥 */
 async function loadPasskeys() {
   loading.value = true
   try {
@@ -75,6 +76,7 @@ const password = ref('')
 const submitted = ref(false)
 const submitting = ref(false)
 
+/** 打开添加弹窗，清掉上次填的 */
 function openCreate() {
   mode.value = 'create'
   editing.value = null
@@ -84,6 +86,7 @@ function openCreate() {
   modalVisible.value = true
 }
 
+/** 打开改名弹窗，带出现有名称 */
 function openRename(passkey: PasskeyItem) {
   mode.value = 'rename'
   editing.value = passkey
@@ -93,8 +96,10 @@ function openRename(passkey: PasskeyItem) {
   modalVisible.value = true
 }
 
+/** 提交添加或改名 */
 async function onSubmit() {
   submitted.value = true
+  // 添加必填当前密码，改名必填名称，缺了不提交
   if (mode.value === 'create'
     ? !password.value
     : !name.value.trim()) {
@@ -123,6 +128,7 @@ async function onSubmit() {
   }
 }
 
+/** 删掉一把通行密钥 */
 async function handleDelete(passkey: PasskeyItem) {
   try {
     await apis.deletePasskeyApi(passkey.id)

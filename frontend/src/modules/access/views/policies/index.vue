@@ -60,10 +60,12 @@ const catalog = ref<ConditionAttribute[]>([])
 /** 自动封禁抽屉（只在平台） */
 const bansVisible = ref(false)
 
+/** 重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 取条件属性目录，取过就不再取；取不到返回 false */
 async function ensureCatalog(): Promise<boolean> {
   if (catalog.value.length > 0)
     return true
@@ -79,6 +81,7 @@ async function ensureCatalog(): Promise<boolean> {
   }
 }
 
+/** SchemaPage 的行类型是宽的，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as AccessPolicyRow
 
 const actionOptions = computed<SelectOption[]>(() => ACCESS_POLICY_ACTIONS.map(action => ({
@@ -218,6 +221,7 @@ const fields = computed<ListFieldSchema[]>(() => [
   },
 ])
 
+/** 改动作的行操作：已经是这个动作的行不显示，点了先确认 */
 function switchAction(key: string, title: string, icon: string, action: AccessPolicyAction, confirmKey: (name: string) => string) {
   return {
     key,
@@ -323,6 +327,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 操作钮的分发；行操作要带着行才做 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -386,6 +391,7 @@ function onAction(payload: SchemaActionPayload) {
 const detailVisible = ref(false)
 const detail = ref<AccessPolicyRow | null>(null)
 
+/** 取这条策略的完整内容，取到了才打开详情 */
 async function openDetail(row: AccessPolicyRow) {
   try {
     detail.value = await policiesApi.get({ id: row.id })
@@ -400,6 +406,7 @@ async function openDetail(row: AccessPolicyRow) {
 const templatesVisible = ref(false)
 const templates = ref<AccessPolicyTemplate[]>([])
 
+/** 打开模板列表，模板取过就不再取 */
 async function openTemplates() {
   try {
     if (templates.value.length === 0) {
@@ -414,6 +421,7 @@ async function openTemplates() {
   }
 }
 
+/** 用模板新建：关掉模板列表，内容带进新建弹窗 */
 function useTemplate(template: AccessPolicyTemplate) {
   templatesVisible.value = false
   void openCreate(template)
@@ -432,6 +440,7 @@ interface PolicyFormModel {
   remark: string
 }
 
+/** 新建时的缺省值 */
 function emptyForm(): PolicyFormModel {
   return {
     id: null,
@@ -471,12 +480,15 @@ const draftErrors = useFieldErrors({
 })
 const conditionsError = computed(() => fieldErrors.error('conditions') ?? draftErrors.error('conditions'))
 
+/** 保存与试运行草稿的校验错误一起清掉 */
 function clearFieldErrors() {
   fieldErrors.clear()
   draftErrors.clear()
 }
 
+/** 打开新建弹窗；从模板来的带出编码、名称、说明、优先级与条件 */
 async function openCreate(template: AccessPolicyTemplate | null) {
+  // 编辑条件要靠属性目录，取不到就不开弹窗
   if (!await ensureCatalog())
     return
   const text = template
@@ -496,6 +508,7 @@ async function openCreate(template: AccessPolicyTemplate | null) {
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗，按 ID 取最新内容回填 */
 async function openEdit(row: AccessPolicyRow) {
   if (!await ensureCatalog())
     return
@@ -525,6 +538,7 @@ async function openEdit(row: AccessPolicyRow) {
   }
 }
 
+/** 保存策略的内容；动作不在这里改，新建的先只记录，拦截要另外启用 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
@@ -570,6 +584,7 @@ const trialTarget = ref<{ title: string, policyId: null | string, conditions: Ac
   action: 'LogOnly',
 })
 
+/** 打开试运行抽屉，对象是已保存的策略或条件草稿 */
 function openTrial(target: typeof trialTarget.value) {
   trialTarget.value = target
   trialVisible.value = true
@@ -588,6 +603,7 @@ function trialDraft() {
 }
 
 // ── 改动作 / 启停 / 删除 ────────────────────────────────────────
+/** 把策略的动作改成拦截、放行或只记录；改限流要填额度，走下面的弹窗 */
 async function changeAction(row: AccessPolicyRow, action: AccessPolicyAction) {
   try {
     await policiesApi.setAction({ id: row.id, action })
@@ -619,6 +635,7 @@ const rateLimitErrors = useFieldErrors({
   root: rateLimitFormId,
 })
 
+/** 打开限流设置，带出现有额度；没设过的给缺省值 */
 function openRateLimit(row: AccessPolicyRow) {
   rateLimitForm.id = row.id
   rateLimitForm.name = row.name
@@ -629,6 +646,7 @@ function openRateLimit(row: AccessPolicyRow) {
   rateLimitVisible.value = true
 }
 
+/** 保存限流额度，同时把策略的动作改成限流 */
 async function onSubmitRateLimit() {
   // 两项为空已由校验报在字段下方，后两个判断只为收窄类型
   if (!rateLimitErrors.check() || rateLimitForm.permits == null || rateLimitForm.periodSeconds == null)
@@ -652,6 +670,7 @@ async function onSubmitRateLimit() {
   }
 }
 
+/** 启用或停用策略 */
 async function toggleStatus(row: AccessPolicyRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -663,6 +682,7 @@ async function toggleStatus(row: AccessPolicyRow) {
   }
 }
 
+/** 删除策略；确认框由行操作弹出 */
 async function removeRow(row: AccessPolicyRow) {
   try {
     await resource.remove?.(row.id)

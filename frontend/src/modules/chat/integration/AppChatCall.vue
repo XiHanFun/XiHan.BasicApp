@@ -99,6 +99,7 @@ const ringingCallId = computed(() => (incoming.value
   ? call.value?.callId ?? null
   : null))
 
+/** 收起来电的桌面通知 */
 function closeIncomingNotification(): void {
   incomingNotification?.close()
   incomingNotification = null
@@ -107,9 +108,11 @@ function closeIncomingNotification(): void {
 /** 来电在响、还没发过时发一条；页面看得到时不发，等它看不到了（最小化、切走）再发 */
 function notifyIncoming(): void {
   const callId = ringingCallId.value
+  // 没有来电在响、已经发过，或偏好里关了桌面通知
   if (!callId || incomingNotification || !appStore.notifyDesktop) {
     return
   }
+  // 页面看得到时这里得到 null，等切走了再由 handleVisibilityChange 补发
   incomingNotification = showDesktopNotification({
     title: peerName.value,
     body: incomingDetail.value,
@@ -118,18 +121,21 @@ function notifyIncoming(): void {
   })
 }
 
+/** 页面切到后台：来电还在响就补发桌面通知 */
 function handleVisibilityChange(): void {
   if (document.visibilityState === 'hidden') {
     notifyIncoming()
   }
 }
 
+// 来电换了一通或有了结果：收起旧通知，还在响的重新发
 watch(ringingCallId, () => {
   closeIncomingNotification()
   notifyIncoming()
 })
 document.addEventListener('visibilitychange', handleVisibilityChange)
 
+// 卸载：收起通知，停止监听
 onBeforeUnmount(() => {
   closeIncomingNotification()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -222,6 +228,7 @@ const windowTitle = computed(() => (isGroup.value
 const now = ref(Date.now())
 let ticker: null | ReturnType<typeof setInterval> = null
 
+// 接通开始每秒走一格，通话结束（接通时刻清空）停下
 watch(() => callStore.connectedAt, (connectedAt) => {
   if (ticker) {
     clearInterval(ticker)
@@ -235,6 +242,7 @@ watch(() => callStore.connectedAt, (connectedAt) => {
   }
 }, { immediate: true })
 
+// 卸载：停掉每秒一次的计时
 onBeforeUnmount(() => {
   if (ticker) {
     clearInterval(ticker)
@@ -261,6 +269,7 @@ const windowState = ref<FloatingPanelWindowState>('default')
 const position = ref<FloatingPanelPosition>({ x: GAP, y: TOP })
 const dimensions = ref<FloatingPanelSize>({ ...VOICE_SIZE })
 
+// 通话窗打开：按通话种类定尺寸，放到视口里的缺省位置
 watch(windowOpen, (open) => {
   if (!open) {
     return
@@ -301,6 +310,7 @@ watch(() => sharedScreen.value !== null, (sharing) => {
 // ── 自己的画面：右下角的小窗 ────────────────────────────────────────
 const localVideo = ref<HTMLVideoElement | null>(null)
 
+// 小窗挂上或本端画面换了：把画面接到 video 元素
 watch([
   localVideo,
   () => callStore.localStream,
@@ -350,6 +360,7 @@ const microphoneId = ref<null | string>(null)
 const cameraId = ref<null | string>(null)
 const speakerId = ref<null | string>(null)
 
+/** 设备换成下拉选项；没有名字的用「种类 + 序号」代替 */
 function optionsOf(devices: MediaDeviceInfo[], fallback: string): DeviceOption[] {
   return devices.map((device, index) => ({
     label: device.label || `${fallback} ${index + 1}`,
@@ -357,6 +368,7 @@ function optionsOf(devices: MediaDeviceInfo[], fallback: string): DeviceOption[]
   }))
 }
 
+// 打开设备面板才列设备，列出的总是此刻插着的
 watch(devicesOpen, async (open) => {
   if (!open) {
     return
@@ -371,6 +383,7 @@ watch(devicesOpen, async (open) => {
   cameraId.value = stream?.getVideoTracks()[0]?.getSettings().deviceId ?? null
 })
 
+/** 通话失败的文案：取不到设备说明原因，其余用后端的话 */
 function mediaErrorText(error: unknown): string {
   if (error instanceof ChatCallMediaError) {
     return callMediaFailureText(t, error.failure)
@@ -378,6 +391,7 @@ function mediaErrorText(error: unknown): string {
   return chatErrorText(error) || t('common.messages.operation_failed')
 }
 
+/** 通话中换麦克风或摄像头；换成了才改选中项，取不到新设备时旧的照用 */
 async function handleSwitchDevice(kind: 'audioinput' | 'videoinput', value: unknown): Promise<void> {
   if (typeof value !== 'string' || value === '') {
     return
@@ -396,6 +410,7 @@ async function handleSwitchDevice(kind: 'audioinput' | 'videoinput', value: unkn
   }
 }
 
+/** 换扬声器：记下选中的，各人的音频元素跟着切过去 */
 function handleSwitchSpeaker(value: unknown): void {
   if (typeof value === 'string' && value !== '') {
     speakerId.value = value
@@ -413,6 +428,7 @@ function handleSpeakerError(error: unknown): void {
 // ── 屏幕共享 ────────────────────────────────────────────────────────
 const screenShareable = canShareScreen()
 
+/** 开始或停止共享自己的屏幕 */
 async function handleToggleScreen(): Promise<void> {
   if (callStore.screenOn) {
     callStore.stopScreenShare()
@@ -422,6 +438,7 @@ async function handleToggleScreen(): Promise<void> {
     await callStore.startScreenShare()
   }
   catch {
+    // 用户在选择框里取消不算失败，不会走到这里
     toast.danger(t('chat.call.screen_failed'))
   }
 }
@@ -435,6 +452,7 @@ watch(windowOpen, (open) => {
 })
 
 // ── 动作 ────────────────────────────────────────────────────────────
+/** 接听来电；取不到设备、接不了都给提示 */
 async function handleAccept(): Promise<void> {
   try {
     await callStore.accept()
@@ -444,6 +462,7 @@ async function handleAccept(): Promise<void> {
   }
 }
 
+/** 拒绝来电 */
 async function handleReject(): Promise<void> {
   try {
     await callStore.reject()
@@ -453,6 +472,7 @@ async function handleReject(): Promise<void> {
   }
 }
 
+/** 挂断这通电话，通话窗随之关掉 */
 async function handleHangup(): Promise<void> {
   try {
     await callStore.hangup()
@@ -477,6 +497,7 @@ const GROUP_NOTICE_KEYS: Partial<Record<ChatCallNoticeKind, string>> = {
   'connect-failed': 'chat.call.notice_group_connect_failed',
 }
 
+// 通话有了结局（被拒绝、没人接、中断等）：提示一次就清掉，同样的结局下次还能再触发
 watch(() => callStore.notice, (notice) => {
   if (!notice) {
     return

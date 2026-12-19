@@ -81,6 +81,7 @@ const published = ref(false)
 /** 第三幕：实例走到第几个节点 */
 const reached = ref(-1)
 
+/** 第 n 个节点的着色：第二幕只标出正在对应定义的那个，第三幕按实例走到哪分已完成、当前与未到 */
 function stateOf(n: number): 'current' | 'done' | 'idle' | 'pending' {
   if (phase.value < 2) {
     return phase.value === 1 && n === mapped.value

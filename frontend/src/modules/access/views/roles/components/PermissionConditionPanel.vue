@@ -83,6 +83,7 @@ const negateOptions = computed(() => [
   },
 ])
 
+/** 空白条件，放在给定的组里 */
 function emptyForm(group: number): ConditionFormModel {
   return {
     id: null,
@@ -108,6 +109,7 @@ watch(selectedAttribute, (attribute) => {
     form.value.operator = attribute.operators[0] ?? 'Equals'
 })
 
+/** 条件属性的显示名：没登记的显示原名，一族属性带上填写的名称 */
 function nameOf(item: PermissionConditionItem): string {
   const { attribute, familySuffix } = resolveAttribute(props.catalog, item.attributeName)
   if (!attribute)
@@ -117,6 +119,7 @@ function nameOf(item: PermissionConditionItem): string {
     : attributeLabel(t, attribute.name)
 }
 
+/** 打开新建弹窗：给了组号就加进那组，没给另起一组 */
 function openCreate(group?: number) {
   form.value = emptyForm(group ?? nextGroupNumber(props.conditions))
   formNote.value = null
@@ -124,6 +127,7 @@ function openCreate(group?: number) {
   formVisible.value = true
 }
 
+/** 打开编辑弹窗，回填这条条件 */
 function openEdit(item: PermissionConditionItem) {
   const resolution = resolveAttribute(props.catalog, item.attributeName)
   form.value = {
@@ -137,6 +141,7 @@ function openEdit(item: PermissionConditionItem) {
     description: item.description ?? '',
     status: item.status,
   }
+  // 属性没登记的要重选，旧写法保存时换成现在的名字，都先在表单里说明
   formNote.value = !resolution.attribute
     ? t('access.conditions.unregistered_attribute', { name: item.attributeName })
     : resolution.isAlias
@@ -160,6 +165,7 @@ function updateBody(item: PermissionConditionItem, status: PermissionConditionIt
   }
 }
 
+/** 保存条件；校验不过不提交，失败时弹窗留着让用户改 */
 async function submit() {
   const attribute = selectedAttribute.value
   // 没选属性已由校验报在字段下方，后一个判断只为收窄类型
@@ -179,6 +185,7 @@ async function submit() {
   }
   submitting.value = true
   try {
+    // 编辑只改条件本身；新建还要说明挂在谁的哪条授权上
     if (form.value.id) {
       await conditionsApi.update({ ...body, id: form.value.id })
     }
@@ -203,6 +210,7 @@ async function submit() {
   }
 }
 
+/** 启用或停用一条条件，先确认 */
 function toggleStatus(item: PermissionConditionItem) {
   const enable = item.status !== 'Active'
   void dialog.confirm({
@@ -244,6 +252,7 @@ async function runBatchTrial() {
   }
 }
 
+/** 删除一条条件，先确认 */
 function remove(item: PermissionConditionItem) {
   void dialog.confirm({
     badge: 'warning',
@@ -259,6 +268,7 @@ function remove(item: PermissionConditionItem) {
         const result = await conditionsApi.delete({
           ids: [item.id],
         })
+        // 批量操作逐项报结果，没删成的在 failed 里
         throwOnFailed(result)
         toast.success(t('access.conditions.msg_deleted'))
         emit('changed')

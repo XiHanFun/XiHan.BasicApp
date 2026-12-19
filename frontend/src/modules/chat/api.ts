@@ -24,6 +24,7 @@ export const CHAT_ATTACHMENT_UPLOAD_PATH = '/api/chat-messages/attachments'
 /** 聊天附件在文件包里的来源，上传按它的白名单核对（没另设的同通用） */
 const CHAT_ATTACHMENT_SOURCE = 'chat'
 
+/** 部门节点转成选人面板要的形状，没有下级的给空（null） */
 function mapDepartment(node: ChatDepartmentNode): ChatDepartmentPickerNode {
   return {
     departmentId: node.departmentId,
@@ -34,6 +35,7 @@ function mapDepartment(node: ChatDepartmentNode): ChatDepartmentPickerNode {
   }
 }
 
+/** 上传与秒传的响应都收成界面要的三项：文件 ID、文件名、大小 */
 function toUploadResult(attachment: ChatAttachmentResponse): ChatAttachmentUploadResult {
   return { fileId: attachment.fileId, fileName: attachment.fileName, fileSize: attachment.fileSize }
 }

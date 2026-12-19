@@ -37,6 +37,7 @@ function commonPrefix(names: string[]): string {
     return ''
   }
   let prefix = names[0]!
+  // 逐个比对，前缀只会越截越短；截空了就不用再比
   for (const name of names) {
     let i = 0
     while (i < prefix.length && i < name.length && prefix[i] === name[i]) {
@@ -60,6 +61,7 @@ export function groupPermissions<T extends PermissionGrantItem>(
 ): PermissionGroup<T>[] {
   const map = new Map<string, T[]>()
   for (const item of items) {
+    // 组码依次取：后端分组、资源名、权限码的资源段、模块，都没有归到「其他」
     const key = item.groupCode
       || item.resourceName
       || resourceKey(item.permissionCode)
@@ -76,6 +78,7 @@ export function groupPermissions<T extends PermissionGrantItem>(
   return [
     ...map.entries(),
   ].map(([key, groupItems]) => {
+    // 组名用后端给的，没有就取组内权限名的公共前缀
     const groupName = groupItems[0]?.groupName
     return {
       key,

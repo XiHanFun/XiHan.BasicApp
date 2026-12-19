@@ -52,6 +52,7 @@ export function invalidateCacheIfBuildTimeChanged() {
   if (savedBuildTime === currentBuildTime)
     return
 
+  // 先收齐要删的键再删，边遍历边删会漏
   const keysToRemove: string[] = []
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
@@ -196,6 +197,7 @@ function pushPreferencesToBackend(): void {
     return
   }
   const settingValue = buildPreferenceSnapshot()
+  // 动画起点只随这一次上行带走，用完清掉
   const origin = pendingOrigin
   pendingOrigin = null
   const task = settingSyncIsland('pref:save', i18n.global.t('island.sync.name.preferences'))
@@ -278,6 +280,7 @@ export function commitPreferenceDraft(): void {
   if (!draftSnapshot) {
     return
   }
+  // 逐项落地并更新还原基线，之后再取消只回到这次保存
   registry.forEach((source, key) => {
     LocalStorage.set(key, source.value)
     draftSnapshot!.set(key, source.value)
@@ -409,7 +412,9 @@ export async function applyRemotePreferenceSnapshot(settingValue?: null | string
   if (!remote || typeof remote !== 'object') {
     return
   }
+  // 暂停回写，免得把刚收到的值又上行
   backendSyncEnabled = false
+  /** 把远端快照写进各项偏好，快照里没有的不动 */
   const applyRemoteValues = () => {
     registry.forEach((source, key) => {
       // 同步开关为设备本地维度，不受远端覆盖
@@ -446,7 +451,6 @@ export async function applyRemotePreferenceSnapshot(settingValue?: null | string
   settingSyncRemoteApplied('pref:remote', i18n.global.t('island.sync.name.preferences'))
 }
 
-/** 退出登录：停止后端回写、清空待发请求，允许下次登录重新水合 */
 /**
  * 标记本次会话由身份切换而来，随后的水合不再以本地偏好播种新身份的账号
  */
@@ -462,6 +466,7 @@ export function onSettingSessionReset(hook: () => void): void {
   sessionResetHooks.add(hook)
 }
 
+/** 退出登录或切换身份：停止后端回写、清空待发请求，允许下次登录重新水合 */
 export function resetPreferenceBackendSync(): void {
   backendSyncEnabled = false
   hydrated = false
@@ -469,5 +474,6 @@ export function resetPreferenceBackendSync(): void {
     clearTimeout(syncTimer)
     syncTimer = null
   }
+  // 通知各处丢掉按会话缓存的设置
   sessionResetHooks.forEach(hook => hook())
 }

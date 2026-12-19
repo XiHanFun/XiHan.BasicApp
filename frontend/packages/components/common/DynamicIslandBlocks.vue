@@ -22,6 +22,7 @@ defineProps<{
   now: number
 }>()
 
+/** 数值占上限的百分比，夹在 0% 到 100% 之间 */
 function percentText(value: number, max = 100): string {
   return `${Math.round(Math.max(0, Math.min(1, value / max)) * 100)}%`
 }

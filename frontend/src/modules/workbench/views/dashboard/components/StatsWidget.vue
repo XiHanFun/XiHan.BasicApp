@@ -36,6 +36,7 @@ const metrics = ref<Array<{ entry: WidgetEntry, data: WidgetData | null }>>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
+// 先问后端有哪些指标，再并行取各自的数；单个指标取不到只空这一格，整份清单取不到才报错
 onMounted(async () => {
   try {
     const { items } = await workbenchApi.widgets({})

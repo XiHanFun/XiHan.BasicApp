@@ -105,6 +105,7 @@ export function isGuideTargetShown(element: Element): element is HTMLElement {
  * @returns 看得见的元素；没有返回 null
  */
 export function resolveGuideTarget(target: GuideTarget, root: ParentNode): HTMLElement | null {
+  // 锚点名在页面上可能有几处，取第一个看得见的
   if (typeof target === 'string') {
     for (const element of root.querySelectorAll(`[data-guide="${target}"]`)) {
       if (isGuideTargetShown(element))
@@ -128,6 +129,7 @@ export function resolveGuideTarget(target: GuideTarget, root: ParentNode): HTMLE
 export function resolveGuideChapter(chapter: GuideChapter, root: ParentNode): GuideRunChapter | null {
   const steps: GuideRunStep[] = []
   let anchored = 0
+  // 条件不满足、目标此刻不在界面上的步骤去掉；没写目标的说明步骤保留
   for (const step of chapter.steps()) {
     if (step.when && !step.when())
       continue
@@ -217,6 +219,7 @@ export const useGuideStore = defineStore(SetupStoreId.Guide, () => {
    * 同一份登记重复调用只算一次（KeepAlive 的页面挂载与激活都会登记）
    */
   function registerPage(guide: PageGuide): () => void {
+    // 再次登记先撤掉原来那份，放到最后成为当前页
     const at = pages.indexOf(guide)
     if (at >= 0)
       pages.splice(at, 1)
@@ -269,6 +272,7 @@ export const useGuideStore = defineStore(SetupStoreId.Guide, () => {
     return pending
   }
 
+  /** 这一章的这个版本还没看过；记录没读到时一律不算 */
   function unseen(target: GuideChapter): boolean {
     return seen.value !== null && (seen.value[target.key] ?? 0) < target.version
   }
@@ -296,6 +300,7 @@ export const useGuideStore = defineStore(SetupStoreId.Guide, () => {
     }).catch(() => {})
   }
 
+  /** 从第一章第一步开始播；没有能播的章节返回 false */
   function start(chapters: GuideRunChapter[]): boolean {
     if (chapters.length === 0)
       return false
@@ -325,6 +330,7 @@ export const useGuideStore = defineStore(SetupStoreId.Guide, () => {
   function autoplay(): boolean {
     if (!isGuideEnabled() || run.value || held.value || quiet.value || seen.value === null || auth.session?.impersonatorUserName)
       return false
+    // 能播的排成一串：界面导览在前，当前页的在后
     const queue: GuideRunChapter[] = []
     if (shell.value && unseen(shell.value)) {
       const resolved = resolveGuideChapter(shell.value, document)
@@ -352,6 +358,7 @@ export const useGuideStore = defineStore(SetupStoreId.Guide, () => {
       : false
   }
 
+  /** 收起引导，进度归零 */
   function close(): void {
     run.value = null
     chapterIndex.value = 0

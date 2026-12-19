@@ -79,10 +79,12 @@ function quotaOf(source: Pick<EditionRow, 'billingPeriodMonths' | 'isFree' | 'pr
   }
 }
 
+/** 搜索值是否等于没填 */
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
 }
 
+/** 去掉首尾空白，空的当作没填，提交 null */
 function blankToNull(value: string): null | string {
   const trimmed = value.trim()
   return trimmed === ''
@@ -90,12 +92,14 @@ function blankToNull(value: string): null | string {
     : trimmed
 }
 
+/** 给用户看的失败原因：后端返回的取它的详情，其余转成文字 */
 function describe(error: unknown): string {
   return error instanceof ApiError
     ? error.detail
     : String(error)
 }
 
+/** 两组权限码是否相同，不看顺序 */
 function sameSet(left: readonly string[], right: readonly string[]): boolean {
   const set = new Set(right)
   return left.length === set.size && left.every(code => set.has(code))
@@ -108,13 +112,16 @@ function sameSet(left: readonly string[], right: readonly string[]): boolean {
 export function editionsResource(): SchemaResource<EditionRow> {
   return {
     page: async (params) => {
+      // 收集这次查询带了哪些条件，这个操作一个都不支持
       const conditions = [
         ...Object.entries(params.filters).filter(([, value]) => !isBlank(value)).map(([field]) => field),
         ...(params.sorts ?? []).map(sort => sort.field),
         ...(params.conditionFilters ?? []).map(filter => filter.field),
       ]
+      // 宁可报错，也不悄悄丢掉条件给出错误的列表
       if (conditions.length > 0)
         throw new Error(`editions.list 不接受筛选与排序：${conditions.join(', ')}`)
+      // 整份取回，再切出当前页
       const { items } = await editionsApi.list({})
       const start = (params.page - 1) * params.pageSize
       return toSchemaPageResult({
@@ -179,6 +186,7 @@ export function toWhitelistItems(catalog: readonly CatalogItem[], whitelist: rea
     groupName: item.resourceName,
     outside: false,
   }))
+  // 再补上目录里没有的码，单独归成一组
   const known = new Set(catalog.map(item => item.code))
   for (const code of whitelist) {
     if (!known.has(code)) {
@@ -195,6 +203,7 @@ export function toWhitelistItems(catalog: readonly CatalogItem[], whitelist: rea
   return items
 }
 
+/** 新建套餐的初始值，各项上限与价格为空即不限、不标 */
 function emptyForm(): EditionForm {
   return {
     code: '',
@@ -225,10 +234,12 @@ export function useEditionEditor() {
 
   const isEdit = computed(() => mode.value === 'edit')
 
+  /** 表单回到初始值，再盖上要预填的内容 */
   function reset(next: Partial<EditionForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
 
+  /** 打开空白的新建弹窗 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -236,6 +247,7 @@ export function useEditionEditor() {
     open.value = true
   }
 
+  /** 用这个套餐填好表单，打开编辑弹窗 */
   function startEdit(row: EditionRow) {
     mode.value = 'edit'
     editing.value = row
@@ -286,8 +298,10 @@ export function useEditionEditor() {
             order: form.order,
             ...quotaOf(form),
             status: form.status,
+            // 白名单先留空，建好后在抽屉里勾选
             permissions: [],
           })
+      // 存成才关弹窗
       open.value = false
       return saved.edition
     }
@@ -329,14 +343,18 @@ export function useEditionPermissions() {
   const saving = ref(false)
   const saveError = ref<null | string>(null)
 
+  /** 勾选与已保存的白名单不同，有东西可存 */
   const dirty = computed(() => !sameSet(checked.value, whitelist.value))
 
+  /** 取租户侧权限目录，取到过就不再取 */
   async function loadCatalog() {
     if (catalog.value.length === 0)
       catalog.value = (await permissionsApi.list({ side: 'tenant' })).items
   }
 
+  /** 打开白名单抽屉，取这个套餐当前的白名单 */
   async function start(row: EditionRow) {
+    // 先清掉上一个套餐的内容再开抽屉，加载期间不显示旧勾选
     edition.value = row
     whitelist.value = []
     checked.value = []
@@ -354,6 +372,7 @@ export function useEditionPermissions() {
       checked.value = [...detail.permissions]
     }
     catch (error) {
+      // 留下原因，抽屉转为只读，保存也会被挡住
       loadError.value = describe(error)
     }
     finally {
@@ -361,12 +380,15 @@ export function useEditionPermissions() {
     }
   }
 
+  /** 穿梭框勾选变化，只改本地，按保存才提交 */
   function setChecked(next: ReadonlyArray<number | string>) {
     checked.value = next.map(String)
   }
 
+  /** 用当前勾选整体替换白名单；存成返回 true，没存成返回 false，原因在 saveError */
   async function save(): Promise<boolean> {
     const current = edition.value
+    // 没取到现有白名单就不能存，否则会把原来的冲掉
     if (!current || loadError.value)
       return false
     saving.value = true
@@ -376,6 +398,7 @@ export function useEditionPermissions() {
         id: current.id,
         permissions: [...checked.value].sort(),
       })
+      // 以后端存下的为准，本地勾选与之对齐
       edition.value = detail.edition
       whitelist.value = [...detail.permissions]
       checked.value = [...detail.permissions]

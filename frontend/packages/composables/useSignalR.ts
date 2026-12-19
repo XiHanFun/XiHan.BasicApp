@@ -33,12 +33,14 @@ function isUnauthorizedError(error: unknown): boolean {
   if ((error as { statusCode?: number } | null)?.statusCode === 401) {
     return true
   }
+  // 包装过的错误没有状态码，只能从文字里找
   const message = error instanceof Error
     ? error.message
     : String(error ?? '')
   return message.includes('401')
 }
 
+/** 取某个 Hub 的连接状态，没有就建；同一地址的各处调用共用这一份 */
 function getInstanceState(hubPath: string): SignalRInstanceState {
   let state = instances.get(hubPath)
   if (!state) {
@@ -59,6 +61,7 @@ export function useSignalR(hubPath = '/hubs/notification') {
     : `/${hubPath}`
   const state = getInstanceState(normalizedHubPath)
 
+  /** 后端地址去掉末尾的接口前缀：Hub 挂在根路径下，不在 /api 里；没配地址返回空串，即与页面同源 */
   function normalizeBaseForHub(rawBase: string): string {
     const base = (rawBase || '').trim().replace(/\/+$/g, '')
     if (!base) {
@@ -66,10 +69,12 @@ export function useSignalR(hubPath = '/hubs/notification') {
     }
 
     const apiPrefix = (import.meta.env.VITE_API_PREFIX || '/api').trim()
+    // 以配置的接口前缀结尾：连同多余的斜杠一起去掉
     if (apiPrefix && base.toLowerCase().endsWith(apiPrefix.toLowerCase())) {
       return base.slice(0, base.length - apiPrefix.length).replace(/\/+$/g, '')
     }
 
+    // 前缀配的是别的、地址仍以 /api 结尾的同样去掉
     if (base.toLowerCase().endsWith('/api')) {
       return base.slice(0, -4).replace(/\/+$/g, '')
     }
@@ -77,16 +82,20 @@ export function useSignalR(hubPath = '/hubs/notification') {
     return base
   }
 
+  /** 这个 Hub 的完整地址 */
   function buildHubUrl(): string {
     const base = normalizeBaseForHub(import.meta.env.VITE_API_BASE_URL || '')
     return `${base}${normalizedHubPath}`
   }
 
+  /** 建立连接；已经连着、正在连或没有登录时什么都不做 */
   async function start() {
     await startCore(false)
   }
 
+  /** 真正建连接；isRetryAfterRefresh 为真表示刚刷新过令牌，再遇 401 就不再刷新，免得来回打转 */
   async function startCore(isRetryAfterRefresh: boolean) {
+    // 已经连着或正在连、正在重连的不另起一条
     if (state.connection.value && state.connection.value.state !== HubConnectionState.Disconnected) {
       return
     }
@@ -108,6 +117,7 @@ export function useSignalR(hubPath = '/hubs/notification') {
           | HttpTransportType.LongPolling,
       })
       .withAutomaticReconnect({
+        // 断线后由 signalr 按这里给的间隔自动重连，返回 null 即不再重连
         nextRetryDelayInMilliseconds: (retryContext) => {
           // token 已清除（已登出），放弃重连
           if (!useAuthStore().accessToken) {
@@ -123,6 +133,7 @@ export function useSignalR(hubPath = '/hubs/notification') {
         : LogLevel.Warning)
       .build()
 
+    // 连接状态变化随时写进 connected：重连中与断开都算没连上
     conn.onreconnecting(() => {
       state.connected.value = false
     })
@@ -149,6 +160,7 @@ export function useSignalR(hubPath = '/hubs/notification') {
       await conn.start()
       state.connected.value = true
     }
+    // 首次连接失败不会自动重连，清掉连接对象让调用方下次还能再 start
     catch (error) {
       state.connected.value = false
       state.connection.value = null
@@ -172,6 +184,7 @@ export function useSignalR(hubPath = '/hubs/notification') {
     }
   }
 
+  /** 断开连接；监听仍登记着，再 start 时会重新绑上 */
   async function stop() {
     if (state.connection.value) {
       try {
@@ -185,17 +198,20 @@ export function useSignalR(hubPath = '/hubs/notification') {
     }
   }
 
+  /** 监听服务端推送的方法；还没连上时先登记，连上后再绑 */
   function on(method: string, handler: SignalREventHandler) {
     if (!state.eventHandlers.has(method)) {
       state.eventHandlers.set(method, new Set())
     }
     state.eventHandlers.get(method)!.add(handler)
 
+    // 已有连接的直接绑上，没有的等 startCore 统一绑
     if (state.connection.value) {
       state.connection.value.on(method, handler)
     }
   }
 
+  /** 取消监听；不给 handler 时取消这个方法的全部监听 */
   function off(method: string, handler?: SignalREventHandler) {
     if (handler) {
       state.eventHandlers.get(method)?.delete(handler)
@@ -212,6 +228,7 @@ export function useSignalR(hubPath = '/hubs/notification') {
    */
   async function invoke<TResult = unknown>(method: string, ...args: unknown[]): Promise<TResult> {
     const conn = state.connection.value
+    // 重连中也不能调用，只有真正连上才发
     if (!conn || conn.state !== HubConnectionState.Connected) {
       throw new Error(`[SignalR] Hub ${normalizedHubPath} 未连接，无法调用 ${method}`)
     }

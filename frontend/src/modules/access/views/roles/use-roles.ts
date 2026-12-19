@@ -36,6 +36,7 @@ export const ROLE_STATUSES: readonly RoleStatus[] = ['Active', 'Disabled']
 /** 候选用户一次取的上限（后端 PageInfo 的页大小上限 500） */
 const CANDIDATE_LIMIT = 500
 
+/** 去掉首尾空白；只有空白的按没填提交（null） */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -115,6 +116,7 @@ export function roleProblems(t: Translate, form: RoleForm, isEdit: boolean): Fie
   }
 }
 
+/** 新建角色的初始表单 */
 function emptyForm(): RoleForm {
   return {
     code: '',
@@ -139,10 +141,12 @@ export function useRoleEditor() {
 
   const isEdit = computed(() => mode.value === 'edit')
 
+  /** 表单回到初始值，再盖上给定的字段 */
   function reset(next: Partial<RoleForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
 
+  /** 打开新建弹窗，表单从空白开始 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -150,6 +154,7 @@ export function useRoleEditor() {
     open.value = true
   }
 
+  /** 打开编辑弹窗，用列表行的值回填 */
   function startEdit(row: RoleRow) {
     mode.value = 'edit'
     editing.value = row
@@ -169,6 +174,7 @@ export function useRoleEditor() {
     submitting.value = true
     try {
       const current = editing.value
+      // 角色码建后不可改，编辑时不提交；数据范围不传即保留
       if (mode.value === 'edit' && current) {
         await rolesApi.update({
           id: current.id,
@@ -180,6 +186,7 @@ export function useRoleEditor() {
         })
       }
       else {
+        // 新建不提交状态：建出来就是启用的，要停用再编辑
         await rolesApi.create({
           code: form.code.trim(),
           name: form.name.trim(),
@@ -234,6 +241,7 @@ export function toPermissionItems(catalog: readonly PermissionItem[], current: r
     groupName: item.resourceName,
   }))
   const known = new Set(items.map(item => item.basicId))
+  // 现有的授予与拒绝不在目录里就补上，权限码同时当名称
   for (const code of current) {
     if (!known.has(code)) {
       items.push({
@@ -250,6 +258,7 @@ export function toPermissionItems(catalog: readonly PermissionItem[], current: r
 
 /** 角色现有的授予与拒绝（按权限码）：授予取 `permissions`，拒绝只在 `rules` 里，两者按权限码互斥 */
 export function roleActions(detail: Pick<RoleDetail, 'permissions' | 'rules'>): Map<string, PermissionAction> {
+  // 先全部记成授予，再用规则里的拒绝盖上
   const actions = new Map<string, PermissionAction>(detail.permissions.map(code => [code, 'Grant'] as const))
   for (const rule of detail.rules) {
     if (rule.action === 'Deny')
@@ -258,6 +267,7 @@ export function roleActions(detail: Pick<RoleDetail, 'permissions' | 'rules'>): 
   return actions
 }
 
+/** 取出某个动作的全部权限码 */
 function codesOf(actions: ReadonlyMap<string, PermissionAction>, action: PermissionAction): string[] {
   return [...actions].filter(([, value]) => value === action).map(([code]) => code)
 }
@@ -271,6 +281,7 @@ export interface ChangeOutcome {
   submitted: string[]
 }
 
+/** 各项计数为零的保存结果，提交时逐项累加 */
 function emptyOutcome(): ChangeOutcome {
   return {
     added: 0,
@@ -320,6 +331,7 @@ export function useRolePermissionEditor() {
     ? rolePermissionEntries(detail.value.permissions, detail.value.rules, code => catalogNames.value.get(code) ?? code)
     : [])
 
+  /** 以一份详情作为现状，草稿随之重置；传空即清掉 */
   function applyDetail(next: RoleDetail | null) {
     detail.value = next
     current.value = next
@@ -328,7 +340,9 @@ export function useRolePermissionEditor() {
     actions.value = new Map(current.value)
   }
 
+  /** 打开抽屉并取权限目录、角色现状与继承来的权限；请求失败照常抛出，由页面提示 */
   async function start(row: RoleRow): Promise<void> {
+    // 先清掉上一个角色的内容再打开，加载期间看不到旧数据
     role.value = row
     tab.value = 'grant'
     applyDetail(null)
@@ -338,6 +352,7 @@ export function useRolePermissionEditor() {
     loading.value = true
     try {
       const locale = useAppStore().locale
+      // 目录很少变，界面语言没换就用上次取的
       const [list, roleDetail, hierarchy] = await Promise.all([
         catalogLocale === locale
           ? Promise.resolve(null)
@@ -359,6 +374,7 @@ export function useRolePermissionEditor() {
 
   /** 某个页签的右栏变成 next */
   function transfer(action: PermissionAction, next: readonly string[]) {
+    // 现状还没取到或正在保存时不接改动，否则会被随后的重置冲掉
     if (loading.value || saving.value)
       return
     actions.value = applyPermissionTransfer(actions.value, action, next)
@@ -376,6 +392,7 @@ export function useRolePermissionEditor() {
     try {
       const outcome = emptyOutcome()
       const validity = toPermissionWindowPayload(windowDraft.value)
+      // 按撤销、授予、拒绝的次序分三次提交，没有的不发；每次都可能部分成功，逐项失败的原因汇总到结果里
       if (revoke.length > 0) {
         const result = await rolesApi.revoke({ id: target.id, permissions: revoke })
         outcome.removed = result.succeeded.length
@@ -391,6 +408,7 @@ export function useRolePermissionEditor() {
         outcome.denied = result.succeeded.length
         outcome.failures.push(...result.failed.map(f => `${f.permission}: ${f.message}`))
       }
+      // 保存后重读现状：没成功的那几项随之回到原样
       applyDetail(await rolesApi.get({ id: target.id }))
       windowDraft.value = emptyGrantWindow()
       return outcome
@@ -420,6 +438,7 @@ export function useRolePermissionEditor() {
       const result = action === 'Deny'
         ? await rolesApi.deny(request)
         : await rolesApi.grant(request)
+      // 只提交了一条，失败即这一条失败，抛出原因由页面提示
       const failed = result.failed[0]
       if (failed)
         throw new Error(failed.message)
@@ -479,6 +498,7 @@ export function mergeMemberCandidates(users: readonly UserOption[], members: rea
     isExternalMember: user.isExternalMember,
     isSupportMember: user.isSupportMember,
   }))
+  // 现有成员不在候选里就补上
   const known = new Set(items.map(item => item.basicId))
   for (const member of members) {
     if (!known.has(member.userId)) {
@@ -529,12 +549,15 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
   })
   const windowValid = computed(() => isGrantWindowValid(windowDraft.value))
 
+  /** 以一份成员列表作为现状，草稿随之重置 */
   function applyMembers(current: RoleMember[]) {
     members.value = current
     draft.value = current.map(member => member.userId)
   }
 
+  /** 打开抽屉并取现有成员与候选人；没有读用户目录的权限就不取候选，请求失败照常抛出 */
   async function start(row: RoleRow, canListUsers: boolean): Promise<void> {
+    // 先清掉上一个角色的内容再打开，加载期间看不到旧数据
     role.value = row
     tab.value = 'members'
     users.value = []
@@ -574,6 +597,7 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
     saving.value = true
     try {
       const outcome = emptyOutcome()
+      // 先加入：触犯需审批的约束规则的不算失败，后端已转成授权申请，分出来单独提示
       if (assign.length > 0) {
         const result = await rolesApi.assign({
           id: current.id,
@@ -585,11 +609,13 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
         outcome.failures.push(...failed.map(f => f.message))
         outcome.submitted.push(...submitted.map(f => f.message))
       }
+      // 再移出
       if (unassign.length > 0) {
         const result = await rolesApi.unassign({ id: current.id, userIds: unassign })
         outcome.removed = result.succeeded.length
         outcome.failures.push(...result.failed.map(f => f.message))
       }
+      // 保存后重读成员：没成功的和转审批的随之回到原样
       applyMembers((await rolesApi.members({ id: current.id })).items)
       windowDraft.value = emptyGrantWindow()
       return outcome
@@ -661,12 +687,15 @@ export function useRoleDataScopeEditor() {
   const dirty = computed(() => isDataScopeDirty(draft.value, original.value) || dimensions.dirty.value)
   const complete = computed(() => isDataScopeComplete(draft.value))
 
+  /** 草稿与原值一起设成同一份，改动标记随之清掉 */
   function applyDraft(next: DataScopeDraft) {
     draft.value = next
     original.value = next
   }
 
+  /** 打开抽屉并取角色现状、部门树与业务维度；没有对应读取权限的不取，请求失败照常抛出 */
   async function start(row: RoleRow, canReadDepartments: boolean, canReadDimensions = false): Promise<void> {
+    // 先清掉上一个角色的内容；档位用列表行的垫上，部门等详情回来再填
     role.value = row
     detail.value = null
     tree.value = []
@@ -675,6 +704,7 @@ export function useRoleDataScopeEditor() {
     open.value = true
     loading.value = true
     try {
+      // 没有读部门的权限时部门树为空
       const [current, departments] = await Promise.all([
         rolesApi.get({ id: row.id }),
         canReadDepartments
@@ -683,6 +713,7 @@ export function useRoleDataScopeEditor() {
       ])
       detail.value = current
       tree.value = departments?.items ?? []
+      // 只有自定义档位带部门，别的档位即使返回了也不取
       applyDraft({
         dataScope: current.role.dataScope,
         departments: current.role.dataScope === 'Custom'
@@ -708,6 +739,7 @@ export function useRoleDataScopeEditor() {
         ...toDataScopePayload(draft.value),
         dimensions: dimensions.payload(),
       })
+      // 保存成功：维度的当前取值成为新的原值，抽屉关闭
       dimensions.commit()
       open.value = false
       return true
@@ -777,6 +809,7 @@ export interface InheritedPermissionEntry extends InheritedPermission {
 export function useRoleDetail() {
   const open = ref(false)
   const loading = ref(false)
+  // 取回来的原始数据各放一份，页签里的条目由它们派生
   const detail = ref<RoleDetail | null>(null)
   const members = ref<RoleMember[]>([])
   const hierarchy = ref<RoleHierarchy | null>(null)
@@ -793,13 +826,16 @@ export function useRoleDetail() {
   const ancestors = computed(() => hierarchy.value?.ancestors ?? [])
   const descendants = computed(() => hierarchy.value?.descendants ?? [])
 
+  /** 打开抽屉并同时取角色详情、成员、上下级与权限名称；请求失败照常抛出，由页面提示 */
   async function start(row: RoleRow, canReadDepartments: boolean): Promise<void> {
+    // 先清空再取，加载期间看不到上一个角色的内容
     open.value = true
     loading.value = true
     detail.value = null
     members.value = []
     hierarchy.value = null
     try {
+      // 部门树只用来把自定义部门换成名称：档位是自定义、又有读部门的权限才取
       const [current, list, relatives, departments] = await Promise.all([
         rolesApi.get({ id: row.id }),
         rolesApi.members({ id: row.id }),
@@ -821,6 +857,7 @@ export function useRoleDetail() {
     }
   }
 
+  /** 部门的显示名；没取部门树或树里没有时显示部门 ID */
   function departmentName(id: string): string {
     return departmentNames.value.get(id) ?? id
   }

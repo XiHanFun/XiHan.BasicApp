@@ -77,6 +77,7 @@ export interface UserOption {
   description: string
 }
 
+/** 把用户或成员变成组合框的候选项 */
 function userOption(user: { userName: string, displayName: string, homeTenantId: string }, id: string): UserOption {
   return { label: user.userName, value: id, description: `${user.displayName} · ${user.homeTenantId}` }
 }
@@ -125,6 +126,7 @@ export interface MemberForm {
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+/** 去掉首尾空白，空的当作没填，提交 null */
 function blankToNull(value: string): null | string {
   const trimmed = value.trim()
   return trimmed === ''
@@ -132,18 +134,21 @@ function blankToNull(value: string): null | string {
     : trimmed
 }
 
+/** 后端给的时间转成日期选择用的毫秒时间戳，没有为 null */
 function toTimestamp(value: null | string | undefined): number | null {
   return value
     ? new Date(value).getTime()
     : null
 }
 
+/** 日期选择的毫秒时间戳转成提交用的 ISO 时间，没选为 null */
 function toIso(value: number | null): null | string {
   return value === null
     ? null
     : new Date(value).toISOString()
 }
 
+/** 给用户看的失败原因：后端返回的取它的详情，其余转成文字 */
 function describe(error: unknown): string {
   return error instanceof ApiError
     ? error.detail
@@ -179,16 +184,16 @@ export function memberUserFilters(memberType: TenantMemberType): { field: string
   ]
 }
 
-/**
- * 租户的 SchemaPage 资源；启停与删除是集合操作，逐项拒绝以错误码抛出
- * 关键字匹配租户 ID 与名称；排序只放租户 ID / 名称 / 排序 / 到期 / 创建时间
- * 给了 quotas 就随每次取页并行取全部租户的配额与用量，用量列按租户 ID 对上
- */
 /** 租户列表的筛选登记 */
 const TENANT_QUERY: PageQueryMapping = {
   filters: { status: 'eq' },
 }
 
+/**
+ * 租户的 SchemaPage 资源；启停与删除是集合操作，逐项拒绝以错误码抛出
+ * 关键字匹配租户 ID 与名称；排序只放租户 ID / 名称 / 排序 / 到期 / 创建时间
+ * 给了 quotas 就随每次取页并行取全部租户的配额与用量，用量列按租户 ID 对上
+ */
 export function tenantsResource(quotas?: { load: () => Promise<void> }): SchemaResource<TenantRow> {
   return {
     page: async (params) => {
@@ -221,6 +226,7 @@ export function useEditionOptions() {
   const editions = ref<EditionOption[]>([])
   const error = ref<null | string>(null)
 
+  /** 取全部套餐；取不到即空，原因留在 error */
   async function load() {
     error.value = null
     try {
@@ -255,6 +261,7 @@ export function selectableEditions(editions: readonly EditionOption[], currentId
  * 所选不在选项里、或开通时没有缺省套餐为 undefined（说不出沿用多少）
  */
 export function inheritedEdition(editions: readonly EditionOption[], editionId: null | string, creating: boolean): EditionOption | null | undefined {
+  // 显式选了，就按所选的算
   if (editionId)
     return editions.find(e => e.id === editionId)
   return creating
@@ -295,6 +302,7 @@ export function useTenantQuotas(onError?: (message: string) => void) {
   const byTenant = shallowRef<ReadonlyMap<string, TenantQuota>>(new Map())
   const error = ref<null | string>(null)
 
+  /** 取全部租户的配额与用量 */
   async function load() {
     error.value = null
     try {
@@ -302,12 +310,14 @@ export function useTenantQuotas(onError?: (message: string) => void) {
       byTenant.value = new Map(items.map(quota => [quota.tenantId, quota]))
     }
     catch (e) {
+      // 清掉旧的，免得把上次的用量当成现在的
       byTenant.value = new Map()
       error.value = describe(e)
       onError?.(error.value)
     }
   }
 
+  /** 这个租户的配额与用量，没取到为 undefined */
   function of(tenantId: string): TenantQuota | undefined {
     return byTenant.value.get(tenantId)
   }
@@ -325,6 +335,7 @@ export function useQuotaAudit() {
   const items = ref<TenantQuota[]>([])
   const error = ref<null | string>(null)
 
+  /** 取超出上限的租户 */
   async function load() {
     loading.value = true
     error.value = null
@@ -332,6 +343,7 @@ export function useQuotaAudit() {
       items.value = (await tenantsApi.quotas({ overOnly: true })).items
     }
     catch (e) {
+      // 取失败不留旧名单，抽屉里显示原因
       items.value = []
       error.value = describe(e)
     }
@@ -340,6 +352,7 @@ export function useQuotaAudit() {
     }
   }
 
+  /** 打开抽屉，每次都重新核对 */
   async function start() {
     open.value = true
     await load()
@@ -366,8 +379,10 @@ export function databaseConfiguration(
   form: Pick<TenantForm, 'connectionString' | 'databaseProvider' | 'isolationMode'>,
   tenant: Pick<TenantRow, 'databaseProvider' | 'databaseStatus' | 'isolationMode'>,
 ): DatabaseConfiguration | null {
+  // 已就绪的库正在用，隔离方式与连接不能再改，什么都不提交
   if (tenant.databaseStatus === 'Ready')
     return null
+  // 选共库：本来就是共库即没有变化，从独立库改回来只发隔离方式
   if (form.isolationMode === 'Field') {
     return tenant.isolationMode === 'Field'
       ? null
@@ -375,6 +390,7 @@ export function databaseConfiguration(
   }
   const connectionString = blankToNull(form.connectionString)
   const databaseProvider = form.databaseProvider ?? null
+  // 选独立库，而连接串没填、库类型没换，即与现状一致
   if (tenant.isolationMode === 'Database' && connectionString === null && databaseProvider === (tenant.databaseProvider ?? null))
     return null
   return { isolationMode: 'Database', connectionString, databaseProvider }
@@ -406,6 +422,7 @@ export interface DatabaseInitOutcome {
 export async function initializeTenantDatabase(row: Pick<TenantRow, 'id'>): Promise<DatabaseInitOutcome> {
   try {
     const tenant = await tenantsApi.initializeDatabase({ id: row.id })
+    // 请求成功不等于初始化成功，看返回的状态
     const ready = tenant.databaseStatus === 'Ready'
     return {
       ready,
@@ -415,6 +432,7 @@ export async function initializeTenantDatabase(row: Pick<TenantRow, 'id'>): Prom
         : (tenant.databaseError ?? null),
     }
   }
+  // 请求本身被拒（不是独立库、已就绪等），没有初始化后的租户可给
   catch (e) {
     return {
       ready: false,
@@ -424,6 +442,7 @@ export async function initializeTenantDatabase(row: Pick<TenantRow, 'id'>): Prom
   }
 }
 
+/** 开通弹窗的初始值：共库，套餐与上限留空 */
 function emptyForm(): TenantForm {
   return {
     tenantId: '',
@@ -479,10 +498,12 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
   /** 已配过独立库的连接：编辑时连接串留空即沿用（连接串从不回显） */
   const hasConnection = computed(() => isEdit.value && editing.value?.isolationMode === 'Database')
 
+  /** 表单回到初始值，再盖上要预填的内容 */
   function reset(next: Partial<TenantForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
 
+  /** 打开空白的开通弹窗 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -490,6 +511,7 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
     open.value = true
   }
 
+  /** 用这个租户填好表单，打开编辑弹窗；连接串后端不回显，留空 */
   function startEdit(row: TenantRow) {
     mode.value = 'edit'
     editing.value = row
@@ -593,6 +615,7 @@ export function useTenantEditor(canConfigureDatabase: () => boolean) {
   }
 }
 
+/** 初始化管理员弹窗的初始值 */
 function emptyAdminForm(): AdminForm {
   return {
     userName: '',
@@ -633,6 +656,7 @@ export function useAdminInitializer() {
   const form = reactive<AdminForm>(emptyAdminForm())
   const submitting = ref(false)
 
+  /** 对这个租户打开弹窗，上次填的全部清空 */
   function start(row: TenantRow) {
     tenant.value = row
     Object.assign(form, emptyAdminForm())
@@ -642,6 +666,7 @@ export function useAdminInitializer() {
   /** 建好返回 true 并关掉弹窗；没有目标租户返回 false；被拒时抛出、弹窗保持打开 */
   async function submit(): Promise<boolean> {
     const current = tenant.value
+    // 没有目标租户，不提交
     if (!current)
       return false
     submitting.value = true
@@ -684,8 +709,10 @@ export function useTenantDetail(canReadMembers: () => boolean) {
   const membersLoading = ref(false)
   const membersError = ref<null | string>(null)
 
+  /** 取当前租户的全部成员 */
   async function loadMembers() {
     const current = detail.value
+    // 详情还没取到，不知道是哪个租户
     if (!current)
       return
     membersLoading.value = true
@@ -694,6 +721,7 @@ export function useTenantDetail(canReadMembers: () => boolean) {
       members.value = (await tenantMembersApi.list({ tenantId: current.tenant.tenantId })).items
     }
     catch (e) {
+      // 取失败不留旧成员，原因显示在成员表的位置
       members.value = []
       membersError.value = describe(e)
     }
@@ -702,10 +730,12 @@ export function useTenantDetail(canReadMembers: () => boolean) {
     }
   }
 
+  /** 打开详情抽屉，先取概览再取成员 */
   async function show(row: TenantRow) {
     open.value = true
     loading.value = true
     error.value = null
+    // 清掉上一个租户的内容，加载期间不显示旧的
     detail.value = null
     members.value = []
     membersError.value = null
@@ -718,6 +748,7 @@ export function useTenantDetail(canReadMembers: () => boolean) {
     finally {
       loading.value = false
     }
+    // 概览没取到或没有读成员的权限，就不取成员
     if (detail.value && canReadMembers())
       await loadMembers()
   }
@@ -725,6 +756,7 @@ export function useTenantDetail(canReadMembers: () => boolean) {
   /** 转移所有权后原地重取详情与成员：不清空已显示的内容，读失败原样抛出 */
   async function refresh() {
     const current = detail.value
+    // 抽屉里没有租户，无需刷新
     if (!current)
       return
     detail.value = await tenantsApi.get({ id: current.tenant.id })
@@ -758,6 +790,7 @@ export function useTenantDetail(canReadMembers: () => boolean) {
   }
 }
 
+/** 添加成员弹窗的初始值：普通成员、加入即生效、不到期 */
 function emptyMemberForm(): MemberForm {
   return {
     userId: null,
@@ -794,6 +827,7 @@ export function useMemberEditor(onError: (message: string) => void) {
 
   /** 只认最后一次检索的结果，慢请求不盖掉新结果；当前选中的用户始终留在候选里 */
   async function searchUsers(keyword: string) {
+    // 记下这次检索的序号，回来时据此判断还是不是最后一次
     const seq = ++searchSeq
     const home = tenantId.value
     userLoading.value = true
@@ -804,15 +838,19 @@ export function useMemberEditor(onError: (message: string) => void) {
         sorts: [],
         keyword: blankToNull(keyword),
       })
+      // 后面又搜了新的，这份丢掉
       if (seq !== searchSeq)
         return
+      // 注册地就是本租户的本来就能进，不用加成成员
       const options = result.items.filter(user => user.homeTenantId !== home).map(user => userOption(user, user.id))
       const selected = userOptions.value.find(option => option.value === form.userId)
+      // 已选的用户不在这次结果里也要留着，否则框里显示不出名字
       if (selected && !options.some(option => option.value === selected.value))
         options.unshift(selected)
       userOptions.value = options
     }
     catch (e) {
+      // 过期请求的失败不打扰用户
       if (seq !== searchSeq)
         return
       userOptions.value = []
@@ -827,6 +865,7 @@ export function useMemberEditor(onError: (message: string) => void) {
   /** 换成员类型：候选范围跟着换，已选的用户不再适用，清掉后按空关键字重新检索 */
   function changeMemberType(value: unknown) {
     const next = TENANT_MEMBER_TYPES.find(type => type === value)
+    // 值不认识或没有变化
     if (!next || next === form.memberType)
       return
     form.memberType = next
@@ -847,6 +886,7 @@ export function useMemberEditor(onError: (message: string) => void) {
   /** 加好返回 true 并关掉弹窗；没选用户返回 false；被拒时抛出、弹窗保持打开 */
   async function submit(): Promise<boolean> {
     const target = tenantId.value
+    // 没有目标租户或还没选用户
     if (!target || !form.userId)
       return false
     submitting.value = true
@@ -887,19 +927,23 @@ export function useMemberEditor(onError: (message: string) => void) {
  */
 export function ownerCandidates(users: readonly UserRow[], members: readonly TenantMember[], keyword: string, ownerId: null | string | undefined, now = Date.now()): UserOption[] {
   const term = keyword.trim().toLowerCase()
+  // 已经列出的用户，现任所有者先占上，后面自然跳过
   const seen = new Set<string>(ownerId
     ? [ownerId]
     : [])
   const options: UserOption[] = []
+  // 先放本租户的用户，后端已按关键字筛过
   for (const user of users) {
     if (seen.has(user.id))
       continue
     seen.add(user.id)
     options.push(userOption(user, user.id))
   }
+  // 再放能接任的成员，已作为用户列出的不重复
   for (const member of members) {
     if (member.memberType !== 'Member' || !isMemberInEffect(member, now) || seen.has(member.userId))
       continue
+    // 成员在本地匹配登录名与显示名
     if (term && !member.userName.toLowerCase().includes(term) && !member.displayName.toLowerCase().includes(term))
       continue
     seen.add(member.userId)
@@ -926,12 +970,14 @@ export function useOwnerTransfer(onError: (message: string) => void) {
   const options = ref<UserOption[]>([])
   const loading = ref(false)
   const submitting = ref(false)
+  /** 详情抽屉已取的成员，每次检索都并进候选 */
   let roster: readonly TenantMember[] = []
   let searchSeq = 0
 
   /** 只认最后一次检索；当前选中的始终留在候选里。用户检索失败时成员候选照给，原因另报 */
   async function search(keyword: string) {
     const current = tenant.value
+    // 弹窗还没指定租户
     if (!current)
       return
     const seq = ++searchSeq
@@ -949,6 +995,7 @@ export function useOwnerTransfer(onError: (message: string) => void) {
       })).items
     }
     catch (e) {
+      // 过期请求的失败不打扰用户；报完继续往下，用成员凑候选
       if (seq === searchSeq)
         onError(describe(e))
     }
@@ -956,10 +1003,12 @@ export function useOwnerTransfer(onError: (message: string) => void) {
       if (seq === searchSeq)
         loading.value = false
     }
+    // 后面又搜了新的，这份丢掉
     if (seq !== searchSeq)
       return
     const next = ownerCandidates(users, roster, keyword, current.adminUserId)
     const selected = options.value.find(option => option.value === userId.value)
+    // 已选的人不在这次结果里也要留着，否则框里显示不出名字
     if (selected && !next.some(option => option.value === selected.value))
       next.unshift(selected)
     options.value = next
@@ -972,6 +1021,7 @@ export function useOwnerTransfer(onError: (message: string) => void) {
   function start(target: TenantRow, members: readonly TenantMember[], preset: null | string = null) {
     tenant.value = target
     roster = members
+    // 预选的人先进候选，框里才显示得出名字；不能接任的当作没预选
     const seeded = preset
       ? ownerCandidates([], members, '', target.adminUserId).filter(option => option.value === preset)
       : []
@@ -986,6 +1036,7 @@ export function useOwnerTransfer(onError: (message: string) => void) {
   /** 转移所有权，成功返回转移后的租户并关掉弹窗；没选人返回 null；被拒时抛出、弹窗保持打开 */
   async function submit(): Promise<null | TenantRow> {
     const current = tenant.value
+    // 没有目标租户或还没选人
     if (!current || !userId.value)
       return null
     submitting.value = true

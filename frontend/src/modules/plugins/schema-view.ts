@@ -48,14 +48,17 @@ export type PluginRow = Record<string, unknown>
 
 export type PluginFormValue = string | number | boolean | null
 
+/** 解析页面描述；格式在安装时由后端核对过，这里不再查 */
 export function parseSchemaView(json: string): PluginSchemaView {
   return JSON.parse(json) as PluginSchemaView
 }
 
+/** 行键字段，没声明就是 `id` */
 export function rowKeyOf(view: PluginSchemaView): string {
   return view.rowKey || 'id'
 }
 
+/** 列的值种类换成列表页的数据类型，没声明按文本 */
 export function columnDataType(type: PluginColumnType | null | undefined): SchemaFieldDataType {
   switch (type) {
     case 'number': return 'number'
@@ -70,6 +73,7 @@ export function columnDataType(type: PluginColumnType | null | undefined): Schem
  * 插件的列表操作不分页、不收筛选（方案 6.2），筛选与分页都在浏览器里做
  */
 export function pageRows(rows: readonly PluginRow[], view: PluginSchemaView, params: SchemaQueryParams): PageResult<PluginRow> {
+  // 不分大小写，任一列的显示文本含关键字就算命中
   const keyword = String(params.filters.keyword ?? '').trim().toLowerCase()
   const matched = keyword
     ? rows.filter(row => view.columns.some(column => String(row[column.key] ?? '').toLowerCase().includes(keyword)))
@@ -87,6 +91,7 @@ export function initialForm(fields: readonly PluginSchemaField[], row?: PluginRo
   const form: Record<string, PluginFormValue> = {}
   for (const field of fields) {
     const value = row?.[field.key]
+    // 行里的值与控件对不上时不硬转：数字框只收数字，开关只认 true，其余写成文本
     switch (field.type) {
       case 'number':
         form[field.key] = typeof value === 'number'
@@ -135,6 +140,7 @@ export function formRequest(fields: readonly PluginSchemaField[], form: Readonly
     const value = form[field.key] ?? null
     if (typeof value === 'string' && (field.type ?? 'text') !== 'switch') {
       const text = value.trim()
+      // 必填却只填了空白的交空串，由插件判定；选填的交 null
       request[field.key] = text === '' && !field.required
         ? null
         : text

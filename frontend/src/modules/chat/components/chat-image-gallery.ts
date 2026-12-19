@@ -7,7 +7,7 @@
  * 会话图片组：同一会话里的图片按消息先后、附件先后串成一组，看片浮层里左右翻得到
  *
  * 浮层只放一个，由消息流（ChatMessageThread）提供；图片消息（ChatMessageItemView）点缩略图时经 open
- * 从这一张打开。此前每条消息各带一个浮层，只能看点开的那一条里的图
+ * 从这一张打开，不必每条消息各带一个浮层
  */
 import type { ComputedRef, InjectionKey, MaybeRefOrGetter, Ref, WritableComputedRef } from 'vue'
 import type { ChatMessageItem } from '../types'
@@ -93,6 +93,7 @@ export function provideChatImageGallery(messages: MaybeRefOrGetter<readonly Chat
       current = items.value[value]?.key ?? current
     },
   })
+  // 列表变了（补了历史、来了新图片）：按正在看的那张把下标对回去
   watch(items, (list) => {
     const found = current
       ? list.findIndex(item => item.key === current)
@@ -101,6 +102,7 @@ export function provideChatImageGallery(messages: MaybeRefOrGetter<readonly Chat
       position.value = found
   })
   provide(CHAT_IMAGE_GALLERY_KEY, {
+    /** 从这一张打开浮层；地址还没换到的不在列表里，不打开 */
     open(messageId, fileId) {
       const key = chatGalleryKey(messageId, fileId)
       const found = items.value.findIndex(item => item.key === key)

@@ -45,6 +45,7 @@ const MOTION_WAIT_MS = 1000
 
 /** 等页面上有尽头的过渡与动画播完（循环的加载动画不等），最多等 MOTION_WAIT_MS */
 async function motionSettled(): Promise<void> {
+  // 浏览器列不出动画就不等
   if (typeof document.getAnimations !== 'function')
     return
   const running = document.getAnimations().filter((animation) => {
@@ -80,6 +81,7 @@ const shownFinal = ref(false)
 const SURFACE_RADIUS = { '--xh-tour-spotlight-radius': 'var(--xh-shape-surface)' }
 const squareTarget = ref(false)
 
+// 播放期间跟着 store 同步要显示的内容；收起后停在最后一步，供退场动画用
 watchEffect(() => {
   if (!guide.active)
     return
@@ -87,6 +89,7 @@ watchEffect(() => {
   shownValue.value = guide.stepIndex
   shownTitle.value = guide.chapter?.title() ?? ''
   shownFinal.value = guide.lastChapter
+  // 目标本身是直角的，高亮框改用承载面的圆角
   const target = guide.chapter?.steps[guide.stepIndex]?.target?.()
   squareTarget.value = !!target && getComputedStyle(target).borderRadius === '0px'
 })
@@ -101,14 +104,17 @@ const translations = computed(() => ({
 /** 末步再按下一步时组件先发 complete、再发关闭：据此把这次关闭认成「这一章看完」而不是放弃 */
 let completing = false
 
+/** 气泡里前后翻步，写回 store */
 function onValue(value: number): void {
   guide.stepIndex = value
 }
 
+/** 末步按了完成：先记下，由随后的关闭事件处理 */
 function onComplete(): void {
   completing = true
 }
 
+/** 气泡关掉时：看完的接着播下一章，中途关掉的按跳过处理 */
 function onOpenChange(details: { open: boolean }): void {
   if (details.open)
     return
@@ -130,6 +136,7 @@ function schedule(): void {
   const current = ++scheduled
   timer = setTimeout(async () => {
     await motionSettled()
+    // 等待期间又排过一次，或时机还没到：这次作废，条件变了会再排
     if (current !== scheduled || !welcome.checked || welcome.open || isLockedState())
       return
     guide.autoplay()
@@ -159,11 +166,13 @@ watch(
   { immediate: true },
 )
 
+// 挂载：取回看过哪些章节；锁屏与解锁都重新排一次自动播放
 onMounted(() => {
   void guide.load()
   window.addEventListener(SESSION_LOCK_CHANGED_EVENT, schedule)
 })
 
+// 卸载：作废没跑的排期，摘掉监听，收起正在播的
 onBeforeUnmount(() => {
   clearTimeout(timer)
   scheduled += 1

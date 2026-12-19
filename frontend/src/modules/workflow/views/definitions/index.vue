@@ -33,6 +33,7 @@ const { t } = useI18n()
 const router = useRouter()
 
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 让列表重新取数 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -57,6 +58,7 @@ const statusOptions = computed<{ label: string, value: WorkflowDefinitionStatus 
   },
 ])
 
+/** 状态标签的色调：已发布绿、草稿蓝、已停用黄、已归档中性 */
 function statusTag(status: WorkflowDefinitionStatus): Tone {
   switch (status) {
     case 'Published':
@@ -70,6 +72,7 @@ function statusTag(status: WorkflowDefinitionStatus): Tone {
   }
 }
 
+/** 状态的显示名，选项里没有的状态原样显示 */
 function statusLabel(status: WorkflowDefinitionStatus) {
   return statusOptions.value.find(option => option.value === status)?.label ?? status
 }
@@ -77,6 +80,7 @@ function statusLabel(status: WorkflowDefinitionStatus) {
 /** 已登记的审批业务：业务编码即流程编码，新建弹窗据此绑定业务（列表行自带关联业务的文案键） */
 const businessTypes = ref<WorkflowBusinessType[]>([])
 
+// 进页面取一次审批业务；取不到只提示，列表照常能用，新建时没有业务可选
 onMounted(async () => {
   try {
     businessTypes.value = (await workflowDefinitions.businessTypes({})).items
@@ -354,9 +358,11 @@ const detailLoading = ref(false)
 const detailData = ref<WorkflowDefinitionDetail | null>(null)
 const showDetailJson = ref(false)
 
+/** 先开抽屉再取详情，取回来之前抽屉里显示加载中 */
 async function handleDetail(row: WorkflowDefinitionRow) {
   detailVisible.value = true
   detailLoading.value = true
+  // 清掉上一条：这次取失败时抽屉里不留着别的流程
   detailData.value = null
   try {
     detailData.value = await workflowDefinitions.get({ id: row.id })
@@ -374,6 +380,7 @@ const metadataVisible = ref(false)
 /** 编辑弹窗里的草稿详情；null 是新建 */
 const metadataDetail = ref<WorkflowDefinitionDetail | null>(null)
 
+/** 新建流程：元数据弹窗没拿到详情就是新建 */
 function openCreate() {
   metadataDetail.value = null
   metadataVisible.value = true
@@ -382,6 +389,7 @@ function openCreate() {
 /** 读出最新的草稿详情再开编辑弹窗：改的是整份定义文档里的几项 */
 async function openMetadata(row: WorkflowDefinitionRow) {
   try {
+    // 取到详情才开弹窗，取不到只提示
     metadataDetail.value = await workflowDefinitions.get({ id: row.id })
     metadataVisible.value = true
   }
@@ -407,14 +415,17 @@ const workflowDesignerRef = ref<InstanceType<typeof WorkflowDesigner> | null>(nu
 /** 发布被拒时后端给的逐条问题，打开设计器时标在节点与连线上；正常打开时为空 */
 const editDiagnostics = ref<readonly ServerDiagnostic[]>([])
 
+/** 打开设计器；发布被拒时带上后端给的逐条问题，正常打开时没有 */
 function openDesigner(detail: WorkflowDefinitionDetail, diagnostics: readonly ServerDiagnostic[] = []) {
   editTargetId.value = detail.id
   editJson.value = detail.document
   editDiagnostics.value = diagnostics
+  // 换 key 让设计器整个重建，按这次的定义与问题重新装载，不留着上次打开的状态
   designerKey.value++
   editVisible.value = true
 }
 
+/** 列表行不带定义文档，先取回草稿再打开设计器 */
 async function openDesign(row: WorkflowDefinitionRow) {
   try {
     openDesigner(await workflowDefinitions.get({ id: row.id }))
@@ -424,6 +435,7 @@ async function openDesign(row: WorkflowDefinitionRow) {
   }
 }
 
+/** 设计器按了保存：整份定义写回草稿，存好后关掉设计器；存不进去就留在设计器里接着改 */
 async function handleDesignerSave(json: string) {
   if (!editTargetId.value)
     return
@@ -461,6 +473,7 @@ const startForm = ref({
 async function openStart(row: WorkflowDefinitionRow) {
   try {
     const detail = await workflowDefinitions.get({ id: row.id })
+    // 绑定了表单：带着流程编码去发起中心，那边直接打开这张表
     if (readFormSettings(JSON.parse(detail.document) as Record<string, unknown>).binding) {
       void router.push({
         path: '/workflow/launch',
@@ -471,8 +484,10 @@ async function openStart(row: WorkflowDefinitionRow) {
   }
   catch (error) {
     toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
+    // 取不到定义就不知道要不要填表，停在这里
     return
   }
+  // 没绑定表单：弹窗预填这一版的编码与版本，其余留给人填
   startForm.value = {
     name: row.name,
     version: row.version,
@@ -483,9 +498,11 @@ async function openStart(row: WorkflowDefinitionRow) {
   startVisible.value = true
 }
 
+/** 按手填的编码、版本与变量发起实例，失败时弹窗留着 */
 async function handleStart() {
   startLoading.value = true
   try {
+    // 留空的项传 null：版本空着时由后端取已发布的定义
     await workflowInstances.start({
       name: startForm.value.name,
       version: startForm.value.version ?? null,
@@ -510,14 +527,20 @@ async function handleStart() {
  * errors 的键是节点与连线的路径；返回是否已这样处理
  */
 async function openPublishProblems(row: WorkflowDefinitionRow, error: unknown): Promise<boolean> {
+  // 没有逐条问题的失败（没权限、状态不对等）不归这里，交回调用方提示
   if (!(error instanceof ApiError) || !error.errors || Object.keys(error.errors).length === 0)
     return false
+  // 问题按定义文档里的下标给，取回文档才能对到节点与连线上
   const detail = await workflowDefinitions.get({ id: row.id })
   toast.danger(error.message)
   openDesigner(detail, serverDiagnostics(detail.document, error.errors))
   return true
 }
 
+/**
+ * 行上的生命周期操作，成功后刷新列表
+ * 状态流转：草稿 → 已发布 → 已停用 → 已归档；发布过的不能直接改，开新版本以最新版本为底复制出新草稿；只有草稿能删
+ */
 async function runLifecycle(action: 'publish' | 'newVersion' | 'disable' | 'archive' | 'delete', row: WorkflowDefinitionRow) {
   try {
     switch (action) {
@@ -529,6 +552,7 @@ async function runLifecycle(action: 'publish' | 'newVersion' | 'disable' | 'arch
         await workflowDefinitions.newVersion({ name: row.name })
         toast.success(t('workflow.definitions.msg_new_version'))
         break
+      // 停用、归档与删除是批量接口，逐项的失败在返回结果里，要取出来当错误抛
       case 'disable':
         throwOnFailed(await workflowDefinitions.disable({
           ids: [row.id],
@@ -551,6 +575,7 @@ async function runLifecycle(action: 'publish' | 'newVersion' | 'disable' | 'arch
     reload()
   }
   catch (error) {
+    // 发布没过定义校验：打开设计器标出问题，不再走下面的通用提示；连草稿也取不到就退回通用提示
     if (action === 'publish' && await openPublishProblems(row, error).catch(() => false))
       return
     toast.danger((error as Error)?.message || t('workflow.definitions.err_operation'))
@@ -561,6 +586,7 @@ async function runLifecycle(action: 'publish' | 'newVersion' | 'disable' | 'arch
 const simulateVisible = ref(false)
 const simulateSource = ref<WorkflowDefinitionRow | null>(null)
 
+/** 打开这一版的推演抽屉 */
 function openSimulate(row: WorkflowDefinitionRow) {
   simulateSource.value = row
   simulateVisible.value = true
@@ -570,6 +596,7 @@ function openSimulate(row: WorkflowDefinitionRow) {
 const copyVisible = ref(false)
 const copySource = ref<WorkflowDefinitionRow | null>(null)
 
+/** 打开复制弹窗，以这一版为底另建一个流程 */
 function openCopy(row: WorkflowDefinitionRow) {
   copySource.value = row
   copyVisible.value = true
@@ -596,11 +623,14 @@ const importing = ref(false)
 async function onImportFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
+  // 取出文件就清空输入框，下次选同一个文件也会触发 change
   input.value = ''
+  // 没有选中文件，或上一份还在导入
   if (!file || importing.value)
     return
   importing.value = true
   try {
+    // 一份文件里可以有多个定义，全成、部分成与全败各有提示，不管哪种都刷新列表
     const summary = importSummary(t, await workflowDefinitions.import({ content: await file.text() }))
     toast[summary.tone](summary.text)
     reload()
@@ -613,6 +643,7 @@ async function onImportFile(event: Event) {
   }
 }
 
+/** 列表的页面操作、批量操作与行操作都从这里分派；行操作没带行就不处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -622,6 +653,7 @@ function onAction(payload: SchemaActionPayload) {
       openCreate()
       break
     case 'import':
+      // 代点藏着的文件框，选好文件后走 onImportFile
       importInput.value?.click()
       break
     case 'exportSelected':
@@ -789,7 +821,7 @@ function onAction(payload: SchemaActionPayload) {
       :save-text="t('workflow.definitions.btn_start')"
       :form-id="startFormId"
     >
-      <!-- 必填由提交处理器判定；这里不配 rules，错误文本槽位留着备用 -->
+      <!-- 没有必填项，这里不配 rules；错误文本槽位留着备用 -->
       <XhFormRoot
         :id="startFormId"
         class="xh-edit-form-grid"

@@ -27,6 +27,7 @@ const router = useRouter()
 const resource = operationLogsResource()
 const { visible: detailVisible, loading: detailLoading, record: detailRecord, open: openDetail } = useLogDetail<OperationLogRow>(id => operationLogs.get({ id }), () => t('auditing.common.detail_load_failed'))
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as OperationLogRow
 
 // 操作日志是框架的操作审计：只记标了审计的业务操作（读操作在访问日志里）；描述是操作的本地化标题，客户端地址、浏览器与系统、归属地在写入时记下
@@ -221,10 +222,12 @@ const schema = computed<PageSchema>(() => ({
 
 const detailSchema = computed(() => operationLogDetailSchema(t))
 
+/** 分发行操作：查看详情、跳到链路追踪 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 追踪按这一行的链路标识、会话、用户名依次取；三个都没有就跳不了，提示一下
   if (payload.key === 'view' && row)
     void openDetail(row)
   else if (payload.key === 'trace' && row && !gotoTrace(router, row, row.occurredAt))

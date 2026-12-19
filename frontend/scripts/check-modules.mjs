@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const MODULES = join(ROOT, 'src', 'modules')
 
+/** 视图目录下全部 index.vue 的相对路径（不带扩展名），逐层往下；拼上模块名就是菜单 component 字段的值 */
 function views(dir, prefix = '', out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)

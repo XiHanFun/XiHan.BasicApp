@@ -28,6 +28,7 @@ const END_GROUP_WIRING = [
 export function segmentGroupWiring(controlAttrs: Readonly<Record<string, unknown>>, keepOwnName = false): Record<string, unknown> {
   const wiring: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(controlAttrs)) {
+    // 禁用、只读与校验状态由段位组按自己的值算，不拿字段那份盖掉
     if (!GROUP_OWN_STATE.has(key)) {
       wiring[key] = value
     }
@@ -51,6 +52,7 @@ export function endSegmentGroupWiring(controlAttrs: Readonly<Record<string, unkn
   }
   const endId = `${id}-end`
   const wiring: Record<string, unknown> = { id: endId }
+  // 字段给了哪几样状态就照抄哪几样
   for (const key of END_GROUP_WIRING) {
     if (controlAttrs[key] !== undefined) {
       wiring[key] = controlAttrs[key]

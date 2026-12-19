@@ -41,12 +41,14 @@ interface EditableTableRow {
 
 const { t } = useI18n()
 const rows = shallowRef<EditableTableRow[]>([])
+/** 刚交出去的那份明细，父级原样传回来时据此认出 */
 let lastEmittedValue: Record<string, unknown>[] | null = null
 const columns = computed(() => props.field.columns ?? [])
 
 watch(
   () => props.value,
   (value) => {
+    // 自己交出去又传回来的不重建各行，否则行标识全换，正在填的输入框会被重建
     if (value === lastEmittedValue) {
       lastEmittedValue = null
       return
@@ -88,6 +90,7 @@ function updateCell(rowIndex: number, column: PrintTableColumn, value: unknown):
   const target = rows.value[rowIndex]
   if (!target)
     return
+  // 在副本上改，再整行换掉：行列表是浅响应，原地改页面不会更新
   const nextData = clonePrintSampleRecord(target.data)
   setPrintSampleValue(nextData, column.field, value)
   rows.value = rows.value.map((row, index) => index === rowIndex
@@ -100,6 +103,7 @@ function updateCell(rowIndex: number, column: PrintTableColumn, value: unknown):
 function addRow(): void {
   const data: Record<string, unknown> = {}
   for (const column of columns.value) {
+    // 空白值按列类型定：布尔取 false，数字是没填，其余空串
     const value = column.inputType === 'boolean'
       ? false
       : column.inputType === 'number'
@@ -126,6 +130,7 @@ function duplicateRow(rowIndex: number): void {
     id: crypto.randomUUID(),
     data: clonePrintSampleRecord(source.data),
   }
+  // 副本插在原行后面
   rows.value = [
     ...rows.value.slice(0, rowIndex + 1),
     duplicate,

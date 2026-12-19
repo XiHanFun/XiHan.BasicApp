@@ -41,12 +41,14 @@ export function positionFormProblems(t: (key: string, values?: Record<string, un
   }
 }
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
 }
 
+/** 新建时的初值 */
 function emptyForm(): PositionForm {
   return {
     code: '',
@@ -115,10 +117,12 @@ export function usePositionEditor() {
 
   const isEdit = computed(() => mode.value === 'edit')
 
+  /** 重置表单，给了值的字段按给的填 */
   function reset(next: Partial<PositionForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
 
+  /** 打开新建弹窗 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -145,6 +149,7 @@ export function usePositionEditor() {
     submitting.value = true
     try {
       const current = editing.value
+      // 编辑不带编码（建好不改），新建不带状态（一律启用）
       if (mode.value === 'edit' && current) {
         await positionsApi.update({
           id: current.id,
@@ -162,6 +167,7 @@ export function usePositionEditor() {
           description: blankToNull(form.description),
         })
       }
+      // 走到这里才是保存成功；失败直接抛出，弹窗不关
       open.value = false
       return true
     }

@@ -20,6 +20,7 @@ export const ONLINE_SESSION_QUERY: PageQueryMapping = {
   filters: { browser: 'eq', os: 'eq', userId: 'eq' },
 }
 
+/** SchemaPage 的资源：分页与提交到导出中心 */
 export function onlineSessionsResource(): SchemaResource<OnlineSessionRow> {
   return {
     page: async params => toSchemaPageResult(await sessions.list(toPageRequest(params, ONLINE_SESSION_QUERY)), params),
@@ -69,6 +70,7 @@ export function sessionUserName(row: Pick<OnlineSessionRow, 'displayName' | 'use
   return row.displayName || row.userName || `#${row.userId}`
 }
 
+/** 在线会话的概览数字 */
 export function loadSessionSummary(): Promise<SessionSummary> {
   return sessions.summary({})
 }

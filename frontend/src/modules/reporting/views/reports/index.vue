@@ -45,6 +45,7 @@ const activeScope = ref<ReportListScope>(isPlatform.value ? 'Global' : 'Tenant')
 /** 能维护这一侧：租户维护自己的；平台维护全局报表要有全局管理权限。租户看全局报表只读 */
 const canMaintain = computed(() => activeScope.value === 'Tenant'
   || (isPlatform.value && accessStore.hasCode('reporting.reports.global-manage')))
+/** 租户正在看平台开放的全局报表：取数要加作用域筛选，列表只读 */
 const viewingGlobal = computed(() => !isPlatform.value && activeScope.value === 'Global')
 const currentScopeLabel = computed(() => activeScope.value === 'Tenant'
   ? t('reporting.reports.tenant_reports')
@@ -57,11 +58,15 @@ const scopeSwitchLabel = computed(() => t('reporting.reports.switch_scope_tip', 
   target: targetScopeLabel.value,
 }))
 
+// 平台与租户的身份变了，作用域跟着回到各自的缺省：平台看全局报表，租户看自己的
 watch(isPlatform, platform => activeScope.value = platform ? 'Global' : 'Tenant')
 
+// 设计器开着时离开页面：有未保存的改动先确认，不放弃就留在本页
 onBeforeRouteLeave(async () => !editorVisible.value || (await editorRef.value?.confirmDiscard()) !== false)
 
+/** 租户在「自己的报表」与「可用全局报表」之间切换 */
 function switchScope(): void {
+  // 平台只有全局报表，没有第二个作用域可切
   if (isPlatform.value)
     return
   activeScope.value = activeScope.value === 'Tenant'
@@ -69,8 +74,11 @@ function switchScope(): void {
     : 'Tenant'
 }
 
+/** SchemaPage 的行类型放宽成 object，回调里转成本页的行类型 */
 const asRow = (row: object) => row as ReportRow
+/** 正文类型的显示名 */
 const bodyTypeLabel = (value: string): string => t(`reporting.body_types.${value.toLowerCase()}`)
+/** 分类的显示名取字典，没分类为 -，字典里没有的编码原样显示 */
 function categoryLabel(code: null | string | undefined): string {
   return code
     ? categories.value.find(option => option.value === code)?.label ?? code
@@ -94,8 +102,10 @@ const statusOptions = computed(() => [
 
 /** 发布列：没发布过、最新版本、有未发布的改动 */
 function publishedText(row: ReportRow): string {
+  // 版本号 0 即从没发布过
   if (row.publishedVersion === 0)
     return t('reporting.reports.never_published')
+  // 发布过的再看草稿是否比最新版本有改动
   return row.draftDirty
     ? t('reporting.reports.draft_changed', { version: row.publishedVersion })
     : t('reporting.reports.published_as', { version: row.publishedVersion })
@@ -230,6 +240,7 @@ const REPORT_QUERY: PageQueryMapping = {
 const resource: SchemaResource<ReportRow> = {
   page: async (params) => {
     const request = toPageRequest(params, REPORT_QUERY)
+    // 搜索条件照常带上；不加作用域时后端缺省列自己这一侧的
     const filters = viewingGlobal.value
       ? [
           ...request.filters,
@@ -306,15 +317,18 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作：新建与编辑开元数据弹窗，设计与查看开设计器 */
 function onAction(payload: SchemaActionPayload): void {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 新建是页面级操作，没有行；详情留空，弹窗即按新建打开
   if (payload.key === 'create') {
     metadataDetail.value = null
     metadataVisible.value = true
     return
   }
+  // 其余操作都对着点中的那一行
   if (!row)
     return
   if (payload.key === 'edit')
@@ -329,6 +343,7 @@ function onAction(payload: SchemaActionPayload): void {
 
 /** 加载最新详情（并发戳）后打开编辑弹窗 */
 async function openMetadata(row: ReportRow): Promise<void> {
+  // 取到详情才开弹窗；报表已删或没有权限只提示，弹窗不开
   try {
     metadataDetail.value = await reports.get({ id: row.id })
     metadataVisible.value = true
@@ -341,6 +356,7 @@ async function openMetadata(row: ReportRow): Promise<void> {
 /** 元数据存好后刷新列表；新建的报表接着打开设计器 */
 function onMetadataSaved(detail: ReportDetail, created: boolean): void {
   void schemaPageRef.value?.reload()
+  // 编辑元数据到此为止，只有新建的要接着设计
   if (!created)
     return
   editorDetail.value = detail
@@ -349,6 +365,7 @@ function onMetadataSaved(detail: ReportDetail, created: boolean): void {
 
 /** 加载草稿后打开全屏设计器 */
 async function openEditor(row: ReportRow): Promise<void> {
+  // 取到草稿才开设计器，取不到只提示
   try {
     editorDetail.value = await reports.get({ id: row.id })
     editorVisible.value = true
@@ -360,6 +377,7 @@ async function openEditor(row: ReportRow): Promise<void> {
 
 /** 使用列表返回的并发戳执行启停，防止覆盖并行编辑 */
 async function toggleStatus(row: ReportRow): Promise<void> {
+  // 上一个启停或删除还没完，不重复提交
   if (actionLoading.value)
     return
   actionLoading.value = true
@@ -375,6 +393,7 @@ async function toggleStatus(row: ReportRow): Promise<void> {
     void schemaPageRef.value?.reload()
   }
   catch (error) {
+    // 期间别人改过，并发戳对不上也从这里报出来
     toast.danger((error as Error).message || t('reporting.reports.status_failed'))
   }
   finally {
@@ -391,6 +410,7 @@ function remove(row: ReportRow): void {
     content: t('reporting.reports.delete_confirm', { code: row.reportCode }),
     okText: t('common.actions.delete'),
     cancelText: t('common.actions.cancel'),
+    // 返回 false 让确认框留着，返回 true 才关
     onOk: async () => {
       if (actionLoading.value)
         return false

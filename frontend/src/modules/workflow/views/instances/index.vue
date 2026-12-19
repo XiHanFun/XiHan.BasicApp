@@ -30,6 +30,7 @@ const { t } = useI18n()
 const auth = useAuthStore()
 
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 让列表重新取数 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -62,6 +63,7 @@ const statusOptions = computed<{ label: string, value: WorkflowInstanceStatus }[
   },
 ])
 
+/** 状态的显示名，选项里没有的状态原样显示 */
 function statusLabel(status: WorkflowInstanceStatus) {
   return statusOptions.value.find(option => option.value === status)?.label ?? status
 }
@@ -80,6 +82,7 @@ function outcomeLabel(outcome: string) {
   }
 }
 
+/** 是不是运行中的实例，行操作据此显隐 */
 function isRunning(row: WorkflowInstanceRow) {
   return row.status === 'Running'
 }
@@ -322,13 +325,16 @@ const titles = computed(() => nodeTitles(detailData.value?.document))
 /** 等待里的用户任务能改派（要实例的执行权限，后端再判一次） */
 const canExecute = computed(() => auth.can('workflow.workflow-instances.execute'))
 
+/** 打开抽屉并装载这个实例的详情 */
 async function handleDetail(row: WorkflowInstanceRow) {
   detailVisible.value = true
   await loadDetail(row.id)
 }
 
+/** 取实例详情，打开抽屉与改派之后都走这里；取回来之前抽屉里显示加载中 */
 async function loadDetail(id: string) {
   detailLoading.value = true
+  // 清掉上一份：这次取失败时抽屉里不留着别的实例
   detailData.value = null
   try {
     detailData.value = await workflowInstances.get({ id })
@@ -341,7 +347,6 @@ async function loadDetail(id: string) {
   }
 }
 
-// ── 批量操作的结果 ─────────────────────────────────────────────
 // ── 带原因的操作（取消/终止/挂起） ──────────────────────────────
 /** 弹窗底部的确认钮靠这个 id 关联到表单，点它走表单提交 */
 const reasonFormId = useId()
@@ -351,6 +356,7 @@ const reasonAction = ref<'cancel' | 'terminate' | 'suspend'>('cancel')
 const reasonText = ref('')
 const reasonTarget = ref<WorkflowInstanceRow | null>(null)
 
+/** 打开填原因的弹窗，取消、终止与挂起共用，原因每次从空的开始 */
 function openReason(action: 'cancel' | 'terminate' | 'suspend', row: WorkflowInstanceRow) {
   reasonAction.value = action
   reasonText.value = ''
@@ -369,6 +375,7 @@ const reasonTitle = computed(() => {
   }
 })
 
+/** 确认取消、终止或挂起，原因可以不填；失败时弹窗留着 */
 async function handleReasonConfirm() {
   if (!reasonTarget.value)
     return
@@ -378,6 +385,7 @@ async function handleReasonConfirm() {
     reason: reasonText.value.trim() || null,
   }
   try {
+    // 取消与终止都结束实例，取消按定义做补偿、终止不做；挂起的之后还能恢复
     if (reasonAction.value === 'cancel')
       throwOnFailed(await workflowInstances.cancel(input))
     else if (reasonAction.value === 'terminate')
@@ -396,6 +404,7 @@ async function handleReasonConfirm() {
   }
 }
 
+/** 不用填原因的操作：重试让故障的实例从故障节点重跑，恢复让挂起的实例接着跑 */
 async function handleSimple(action: 'retry' | 'resume', row: WorkflowInstanceRow) {
   try {
     if (action === 'retry') {
@@ -424,15 +433,18 @@ const reassignInstanceId = ref<string | null>(null)
 const reassignTaskId = ref<string | null>(null)
 const reassignNodeTitle = ref<string | undefined>(undefined)
 
+/** 在详情抽屉的等待里点了改派：记下是哪条待办再开弹窗 */
 function openReassign(taskId: string, nodeId: string) {
   if (!detailData.value)
     return
   reassignInstanceId.value = detailData.value.instance.id
   reassignTaskId.value = taskId
+  // 定义里没给节点取名字就显示节点 id
   reassignNodeTitle.value = titles.value[nodeId] ?? nodeId
   reassignVisible.value = true
 }
 
+/** 改派之后刷新列表，并重新取抽屉里的详情 */
 function onReassigned() {
   reload()
   if (reassignInstanceId.value)
@@ -453,6 +465,7 @@ const signalFieldErrors = useFieldErrors({
   root: signalFormId,
 })
 
+/** 发布信号，等着它的实例接着跑；关联 ID 空着就不限是哪个实例，提示里带恢复了几处等待 */
 async function handleSignal() {
   if (!signalFieldErrors.check())
     return
@@ -475,12 +488,14 @@ async function handleSignal() {
   }
 }
 
+/** 列表的页面操作与行操作都从这里分派；行操作没带行就不处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
   switch (payload.key) {
     case 'signal':
+      // 每次都从空表单开始，上次的报错一并清掉
       signalForm.value = { name: '', correlationId: '', payload: '{}' }
       signalFieldErrors.clear()
       signalVisible.value = true
@@ -696,7 +711,7 @@ function onAction(payload: SchemaActionPayload) {
       :save-tone="reasonAction === 'terminate' ? 'danger' : 'warning'"
       :form-id="reasonFormId"
     >
-      <!-- 必填由提交处理器判定；这里不配 rules，错误文本槽位留着备用 -->
+      <!-- 原因可以不填，这里不配 rules；错误文本槽位留着备用 -->
       <XhFormRoot
         :id="reasonFormId"
         class="xh-edit-form-grid"

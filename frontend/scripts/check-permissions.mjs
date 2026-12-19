@@ -13,6 +13,7 @@ const SKIP = new Set(['node_modules', 'dist', 'contracts'])
 // 只认带权限语义的位置：permission: '…'、permission="…"、can('…')、hasPermission('…')；消息键（identity.users.title 之类）同为三段点分，不在这些位置不算
 const CODE = /(?:\bpermissions?\s*[:=]\s*|\b(?:can|hasPermission)\(\s*)['"`]([a-z][a-z0-9-]*\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*)['"`]/g
 
+/** 目录下要扫描的 .vue 与 .ts，逐层往下；跳过依赖、产物、生成的契约与类型声明 */
 function files(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(entry.name) || entry.name.startsWith('.'))

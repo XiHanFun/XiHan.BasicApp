@@ -38,6 +38,7 @@ const formName = ref<string | null>(null)
 
 const groups = computed(() => groupLaunches(launches.value, keyword.value))
 
+/** 取当前用户能发起的流程；表单模块关掉时 enabled 为假、列表为空 */
 async function load(): Promise<void> {
   loading.value = true
   try {
@@ -53,6 +54,7 @@ async function load(): Promise<void> {
   }
 }
 
+/** 打开这个流程的填表弹窗 */
 function open(name: string): void {
   formName.value = name
   formVisible.value = true
@@ -109,6 +111,7 @@ onMounted(() => {
     </template>
 
     <div class="launch-body">
+      <!-- 没有卡片时分三种提示：表单模块关掉了、没有能发起的流程、关键字没匹配上 -->
       <p v-if="!enabled" class="launch-empty">
         {{ t('workflow.launch.disabled') }}
       </p>

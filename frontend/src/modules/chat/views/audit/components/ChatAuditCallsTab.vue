@@ -41,6 +41,7 @@ const showCall = shallowRef(false)
 const call = shallowRef<ChatAuditCallRow | null>(null)
 const members = useAuditLoader((conversationId: string) => chatAudit.members({ conversationId }))
 
+/** SchemaPage 的行类型放宽过，回调里按本页签的行类型取用 */
 const asRow = (row: object) => row as ChatAuditCallRow
 
 const mediaOptions = computed<SelectOption[]>(() => MEDIAS.map(media => ({
@@ -220,6 +221,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 打开会话成员弹窗；取不到就收起并提示 */
 function openMembers(conversationId: string) {
   members.show(conversationId).catch((error: unknown) => {
     members.open.value = false
@@ -227,6 +229,7 @@ function openMembers(conversationId: string) {
   })
 }
 
+/** 行操作：看通话详情（行上已有，不再请求）或会话成员 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)

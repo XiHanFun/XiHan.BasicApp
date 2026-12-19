@@ -102,6 +102,7 @@ const steps = computed(() => [
 /** 已选文件受控为空：组件只当选择器用，重选不会因数量已满被拒 */
 const NO_FILES: File[] = []
 
+// 每次打开都从第一步开始，不留上一次的文件与核对报告
 watch(show, (value) => {
   if (value) {
     phase.value = 'upload'
@@ -115,6 +116,7 @@ watch(show, (value) => {
   }
 })
 
+/** 报错文案：问题详情取正文（已本地化），其余取错误消息 */
 function messageOf(error: unknown): string {
   return error instanceof ApiError
     ? error.detail
@@ -130,12 +132,14 @@ async function onFileAccept(details: { files: File[] }) {
   problem.value = null
   try {
     const uploaded = await uploadFile(file, { purpose: 'Plugin' })
+    // 包先传上去再交后端核对；升级时带上插件 ID，报告里才有与当前版本的对照
     const report = await pluginsApi.inspect({
       fileId: uploaded.id,
       pluginId: target.value?.id ?? null,
     })
     inspection.value = report
     fileId.value = uploaded.id
+    // 升级时先勾上原来批准过的可选授予，安装从全不勾开始
     chosenOptional.value = report.upgrade
       ? carriedOptional(report.optionalGrants, report.upgrade.grants)
       : []
@@ -149,18 +153,22 @@ async function onFileAccept(details: { files: File[] }) {
   }
 }
 
+/** 选的不是插件包，在这一步提示 */
 function onFileReject() {
   problem.value = t('plugins.installed.wizard.file_rejected')
 }
 
+/** 按批准的授予安装或升级，成功进入最后一步并通知列表 */
 async function install() {
   const report = inspection.value
   if (!report || !fileId.value)
     return
   busy.value = true
   problem.value = null
+  // 必需的授予一个不少，可选的只带勾上的
   const grants = approvedGrants(report.requiredGrants, report.optionalGrants, chosenOptional.value)
   try {
+    // 升级带并发戳、换掉当前版本；安装是新建，装好是停用的，要另外启用
     const response = target.value
       ? await pluginsApi.upgrade({
           id: target.value.id,

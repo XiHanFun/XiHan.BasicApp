@@ -112,6 +112,7 @@ export function chatAuditCallResource(): SchemaResource<ChatAuditCallRow> {
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 会话类型的文案 */
 export function conversationTypeLabel(t: Translate, type: ChatConversationType): string {
   switch (type) {
     case 'Group': return t('chat.type.group')
@@ -121,6 +122,7 @@ export function conversationTypeLabel(t: Translate, type: ChatConversationType):
   }
 }
 
+/** 消息类型的文案 */
 export function messageTypeLabel(t: Translate, type: ChatMessageType): string {
   switch (type) {
     case 'Image': return t('chat.audit.type_image')
@@ -140,6 +142,7 @@ export function messageTypeLabel(t: Translate, type: ChatMessageType): string {
  */
 export function auditContentText(t: Translate, type: ChatMessageType, content: null | string | undefined, conversationType: ChatConversationType): string {
   if (type === 'Record') {
+    // 解析不出的照原文显示，通话记录同理
     const chatRecord = parseChatRecord(content)
     return chatRecord
       ? `${chatRecordTitle(t, chatRecord)} · ${t('chat.record.count', { n: chatRecord.items.length })}`
@@ -154,6 +157,7 @@ export function auditContentText(t: Translate, type: ChatMessageType, content: n
     : content ?? ''
 }
 
+/** 通话状态的文案 */
 export function callStatusLabel(t: Translate, status: ChatCallStatus): string {
   switch (status) {
     case 'Ringing': return t('chat.audit.call_status_ringing')
@@ -162,6 +166,7 @@ export function callStatusLabel(t: Translate, status: ChatCallStatus): string {
   }
 }
 
+/** 通话结束原因的文案 */
 export function callEndReasonLabel(t: Translate, reason: ChatCallEndReason): string {
   switch (reason) {
     case 'Cancelled': return t('chat.audit.call_reason_cancelled')
@@ -192,6 +197,7 @@ export function callOutcomeTone(call: Pick<ChatAuditCall, 'endReason' | 'status'
   }
 }
 
+/** 通话参与者状态的文案 */
 export function participantStatusLabel(t: Translate, status: ChatCallParticipantStatus): string {
   switch (status) {
     case 'Invited': return t('chat.audit.participant_invited')
@@ -242,6 +248,7 @@ export function messageTypeTone(type: ChatMessageType): Tone {
   }
 }
 
+/** 会话成员角色的文案 */
 export function memberRoleLabel(t: Translate, role: ChatMemberRole): string {
   switch (role) {
     case 'Owner': return t('chat.role.owner')
@@ -269,6 +276,7 @@ export function useAuditLoader<TKey, TValue>(load: (key: TKey) => Promise<TValue
   const value = shallowRef<TValue | null>(null)
   let version = 0
 
+  /** 打开弹窗并取这一条：先清空上一条，期间又打开别的就不回写 */
   async function show(key: TKey): Promise<void> {
     const current = ++version
     value.value = null

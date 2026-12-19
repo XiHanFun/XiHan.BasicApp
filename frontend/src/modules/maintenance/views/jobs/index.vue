@@ -62,6 +62,7 @@ const schemaPageRef = ref<SchemaPageInstance | null>(null)
 /** 新建作业弹窗（页面操作） */
 const createVisible = ref(false)
 
+/** 按当前查询条件重新取列表 */
 function reloadJob() {
   void schemaPageRef.value?.reload()
 }
@@ -69,6 +70,7 @@ function reloadJob() {
 /** 行对象在 SchemaPage 边界为宽松类型，这里收敛回列表行 */
 const asRow = (row: unknown) => row as JobRow
 
+/** 布尔值的文案，没有值写 - */
 function formatBoolean(value?: boolean | null) {
   if (value === undefined || value === null) {
     return '-'
@@ -83,6 +85,7 @@ function primaryTrigger(row: JobRow) {
   return row.triggers[0]
 }
 
+/** 执行概况：触发器个数与已执行次数 */
 function execStats(row: JobRow) {
   return t('maintenance.jobs.exec_stats_value', { triggers: row.triggers.length, executed: row.executedCount })
 }
@@ -318,6 +321,7 @@ const schema = computed<PageSchema>(() => ({
 }))
 
 // ── 行/页面操作分发 ─────────────────────────────────────────────
+/** 按动作键分发；除新建外都要带着行才处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -369,6 +373,7 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailData = ref<JobRow | null>(null)
 
+/** 打开详情：抽屉先开，再按作业名取最新的一份 */
 async function handleDetail(row: JobRow) {
   detailVisible.value = true
   detailLoading.value = true
@@ -458,6 +463,7 @@ function jobRunRowProps(row: JobRunRow) {
   }
 }
 
+/** 打开一个作业的执行日志：筛选全部清空，从第一页取 */
 function handleLogs(row: JobRow) {
   logJob.value = row
   logStateFilter.value = null
@@ -469,6 +475,7 @@ function handleLogs(row: JobRow) {
   void loadJobRuns(1)
 }
 
+/** 换运行状态筛选，回到第一页重取 */
 function changeLogState(value: unknown) {
   logStateFilter.value = (value as JobRunState | null) ?? null
   void loadJobRuns(1)
@@ -484,6 +491,7 @@ function changeLogFailed(value: unknown) {
   void loadJobRuns(1)
 }
 
+/** 取执行日志；给了页码就翻到那一页，没给就取当前页 */
 async function loadJobRuns(page?: number) {
   if (!logJob.value) {
     return
@@ -519,13 +527,16 @@ async function loadJobRuns(page?: number) {
 const runDetailVisible = ref(false)
 const runDetail = ref<JobRunRow | null>(null)
 
+/** 打开一次运行的详情 */
 function handleRunDetail(row: JobRunRow) {
   runDetail.value = row
   runDetailVisible.value = true
 }
 
 // ── 行操作：立即执行 / 启停 ─────────────────────────────────────
+/** 立即执行一次，先确认 */
 function handleTrigger(row: JobRow) {
+  // 正在运行的不再触发，只提示
   if (isRunning(row)) {
     toast.warning(t('maintenance.jobs.running_cannot_trigger'))
     return
@@ -537,6 +548,7 @@ function handleTrigger(row: JobRow) {
     content: actionConfirmText(t, t('maintenance.jobs.trigger_immediate'), row.title),
     okText: t('common.actions.confirm'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后触发并刷新列表；失败只提示 */
     onOk: async () => {
       try {
         // 排进一个一次性的手动触发器，由任一节点执行、不等结果；结果在执行日志里
@@ -551,7 +563,9 @@ function handleTrigger(row: JobRow) {
   })
 }
 
+/** 启停切换，先确认 */
 function handleToggleStatus(row: JobRow) {
+  // 正在运行的不给切，只提示
   if (isRunning(row)) {
     toast.warning(t('maintenance.jobs.running_cannot_toggle'))
     return
@@ -563,6 +577,7 @@ function handleToggleStatus(row: JobRow) {
     content: statusConfirmText(t, enabled, row.title),
     okText: t('common.actions.confirm'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后切换并刷新列表；失败只提示 */
     onOk: async () => {
       try {
         // 启用即恢复、停用即暂停（停用的作业不再按计划触发，正在运行的不受影响）
@@ -580,6 +595,7 @@ function handleToggleStatus(row: JobRow) {
 }
 
 // ── 行操作：删除运行时作业 ───────────────────────────────────
+/** 删除一个运行时登记的作业；后端拒绝的按原因提示 */
 async function handleDelete(row: JobRow) {
   try {
     await deleteJob(row.name)
@@ -595,6 +611,7 @@ async function handleDelete(row: JobRow) {
 const rescheduleVisible = ref(false)
 const rescheduleTarget = ref<JobRow | null>(null)
 
+/** 打开修改计划弹窗；计划触发器不止一个的改不了，只提示 */
 function handleReschedule(row: JobRow) {
   // 行内动作已按触发器个数禁用；详情抽屉的入口同样走这里
   if (!canReschedule(row)) {
@@ -607,10 +624,12 @@ function handleReschedule(row: JobRow) {
   rescheduleVisible.value = true
 }
 
+/** 改完计划后刷新列表 */
 function onRescheduled() {
   reloadJob()
 }
 
+/** 恢复成代码里的计划，先确认 */
 function handleRestore(row: JobRow) {
   void dialog.confirm({
     badge: 'warning',
@@ -618,6 +637,7 @@ function handleRestore(row: JobRow) {
     content: t('maintenance.jobs.restore_confirm', { name: row.title }),
     okText: t('common.actions.confirm'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后恢复并刷新列表；失败只提示 */
     onOk: async () => {
       try {
         // 丢弃运行时改过的计划、按代码定义重新登记，暂停状态保留；没有代码定义的逐项报错

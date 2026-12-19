@@ -60,10 +60,12 @@ const WIDGET_PLACEMENTS: readonly WidgetPlacement[] = ['auto', 'header', 'floati
  */
 function readWidgetPlacement(key: string, legacyKey: string): WidgetPlacement {
   const stored = LocalStorage.get<string>(key)
+  // 存过合法的值就直接用
   if (stored && (WIDGET_PLACEMENTS as readonly string[]).includes(stored)) {
     return stored as WidgetPlacement
   }
   const legacy = LocalStorage.get<boolean>(legacyKey)
+  // 显示开关关掉过的算隐藏，其余按自动
   const migrated: WidgetPlacement = legacy === false
     ? 'hidden'
     : 'auto'

@@ -197,6 +197,7 @@ watch(() => selected.value.join('\u0000'), () => {
 let timer: ReturnType<typeof setTimeout> | undefined
 let lastSearched = ''
 
+// 打字停够 debounce 才发检索，同一串不重复发
 watch(keyword, (next) => {
   clearTimeout(timer)
   timer = setTimeout(() => {
@@ -210,6 +211,7 @@ watch(keyword, (next) => {
 
 onBeforeUnmount(() => clearTimeout(timer))
 
+/** 选中值变化：键还原成原类型再上抛，单选只抛一个值，清空为 null */
 function onValueChange(next: string[]): void {
   const restored = next.map(key => restore(key))
   if (props.multiple) {
@@ -224,6 +226,7 @@ function onInputValueChange(details: { inputValue: string }): void {
   draft.value = details.inputValue
 }
 
+/** 收起下拉：没选中候选的字不留 */
 function onOpenChange(details: { open: boolean }): void {
   // 自填时收起不收字：Tab 离开是先收起再失焦，字在收起时没了，失焦提交的就是旧文字
   // 打的字由组件库在回车 / 失焦时收成值，值一换下面的 watch 自然复位
@@ -235,6 +238,7 @@ function onOpenChange(details: { open: boolean }): void {
 /** 焦点离开整个控件才复位：收起态失焦不发 open-change，没提交的字也要收回去 */
 function onInputBlur(event: FocusEvent): void {
   const root = (event.currentTarget as HTMLElement | null)?.closest('[data-scope="combobox"][data-part="root"]')
+  // 焦点只是挪到控件里的别处（如标签的删除钮），不算离开
   if (root && event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) {
     return
   }

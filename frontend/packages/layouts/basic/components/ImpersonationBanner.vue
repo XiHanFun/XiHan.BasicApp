@@ -36,6 +36,7 @@ const targetName = computed(() => {
 })
 const impersonatorName = computed(() => userStore.userInfo?.impersonatorUserName || '')
 
+/** 退出模仿：成功会整页重建；失败时在岛上用轻提示，在横幅上就地显示 */
 async function stop() {
   errorMessage.value = ''
   try {
@@ -52,6 +53,7 @@ async function stop() {
 
 let island: IslandHandle | null = null
 
+// 灵动岛开着就把模仿状态常驻上去，关掉或不在模仿就撤下
 watch([
   onIsland,
   targetName,
@@ -81,6 +83,7 @@ watch([
   })
 }, { immediate: true })
 
+// 卸载：把岛上的状态撤掉
 onBeforeUnmount(() => {
   island?.dismiss()
   island = null

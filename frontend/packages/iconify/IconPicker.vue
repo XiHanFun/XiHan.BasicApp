@@ -47,8 +47,10 @@ const activePrefix = ref('lucide')
 const searchKeyword = ref('')
 const iconNames = ref<string[]>([])
 const loading = ref(false)
+/** 各图标集的名称列表，装过一次就留着，来回切页签不再等 */
 const iconNamesCache: Record<string, string[]> = {}
 
+/** 当前图标集里名称含搜索词的图标；没有搜索词即全部 */
 const displayIcons = computed(() => {
   const kw = searchKeyword.value.trim().toLowerCase()
   if (!kw) {
@@ -57,6 +59,7 @@ const displayIcons = computed(() => {
   return iconNames.value.filter(name => name.toLowerCase().includes(kw))
 })
 
+/** 当前值补全成「图标集:名称」，触发钮据此显示图标 */
 const currentIconId = computed(() => {
   const v = props.modelValue?.trim()
   if (!v) {
@@ -67,6 +70,7 @@ const currentIconId = computed(() => {
     : `lucide:${v}`
 })
 
+/** 列出当前图标集的全部图标，没装过的先装 */
 async function loadIcons() {
   const prefix = activePrefix.value
   if (iconNamesCache[prefix]) {
@@ -78,17 +82,20 @@ async function loadIcons() {
   try {
     const names = await loadIconNames(prefix)
     iconNamesCache[prefix] = names
+    // 等待期间已切到别的图标集：只缓存，不盖掉正在看的列表
     if (activePrefix.value === prefix) {
       iconNames.value = names
     }
   }
   finally {
+    // 加载状态同理，归最后切到的那个图标集管
     if (activePrefix.value === prefix) {
       loading.value = false
     }
   }
 }
 
+// 切图标集、打开弹窗时都取一遍列表，缓存过的立即显示
 watch(activePrefix, loadIcons, { immediate: true })
 watch(visible, (v) => {
   if (v) {
@@ -109,6 +116,7 @@ const {
   reveal: revealSet,
 } = useScrollStrip(setsViewport)
 
+/** 把选中的图标集页签滚进可视区；等 DOM 更新后才找得到它 */
 async function revealActiveSet() {
   await nextTick()
   revealSet(setsViewport.value?.querySelector('[role="tab"][aria-selected="true"]'))
@@ -116,23 +124,27 @@ async function revealActiveSet() {
 
 watch([setsViewport, activePrefix], revealActiveSet, { flush: 'post' })
 
+/** 选中一个图标：写回完整的「图标集:名称」并收起弹窗 */
 function handleSelect(name: string) {
   const id = `${activePrefix.value}:${name}`
   emit('update:modelValue', id)
   visible.value = false
 }
 
+/** 切换图标集；没有选中项的回调不理会 */
 function handleTabChange(prefix: string | null) {
   if (prefix) {
     activePrefix.value = prefix
   }
 }
 
+/** 打开弹窗，清掉上次的搜索词 */
 function openPicker() {
   visible.value = true
   searchKeyword.value = ''
 }
 
+/** 清空已选图标并收起弹窗 */
 function handleClear() {
   emit('update:modelValue', '')
   visible.value = false

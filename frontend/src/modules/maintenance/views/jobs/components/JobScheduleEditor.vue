@@ -62,6 +62,7 @@ watch(() => props.expression, (value) => {
   }
 }, { immediate: true })
 
+/** 把当前种类的计划写成文本上抛；间隔没填或不是正数时为空串 */
 function emitCurrent() {
   emitted = kind.value === 'cron'
     ? cron.value
@@ -71,6 +72,7 @@ function emitCurrent() {
   emit('update:expression', emitted)
 }
 
+/** 在 Cron 与间隔之间切换，换上那一边已填的内容 */
 function onKind(value: unknown) {
   kind.value = value === 'interval'
     ? 'interval'
@@ -78,11 +80,13 @@ function onKind(value: unknown) {
   emitCurrent()
 }
 
+/** 改 Cron 表达式 */
 function onCron(value: string) {
   cron.value = value
   emitCurrent()
 }
 
+/** 改间隔秒数 */
 function onSeconds(value: number | null) {
   seconds.value = value
   emitCurrent()

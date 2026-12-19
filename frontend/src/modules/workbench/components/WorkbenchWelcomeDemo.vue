@@ -49,6 +49,7 @@ const layout = ref(0)
 /** 正被拎起来的那一块 */
 const lifted = ref<null | Tile>(null)
 
+/** 这一块在当前排法里的位置与大小，按百分比铺在画板上 */
 function box(tile: Tile) {
   const [x, y, w, h] = LAYOUTS[layout.value]![tile]
   return {

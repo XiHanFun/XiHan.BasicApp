@@ -23,6 +23,7 @@ export function useAuthNotice(tone: 'danger' | 'warning') {
   let id: null | string = null
   let content: (() => AuthNoticeContent) | null = null
 
+  /** 撤下当前的提示 */
   function hide(): void {
     if (id)
       toast.dismiss(id)
@@ -30,6 +31,7 @@ export function useAuthNotice(tone: 'danger' | 'warning') {
     content = null
   }
 
+  /** 换上一条常驻提示；给了动作就带按钮 */
   function show(next: () => AuthNoticeContent, onAction?: () => void): void {
     hide()
     const { title, ...rest } = next()
@@ -37,6 +39,7 @@ export function useAuthNotice(tone: 'danger' | 'warning') {
     id = toast[tone](title, {
       ...rest,
       duration: 0,
+      // 点了按钮提示会自己收起，先忘掉它再跑动作
       onAction: onAction && (() => {
         id = null
         content = null
@@ -45,6 +48,7 @@ export function useAuthNotice(tone: 'danger' | 'warning') {
     })
   }
 
+  // 切换语言时用当前语言重写文案
   watch(locale, () => {
     if (id && content)
       toast.update(id, content())

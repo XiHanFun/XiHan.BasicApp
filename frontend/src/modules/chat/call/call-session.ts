@@ -48,9 +48,13 @@ export class ChatCallSession {
   private readonly peer: RTCPeerConnection
   private readonly options: ChatCallSessionOptions
   private readonly tracks: ChatCallTracks
+  /** 远端描述设好之前先到的候选 */
   private readonly pendingCandidates: RTCIceCandidateInit[] = []
+  /** 远端描述设好了没有，设好之后候选才加得进去 */
   private remoteDescribed = false
+  /** 已经关掉：之后的信令、事件与排队的步骤都不再处理 */
   private closed = false
+  /** 信令队列的队尾，后来的接在它后面做 */
   private queue: Promise<void> = Promise.resolve()
 
   constructor(options: ChatCallSessionOptions) {
@@ -72,6 +76,7 @@ export class ChatCallSession {
         })
       }
     }
+    // 轨道属于哪一位看收发器的次序：两端留位的次序相同
     this.peer.ontrack = (event) => {
       const slot = CHAT_CALL_SLOTS[this.peer.getTransceivers().indexOf(event.transceiver)]
       if (slot && !this.closed) {
@@ -98,6 +103,7 @@ export class ChatCallSession {
   handle(signal: ChatCallSignal): Promise<void> {
     return this.enqueue(async () => {
       switch (signal.type) {
+        // 应答的一方：设好远端描述，往各位挂上本端轨道，再回 answer
         case 'offer': {
           await this.describeRemote({ type: 'offer', sdp: signal.sdp })
           await this.occupySlots()
@@ -106,9 +112,11 @@ export class ChatCallSession {
           this.options.send({ type: 'answer', sdp: answer.sdp ?? '' })
           break
         }
+        // 出 offer 的一方收到应答，会话描述交换完成
         case 'answer':
           await this.describeRemote({ type: 'answer', sdp: signal.sdp })
           break
+        // 远端描述还没设好时加不进去，先存着
         case 'candidate':
           if (this.remoteDescribed) {
             await this.addCandidate(signal.candidate)
@@ -128,6 +136,7 @@ export class ChatCallSession {
    * 应答的一方在对端的 offer 到之前还没有位：先记着，应答时一并挂上
    */
   setTrack(slot: ChatCallSlot, track: MediaStreamTrack | null): Promise<void> {
+    // 先记下最新的轨道，轮到这一步时挂的是那一刻记着的
     this.tracks[slot] = track
     return this.enqueue(async () => {
       const transceiver = this.peer.getTransceivers()[CHAT_CALL_SLOTS.indexOf(slot)]
@@ -142,6 +151,7 @@ export class ChatCallSession {
     if (this.closed) {
       return
     }
+    // 先立标记再摘回调，排队中的步骤与迟到的事件都不再处理
     this.closed = true
     this.peer.onicecandidate = null
     this.peer.ontrack = null
@@ -155,12 +165,14 @@ export class ChatCallSession {
     for (const [index, slot] of CHAT_CALL_SLOTS.entries()) {
       const transceiver = transceivers[index]
       if (transceiver) {
+        // 由 offer 带出来的位缺省只收不发
         transceiver.direction = 'sendrecv'
         await transceiver.sender.replaceTrack(this.tracks[slot] ?? null)
       }
     }
   }
 
+  /** 设好远端描述，再把先到的候选补加上 */
   private async describeRemote(description: RTCSessionDescriptionInit): Promise<void> {
     await this.peer.setRemoteDescription(description)
     this.remoteDescribed = true
@@ -186,6 +198,7 @@ export class ChatCallSession {
         await step()
       }
     })
+    // 队列自己吞掉失败，后面的才接得上；返回给调用方的那个照样失败
     this.queue = run.catch(() => {})
     return run
   }

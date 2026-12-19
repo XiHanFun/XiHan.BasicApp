@@ -23,6 +23,7 @@ const LOCALES = [
 const SCAN = ['src', 'packages']
 const SKIP = new Set(['node_modules', 'dist', 'contracts'])
 
+/** 读一份语言文件：内容是「export default { … }」的字面量对象，去掉导出语句直接求值，不走模块加载 */
 function loadModule(path) {
   let text = readFileSync(path, 'utf8')
   text = text.replace(/^\s*export\s+default\s*/m, '').trim().replace(/;$/, '')
@@ -30,6 +31,7 @@ function loadModule(path) {
   return (0, eval)(`(${text})`)
 }
 
+/** 嵌套的文案对象 → 点分键的集合，只收叶子 */
 function flatten(value, prefix = '', out = new Set()) {
   for (const [key, child] of Object.entries(value)) {
     const path = prefix
@@ -42,6 +44,7 @@ function flatten(value, prefix = '', out = new Set()) {
   return out
 }
 
+/** 目录下要扫描的 .vue 与 .ts，逐层往下；跳过依赖、产物、生成的契约与类型声明 */
 function files(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(entry.name) || entry.name.startsWith('.'))

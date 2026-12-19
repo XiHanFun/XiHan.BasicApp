@@ -14,6 +14,7 @@ export type AsyncOptionsLoader<T> = () => Promise<ReadonlyArray<T>>
 /** 在途请求：同一加载器并发调用只发一次，结束即移除（不跨页面缓存，免得关联数据改了还读旧的） */
 const inflight = new Map<AsyncOptionsLoader<unknown>, Promise<ReadonlyArray<unknown>>>()
 
+/** 取出能显示的错误文字；抛出来的不是 Error 就转成字符串 */
 function reasonOf(error: unknown): string {
   return error instanceof Error && error.message
     ? error.message
@@ -36,6 +37,7 @@ export function loadAsyncOptions<T>(loader: AsyncOptionsLoader<T>): Promise<Read
         throw error
       })
       .finally(() => {
+        // 只在途中共用，结果不缓存：下次调用重新取
         inflight.delete(loader)
       })
     inflight.set(loader, pending)

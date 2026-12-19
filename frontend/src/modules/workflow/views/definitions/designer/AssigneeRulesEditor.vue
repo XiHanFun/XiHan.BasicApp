@@ -36,7 +36,9 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const rules = computed(() => readRules(props.value))
+/** 角色、部门、岗位的候选，取到之前为 null */
 const directory = ref<OrganizationDirectory | null>(null)
+/** 候选取不到：下拉里说明原因，已选的规则照常保留 */
 const directoryFailed = ref(false)
 
 const typeOptions = computed(() => ASSIGNEE_RULE_TYPES.map(meta => ({
@@ -50,12 +52,14 @@ const expressionPlaceholder = computed(() => props.variables?.length
     })
   : t('workflow.designer.rule.expression_placeholder'))
 
+/** 交回改好的规则，一条都没有时交 null，属性随之去掉 */
 function emitRules(next: AssigneeRule[]) {
   emit('update:value', next.length > 0
     ? next
     : null)
 }
 
+/** 改第 index 条规则里的几项 */
 function updateRule(index: number, patch: Partial<AssigneeRule>) {
   emitRules(rules.value.map((rule, current) => current === index
     ? {
@@ -65,18 +69,22 @@ function updateRule(index: number, patch: Partial<AssigneeRule>) {
     : rule))
 }
 
+/** 换规则类型 */
 function changeType(index: number, type: string | number | (string | number)[] | null) {
   if (typeof type !== 'string' || !type)
     return
+  // 各类型的参数不通用，换了类型就按新类型重来，不带原来的值
   emitRules(rules.value.map((rule, current) => current === index
     ? createRule(type)
     : rule))
 }
 
+/** 去掉第 index 条规则 */
 function removeRule(index: number) {
   emitRules(rules.value.filter((_, current) => current !== index))
 }
 
+/** 在末尾加一条规则，先按角色，类型再改 */
 function addRule() {
   emitRules([
     ...rules.value,
@@ -84,6 +92,7 @@ function addRule() {
   ])
 }
 
+/** 选择器交回的单值、多值或空，统一成文字数组 */
 function toValues(value: string | number | (string | number)[] | null): string[] {
   if (value === null || value === undefined)
     return []
@@ -92,10 +101,12 @@ function toValues(value: string | number | (string | number)[] | null): string[]
     : [value]).map(item => String(item))
 }
 
+/** 这条规则用哪种参数编辑器；后端另外注册的类型前端不认识，为 unknown */
 function editorOf(rule: AssigneeRule) {
   return ASSIGNEE_RULE_TYPE_MAP[rule.type]?.editor ?? 'unknown'
 }
 
+/** 按编辑器给出角色、岗位或部门的候选，清单没到时为空 */
 function organizationOptions(rule: AssigneeRule) {
   const editor = editorOf(rule)
   if (!directory.value)

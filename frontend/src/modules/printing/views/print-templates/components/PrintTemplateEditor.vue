@@ -65,6 +65,7 @@ const {
   updatePrinterPreference,
 } = usePrintTemplateEditor(props, emit)
 
+/** 画布实例，用来刷新宿主命令 */
 const canvasRef = shallowRef<InstanceType<typeof DesignerCanvas> | null>(null)
 
 /** 画布实例交给编辑会话（保存、预览要读设计），另留一份刷新宿主命令 */

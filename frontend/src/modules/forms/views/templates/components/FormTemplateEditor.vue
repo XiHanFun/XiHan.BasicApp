@@ -60,6 +60,7 @@ const hostExtension = createFormHostExtension({
   publish: () => void publish(),
 })
 
+// 打开或换了模板：从这份详情重新开始；设计器已经挂着就直接载入
 watch(() => [props.show, props.detail] as const, ([show, detail]) => {
   if (show) {
     current.value = detail
@@ -87,6 +88,7 @@ watch([
   locale,
 ], () => designerRef.value?.requestUpdate())
 
+/** 把草稿解析后交给设计器；解析不了只提示，设计器里保持原样 */
 function load(designer: XhFormDesigner): void {
   if (!current.value)
     return
@@ -98,6 +100,7 @@ function load(designer: XhFormDesigner): void {
   }
 }
 
+/** 设计器报出有没有未保存的修改 */
 function onDirtyChange(event: Event): void {
   dirty.value = (event as FormDesignerEventMap['dirty-change']).detail.dirty
 }
@@ -109,6 +112,7 @@ function onDirtyChange(event: Event): void {
 async function save(): Promise<boolean> {
   const designer = designerRef.value
   const detail = current.value
+  // 正在保存，或设计器、模板还没就绪
   if (saving.value || !designer || !detail)
     return false
   const errors = designer.validate().filter(issue => issue.severity === 'error')
@@ -119,6 +123,7 @@ async function save(): Promise<boolean> {
   saving.value = true
   try {
     const saved = await formTemplates.update(toFormTemplateUpdateInput(detail, toFormTemplateForm(detail), JSON.stringify(designer.schema)))
+    // 换成后端返回的那份，下次保存与发布才带着新的并发戳
     current.value = saved
     designer.markSaved()
     toast.success(t('forms.templates.save_success'))
@@ -136,6 +141,7 @@ async function save(): Promise<boolean> {
 
 /** 有未保存的修改先存，再确认发布当前草稿；发布出的版本不再改动 */
 async function publish(): Promise<void> {
+  // 正在发布不重复点；有改动先存，没存成就停在这里
   if (publishing.value || (dirty.value && !(await save())))
     return
   const detail = current.value
@@ -152,6 +158,7 @@ async function publish(): Promise<void> {
     return
   publishing.value = true
   try {
+    // 带着并发戳发布：期间被别人改过的由后端拒绝
     const published = await formTemplates.publish({ id: detail.id, concurrencyStamp: detail.concurrencyStamp })
     current.value = published
     toast.success(t('forms.templates.publish_success', { version: published.publishedVersion }))
@@ -167,6 +174,7 @@ async function publish(): Promise<void> {
 
 /** 返回是否允许丢弃未保存的修改，供关闭与路由离开守卫复用 */
 function confirmDiscard(): Promise<boolean> {
+  // 没打开或没有改动，不用问直接放行
   if (!props.show || !dirty.value)
     return Promise.resolve(true)
   return dialog.confirm({
@@ -178,6 +186,7 @@ function confirmDiscard(): Promise<boolean> {
   })
 }
 
+/** 弹窗开关的请求：打开直接放行，关闭要先确认丢弃未保存的修改 */
 async function requestVisible(value: boolean): Promise<void> {
   if (value || await confirmDiscard())
     emit('update:show', value)

@@ -25,10 +25,12 @@ const resource = telegramBotResource()
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取列表，保存、启停与删除成功后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as TelegramBotRow
 const statusOptions = computed<SelectOption[]>(() => enabledOptions(t))
 /** 兜底回复的搜索选项：后端按 `enableFallbackReply eq true / false` 精确匹配 */
@@ -161,13 +163,16 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 启停前的确认文案：按这行现在的状态问停用还是启用 */
 function toggleConfirmText(row: TelegramBotRow): string {
   return row.isEnabled
     ? t('notification.telegram_bots.message.disable_content', { name: row.name })
     : t('notification.telegram_bots.message.enable_content', { name: row.name })
 }
 
+/** 分发页面与行操作；声明了 confirm 的 SchemaPage 已先问过，到这里就是确认过的 */
 function onAction(payload: SchemaActionPayload) {
+  // 新建是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -208,6 +213,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开新建弹窗：表单、令牌占位与报错都回到初始 */
 function openCreate() {
   Object.assign(form, emptyTelegramBotForm())
   editingHasToken.value = false
@@ -215,10 +221,13 @@ function openCreate() {
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗，按最新详情回填 */
 async function openEdit(row: TelegramBotRow) {
+  // 列表里的行可能已经过时，先取一份最新的；取不到就不开弹窗
   try {
     const current = await telegramBotsApi.get({ id: row.id })
     Object.assign(form, toTelegramBotForm(current))
+    // 令牌不回显，只知道存没存过，占位提示据此说明留空的含义
     editingHasToken.value = current.hasToken
     fieldErrors.clear()
     modalVisible.value = true
@@ -228,11 +237,14 @@ async function openEdit(row: TelegramBotRow) {
   }
 }
 
+/** 保存：新建或整体修改，成功才关弹窗 */
 async function onSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!fieldErrors.check())
     return
   submitting.value = true
   try {
+    // 有 ID 是编辑，没有是新建
     if (form.id)
       await telegramBotsApi.update(toUpdateBody({ ...form, id: form.id }))
     else
@@ -242,6 +254,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
+    // 后端拒绝时弹窗不关，填好的内容还在，改完可以再提交
     toast.danger(errorText(error) || t('notification.telegram_bots.message.save_failed'))
   }
   finally {
@@ -250,8 +263,10 @@ async function onSubmit() {
 }
 
 // ── 启停 / 删除 ─────────────────────────────────────────────────
+/** 切换启停 */
 async function toggleStatus(row: TelegramBotRow) {
   try {
+    // 没有单独的启停接口，资源里取最新一份、改掉启用状态再整体保存
     await resource.updateStatus?.(row.id, !row.isEnabled)
     toast.success(t('notification.telegram_bots.message.status_updated'))
     reload()
@@ -261,7 +276,9 @@ async function toggleStatus(row: TelegramBotRow) {
   }
 }
 
+/** 删除一个机器人 */
 async function removeRow(row: TelegramBotRow) {
+  // 批量接口逐项返回结果，被拒时资源把原因抛成错误，走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('notification.telegram_bots.message.delete_success'))

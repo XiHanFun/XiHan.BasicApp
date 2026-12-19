@@ -39,10 +39,12 @@ const submitting = ref(false)
 
 const options = computed(() => returnOptions(t, props.task))
 
+// 换了待办重新选缺省目标，即列表里的第一个
 watch(() => props.task, () => {
   target.value = options.value[0]?.value ?? null
 }, { immediate: true })
 
+/** 提交退回 */
 async function submit() {
   const nodeId = target.value
   if (!nodeId)
@@ -54,6 +56,7 @@ async function submit() {
     const result = toStarter
       ? await tasks.return({ id: props.task.taskId, toStarter: true, comment })
       : await tasks.return({ id: props.task.taskId, targetNodeId: nodeId, comment })
+    // 退回已经生效，是流程往下走时出了故障
     if (result.faultMessage)
       toast.warning(t('workflow.approvals.warn_faulted', { message: result.faultMessage }))
     else if (toStarter)

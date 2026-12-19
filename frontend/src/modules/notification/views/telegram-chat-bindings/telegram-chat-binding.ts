@@ -26,16 +26,19 @@ export const VALID_MINUTES = { min: 1, max: 10080, fallback: 60 } as const
 /** 行的显示状态：没用掉且过了到期时间的绑定码单独算「已过期」 */
 export type BindingDisplayStatus = 'active' | 'awaiting' | 'code_issued' | 'expired'
 
+/** 由后端状态算出显示状态；过期不是后端状态，按绑定码的到期时间在这里判断 */
 export function bindingDisplayStatus(row: Pick<TelegramChatBindingRow, 'codeExpiresAt' | 'status'>, now: Date = new Date()): BindingDisplayStatus {
   switch (row.status) {
     case 'Active': return 'active'
     case 'AwaitingConfirmation': return 'awaiting'
+    // 码发出后没人用，到期即作废
     case 'CodeIssued': return new Date(row.codeExpiresAt).getTime() <= now.getTime()
       ? 'expired'
       : 'code_issued'
   }
 }
 
+/** 显示状态的文案 */
 export function bindingStatusLabel(t: Translate, status: BindingDisplayStatus): string {
   switch (status) {
     case 'active': return t('notification.telegram_chat_bindings.status.active')
@@ -45,6 +48,7 @@ export function bindingStatusLabel(t: Translate, status: BindingDisplayStatus): 
   }
 }
 
+/** 显示状态的配色：已生效绿、等人确认黄、码待使用蓝、已过期中性 */
 export function bindingStatusTone(status: BindingDisplayStatus): Tone {
   switch (status) {
     case 'active': return 'success'
@@ -56,6 +60,7 @@ export function bindingStatusTone(status: BindingDisplayStatus): Tone {
 
 /** 群的显示：有群名称带上 chat ID，还没绑群为空 */
 export function chatLabel(row: Pick<TelegramChatBindingRow, 'chatId' | 'chatTitle'>): string {
+  // 绑定码还没在群里用过，不知道是哪个群
   if (row.chatId == null)
     return ''
   return row.chatTitle
@@ -72,6 +77,7 @@ export interface TelegramChatBindingForm {
   remark: string
 }
 
+/** 生成绑定码的初值，有效期取缺省分钟数 */
 export function emptyTelegramChatBindingForm(): TelegramChatBindingForm {
   return {
     botId: null,

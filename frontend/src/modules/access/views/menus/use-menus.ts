@@ -31,6 +31,7 @@ export const MENU_STATUSES: readonly MenuStatus[] = ['Active', 'Disabled']
 /** 运营节点的编码存为 custom.<名>（后端补前缀） */
 export const CUSTOM_CODE_PREFIX = 'custom.'
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -55,10 +56,12 @@ const LOCAL_FILTERS = new Set([
   'isCustomized',
 ])
 
+/** 搜索条件算不算没填 */
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
 }
 
+/** 「是 / 否」条件与节点的布尔值是否相符；搜索框交来的可能是布尔，也可能是字符串 */
 function matchesBoolean(value: unknown, actual: boolean): boolean {
   return String(value) === String(actual)
 }
@@ -76,12 +79,14 @@ export function filterMenuTree(nodes: readonly MenuRow[], params: Pick<SchemaQue
     if (!LOCAL_FILTERS.has(field))
       throw new Error(`搜索字段 ${field} 没有登记菜单树的本地筛选`)
   }
+  // 没有条件就显示整棵树
   if (active.length === 0)
     return [...nodes]
   const filters = Object.fromEntries(active)
   const keyword = isBlank(filters.keyword)
     ? null
     : String(filters.keyword).trim().toLowerCase()
+  /** 节点自己是否满足全部条件 */
   const matches = (node: MenuRow): boolean => {
     if (keyword !== null && ![
       titleOf(node),
@@ -99,6 +104,7 @@ export function filterMenuTree(nodes: readonly MenuRow[], params: Pick<SchemaQue
       return false
     return isBlank(filters.isCustomized) || matchesBoolean(filters.isCustomized, node.isCustomized)
   }
+  /** 自下而上筛：自己命中，或还有下级留下的，就留下 */
   const walk = (list: readonly MenuRow[]): MenuRow[] => list.flatMap((node) => {
     const children = walk(node.children)
     return matches(node) || children.length > 0
@@ -118,6 +124,7 @@ export function filterMenuTree(nodes: readonly MenuRow[], params: Pick<SchemaQue
 export function menusResource(titleOf: (node: MenuRow) => string, onLoaded: (nodes: MenuRow[]) => void = () => {}): SchemaResource<MenuRow> {
   return {
     tree: async (params: SchemaQueryParams) => {
+      // 先把整棵树交出去，再按条件筛出要显示的
       const { items } = await menusApi.list({})
       onLoaded(items)
       return filterMenuTree(items, params, titleOf)
@@ -181,6 +188,7 @@ export function menuProblems(t: Translate, form: MenuForm, state: { isEdit: bool
   }
 }
 
+/** 新建时的缺省值 */
 function emptyForm(): MenuForm {
   return {
     kind: 'Directory',
@@ -220,6 +228,7 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
   /** 子页面不能离开登记的父页面；其余节点的所属目录都可以改 */
   const parentLocked = computed(() => editing.value !== null && isChildPage(editing.value))
 
+  /** 表单回到缺省值，再盖上给出的部分 */
   function reset(next: Partial<MenuForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
@@ -235,6 +244,7 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
     open.value = true
   }
 
+  /** 打开编辑弹窗，回填这个节点 */
   function startEdit(row: MenuRow) {
     mode.value = 'edit'
     editing.value = row
@@ -282,6 +292,7 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
           externalUrl: hasUrl
             ? blankToNull(form.externalUrl)
             : null,
+          // 页面的权限码来自页面登记，不随编辑提交
           permission: current.kind === 'Page'
             ? null
             : blankToNull(form.permission),
@@ -303,6 +314,7 @@ export function useMenuEditor(isChildPage: (node: MenuRow) => boolean) {
             : null,
           permission: blankToNull(form.permission),
           isVisible: form.isVisible,
+          // 新建的只会是运营节点，其中只有内嵌会开标签页，能固定在标签栏
           isAffix: form.kind === 'Embed' && form.isAffix,
           status: form.status,
           badge: blankToNull(form.badge),
@@ -339,12 +351,14 @@ export function useMenuTree() {
   const nodes = ref<MenuRow[]>([])
   const flat = computed(() => flattenMenus(nodes.value))
 
+  /** 按 ID 找节点；顶层节点没有上级，传空得空 */
   function find(id: null | string | undefined): MenuRow | undefined {
     return id
       ? flat.value.find(node => node.id === id)
       : undefined
   }
 
+  /** 是不是挂在另一个页面下的子页面 */
   function isChildPage(node: MenuRow): boolean {
     return node.kind === 'Page' && find(node.parentId)?.kind === 'Page'
   }
@@ -354,6 +368,7 @@ export function useMenuTree() {
    * excludeId（正在编辑的目录）连子树一起去掉：目录不能挂到自己或下级目录下
    */
   function directoryOptions(titleOf: (node: MenuRow) => string, excludeId: null | string = null): TreeSelectOption[] {
+    /** 逐层留下目录；没有下级目录的不带 children */
     const build = (items: readonly MenuRow[]): TreeSelectOption[] => items
       .filter(node => node.kind === 'Directory' && node.id !== excludeId)
       .map((node) => {
@@ -369,6 +384,7 @@ export function useMenuTree() {
     return build(nodes.value)
   }
 
+  /** 换上列表刚取回的整棵树 */
   function setNodes(next: MenuRow[]) {
     nodes.value = next
   }

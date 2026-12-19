@@ -60,6 +60,7 @@ const sizeValue = computed(() => [
   String(props.pageSize),
 ])
 
+/** 换每页条数；选回当前这一档时不发 */
 function onSizeChange(value: string[]): void {
   const next = Number(value[0])
   if (Number.isFinite(next) && next > 0 && next !== props.pageSize) {

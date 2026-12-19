@@ -19,12 +19,14 @@ export type DayRange = [number, number]
 /** 缺省看近 30 天（含今天） */
 const DEFAULT_DAYS = 30
 
+/** 那一刻所在日子的零点，按浏览器的时区算 */
 function startOfDay(time: number): number {
   const day = new Date(time)
   day.setHours(0, 0, 0, 0)
   return day.getTime()
 }
 
+/** 往后推几天，负数往前；按日历推，遇到夏令时切换也还是同一钟点 */
 function addDays(time: number, days: number): number {
   const day = new Date(time)
   day.setDate(day.getDate() + days)
@@ -95,6 +97,7 @@ export interface DefinitionOption {
 export function definitionOptions(t: Translate, definitions: readonly { name: string, displayName?: string | null }[]): DefinitionOption[] {
   const labels = new Map<string, string>()
   for (const definition of definitions) {
+    // 同一编码会出现多次（多个版本、统计里攒来的只有编码）：带显示名的盖掉先前的，只有编码的不盖
     if (!labels.has(definition.name) || definition.displayName) {
       labels.set(definition.name, definition.displayName
         ? t('workflow.statistics.definition_label', { name: definition.displayName, code: definition.name })

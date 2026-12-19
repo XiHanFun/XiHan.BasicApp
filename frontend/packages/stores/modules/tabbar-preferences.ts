@@ -6,6 +6,7 @@
 import { computed } from 'vue'
 import { useAppStore } from '~/stores/app'
 
+/** 标签栏偏好的可写 computed：读写都落到应用 store */
 export function useTabbarPreferences() {
   const appStore = useAppStore()
 

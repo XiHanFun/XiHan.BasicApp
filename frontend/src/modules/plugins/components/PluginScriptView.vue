@@ -31,6 +31,7 @@ const found = findPluginPage(props.component)
 const url = found
   ? scriptUrl(found.page)
   : undefined
+/** 进来先判一次：找不到页面、插件要的接口版本本站不支持，都不去加载脚本 */
 const state = shallowRef<State>(!found || !url
   ? 'unavailable'
   : supportsPluginApi(found.plugin.pluginApi)
@@ -42,6 +43,7 @@ const page = shallowRef<Component | null>(null)
 if (found)
   provide(PLUGIN_CONTEXT, pluginContext(found.plugin))
 
+// 能加载的才去取脚本；失败记日志，改为显示空状态说明
 onMounted(async () => {
   if (state.value !== 'loading' || !url)
     return

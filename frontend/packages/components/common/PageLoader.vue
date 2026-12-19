@@ -59,6 +59,7 @@ const groupEl = ref<SVGGElement | null>(null)
 const pathEl = ref<SVGPathElement | null>(null)
 let circleEls: SVGCircleElement[] = []
 
+/** 收集各粒子的元素，逐帧直接改它们的属性 */
 function collectCircle(el: unknown, index: number) {
   if (el) {
     circleEls[index] = el as SVGCircleElement
@@ -70,6 +71,7 @@ let startTime = 0
 /** 只在看得见时逐帧推进：每帧要重算路径、改写几十个粒子的四个属性，看不见的那些白白占主线程 */
 let inView = false
 
+/** 画一帧：按已过的时间算出旋转、轨迹与各粒子的位置，再约下一帧 */
 function frame(now: number) {
   const cfg = config.value
   const count = particleCount.value
@@ -78,10 +80,12 @@ function frame(now: number) {
   const detailScale = getDetailScale(time, cfg, 0)
   const rotation = getRotation(time, cfg, 0)
 
+  // 先把曲线挪到正中并转到位，再重画背景轨迹
   const offset = centerOffset.value
   groupEl.value?.setAttribute('transform', `translate(${offset.dx.toFixed(2)} ${offset.dy.toFixed(2)}) rotate(${rotation.toFixed(2)} 50 50)`)
   pathEl.value?.setAttribute('d', buildPath(cfg, detailScale, pathSteps.value))
 
+  // 粒子逐个改位置、半径与透明度；元素还没渲染出来的跳过
   for (let index = 0; index < count; index++) {
     const node = circleEls[index]
     if (!node) {
@@ -97,6 +101,7 @@ function frame(now: number) {
   raf = requestAnimationFrame(frame)
 }
 
+/** 从头播：撤掉在途的那一帧，重新记起始时刻 */
 function start() {
   cancelAnimationFrame(raf)
   startTime = typeof performance === 'undefined'
@@ -105,6 +110,7 @@ function start() {
   raf = requestAnimationFrame(frame)
 }
 
+/** 停帧 */
 function stop() {
   cancelAnimationFrame(raf)
   raf = 0
@@ -122,6 +128,7 @@ const { isSupported: observable } = useIntersectionObserver(svgEl, ([entry]) => 
   }
 })
 
+// 换曲线后粒子数可能不同：旧元素作废，新的渲染出来再从头播
 watch(() => props.name, () => {
   circleEls = []
   void nextTick(() => {
@@ -131,6 +138,7 @@ watch(() => props.name, () => {
   })
 })
 
+// 环境不支持交叉观察时没有谁来喊开始，挂载即播
 onMounted(() => {
   if (!observable.value) {
     start()

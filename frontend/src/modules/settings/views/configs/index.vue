@@ -20,6 +20,7 @@ defineOptions({ name: 'SettingsConfigsView' })
 
 const { t } = useI18n()
 const auth = useAuthStore()
+/** 调用方是否在平台一侧 */
 const isPlatformCaller = () => auth.tenantId === null
 const editor = useConfigEditor(isPlatformCaller)
 const resource = configsResource()
@@ -33,6 +34,7 @@ const fieldErrors = useFieldErrors({
 })
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 让列表重新取数 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -48,19 +50,23 @@ function dataTypeLabel(type: ConfigDataType): string {
   }
 }
 
+/** 启停状态的显示名 */
 function statusLabel(status: ConfigStatus): string {
   return status === 'Disabled'
     ? t('settings.configs.status.disabled')
     : t('settings.configs.status.active')
 }
 
+/** 参数属于平台还是租户 */
 function ownerLabel(row: ConfigRow): string {
   return row.isPlatform
     ? t('settings.configs.owner.platform')
     : t('settings.configs.owner.tenant')
 }
 
+/** 列表与详情里显示的参数值 */
 function valueText(row: ConfigRow, value: null | string | undefined): string {
+  // 加密参数后端不给值，配过的写「已加密」，没配过留空
   if (row.isEncrypted) {
     return row.hasValue
       ? t('settings.configs.encrypted_value')
@@ -321,6 +327,7 @@ function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 新建是页面级操作，没有行；其余都对着点中的那一行。开弹窗前先收起上次报出的字段错误
   switch (payload.key) {
     case 'create':
       fieldErrors.clear()
@@ -361,7 +368,9 @@ const modalTitle = computed(() => {
   }
 })
 
+/** 保存编辑弹窗 */
 async function onSubmit() {
+  // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!fieldErrors.check())
     return
   try {
@@ -370,10 +379,12 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
+    // 后端拒绝：弹窗留着，改好可再存
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
+/** 删除一条参数，确认框由 SchemaPage 出 */
 async function removeRow(row: ConfigRow) {
   try {
     await resource.remove?.(row.id)
@@ -381,10 +392,12 @@ async function removeRow(row: ConfigRow) {
     reload()
   }
   catch (error) {
+    // 内建参数等删不了的，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.delete_failed'))
   }
 }
 
+/** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleStatus(row: ConfigRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -400,17 +413,20 @@ async function toggleStatus(row: ConfigRow) {
 const detailOpen = ref(false)
 const detail = ref<ConfigRow | null>(null)
 
+/** 打开详情弹窗，直接用列表行上的数据 */
 function openDetail(row: ConfigRow) {
   detail.value = row
   detailOpen.value = true
 }
 
+/** 空值显示为 - */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'
     : String(value)
 }
 
+/** 布尔值显示为是 / 否 */
 function formatBoolean(value: boolean): string {
   return value
     ? t('common.statuses.yes')

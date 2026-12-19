@@ -117,6 +117,7 @@ const dialogWidthClass = computed(() => {
   }
 })
 
+/** 部门树节点换成树形下拉的选项，没有下级的不带 children */
 function mapDepartment(node: ChatDepartmentPickerNode): TreeSelectOption {
   return {
     value: node.departmentId,
@@ -127,6 +128,7 @@ function mapDepartment(node: ChatDepartmentPickerNode): TreeSelectOption {
   }
 }
 
+/** 取部门树；取到过就留着，之后打开不再请求 */
 async function loadDepartments() {
   if (departmentOptions.value.length || departmentLoading.value) {
     return
@@ -137,6 +139,7 @@ async function loadDepartments() {
     departmentOptions.value = nodes.map(mapDepartment)
   }
   catch (error) {
+    // 取不到就留空，下次打开再取
     departmentOptions.value = []
     toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
   }
@@ -145,6 +148,7 @@ async function loadDepartments() {
   }
 }
 
+/** 取可用的 AI 助手（每次打开都重取），并先选好一个 */
 async function loadAssistants() {
   if (assistantLoading.value) {
     return
@@ -156,6 +160,7 @@ async function loadAssistants() {
       value: item.id,
       label: item.name,
     }))
+    // 优先选标为缺省的助手，没有就选第一个
     assistantId.value = items.find(item => item.isDefault)?.id ?? items[0]?.id ?? null
   }
   catch (error) {
@@ -167,6 +172,7 @@ async function loadAssistants() {
   }
 }
 
+// 每次打开从空白开始：换一份新的选人状态，清掉上次填的与报错，再按方式取候选
 watch(show, (visible) => {
   if (visible) {
     pickerSession.value++
@@ -185,6 +191,7 @@ watch(show, (visible) => {
   }
 })
 
+/** 提交：必填齐了就按方式发起会话，成了收起对话框，失败留着可改 */
 async function handleConfirm() {
   if (submitting.value || !fieldErrors.check()) {
     return

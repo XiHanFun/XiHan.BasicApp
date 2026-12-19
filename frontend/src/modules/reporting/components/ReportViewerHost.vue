@@ -34,6 +34,7 @@ ensureReportViewer()
 const viewerRef = ref<XhReportViewer | null>(null)
 const dataSource = createReportDataSource()
 
+// 查看器挂上或换了报表：先给表达式引擎与取数，再给报表定义
 watch([
   viewerRef,
   () => props.report,
@@ -48,12 +49,15 @@ watch([
   viewer.schema = report ?? undefined
 }, { flush: 'post' })
 
+// 离开时丢掉已取的数据
 onBeforeUnmount(() => dataSource.clear())
 
+/** 取数开始与结束都转告页面 */
 function onLoadingChange(event: Event): void {
   emit('loadingChange', (event as CustomEvent<{ loading: boolean }>).detail.loading)
 }
 
+/** 取数失败转告页面，由页面决定怎么提示 */
 function onLoadError(event: Event): void {
   emit('loadError', (event as CustomEvent<{ error: unknown }>).detail.error)
 }

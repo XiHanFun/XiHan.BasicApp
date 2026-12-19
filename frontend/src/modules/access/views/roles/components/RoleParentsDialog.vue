@@ -51,8 +51,10 @@ function onSelect(value: unknown) {
     : []
 }
 
+/** 取候选角色与这个角色现有的上下级，选中现有的直接上级 */
 async function load(role: RoleRow) {
   loading.value = true
+  // 先清空，取回之前不显示上一个角色的
   options.value = []
   currentParents.value = []
   selected.value = []
@@ -85,6 +87,7 @@ async function load(role: RoleRow) {
   }
 }
 
+// 打开弹窗，或开着时换了角色，重新取一次
 watch(
   () => [props.show, props.role?.id] as const,
   ([show]) => {
@@ -94,15 +97,18 @@ watch(
   { immediate: true },
 )
 
+/** 关掉弹窗 */
 function close() {
   emit('update:show', false)
 }
 
+/** 整组提交直接上级，成功后关弹窗 */
 async function save() {
   const role = props.role
   if (!role)
     return
 
+  // 没改动就不提交，直接关掉
   if (sameParents(currentParents.value, selected.value)) {
     close()
     return

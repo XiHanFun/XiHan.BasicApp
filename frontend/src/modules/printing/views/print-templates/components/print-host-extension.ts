@@ -52,9 +52,11 @@ export interface PrintHostOptions {
   refreshPrinters: () => void
 }
 
+/** 建一个设计器扩展，把样例预览、直接打印与打印机挂进菜单栏和工具栏 */
 export function createPrintHostExtension(options: PrintHostOptions): PrintDesignerExtension {
   const { t } = options
 
+  /** 打印机子菜单：各台打印机，选中的打勾，最后一项是刷新 */
   function printerMenu(): DesignerCommandMenuEntry[] {
     const selected = options.selectedPrinter() ?? ''
     return [
@@ -99,6 +101,7 @@ export function createPrintHostExtension(options: PrintHostOptions): PrintDesign
         icon: PrinterIcon,
         placement: ['menubar:file'],
         menu: printerMenu,
+        // 选「刷新」就重取列表；选打印机则记为偏好，客户端默认那一项的值是空串，换成 null
         select: (value) => {
           if (value === REFRESH_PRINTERS_VALUE)
             options.refreshPrinters()

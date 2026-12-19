@@ -180,6 +180,7 @@ const rootStyle = computed(() => {
   return style
 })
 
+/** 编号补成两位 */
 function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -226,10 +227,12 @@ function greetingBox() {
 function artBox(element: HTMLElement | null, shrink = 1) {
   return () => {
     const base = root.value
+    // 占位元素还没出来，先按问候的位置摆
     if (!element || !base)
       return greetingBox()
     let left = 0
     let top = 0
+    // 一层层往上累加偏移，直到欢迎层自己
     for (let node: HTMLElement | null = element; node && node !== base; node = node.offsetParent as HTMLElement | null) {
       left += node.offsetLeft
       top += node.offsetTop
@@ -307,6 +310,7 @@ function syncChapterSand(delay = CHAPTER_DELAY): void {
   chapterLayer = chapterLayer === 0
     ? 1
     : 0
+  // 不是章节屏、章节自带动图或沙画不出来：只吹散，不聚新的
   if (scene.value !== 'tour' || !chapter.value || chapter.value.art || !sand.supported.value)
     return
   chapterDelay = delay
@@ -325,6 +329,7 @@ const finalShow = useSequence(async (wait) => {
   await wait(Number.POSITIVE_INFINITY)
 })
 
+/** 停掉所有沙画编排，换幕与退场前调用 */
 function stopSequences(): void {
   intro.stop()
   heroLoop.stop()
@@ -351,6 +356,7 @@ function onFootEnter(): void {
     primaryAction()?.focus({ preventScroll: true })
 }
 
+/** 从问候换到欢迎主画面；已经在主画面就不动 */
 function showHero(): void {
   intro.stop()
   if (phase.value === 'hero')
@@ -367,11 +373,13 @@ function swing(): void {
   const element = stage.value
   if (!element || reduced.value)
     return
+  // 去掉类名并读一次尺寸再加回来，动画才会从头播
   element.classList.remove('is-swing')
   void element.offsetWidth
   element.classList.add('is-swing')
 }
 
+/** 导览翻到第几屏；越界或就在这一屏的不理会 */
 function go(next: number): void {
   if (next === index.value || next < 0 || next >= slides.value.length)
     return
@@ -386,6 +394,7 @@ function go(next: number): void {
   syncChapterSand()
 }
 
+/** 进入收尾画面 */
 function enterFinal(): void {
   stopSequences()
   sand.scatter()
@@ -395,6 +404,7 @@ function enterFinal(): void {
   focusPrimary()
 }
 
+/** 进入导览，从第 at 屏开始；toward 决定换屏动画的方向 */
 function enterTour(at = 0, toward: 'back' | 'forward' = 'forward'): void {
   stopSequences()
   sand.scatter()
@@ -411,17 +421,20 @@ function enterTour(at = 0, toward: 'back' | 'forward' = 'forward'): void {
   focusPrimary()
 }
 
+/** 导览往后一屏，最后一屏之后进入收尾 */
 function next(): void {
   if (index.value < slides.value.length - 1)
     go(index.value + 1)
   else enterFinal()
 }
 
+/** 把欢迎层摘掉并记成看过，再做「去看看」留下的事 */
 function unmount(): void {
   if (exitTimer !== null) {
     clearTimeout(exitTimer)
     exitTimer = null
   }
+  // 过渡结束与兜底计时可能都来一次，只认先到的
   if (!mounted.value)
     return
   mounted.value = false
@@ -438,6 +451,7 @@ function unmount(): void {
  * @param origin 触发退场的元素；不给即从画面正中开
  */
 function close(origin?: EventTarget | null): void {
+  // 正在退场或已经摘掉
   if (exiting.value || !mounted.value)
     return
   stopSequences()
@@ -449,14 +463,17 @@ function close(origin?: EventTarget | null): void {
   exitOrigin.value = rect && base
     ? { x: `${rect.left - base.left + rect.width / 2}px`, y: `${rect.top - base.top + rect.height / 2}px` }
     : { x: '50%', y: '50%' }
+  // 减弱动效：不播开洞，直接摘掉
   if (reduced.value) {
     unmount()
     return
   }
+  // 开洞由样式过渡完成，结束时 onExitEnd 摘层；兜底计时防过渡被打断
   exiting.value = true
   exitTimer = setTimeout(unmount, EXIT_FALLBACK)
 }
 
+/** 圆洞开完就摘掉欢迎层，别的过渡结束不算 */
 function onExitEnd(event: TransitionEvent): void {
   if (exiting.value && event.target === root.value && event.propertyName === '--app-welcome-hole')
     unmount()
@@ -475,6 +492,7 @@ function visit(item: WelcomeHighlight, event: Event): void {
   close(event.currentTarget)
 }
 
+/** 键盘操作：Esc 跳过，回车与右方向键往前，左方向键往后 */
 function onKeydown(event: KeyboardEvent): void {
   if (!mounted.value || exiting.value)
     return
@@ -491,6 +509,7 @@ function onKeydown(event: KeyboardEvent): void {
   if (!forward && !back)
     return
   event.preventDefault()
+  // 开场：问候先换到主画面，主画面再进导览；往后没有可退的
   if (scene.value === 'intro') {
     if (!forward)
       return
@@ -504,9 +523,11 @@ function onKeydown(event: KeyboardEvent): void {
     else go(index.value - 1)
   }
   else if (forward) {
+    // 收尾时往前：从主操作处退场
     close(root.value?.querySelector('[data-welcome-foot="final"] [data-welcome-primary]'))
   }
   else {
+    // 收尾时往后：回到导览最后一屏
     enterTour(slides.value.length - 1, 'back')
   }
 }
@@ -517,10 +538,12 @@ function onLayerClick(): void {
     showHero()
 }
 
+/** 读标志期间用户已经跳过了问候 */
 function skippedHello(): boolean {
   return phase.value === 'hero'
 }
 
+/** 开场：各状态归位，接上键盘，读标志取沙，再演问候 */
 async function start(): Promise<void> {
   reduced.value = resolveMotionPreference(document.documentElement) === 'reduce'
   scene.value = 'intro'
@@ -552,11 +575,13 @@ async function start(): Promise<void> {
   else intro.start()
 }
 
+// store 要打开时开场；组件按需加载，创建时往往已经是打开状态
 watch(() => welcome.open, (open) => {
   if (open && !mounted.value)
     void start()
 }, { immediate: true })
 
+// 卸载：摘掉键盘监听，撤掉兜底计时
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   if (exitTimer !== null)

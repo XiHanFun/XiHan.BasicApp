@@ -54,6 +54,7 @@ export interface TemplateForm {
   remark: string
 }
 
+/** 新建时的初值：邮件渠道、纯文本正文、启用 */
 export function emptyTemplateForm(): TemplateForm {
   return {
     id: null,
@@ -70,6 +71,7 @@ export function emptyTemplateForm(): TemplateForm {
   }
 }
 
+/** 已保存的模板回填表单 */
 export function toTemplateForm(row: TemplateRow): TemplateForm {
   return {
     id: row.id,
@@ -111,6 +113,7 @@ export function templateProblems(t: Translate, form: TemplateForm): FieldProblem
   }
 }
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }
@@ -134,6 +137,7 @@ function draft(form: TemplateForm) {
   }
 }
 
+/** 新建：编码与渠道只在这时定 */
 export function toCreateBody(form: TemplateForm): RequestOf<'message-templates.create'> {
   return {
     code: form.code.trim(),
@@ -142,6 +146,7 @@ export function toCreateBody(form: TemplateForm): RequestOf<'message-templates.c
   }
 }
 
+/** 编辑：编码与渠道建好不改，不带 */
 export function toUpdateBody(form: TemplateForm & { id: string }): RequestOf<'message-templates.update'> {
   return {
     id: form.id,

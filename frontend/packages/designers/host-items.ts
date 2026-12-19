@@ -25,6 +25,7 @@ export const DesignerMenubarTitle = defineComponent({
     /** 编码 */
     code: { type: String, default: undefined },
   },
+  /** 有编码时标题写「名称 · 编码」，没有只写名称 */
   setup(props) {
     const text = computed(() => props.code
       ? `${props.name} · ${props.code}`
@@ -46,6 +47,7 @@ export const DesignerStatusText = defineComponent({
     /** 提醒类（如未保存）用警示语气 */
     tone: { type: String as PropType<'warning'>, default: undefined },
   },
+  /** 提醒类的文字换成警示色 */
   setup(props) {
     return () => h('span', {
       'slot': 'status-end',

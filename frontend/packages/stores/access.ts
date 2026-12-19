@@ -67,6 +67,7 @@ export const useAccessStore = defineStore(SetupStoreId.Access, () => {
   /** 外部账号取后端按类别下发的首页，其余取第一个可访问的菜单页 */
   const homePath = computed(() => auth.permissions?.homePath ?? firstRoute(auth.menus) ?? HOME_PATH)
 
+  /** 标记登录是否已过期 */
   function setLoginExpired(expired: boolean) {
     loginExpired.value = expired
   }
@@ -76,6 +77,7 @@ export const useAccessStore = defineStore(SetupStoreId.Access, () => {
     return auth.can(code)
   }
 
+  /** 清掉会话与权限，回到未登录 */
   function $reset() {
     loginExpired.value = false
     auth.clear()

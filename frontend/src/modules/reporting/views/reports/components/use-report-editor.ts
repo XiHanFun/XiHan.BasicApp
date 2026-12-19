@@ -61,6 +61,7 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
   /** 此刻报表里的数据集编码：加减数据集的弹窗据此勾选 */
   const datasetCodes = computed(() => draftReport.value.datasets.map(dataset => dataset.id))
 
+  // 打开即重新装载；关掉时把它上面的弹窗一并收起
   watch(() => props.show, (show) => {
     if (show) {
       void resetEditor()
@@ -91,13 +92,16 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
     }
   }
 
+  /** 换上一份草稿并重建设计器；不是当前格式时抛错 */
   function load(detail: ReportDetail): void {
     currentDetail.value = detail
     draftReport.value = parseReportJson(detail.draftJson, detail.reportCode)
+    // 换一个键让设计器整个重建，撤销记录不带到下一份草稿
     designerKey.value += 1
     dirty.value = false
   }
 
+  /** 设计器装好后才收它的变化，装载过程中的不当作编辑 */
   function onDesignerReady(): void {
     designerReady.value = true
   }
@@ -108,6 +112,7 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
       draftReport.value = report
   }
 
+  /** 设计器判定的未保存变了 */
   function onDesignerDirtyChange(value: boolean): void {
     dirty.value = value
   }
@@ -125,6 +130,7 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
     const detail = currentDetail.value
     if (busy.value || !detail || props.readonly)
       return null
+    // 只有错误级的问题拦下保存，警告不拦
     const errors = canvasRef.value?.validate().filter(issue => issue.severity === 'error').length ?? 0
     if (errors > 0) {
       toast.warning(t('reporting.reports.save_blocked_issues', { count: errors }))
@@ -157,6 +163,7 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
   async function publish(note: string): Promise<void> {
     if (busy.value)
       return
+    // 后端发布的是存好的草稿：有未保存的修改先存，存不成就不发布
     const detail = dirty.value
       ? await save()
       : currentDetail.value
@@ -190,6 +197,7 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
     try {
       const restored = await reports.restoreVersion({ id: detail.id, concurrencyStamp: detail.concurrencyStamp, version })
       versionsVisible.value = false
+      // 接下来要换上另一份草稿，装好之前不收设计器的变化
       designerReady.value = false
       load(restored)
       emit('saved', restored)
@@ -216,6 +224,7 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
       const present = new Set(current.datasets.map(dataset => dataset.id))
       const wanted = new Set(codes)
       const catalog = await loadReportDatasets()
+      // 勾上而报表里还没有的是要加的，报表里有而没勾的是要减的
       const added = catalog.filter(info => wanted.has(info.code) && !present.has(info.code))
       const removal = planRemoveDatasets(current, [...present].filter(code => !wanted.has(code)))
       canvas.execute([
@@ -255,6 +264,7 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
 
   /** 浏览器刷新、关闭时使用原生未保存提示 */
   function preventUnload(event: BeforeUnloadEvent): void {
+    // 编辑器没开，或没有未保存的修改，直接放行
     if (!props.show || !dirty.value)
       return
     event.preventDefault()

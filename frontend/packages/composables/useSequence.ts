@@ -29,6 +29,7 @@ export function useSequence(run: (wait: SequenceWait) => Promise<void>): Sequenc
   let token = 0
   const timers = new Set<ReturnType<typeof setTimeout>>()
 
+  /** 停下：序号加一让这一遍作废，没到点的等待一并撤掉 */
   function stop(): void {
     token++
     for (const timer of timers)
@@ -36,11 +37,13 @@ export function useSequence(run: (wait: SequenceWait) => Promise<void>): Sequenc
     timers.clear()
   }
 
+  /** 从头开始；正在跑的那一遍先停掉 */
   function start(): void {
     stop()
     const mine = token
     /** 这一遍还作不作数：停下或重新开始之后就不作数了 */
     const alive = (): boolean => mine === token
+    /** 等这么久再往下走；到点时这一遍已经作废，就抛 STOPPED 中断编排 */
     const wait: SequenceWait = milliseconds => new Promise((resolve, reject) => {
       // 无限等待：不排计时器，停下时这一遍就此搁置
       if (!Number.isFinite(milliseconds))
@@ -55,10 +58,12 @@ export function useSequence(run: (wait: SequenceWait) => Promise<void>): Sequenc
     })
     void (async () => {
       try {
+        // 跑完一遍自动从头再来
         while (alive())
           await run(wait)
       }
       catch (error) {
+        // STOPPED 是主动停下的信号，不算出错
         if (error !== STOPPED)
           throw error
       }

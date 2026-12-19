@@ -15,6 +15,7 @@ export const LEGAL_DOCUMENT_KINDS: readonly LegalDocumentKind[] = ['privacy-poli
 
 const loaders = import.meta.glob<string>('./*/*.md', { query: '?raw', import: 'default' })
 
+/** 文书文件的相对路径，与 import.meta.glob 给出的键一致 */
 function documentPath(kind: LegalDocumentKind, locale: string) {
   return `./${locale}/${kind}.md`
 }

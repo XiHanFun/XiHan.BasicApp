@@ -7,6 +7,7 @@
  * localStorage 封装
  */
 export const LocalStorage = {
+  /** 读出并解析；没有、内容损坏或存储不可用都返回 null */
   get<T = unknown>(key: string): T | null {
     try {
       const value = localStorage.getItem(key)
@@ -36,10 +37,12 @@ export const LocalStorage = {
     }
   },
 
+  /** 删掉一个键 */
   remove(key: string): void {
     localStorage.removeItem(key)
   },
 
+  /** 清空整个 localStorage，不只是本应用写的键 */
   clear(): void {
     localStorage.clear()
   },
@@ -58,6 +61,7 @@ export const LocalStorage = {
  * sessionStorage 封装
  */
 export const SessionStorage = {
+  /** 同 LocalStorage.get：读不出即 null */
   get<T = unknown>(key: string): T | null {
     try {
       const value = sessionStorage.getItem(key)
@@ -84,10 +88,12 @@ export const SessionStorage = {
     }
   },
 
+  /** 删掉一个键 */
   remove(key: string): void {
     sessionStorage.removeItem(key)
   },
 
+  /** 清空整个 sessionStorage，不只是本应用写的键 */
   clear(): void {
     sessionStorage.clear()
   },

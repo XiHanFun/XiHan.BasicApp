@@ -105,6 +105,7 @@ export function createThemeSlice() {
   bindPersist(WATERMARK_ENABLED_KEY, watermarkEnabled, false)
   bindPersist(WATERMARK_TEXT_KEY, watermarkText, '')
 
+  /** 明暗互换；此刻是跟随系统时切到明亮 */
   function toggleTheme() {
     save(THEME_MODE_KEY, themeMode, themeMode.value === 'light'
       ? 'dark'

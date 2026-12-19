@@ -11,6 +11,7 @@ import type { MenuNode } from '~/stores'
  */
 export function firstRoute(menus: readonly MenuNode[]): string | null {
   const pages: MenuNode[] = []
+  /** 深度优先收下全部带路由的页面 */
   const walk = (nodes: readonly MenuNode[]) => {
     for (const node of nodes) {
       if (node.kind === 'Page' && node.route)

@@ -112,6 +112,7 @@ export function formatFileSize(bytes: number): string {
 export function debounce<T extends (...args: never[]) => unknown>(fn: T, delay = 300): T {
   let timer: ReturnType<typeof setTimeout> | null = null
   return ((...args: Parameters<T>) => {
+    // 每次调用都重新计时，停下来够 delay 才执行一次
     if (timer)
       clearTimeout(timer)
     // 传参形式 setTimeout(fn, delay, ...args) 命中 DOM 重载、返回 number，与 timer 的 Timeout 类型不符
@@ -127,6 +128,7 @@ export function throttle<T extends (...args: never[]) => unknown>(fn: T, delay =
   let lastTime = 0
   return ((...args: Parameters<T>) => {
     const now = Date.now()
+    // 距上次执行不够 delay 的调用直接丢掉，不补最后一次
     if (now - lastTime >= delay) {
       lastTime = now
       return fn(...args)
@@ -140,6 +142,7 @@ export function throttle<T extends (...args: never[]) => unknown>(fn: T, delay =
 export function deepClone<T>(obj: T): T {
   if (obj === null || typeof obj !== 'object')
     return obj
+  // Date 与数组单独处理，其余对象只拷自身的属性
   if (obj instanceof Date)
     return new Date(obj.getTime()) as unknown as T
   if (Array.isArray(obj))
@@ -204,6 +207,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     return true
   }
   catch {
+    // 剪贴板接口不可用或被拒（如非 https 页面）：借临时文本框执行复制命令，仍不行返回 false
     const el = document.createElement('textarea')
     el.value = text
     document.body.appendChild(el)

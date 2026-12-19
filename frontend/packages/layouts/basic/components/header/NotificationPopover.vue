@@ -65,7 +65,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-// 通知类型标签走壳层文案（不调后端的枚举元数据接口）
+/** 通知类型的显示名走壳层文案，不调后端的枚举元数据接口 */
 function typeLabel(type: NotificationType): string {
   switch (type) {
     case NotificationType.System:
@@ -92,6 +92,7 @@ const bellLabel = computed(() =>
     ? `${t('header.notification.bell')} ${t('header.notification.unread_label', { n: props.unreadCount })}`
     : t('header.notification.bell'))
 
+/** 通知类型的标签色调 */
 function getTypeTag(type: NotificationType): Tone {
   switch (type) {
     case NotificationType.System:
@@ -109,6 +110,7 @@ function getTypeTag(type: NotificationType): Tone {
   }
 }
 
+/** 类型标签要的名称与色调 */
 function getTypeInfo(type: NotificationType) {
   return {
     label: typeLabel(type),
@@ -130,6 +132,7 @@ const mentionTabLabel = computed(() => {
     : t('header.notification.tab.mention')
 })
 
+/** 相对时间：七天内写多久以前，再早写「月/日」；时间无效为空 */
 function formatTime(time: string) {
   if (!time)
     return ''
@@ -159,6 +162,7 @@ function itemNeedsAttention(item: NotificationItem) {
   return Boolean(item.needConfirm) && !item.confirmTime
 }
 
+/** 点开一条：未读的顺带标为已读 */
 function handleItemClick(item: NotificationItem) {
   if (item.notificationStatus === NotificationStatus.Unread) {
     emit('markRead', item.basicId)

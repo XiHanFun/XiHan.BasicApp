@@ -90,6 +90,7 @@ export interface ConstraintItemModel {
 
 let nextKey = 1
 
+/** 空白规则项；列表键自增，增删别的行时不变 */
 export function emptyItem(groupNo = 0): ConstraintItemModel {
   return {
     key: nextKey++,
@@ -99,6 +100,7 @@ export function emptyItem(groupNo = 0): ConstraintItemModel {
   }
 }
 
+/** 已保存的规则项 → 编辑器的行 */
 export function toItemModels(items: readonly ConstraintRuleItem[]): ConstraintItemModel[] {
   return items.map(item => ({
     key: nextKey++,
@@ -108,6 +110,7 @@ export function toItemModels(items: readonly ConstraintRuleItem[]): ConstraintIt
   }))
 }
 
+/** 编辑器的行 → 提交用的规则项 */
 export function toItemInputs(items: readonly ConstraintItemModel[]): ConstraintItemInput[] {
   return items.map(item => ({ targetId: item.targetId, groupNo: item.groupNo, remark: item.remark.trim() || null }))
 }
@@ -117,6 +120,7 @@ export function invalidItemKeys(items: readonly ConstraintItemModel[]): Readonly
   const seen = new Set<string>()
   const keys = new Set<number>()
   for (const item of items) {
+    // 重复的从第二次出现起标红，第一次出现的那行不标
     if (!item.targetId || seen.has(item.targetId))
       keys.add(item.key)
     seen.add(item.targetId)
@@ -184,6 +188,7 @@ export function actionTone(action: ConstraintViolationAction): ConstraintTone {
 /** 列表行：规则项数是列也是导出字段（导出按行里的键取值），契约只给规则项本身，这里算进行里 */
 export type ConstraintRuleListRow = ConstraintRuleRow & { itemCount: number }
 
+/** 契约的规则 → 列表行，补上规则项数 */
 export function toListRow(row: ConstraintRuleRow): ConstraintRuleListRow {
   return { ...row, itemCount: row.items.length }
 }
@@ -229,6 +234,7 @@ export function constraintRuleResource(): SchemaResource<ConstraintRuleListRow> 
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 约束类型的名称 */
 export function typeLabel(t: Translate, type: ConstraintType): string {
   switch (type) {
     case 'Ssd': return t('access.constraint_rules.types.ssd')
@@ -239,6 +245,7 @@ export function typeLabel(t: Translate, type: ConstraintType): string {
   }
 }
 
+/** 约束类型的一句话说明：限制的是什么、至少几个规则项 */
 export function typeHint(t: Translate, type: ConstraintType): string {
   switch (type) {
     case 'Ssd': return t('access.constraint_rules.hints.ssd')
@@ -249,6 +256,7 @@ export function typeHint(t: Translate, type: ConstraintType): string {
   }
 }
 
+/** 目标类型的名称 */
 export function targetTypeLabel(t: Translate, targetType: ConstraintTargetType): string {
   switch (targetType) {
     case 'Permission': return t('access.constraint_rules.target_types.permission')
@@ -257,6 +265,7 @@ export function targetTypeLabel(t: Translate, targetType: ConstraintTargetType):
   }
 }
 
+/** 处理方式的名称 */
 export function actionLabel(t: Translate, action: ConstraintViolationAction): string {
   switch (action) {
     case 'Warning': return t('access.constraint_rules.actions_kind.warning')
@@ -266,6 +275,7 @@ export function actionLabel(t: Translate, action: ConstraintViolationAction): st
   }
 }
 
+/** 规则状态的名称 */
 export function statusLabel(t: Translate, status: ConstraintRuleStatus): string {
   return status === 'Disabled'
     ? t('access.constraint_rules.statuses.disabled')

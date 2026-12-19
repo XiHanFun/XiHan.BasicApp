@@ -24,6 +24,7 @@ const schemaPageRef = ref<SchemaPageInstance | null>(null)
 /** 行对象在 SchemaPage 边界为宽松类型，这里收敛回台账行 */
 const asRow = (row: unknown) => row as VersionRow
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -196,6 +197,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 行操作的分发；没带行就不处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -225,6 +227,7 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailData = ref<VersionRow | null>(null)
 
+/** 打开详情：抽屉先开，再取这个库最新的版本情况 */
 async function handleDetail(row: VersionRow) {
   detailVisible.value = true
   detailLoading.value = true
@@ -247,6 +250,7 @@ const planData = ref<VersionPlan | null>(null)
 const planDatabase = ref('')
 const planIsEmpty = computed(() => !!planData.value && planData.value.scripts.length === 0 && planData.value.tables.length === 0 && planData.value.indexes.length === 0)
 
+/** 预览这个库还要做的结构变更，只读不执行 */
 async function handlePlan(row: VersionRow) {
   planVisible.value = true
   planLoading.value = true
@@ -271,6 +275,7 @@ function handleUpgrade(row: VersionRow) {
     content: t('maintenance.versions.upgrade_confirm', { database: row.database }),
     okText: t('common.actions.confirm'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后重试升级，报出执行了几步、升到哪一版 */
     onOk: async () => {
       try {
         const result = await upgradeVersion(row.database)
@@ -280,14 +285,17 @@ function handleUpgrade(row: VersionRow) {
         toast.danger(errorText(error) || t('maintenance.versions.upgrade_failed'))
       }
       finally {
+        // 成败都刷新：失败时结构状态也可能已经变了
         reload()
       }
     },
   })
 }
 
+/** 释放节点留下的升级锁，先确认 */
 function handleReleaseLock(row: VersionRow) {
   const node = row.upgradeNode
+  // 没有节点占着锁，没有可释放的
   if (!node) {
     return
   }
@@ -302,6 +310,7 @@ function handleReleaseLock(row: VersionRow) {
     }),
     okText: t('common.actions.confirm'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后释放这个节点手里的锁，成败都刷新列表 */
     onOk: async () => {
       try {
         await releaseVersionLock(row.database, node)

@@ -74,6 +74,7 @@ const health = computed(() => (info.value?.health ?? []).map(item => healthCard(
 
 const showSkeleton = computed(() => !initialized.value)
 
+/** 取一次运行信息，失败只提示，页面留着上一次的数据 */
 async function fetchData() {
   try {
     await refresh()
@@ -92,6 +93,7 @@ onMounted(() => {
 })
 onActivated(() => {
   polling.start()
+  // 首次进入也会触发激活，那一次已在挂载时取过；只有切走再回来才补刷
   if (deactivated) {
     deactivated = false
     void fetchData()

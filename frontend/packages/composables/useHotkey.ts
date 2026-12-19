@@ -40,10 +40,12 @@ export function useHotkey(options: UseHotkeyOptions | (() => UseHotkeyOptions)):
   const onKeyDown = (raw: Event): void => {
     const event = raw as KeyboardEvent
     const o = toValue(options)
+    // 停用，或输入法正在选词，不响应
     if (o.enabled === false || event.isComposing)
       return
     const segments = formatHotkey(o.keys, platform.value)
     const hasCommandModifier = segments.some(segment => segment.modifier && segment.key !== 'Shift')
+    // 在输入框里，没有命令修饰键的按键是在打字
     if (!hasCommandModifier && isTypingTarget(event.target))
       return
     if (!matchesHotkey(event, o.keys, platform.value))
@@ -57,11 +59,13 @@ export function useHotkey(options: UseHotkeyOptions | (() => UseHotkeyOptions)):
   }
 
   let bound: EventTarget | null = null
+  /** 摘掉监听 */
   const stop = (): void => {
     bound?.removeEventListener('keydown', onKeyDown)
     bound = null
   }
 
+  // 监听的节点变了就从旧节点摘掉、挂到新节点上；节点还没有时先不挂
   watchEffect(() => {
     const custom = toValue(options).target
     const next = custom

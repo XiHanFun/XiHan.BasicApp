@@ -82,12 +82,14 @@ const exportable = computed(() => document.value?.body.type !== 'dashboard')
 
 onMounted(() => void loadCatalog())
 
+/** 取能看的报表目录；地址里带了报表编码就直接打开那一张 */
 async function loadCatalog(): Promise<void> {
   catalogLoading.value = true
   try {
     catalog.value = [
       ...(await reports.browse({})).items,
     ]
+    // 目录先到才能选：靠它分清这张是全局报表还是租户自己的
     if (initialCode && !selectedCode.value)
       await select(initialCode)
   }
@@ -106,6 +108,7 @@ async function select(code: null | string): Promise<void> {
   document.value = null
   if (!code)
     return
+  // 目录里有的按它所在的一侧解析；没有的（地址里给的）交后端自己找
   const item = catalog.value.find(entry => entry.reportCode === code)
   resolving.value = true
   try {
@@ -115,6 +118,7 @@ async function select(code: null | string): Promise<void> {
         ? (item.isGlobal ? 'Global' : 'Tenant')
         : 'Auto',
     })
+    // 等结果时又选了别的报表：这份已经过期，丢掉
     if (selectedCode.value !== code)
       return
     resolved.value = result
@@ -130,12 +134,14 @@ async function select(code: null | string): Promise<void> {
   }
 }
 
+/** 跟着查看器的取数状态走；新的一轮开始，失败提示重新算起 */
 function onLoadingChange(loading: boolean): void {
   viewerLoading.value = loading
   if (loading)
     errorShown = false
 }
 
+/** 取数失败，一轮里只提示第一次 */
 function onLoadError(error: unknown): void {
   if (errorShown)
     return
@@ -143,6 +149,7 @@ function onLoadError(error: unknown): void {
   toast.danger((error as Error)?.message || t('reporting.report_center.load_failed'))
 }
 
+/** 丢掉已取的数据，重新取数 */
 async function refresh(): Promise<void> {
   await viewerRef.value?.refresh()
 }
@@ -156,6 +163,7 @@ async function download(): Promise<void> {
     await viewerRef.value?.exportWorkbook(report.reportName)
   }
   catch (error) {
+    // RangeError 是屏幕上没有可导出的表格，其余是真的出错
     toast.warning(error instanceof RangeError
       ? t('reporting.report_center.nothing_to_export')
       : (error as Error).message)
@@ -169,6 +177,7 @@ async function submitExport(): Promise<void> {
   if (!report || !doc || exporting.value)
     return
   const request = bodyDatasetRequest(doc, viewerRef.value?.results()?.parameters ?? {})
+  // 主体是看板或扩展视图，没有对应的数据集可导
   if (!request) {
     toast.warning(t('reporting.report_center.nothing_to_export'))
     return
@@ -176,6 +185,7 @@ async function submitExport(): Promise<void> {
   exporting.value = true
   const task = islandStart('export:submit', t('island.export.submitting'), { icon: 'lucide:download', progress: 0 })
   try {
+    // 列要照目录里登记的字段写；目录里没有，说明模块关了或没有权限
     const dataset = (await loadReportDatasets()).find(info => info.code === request.dataset)
     if (!dataset)
       throw new Error(t('reporting.report_center.dataset_unavailable', { code: request.dataset }))

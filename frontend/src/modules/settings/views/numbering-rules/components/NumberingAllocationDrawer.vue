@@ -91,10 +91,12 @@ const columns = computed<XDataTableColumn<AllocationRow>[]>(() => [
   },
 ])
 
+/** 取记录失败用 toast 提示 */
 function reportLoadFailure(error: unknown) {
   toast.danger((error as Error).message || t('common.messages.load_failed'))
 }
 
+// 抽屉打开或换了规则：撤掉没到点的搜索，从第一页重新取
 watch(
   () => [props.show, props.rule?.id] as const,
   ([show]) => {
@@ -106,6 +108,7 @@ watch(
   },
 )
 
+// 输入停下一会儿再查，抽屉关着时不查
 watch(allocations.keyword, () => {
   if (!props.show)
     return
@@ -123,6 +126,7 @@ onUnmounted(() => {
   allocations.dispose()
 })
 
+/** 翻到指定页 */
 function changePage(page: number): void {
   allocations.changePage(page).catch(reportLoadFailure)
 }

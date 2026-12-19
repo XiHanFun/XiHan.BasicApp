@@ -19,11 +19,13 @@ import { getScrollRoot } from './useScrollRoot'
 
 let runtimeConfig: RuntimeConfig | null = null
 
+/** 滚动锁的运行配置：告诉组件库真正在滚的是哪个元素，只建一次 */
 function scrollLockConfig(): RuntimeConfig {
   runtimeConfig ??= createRuntimeConfig({ scrollRoot: getScrollRoot })
   return runtimeConfig
 }
 
+/** active 为真期间锁住页面滚动，变假或作用域销毁时放开 */
 export function usePageScrollLock(active: MaybeRefOrGetter<boolean>): void {
   useScrollLock(active, scrollLockConfig)
 }

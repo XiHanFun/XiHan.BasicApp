@@ -38,12 +38,14 @@ export interface UserForm {
 
 export type UserEditorMode = 'create' | 'edit'
 
+/** 去掉首尾空白，空的写成 null */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
 }
 
+/** 新建时的空表单 */
 function emptyForm(): UserForm {
   return {
     userName: '',
@@ -285,10 +287,12 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
   const loginPolicy = reactive<LoginPolicyForm>({ allowMultiLogin: true, maxLoginDevices: 0 })
   const loadedPolicy = ref<LoginPolicyForm | null>(null)
 
+  /** 表单回到空白，再填上给出的值 */
   function reset(next: Partial<UserForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
 
+  /** 打开新建弹窗 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -296,17 +300,21 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
     open.value = true
   }
 
+  /** 读此人的登录策略；没有设置权限或是外部成员时不读，弹窗里不出现这一栏 */
   async function loadLoginPolicy(row: UserRow) {
     loadedPolicy.value = null
     if (!canSetLoginPolicy() || row.isExternalMember)
       return
     const policy = await usersApi.loginPolicy({ id: row.id })
+    // 期间换了编辑对象，旧结果作废
     if (editing.value?.id !== row.id)
       return
+    // 一份给表单改，一份留作原值，保存时比较改没改
     Object.assign(loginPolicy, { allowMultiLogin: policy.allowMultiLogin, maxLoginDevices: policy.maxLoginDevices })
     loadedPolicy.value = { allowMultiLogin: policy.allowMultiLogin, maxLoginDevices: policy.maxLoginDevices }
   }
 
+  /** 打开编辑弹窗：先用列表行填表，登录策略另取，到了再显示 */
   function startEdit(row: UserRow) {
     mode.value = 'edit'
     editing.value = row
@@ -349,6 +357,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
           country: blankToNull(form.country),
           remark: blankToNull(form.remark),
         })
+        // 登录策略是单独的操作，改过才提交
         const before = loadedPolicy.value
         if (before && (before.allowMultiLogin !== loginPolicy.allowMultiLogin || before.maxLoginDevices !== loginPolicy.maxLoginDevices)) {
           await usersApi.setLoginPolicy({ id: current.id, allowMultiLogin: loginPolicy.allowMultiLogin, maxLoginDevices: loginPolicy.maxLoginDevices })
@@ -408,12 +417,14 @@ export function usePasswordReset() {
   const form = reactive({ newPassword: '' })
   const submitting = ref(false)
 
+  /** 打开弹窗，预填一个随机临时密码 */
   function start(row: UserRow) {
     target.value = row
     form.newPassword = generateTempPassword()
     open.value = true
   }
 
+  /** 换一个随机临时密码 */
   function regenerate() {
     form.newPassword = generateTempPassword()
   }

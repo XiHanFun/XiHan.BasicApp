@@ -83,10 +83,12 @@ const resource = notificationResource()
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取列表，保存、发布与删除成功后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as NotificationRow
 /** 平台一侧没有部门（后端拒绝按部门投递），表单不给这一档 */
 const isPlatformCaller = () => auth.tenantId === null
@@ -133,6 +135,7 @@ const publishedOptions = computed<SelectOption[]>(() => [
   },
 ])
 
+/** 已发布 / 未发布的标签 */
 function publishedTag(published: boolean) {
   return renderTag(published
     ? t('notification.notifications.published')
@@ -156,6 +159,7 @@ function channelTags(channels: readonly DeliveryChannel[]) {
     : 'info')))
 }
 
+/** 详情里的渠道文案，用斜杠隔开 */
 function formatChannels(channels: readonly DeliveryChannel[]): string {
   return normalizeChannels(channels).map(channel => deliveryChannelLabel(t, channel)).join(' / ')
 }
@@ -304,7 +308,9 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作；删除由 SchemaPage 先确认，发布在这里另弹带目标范围的确认框 */
 function onAction(payload: SchemaActionPayload) {
+  // 新建是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -339,6 +345,7 @@ function onAction(payload: SchemaActionPayload) {
 const detailVisible = ref(false)
 const currentDetail = ref<NotificationDetail | null>(null)
 
+/** 取到详情再打开抽屉，取不到只提示 */
 async function openDetail(row: NotificationRow) {
   try {
     currentDetail.value = await notificationsApi.get({ id: row.id })
@@ -349,6 +356,7 @@ async function openDetail(row: NotificationRow) {
   }
 }
 
+/** 布尔值显示成是 / 否 */
 function yesNo(value: boolean): string {
   return value
     ? t('common.statuses.yes')
@@ -364,6 +372,7 @@ const targetLoaders: Partial<Record<NotificationTargetType, () => Promise<Select
   Tenants: loadTenantOptions,
 }
 const targetLoading = ref(false)
+/** 候选已经取到的目标类型；取失败的不记，再选到时会重取 */
 const loadedTargets = new Set<NotificationTargetType>()
 
 /** 选目标对象的字段名随目标类型 */
@@ -376,13 +385,16 @@ function targetIdsLabel(type: NotificationTargetType): string {
   }
 }
 
+/** 需要从候选里选的目标类型，第一次选到时取一次候选 */
 async function ensureTargetOptions(type: NotificationTargetType) {
   const loader = targetLoaders[type]
+  // 全员、全部租户与手填用户 ID 没有候选；取过的直接用
   if (!loader || loadedTargets.has(type))
     return
   targetLoading.value = true
   try {
     targetOptions[type] = await loader()
+    // 取成功才记下，失败了下次还能再取
     loadedTargets.add(type)
   }
   catch (error) {
@@ -413,15 +425,18 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开新建弹窗，表单与报错回到初始 */
 function openCreate() {
   Object.assign(form, emptyNotificationForm())
   fieldErrors.clear()
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗，按最新详情回填 */
 async function openEdit(row: NotificationRow) {
   try {
     const detail = await notificationsApi.get({ id: row.id })
+    // 列表打开之后别人可能已经发布：已发布的不能改，刷新列表让按钮跟上
     if (detail.isPublished) {
       toast.warning(t('notification.notifications.msg_published_cannot_edit'))
       reload()
@@ -429,6 +444,7 @@ async function openEdit(row: NotificationRow) {
     }
     Object.assign(form, toNotificationForm(detail))
     fieldErrors.clear()
+    // 候选边开弹窗边取，到了才显示出已选对象的名称
     void ensureTargetOptions(form.targetType)
     modalVisible.value = true
   }
@@ -445,6 +461,7 @@ function changeTargetType(value: unknown) {
   void ensureTargetOptions(form.targetType)
 }
 
+/** 记下选中的目标对象；清空时控件给的不是数组 */
 function changeTargetIds(value: unknown) {
   form.targetIds = Array.isArray(value)
     ? value.map(String)
@@ -456,11 +473,14 @@ function changeChannels(value: string[]) {
   form.deliveryChannels = channelsFor(form.targetType, value)
 }
 
+/** 保存草稿：新建或整体修改，成功才关弹窗；发布是另一步 */
 async function onSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!fieldErrors.check())
     return
   submitting.value = true
   try {
+    // 有 ID 是编辑，没有是新建
     if (form.id) {
       await notificationsApi.update(toUpdateBody({ ...form, id: form.id }))
       toast.success(t('notification.notifications.msg_update_success'))
@@ -473,6 +493,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
+    // 后端拒绝时弹窗不关，填好的内容还在
     toast.danger(errorText(error) || t('notification.notifications.msg_save_failed'))
   }
   finally {
@@ -481,6 +502,7 @@ async function onSubmit() {
 }
 
 // ── 发布（确认对话框；目标范围沿用草稿里设定的） ─────────────────
+/** 发布前确认：说清投给谁再让人点，发布后不能再编辑 */
 function confirmPublish(row: NotificationRow) {
   const target = isTenantTarget(row.targetType)
     ? t('notification.notifications.publish_target_tenants')
@@ -493,9 +515,11 @@ function confirmPublish(row: NotificationRow) {
     content: t('notification.notifications.publish_confirm_content', { title: row.title, target }),
     okText: t('notification.notifications.publish_positive'),
     cancelText: t('common.actions.cancel'),
+    // 用户确认后才发布：草稿 → 已发布
     onOk: async () => {
       try {
         const result = await notificationsApi.publish({ id: row.id })
+        // 投给租户的只是排队、由后台逐个租户投递，给的是租户数；其余当场送达，给的是人数
         toast.success(result.tenantCount === null || result.tenantCount === undefined
           ? t('notification.notifications.msg_publish_success', { count: result.recipientCount })
           : t('notification.notifications.msg_publish_queued', { count: result.tenantCount }))
@@ -509,7 +533,9 @@ function confirmPublish(row: NotificationRow) {
 }
 
 // ── 删除 ─────────────────────────────────────────────────────────
+/** 删除一条通知；已发布的连同各人收件箱里的那一条一起删 */
 async function removeRow(row: NotificationRow) {
+  // 批量接口逐项返回结果，被拒时资源把原因抛成错误，走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('notification.notifications.msg_delete_success'))
@@ -523,6 +549,7 @@ async function removeRow(row: NotificationRow) {
 // ── 运营数据（抽屉） ─────────────────────────────────────────────
 const statsVisible = ref(false)
 const statsLoading = ref(false)
+/** 抽屉里正在看的通知；broadcast 表示投给租户，决定看投递情况还是接收人 */
 const statsRow = ref<{ id: string, title: string, broadcast: boolean } | null>(null)
 const readStats = ref<ReadStats | null>(null)
 const recipientFilter = ref<NotificationRecipientFilter>('Unread')
@@ -539,9 +566,11 @@ const deliveryPage = ref(1)
 const redeliverLoading = ref(false)
 const isBroadcastStats = computed(() => statsRow.value?.broadcast ?? false)
 const tenantSummary = computed(() => readStats.value?.tenants ?? null)
-/** 有失败的租户、且有群发权限才给重投 */
+/** 投递失败的租户数 */
 const failedTenants = computed(() => tenantSummary.value?.failed ?? 0)
+/** 有失败的租户、且有群发权限才给重投 */
 const canRedeliver = computed(() => canBroadcast.value && failedTenants.value > 0)
+/** 群发的人数由后台定时汇总：说明最近一次统计的时间，还没统计过的另给一句 */
 const tenantStatsNote = computed(() => (tenantSummary.value?.statsAt
   ? t('notification.notifications.stats_tenant_note', {
       time: formatDate(tenantSummary.value.statsAt),
@@ -664,6 +693,7 @@ const deliveryColumns = computed<XDataTableColumn<TenantDeliveryRow>[]>(() => [
   },
 ])
 
+/** 取一页逐租户的投递，取到了才换页码 */
 async function fetchDeliveries(id: string, page: number) {
   const result = await loadTenantDeliveries(id, deliveryFilter.value, page)
   deliveries.value = result.items
@@ -671,6 +701,7 @@ async function fetchDeliveries(id: string, page: number) {
   deliveryPage.value = page
 }
 
+/** 取一页接收人，取到了才换页码 */
 async function fetchRecipients(id: string, page: number) {
   const result = await loadRecipients(id, recipientFilter.value, page)
   recipients.value = result.items
@@ -678,9 +709,12 @@ async function fetchRecipients(id: string, page: number) {
   recipientPage.value = page
 }
 
+/** 打开运营数据抽屉：统计与第一页明细一起取 */
 async function openStats(row: NotificationRow) {
+  // 投给租户的看逐租户投递，其余看接收人，两套明细只取用得着的那套
   const broadcast = isTenantTarget(row.targetType)
   statsRow.value = { id: row.id, title: row.title, broadcast }
+  // 筛选、明细与页码全部回到初始，免得露出上一条通知的数据
   readStats.value = null
   recipientFilter.value = 'Unread'
   recipients.value = []
@@ -709,7 +743,9 @@ async function openStats(row: NotificationRow) {
   }
 }
 
+/** 翻接收人的页；换筛选也走这里 */
 async function changeRecipients(page: number) {
+  // 抽屉还没打开过，没有要查的通知
   if (!statsRow.value)
     return
   statsLoading.value = true
@@ -724,11 +760,13 @@ async function changeRecipients(page: number) {
   }
 }
 
+/** 换接收人筛选，回到第一页 */
 function changeRecipientFilter(value: NotificationRecipientFilter) {
   recipientFilter.value = value
   void changeRecipients(1)
 }
 
+/** 翻租户投递的页；换筛选也走这里 */
 async function changeDeliveries(page: number) {
   if (!statsRow.value)
     return
@@ -744,6 +782,7 @@ async function changeDeliveries(page: number) {
   }
 }
 
+/** 换投递状态筛选，回到第一页 */
 function changeDeliveryFilter(value: TenantDeliveryFilter) {
   deliveryFilter.value = value
   void changeDeliveries(1)
@@ -758,6 +797,7 @@ async function confirmRedeliver() {
   try {
     const count = await redeliverFailed(row.id)
     toast.success(t('notification.notifications.stats_redeliver_success', { count }))
+    // 失败的改回排队后数字都变了，统计与明细一起重取
     readStats.value = await notificationsApi.readStats({ id: row.id })
     await fetchDeliveries(row.id, 1)
   }
@@ -769,6 +809,7 @@ async function confirmRedeliver() {
   }
 }
 
+/** 催办：再推一次给还没读（要求确认的还包括没确认）的人，收件箱不会多出一条 */
 async function confirmRemind() {
   const row = statsRow.value
   if (!row)
@@ -777,6 +818,7 @@ async function confirmRemind() {
   try {
     const result = await notificationsApi.remind({ id: row.id })
     toast.success(t('notification.notifications.stats_remind_success', { count: result.recipientCount }))
+    // 催办期间可能又有人读了，顺便取最新的统计
     readStats.value = await notificationsApi.readStats({ id: row.id })
   }
   catch (error) {
@@ -787,6 +829,7 @@ async function confirmRemind() {
   }
 }
 
+/** 把未读人员导出成 CSV，在浏览器里生成 */
 async function exportUnread() {
   const row = statsRow.value
   if (!row)
@@ -794,6 +837,7 @@ async function exportUnread() {
   exportLoading.value = true
   try {
     const { rows, truncated } = await loadUnreadForExport(row.id)
+    // 人数超过导出上限：照样导出前一部分，但说清没导全
     if (truncated)
       toast.warning(t('notification.notifications.stats_export_truncated'))
     const header = [

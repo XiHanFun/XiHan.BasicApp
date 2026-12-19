@@ -49,6 +49,7 @@ function createPreferenceKey(templateCode: string): string {
   const normalizedCode = templateCode?.trim()
   if (!normalizedCode)
     throw new Error('打印模板编码不能为空。')
+  // 没登录记在 anonymous 下，平台账号没有租户，记在 platform 下
   const user = useUserStore().userInfo
   const userId = user?.basicId || 'anonymous'
   const tenantId = user?.tenantId || 'platform'

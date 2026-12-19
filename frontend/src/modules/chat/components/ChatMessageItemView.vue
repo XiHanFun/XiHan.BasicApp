@@ -208,6 +208,7 @@ const voiceBarWidth = computed(() => `${Math.round(90 + Math.min(voiceSeconds.va
 const voiceUnplayed = computed(() =>
   isVoice.value && !props.isSelf && !chatStore.isVoicePlayed(props.message.messageId))
 
+/** 点语音气泡：在播就暂停，没在播就播放 */
 function toggleVoicePlay(): void {
   const audio = audioRef.value
   if (!audio) {
@@ -225,24 +226,29 @@ function toggleVoicePlay(): void {
   audio.pause()
 }
 
+/** 开始出声：占住播放位，别的语音与视频随之暂停 */
 function onVoicePlay(): void {
   voicePlaying.value = true
   chatStore.playingMediaId = props.message.messageId
 }
 
+/** 暂停了：让出播放位 */
 function onVoicePause(): void {
   voicePlaying.value = false
   releaseVoiceSlot()
 }
 
+/** 播放进度换算成 0 到 1，供进度条用 */
 function onVoiceTimeUpdate(): void {
   const audio = audioRef.value
+  // 元数据没到时还不知道总长，先不算
   if (!audio?.duration) {
     return
   }
   voicePlayedRatio.value = Math.min(audio.currentTime / audio.duration, 1)
 }
 
+/** 播完了：进度归零，让出播放位 */
 function onVoiceEnded(): void {
   voicePlaying.value = false
   voicePlayedRatio.value = 0
@@ -250,6 +256,7 @@ function onVoiceEnded(): void {
   releaseVoiceSlot()
 }
 
+/** 让出播放位；已经被别的语音或视频占走的不动 */
 function releaseVoiceSlot(): void {
   if (chatStore.playingMediaId === props.message.messageId) {
     chatStore.playingMediaId = null
@@ -270,10 +277,12 @@ onBeforeUnmount(releaseVoiceSlot)
 /** 浏览器里放不了的视频（解不了的编码）：退回按普通文件显示 */
 const unplayableVideos = ref<string[]>([])
 
+/** 这个附件要不要就地播放：认得出是视频，且没试出放不了 */
 function isInlineVideo(attachment: { fileId: string, fileName?: null | string }): boolean {
   return isChatVideoFile(attachment.fileName) && !unplayableVideos.value.includes(attachment.fileId)
 }
 
+/** 试出浏览器放不了：记下来改按普通文件显示，并提示一声 */
 function handleVideoUnplayable(fileId: string) {
   unplayableVideos.value = [
     ...unplayableVideos.value,
@@ -282,6 +291,7 @@ function handleVideoUnplayable(fileId: string) {
   toast.warning(t('chat.thread.video_unplayable'))
 }
 
+/** 下载附件：在新标签页打开它的签名地址 */
 async function handleDownload(fileId: string) {
   if (!fileId) {
     return

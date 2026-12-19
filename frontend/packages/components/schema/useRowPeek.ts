@@ -23,6 +23,7 @@ export interface RowPeekState<TRow> {
   hide: () => void
 }
 
+/** 行悬停速览的状态与行事件，须在组件 setup 里调用（随组件卸载摘掉全局监听） */
 export function useRowPeek<TRow extends object>(options?: {
   /** 悬停出现延迟（默认 450ms） */
   delay?: number
@@ -40,6 +41,7 @@ export function useRowPeek<TRow extends object>(options?: {
   let pointerX = 0
   let pointerY = 0
 
+  /** 撤掉等待显示的计时 */
   function clearShow(): void {
     if (showTimer) {
       clearTimeout(showTimer)
@@ -47,6 +49,7 @@ export function useRowPeek<TRow extends object>(options?: {
     }
   }
 
+  /** 撤掉等待隐藏的计时 */
   function clearHide(): void {
     if (hideTimer) {
       clearTimeout(hideTimer)
@@ -54,6 +57,7 @@ export function useRowPeek<TRow extends object>(options?: {
     }
   }
 
+  /** 立即隐藏，两个计时一并撤掉 */
   function hide(): void {
     clearShow()
     clearHide()
@@ -61,12 +65,14 @@ export function useRowPeek<TRow extends object>(options?: {
     row.value = null
   }
 
+  /** 此刻是否启用；没给判定即一直启用 */
   function enabled(): boolean {
     return options?.enabled
       ? options.enabled()
       : true
   }
 
+  /** 指针进到一行：已显示的立即换成这一行，没显示的停够延迟才出 */
   function onRowEnter(target: TRow, e: MouseEvent): void {
     pointerX = e.clientX
     pointerY = e.clientY
@@ -84,6 +90,7 @@ export function useRowPeek<TRow extends object>(options?: {
     clearShow()
     showTimer = setTimeout(() => {
       showTimer = null
+      // 等待期间可能被停用，到点再看一次
       if (!enabled()) {
         return
       }
@@ -94,6 +101,7 @@ export function useRowPeek<TRow extends object>(options?: {
     }, delay)
   }
 
+  /** 指针离开一行：取消等待显示，宽限片刻再隐藏 */
   function onRowLeave(): void {
     clearShow()
     // 行间缝隙宽限：100ms 内进入相邻行则不隐藏
@@ -101,6 +109,7 @@ export function useRowPeek<TRow extends object>(options?: {
     hideTimer = setTimeout(hide, 100)
   }
 
+  /** 挂到一行上的鼠标事件；移动时只记位置，到点按最新位置出 */
   function rowProps(target: TRow): Record<string, unknown> {
     return {
       onMouseenter: (e: MouseEvent) => onRowEnter(target, e),
@@ -118,6 +127,7 @@ export function useRowPeek<TRow extends object>(options?: {
   window.addEventListener('pointerdown', onInterrupt, true)
   window.addEventListener('keydown', onInterrupt, true)
 
+  // 撤掉计时与全局监听
   onBeforeUnmount(() => {
     hide()
     window.removeEventListener('scroll', onInterrupt, true)

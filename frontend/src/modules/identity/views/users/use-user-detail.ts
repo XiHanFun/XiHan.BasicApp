@@ -51,6 +51,7 @@ export function useUserDetail() {
   // 连点两行时只认最后一次：慢响应回来不覆盖新选中的用户
   let seq = 0
 
+  /** 打开详情，按要显示的区块取数 */
   async function show(row: UserRow, wanted: DetailSections): Promise<void> {
     const current = ++seq
     user.value = row
@@ -62,6 +63,7 @@ export function useUserDetail() {
     open.value = true
     loading.value = true
     try {
+      // 详情必取；角色与部门只在区块要显示时才取
       const [overview, roleList, membershipList] = await Promise.all([
         usersApi.detail({
           id: row.id,
@@ -74,6 +76,7 @@ export function useUserDetail() {
           ? loadMemberships(row.id)
           : Promise.resolve(null),
       ])
+      // 期间又点了别的行，这次的结果作废
       if (current !== seq)
         return
       detail.value = overview

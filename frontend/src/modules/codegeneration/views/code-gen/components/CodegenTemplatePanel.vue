@@ -54,12 +54,15 @@ const schemaPageRef = ref<SchemaPageInstance | null>(null)
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
 
+/** 重取模板列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型放宽过，回调里按本页签的行类型取用 */
 const asRow = (row: object) => row as TemplateRow
 
+/** 枚举值换成下拉选项 */
 function options<T extends string>(group: string, values: readonly T[]): SelectOption[] {
   return values.map(value => ({
     label: t(enumKey(group, value)),
@@ -244,6 +247,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面按钮与行操作 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -267,6 +271,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 切换模板的启用与停用 */
 async function toggle(row: TemplateRow) {
   try {
     await codegenTemplates.setStatus({
@@ -284,6 +289,7 @@ async function toggle(row: TemplateRow) {
   }
 }
 
+/** 删除一个模板 */
 async function remove(row: TemplateRow) {
   try {
     const result = await codegenTemplates.delete({
@@ -323,6 +329,7 @@ const editorFileName = computed(() => {
     : `template.${extension}`
 })
 
+/** 新建模板的缺省表单 */
 function emptyForm(): TemplateForm {
   return {
     id: null,
@@ -345,19 +352,23 @@ function emptyForm(): TemplateForm {
   }
 }
 
+/** 只有空白的交 null，其余去掉首尾空白 */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
 }
 
+/** 打开新建弹窗 */
 function startCreate() {
   Object.assign(form, emptyForm())
   fieldErrors.clear()
   open.value = true
 }
 
+/** 取详情填进表单，再打开编辑弹窗 */
 async function startEdit(row: TemplateRow) {
+  // 内置模板随程序版本走，启动时会被对齐回去，不让改
   if (row.isBuiltIn) {
     toast.warning(t('codegeneration.code_gen.template.builtin_cannot_edit'))
     return
@@ -413,6 +424,7 @@ async function validateSyntax(content: string) {
   }
 }
 
+/** 校验后保存：表单有主键是编辑，没有是新建 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
@@ -422,6 +434,7 @@ async function onSubmit() {
     templateType: form.templateType,
     templateEngine: form.templateEngine,
     writeMode: form.writeMode,
+    // 正文原样交，不去首尾空白
     templateContent: form.templateContent === ''
       ? null
       : form.templateContent,
@@ -439,6 +452,7 @@ async function onSubmit() {
       await codegenTemplates.update({ id: form.id, concurrencyStamp: form.concurrencyStamp, ...shared })
     }
     else {
+      // 编码建后不能改，只在新建时交
       await codegenTemplates.create({
         templateCode: form.templateCode.trim(),
         ...shared,

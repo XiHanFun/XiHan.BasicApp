@@ -91,6 +91,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取本人的通知偏好；失败时页面停在「全收」的缺省值 */
 async function loadPreference() {
   loading.value = true
   try {
@@ -104,6 +105,7 @@ async function loadPreference() {
   }
 }
 
+/** 整份保存通知偏好，以服务端返回的为准 */
 async function savePreference() {
   saving.value = true
   try {

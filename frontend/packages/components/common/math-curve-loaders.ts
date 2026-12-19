@@ -41,6 +41,7 @@ type CurveDefinition<P extends Record<string, number>> = Omit<LoaderConfig, 'poi
   point: (progress: number, detailScale: number, params: P) => CurvePoint
 }
 
+/** 把曲线自己的参数绑进取点函数，用的人只给进度与细节倍率 */
 function defineCurve<P extends Record<string, number>>({ params, point, ...config }: CurveDefinition<P>): LoaderConfig {
   return {
     ...config,
@@ -65,6 +66,7 @@ export const LOADER_CURVES: LoaderConfig[] = [
     rotationDurationMs: 28000,
     pulseDurationMs: 4200,
     strokeWidth: 5.5,
+    /** 圆上叠一层高频圆，绕出一圈花瓣 */
     point(progress, detailScale, params) {
       const t = progress * Math.PI * 2
       const petals = Math.round(params.petalCount)
@@ -91,6 +93,7 @@ export const LOADER_CURVES: LoaderConfig[] = [
     rotationDurationMs: 28000,
     pulseDurationMs: 4600,
     strokeWidth: 4.5,
+    /** 玫瑰线：半径按余弦起伏，呼吸时整体缩放 */
     point(progress, detailScale, params) {
       const t = progress * Math.PI * 2
       const a = params.roseA + detailScale * params.roseABoost
@@ -117,6 +120,7 @@ export const LOADER_CURVES: LoaderConfig[] = [
     rotationDurationMs: 36000,
     pulseDurationMs: 5400,
     strokeWidth: 4.7,
+    /** 利萨如曲线：横纵两个方向频率不同的正弦 */
     point(progress, detailScale, params) {
       const t = progress * Math.PI * 2
       const amp = params.lissajousAmp + detailScale * params.lissajousAmpBoost
@@ -137,6 +141,7 @@ export const LOADER_CURVES: LoaderConfig[] = [
     rotationDurationMs: 34000,
     pulseDurationMs: 5000,
     strokeWidth: 4.8,
+    /** 伯努利双纽线：横放的 8 字 */
     point(progress, detailScale, params) {
       const t = progress * Math.PI * 2
       const scale = params.lemniscateA + detailScale * params.lemniscateBoost
@@ -162,6 +167,7 @@ export const LOADER_CURVES: LoaderConfig[] = [
     rotationDurationMs: 42000,
     pulseDurationMs: 6200,
     strokeWidth: 4.6,
+    /** 内旋轮线：小圆贴着大圆内侧滚动，圆内一点画出的轨迹 */
     point(progress, detailScale, params) {
       const t = progress * Math.PI * 2
       const r = params.spiror + detailScale * params.spirorBoost
@@ -191,6 +197,7 @@ export const LOADER_CURVES: LoaderConfig[] = [
     rotationDurationMs: 44000,
     pulseDurationMs: 6800,
     strokeWidth: 4.2,
+    /** 几个频率的正弦、余弦相加，得到不规则的闭合曲线 */
     point(progress, detailScale, params) {
       const t = progress * Math.PI * 2
       const mix = params.fourierMixBase + detailScale * params.fourierMixPulse
@@ -206,6 +213,7 @@ export function getLoaderConfig(id?: string): LoaderConfig {
   return LOADER_CURVES.find(curve => curve.id === id) ?? LOADER_CURVES[0]!
 }
 
+/** 进度归到 [0, 1)，负数与超过一圈的都绕回来 */
 function normalizeProgress(progress: number): number {
   return ((progress % 1) + 1) % 1
 }
@@ -222,6 +230,7 @@ export function getRotation(time: number, config: LoaderConfig, phaseOffset: num
   if (!config.rotate) {
     return 0
   }
+  // 每 rotationDurationMs 转满一圈，负值即逆时针
   return -(((time + phaseOffset * config.rotationDurationMs) % config.rotationDurationMs) / config.rotationDurationMs) * 360
 }
 

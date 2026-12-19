@@ -71,17 +71,21 @@ const scopeSwitchLabel = computed(() => t('printing.print_templates.switch_scope
   target: targetScopeLabel.value,
 }))
 
+// 用户信息取到后按所在的一侧定：平台看全局模板，租户看自己的
 watch(isPlatform, platform => activeScope.value = platform ? 'Global' : 'Tenant')
+// 关掉样例弹窗即丢掉取来的模板，下次预览重新取
 watch(samplePreviewVisible, (show) => {
   if (!show) {
     samplePreviewContext.value = null
   }
 })
 
+// 编辑器开着时离开页面，先确认要不要丢掉没保存的修改
 onBeforeRouteLeave(async () => !editorVisible.value || (await editorRef.value?.confirmDiscard()) !== false)
 
 /** 在租户私有模板与开放的全局模板之间切换 */
 function switchScope(): void {
+  // 平台只有全局模板，没有另一侧可切
   if (isPlatform.value)
     return
   activeScope.value = activeScope.value === 'Tenant'
@@ -176,6 +180,7 @@ const fields = computed<ListFieldSchema[]>(() => [
 
 /** 分页：租户的「可用全局模板」加作用域筛选 Global（只有启用且开放的）；平台缺省就是全局模板 */
 const resource: SchemaResource<PrintTemplateRow> = {
+  // 只有租户看全局模板时要带作用域，其余用后端的缺省
   page: async (params) => {
     const request = toPageRequest(params)
     const filters = !isPlatform.value && activeScope.value === 'Global'
@@ -265,6 +270,7 @@ const schema = computed<PageSchema>(() => ({
 /** 分发页面与行操作 */
 function onAction(payload: SchemaActionPayload): void {
   const row = payload.row as unknown as PrintTemplateRow | undefined
+  // 新建是页面操作，不带行；其余都是行操作，没有行就不动
   if (payload.key === 'create') {
     metadataDetail.value = null
     metadataVisible.value = true
@@ -300,6 +306,7 @@ async function openMetadata(row: PrintTemplateRow): Promise<void> {
 /** 元数据存好后刷新列表；新建的模板版面是空白的，接着打开设计器 */
 function onMetadataSaved(detail: PrintTemplateDetail, created: boolean): void {
   void schemaPageRef.value?.reload()
+  // 编辑元数据到此为止，只有新建的要接着设计
   if (!created)
     return
   editorDetail.value = detail
@@ -347,6 +354,7 @@ async function openSamplePreview(row: PrintTemplateRow): Promise<void> {
 async function previewSampleData(sample: Record<string, unknown> | Record<string, unknown>[]): Promise<void> {
   if (previewLoading.value)
     return
+  // 打开弹窗时取的那份模板，预览按它来
   const context = samplePreviewContext.value
   if (!context) {
     toast.danger(t('printing.print_templates.sample_template_missing'))
@@ -355,6 +363,7 @@ async function previewSampleData(sample: Record<string, unknown> | Record<string
 
   previewLoading.value = true
   try {
+    // 带上取模板时的版本：期间被改过就拦下，免得按旧字段填的样例对不上
     await previewPrintByCode(context.detail.templateCode, sample, {
       scope: context.scope,
       title: context.detail.templateName,
@@ -426,6 +435,7 @@ function remove(row: PrintTemplateRow): void {
     content: t('printing.print_templates.delete_confirm', { code: row.templateCode }),
     okText: t('common.actions.delete'),
     cancelText: t('common.actions.cancel'),
+    // 返回 false 时确认框不关，失败后可以再试
     onOk: async () => {
       if (actionLoading.value)
         return false

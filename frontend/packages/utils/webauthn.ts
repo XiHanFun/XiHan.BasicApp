@@ -71,6 +71,7 @@ export function isPasskeyCancelled(error: unknown): boolean {
 /** base64url（不带填充）转字节 */
 export function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
   const base64 = value.replaceAll('-', '+').replaceAll('_', '/')
+  // 补齐填充再解码
   const binary = atob(base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '='))
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++)
@@ -89,6 +90,7 @@ export function bytesToBase64Url(value: ArrayBuffer | ArrayBufferView): string {
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
+/** 凭据描述换成浏览器要的形态，没给传输方式就不写 */
 function descriptorOf(descriptor: PasskeyDescriptorJson): PublicKeyCredentialDescriptor {
   return {
     type: descriptor.type as PublicKeyCredentialType,
@@ -123,6 +125,7 @@ export async function createPasskey(options: PasskeyCreationOptionsJson): Promis
       attestation: options.attestation as AttestationConveyancePreference,
     },
   }) as PublicKeyCredential | null
+  // 浏览器没给出凭据，按取消处理
   if (!credential)
     throw new DOMException('No passkey was created.', 'NotAllowedError')
   const response = credential.response as AuthenticatorAttestationResponse
@@ -151,6 +154,7 @@ export async function getPasskey(options: PasskeyRequestOptionsJson): Promise<Pa
       userVerification: options.userVerification as UserVerificationRequirement,
     },
   }) as PublicKeyCredential | null
+  // 浏览器没给出凭据，按取消处理
   if (!credential)
     throw new DOMException('No passkey was chosen.', 'NotAllowedError')
   const response = credential.response as AuthenticatorAssertionResponse

@@ -56,6 +56,7 @@ export function emailRecordResource(): SchemaResource<EmailRecordRow> {
   }
 }
 
+/** 短信记录的 SchemaPage 资源，与邮件那份同一形态 */
 export function smsRecordResource(): SchemaResource<SmsRecordRow> {
   return {
     page: async (params: SchemaQueryParams) => toSchemaPageResult(await smsApi.list(toPageRequest(params, RECORD_QUERY)), params),
@@ -79,6 +80,7 @@ export async function resendRecord(tab: MessageTab, id: string): Promise<void> {
       }))
 }
 
+/** 取消还在排队的一条；已经开始发的后端拒绝，这里抛错 */
 export async function cancelRecord(tab: MessageTab, id: string): Promise<void> {
   throwOnFailed(tab === 'email'
     ? await emailsApi.cancel({
@@ -93,6 +95,7 @@ export async function cancelRecord(tab: MessageTab, id: string): Promise<void> {
 export function prettyJson(value: null | string | undefined): string {
   if (!value)
     return ''
+  // 参数是自由文本，解析不了就照原样显示，不能让详情打不开
   try {
     return JSON.stringify(JSON.parse(value), null, 2)
   }

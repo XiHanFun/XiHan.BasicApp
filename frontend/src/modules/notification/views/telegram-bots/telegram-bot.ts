@@ -60,6 +60,7 @@ export interface TelegramBotForm {
   remark: string
 }
 
+/** 新建时的初值：启用，不开兜底回复 */
 export function emptyTelegramBotForm(): TelegramBotForm {
   return {
     id: null,
@@ -115,6 +116,7 @@ export function telegramBotProblems(t: Translate, form: TelegramBotForm): FieldP
   }
 }
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }

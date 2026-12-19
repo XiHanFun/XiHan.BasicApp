@@ -34,7 +34,9 @@ export interface OrganizationDirectory {
 /** 用户 ID 是 GUID；规则里别的取值（如数字 ID）不是用户，不拿去回显 */
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** 正在取或已取到的组织对象清单，同一会话共用 */
 let organizationPromise: Promise<OrganizationDirectory> | null = null
+/** 见过的用户，按主键记着，回显时不再请求 */
 const userCache = new Map<string, AssigneeUser>()
 
 /**
@@ -42,6 +44,7 @@ const userCache = new Map<string, AssigneeUser>()
  * 上级不在清单里的当作顶层；兄弟之间保持后端给的顺序
  */
 export function flattenDepartments(items: readonly AssigneeDepartment[]): DirectoryOption[] {
+  // 先按上级分组，上级不在清单里的归到顶层
   const ids = new Set(items.map(item => item.id))
   const children = new Map<string | null, AssigneeDepartment[]>()
   for (const item of items) {
@@ -54,6 +57,7 @@ export function flattenDepartments(items: readonly AssigneeDepartment[]): Direct
     ])
   }
   const result: DirectoryOption[] = []
+  // 再从顶层往下逐级展开，路径一路带下去；走过的不再走，数据里上级成环也不会死循环
   const visit = (parent: string | null, parentPath: string, seen: Set<string>) => {
     for (const node of children.get(parent) ?? []) {
       if (seen.has(node.id))
@@ -79,6 +83,7 @@ export function flattenDepartments(items: readonly AssigneeDepartment[]): Direct
 
 /** 加载组织对象清单（同一会话共用；force 时重新取回） */
 export function loadOrganizationDirectory(force = false): Promise<OrganizationDirectory> {
+  // 存的是请求本身：几个编辑器同时要也只发一次
   if (!organizationPromise || force) {
     organizationPromise = Promise.all([
       workflowAssignees.roles({}),
@@ -89,6 +94,7 @@ export function loadOrganizationDirectory(force = false): Promise<OrganizationDi
       positions: positions.items.map(position => ({ label: position.name, value: position.code, description: position.code })),
       departments: flattenDepartments(departments.items),
     })).catch((error: unknown) => {
+      // 失败的不留着，下次调用重新取
       organizationPromise = null
       throw error
     })
@@ -128,6 +134,7 @@ export async function resolveUsers(ids: string[]): Promise<AssigneeUser[]> {
   const unique = [
     ...new Set(ids.filter(id => USER_ID.test(id))),
   ]
+  // 只取缓存里没有的
   const missing = unique.filter(id => !userCache.has(id)).slice(0, 200)
   if (missing.length > 0) {
     const { items } = await workflowAssignees.users({ ids: missing })

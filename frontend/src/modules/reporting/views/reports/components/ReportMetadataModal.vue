@@ -51,6 +51,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const form = ref<ReportFormModel>(createDefaultReportForm())
+/** 每次打开加一，表单随之重建 */
 const formKey = ref(0)
 const saving = ref(false)
 const datasets = shallowRef<readonly ReportDatasetInfo[]>([])
@@ -88,6 +89,7 @@ function reset(): void {
     void loadDatasets()
 }
 
+/** 取数据集目录，失败只提示 */
 async function loadDatasets(): Promise<void> {
   datasetsLoading.value = true
   try {
@@ -116,6 +118,7 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     let saved: ReportDetail
+    // 编辑只改元数据，草稿原样带回；新增按主体种类建起点，选了数据集的带上它的字段与参数
     if (props.detail) {
       saved = await reports.update(toReportUpdateInput(props.detail, form.value, props.detail.draftJson, context))
     }
@@ -129,10 +132,12 @@ async function save(): Promise<void> {
       saved = await reports.create(toReportCreateInput(form.value, JSON.stringify(document), context))
     }
     toast.success(t('reporting.reports.save_success'))
+    // 先关弹窗再通知：新建的接着打开设计器，两个弹窗不叠着
     emit('update:show', false)
     emit('saved', saved, creating.value)
   }
   catch (error) {
+    // 失败时弹窗不关，填好的内容还在，改完可以再提交
     toast.danger((error as Error).message || t('reporting.reports.save_failed'))
   }
   finally {

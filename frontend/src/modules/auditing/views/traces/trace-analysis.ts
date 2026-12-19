@@ -16,6 +16,7 @@ export const TRACE_RESULTS = [
 ] as const satisfies readonly TraceItemStatus[]
 export type TraceResult = typeof TRACE_RESULTS[number]
 
+/** 条目的结果分类，直接取后端归并好的状态 */
 export function traceResultOf(item: TraceItem): TraceResult {
   return item.status
 }
@@ -23,6 +24,7 @@ export function traceResultOf(item: TraceItem): TraceResult {
 /** 路径只取 pathname：查询串与锚点不参与归类 */
 function pathnameOf(raw?: string | null): string {
   const value = raw?.trim() ?? ''
+  // 相对路径直接截掉查询串与锚点；完整地址（出站调用等）取路径部分，解析不了的当作没有路径
   if (!/^https?:\/\//i.test(value)) {
     return value.split(/[?#]/)[0] ?? ''
   }
@@ -45,9 +47,11 @@ export function traceModuleOf(item: TraceItem): string | null {
     return segments.slice(0, 2).join('/')
   }
   if ((item.logType === 'Access' || item.logType === 'Operation') && item.title.includes('.')) {
+    // 操作 ID 形如 roles.list，点号前是资源段
     return item.title.split('.')[0]!
   }
   if (item.logType === 'Diff' && item.title) {
+    // 实体类型名带命名空间的只取最后一段
     const name = item.title.trim()
     return name.slice(name.lastIndexOf('.') + 1) || null
   }
@@ -83,6 +87,7 @@ const OTHER_MODULE_ID = 'module:*'
  * 节点次序即展示次序：类型、模块按条数降序，结果按成功 → 信息 → 警告 → 失败
  */
 export function buildTraceFlow(items: readonly TraceItem[], labels: TraceFlowLabels, maxModules = 10) {
+  // 第一遍：数各模块的条数，选出要单独列出的
   const moduleCounts = new Map<string, number>()
   for (const item of items) {
     const module = traceModuleOf(item)
@@ -99,9 +104,11 @@ export function buildTraceFlow(items: readonly TraceItem[], labels: TraceFlowLab
       .map(([module]) => module),
   )
 
+  // 第二遍：逐条连线，同时记下出现过的类型、结果与并进「其他模块」的条数
   const typeCounts = new Map<TraceLogType, number>()
   const resultSeen = new Set<TraceResult>()
   const linkCounts = new Map<string, TraceFlowLink>()
+  /** 两个节点之间的流量加一；第一次出现时建这条线 */
   function addLink(source: string, target: string) {
     const key = `${source}\u0000${target}`
     const link = linkCounts.get(key)
@@ -122,6 +129,7 @@ export function buildTraceFlow(items: readonly TraceItem[], labels: TraceFlowLab
     resultSeen.add(result)
 
     const module = traceModuleOf(item)
+    // 归不了模块的从类型直接连到结果
     if (!module) {
       addLink(typeId, resultId)
       continue
@@ -136,6 +144,7 @@ export function buildTraceFlow(items: readonly TraceItem[], labels: TraceFlowLab
     addLink(moduleId, resultId)
   }
 
+  // 只放出现过的节点，次序即展示次序
   const nodes: TraceFlowNode[] = [
     ...[
       ...typeCounts.entries(),
@@ -187,6 +196,7 @@ const BUCKET_MINUTES = [
 
 /** 选最细、又不超过 maxBuckets 个桶的宽度 */
 export function pickTraceBucketMinutes(spanMs: number, maxBuckets = 60): number {
+  // 从细到粗试，第一个装得下的就用；都装不下按天分
   for (const minutes of BUCKET_MINUTES) {
     if (Math.floor(Math.max(spanMs, 0) / (minutes * 60_000)) + 1 <= maxBuckets) {
       return minutes
@@ -216,6 +226,7 @@ export type TraceTimeBucket = { start: Date, end: Date } & Record<TraceResult, n
 
 /** 时间分布：从最早到最晚一条连续铺桶，空时段也计 0 占位 */
 export function buildTraceTimeBuckets(items: readonly TraceItem[], maxBuckets = 60) {
+  // 时间解析不了的不参与分桶；一条有效的都没有就没有图
   const times = items.map(item => new Date(item.occurredAt).getTime())
   const valid = times.filter(Number.isFinite)
   if (valid.length === 0) {
@@ -226,6 +237,7 @@ export function buildTraceTimeBuckets(items: readonly TraceItem[], maxBuckets = 
   const max = Math.max(...valid)
   const bucketMinutes = pickTraceBucketMinutes(max - min, maxBuckets)
   const bucketMs = bucketMinutes * 60_000
+  // 起点对齐到整刻度，再一直铺到最晚一条所在的桶
   const origin = floorToBucket(min, bucketMinutes).getTime()
   const count = Math.floor((max - origin) / bucketMs) + 1
 
@@ -237,6 +249,7 @@ export function buildTraceTimeBuckets(items: readonly TraceItem[], maxBuckets = 
     Warning: 0,
     Failure: 0,
   }))
+  // 每条按时间落进对应的桶，按结果分别计数
   items.forEach((item, index) => {
     const time = times[index]!
     if (Number.isFinite(time)) {

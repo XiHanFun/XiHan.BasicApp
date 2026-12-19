@@ -119,39 +119,48 @@ function describe(user: ChatUserOption): string {
   ].filter(Boolean).join(' · ')
 }
 
+/** 取候选的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
   toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
 }
 
+/** 按当前关键字与部门从头取候选；「最近联系人」取自会话列表，不发请求 */
 function reload() {
   if (scope.value === 'all') {
     directory.search(keyword.value, departmentId.value).catch(notifyFailure)
   }
 }
 
+/** 候选往下再取一页 */
 function handleLoadMore() {
   directory.loadMore().catch(notifyFailure)
 }
 
+/** 勾选变了：把列表交来的选中项换算成已选的人 */
 function handleValueChange(next: string[]) {
+  // 单选只留最后点的那一个
   if (!props.multiple) {
     model.value = next.slice(-1)
     return
   }
+  // 多选只按眼前的候选增减，搜索或翻页后看不见的已选照留
   picked.value = mergePickedUsers(picked.value, candidates.value, next, locked.value)
   model.value = picked.value.map(user => user.userId)
 }
 
+/** 从已选栏移除一个人 */
 function handleRemove(userId: string) {
   picked.value = picked.value.filter(user => user.userId !== userId)
   model.value = picked.value.map(user => user.userId)
 }
 
+/** 清空已选 */
 function handleClear() {
   picked.value = []
   model.value = []
 }
 
+/** 部门树节点换成树形下拉的选项，没有下级的不带 children */
 function mapDepartment(node: ChatDepartmentPickerNode): TreeSelectOption {
   return {
     value: node.departmentId,
@@ -173,12 +182,14 @@ watch(model, (ids) => {
 // 候选读回来的在线状态并进聊天 store：在线点一律从那里取，之后的上下线推送也改在那里
 watch(directory.users, users => chatStore.notePresence(users))
 
+// 关键字停手 250 毫秒再取；换范围或部门立即取
 watchDebounced(keyword, reload, { debounce: 250 })
 watch([
   scope,
   departmentId,
 ], reload)
 
+// 挂载：先取一次候选，再取部门树给部门筛选用
 onMounted(() => {
   reload()
   // 平台一侧没有部门：树是空的就不出部门筛选

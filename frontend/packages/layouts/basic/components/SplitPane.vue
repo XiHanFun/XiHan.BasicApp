@@ -58,6 +58,7 @@ const paneComponent = computed<Component | null>(() => {
   return raw as Component
 })
 
+/** 重新挂载副侧页面 */
 function reload(): void {
   reloadKey.value += 1
 }

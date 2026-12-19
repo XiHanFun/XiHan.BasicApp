@@ -89,9 +89,11 @@ export interface QuotaView {
   tone: HintTone
 }
 
+/** 把一项用量与上限组成页面要显示的文本、比例与提示 */
 function toQuotaView(t: Translate, key: QuotaView['key'], icon: string, label: string, used: number, limit: number | null, format: (value: number) => string): QuotaView {
   const usedText = format(used)
   const { ratio, tone } = quotaLevel(used, limit)
+  // 没有上限：只显示已用多少，没有进度条
   if (limit === null || ratio === null) {
     return {
       key,
@@ -104,6 +106,7 @@ function toQuotaView(t: Translate, key: QuotaView['key'], icon: string, label: s
       tone,
     }
   }
+  // 到上限后不再显示剩余多少，改提示已超限
   const hint = tone === 'danger'
     ? t('tenancy.subscription.over_limit')
     : t('tenancy.subscription.remaining', {
@@ -207,6 +210,7 @@ export function useSubscription() {
   const loading = ref(false)
   const error = ref<null | string>(null)
 
+  /** 取本租户的订阅，出错后重试也走这里 */
   async function load() {
     loading.value = true
     error.value = null
@@ -214,6 +218,7 @@ export function useSubscription() {
       subscription.value = await subscriptionApi.get({})
     }
     catch (e) {
+      // 取失败不留旧数据，页面显示原因与重试钮
       subscription.value = null
       error.value = e instanceof ApiError
         ? e.detail

@@ -37,6 +37,7 @@ export function applyDocumentTitle(to: Pick<RouteLocationNormalized, 'meta'>): v
   }
   const title = to.meta?.title as string | undefined
   if (title) {
+    // 标题可能是文案键，也可能是运营自定的原文，是键才翻译
     const translated = i18n.global.te(title)
       ? i18n.global.t(title)
       : title
@@ -74,10 +75,12 @@ function toTab(route: Pick<RouteLocation, 'fullPath' | 'name' | 'meta'>): TabIte
  */
 function affixTabsOf(router: Router, routes: readonly MenuRoute[]): TabItem[] {
   const tabs: TabItem[] = []
+  /** 深度优先走一遍菜单，收下设为固定的页面 */
   const walk = (items: readonly MenuRoute[]) => {
     for (const item of items) {
       if ((item.component || item.meta.iframeSrc) && item.meta.affixTab) {
         const route = router.resolve(item.path)
+        // 路由没装上的不放，免得固定一个点开就是 404 的标签
         if (!isNotFoundRoute(route)) {
           tabs.push(toTab(route))
         }
@@ -89,16 +92,19 @@ function affixTabsOf(router: Router, routes: readonly MenuRoute[]): TabItem[] {
   return tabs
 }
 
+/** 是不是落到了 404：兜底路由，或一条都没匹配上 */
 function isNotFoundRoute(route: Pick<RouteLocation, 'name'> & { matched: readonly unknown[] }): boolean {
   return route.name === 'NotFound'
     || route.name === 'NotFoundCatchAll'
     || route.matched.length === 0
 }
 
+/** 装上全局守卫：登录判定、首次装载动态路由、落点纠正、权限检查、登记标签，以及进度条与标题的收尾 */
 export function setupRouterGuard(router: Router) {
   // 本次页面生命周期里由菜单装上的路由名：换账号后重新装载前先卸掉上一份
   let installedNames: string[] = []
 
+  /** 卸掉上一份菜单路由，再把这一份挂到主布局下；路径已存在或缺路由名的跳过 */
   const installDynamicRoutes = (routes: RouteRecordRaw[]) => {
     for (const name of installedNames) {
       if (router.hasRoute(name)) {
@@ -135,6 +141,7 @@ export function setupRouterGuard(router: Router) {
     const userStore = useUserStore()
     const tabbarStore = useTabbarStore()
 
+    // 先亮进度条与加载遮罩，afterEach 或 onError 里收起
     if (appStore.transitionProgress) {
       loadingBar.start()
     }
@@ -241,6 +248,7 @@ export function setupRouterGuard(router: Router) {
       }
     }
 
+    // 落点纠正：根路径去首页；默认首页不在菜单里就换成这个人的首页；其余没匹配上的去 404
     const resolvedHomePath = accessStore.homePath || HOME_PATH
     if (to.path === '/') {
       return { path: resolvedHomePath, replace: true }
@@ -259,6 +267,7 @@ export function setupRouterGuard(router: Router) {
       permissions?: string[]
     }
 
+    // 路由声明了角色或权限码，满足任意一个即可进入
     if (roles?.length || permissions?.length) {
       const hasAccess = roles?.some(r => userStore.hasRole(r))
         || permissions?.some(p => userStore.hasPermission(p))
@@ -275,9 +284,11 @@ export function setupRouterGuard(router: Router) {
     }
 
     tabbarStore.ensureTab(toTab(to))
+    // 关了访问历史：只留当前页与不能关的标签
     if (!appStore.tabbarVisitHistory) {
       tabbarStore.closeOthers(to.fullPath)
     }
+    // 超过标签上限：关掉最靠前的一个可关闭标签
     if (appStore.tabbarMaxCount > 0 && tabbarStore.tabs.length > appStore.tabbarMaxCount) {
       const removable = tabbarStore.tabs.find(tab => tab.closable && tab.path !== to.fullPath)
       if (removable) {
@@ -288,6 +299,7 @@ export function setupRouterGuard(router: Router) {
     return true
   })
 
+  // 导航落定：收起进度条与加载遮罩，写浏览器标题
   router.afterEach((to) => {
     const appStore = useAppStore()
 
@@ -300,6 +312,7 @@ export function setupRouterGuard(router: Router) {
     applyDocumentTitle(to)
   })
 
+  // 导航抛错（如页面代码加载失败）：进度条报错，遮罩同样收起
   router.onError(() => {
     const appStore = useAppStore()
     loadingBar.error()

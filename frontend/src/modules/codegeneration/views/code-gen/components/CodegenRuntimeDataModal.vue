@@ -63,6 +63,7 @@ const columns = computed<XDataTableColumn<RuntimeRow>[]>(() =>
   })),
 )
 
+/** 单元格的显示值：空值留空，对象写成 JSON */
 function formatCell(value: unknown): string {
   if (value === null || value === undefined)
     return ''
@@ -71,6 +72,7 @@ function formatCell(value: unknown): string {
   return String(value)
 }
 
+// 打开或换了表从第一页取起；收起时清空
 watch(
   () => [props.show, props.tableId] as const,
   ([visible, tableId]) => {
@@ -84,6 +86,7 @@ watch(
   },
 )
 
+/** 清空列定义与数据，回到第一页 */
 function reset() {
   schema.value = null
   rows.value = []
@@ -91,6 +94,7 @@ function reset() {
   page.value = 1
 }
 
+/** 先取列定义，成了再取第一页数据 */
 async function loadSchema(tableId: string) {
   schemaLoading.value = true
   try {
@@ -108,6 +112,7 @@ async function loadSchema(tableId: string) {
   }
 }
 
+/** 取当前页的数据 */
 async function loadData() {
   if (!props.tableId)
     return
@@ -131,11 +136,13 @@ async function loadData() {
   }
 }
 
+/** 翻页 */
 function handlePageChange(value: number) {
   page.value = value
   void loadData()
 }
 
+/** 换每页条数：回到第一页重取 */
 function handlePageSizeChange(value: number) {
   pageSize.value = value
   page.value = 1

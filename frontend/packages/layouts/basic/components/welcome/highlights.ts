@@ -53,6 +53,7 @@ function chapterItems(chapter: string, entries: readonly ItemEntry[]): WelcomeCh
   }))
 }
 
+/** 登记一个章节屏，分类、标题与说明的文案键都由 key 拼出 */
 function chapter(
   key: string,
   order: number,

@@ -66,6 +66,7 @@ const selectedConditions = computed(() => selected.value
   ? conditionsOf(result.value, selected.value)
   : [])
 
+/** 取这个主体的授予、拒绝与条件，连同属性目录和权限名 */
 async function load() {
   if (!props.subjectId)
     return
@@ -73,6 +74,7 @@ async function load() {
   try {
     const [list, attributes] = await Promise.all([
       conditionsApi.list({ subjectKind: props.subjectKind, subjectId: props.subjectId }),
+      // 属性目录取过就不再取
       catalog.value.length > 0
         ? Promise.resolve(null)
         : conditionsApi.attributes({}),
@@ -90,11 +92,13 @@ async function load() {
   }
 }
 
+/** 条件改过：重取列表，再告诉外层 */
 async function onChanged() {
   await load()
   emit('changed')
 }
 
+// 每次打开清掉上次的筛选、选中与列表，重新取
 watch(open, (value) => {
   if (value) {
     keyword.value = ''

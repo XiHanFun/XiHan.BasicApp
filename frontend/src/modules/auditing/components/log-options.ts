@@ -25,6 +25,7 @@ import {
 
 export type Translate = (key: string, named?: Record<string, unknown>) => string
 
+/** 访问结果的显示名 */
 export function accessResultLabel(t: Translate, value: AccessResult): string {
   switch (value) {
     case 'Success': return t('auditing.access_logs.results.success')
@@ -36,6 +37,7 @@ export function accessResultLabel(t: Translate, value: AccessResult): string {
   }
 }
 
+/** 登录事件的显示名 */
 export function loginEventLabel(t: Translate, value: LoginEvent): string {
   switch (value) {
     case 'Login': return t('auditing.login_logs.events.login')
@@ -55,6 +57,7 @@ export function loginEventLabel(t: Translate, value: LoginEvent): string {
   }
 }
 
+/** 数据变更类型的显示名 */
 export function diffKindLabel(t: Translate, value: DiffKind): string {
   switch (value) {
     case 'Insert': return t('auditing.diff_logs.kinds.insert')
@@ -64,6 +67,7 @@ export function diffKindLabel(t: Translate, value: DiffKind): string {
   }
 }
 
+/** 权限变更类型的显示名 */
 export function permissionChangeLabel(t: Translate, value: PermissionChangeType): string {
   switch (value) {
     case 'RoleGrant': return t('auditing.permission_change_logs.types.role_grant')
@@ -89,6 +93,7 @@ export function permissionChangeLabel(t: Translate, value: PermissionChangeType)
   }
 }
 
+/** 条件命中来源的显示名 */
 export function conditionSourceLabel(t: Translate, value: ConditionHitSource): string {
   switch (value) {
     case 'AccessPolicy': return t('auditing.condition_hits.sources.access_policy')
@@ -96,6 +101,7 @@ export function conditionSourceLabel(t: Translate, value: ConditionHitSource): s
   }
 }
 
+/** 条件命中后动作的显示名 */
 export function conditionActionLabel(t: Translate, value: ConditionHitAction): string {
   switch (value) {
     case 'LogOnly': return t('auditing.condition_hits.actions.log_only')
@@ -105,6 +111,7 @@ export function conditionActionLabel(t: Translate, value: ConditionHitAction): s
   }
 }
 
+/** 条件命中所在阶段的显示名 */
 export function conditionPhaseLabel(t: Translate, value: ConditionHitPhase): string {
   switch (value) {
     case 'BeforeAuthentication': return t('auditing.condition_hits.phases.before_authentication')
@@ -114,6 +121,7 @@ export function conditionPhaseLabel(t: Translate, value: ConditionHitPhase): str
   }
 }
 
+/** 链路追踪维度的显示名 */
 export function traceDimensionLabel(t: Translate, value: TraceDimension): string {
   switch (value) {
     case 'TraceId': return t('auditing.traces.dimensions.trace_id')
@@ -124,6 +132,7 @@ export function traceDimensionLabel(t: Translate, value: TraceDimension): string
   }
 }
 
+/** 链路追踪里日志类型的显示名 */
 export function traceLogTypeLabel(t: Translate, value: TraceLogType): string {
   switch (value) {
     case 'Access': return t('auditing.traces.log_types.access')
@@ -138,6 +147,7 @@ export function traceLogTypeLabel(t: Translate, value: TraceLogType): string {
   }
 }
 
+/** 链路追踪条目状态的显示名 */
 export function traceStatusLabel(t: Translate, value: TraceItemStatus): string {
   switch (value) {
     case 'Success': return t('auditing.traces.statuses.success')
@@ -147,6 +157,7 @@ export function traceStatusLabel(t: Translate, value: TraceItemStatus): string {
   }
 }
 
+/** 把一组枚举值配上文案做成选项 */
 function optionsOf<T extends string>(values: readonly T[], label: (value: T) => string): LogDetailOption[] {
   return values.map(value => ({
     label: label(value),
@@ -154,14 +165,23 @@ function optionsOf<T extends string>(values: readonly T[], label: (value: T) => 
   }))
 }
 
+/** 访问结果的选项 */
 export const accessResultOptions = (t: Translate) => optionsOf(AccessResult, value => accessResultLabel(t, value))
+/** 登录事件的选项 */
 export const loginEventOptions = (t: Translate) => optionsOf(LoginEvent, value => loginEventLabel(t, value))
+/** 数据变更类型的选项 */
 export const diffKindOptions = (t: Translate) => optionsOf(DiffKind, value => diffKindLabel(t, value))
+/** 权限变更类型的选项 */
 export const permissionChangeOptions = (t: Translate) => optionsOf(PermissionChangeType, value => permissionChangeLabel(t, value))
+/** 条件命中来源的选项 */
 export const conditionSourceOptions = (t: Translate) => optionsOf(ConditionHitSource, value => conditionSourceLabel(t, value))
+/** 条件命中后动作的选项 */
 export const conditionActionOptions = (t: Translate) => optionsOf(ConditionHitAction, value => conditionActionLabel(t, value))
+/** 条件命中所在阶段的选项 */
 export const conditionPhaseOptions = (t: Translate) => optionsOf(ConditionHitPhase, value => conditionPhaseLabel(t, value))
+/** 链路追踪维度的选项 */
 export const traceDimensionOptions = (t: Translate) => optionsOf(TraceDimension, value => traceDimensionLabel(t, value))
+/** 链路追踪里日志类型的选项 */
 export const traceLogTypeOptions = (t: Translate) => optionsOf(TraceLogType, value => traceLogTypeLabel(t, value))
 
 /** 是 / 否两项（布尔筛选的值是后端接受的 'true' / 'false'；文案由调用方翻好传入） */

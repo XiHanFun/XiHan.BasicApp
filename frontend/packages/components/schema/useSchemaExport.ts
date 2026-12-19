@@ -41,9 +41,11 @@ export interface UseSchemaExportOptions<TRow extends object> {
   fetchRows: () => Promise<TRow[]>
 }
 
+/** 浏览器里导出 CSV：取行、生成文本、下载，过程在灵动岛提示 */
 export function useSchemaExport<TRow extends object>(options: UseSchemaExportOptions<TRow>) {
   const exporting = ref(false)
 
+  /** 导出一次；上一次还没完时不重复开始 */
   async function exportCsv(): Promise<void> {
     if (exporting.value) {
       return
@@ -53,6 +55,7 @@ export function useSchemaExport<TRow extends object>(options: UseSchemaExportOpt
     const task = islandStart('export', i18n.global.t('island.export.exporting'), { icon: 'lucide:download' })
     try {
       const rows = await options.fetchRows()
+      // 没有数据只提示，不下载空文件
       if (rows.length === 0) {
         task.info(i18n.global.t('island.export.empty'))
         return

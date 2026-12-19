@@ -13,7 +13,9 @@ import {
 } from '~/utils'
 import { resolveView } from './views'
 
+/** 组件找不到时顶上的 404 页 */
 const fallbackView = () => import('~/views/_core/fallback/not-found.vue')
+/** 内嵌外部页面的壳层视图 */
 const embedView = () => import('~/views/_core/embed/index.vue')
 
 /**
@@ -22,6 +24,7 @@ const embedView = () => import('~/views/_core/embed/index.vue')
  * 配了却找不到说明菜单与前端模块不一致，必须报错，否则点进去是 404 却无从查起
  */
 function loadView(component?: string): (() => Promise<unknown>) | null {
+  // 目录没有组件，属正常
   if (!component) {
     return null
   }
@@ -34,18 +37,19 @@ function loadView(component?: string): (() => Promise<unknown>) | null {
   }
 }
 
-/**
- * 用「名字 = 路由名」的壳组件承载页面，让路由名成为唯一的缓存标识
- * KeepAlive 的 include 按组件名匹配，页面自带的 name 与路由名对不上会静默失效；多个菜单指向同一页面也各有壳，不串缓存
- */
 // 壳按路由名缓存：同一路由名永远返回同一个壳组件（稳定的组件标识是 KeepAlive 命中缓存的前提），
 // 不依赖 vue-router 是否缓存异步解析结果
 const routeNameWrappers = new Map<string, Component>()
 
+/**
+ * 用「名字 = 路由名」的壳组件承载页面，让路由名成为唯一的缓存标识
+ * KeepAlive 的 include 按组件名匹配，页面自带的 name 与路由名对不上会静默失效；多个菜单指向同一页面也各有壳，不串缓存
+ */
 function withRouteName(
   loader: () => Promise<unknown>,
   routeName?: string,
 ): () => Promise<unknown> {
+  // 没有路由名就没有缓存标识，原样返回
   if (!routeName) {
     return loader
   }
@@ -55,6 +59,7 @@ function withRouteName(
       return cached
     }
     const mod = await loader()
+    // 加载到模块取默认导出，加载到的就是组件则直接用
     const raw = (mod && typeof mod === 'object' && 'default' in mod
       ? (mod as { default: Component }).default
       : mod) as Component
@@ -101,6 +106,7 @@ export function mapMenuToRoutes(menuRoutes: MenuRoute[]): RouteRecordRaw[] {
         route.children = mapMenuToRoutes(item.children)
       }
 
+      // 目录：配置的重定向指向可见子页才用，否则到第一个可导航的子页
       if (route.children?.length) {
         const firstChildPath = resolveFirstNavigableRouteListPath(route.children)
         const redirect = item.redirect && item.redirect !== item.path
@@ -122,6 +128,7 @@ export function mapMenuToRoutes(menuRoutes: MenuRoute[]): RouteRecordRaw[] {
           : undefined)
       }
 
+      // 没有组件也没有子页：落到 404 页
       if (!route.component && (!route.children || route.children.length === 0) && fallbackView) {
         route.component = fallbackView
       }

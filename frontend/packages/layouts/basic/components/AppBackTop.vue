@@ -18,6 +18,7 @@ const target = shallowRef<HTMLElement | null>(scrollRootRef.value)
 // 组件库的滚动观察在挂载那一刻认定容器，容器换人就换 key 让它重挂
 const trackKey = ref(0)
 
+// 布局换了滚动容器：换上新的并让组件重挂；容器没变（含首次）不动
 watch(scrollRootRef, (next) => {
   if (next === target.value)
     return

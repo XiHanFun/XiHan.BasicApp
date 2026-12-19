@@ -42,6 +42,7 @@ const COMMON: PageQueryMapping = {
   },
 }
 
+/** 在共有筛选之上加一种日志自己的筛选登记，同名字段以后者为准 */
 function mapping(extra: PageQueryMapping): PageQueryMapping {
   return {
     ranges: [
@@ -170,12 +171,21 @@ export const OPERATION_LOG_QUERY: PageQueryMapping = {
   },
 }
 
+/** 访问日志的列表资源 */
 export const accessLogsResource = () => exportable<AccessLogRow>('access-logs.list', request => accessLogs.list(request), ACCESS_LOG_QUERY)
+/** 异常日志的列表资源 */
 export const exceptionLogsResource = () => exportable<ExceptionLogRow>('exception-logs.list', request => exceptionLogs.list(request), EXCEPTION_LOG_QUERY)
+/** 登录日志的列表资源 */
 export const loginLogsResource = () => exportable<LoginLogRow>('login-logs.list', request => loginLogs.list(request), LOGIN_LOG_QUERY)
+/** 数据变更日志的列表资源 */
 export const diffLogsResource = () => exportable<DiffLogRow>('diff-logs.list', request => diffLogs.list(request), DIFF_LOG_QUERY)
+/** 权限变更日志的列表资源 */
 export const permissionChangeLogsResource = () => exportable<PermissionChangeLogRow>('permission-change-logs.list', request => permissionChangeLogs.list(request), PERMISSION_CHANGE_LOG_QUERY)
+/** 条件命中的列表资源 */
 export const conditionHitsResource = () => exportable<ConditionHitRow>('condition-hits.list', request => conditionHits.list(request), CONDITION_HIT_QUERY)
+/** 开放接口日志的列表资源 */
 export const openApiLogsResource = () => exportable<OpenApiLogRow>('open-api-logs.list', request => openApiLogs.list(request), OPEN_API_LOG_QUERY)
+/** 出站调用日志的列表资源 */
 export const outboundCallLogsResource = () => exportable<OutboundCallLogRow>('outbound-call-logs.list', request => outboundCallLogs.list(request), OUTBOUND_CALL_LOG_QUERY)
+/** 操作日志的列表资源 */
 export const operationLogsResource = () => exportable<OperationLogRow>('operation-logs.list', request => operationLogs.list(request), OPERATION_LOG_QUERY)

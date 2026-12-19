@@ -14,6 +14,7 @@ export interface PermissionWindowDraft extends GrantWindowDraft {
   reason: string
 }
 
+/** 空的有效期草稿：立即生效、长期有效、没有原因 */
 export function emptyGrantWindow(): PermissionWindowDraft {
   return {
     effectiveAt: null,
@@ -22,6 +23,7 @@ export function emptyGrantWindow(): PermissionWindowDraft {
   }
 }
 
+/** 后端的时间转成毫秒时间戳；没有为空 */
 function toTimestamp(value?: null | string): null | number {
   return value
     ? new Date(value).getTime()

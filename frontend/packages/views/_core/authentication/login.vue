@@ -65,6 +65,7 @@ async function refreshCaptcha() {
   captchaLoading.value = true
   try {
     captcha.value = await apis.getCaptchaApi()
+    // 换了图，之前输的码作废
     captchaCode.value = []
   }
   catch (error) {
@@ -192,6 +193,7 @@ const inlineOauthProviders = computed(() => oauthProviders.value.slice(0, oauthI
 const moreOauthProviders = computed(() => oauthProviders.value.slice(oauthInlineCount.value))
 const showMoreOauth = ref(false)
 
+/** 第三方渠道的图标，没登记的用通用链接图标 */
 function getOauthProviderIcon(type: string) {
   return oauthProviderIcons[type] ?? 'lucide:link-2'
 }
@@ -214,6 +216,7 @@ const configState = ref<'failed' | 'pending' | 'ready'>('pending')
 const configLoading = ref(false)
 const configNotice = useAuthNotice('danger')
 
+/** 取登录配置；取不到就挂出带「重试」的提示 */
 async function loadLoginConfig() {
   configLoading.value = true
   try {
@@ -256,6 +259,7 @@ async function retryLoginConfig() {
   }
 }
 
+/** 按当前阶段拼出登录请求：凭据与图形码，或两步验证的票据与码 */
 function buildLoginParams() {
   // 持票即为两步验证的后续阶段：只带票不带图形码（图形码已在首段消费销毁，再带必红）；
   // 无票时才是凭据阶段，按配置携带图形码
@@ -296,6 +300,7 @@ function handleTicketExpired(error: unknown) {
     return false
   }
   const message = error.detail
+  // 两步验证的状态全部清空，从头输账号密码
   tfStage.value = 'credentials'
   twoFactorTicket.value = ''
   twoFactorCode.value = []
@@ -439,6 +444,7 @@ async function handleResendCode() {
     return
   sendingCode.value = true
   try {
+    // 重发也走登录接口：带票据而没带码的请求，即请服务端再发一次
     const result = await authStore.login(buildLoginParams(), redirect.value)
     rememberTwoFactorTicket(result)
     if (result?.codeSent) {
@@ -459,6 +465,7 @@ async function handleResendCode() {
   }
 }
 
+/** 验证码输满即提交；等值写进绑定的格子后再提交 */
 function handleOtpComplete(codes: string[]) {
   twoFactorCode.value = codes
   nextTick(() => onSubmit())
@@ -478,6 +485,7 @@ if (oauthChallenge) {
   void applyTwoFactorChallenge(oauthChallenge)
 }
 
+/** 去别的认证页 */
 function goTo(path: string) {
   router.push(path)
 }

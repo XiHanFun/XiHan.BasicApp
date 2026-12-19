@@ -26,6 +26,7 @@ const emit = defineEmits<{
 
 const element = ref<HTMLAudioElement | null>(null)
 
+// 元素挂上或声音换了：接到音频元素上放
 watch([
   element,
   () => props.stream,
@@ -35,6 +36,7 @@ watch([
   }
 }, { flush: 'post' })
 
+// 选了扬声器就切过去，换不到的报给上层；浏览器不支持选输出设备时不管
 watch([
   element,
   () => props.sinkId,

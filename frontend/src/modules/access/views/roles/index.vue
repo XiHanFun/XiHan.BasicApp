@@ -59,6 +59,7 @@ const parentsRole = ref<RoleRow | null>(null)
 const conditionsVisible = ref(false)
 const conditionsRole = ref<RoleRow | null>(null)
 
+/** 重新加载列表当前页 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -70,6 +71,7 @@ function statusLabel(status: RoleStatus): string {
     : t('access.roles.status.active')
 }
 
+/** 数据范围档位的显示名 */
 function dataScopeLabel(scope: DataScopeValue): string {
   switch (scope) {
     case 'All': return t('access.roles.data_scope.all')
@@ -80,6 +82,7 @@ function dataScopeLabel(scope: DataScopeValue): string {
   }
 }
 
+/** 成员账号状态的显示名 */
 function memberStatusLabel(status: RoleMember['status']): string {
   if (status === 'Locked')
     return t('access.roles.member_status.locked')
@@ -88,18 +91,21 @@ function memberStatusLabel(status: RoleMember['status']): string {
     : t('access.roles.member_status.active')
 }
 
+/** 角色归属：平台的显示文案，租户的原样显示标识 */
 function ownerLabel(owner: string): string {
   return owner === 'platform'
     ? t('access.roles.owner_platform')
     : owner
 }
 
+/** 布尔值显示成是 / 否 */
 function formatBoolean(value: boolean): string {
   return value
     ? t('common.statuses.yes')
     : t('common.statuses.no')
 }
 
+/** 空值显示成短横，其余转成文字 */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'
@@ -336,15 +342,18 @@ const schema = computed<PageSchema>(() => ({
 
 // ── 行 / 页面操作分发 ──
 function onAction(payload: SchemaActionPayload) {
+  // 页面级操作（新建）不带行；行操作没拿到行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
   switch (payload.key) {
     case 'create':
+      // 打开弹窗前收起上次报出的错误
       fieldErrors.clear()
       editor.startCreate()
       break
     case 'view':
+      // 没有读部门的权限时详情不取部门树
       if (row)
         void run(detailView.start(row, auth.can('organization.departments.read')), t('access.roles.detail_load_failed'))
       break
@@ -359,6 +368,7 @@ function onAction(payload: SchemaActionPayload) {
         void run(permissionEditor.start(row), t('access.roles.perm_load_failed'))
       break
     case 'members':
+      // 没有读用户目录的权限时只能移出现有成员
       if (row)
         void run(memberEditor.start(row, auth.can('identity.users.read')), t('access.roles.members_load_failed'))
       break
@@ -380,6 +390,7 @@ function onAction(payload: SchemaActionPayload) {
         void run(scopeEditor.start(row, auth.can('organization.departments.read'), auth.can('access.data-scope-dimensions.read')), t('access.roles.scope_editor.load_failed'))
       break
     case 'toggle':
+      // 启停与删除在 SchemaPage 里已经二次确认过
       if (row)
         void toggleStatus(row)
       break
@@ -390,6 +401,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 等一个打开抽屉的加载完成，失败时提示原因，没有原因用给定的文案 */
 async function run(task: Promise<unknown>, fallback: string) {
   try {
     await task
@@ -403,6 +415,7 @@ const modalTitle = computed(() => (editor.isEdit.value
   ? t('access.roles.edit_title')
   : t('access.roles.create_title')))
 
+/** 提交角色表单：前端查出问题就报在字段下方、不发请求；成功后提示并刷新列表，失败提示、弹窗留着 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
@@ -416,6 +429,7 @@ async function onSubmit() {
   }
 }
 
+/** 删除一个角色并刷新列表；后端拒绝的（如内建角色）提示原因 */
 async function removeRow(row: RoleRow) {
   try {
     await resource.remove?.(row.id)
@@ -427,6 +441,7 @@ async function removeRow(row: RoleRow) {
   }
 }
 
+/** 启用与停用互换，成功后刷新列表 */
 async function toggleStatus(row: RoleRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -440,10 +455,12 @@ async function toggleStatus(row: RoleRow) {
 
 /** 授予 / 指派的结果：逐项失败单独提示原因，其余按条数报成功；转为审批的另起一条提示 */
 function reportOutcome(outcome: ChangeOutcome | null, saved: (outcome: ChangeOutcome) => string, noChange: string) {
+  // 没有改动，或有效期不成立没提交
   if (!outcome) {
     toast.info(noChange)
     return
   }
+  // 有失败的只报失败；全部转成审批时没有任何一条生效，不报成功
   if (outcome.failures.length > 0) {
     toast.warning(t('access.roles.partial_failed', {
       failures: outcome.failures.join('; '),
@@ -458,6 +475,7 @@ function reportOutcome(outcome: ChangeOutcome | null, saved: (outcome: ChangeOut
 
 // ── 权限分配 ──
 async function savePermissions() {
+  // 没有改动时保存返回空，只提示没有改动
   try {
     reportOutcome(await permissionEditor.save(), outcome => t('access.roles.perm_saved', { grant: outcome.added, deny: outcome.denied, revoke: outcome.removed }), t('access.roles.perm_no_change'))
   }
@@ -534,6 +552,7 @@ function memberMark(item: { isExternalMember: boolean, isSupportMember: boolean 
     : null
 }
 
+/** 候选项的副文本：登录名，外部与运维支持成员另带标记 */
 function memberDescription(item: MemberCandidate): string {
   const mark = memberMark(item)
   return mark
@@ -541,6 +560,7 @@ function memberDescription(item: MemberCandidate): string {
     : `@${item.userName}`
 }
 
+/** 提交成员的加入与移出，按结果提示；没有改动只提示没有改动 */
 async function saveMembers() {
   try {
     reportOutcome(await memberEditor.save(), outcome => t('access.roles.members_saved', { grant: outcome.added, revoke: outcome.removed }), t('access.roles.members_no_change'))
@@ -606,9 +626,11 @@ const windowDialog = reactive({
   withReason: false,
   initial: emptyGrantWindow(),
 })
+/** 弹窗正在改的是哪一条：一条权限授予或拒绝，或一个成员的指派 */
 const windowTarget = ref<null | WindowTarget>(null)
 const windowSaving = computed(() => permissionEditor.saving.value || memberEditor.saving.value)
 
+/** 打开有效期弹窗改一条权限授予或拒绝，另带原因 */
 function openEntryWindow(entry: RolePermissionEntry) {
   windowTarget.value = { kind: 'permission', code: entry.code, action: entry.action }
   windowDialog.title = t('access.roles.validity_edit_title', { name: entry.displayName })
@@ -617,6 +639,7 @@ function openEntryWindow(entry: RolePermissionEntry) {
   windowDialog.show = true
 }
 
+/** 打开有效期弹窗改一个成员的指派，没有原因 */
 function openMemberWindow(member: RoleMember) {
   windowTarget.value = { kind: 'member', userId: member.userId }
   windowDialog.title = t('access.roles.validity_edit_title', { name: member.displayName })
@@ -625,6 +648,7 @@ function openMemberWindow(member: RoleMember) {
   windowDialog.show = true
 }
 
+/** 保存有效期：按弹窗打开时记下的对象分给权限或成员；成功关弹窗，失败提示、弹窗留着 */
 async function submitWindow(next: PermissionWindowDraft) {
   const target = windowTarget.value
   if (!target)
@@ -644,6 +668,7 @@ async function submitWindow(next: PermissionWindowDraft) {
 
 // ── 数据范围 ──
 async function saveScope() {
+  // 自定义档位没选部门：报在部门树下方，不提交
   if (!scopeErrors.check())
     return
   try {

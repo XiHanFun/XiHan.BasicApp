@@ -29,6 +29,7 @@ import { CHAT_PAGE_PATH, CHAT_PERMISSIONS } from '../constants'
 import { useChatStore } from '../store'
 import { chatDesktopNotificationText, conversationGoneNotice, shouldAlertChatMessage } from './chat-alert'
 
+/** 没连上时多久重试一次 */
 const CHAT_RECONNECT_INTERVAL_MS = 15000
 
 /**
@@ -108,17 +109,21 @@ export function useChatIntegration() {
     }
   }
 
+  /** 推送监听挂上了没有：登出时连接与监听一起销毁，下次登录重新挂 */
   let isListenersBound = false
   let reconnectTimer: ReturnType<typeof setInterval> | null = null
 
+  /** 已登录且有会话读权限 */
   function canUseChat() {
     return Boolean(accessStore.accessToken) && userStore.hasPermission(CHAT_PERMISSIONS.read)
   }
 
+  /** 挂上全部推送监听（只挂一次）：消息与会话交给聊天 store，通话交给通话 store */
   function setupListeners() {
     if (isListenersBound) {
       return
     }
+    // 新消息：先进 store，再决定要不要提醒
     signalR.on(RealtimeMethods.ReceiveChatMessage, (payload) => {
       chatStore.applyIncomingMessage(payload as ChatMessagePushPayload)
       notifyIncomingMessage(payload as ChatMessagePushPayload)
@@ -151,6 +156,7 @@ export function useChatIntegration() {
     isListenersBound = true
   }
 
+  /** 停掉定时重连 */
   function clearReconnectTimer() {
     if (reconnectTimer) {
       clearInterval(reconnectTimer)
@@ -158,6 +164,7 @@ export function useChatIntegration() {
     }
   }
 
+  /** 没连上就定时重试；已经在重试或没有权限的不起 */
   function ensureReconnectTimer() {
     if (reconnectTimer || !canUseChat()) {
       return
@@ -167,6 +174,7 @@ export function useChatIntegration() {
     }, CHAT_RECONNECT_INTERVAL_MS)
   }
 
+  /** 连接聊天的实时通道：连上了停掉重试，没连上转入定时重试 */
   async function connect() {
     if (!canUseChat()) {
       return
@@ -199,6 +207,7 @@ export function useChatIntegration() {
   // 未读合计写进页面标题：标签页不在眼前也看得到（免打扰的会话不计，与顶栏角标一致）
   const stopUnreadWatch = watch(() => chatStore.totalUnread, count => setDocumentTitleBadge(count), { immediate: true })
 
+  // 登录：连上并取会话列表；登出：断开、停掉重试，清空聊天与通话的状态
   const stopTokenWatch = watch(
     () => accessStore.accessToken,
     async (token) => {
@@ -217,20 +226,24 @@ export function useChatIntegration() {
     },
   )
 
-  // 窗口重新聚焦/回到页面：消费活跃会话在失焦期间积累的未读
-  // （收消息时仅在「活跃且聚焦」才自动已读，失焦期间的未读需要这个触发点）
+  /**
+   * 窗口重新聚焦或回到页面：消费活跃会话在失焦期间积累的未读
+   * 收消息时仅在「活跃且聚焦」才自动已读，失焦期间的未读需要这个触发点
+   */
   function handleWindowFocus() {
     if (canUseChat()) {
       chatStore.consumeActiveUnread()
     }
   }
 
+  /** 页面切回前台：与窗口重新聚焦同样处理 */
   function handleVisibilityChange() {
     if (document.visibilityState === 'visible') {
       handleWindowFocus()
     }
   }
 
+  // 挂载：连接、预取会话列表，开始听窗口聚焦与页面切换
   onMounted(() => {
     void connect()
     if (canUseChat()) {
@@ -240,6 +253,7 @@ export function useChatIntegration() {
     document.addEventListener('visibilitychange', handleVisibilityChange)
   })
 
+  // 卸载：停掉全部监听与重试，清掉标题上的未读数，断开连接
   onUnmounted(() => {
     stopTokenWatch()
     stopConnectedWatch()

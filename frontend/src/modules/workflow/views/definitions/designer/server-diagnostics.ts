@@ -21,6 +21,7 @@ export interface ServerDiagnostic {
 const NODE_PATH = /^nodes\[(\d+)\]/
 const TRANSITION_PATH = /^transitions\[(\d+)\]/
 
+/** 按下标排好的 ID；没有 ID 的位置留 undefined，下标才对得上 */
 function idsOf(value: unknown): (string | undefined)[] {
   return Array.isArray(value)
     ? value.map(item => (typeof item === 'object' && item !== null && typeof (item as { id?: unknown }).id === 'string')
@@ -29,6 +30,7 @@ function idsOf(value: unknown): (string | undefined)[] {
     : []
 }
 
+/** 按路径开头的下标找到节点或连线，找不到即定义级问题 */
 function targetOf(path: string, nodes: (string | undefined)[], transitions: (string | undefined)[]): ServerDiagnostic['target'] {
   const node = NODE_PATH.exec(path)
   if (node) {

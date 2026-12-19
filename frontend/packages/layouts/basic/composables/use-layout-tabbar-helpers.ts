@@ -8,20 +8,24 @@ import type { AppDropdownOption, TabItem } from '~/types'
 import { h } from 'vue'
 import { Icon } from '~/iconify'
 
+/** 右键菜单项前的图标 */
 export function createDropdownIcon(icon: string) {
   return () => h(Icon, { icon, width: 16, height: 16 })
 }
 
+/** 按路径找标签，没有为空 */
 export function getTabByPath(tabs: TabItem[], path: string) {
   return tabs.find(item => item.path === path)
 }
 
+/** 右键菜单里固定与各项关闭该不该置灰 */
 export function getTabDisableState(tabs: TabItem[], path: string, closable: boolean) {
   const currentIndex = tabs.findIndex(item => item.path === path)
   const leftTabs = tabs.slice(0, currentIndex)
   const rightTabs = tabs.slice(currentIndex + 1)
   const currentTab = getTabByPath(tabs, path)
 
+  // 某个范围里一个可关的标签都没有，对应那项关闭就置灰
   const hasLeftClosable = leftTabs.some(item => item.closable)
   const hasRightClosable = rightTabs.some(item => item.closable)
   const hasOtherClosable = tabs.some(item => item.closable && item.path !== path)
@@ -37,6 +41,7 @@ export function getTabDisableState(tabs: TabItem[], path: string, closable: bool
   }
 }
 
+/** 一个标签的右键菜单：刷新、新标签打开、分屏、收藏、固定、最大化与各项关闭 */
 export function buildTabContextOptions(params: {
   path: string
   closable: boolean
@@ -165,6 +170,7 @@ export function buildTabContextOptions(params: {
   ] as AppDropdownOption[]
 }
 
+/** 在浏览器新标签里打开页面；hash 路由要把路径接在 # 后面 */
 export function openTabInNewWindow(path: string) {
   window.open(
     import.meta.env.VITE_ROUTER_HISTORY === 'history'

@@ -72,6 +72,7 @@ const codeHelp = computed(() => method.value === 'Email'
     : t('component.step_up.code_help_totp'))
 const codeText = computed(() => code.value.join(''))
 
+/** 验证方式的显示名 */
 function methodLabel(value: StepUpMethod): string {
   if (value === 'Password')
     return t('component.step_up.method_password')
@@ -82,12 +83,14 @@ function methodLabel(value: StepUpMethod): string {
   return t('component.step_up.method_totp')
 }
 
+/** 取出能显示的错误文字；抛出来的不是 Error 就转成字符串 */
 function messageOf(error: unknown): string {
   return error instanceof Error
     ? error.message
     : String(error)
 }
 
+/** 回到刚弹出的状态：方式、输入、报错与重发倒计时都清掉 */
 function reset() {
   methods.value = []
   method.value = null
@@ -97,11 +100,13 @@ function reset() {
   resendSeconds.value = 0
 }
 
+/** 取当前用户能用的验证方式，并选好缺省的那个 */
 async function load() {
   loading.value = true
   try {
     const result = await authApi.stepUpMethods({})
     methods.value = [...result.methods]
+    // 后端给了预选方式就用它，没给就先停在第一种；一种都没有即为空
     method.value = result.method ?? result.methods[0] ?? null
   }
   catch (error) {
@@ -112,6 +117,7 @@ async function load() {
   }
 }
 
+// 有敏感操作等着验证就弹框、从头取方式；验证完或取消后等待者没了，框随之关上
 watch(prompt, (next) => {
   open.value = next !== null
   if (next) {
@@ -120,6 +126,7 @@ watch(prompt, (next) => {
   }
 }, { immediate: true })
 
+// 换了方式，上一种方式填的内容、报错与倒计时都作废
 watch(method, () => {
   code.value = []
   password.value = ''
@@ -133,6 +140,7 @@ watch(usesPassword, (next) => {
     passwordInput.value?.focus()
 }, { flush: 'post' })
 
+// 认证器同理，落到验证码第一格
 watch(usesTotp, (next) => {
   if (next)
     codeCells.value?.querySelector<HTMLInputElement>(FIRST_CELL_SELECTOR)?.focus()
@@ -144,7 +152,9 @@ const initialFocus = computed(() => usesPassword.value
     ? FIRST_CELL_SELECTOR
     : undefined)
 
+/** 给邮箱或短信发验证码，发出后发送钮进入倒计时 */
 async function sendCode() {
+  // 密码与认证器没有码可发
   if (!method.value || !sendsCode.value)
     return
   sending.value = true
@@ -153,6 +163,7 @@ async function sendCode() {
     toast.success(method.value === 'Email'
       ? t('component.step_up.code_sent_email')
       : t('component.step_up.code_sent_phone'))
+    // 倒计时最多 60 秒；码的有效期更短时，一过期就能重发
     resendSeconds.value = Math.min(result.expiresInSeconds, 60)
   }
   catch (error) {
@@ -163,10 +174,13 @@ async function sendCode() {
   }
 }
 
+/** 校验输入并提交验证，通过后交回新令牌，让等着的原调用重放 */
 async function verify() {
+  // 方式还没取回或正在验证时不提交，防连点
   if (!method.value || verifying.value)
     return
   const secret = usesPassword.value ? password.value : codeText.value
+  // 没填齐的先在本地拦下，报在字段下方
   if (usesPassword.value && !secret) {
     fieldError.value = t('component.step_up.password_required')
     return
@@ -178,6 +192,7 @@ async function verify() {
   verifying.value = true
   fieldError.value = null
   try {
+    // 通过即换上新会话，再把新令牌交给等着的请求
     const token = await auth.stepUp(method.value, secret)
     open.value = false
     settleStepUp(token)
@@ -190,6 +205,7 @@ async function verify() {
       toast.danger(error.message)
       return
     }
+    // 码错或密码错：框留着，清掉输入重填，错误文字里带剩余次数
     code.value = []
     password.value = ''
     fieldError.value = messageOf(error)
@@ -206,8 +222,10 @@ function onMethodChange(value: unknown) {
     method.value = next
 }
 
+/** 框的开关变化：用户自己关掉即取消，原调用以原来的错误结束 */
 function onShowChange(value: boolean) {
   open.value = value
+  // 还有请求在等才按取消交割；验证通过的已经交割过，不再交一次
   if (!value && prompt.value)
     settleStepUp(null)
 }

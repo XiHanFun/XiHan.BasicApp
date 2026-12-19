@@ -35,6 +35,7 @@ const extensions = computed(() => [
   }),
 ])
 
+/** 解析后的流程定义；读不出来为 null，只显示提示 */
 const document = computed<FlowDocument | null>(() => {
   try {
     return openDefinition(props.definitionJson)
@@ -44,6 +45,7 @@ const document = computed<FlowDocument | null>(() => {
   }
 })
 
+// 先装扩展再给定义，节点才按工作流预设画；换语言、换定义时重来
 watch([viewerRef, extensions, document], ([viewer, list, schema]) => {
   if (!viewer || !schema)
     return
@@ -51,6 +53,7 @@ watch([viewerRef, extensions, document], ([viewer, list, schema]) => {
   viewer.schema = schema
 }, { immediate: true })
 
+// 运行状态单独更新，只重新着色，不重画定义
 watch([
   viewerRef,
   () => props.statuses,

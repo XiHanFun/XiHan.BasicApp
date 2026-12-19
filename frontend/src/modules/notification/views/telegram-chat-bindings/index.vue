@@ -38,10 +38,12 @@ const resource = telegramChatBindingResource()
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取列表，生成、确认与解绑成功后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as TelegramChatBindingRow
 const statusOptions = computed<SelectOption[]>(() => [
   {
@@ -58,6 +60,7 @@ const statusOptions = computed<SelectOption[]>(() => [
   },
 ])
 
+/** 状态标签，过了期的绑定码显示成「已过期」 */
 function statusTag(row: TelegramChatBindingRow) {
   const status = bindingDisplayStatus(row)
   return renderTag(bindingStatusLabel(t, status), bindingStatusTone(status))
@@ -182,6 +185,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 解绑前的确认文案：码还没用就是作废绑定码，已经有群的才是解绑 */
 function deleteConfirmText(row: TelegramChatBindingRow): string {
   return row.status === 'CodeIssued'
     ? t('notification.telegram_chat_bindings.message.revoke_content', { name: row.ownerName })
@@ -191,7 +195,9 @@ function deleteConfirmText(row: TelegramChatBindingRow): string {
       })
 }
 
+/** 分发页面与行操作；确认与解绑 SchemaPage 已先问过 */
 function onAction(payload: SchemaActionPayload) {
+  // 生成绑定码是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -214,9 +220,12 @@ function onAction(payload: SchemaActionPayload) {
 const modalVisible = ref(false)
 const submitting = ref(false)
 const form = reactive<TelegramChatBindingForm>(emptyTelegramChatBindingForm())
+/** 能选的主体类型（由业务模块登记）与机器人，每次打开弹窗重取 */
 const options = ref<TelegramChatBindingOptions>({ ownerKinds: [], bots: [] })
+/** 主体候选，随主体类型与搜索词变 */
 const ownerOptions = ref<SelectOption[]>([])
 const ownerLoading = ref(false)
+/** 机器人选项，停用的照列并标出来 */
 const botOptions = computed<SelectOption[]>(() => options.value.bots.map(bot => ({
   label: bot.isEnabled
     ? bot.name
@@ -230,6 +239,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开生成弹窗：先取可选的机器人与主体类型，取不到就不开 */
 async function openCreate() {
   try {
     options.value = await bindingsApi.options({})
@@ -239,15 +249,18 @@ async function openCreate() {
     return
   }
   Object.assign(form, emptyTelegramChatBindingForm())
+  // 只有一个机器人就替人选好
   if (options.value.bots.length === 1)
     form.botId = options.value.bots[0]!.id
   ownerOptions.value = []
   fieldErrors.clear()
   modalVisible.value = true
+  // 主体类型也只有一种时直接选上，并带出第一批候选
   if (options.value.ownerKinds.length === 1)
     onKindChange(options.value.ownerKinds[0]!.kind)
 }
 
+/** 换主体类型：已选的主体与候选都作废，按新类型重新取 */
 function onKindChange(value: unknown) {
   form.ownerKind = typeof value === 'string' && value
     ? value
@@ -260,6 +273,7 @@ function onKindChange(value: unknown) {
 
 /** 只认最后一次搜索的结果；已选的主体留在候选里 */
 let searchSequence = 0
+/** 按关键字搜主体候选；没选类型时不搜 */
 async function onSearchOwners(keyword: string) {
   const kind = form.ownerKind
   if (!kind)
@@ -268,8 +282,10 @@ async function onSearchOwners(keyword: string) {
   ownerLoading.value = true
   try {
     const found = await searchOwners(kind, keyword)
+    // 等结果时又搜了一次或换了类型：这份已经过期，丢掉
     if (sequence !== searchSequence)
       return
+    // 已选的排在最前并去重，搜别的词时它的名称不会丢
     const selected = ownerOptions.value.filter(option => option.value === form.ownerKey)
     ownerOptions.value = [
       ...selected,
@@ -280,6 +296,7 @@ async function onSearchOwners(keyword: string) {
     toast.danger(errorText(error) || t('notification.telegram_chat_bindings.message.load_owners_failed'))
   }
   finally {
+    // 只有最后一次搜索能收掉加载态，否则还在等的那次会提前停转
     if (sequence === searchSequence)
       ownerLoading.value = false
   }
@@ -287,14 +304,18 @@ async function onSearchOwners(keyword: string) {
 
 // ── 绑定码（只显示这一次） ─────────────────────────────────────
 const codeVisible = ref(false)
+/** 刚生成的绑定码；后端只存摘要，关掉就再也看不到 */
 const issued = ref<TelegramChatBindingCode | null>(null)
 
+/** 生成绑定码，成功后换成显示码的弹窗 */
 async function onSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!fieldErrors.check())
     return
   submitting.value = true
   try {
     issued.value = await bindingsApi.create(toCreateBody(form))
+    // 这时绑定还没生效：要在群里发这条命令（待确认），再回列表确认（已生效）
     modalVisible.value = false
     codeVisible.value = true
     reload()
@@ -307,10 +328,12 @@ async function onSubmit() {
   }
 }
 
+/** 复制要发到群里的绑定命令 */
 function copyCommand() {
   if (!issued.value)
     return
   void copyToClipboard(issued.value.command).then((copied) => {
+    // 浏览器可能不许写剪贴板，失败时让人手动选中复制
     if (copied)
       toast.success(t('notification.telegram_chat_bindings.message.copied'))
     else
@@ -319,6 +342,7 @@ function copyCommand() {
 }
 
 // ── 确认 / 解绑 ─────────────────────────────────────────────────
+/** 确认一条待确认的绑定：待确认 → 已生效，机器人从此在那个群里响应命令 */
 async function confirmRow(row: TelegramChatBindingRow) {
   try {
     await confirmBinding(row.id)
@@ -330,7 +354,9 @@ async function confirmRow(row: TelegramChatBindingRow) {
   }
 }
 
+/** 作废没用掉的绑定码，或解除已有的绑定 */
 async function removeRow(row: TelegramChatBindingRow) {
+  // 批量接口逐项返回结果，被拒时资源把原因抛成错误，走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('notification.telegram_chat_bindings.message.delete_success'))

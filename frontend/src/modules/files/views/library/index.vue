@@ -96,11 +96,14 @@ const resource = fileResource()
 
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 列配置与动作给的行不带类型，转成本页的行类型 */
 const asRow = (row: object) => row as FileRow
+/** 文件的显示名：原始文件名，没有就用系统文件名 */
 const displayName = (file: FileRow) => file.originalName || file.name
 const kindOptions = computed<SelectOption[]>(() => FILE_KINDS.map(kind => ({
   label: kindLabel(t, kind),
@@ -129,6 +132,7 @@ const yesNoOptions = computed<SelectOption[]>(() => [
   },
 ])
 
+/** 布尔值的文案 */
 function yesNo(value: boolean): string {
   return value
     ? t('common.statuses.yes')
@@ -380,6 +384,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 工具栏与行操作的分发；除上传外都要带着行才处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -436,6 +441,7 @@ const uploadForm = reactive<FileDetailsForm>(emptyDetailsForm())
 // 选择框按通用白名单过滤；取不到时不限制，上传前的预检照样拦下并给出原因
 const uploadAcceptTypes = ref<string>()
 
+/** 打开上传弹窗，并按最新的白名单限制选择框 */
 function openUpload() {
   // 每次打开重置为缺省，避免上次的开关与备注残留
   Object.assign(uploadForm, emptyDetailsForm())
@@ -451,6 +457,7 @@ function handleUploadReject(details: FileUploadFileRejectDetails) {
     toast.danger(typeRejectionOf(file.name))
 }
 
+/** 上传一个文件：进度与结果都报给灵动岛，成功后刷新列表 */
 async function handleUploadRequest(request: FileUploadRequest) {
   const file = request.file
   const details = toFileDetails(uploadForm)
@@ -485,12 +492,14 @@ const metadataSaving = ref(false)
 const metadataFile = ref<FileRow | null>(null)
 const metadataForm = reactive<FileDetailsForm>(emptyDetailsForm())
 
+/** 打开元数据弹窗，表单先填上这个文件现在的值 */
 function openMetadata(row: FileRow) {
   metadataFile.value = row
   Object.assign(metadataForm, toDetailsForm(row))
   metadataVisible.value = true
 }
 
+/** 保存元数据，成功后关弹窗并刷新列表 */
 async function saveMetadata() {
   const file = metadataFile.value
   if (!file)
@@ -506,6 +515,7 @@ async function saveMetadata() {
     reload()
   }
   catch (error) {
+    // 失败只提示，弹窗留着，填过的不丢
     toast.danger((error as Error).message || t('files.library.metadata.update_failed'))
   }
   finally {
@@ -514,8 +524,10 @@ async function saveMetadata() {
 }
 
 // ── 归档 / 恢复 / 彻底删除 / 下载 ────────────────────────────────
+/** 归档或恢复一个文件 */
 async function setFileStatus(row: FileRow, status: 'Archived' | 'Normal', successText: string) {
   try {
+    // 接口按批量返回，这一个文件被拒也要当失败处理
     throwOnFailed(await filesApi.setStatus({
       ids: [row.id],
       status,
@@ -540,6 +552,7 @@ function confirmDelete(row: FileRow) {
     }),
     okText: t('files.library.actions.delete'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后才删除，删完刷新列表；失败只提示 */
     onOk: async () => {
       try {
         await resource.remove?.(row.id)
@@ -573,8 +586,10 @@ const detailTitle = computed(() => (detailKind.value === 'file'
   ? t('files.library.detail.title')
   : t('files.library.detail.storage_title')))
 
+/** 打开文件详情：抽屉先开，内容再按文件 ID 取最新的一份 */
 async function openFileDetail(row: FileRow) {
   detailKind.value = 'file'
+  // 抽屉与副本详情共用，先清掉看过的副本
   storageDetail.value = null
   detailVisible.value = true
   detailLoading.value = true
@@ -582,6 +597,7 @@ async function openFileDetail(row: FileRow) {
     fileDetail.value = await filesApi.get({ id: row.id })
   }
   catch (error) {
+    // 取不到就清空，不留上一个文件的内容
     fileDetail.value = null
     toast.danger((error as Error).message || t('files.library.messages.detail_failed'))
   }
@@ -607,6 +623,7 @@ const storageFile = ref<FileRow | null>(null)
 /** 副本的写操作（设主副本、校验、启停）都是 files.files.update */
 const canUpdateFile = computed(() => hasPermission('files.files.update'))
 
+/** 打开存储副本抽屉，取这个文件的全部副本 */
 async function openStorages(row: FileRow) {
   storageFile.value = row
   storageRows.value = []
@@ -614,6 +631,7 @@ async function openStorages(row: FileRow) {
   await loadStorages()
 }
 
+/** 重取当前文件的副本；取不到时清空列表并提示 */
 async function loadStorages() {
   const file = storageFile.value
   if (!file)
@@ -642,18 +660,21 @@ const copyOptions = ref<SelectOption[]>([])
 /** 选目标要列存储配置，所以还要能读存储配置 */
 const canCopyStorage = computed(() => canUpdateFile.value && hasPermission('files.storage-configs.read'))
 
+/** 打开「复制到其他存储」弹窗，并备好能选的目标 */
 async function openCopy() {
   copyTarget.value = null
   copyOptions.value = []
   copyVisible.value = true
   copyLoading.value = true
   try {
+    // 只能复制到启用的存储配置
     const page = await storageConfigsApi.list({
       page: { index: 1, size: 100 },
       filters: [
         { field: 'status', operator: 'in', value: 'Active' },
       ],
     })
+    // 已经有这个文件副本的存储配置不再列出
     const used = new Set(storageRows.value.map(row => row.storageConfigId))
     copyOptions.value = page.items
       .filter(config => !used.has(config.id))
@@ -673,6 +694,7 @@ async function openCopy() {
   }
 }
 
+/** 把文件复制到选中的存储，成功后关弹窗并重取副本 */
 async function saveCopy() {
   const file = storageFile.value
   const target = copyTarget.value
@@ -680,6 +702,7 @@ async function saveCopy() {
     return
   copySaving.value = true
   try {
+    // 后端要把整份内容搬过去，超时放宽
     const copy = await filesApi.copyStorage({ id: file.id, storageConfigId: target }, { timeoutMs: LONG_TIMEOUT_MS })
     toast.success(t('files.library.messages.copied', { name: copy.storageConfigName ?? copy.storageConfigCode ?? '' }))
     copyVisible.value = false
@@ -699,6 +722,7 @@ async function afterStorageChange() {
   reload()
 }
 
+/** 把一个副本设为主副本 */
 async function setPrimary(storage: FileStorageRow) {
   const file = storageFile.value
   if (!file)
@@ -732,15 +756,18 @@ async function verifyStorage(storage: FileStorageRow) {
   }
 }
 
+/** 启停钮的文字：目标是停用就写停用，否则写启用 */
 function toggleLabel(target: 'Normal' | 'Unavailable'): string {
   return target === 'Unavailable'
     ? t('files.library.storage_list.tooltip.disable')
     : t('files.library.storage_list.tooltip.enable')
 }
 
+/** 启停一个副本，先弹确认框 */
 function toggleStorage(storage: FileStorageRow) {
   const file = storageFile.value
   const target = storageToggleTarget(storage)
+  // 主副本与校验失败的副本没有可切的状态
   if (!file || !target)
     return
   const action = toggleLabel(target)
@@ -750,6 +777,7 @@ function toggleStorage(storage: FileStorageRow) {
     content: t('files.library.storage_list.confirm_toggle', { action }),
     okText: action,
     cancelText: t('common.actions.cancel'),
+    /** 确认后切到目标状态，再刷新副本与文件列表；失败只提示 */
     onOk: async () => {
       try {
         await filesApi.setStorageStatus({ id: file.id, storageId: storage.id, status: target })
@@ -763,6 +791,7 @@ function toggleStorage(storage: FileStorageRow) {
   })
 }
 
+/** 设主钮的提示：已是主副本、可以设，或因停用、没校验过而不能设 */
 function primaryHint(storage: FileStorageRow): string {
   if (storage.isPrimary)
     return t('files.library.storage_list.tooltip.is_primary')
@@ -781,6 +810,7 @@ function toggleHint(storage: FileStorageRow): string {
     : t('files.library.storage_list.tooltip.verify_first')
 }
 
+/** 副本行的操作钮：看详情都有，设主、校验、启停要有修改文件的权限 */
 function renderStorageActions(storage: FileStorageRow) {
   const target = storageToggleTarget(storage)
   return h('div', { class: 'inline-flex items-center gap-1' }, [
@@ -897,9 +927,11 @@ const csvRows = ref<Record<string, string>[]>([])
 /** 连点两个文件时只认最后一次的结果 */
 let previewSeq = 0
 
+/** 打开预览：文本类把内容读进来，图片与音视频用签名地址直接显示 */
 async function openPreview(row: FileRow) {
   const seq = ++previewSeq
   const kind = previewKindOf(row)
+  // 弹窗立刻打开，先清掉上一个文件的内容
   previewKind.value = kind
   previewName.value = displayName(row)
   previewLang.value = textLangOf(row)
@@ -912,11 +944,13 @@ async function openPreview(row: FileRow) {
   previewLoading.value = true
   try {
     if (isTextPreview(kind)) {
+      // 文本超过上限就不读，只说明原因
       if (Number(row.size) > PREVIEW_TEXT_MAX_BYTES) {
         previewError.value = t('files.library.preview.text_too_large')
         return
       }
       const text = await (await fetchFileBlob(row.id)).text()
+      // 读取期间又点了别的文件，这次的结果作废
       if (seq !== previewSeq)
         return
       if (kind === 'csv')
@@ -932,6 +966,7 @@ async function openPreview(row: FileRow) {
     }
   }
   catch (error) {
+    // 过期请求的失败也不提示
     if (seq !== previewSeq)
       return
     const reason = (error as Error).message || t('files.library.preview.load_failed')
@@ -944,6 +979,7 @@ async function openPreview(row: FileRow) {
   }
 }
 
+/** 把 CSV 文本排成表格；没有列名的写「第几列」 */
 function fillCsv(text: string) {
   const table = toCsvTable(text)
   csvColumns.value = table.header.map((title, index) => ({
@@ -955,6 +991,7 @@ function fillCsv(text: string) {
   csvRows.value = table.rows
 }
 
+/** 把预览中的文本复制到剪贴板 */
 async function copyPreviewText() {
   try {
     await navigator.clipboard.writeText(previewText.value)

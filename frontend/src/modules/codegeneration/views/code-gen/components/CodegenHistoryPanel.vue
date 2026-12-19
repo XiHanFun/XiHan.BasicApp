@@ -28,8 +28,10 @@ defineOptions({ name: 'CodegenHistoryPanel' })
 const { t } = useI18n()
 const resource = historiesResource()
 
+/** SchemaPage 的行类型放宽过，回调里按本页签的行类型取用 */
 const asRow = (row: object) => row as HistoryRow
 
+/** 生成状态对应的标签语气 */
 function generationTone(status: GenerationStatus) {
   if (status === 'Generated')
     return 'success'
@@ -38,6 +40,7 @@ function generationTone(status: GenerationStatus) {
     : 'neutral'
 }
 
+/** 枚举值换成下拉选项 */
 function options(group: string, values: readonly string[]): SelectOption[] {
   return values.map(value => ({
     label: t(enumKey(group, value)),
@@ -164,6 +167,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 行操作：看详情或下载产物包 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -180,6 +184,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 下载这一次生成的产物包，失败给提示 */
 async function download(row: Pick<HistoryRow, 'id' | 'tableName' | 'batchNumber'>) {
   try {
     await downloadPackage(row)
@@ -194,6 +199,7 @@ const detailOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref<HistoryDetail | null>(null)
 
+/** 先打开弹窗显示加载中，再取这一次生成的详情 */
 async function openDetail(row: HistoryRow) {
   detailOpen.value = true
   detailLoading.value = true
@@ -209,6 +215,7 @@ async function openDetail(row: HistoryRow) {
   }
 }
 
+/** 显示值：空的写成「-」 */
 function orDash(value: null | string | undefined): string {
   return value == null || value === ''
     ? '-'

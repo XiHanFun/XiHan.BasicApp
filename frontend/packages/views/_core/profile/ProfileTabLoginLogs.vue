@@ -58,15 +58,18 @@ const RESULT_LABELS: Record<LoginAuditResult, () => string> = {
   TwoFactorFailed: () => t('component.profile.login_logs.results.two_factor_failed'),
 }
 
+/** 登录结果 → 本地文案 */
 function resultLabel(result: LoginAuditResult) {
   return RESULT_LABELS[result]()
 }
 
 type TagType = 'neutral' | 'danger' | 'info' | 'success' | 'warning'
 
+// 认证没通过的用危险色；登出、续签、切换租户只是状态变化，用中性色
 const ERROR_RESULTS: LoginAuditResult[] = ['InvalidCredentials', 'TwoFactorFailed', 'Failed']
 const NEUTRAL_RESULTS: LoginAuditResult[] = ['Logout', 'TokenRefreshed', 'TenantSwitched']
 
+/** 登录结果 → 标签语气 */
 function resultTagType(result: LoginAuditResult): TagType {
   if (result === 'Success' || result === 'StepUpVerified')
     return 'success'
@@ -74,9 +77,11 @@ function resultTagType(result: LoginAuditResult): TagType {
     return 'info'
   if (ERROR_RESULTS.includes(result))
     return 'danger'
+  // 其余是锁定、停用、改密、模仿这类要留意的安全事件
   return 'warning'
 }
 
+/** 登录结果 → 图标：密码与双因素凭据的变动共用钥匙，没单列的（多为失败与受限）用警示盾牌 */
 function resultIcon(result: LoginAuditResult) {
   if (result === 'Success')
     return 'lucide:log-in'
@@ -109,6 +114,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取一页登录日志；成功才翻到那一页 */
 async function loadLogs(nextPage = 1) {
   loading.value = true
   try {
@@ -117,6 +123,7 @@ async function loadLogs(nextPage = 1) {
     total.value = res.total
     page.value = nextPage
   }
+  // 取不到就清空列表，不拿上一页的内容冒充这一页
   catch (e: unknown) {
     logs.value = []
     total.value = 0

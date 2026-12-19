@@ -30,6 +30,7 @@ export function useRuntimeWidgets() {
   const list = shallowRef<WidgetDef[]>([])
   const loaded = ref(false)
 
+  /** 取一次运行期小组件的清单 */
   async function load() {
     try {
       list.value = boardRuntimeWidgets((await workbenchApi.widgets({})).items)
@@ -39,6 +40,7 @@ export function useRuntimeWidgets() {
       console.error('[workbench] 运行期小组件取不到，看板只摆内置小组件', error)
     }
     finally {
+      // 成败都算取过了：看板据此决定布局里认不出的小组件是留着还是滤掉
       loaded.value = true
     }
   }

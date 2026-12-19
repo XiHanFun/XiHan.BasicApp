@@ -83,11 +83,13 @@ const viewportWidth = computed(() => {
   return `min(100%, calc(50vh * ${ratio}))`
 })
 
+/** 取消；上传中或正在出图时关不掉 */
 function cancel() {
   if (!props.loading && !exporting.value)
     emit('cancel')
 }
 
+/** 按裁切框出图，成功后交给调用方上传 */
 async function confirm() {
   if (!props.source || !rect.value)
     return
@@ -96,6 +98,7 @@ async function confirm() {
     const file = await exportCroppedImage(props.source, rect.value, { maxWidth: props.maxWidth, opaque: props.opaque })
     if (file)
       emit('confirm', file)
+    // 出不了图只提示，弹窗留着可以重试
     else
       toast.danger(t('component.image_crop.failed'))
   }

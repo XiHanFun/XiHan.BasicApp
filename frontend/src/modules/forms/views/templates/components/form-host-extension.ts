@@ -27,6 +27,7 @@ export interface FormHostOptions {
   publish: () => void
 }
 
+/** 造出挂进设计器的宿主扩展，里面只有「发布」一个命令 */
 export function createFormHostExtension(options: FormHostOptions): FormDesignerExtension {
   const { t } = options
   return {

@@ -24,9 +24,12 @@ export interface ChatFileRef {
 /** 到期前留出的余量：快到期的地址不再发给 <img> / <audio>，免得加载到一半失效 */
 const EXPIRY_MARGIN_MS = 30_000
 
+/** 已换到的地址与到期时刻（毫秒），键见 keyOf */
 const cache = new Map<string, { url: string, expiresAt: number }>()
+/** 正在换的请求：同一附件并发时共用 */
 const inflight = new Map<string, Promise<string>>()
 
+/** 缓存键：同一个文件在不同会话里各换各的 */
 function keyOf(file: ChatFileRef): string {
   return `${file.conversationId}:${file.fileId}`
 }
@@ -49,6 +52,7 @@ export function resolveChatFileUrl(file: ChatFileRef): Promise<string> {
   if (known)
     return Promise.resolve(known)
   const key = keyOf(file)
+  // 同一附件已经在换：等那一次的结果
   let pending = inflight.get(key)
   if (!pending) {
     pending = getChatApi()
@@ -56,6 +60,7 @@ export function resolveChatFileUrl(file: ChatFileRef): Promise<string> {
       .then((signed) => {
         const expiresAt = Date.parse(signed.expiresAt)
         cache.set(key, {
+          // 到期时刻解析不出按已过期存：这次照用，下次重新换
           url: signed.url,
           expiresAt: Number.isNaN(expiresAt)
             ? 0
@@ -121,10 +126,12 @@ export function useChatFileUrl(source: MaybeRefOrGetter<ChatFileRef | null>): Re
       url.value = known
       return
     }
+    // 缓存里没有，要异步换：先清空，免得还显示上一个附件
     url.value = ''
     const key = keyOf(file)
     resolveChatFileUrl(file).then((resolved) => {
       const current = toValue(source)
+      // 换取期间附件可能已变，仍是同一个才回填
       if (current && keyOf(current) === key)
         url.value = resolved
     }, () => {

@@ -27,6 +27,7 @@ defineOptions({ name: 'SettingsNumberingRulesView' })
 
 const { t } = useI18n()
 const auth = useAuthStore()
+/** 调用方是否在平台一侧 */
 const isPlatformCaller = () => auth.tenantId === null
 const editor = useNumberingRuleEditor(isPlatformCaller)
 const resetter = useNumberingReset()
@@ -46,6 +47,7 @@ const resetFieldErrors = useFieldErrors({
 })
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 让列表重新取数 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -60,18 +62,21 @@ function cycleLabel(cycle: ResetCycle): string {
   }
 }
 
+/** 日期格式的显示名，不带日期段时另给文案 */
 function dateFormatLabel(format: DateFormat): string {
   return format === 'None'
     ? t('settings.numbering_rules.no_date')
     : datePattern(format)
 }
 
+/** 启停状态的显示名 */
 function statusLabel(status: RuleStatus): string {
   return status === 'Disabled'
     ? t('settings.numbering_rules.status.disabled')
     : t('settings.numbering_rules.status.active')
 }
 
+/** 规则属于平台还是租户 */
 function ownerLabel(row: RuleRow): string {
   return row.isPlatform
     ? t('settings.numbering_rules.owner.platform')
@@ -82,6 +87,7 @@ const dateFormatOptions = computed<SelectOption[]>(() => DATE_FORMATS.map(format
   label: dateFormatLabel(format),
   value: format,
 })))
+/** 发号方式的显示名：严格连号或按号段 */
 function allocationModeLabel(mode: AllocationMode): string {
   return mode === 'Segment'
     ? t('settings.numbering_rules.allocation_modes.segment')
@@ -384,6 +390,7 @@ function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 新建是页面级操作，没有行；其余都对着点中的那一行。开弹窗前先收起上次报出的字段错误
   switch (payload.key) {
     case 'create':
       fieldErrors.clear()
@@ -428,7 +435,9 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 保存编辑弹窗 */
 async function onSubmit() {
+  // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!fieldErrors.check())
     return
   try {
@@ -437,10 +446,12 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
+    // 后端拒绝：弹窗留着，改好可再存
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
+/** 编辑弹窗里按表单当前的格式试一个号，号显示在弹窗里 */
 async function onPreviewInEditor() {
   try {
     await editor.runPreview()
@@ -450,7 +461,9 @@ async function onPreviewInEditor() {
   }
 }
 
+/** 提交安全重置 */
 async function onResetSubmit() {
+  // 下一个值、理由或确认码没填，错误已显示在字段下方
   if (!resetFieldErrors.check())
     return
   try {
@@ -459,10 +472,12 @@ async function onResetSubmit() {
     reload()
   }
   catch (error) {
+    // 值不够大、超位数或确认码对不上都由后端拒绝，弹窗留着可改
     toast.danger((error as Error).message || t('common.messages.operation_failed'))
   }
 }
 
+/** 删除一条规则，确认框由 SchemaPage 出 */
 async function removeRow(row: RuleRow) {
   try {
     await resource.remove?.(row.id)
@@ -470,10 +485,12 @@ async function removeRow(row: RuleRow) {
     reload()
   }
   catch (error) {
+    // 发过号的规则删不了，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.delete_failed'))
   }
 }
 
+/** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleStatus(row: RuleRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -489,17 +506,20 @@ async function toggleStatus(row: RuleRow) {
 const detailOpen = ref(false)
 const detail = ref<RuleRow | null>(null)
 
+/** 打开详情弹窗，直接用列表行上的数据 */
 function openDetail(row: RuleRow) {
   detail.value = row
   detailOpen.value = true
 }
 
+/** 空值显示为 - */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'
     : String(value)
 }
 
+/** 布尔值显示为是 / 否 */
 function formatBoolean(value: boolean): string {
   return value
     ? t('common.statuses.yes')

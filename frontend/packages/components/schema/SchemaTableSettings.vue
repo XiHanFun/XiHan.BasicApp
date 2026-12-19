@@ -131,30 +131,35 @@ const styleValue = computed(() => styleOptions.value
   .filter(opt => props.tableStyle[opt.key])
   .map(opt => opt.key))
 
+/** 换密度 */
 function onDensityChange(value: string | string[] | null) {
   // 密度单选且不许清空，这里只会收到一个值
   if (typeof value === 'string')
     emit('setDensity', value as TableDensity)
 }
 
+/** 换对齐方式 */
 function onAlignChange(value: string | string[] | null) {
   // 对齐单选且不许清空，这里只会收到一个值
   if (typeof value === 'string')
     emit('setAlign', value as TableAlign)
 }
 
+/** 换合计的位置 */
 function onTotalsChange(value: string | string[] | null) {
   // 位置单选且不许清空，这里只会收到一个值
   if (typeof value === 'string')
     emit('setTotalsPlacement', value as TableTotalsPlacement)
 }
 
+/** 换手机上的排法 */
 function onMobileLayoutChange(value: string | string[] | null) {
   // 单选且不许清空，这里只会收到一个值
   if (typeof value === 'string')
     emit('setMobileLayout', value as TableMobileLayout)
 }
 
+/** 风格是一组开关，收到的是开着的全部：逐项比对，只报变了的 */
 function onStyleChange(value: string | string[] | null) {
   const next = new Set(Array.isArray(value)
     ? value
@@ -180,6 +185,7 @@ const featureValue = computed(() => [
     : []),
 ])
 
+/** 功能两项同样收到开着的全部，只报变了的那项 */
 function onFeatureChange(value: string | string[] | null) {
   const next = new Set(Array.isArray(value)
     ? value
@@ -203,6 +209,7 @@ function sortIcon(sort?: 'asc' | 'desc'): string {
   return 'lucide:arrow-up-down'
 }
 
+/** 排序态的说明文字 */
 function sortLabel(sort?: 'asc' | 'desc'): string {
   if (sort === 'asc') {
     return t('component.schema_table_settings.sort_asc')
@@ -235,6 +242,7 @@ function fixedIcon(fixed?: 'left' | 'right'): string {
   return 'lucide:pin'
 }
 
+/** 固定态的说明文字 */
 function fixedLabel(fixed?: 'left' | 'right'): string {
   if (fixed === 'left') {
     return t('component.schema_table_settings.fixed_left')

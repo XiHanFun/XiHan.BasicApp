@@ -12,6 +12,7 @@ const SKIP = new Set(['node_modules', 'dist'])
 const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 const PLACE = /^(?:packages\/[^/]+|src\/modules\/[^/]+|src\/(?!modules\/)[^/]+)\/tests\/(?:.+\/)?[^/]+\.spec\.ts$/
 
+/** 目录下名字像测试的文件，逐层往下；跳过依赖与产物，位置对不对由下面再判 */
 function files(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(entry.name) || entry.name.startsWith('.'))

@@ -23,6 +23,7 @@ export interface RecentRoute {
 const CAP = 12
 const recent = ref<RecentRoute[]>(LocalStorage.get<RecentRoute[]>(RECENT_ROUTES_KEY) ?? [])
 
+/** 记下一次访问：同一路径提到最前，只留最近若干条；没有路径或标题的不记 */
 function recordRecent(item: RecentRoute): void {
   if (!item.path || !item.title) {
     return
@@ -35,11 +36,13 @@ function recordRecent(item: RecentRoute): void {
   LocalStorage.set(RECENT_ROUTES_KEY, next)
 }
 
+/** 清空最近访问 */
 function clearRecent(): void {
   recent.value = []
   LocalStorage.set(RECENT_ROUTES_KEY, [])
 }
 
+/** 最近访问的页面，整个应用共用一份 */
 export function useRecentRoutes() {
   return { recent, recordRecent, clearRecent }
 }

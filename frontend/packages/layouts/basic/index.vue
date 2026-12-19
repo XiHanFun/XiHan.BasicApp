@@ -109,12 +109,15 @@ watch(() => welcome.open, (open) => {
   })
 }, { immediate: true })
 let welcomeChecked = false
+/** 看这条版本线的欢迎页看过没有，没看过就打开 */
 function checkWelcome(): void {
+  // 一次进入只看一次；锁着时不记成看过，等解锁的事件再进来
   if (welcomeChecked || isLockedState())
     return
   welcomeChecked = true
   void welcome.check()
 }
+// 挂载后先看一次，锁着的等锁定态变更事件再看
 onMounted(() => {
   checkWelcome()
   window.addEventListener(SESSION_LOCK_CHANGED_EVENT, checkWelcome)
@@ -176,6 +179,7 @@ function onSplitSizesChange(details: SplitterSizesChangeDetails): void {
 const splitPaneRef = ref<InstanceType<typeof SplitPane> | null>(null)
 const { refresh: refreshCurrentTab } = useRefresh()
 
+/** 标签标题是文案键就翻译，运营自定的名称原样显示 */
 function trTab(title: string): string {
   return te(title)
     ? t(title)
@@ -199,6 +203,7 @@ function sideIsAnchor(side: 'left' | 'right'): boolean {
     : splitView.reversed
 }
 
+/** 某一视觉侧此刻显示的页面路径 */
 function sidePath(side: 'left' | 'right'): string {
   return sideIsAnchor(side)
     ? splitView.leftPath
@@ -209,6 +214,7 @@ function sidePath(side: 'left' | 'right'): string {
 function onSideSelect(side: 'left' | 'right', key: string | number): void {
   const path = String(key)
   if (sideIsAnchor(side)) {
+    // 先记下目标，路由抵达后由上面的 watch 把锚定换过去
     pendingAnchorSwitch.value = path
     void router.push(path)
   }
@@ -238,6 +244,7 @@ function onSideOpen(side: 'left' | 'right'): void {
  */
 function forwardSplitDrag(event: PointerEvent): void {
   const divider = splitRowRef.value?.querySelector<HTMLElement>('[data-scope="splitter"][data-part="resize-trigger"]')
+  // 只转交左键
   if (!divider || event.button !== 0) {
     return
   }
@@ -256,6 +263,7 @@ const swapCenters = ref({
 })
 const swapIcons = ref({ left: 'lucide:file', right: 'lucide:file' })
 
+/** 标签页的图标名：没登记图标用文件图标，没写图标集前缀的按 lucide 取 */
 function resolveTabIcon(path: string): string {
   const icon = tabbarStore.tabs.find(tab => tab.path === path)?.meta?.icon as string | undefined
   if (!icon) {
@@ -290,11 +298,14 @@ function swapIconTransform(side: 'left' | 'right'): string {
   return `translate(${pos.x}px, ${pos.y}px)`
 }
 
+/** 等一个动画阶段播完 */
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+/** 左右互换两屏：收缩 → 图标对飞 → 翻转顺序并展开 */
 async function swapSplitPanes(): Promise<void> {
+  // 正在互换，或没有副屏可换
   if (swapPhase.value !== 'idle' || !splitView.rightPath) {
     return
   }
@@ -309,6 +320,7 @@ async function swapSplitPanes(): Promise<void> {
     left: resolveTabIcon(visualLeftIsAnchor ? splitView.leftPath : splitView.rightPath),
     right: resolveTabIcon(visualLeftIsAnchor ? splitView.rightPath : splitView.leftPath),
   }
+  // 位置与图标备好后逐个阶段往下走，播完一段再换下一段
   swapPhase.value = 'shrink'
   await wait(260)
   swapPhase.value = 'fly'

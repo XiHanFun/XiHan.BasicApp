@@ -94,6 +94,7 @@ const { t } = useI18n()
 
 const modalStyle = computed(() => dialogWidthStyle(props.width))
 
+/** 取消：关窗并告诉调用方 */
 function handleCancel() {
   emit('update:show', false)
   emit('cancel')

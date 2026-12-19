@@ -21,6 +21,7 @@ export const EXTERNAL_PARTY_QUERY: PageQueryMapping = {
   filters: { status: 'eq', category: 'eq' },
 }
 
+/** SchemaPage 的资源，只有分页；增删改由页面自己调 */
 export function externalPartiesResource(): SchemaResource<ExternalPartyRow> {
   return {
     page: async params => toSchemaPageResult(await externalParties.list(toPageRequest(params, EXTERNAL_PARTY_QUERY)), params),
@@ -59,6 +60,7 @@ export interface PartyForm {
   remark: string
 }
 
+/** 新建时的空表单 */
 export function emptyPartyForm(): PartyForm {
   return {
     id: null,
@@ -121,8 +123,10 @@ export function useExternalPartyAccounts() {
 
   const accounts = computed(() => detail.value?.accounts ?? [])
 
+  /** 打开抽屉并取主体的账号；取数失败抛给页面提示 */
   async function start(id: string): Promise<void> {
     open.value = true
+    // 先清掉上一个主体的账号与所选
     detail.value = null
     picked.value = []
     loading.value = true
@@ -134,11 +138,13 @@ export function useExternalPartyAccounts() {
     }
   }
 
+  /** 账号变动后重取当前主体 */
   async function reload(): Promise<void> {
     if (detail.value)
       detail.value = await externalParties.get({ id: detail.value.party.id })
   }
 
+  /** 按关键字找能挂入的用户，最多列 50 个 */
   async function searchUsers(keyword: string): Promise<void> {
     const current = ++seq
     userLoading.value = true
@@ -149,6 +155,7 @@ export function useExternalPartyAccounts() {
         sorts: [],
         keyword: keyword.trim() || null,
       })
+      // 期间又换了关键字的，旧结果不用
       if (current === seq)
         userOptions.value = result.items.map(user => ({ value: user.id, label: user.displayName, description: `@${user.userName}` }))
     }
@@ -161,6 +168,7 @@ export function useExternalPartyAccounts() {
   /** 挂入选中的用户；返回第一个失败原因 */
   async function attach(): Promise<null | string> {
     const party = detail.value?.party
+    // 没选用户就不发请求
     if (!party || picked.value.length === 0)
       return null
     saving.value = true
@@ -169,6 +177,7 @@ export function useExternalPartyAccounts() {
         id: party.id,
         userIds: [...picked.value],
       })
+      // 已经提交过，清空所选；被拒的原因由返回值带回
       picked.value = []
       await reload()
       return firstFailure(result)
@@ -178,6 +187,7 @@ export function useExternalPartyAccounts() {
     }
   }
 
+  /** 把一个用户移出主体；被拒时返回原因，成功为空 */
   async function detach(userId: string): Promise<null | string> {
     const party = detail.value?.party
     if (!party)
@@ -196,6 +206,7 @@ export function useExternalPartyAccounts() {
     }
   }
 
+  /** 把一个用户设为主账号，接口直接给回最新的主体详情 */
   async function setMaster(userId: string): Promise<void> {
     const party = detail.value?.party
     if (!party)

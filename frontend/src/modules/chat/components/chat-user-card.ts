@@ -22,6 +22,7 @@ export function provideChatUserCard(): { show: Ref<boolean>, userId: Ref<null | 
   const show = ref(false)
   const userId = ref<null | string>(null)
   provide(CHAT_USER_CARD_KEY, {
+    /** 换成这个人并打开卡片 */
     open(target) {
       userId.value = target
       show.value = true

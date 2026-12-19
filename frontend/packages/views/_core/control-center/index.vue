@@ -36,6 +36,7 @@ const site = useSiteStore()
 const brandTitle = computed(() => site.name)
 const brandLogo = computed(() => site.logo)
 
+/** 取我能进入的租户 */
 async function loadTenants() {
   loading.value = true
   try {
@@ -61,6 +62,7 @@ async function enterTenant(tenant: AppTenantSwitcherItem) {
   }
   catch (e: unknown) {
     toast.danger((e as Error)?.message || t('page.control_center.switch_failed'))
+    // 成功会整页重建，只有失败才放开
     switching.value = false
   }
 }
@@ -76,10 +78,12 @@ async function enterPlatform() {
   }
   catch (e: unknown) {
     toast.danger((e as Error)?.message || t('page.control_center.switch_failed'))
+    // 成功会整页重建，只有失败才放开
     switching.value = false
   }
 }
 
+/** 退出登录 */
 async function handleLogout() {
   await authStore.logout()
 }
@@ -100,6 +104,7 @@ function membershipLabel(tenant: AppTenantSwitcherItem): string {
     : t('page.control_center.member_type.member')
 }
 
+/** 身份标签的色调，判定顺序同 membershipLabel */
 function membershipTone(tenant: AppTenantSwitcherItem) {
   if (tenant.isOwner) {
     return 'warning'

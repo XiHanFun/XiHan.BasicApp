@@ -122,10 +122,12 @@ const activeFieldDefs = computed(() =>
     ? fieldDefs.value
     : fieldDefs.value.filter(d => d.key !== 'second'))
 
+/** 按键取字段定义，找不到时退回分 */
 function defOf(key: FieldKey): FieldDef {
   return fieldDefs.value.find(d => d.key === key) ?? fieldDefs.value[1]!
 }
 
+/** 一个字段的初始状态：不限，各输入框停在该字段的最小值 */
 function createField(min: number): FieldState {
   return {
     mode: 'every',
@@ -179,24 +181,28 @@ const DAY_NAMES = [
   'SAT',
 ]
 
+/** 夹到范围内；输入框清空产生的 NaN 按最小值算 */
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Number.isFinite(v)
     ? v
     : min))
 }
 
+/** 段里的一个值转成数字：认数字，也认月份、星期的英文缩写；都不是就用回退值 */
 function toNum(v: string, def: FieldDef, fallback: number): number {
   const n = Number.parseInt(v, 10)
   if (!Number.isNaN(n)) {
     return n
   }
   const u = v.trim().toUpperCase()
+  // 上限 12 的字段是月份，JAN 为 1
   if (def.max === 12) {
     const mi = MONTH_NAMES.indexOf(u)
     if (mi >= 0) {
       return mi + 1
     }
   }
+  // 上限 6 的字段是星期，SUN 为 0
   if (def.max === 6) {
     const di = DAY_NAMES.indexOf(u)
     if (di >= 0) {
@@ -207,6 +213,8 @@ function toNum(v: string, def: FieldDef, fallback: number): number {
 }
 
 // ── 字段 ↔ 字符串 ──────────────────────────────────────────────
+
+/** 字段状态 → 表达式里的那一段；「指定值」一个都没选时写成 *，等同不限 */
 function fieldToStr(f: FieldState, def: FieldDef): string {
   switch (f.mode) {
     case 'every':
@@ -226,6 +234,7 @@ function fieldToStr(f: FieldState, def: FieldDef): string {
   }
 }
 
+/** 表达式里的一段 → 字段状态；认不出的值按该字段的最小值算 */
 function parseFieldStr(raw: string, def: FieldDef): FieldState {
   const f = createField(def.min)
   const s = (raw ?? '').trim()
@@ -233,10 +242,12 @@ function parseFieldStr(raw: string, def: FieldDef): FieldState {
     f.mode = 'every'
     return f
   }
+  // 问号只有日和周能写，出现在别的字段就当作不限
   if (s === '?') {
     f.mode = def.unspecified ? 'unspecified' : 'every'
     return f
   }
+  // 起点/步长：起点写 * 或没写就从最小值起
   if (s.includes('/')) {
     const segs = s.split('/')
     const head = segs[0] ?? '*'
@@ -247,6 +258,7 @@ function parseFieldStr(raw: string, def: FieldDef): FieldState {
     f.step = Math.max(1, Number.parseInt(segs[1] ?? '1', 10) || 1)
     return f
   }
+  // 整段就是一个数字区间
   if (/^\d+-\d+$/.test(s)) {
     const segs = s.split('-')
     f.mode = 'range'
@@ -270,6 +282,7 @@ function parseFieldStr(raw: string, def: FieldDef): FieldState {
       values.push(toNum(p, def, def.min))
     }
   }
+  // 去重、丢掉越界的值再排序
   f.mode = 'specific'
   f.values = [
     ...new Set(values),
@@ -298,12 +311,15 @@ const fieldOrder = computed<FieldKey[]>(() =>
 
 const expression = computed(() => fieldOrder.value.map(k => fieldToStr(fields[k], defOf(k))).join(' '))
 
+/** 把表达式拆开回填到构建器；不是 5 段或 6 段就不动 */
 function applyExpression(raw: string | null | undefined): void {
   const parts = (raw ?? '').trim().split(/\s+/).filter(Boolean)
   if (parts.length !== 5 && parts.length !== 6) {
     return
   }
+  // 回填引起的变化不往外发：先立标志，等这一轮监听跑完再放开
   syncingFromValue = true
+  // 先定有没有秒，下面按段落顺序对应的字段才不会错位
   hasSeconds.value = parts.length === 6
   fieldOrder.value.forEach((k, i) => {
     Object.assign(fields[k], parseFieldStr(parts[i] ?? '*', defOf(k)))
@@ -333,6 +349,7 @@ watch(() => props.value, (v) => {
   }
 }, { immediate: true })
 
+// 关掉秒时正停在秒的页签，就挪到分，免得停在不存在的页签上
 watch(hasSeconds, () => {
   if (activeTab.value === 'second' && !hasSeconds.value) {
     activeTab.value = 'minute'
@@ -340,6 +357,8 @@ watch(hasSeconds, () => {
 })
 
 // ── 输入框（手动编辑）────────────────────────────────────────────
+
+/** 手动输入的提交：能解析就回填构建器，原样上抛（段数不对由 isValid 标红） */
 function applyRaw(): void {
   const v = rawText.value.trim()
   applyExpression(v)
@@ -352,6 +371,8 @@ const isValid = computed(() => {
 })
 
 // ── 指定值选项 ─────────────────────────────────────────────────
+
+/** 「指定值」下拉的选项：星期给名称，其余列出范围内的每个数 */
 function specificOptions(def: FieldDef): { label: string, value: number }[] {
   if (def.key === 'week') {
     return weekNames.value.map((n, i) => ({ label: n, value: i }))
@@ -366,7 +387,7 @@ function specificOptions(def: FieldDef): { label: string, value: number }[] {
   return out
 }
 
-// ── 预览：最近 N 次执行（镜像后端 AND 语义；周 0-6=周日..周六）──
+// ── 预览：最近 N 次执行（各段都命中才算；周 0-6=周日..周六）──
 function fieldAllowed(f: FieldState, def: FieldDef): Set<number> | null {
   switch (f.mode) {
     case 'every':
@@ -460,12 +481,14 @@ watch([builderVisible, expression], () => {
   }, 200)
 }, { immediate: true })
 
+// 撤掉还没到点的预览计算
 onBeforeUnmount(() => {
   if (previewTimer) {
     clearTimeout(previewTimer)
   }
 })
 
+/** 预览时间按本地时区显示到秒 */
 function fmt(d: Date): string {
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
@@ -501,6 +524,7 @@ const presets = computed(() => [
 /** 与当前表达式相同的那个预设（关掉秒时按去掉秒段比）；手工改过字段就没有一个匹配 */
 const activePreset = computed(() => presets.value.find(p => p.value === expression.value || p.value.split(' ').slice(1).join(' ') === expression.value)?.value ?? null)
 
+/** 套用预设：回填构建器并上抛表达式 */
 function applyPreset(v: string): void {
   applyExpression(v)
   emit('update:value', v)

@@ -33,6 +33,7 @@ export interface ChatCallDevices {
   speakers: MediaDeviceInfo[]
 }
 
+/** 把浏览器报的错误名归成取不到设备的原因 */
 function failureOf(error: unknown): ChatCallMediaFailure {
   const name = error instanceof Error
     ? error.name
@@ -50,6 +51,7 @@ function failureOf(error: unknown): ChatCallMediaFailure {
   }
 }
 
+/** 取浏览器的设备接口，没有就按不支持抛出 */
 function mediaDevices(media: ChatCallMedia): MediaDevices {
   const devices = globalThis.navigator?.mediaDevices
   if (!devices?.getUserMedia) {
@@ -78,6 +80,7 @@ export async function acquireCallMedia(media: ChatCallMedia): Promise<MediaStrea
  * @throws ChatCallMediaError 带原因
  */
 export async function acquireCallTrack(kind: 'audioinput' | 'videoinput', deviceId: string): Promise<MediaStreamTrack> {
+  // 出错时要说清是哪种设备：摄像头按视频，麦克风按语音
   const media: ChatCallMedia = kind === 'videoinput'
     ? 'Video'
     : 'Voice'
@@ -101,6 +104,7 @@ export async function acquireCallTrack(kind: 'audioinput' | 'videoinput', device
     return track
   }
   catch (error) {
+    // 上面已经归好原因的原样抛出，浏览器的错误在这里归类
     throw error instanceof ChatCallMediaError
       ? error
       : new ChatCallMediaError(failureOf(error), media, error)
@@ -148,6 +152,7 @@ export function stopStream(stream: MediaStream | null | undefined): void {
 /** 列出可选的通话设备（设备名要在取过一次媒体之后才有） */
 export async function listCallDevices(): Promise<ChatCallDevices> {
   const all = await globalThis.navigator?.mediaDevices?.enumerateDevices?.() ?? []
+  // 浏览器不支持选输出设备时不列扬声器，列了也切不过去
   const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype
   return {
     microphones: all.filter(device => device.kind === 'audioinput'),

@@ -95,6 +95,7 @@ function clientFields(t: Translate, parsed: boolean): LogDetailField[] {
     : []
 }
 
+/** 操作日志：谁执行了哪个业务操作、动了什么资源、结果如何，带写入序号与归属地 */
 export function operationLogDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {
@@ -185,6 +186,7 @@ export function operationLogDetailSchema(t: Translate): LogDetailSchema {
   }
 }
 
+/** 访问日志：一次接口请求的方法、路径、状态码、耗时与访问结果 */
 export function accessLogDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {
@@ -275,6 +277,7 @@ export function accessLogDetailSchema(t: Translate): LogDetailSchema {
   }
 }
 
+/** 开放接口日志：哪个应用调的、签名是否有效、收发大小与正文 */
 export function openApiLogDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {
@@ -398,6 +401,7 @@ export function openApiLogDetailSchema(t: Translate): LogDetailSchema {
   }
 }
 
+/** 登录日志：谁做了哪种登录事件、成没成功；模仿登录另带发起人 */
 export function loginLogDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {
@@ -475,6 +479,7 @@ export function loginLogDetailSchema(t: Translate): LogDetailSchema {
   }
 }
 
+/** 异常日志：异常类型、出处与运行环境；没有成败之分，抬头不带结果标签 */
 export function exceptionLogDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {
@@ -571,6 +576,7 @@ export function exceptionLogDetailSchema(t: Translate): LogDetailSchema {
   }
 }
 
+/** 数据变更日志：哪张表的哪条记录改了哪些字段，变更前后的值各成一块 */
 export function diffLogDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {
@@ -641,6 +647,7 @@ export function diffLogDetailSchema(t: Translate): LogDetailSchema {
   }
 }
 
+/** 权限变更日志：目标按变更类型是角色、用户或套餐，空的不显示 */
 export function permissionChangeLogDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {
@@ -724,6 +731,7 @@ export function permissionChangeLogDetailSchema(t: Translate): LogDetailSchema {
   }
 }
 
+/** 条件命中：哪条访问策略或权限条件命中了哪次请求，动作是什么、有没有拦下 */
 export function conditionHitDetailSchema(t: Translate): LogDetailSchema {
   return {
     header: {

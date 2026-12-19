@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { dialog } from '~/composables'
 import { useAppStore } from '~/stores'
 
+/** 是不是本机地址 */
 function isLocalHost(): boolean {
   const { hostname } = window.location
   return [
@@ -63,6 +64,7 @@ export function useCheckUpdates() {
   /** 被按掉的那一版：同一版不再每轮追着问，换了新版才重新提醒 */
   const dismissedVersion = ref<string | null>(null)
 
+  /** 比对线上的发布标记，换了版就提示刷新；正在比的不重复 */
   async function check() {
     if (checking) {
       return
@@ -70,9 +72,11 @@ export function useCheckUpdates() {
     checking = true
     try {
       const deployedStamp = await fetchDeployedStamp()
+      // 取不到标记，或就是当前这一版
       if (!deployedStamp || deployedStamp === __APP_BUILD_STAMP__) {
         return
       }
+      // 用户拒绝过的这一版不再提醒，已经弹着的也不重复弹
       if (deployedStamp !== dismissedVersion.value && !hasUpdate.value) {
         hasUpdate.value = true
         showUpdateNotification(deployedStamp)
@@ -83,6 +87,7 @@ export function useCheckUpdates() {
     }
   }
 
+  /** 弹出「有新版本」对话框 */
   function showUpdateNotification(version: string) {
     // 命令式 toast 挂不了操作钮，改用带确认的对话框：确认即刷新，取消即本版不再提醒
     void dialog
@@ -103,14 +108,17 @@ export function useCheckUpdates() {
       })
   }
 
+  /** 按偏好的间隔定时检查；关掉检查或环境不适用时不起 */
   function startTimer() {
     stopTimer()
     if (!appStore.enableCheckUpdates || !canCheckUpdates())
       return
+    // 间隔夹在 10 到 300 秒之间
     const seconds = Math.max(10, Math.min(300, appStore.checkUpdatesInterval))
     timer = setInterval(check, seconds * 1000)
   }
 
+  /** 停掉定时检查 */
   function stopTimer() {
     if (timer) {
       clearInterval(timer)
@@ -128,6 +136,7 @@ export function useCheckUpdates() {
     document.addEventListener('visibilitychange', handleVisibilityChange)
   }
 
+  /** 不再盯：停掉定时器并摘掉可见性监听 */
   function stopWatching() {
     stopTimer()
     document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -144,6 +153,7 @@ export function useCheckUpdates() {
     }
   }
 
+  // 偏好里开关检查：立即开始或停下
   watch(
     () => appStore.enableCheckUpdates,
     (enabled) => {
@@ -156,6 +166,7 @@ export function useCheckUpdates() {
     },
   )
 
+  // 改了间隔，按新间隔重新计时
   watch(
     () => appStore.checkUpdatesInterval,
     () => {
@@ -165,6 +176,7 @@ export function useCheckUpdates() {
     },
   )
 
+  // 挂载：偏好开着才开始盯
   onMounted(() => {
     if (!appStore.enableCheckUpdates) {
       return

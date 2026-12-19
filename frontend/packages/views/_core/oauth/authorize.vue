@@ -50,6 +50,7 @@ const ERROR_TEXT: Record<string, string> = {
   access_denied: 'page.oauth.err_access_denied',
 }
 
+/** 查询参数取一个字符串值，重复出现取第一个 */
 function firstQuery(value: unknown): string | undefined {
   if (typeof value === 'string') {
     return value
@@ -77,6 +78,7 @@ function buildRequest(): OAuthAuthorizeRequest {
 
 const request = buildRequest()
 
+/** 错误码换成本地化说明；没有对应文案的用后端的描述 */
 function resolveError(error?: string | null, description?: string | null): string {
   if (error && ERROR_TEXT[error]) {
     return t(ERROR_TEXT[error])
@@ -103,6 +105,7 @@ async function approve() {
   }
   catch (error) {
     errorMsg.value = failureText(error, 'page.oauth.authorize_failed')
+    // 成功即整页跳走，只有失败才放开按钮
     submitting.value = false
   }
 }
@@ -122,6 +125,7 @@ async function deny() {
   }
   catch (error) {
     errorMsg.value = failureText(error, 'page.oauth.err_generic')
+    // 成功即整页跳走，只有失败才放开按钮
     denying.value = false
   }
 }

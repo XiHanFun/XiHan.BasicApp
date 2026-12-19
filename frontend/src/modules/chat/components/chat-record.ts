@@ -41,6 +41,7 @@ export interface ChatRecord {
   items: ChatRecordItem[]
 }
 
+/** 解析附件列；不是数组，或有一项缺主键、文件名的，整列作废为 null */
 function attachmentsOf(value: unknown): ChatMessageAttachment[] | null {
   if (!Array.isArray(value)) {
     return null
@@ -54,6 +55,7 @@ function attachmentsOf(value: unknown): ChatMessageAttachment[] | null {
     if (typeof attachment.fileId !== 'string' || typeof attachment.fileName !== 'string') {
       return null
     }
+    // 大小与时长只用来显示，缺了按没有处理
     attachments.push({
       fileId: attachment.fileId,
       fileName: attachment.fileName,
@@ -68,11 +70,13 @@ function attachmentsOf(value: unknown): ChatMessageAttachment[] | null {
   return attachments
 }
 
+/** 解析里面的一条消息；类型、附件或时间不对为 null */
 function itemOf(value: unknown): ChatRecordItem | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }
   const item = value as Record<string, unknown>
+  // 类型只认契约里有的
   const messageType = ChatMessageTypes.find(type => type === item.messageType)
   const attachments = attachmentsOf(item.attachments)
   if (!messageType || !attachments || typeof item.createdAt !== 'string') {
@@ -118,6 +122,7 @@ export function parseChatRecord(content?: null | string): ChatRecord | null {
     return null
   }
   const items = record.items.map(itemOf)
+  // 有一条不对就整份作废，不显示残缺的记录
   if (items.includes(null) || !record.participants.every(name => typeof name === 'string')) {
     return null
   }
@@ -136,6 +141,7 @@ export function chatRecordTitle(t: Translate, record: ChatRecord): string {
   if (record.sourceName) {
     return t('chat.record.title_group', { name: record.sourceName })
   }
+  // 两个名字都在写成两个人；只有一个的（助手会话）就写那一个
   const [first, second] = record.participants
   if (first && second) {
     return t('chat.record.title_pair', { a: first, b: second })
@@ -148,6 +154,7 @@ export function chatRecordTitle(t: Translate, record: ChatRecord): string {
 /** 聊天记录卡片上的几行预览：「名字: 内容」，内容用各类型的简短标签 */
 export function chatRecordPreviewLines(record: ChatRecord): string[] {
   return record.items.slice(0, RECORD_PREVIEW_LINES).map((item) => {
+    // 多行正文并成一行
     const body = messageBodyLabel(item).replace(/\s+/g, ' ').trim()
     return item.senderUserName
       ? `${item.senderUserName}: ${body}`

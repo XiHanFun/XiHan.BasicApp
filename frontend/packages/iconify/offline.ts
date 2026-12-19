@@ -50,6 +50,7 @@ const PRELOAD_ICON_PACKAGES: IconPackageName[] = [
 const loadedSets = reactive(new Set<string>())
 const loadingSets = new Map<string, Promise<IconifyJSON | null>>()
 
+/** 按前缀找对应的图标包，本地没收录的返回 undefined */
 function findPackage(prefix: string): IconPackageName | undefined {
   return ICON_SET_META.find(meta => meta.prefix === prefix)?.package
 }
@@ -72,10 +73,12 @@ export function loadIconSet(prefix: string): Promise<IconifyJSON | null> {
   const packageName = findPackage(prefix)
   if (!packageName)
     return Promise.resolve(null)
+  // 正在装或已装好的共用同一次加载
   let task = loadingSets.get(prefix)
   if (!task) {
     task = PACKAGE_LOADERS[packageName]()
       .then((data) => {
+        // 先登记给 Iconify 再标记装好，等着它的图标随标记重新挂载
         addCollection(data)
         loadedSets.add(prefix)
         return data
@@ -89,6 +92,7 @@ export function loadIconSet(prefix: string): Promise<IconifyJSON | null> {
   return task
 }
 
+/** 应用启动时调一次，预载的图标集全部装好才返回 */
 export async function setupIconifyOffline() {
   await Promise.all(PRELOAD_ICON_PACKAGES.map(loadIconSet))
 }
@@ -96,6 +100,7 @@ export async function setupIconifyOffline() {
 /** 按 prefix 取图标名称列表（顺带装入该图标集） */
 export async function loadIconNames(prefix: string): Promise<string[]> {
   const data = await loadIconSet(prefix)
+  // 没收录或没装成，给空列表
   if (!data)
     return []
   return Object.keys(data.icons || {}).sort()

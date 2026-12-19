@@ -40,6 +40,7 @@ const resource = exportTaskResource()
 
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -48,6 +49,7 @@ function reload() {
 const autoRefresh = createAutoRefresh(reload, () => document.visibilityState === 'visible')
 let deactivated = false
 onMounted(autoRefresh.start)
+// 首次进入与切回标签都会触发，重复起定时器由 start 自己挡掉
 onActivated(() => {
   autoRefresh.start()
   // 页面缓存在标签里：切回来先刷一次，不等下一个间隔
@@ -56,12 +58,14 @@ onActivated(() => {
     reload()
   }
 })
+// 切到别的标签：记下离开过，停掉定时刷新
 onDeactivated(() => {
   deactivated = true
   autoRefresh.stop()
 })
 onBeforeUnmount(autoRefresh.stop)
 
+/** 列配置与动作给的行不带类型，转成本页的行类型 */
 const asRow = (row: object) => row as ExportTaskRow
 const statusOptions = computed<SelectOption[]>(() => EXPORT_TASK_STATUSES.map(status => ({
   label: statusLabel(t, status),
@@ -248,6 +252,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 行操作的分发；没带行就不处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -269,6 +274,7 @@ function onAction(payload: SchemaActionPayload) {
 
 /** 结果文件经签名地址让浏览器自己下载（带结果文件名） */
 async function download(row: ExportTaskRow) {
+  // 没有结果文件可下载
   if (!row.fileId)
     return
   try {
@@ -279,6 +285,7 @@ async function download(row: ExportTaskRow) {
   }
 }
 
+/** 取消待执行的任务；已经开始执行的由后端拒绝，按失败提示 */
 async function cancel(row: ExportTaskRow) {
   try {
     await exportTasksApi.cancel({ id: row.id })
@@ -297,6 +304,7 @@ function confirmDelete(row: ExportTaskRow) {
     content: t('files.export_center.messages.delete_content', { name: row.taskName }),
     okText: t('common.actions.delete'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后才删除，删完刷新列表；失败只提示 */
     onOk: async () => {
       try {
         await resource.remove?.(row.id)

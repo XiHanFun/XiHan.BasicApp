@@ -124,14 +124,17 @@ const TIME_SPAN = /^(?:(\d+)\.)?(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,7}))?
 const DAYS_ONLY = /^\d+$/
 const TICKS_PER_SECOND = 10_000_000
 
+/** 文档结构不对时抛 TypeError，由调用方提示 */
 function fail(message: string): never {
   throw new TypeError(`[flow] WorkflowJson: ${message}`)
 }
 
+/** 是不是普通对象（数组与 null 不算） */
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** 有没有值；null 与缺省同义，WorkflowJson 两种都不写 */
 function present(value: unknown): boolean {
   return value !== null && value !== undefined
 }
@@ -168,12 +171,14 @@ function freeId(prefix: string, used: Set<string>): string {
   return id
 }
 
+/** 是不是已有非空 id 的节点或连线 */
 function hasId(value: unknown): value is JsonRecord & { id: string } {
   return isRecord(value) && typeof value.id === 'string' && value.id !== ''
 }
 
 /** 缺 id 的节点与连线补上 id；已有的原样保留 */
 function withIds(items: readonly unknown[], prefixOf: (item: JsonRecord) => string): unknown[] {
+  // 先收齐已有的 id，新补的不与它们撞
   const used = new Set(items.filter(hasId).map(item => item.id))
   return items.map((item) => {
     if (!isRecord(item) || hasId(item))
@@ -185,12 +190,14 @@ function withIds(items: readonly unknown[], prefixOf: (item: JsonRecord) => stri
   })
 }
 
+/** 补节点 id 用的前缀：活动类型能当 id 开头就用它，否则用 node */
 function nodePrefix(node: JsonRecord): string {
   return typeof node.activityType === 'string' && /^[A-Z0-9][\w.-]*$/i.test(node.activityType)
     ? `${node.activityType}_`
     : 'node_'
 }
 
+/** 取数组字段：没有当作空的，有却不是数组即抛错 */
 function listOf(value: unknown, field: string): readonly unknown[] {
   if (value === undefined || value === null)
     return []
@@ -205,16 +212,19 @@ function listOf(value: unknown, field: string): readonly unknown[] {
  */
 export function timeSpanToSeconds(value: string): number {
   const text = value.trim()
+  // 只写了天数，如「7」
   if (DAYS_ONLY.test(text))
     return Number(text) * 86_400
   const match = TIME_SPAN.exec(text)
   if (!match)
     fail(`'${value}' is not a TimeSpan`)
   const [, days = '0', hours, minutes, seconds = '0', fraction = ''] = match
+  // 各段超出时钟范围的不接受，不替它进位
   if (Number(hours) > 23 || Number(minutes) > 59 || Number(seconds) > 59)
     fail(`'${value}' is not a TimeSpan`)
   const whole = Number(days) * 86_400 + Number(hours) * 3_600 + Number(minutes) * 60 + Number(seconds)
   return fraction
+    // 小数位补足七位正好是 tick 数，再换回秒
     ? whole + Number(fraction.padEnd(7, '0')) / TICKS_PER_SECOND
     : whole
 }
@@ -227,6 +237,7 @@ export function timeSpanToSeconds(value: string): number {
 export function secondsToTimeSpan(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0)
     fail(`${seconds} seconds is not a TimeSpan`)
+  // 先取整到 tick 再拆天、时、分、秒，避免浮点误差冒出多余的小数
   const ticks = Math.round(seconds * TICKS_PER_SECOND)
   const total = Math.floor(ticks / TICKS_PER_SECOND)
   const fraction = ticks % TICKS_PER_SECOND
@@ -259,6 +270,7 @@ function renameProperties(properties: unknown, direction: 0 | 1): unknown {
     return properties
   const renamed: JsonRecord = {}
   for (const [key, value] of Object.entries(properties)) {
+    // 对照表里有的换成另一侧的键，没有的键照旧
     const pair = PROPERTY_RENAMES.find(names => names[direction] === key)
     renamed[pair
       ? pair[direction === 0
@@ -269,6 +281,7 @@ function renameProperties(properties: unknown, direction: 0 | 1): unknown {
   return renamed
 }
 
+/** 重试策略换成预设的写法：首次间隔的 TimeSpan 文本换成秒 */
 function retryFromJson(policy: JsonRecord): JsonRecord {
   const { firstDelay, ...rest } = policy
   return {
@@ -281,6 +294,10 @@ function retryFromJson(policy: JsonRecord): JsonRecord {
   }
 }
 
+/**
+ * 节点换成预设的写法：显示名、属性键、重试策略与超时逐项换算，其余字段原样带过去
+ * 不是对象的不换，原样返回
+ */
 function nodeFromJson(node: unknown): unknown {
   if (!isRecord(node))
     return node
@@ -308,6 +325,7 @@ function nodeFromJson(node: unknown): unknown {
   }
 }
 
+/** 连线换成预设的写法：只有显示名换个键，其余原样带过去 */
 function transitionFromJson(transition: unknown): unknown {
   if (!isRecord(transition))
     return transition
@@ -328,6 +346,7 @@ export function fromWorkflowJson(document: WorkflowJsonDefinition): XihanWorkflo
   if (!isRecord(document))
     fail('must be an object')
   const { name, displayName, nodes, transitions, properties, ...rest } = document
+  // properties 拆成两份：设计器的画面数据转成 JSON 字符串给 extraProperties，别的键留在 properties
   const designer: Record<string, string> = {}
   const others: JsonRecord = {}
   if (isRecord(properties)) {
@@ -344,6 +363,7 @@ export function fromWorkflowJson(document: WorkflowJsonDefinition): XihanWorkflo
       }
     }
   }
+  // 定义名落到预设的编码，显示名落到预设的名称；节点与连线先补 id 再逐个换算
   const definition: JsonRecord = {
     ...rest,
     ...(typeof name === 'string'
@@ -379,6 +399,7 @@ function parseDesignerValue(value: string): unknown {
   }
 }
 
+/** 重试策略换回 WorkflowJson：秒换成 TimeSpan 文本 */
 function retryToJson(policy: JsonRecord): JsonRecord {
   const { firstDelaySeconds, ...rest } = policy
   return ordered({
@@ -391,6 +412,7 @@ function retryToJson(policy: JsonRecord): JsonRecord {
   }, RETRY_ORDER)
 }
 
+/** 节点换回 WorkflowJson，nodeFromJson 的反向，并按固定顺序排字段 */
 function nodeToJson(node: unknown): unknown {
   if (!isRecord(node))
     return node
@@ -418,6 +440,7 @@ function nodeToJson(node: unknown): unknown {
   }, NODE_ORDER)
 }
 
+/** 连线换回 WorkflowJson，transitionFromJson 的反向，并按固定顺序排字段 */
 function transitionToJson(transition: unknown): unknown {
   if (!isRecord(transition))
     return transition
@@ -437,6 +460,7 @@ export function toWorkflowJson(definition: XihanWorkflowDefinition): WorkflowJso
   if (!isRecord(definition))
     fail('must be an object')
   const { code, name, nodes, transitions, extraProperties, properties, tenantId, ...rest } = definition as JsonRecord
+  // extraProperties 并回 properties：画面数据从 JSON 字符串解析成对象，别的键原样带过去，空值不写
   const merged: JsonRecord = isRecord(properties)
     ? { ...properties }
     : {}

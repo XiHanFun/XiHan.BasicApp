@@ -42,6 +42,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const form = ref<WorkflowDefinitionMetadata>(emptyDefinitionMetadata())
+/** 换键即重建整张表单，上次的校验状态不留下 */
 const formKey = ref(0)
 const saving = ref(false)
 const editing = computed(() => Boolean(props.detail))
@@ -51,6 +52,7 @@ const codeInvalid = computed(() => !editing.value && form.value.code.trim() !== 
 const title = computed(() => editing.value
   ? t('workflow.definitions.edit_title')
   : t('workflow.definitions.create_title'))
+/** 编码与某个审批业务的编码相同，即关联了它；手填的也算 */
 const boundBusiness = computed(() => props.businessTypes.find(item => item.code === form.value.code.trim()) ?? null)
 const businessOptions = computed(() => props.businessTypes.map(item => ({ label: `${t(item.nameKey)}（${item.code}）`, value: item.code })))
 
@@ -91,8 +93,10 @@ function updateShow(value: boolean): void {
 
 /** 新建建一份空白流程的草稿，编辑只改元数据；接口成功才关弹窗 */
 async function save(): Promise<void> {
+  // 正在保存，或编码、名称没填好
   if (saving.value || !complete.value)
     return
+  // 先记下是编辑还是新建：保存期间外面换了详情也不影响
   const detail = props.detail
   saving.value = true
   try {

@@ -52,6 +52,7 @@ const { attrs, controlAttrs } = useControlAttrs()
 
 const value = defineModel<string | number | null>('value', { default: null })
 
+/** 选项 → 组件库认的节点：值统一成字符串，逐层递归 */
 function toNodes(options: ReadonlyArray<TreeSelectOption>): CascaderNode[] {
   return options.map(option => ({
     value: String(option.value),
@@ -74,6 +75,7 @@ const pathValue = computed<string[]>(() => {
   if (value.value === null || value.value === undefined)
     return []
   const target = String(value.value)
+  /** 深度优先找目标键，返回从顶层到它的路径；找不到为 null */
   const walk = (nodes: CascaderNode[], trail: string[]): string[] | null => {
     for (const node of nodes) {
       const next = [...trail, node.value]
@@ -90,7 +92,9 @@ const pathValue = computed<string[]>(() => {
   return walk(collection.value, []) ?? []
 })
 
+/** 收到的是整条路径，只把末级的键抛出去；清空时为 null */
 function onValueChange(details: { value: readonly string[] | readonly (readonly string[])[] }) {
+  // 单选给一条路径、多选给路径的数组，统一取第一条
   const path = (Array.isArray(details.value[0])
     ? details.value[0]
     : details.value) as readonly string[]

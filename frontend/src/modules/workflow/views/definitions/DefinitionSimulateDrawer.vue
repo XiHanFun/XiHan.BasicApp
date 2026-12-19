@@ -46,9 +46,11 @@ const fieldErrors = useFieldErrors({
   root: conditions,
 })
 
+/** 推演收场的文案与色调，还没推演为 null */
 const end = computed(() => result.value
   ? simulationEnd(t, result.value)
   : null)
+/** 出错的那一步标红，其余跟随步骤条 */
 const stepTones = computed(() => {
   const tones: Record<number, Tone> = {}
   result.value?.steps.forEach((step, index) => {
@@ -58,9 +60,11 @@ const stepTones = computed(() => {
   return tones
 })
 
+/** 取定义的当前内容，列出每个审批节点供假定结论 */
 async function load(source: WorkflowDefinitionRow) {
   loading.value = true
   result.value = null
+  // 上次推演的结果与报错不留给这次
   fieldErrors.clear()
   try {
     const detail = await workflowDefinitions.get({ id: source.id })
@@ -68,6 +72,7 @@ async function load(source: WorkflowDefinitionRow) {
     Object.assign(form, simulationForm(nodes.value))
   }
   catch (error) {
+    // 取不到定义就没法推演，提示后收起抽屉
     toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
     open.value = false
   }
@@ -76,12 +81,15 @@ async function load(source: WorkflowDefinitionRow) {
   }
 }
 
+// 打开抽屉或换了定义就重新取
 watch(() => [open.value, props.source] as const, ([isOpen, source]) => {
   if (isOpen && source)
     void load(source)
 }, { immediate: true })
 
+/** 按填好的条件推演一遍，结果画成步骤条；可以改了条件再推 */
 async function run() {
+  // 没有定义，或变量不是 JSON 对象（错误已显示在字段下方）
   if (!props.source || !fieldErrors.check())
     return
   running.value = true

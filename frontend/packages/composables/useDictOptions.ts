@@ -28,6 +28,7 @@ export interface DictOption {
 const cache = ref<Record<string, DictOption[]>>({})
 const inflight = new Map<string, Promise<DictOption[]>>()
 
+/** 取出能显示的错误文字；抛出来的不是 Error 就转成字符串 */
 function reasonOf(error: unknown): string {
   return error instanceof Error && error.message
     ? error.message
@@ -48,6 +49,7 @@ export function ensureDictOptions(dictCode: string): Promise<DictOption[]> {
     return Promise.resolve(cached)
   }
   let pending = inflight.get(code)
+  // 同一字典同时只发一次请求，并发的共用它
   if (!pending) {
     const request = useAppContext().apis.dictApi.options(code)
     pending = request
@@ -59,6 +61,7 @@ export function ensureDictOptions(dictCode: string): Promise<DictOption[]> {
           isDefault: item.isDefault,
           disabled: item.disabled,
         }))
+        // 取到才进缓存，失败的下次重取
         cache.value = { ...cache.value, [code]: options }
         return options
       })

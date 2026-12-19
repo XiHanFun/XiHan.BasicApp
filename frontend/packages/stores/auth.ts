@@ -36,6 +36,7 @@ export function takeIdentitySwitchedMarker(): boolean {
     return marked
   }
   catch {
+    // 存储不可用，当作没换过身份
     return false
   }
 }
@@ -65,6 +66,7 @@ const PAGE_METHODS: Record<TwoFactorMethod, string> = {
   RecoveryCode: 'recovery',
 }
 
+/** 登录页的小写标识换回契约的双因素方式；认不出即抛错 */
 function contractMethodOf(method: string | undefined): TwoFactorMethod {
   const found = (Object.keys(PAGE_METHODS) as TwoFactorMethod[]).find(key => PAGE_METHODS[key] === method)
   if (!found)
@@ -116,6 +118,7 @@ export interface OAuthPending {
   startedAt: number
 }
 
+/** 整页跳走前记下发起的第三方流程；存储不可用时记不上，回调页按没有发起记录处理 */
 function writeOAuthPending(pending: OAuthPending): void {
   try {
     sessionStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify(pending))
@@ -127,6 +130,7 @@ function writeOAuthPending(pending: OAuthPending): void {
 export function takeOAuthPending(): OAuthPending | null {
   try {
     const raw = sessionStorage.getItem(OAUTH_PENDING_KEY)
+    // 先删再判断，一份记录只能用一次
     sessionStorage.removeItem(OAUTH_PENDING_KEY)
     if (!raw)
       return null
@@ -165,6 +169,7 @@ export type SessionUser = Session['user']
 export type Permissions = ResponseOf<'auth.permissions'>
 export type MenuNode = Permissions['menus'][number]
 
+/** 读存下的会话；没有、读不出或缺令牌与用户的即 null */
 function readSession(): Session | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY)
@@ -180,6 +185,7 @@ function readSession(): Session | null {
   }
 }
 
+/** 存下会话，null 即删掉；存储不可用时会话只留在内存里 */
 function writeSession(session: Session | null): void {
   try {
     if (session)
@@ -225,6 +231,7 @@ function leavingPage(): Promise<never> {
 let storageFollower: ((event: StorageEvent) => void) | null = null
 let storageListening = false
 
+/** 换上处理别的标签页改动的函数；监听只挂一次，没有 window 的环境不挂 */
 function followStorage(handler: (event: StorageEvent) => void): void {
   storageFollower = handler
   if (storageListening || typeof window === 'undefined')
@@ -251,6 +258,7 @@ export const useAuthStore = defineStore('auth', () => {
   const granted = computed(() => new Set(permissions.value?.permissions ?? []))
   const menus = computed(() => permissions.value?.menus ?? [])
 
+  /** 换掉当前会话并存下；清空会话时权限一起清 */
   function store(next: Session | null) {
     session.value = next
     writeSession(next)
@@ -290,6 +298,7 @@ export const useAuthStore = defineStore('auth', () => {
   function follow(next: Session | null): Session | null {
     const current = session.value
     if (!next) {
+      // 别处已退出：本标签页也走一遍注销，清掉本地状态回登录页
       if (current) {
         session.value = null
         void logout()
@@ -454,12 +463,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 第三方登录、验证码登录与通行密钥登录的共同收尾：落地会话，或记下双因素挑战回登录页 */
   async function finishOrChallenge(signIn: () => Promise<ResponseOf<'auth.external-login'>>, redirect?: string): Promise<void> {
+    // 已有一次登录在进行，不重复发起
     if (loginLoading.value)
       return
     loginLoading.value = true
     let challenge: LoginResponse
     try {
       const result = await signIn()
+      // 没开双因素：直接落地会话
       if (!result.twoFactor) {
         if (!result.token)
           throw new Error('登录响应既没有令牌也没有双因素挑战')
@@ -471,6 +482,7 @@ export const useAuthStore = defineStore('auth', () => {
     finally {
       loginLoading.value = false
     }
+    // 开了双因素：记下挑战，回登录页由它取走接着验证
     pendingTwoFactor.value = challenge
     const target = safeRedirect(redirect)
     const router = await useAppContext().getRouter()
@@ -623,6 +635,7 @@ export const useAuthStore = defineStore('auth', () => {
     patchSession({ user: nextUser })
   }
 
+  /** 清掉会话与权限，不请求后端吊销 */
   function clear(): void {
     store(null)
   }
@@ -638,6 +651,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   // ---- 切换角色（壳层入口；接口经应用上下文注入）----
+  /** 本会话可以激活的角色 */
   function sessionRoles(): Promise<SessionRoleOption[]> {
     return useAppContext().apis.sessionRoleApi.list()
   }
@@ -652,10 +666,12 @@ export const useAuthStore = defineStore('auth', () => {
   // ---- 模仿登录（壳层入口；接口经应用上下文注入）----
   const impersonationLoading = ref(false)
 
+  /** 能模仿的用户，供选择框检索 */
   function impersonationCandidates(input: ImpersonationCandidateQuery): Promise<ImpersonationCandidate[]> {
     return useAppContext().apis.impersonationApi.candidates(input)
   }
 
+  /** 选模仿对象时可选的租户 */
   function impersonationTenants(): Promise<ImpersonationTenantOption[]> {
     return useAppContext().apis.impersonationApi.tenants()
   }
@@ -685,10 +701,12 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** 开始模仿：换成对方的会话后整页重建 */
   function startImpersonation(input: StartImpersonationParams): Promise<void> {
     return applyImpersonation(() => useAppContext().apis.impersonationApi.start(input))
   }
 
+  /** 退出模仿：换回自己的会话后整页重建 */
   function stopImpersonation(): Promise<void> {
     return applyImpersonation(() => useAppContext().apis.impersonationApi.stop())
   }

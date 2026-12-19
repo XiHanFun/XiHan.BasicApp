@@ -32,6 +32,7 @@ const { t } = useI18n()
 const resource = tablesResource()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重取表配置列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -46,8 +47,10 @@ const currentTableId = ref<null | string>(null)
 /** 生成中不再接受第二次点击 */
 const generating = ref(false)
 
+/** SchemaPage 的行类型放宽过，回调里按本页签的行类型取用 */
 const asRow = (row: object) => row as TableRow
 
+/** 生成状态对应的标签语气 */
 function generationTone(status: GenerationStatus) {
   if (status === 'Generated')
     return 'success'
@@ -56,6 +59,7 @@ function generationTone(status: GenerationStatus) {
     : 'neutral'
 }
 
+/** 枚举值换成下拉选项 */
 function options<T extends string>(group: string, values: readonly T[]): SelectOption[] {
   return values.map(value => ({
     label: t(enumKey(group, value)),
@@ -274,6 +278,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面按钮与行操作：开弹窗的先记下是哪张表，其余直接执行 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -340,6 +345,7 @@ async function handleGenerate(row: TableRow) {
   }
   catch (error) {
     toast.danger((error as Error).message || t('codegeneration.code_gen.generate.generate_failed'))
+    // 失败也刷新：这张表的生成状态可能已经变了
     reload()
   }
   finally {
@@ -363,6 +369,7 @@ async function handleGenerateToDisk(row: TableRow) {
   }
   catch (error) {
     toast.danger((error as Error).message || t('codegeneration.code_gen.generate.write_failed'))
+    // 失败也刷新：这张表的生成状态可能已经变了
     reload()
   }
   finally {
@@ -370,6 +377,7 @@ async function handleGenerateToDisk(row: TableRow) {
   }
 }
 
+/** 按库里的最新结构同步列配置：补新列、去掉没了的列；手工改过的字段不动 */
 async function handleSync(row: TableRow) {
   try {
     const result = await codegenTables.syncSchema({ id: row.id })
@@ -381,6 +389,7 @@ async function handleSync(row: TableRow) {
   }
 }
 
+/** 删除一份表配置 */
 async function handleDelete(row: TableRow) {
   try {
     const result = await codegenTables.delete({

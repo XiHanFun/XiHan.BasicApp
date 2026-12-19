@@ -160,6 +160,7 @@ const tableRemountKey = ref(0)
 /** 本会话被拖拽过的列（宽度已被面板内的 draggedWidths 接管，需重挂载才能被输入框覆盖） */
 const draggedColumnKeys = new Set<string>()
 
+/** 重建表格，清掉面板里记着的拖拽列宽 */
 function remountTable() {
   tableRemountKey.value += 1
   draggedColumnKeys.clear()
@@ -214,6 +215,7 @@ usePageGuide({
 
 /** 局部全屏 */
 const isFullscreen = ref(false)
+/** 切换局部全屏 */
 function toggleFullscreen() {
   isFullscreen.value = !isFullscreen.value
 }
@@ -249,6 +251,7 @@ function currentSnapshot(): PresetSnapshot {
 function savePreset(name: string) {
   const trimmed = name.trim()
   const existing = presetManager.presets.value.find(preset => preset.name === trimmed)
+  // 同名的覆盖它的快照，没有同名才新建
   if (existing)
     presetManager.updatePreset(existing.code, currentSnapshot())
   const code = existing?.code ?? presetManager.addPreset(trimmed, currentSnapshot()).code
@@ -328,10 +331,12 @@ const renderExpand = computed(() => (slots.expand
   ? (row: Row) => slots.expand!({ row })
   : undefined))
 
+/** 这一行能用的操作：页面声明的 visible 逐行判断 */
 function visibleRowActions(row: Row): ActionSchema<Row>[] {
   return rowActions.value.filter(a => !a.visible || a.visible(row))
 }
 
+/** 行操作列：收成一颗「更多」菜单，选中后派发对应的行级操作 */
 function renderRowActions(row: Row) {
   const actions = visibleRowActions(row).map(a => ({
     key: a.key,
@@ -353,6 +358,7 @@ function dispatchAction(key: string, payload: SchemaActionPayload<Row>) {
     return
   }
 
+  // 确认文案可以按行拼；没给就用通用的那句
   const content = typeof action.confirmText === 'function'
     ? (payload.row
         ? action.confirmText(payload.row)
@@ -373,14 +379,17 @@ function dispatchAction(key: string, payload: SchemaActionPayload<Row>) {
   })
 }
 
+/** 工具栏上的页面级操作 */
 function onPageAction(key: string) {
   dispatchAction(key, { key, scope: 'page' })
 }
 
+/** 页面声明的批量操作，带上当前选中的行 */
 function onBatchAction(key: string) {
   dispatchAction(key, { key, scope: 'batch', rows: selectedRows.value })
 }
 
+/** 清空选择 */
 function clearSelection() {
   checkedKeys.value = []
 }
@@ -393,6 +402,7 @@ const batchRemoving = ref(false)
 const canBatchStatus = computed(() => !!props.schema.resource.updateStatus && (!props.schema.statusPermission || hasPermission(props.schema.statusPermission)))
 const batchStatusUpdating = ref(false)
 
+/** 内置批量删除：确认后逐行删除，按成败条数汇总提示 */
 function handleBatchRemove() {
   const targets = selectedRows.value
   const removeFn = props.schema.resource.remove
@@ -407,6 +417,7 @@ function handleBatchRemove() {
     tone: 'danger',
     okText: t('component.schema_page.batch_delete_confirm'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后并发删除；个别失败不影响其余，全部有了结果再收尾 */
     onOk: async () => {
       batchRemoving.value = true
       try {
@@ -420,6 +431,7 @@ function handleBatchRemove() {
         else {
           toast.warning(t('component.schema_page.delete_partial', { success: targets.length - failed, failed }))
         }
+        // 不管成败都清掉选择并重新取数，列表以后端为准
         clearSelection()
         await table.load()
       }
@@ -447,6 +459,7 @@ function handleBatchStatus(enabled: boolean) {
     badge: 'warning',
     okText: t('component.schema_page.batch_status_confirm', { label }),
     cancelText: t('common.actions.cancel'),
+    /** 确认后并发改状态；个别失败不影响其余，全部有了结果再收尾 */
     onOk: async () => {
       batchStatusUpdating.value = true
       try {
@@ -460,6 +473,7 @@ function handleBatchStatus(enabled: boolean) {
         else {
           toast.warning(t('component.schema_page.status_partial', { label, success: targets.length - failed, failed }))
         }
+        // 不管成败都清掉选择并重新取数，列表以后端为准
         clearSelection()
         await table.load()
       }
@@ -507,6 +521,7 @@ const batchMenuOptions = computed<MenuNode[]>(() => [
 ])
 const batchMenuPrefix = computed(() => actionMenuPrefix(batchActions.value))
 
+/** 批量菜单选中一项：内置的三项各走各的处理，其余是页面声明的批量操作 */
 function onBatchMenuSelect(value: string) {
   if (value === BATCH_MENU_ENABLE)
     handleBatchStatus(true)
@@ -518,6 +533,7 @@ function onBatchMenuSelect(value: string) {
     onBatchAction(value)
 }
 
+/** 重新取数，供页面在增删改之后调用 */
 function reload() {
   return table.load()
 }
@@ -533,6 +549,7 @@ async function fetchExportRows(): Promise<Row[]> {
   const childrenKey = props.schema.tree?.childrenKey ?? 'children'
   if (table.isTree) {
     const flat: Row[] = []
+    /** 深度优先把树摊平，父在前、子在后 */
     const walk = (nodes: Row[]) => {
       for (const node of nodes) {
         flat.push(node)
@@ -546,9 +563,11 @@ async function fetchExportRows(): Promise<Row[]> {
     return flat
   }
   const pageFn = props.schema.resource.page
+  // 一次返回整份的列表没有分页接口，导手里已有的行
   if (!pageFn) {
     return [...rows.value]
   }
+  // 按当前筛选与排序逐页取，最多取 5000 条
   const size = pageSize.value
   const cap = 5000
   const target = Math.min(total.value || cap, cap)
@@ -564,6 +583,7 @@ async function fetchExportRows(): Promise<Row[]> {
       conditionFilters: queryFiltersFromSchema(props.schema.fields, filters),
     })
     const items = result.items ?? []
+    // 空页或不满一页说明已经取到头，不再往后翻
     if (items.length === 0) {
       break
     }
@@ -680,6 +700,7 @@ async function submitExport(scope: number, format: number) {
   }
 }
 
+/** 导出菜单选中一项：本地生成 CSV，或按选定的范围与格式提交到导出中心 */
 function onExportSelect(key: string) {
   if (key === 'local') {
     void exportCsv()

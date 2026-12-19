@@ -67,11 +67,13 @@ export function onDesktopNotificationPermissionChange(listener: () => void): () 
   let disposed = false
   navigator.permissions?.query({ name: 'notifications' })
     .then((result) => {
+      // 查询回来之前已经退订，不再挂监听
       if (disposed)
         return
       status = result
       status.addEventListener('change', listener)
     })
+    // 浏览器不认这个权限名时查询会失败，就当没有变化可报
     .catch(() => {})
   return () => {
     disposed = true
@@ -91,22 +93,28 @@ function isActivationKey(event: KeyboardEvent): boolean {
  * @returns 撤掉监听
  */
 export function attachDesktopNotificationPrompt(wanted: () => boolean): () => void {
+  // 已经有结论或不支持通知，没有可问的
   if (desktopNotificationPermission() !== 'default')
     return () => {}
+  /** 撤掉两种手势的监听 */
   function detach() {
     document.removeEventListener('click', handleClick, true)
     document.removeEventListener('keydown', handleKeydown, true)
   }
+  /** 借这一下手势申请一次授权 */
   function ask() {
+    // 偏好关着时不问也不撤，等开着之后的那一下
     if (!wanted())
       return
     detach()
     if (desktopNotificationPermission() === 'default')
       void requestDesktopNotificationPermission()
   }
+  /** 点击总算手势 */
   function handleClick() {
     ask()
   }
+  /** 按键里只有浏览器认作手势的那些才借来问 */
   function handleKeydown(event: KeyboardEvent) {
     if (isActivationKey(event))
       ask()

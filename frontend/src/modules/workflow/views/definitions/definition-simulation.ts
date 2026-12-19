@@ -30,6 +30,7 @@ export interface SimulationForm {
   outcomes: Record<string, string>
 }
 
+/** 取去掉首尾空白的文字，空的与别的类型都为 null */
 function textOf(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== ''
     ? value.trim()
@@ -51,6 +52,7 @@ export function simulationNodes(document: string): SimulationNode[] {
   const nodes = (parsed as { nodes?: unknown } | null)?.nodes
   if (!Array.isArray(nodes))
     return []
+  // 只有人工任务要假定结论
   return nodes.flatMap((node: unknown) => {
     const item = node as { id?: unknown, activityType?: unknown, displayName?: unknown, properties?: { AllowedOutcomes?: unknown } } | null
     const id = textOf(item?.id)
@@ -131,6 +133,7 @@ export function toSimulationRequest(id: string, form: SimulationForm, nodes: rea
  * @param result 推演结果
  */
 export function simulationEnd(t: Translate, result: Pick<SimulationResult, 'end' | 'outcome' | 'stoppedAtNodeName'>): { label: string, tone: Tone } {
+  // 没走到结束的，文案里写明停在哪个节点
   const node = result.stoppedAtNodeName ?? '-'
   switch (result.end) {
     case 'Completed':
@@ -165,6 +168,7 @@ export function simulationEnd(t: Translate, result: Pick<SimulationResult, 'end'
  * @param step 推演经过的一个节点
  */
 export function simulationStepTitle(t: Translate, step: SimulationStep): string {
+  // 没写显示名时后端拿节点 ID 当名字，两者不同就是写了
   if (step.nodeName !== step.nodeId)
     return step.nodeName
   if (step.activityType === 'Start')
@@ -191,6 +195,7 @@ export function simulationStepLines(t: Translate, step: SimulationStep): string[
       outcome: outcomeLabel(t, step.outcome),
     }))
   }
+  // 有外部作用的节点（HTTP、子流程、延时等）推演时不执行，说明一句
   if (!step.simulated)
     lines.push(t('workflow.definitions.simulate_skipped'))
   if (step.faultMessage)

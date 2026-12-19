@@ -92,6 +92,7 @@ function streamPatch(slot: ChatCallSlot, stream: MediaStream): Partial<ChatCallP
   }
 }
 
+/** 穿透服务器转成浏览器要的形状，没有账号密码的不写这两项 */
 function toRtcIceServer(server: ChatIceServer): RTCIceServer {
   return {
     urls: [...server.urls],
@@ -106,6 +107,7 @@ function toRtcIceServer(server: ChatIceServer): RTCIceServer {
 
 /** 会话存储读写：存储不可用（隐私模式等）时当作没有记号 */
 const engagedMarker = {
+  /** 读出这个页签刷新之前占着的通话 ID */
   read(): null | string {
     try {
       return globalThis.sessionStorage?.getItem(CHAT_CALL_SESSION_KEY) ?? null
@@ -114,6 +116,7 @@ const engagedMarker = {
       return null
     }
   },
+  /** 记下这个页签占着的通话 ID，给 null 即清掉 */
   write(callId: null | string): void {
     try {
       if (callId) {
@@ -154,13 +157,16 @@ export const useChatCallStore = defineStore('chat-call', () => {
   const connectedAt = ref<null | number>(null)
   /** 发起、接听、拒绝、加入的请求在路上 */
   const working = ref(false)
+  /** 收场提示（没人接、对方取消、中断等）；没有要说的为 null */
   const notice = shallowRef<ChatCallNotice | null>(null)
   /** 各会话里还没结束的多人通话（会话 ID → 通话） */
   const ongoingCalls = shallowRef<Record<string, ChatCallItem>>({})
   /** 响铃秒数与人数上限；没取过为 null */
   const settings = shallowRef<ChatCallSettings | null>(null)
 
+  /** 与各人之间的连接（用户 ID → 连接） */
   const links = new Map<string, PeerLink>()
+  /** 连接建好之前先到的信令（用户 ID → 信令） */
   const pendingSignals = new Map<string, ChatCallSignal[]>()
   /** 取穿透服务器的请求：同时建几条连接时合用一次，取完即弃（凭据会过期，后来的人重新取） */
   let iceRequest: null | Promise<RTCIceServer[]> = null
@@ -174,14 +180,18 @@ export const useChatCallStore = defineStore('chat-call', () => {
    * 请求在路上时到过推送的，以推送为准、不拿响应覆盖：响应可能比它旧，照着旧的对齐会把刚建好的连接关掉
    */
   let pushes = 0
+  /** 正在让用户挑要共享的屏幕，不重复弹选择框 */
   let sharing = false
+  /** 响铃到点的计时 */
   let ringTimer: null | ReturnType<typeof setTimeout> = null
   /** 正在响的铃声：调用即停 */
   let stopRinging: (() => void) | null = null
   /** 正开着的会话：重连之后把它里面的通话重取一遍 */
   let watchedConversationId: null | string = null
+  /** 各会话里的通话被推送更新过几次，用来判断查询结果是不是已经旧了 */
   const ongoingRevisions = new Map<string, number>()
 
+  /** 当前用户的 ID；用户资料还没有时为空串 */
   function myUserId(): string {
     return useUserStore().userInfo?.basicId ?? ''
   }
@@ -191,30 +201,37 @@ export const useChatCallStore = defineStore('chat-call', () => {
     return useUserStore().hasPermission(CHAT_PERMISSIONS.call)
   }
 
+  /** 通话参与者里的我；不在里面为 null */
   function mineIn(item: ChatCallItem): ChatCallParticipantItem | null {
     const mine = myUserId()
     return item.participants.find(participant => participant.userId === mine) ?? null
   }
 
+  /** 界面所处的阶段：由通话状态、这个页签占没占着、与各人的连接推算，不另存 */
   const phase = computed<ChatCallPhase>(() => {
     const current = call.value
     if (!current) {
       return 'idle'
     }
+    // 没占着的就是来电在响
     if (!engaged.value) {
       return 'incoming'
     }
+    // 还在响铃：我发起的是打出去，否则是刚点了接听、状态还没跟上
     if (current.status === 'Ringing') {
       return current.initiatorUserId === myUserId()
         ? 'outgoing'
         : 'connecting'
     }
+    // 通话已经接通，服务端还没把我记成已加入
     if (mineIn(current)?.status !== 'Joined') {
       return 'connecting'
     }
+    // 我在里面，别人都还没进来（或都走了）
     if (peers.value.length === 0) {
       return 'waiting'
     }
+    // 与任何一个人连上就算通着
     return peers.value.some(peer => peer.connection === 'connected')
       ? 'connected'
       : 'connecting'
@@ -231,10 +248,12 @@ export const useChatCallStore = defineStore('chat-call', () => {
       : peerOfCall(current, myUserId())
   })
 
+  /** 本端是不是正在共享屏幕 */
   const screenOn = computed(() => screenStream.value !== null)
 
   // ===== 响铃 =====
 
+  /** 停掉正在响的铃声 */
   function stopRing(): void {
     stopRinging?.()
     stopRinging = null
@@ -248,6 +267,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
       : 'ringback')
   }
 
+  /** 取消响铃到点的计时 */
   function clearRingTimer(): void {
     if (ringTimer) {
       clearTimeout(ringTimer)
@@ -257,10 +277,12 @@ export const useChatCallStore = defineStore('chat-call', () => {
 
   // ===== 与各人之间的连接 =====
 
+  /** 聊天 API：用到时才取，注册发生在聊天模块的 setup 里 */
   function api() {
     return getChatApi()
   }
 
+  /** 改某个人的连接状态、开关或媒体；整份换新，界面才会更新 */
   function patchPeer(userId: string, patch: Partial<ChatCallPeer>): void {
     peers.value = peers.value.map(existing => (existing.userId === userId
       ? {
@@ -270,6 +292,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
       : existing))
   }
 
+  /** 取消一条连接上的两个计时：迟迟连不上、断开没恢复 */
   function clearLinkTimers(link: PeerLink): void {
     if (link.connectTimer) {
       clearTimeout(link.connectTimer)
@@ -281,6 +304,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     }
   }
 
+  /** 关掉一条连接并停掉它的计时，对端列表不动 */
   function dropLink(link: PeerLink): void {
     clearLinkTimers(link)
     link.session?.close()
@@ -297,6 +321,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     pendingSignals.delete(userId)
   }
 
+  /** 经聊天 Hub 把信令发给某个人；不指人即发给通话里的所有人 */
   function sendSignal(toUserId: null | string, signal: ChatCallSignal): void {
     const current = call.value
     if (!current) {
@@ -318,6 +343,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     }
   }
 
+  /** 本端此刻各轨道位上的轨道，新建连接时带上 */
   function localTracks(): ChatCallTracks {
     return {
       mic: localStream.value?.getAudioTracks()[0] ?? null,
@@ -328,6 +354,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
 
   /** 与这个人之间连不上或断了：这条连接作废；与所有人都这样了，这通电话就打不下去 */
   function failLink(link: PeerLink): void {
+    // 已经换了新连接，或早就作废的，不重复处理
     if (links.get(link.userId) !== link || link.failed) {
       return
     }
@@ -340,6 +367,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
       camera: null,
       screen: null,
     })
+    // 还有别人连着就继续；全断了才收场：连通过的说中断，没连通过的说连不上
     if ([
       ...links.values(),
     ].every(other => other.failed)) {
@@ -349,12 +377,14 @@ export const useChatCallStore = defineStore('chat-call', () => {
     }
   }
 
+  /** 连接状态变了：连上记为通着，失败即作废，断开先等一段宽限 */
   function handleLinkState(link: PeerLink, state: RTCPeerConnectionState): void {
     if (links.get(link.userId) !== link || link.failed) {
       return
     }
     if (state === 'connected') {
       clearLinkTimers(link)
+      // 通话时长从第一次与人连上算起，之后不再改
       connectedAt.value ??= Date.now()
       patchPeer(link.userId, { connection: 'connected' })
       return
@@ -373,6 +403,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     }
   }
 
+  /** 取穿透服务器；同时建几条连接时共用一次请求 */
   function iceServers(): Promise<RTCIceServer[]> {
     iceRequest ??= api().callIceServers().then(servers => servers.map(toRtcIceServer)).finally(() => {
       iceRequest = null
@@ -485,6 +516,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     engagedMarker.write(null)
   }
 
+  /** 这个页签回到没有通话的状态，开关恢复缺省（麦克风开、摄像头关） */
   function clear(): void {
     entering = false
     call.value = null
@@ -495,8 +527,10 @@ export const useChatCallStore = defineStore('chat-call', () => {
     cameraOn.value = false
   }
 
+  /** 拼一条收场提示 */
   function noticeFor(kind: ChatCallNoticeKind, item: ChatCallItem): ChatCallNotice {
     const group = isGroupCall(item)
+    // 提示里的名字：多人通话说发起人，一对一说对方
     const named = group
       ? item.participants.find(participant => participant.userId === item.initiatorUserId) ?? null
       : peerOfCall(item, myUserId())
@@ -587,6 +621,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     }, delay)
   }
 
+  /** 出来电卡片并响铃，到点自动收起 */
   function showIncoming(item: ChatCallItem, remainingMs: number): void {
     call.value = item
     engaged.value = false
@@ -615,11 +650,14 @@ export const useChatCallStore = defineStore('chat-call', () => {
 
   // ===== 会话里还没结束的通话 =====
 
+  /** 记下或去掉某个会话里还没结束的通话 */
   function setOngoing(conversationId: string, item: ChatCallItem | null): void {
     const current = ongoingCalls.value[conversationId]
+    // 本来就没有，不必换一份新的惊动界面
     if (!item && !current) {
       return
     }
+    // 浅响应，要整份换新界面才看得到
     const next = { ...ongoingCalls.value }
     if (item) {
       next[conversationId] = item
@@ -630,10 +668,12 @@ export const useChatCallStore = defineStore('chat-call', () => {
     ongoingCalls.value = next
   }
 
+  /** 多人通话的状态变了：更新它所在会话名下的那份，结束的去掉 */
   function noteOngoing(item: ChatCallItem): void {
     if (!isGroupCall(item)) {
       return
     }
+    // 次数加一：还在路上的查询据此知道自己拿到的已经旧了
     ongoingRevisions.set(item.conversationId, (ongoingRevisions.get(item.conversationId) ?? 0) + 1)
     setOngoing(item.conversationId, item.status === 'Ended'
       ? null
@@ -857,6 +897,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     await api().hangupCall(current.callId)
   }
 
+  /** 开关麦克风：轨道留着，只是不出声；再告诉对端 */
   function setMicOn(on: boolean): void {
     micOn.value = on
     for (const track of localStream.value?.getAudioTracks() ?? []) {
@@ -865,6 +906,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     sendState()
   }
 
+  /** 开关摄像头：轨道留着，只是不出画面；再告诉对端 */
   function setCameraOn(on: boolean): void {
     cameraOn.value = on
     for (const track of localStream.value?.getVideoTracks() ?? []) {
@@ -894,6 +936,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
     const slot: ChatCallSlot = kind === 'audioinput'
       ? 'mic'
       : 'camera'
+    // 每条连接都换上新轨道，再停掉旧的
     await Promise.all([
       ...links.values(),
     ].map(link => link.session?.setTrack(slot, track).catch(() => {})))
@@ -914,6 +957,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
       return
     }
     screenStream.value = null
+    // 每条连接的屏幕位先空出来，再停本端的画面、告诉对端
     for (const link of links.values()) {
       link.session?.setTrack('screen', null).catch(() => {})
     }
@@ -1023,16 +1067,20 @@ export const useChatCallStore = defineStore('chat-call', () => {
     }
     entering = false
     call.value = item
+    // 还在响铃，没有人可连
     if (item.status !== 'Ongoing') {
       return
     }
+    // 接通了：停铃，再按参与者建立或关掉连接
     stopRing()
     clearRingTimer()
     syncPeers(item)
   }
 
+  /** 处理对端转来的信令：开关状态直接用，协商的交给与他之间的那条连接 */
   function applyCallSignal(payload: ChatCallSignalPushPayload): void {
     const current = call.value
+    // 只有占着这通电话的页签处理；别的通话的、自己发的都不理
     if (!current || !engaged.value || current.callId !== payload.callId || payload.fromUserId === myUserId()) {
       return
     }
@@ -1046,6 +1094,7 @@ export const useChatCallStore = defineStore('chat-call', () => {
       return
     }
     const link = links.get(from)
+    // 已经判定连不上的不再处理
     if (link?.failed) {
       return
     }
@@ -1070,16 +1119,20 @@ export const useChatCallStore = defineStore('chat-call', () => {
     if (!user.hasPermission(CHAT_PERMISSIONS.callRead)) {
       return
     }
+    // 断线期间开着的会话里通话可能变了，重取一遍；取不到不影响后面
     if (watchedConversationId) {
       loadOngoing(watchedConversationId).catch(() => {})
     }
+    // 记下推送次数，取完核对期间有没有更新的推送
     const seen = pushes
     const { call: active, now } = await api().activeCall()
     const current = call.value
+    // 眼前这通服务端已经没有了，或换成了另一通：收场
     if (current && (!active || active.callId !== current.callId)) {
       teardown()
       clear()
     }
+    // 没有通话，刷新记号也用不上了
     if (!active) {
       engagedMarker.write(null)
       return
@@ -1091,11 +1144,13 @@ export const useChatCallStore = defineStore('chat-call', () => {
       }
       return
     }
+    // 记号对得上：是刷新之前这个页签占着的，替自己挂断
     if (engagedMarker.read() === active.callId) {
       engagedMarker.write(null)
       await api().hangupCall(active.callId)
       return
     }
+    // 还在等我答复的来电：按服务端此刻的时间算剩下的响铃时长，接着响
     if (mineIn(active)?.status === 'Invited' && canAnswer()) {
       noteOngoing(active)
       showIncoming(active, millisecondsBetween(now, active.ringExpiresAt))

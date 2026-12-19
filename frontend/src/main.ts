@@ -22,6 +22,7 @@ import './styles/index.css'
 /** 维护提示的最短间隔：一批请求同时撞上维护只提示一次 */
 const MAINTENANCE_NOTICE_INTERVAL_MS = 10_000
 
+/** 启动应用：装图标与状态库 → 登记语言与能力包 → 配请求层 → 装文案与站点设置 → 装路由，最后挂载 */
 async function bootstrap() {
   // 图标集离线预载：Icon 组件对挂载后才到的图标集不重渲，先于挂载装好
   await setupIconifyOffline()
@@ -41,6 +42,7 @@ async function bootstrap() {
   const auth = useAuthStore()
   const appStore = useAppStore()
   let lastMaintenanceNotice = 0
+  /** 清掉本地登录态回登录页，带上当前地址供登录后跳回；已经在登录页就不再跳 */
   const toLogin = () => {
     auth.clear()
     if (router.currentRoute.value.path !== LOGIN_PATH) {
@@ -62,6 +64,7 @@ async function bootstrap() {
       // 访问令牌过期：用刷新令牌换一次并重放；刷新也失败即回登录页
       onUnauthenticated: async () => {
         const token = await auth.refresh()
+        // 刷新令牌也换不出新的，只能重新登录；返回空，原调用按未认证失败
         if (!token)
           toLogin()
         return token
@@ -77,6 +80,7 @@ async function bootstrap() {
       // 别的节点在升级共享库或内核还没就绪：提示稍后重试（后端这条 503 不经管道、没有本地化正文，文案由前端出）
       onMaintenance: () => {
         const now = Date.now()
+        // 刚提示过就不再弹
         if (now - lastMaintenanceNotice < MAINTENANCE_NOTICE_INTERVAL_MS)
           return
         lastMaintenanceNotice = now
@@ -100,6 +104,7 @@ async function bootstrap() {
     auth.tenantId,
   ] as const, () => void loadSite())
   watch(() => site.name, () => applyDocumentTitle(router.currentRoute.value))
+  // 守卫先于路由安装登记，首次导航就经过它；等导航落定再挂载，首屏不闪别的页面
   setupRouterGuard(router)
   app.use(router)
   await router.isReady()

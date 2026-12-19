@@ -226,6 +226,7 @@ const activeTasks = computed(() => [...tasks.value].sort((a, b) => b.order - a.o
 /** 是否有可展开内容 */
 const hasPanel = computed(() => tasks.value.length > 0)
 
+/** 停掉一条消息的倒计时 */
 function clearTimer(id: string): void {
   const timer = timers.get(id)
   if (timer) {
@@ -234,11 +235,13 @@ function clearTimer(id: string): void {
   }
 }
 
+/** 移除一条，连同它的倒计时 */
 function removeTask(id: string): void {
   clearTimer(id)
   tasks.value = tasks.value.filter(item => item.id !== id)
 }
 
+/** 到点移除一条；已经在倒计时的重新计 */
 function scheduleRemoval(id: string, delay: number): void {
   clearTimer(id)
   timers.set(id, setTimeout(removeTask, delay, id))
@@ -246,6 +249,7 @@ function scheduleRemoval(id: string, delay: number): void {
 
 /** 调用方的组件不进响应式：放进任务列表时标成 raw，免得被深层代理 */
 function markComponents(init: IslandTaskInit): void {
+  /** 只有调用方自带的组件要标，其余是普通数据 */
   const mark = (item?: IslandAccessory | IslandBlock) => {
     if (item?.type === 'custom') {
       markRaw(item.component)
@@ -253,6 +257,7 @@ function markComponents(init: IslandTaskInit): void {
   }
   mark(init.leading)
   mark(init.trailing)
+  // 内容块里也能带组件：块本身、数值块的附件、列表项的左侧
   for (const block of init.blocks ?? []) {
     mark(block)
     if (block.type === 'metric') {
@@ -264,6 +269,7 @@ function markComponents(init: IslandTaskInit): void {
   }
 }
 
+/** 新增或更新一条：同 id 的沿用原来的种类、来源与开始时间，每次更新都排到最前 */
 function upsert(id: string, label: string, init: IslandTaskInit, kind: 'event' | 'status', source: 'local' | 'server' = 'local'): void {
   const index = tasks.value.findIndex(item => item.id === id)
   const base: Partial<IslandTask> = index >= 0
@@ -301,6 +307,7 @@ function trimMessages(): void {
   }
 }
 
+/** 消息停留多久：自己指定的优先，否则按状态取，失败的留得最久 */
 function lingerOf(task: IslandTask): number {
   if (task.duration != null) {
     return task.duration
@@ -315,6 +322,7 @@ function lingerOf(task: IslandTask): number {
 /** 终态收尾：非常驻的消息各自开始倒计时（面板展开或鼠标停在岛上时不计时，之后统一重排） */
 function settle(id: string): void {
   const task = tasks.value.find(item => item.id === id)
+  // 常驻的不消失；暂停期间不计，恢复时由下面的监听补上
   if (!task || task.persistent || paused.value) {
     return
   }
@@ -336,7 +344,9 @@ watch(paused, (hold) => {
   }
 })
 
+/** 一条的操作句柄；没给的内容沿用原来的 */
 function makeHandle(id: string): IslandHandle {
+  /** 推进到终态；不常驻的随即开始倒计时 */
   const apply = (label: string | undefined, state: IslandState, opts?: IslandTaskInit) => {
     const existing = tasks.value.find(item => item.id === id)
     // 终态默认清除常驻标记（如「网络已恢复」短暂展示后消失）
@@ -349,14 +359,17 @@ function makeHandle(id: string): IslandHandle {
     }
   }
   return {
+    /** 换文案，并回到进行中 */
     update(label) {
       const existing = tasks.value.find(item => item.id === id)
       upsert(id, label, { state: 'loading' }, existing?.kind ?? 'event')
     },
+    /** 只改给了的字段，其余照旧 */
     patch(p) {
       const existing = tasks.value.find(item => item.id === id)
       upsert(id, p.label ?? existing?.label ?? '', p, existing?.kind ?? 'event')
     },
+    /** 更新进度（夹在 0 到 100），并回到进行中 */
     setProgress(n) {
       const existing = tasks.value.find(item => item.id === id)
       upsert(id, existing?.label ?? '', {
@@ -384,6 +397,7 @@ interface PersistedState {
   tasks: Array<Pick<IslandTask, 'detail' | 'icon' | 'id' | 'label' | 'link' | 'progress' | 'startedAt'>>
 }
 
+/** 把服务端进行中的任务写进会话存储；本页自己发起的任务刷新即中断，不存 */
 function persistState(): void {
   try {
     const payload: PersistedState = {
@@ -406,6 +420,7 @@ function persistState(): void {
   }
 }
 
+/** 刷新后先把服务端进行中的任务放回岛上，等服务端接着推 */
 function restoreState(): void {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)
@@ -421,6 +436,7 @@ function restoreState(): void {
         link: item.link,
         state: 'loading',
       }, 'event', 'server')
+      // 开始时间接着原来的算，已用时不从零开始
       const restored = tasks.value.find(t => t.id === item.id)
       if (restored && item.startedAt) {
         restored.startedAt = item.startedAt
@@ -450,6 +466,7 @@ export function configureDynamicIsland(options: { isEnabled: () => boolean, mess
   messageSink = options.message
 }
 
+/** 灵动岛是否开着；组件还没注入判定时按开着算 */
 function islandEnabled(): boolean {
   return enabledResolver
     ? enabledResolver()
@@ -459,6 +476,7 @@ function islandEnabled(): boolean {
 /** 关闭灵动岛时的事件兜底句柄：进行中态静默，终态交给轻提示，其余为空操作 */
 function fallbackEventHandle(initialLabel: string): IslandHandle {
   let label = initialLabel
+  /** 终态交给轻提示：没给文案用任务自己的，没有文字就不弹 */
   const emit = (state: 'success' | 'error' | 'info', next?: string) => {
     const content = (next ?? label)?.trim()
     if (content) {
@@ -469,6 +487,7 @@ function fallbackEventHandle(initialLabel: string): IslandHandle {
     update(next) {
       label = next
     },
+    /** 轻提示只用得上文案，其余字段不记 */
     patch(p) {
       if (p.label != null) {
         label = p.label
@@ -537,6 +556,7 @@ export function islandStatus(id: string, label: string, init: IslandTaskInit = {
  * 同 taskId 复用同一条；进行中的任务参与会话级持久化，刷新后恢复并等服务端续推
  */
 export function applyServerTaskProgress(payload: ServerTaskProgressPayload): void {
+  // 缺任务 ID 或文案的推送没法显示，丢弃
   if (!payload?.taskId || !payload.label) {
     return
   }
@@ -546,6 +566,7 @@ export function applyServerTaskProgress(payload: ServerTaskProgressPayload): voi
     ? payload.state
     : 'loading'
 
+  // 岛关着：进行中的静默，终态交给轻提示
   if (!islandEnabled()) {
     if (state !== 'loading') {
       messageSink?.(state, payload.label)
@@ -553,6 +574,7 @@ export function applyServerTaskProgress(payload: ServerTaskProgressPayload): voi
     return
   }
 
+  // 同一任务又有新进展，之前留下的倒计时作废
   clearTimer(id)
   upsert(id, payload.label, {
     detail: payload.detail ?? undefined,
@@ -564,6 +586,7 @@ export function applyServerTaskProgress(payload: ServerTaskProgressPayload): voi
       : undefined,
   }, 'event', 'server')
 
+  // 到了终态才开始倒计时
   if (state !== 'loading') {
     settle(id)
   }

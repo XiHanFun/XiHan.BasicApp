@@ -50,6 +50,7 @@ export function setIncludeChildren(current: readonly ScopeDepartment[], departme
 
 /** 部门树拍平成 部门 → 上级 */
 export function buildParentMap(nodes: readonly DepartmentNode[], parentId: null | string = null, map = new Map<string, null | string>()): Map<string, null | string> {
+  // 根部门的上级为空；逐层往下都写进同一份映射
   for (const node of nodes) {
     map.set(node.department.id, parentId)
     if (node.children.length > 0)
@@ -60,6 +61,7 @@ export function buildParentMap(nodes: readonly DepartmentNode[], parentId: null 
 
 /** 部门树拍平成 部门 → 名称（详情与已选列表按名称显示） */
 export function buildNameMap(nodes: readonly DepartmentNode[], map = new Map<string, string>()): Map<string, string> {
+  // 逐层往下都写进同一份映射
   for (const node of nodes) {
     map.set(node.department.id, node.department.name)
     if (node.children.length > 0)
@@ -76,6 +78,7 @@ export function findCoveredDepartments(departments: readonly ScopeDepartment[], 
   const inclusive = new Set(departments.filter(item => item.includeChildren).map(item => item.departmentId))
   const covered = new Map<string, string>()
   for (const item of departments) {
+    // 顺着上级往上找，碰到第一个勾了含下级的已选部门就停；一路到根都没有即没被覆盖
     let ancestor = parentMap.get(item.departmentId) ?? null
     while (ancestor !== null) {
       if (inclusive.has(ancestor)) {
@@ -107,8 +110,10 @@ export function isDataScopeComplete(draft: DataScopeDraft): boolean {
 export function isDataScopeDirty(draft: DataScopeDraft, original: DataScopeDraft): boolean {
   const next = toDataScopePayload(draft)
   const base = toDataScopePayload(original)
+  // 档位或部门个数不同就是改过
   if (next.dataScope !== base.dataScope || next.customDepartments.length !== base.customDepartments.length)
     return true
+  // 个数相同再逐个比：换了部门，或含下级的勾选变了，都算改动
   const baseById = new Map(base.customDepartments.map(item => [item.departmentId, item.includeChildren]))
   return next.customDepartments.some(item => baseById.get(item.departmentId) !== item.includeChildren)
 }

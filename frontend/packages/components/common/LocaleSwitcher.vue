@@ -109,6 +109,7 @@ const selectStyle = computed(() =>
           : props.selectWidth,
       })
 
+/** 选中一种语言：apply 时立即切换整个应用的语言，受控时只把值交给调用方 */
 function choose(key: string) {
   if (props.apply)
     setLocale(key)

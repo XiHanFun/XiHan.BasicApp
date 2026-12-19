@@ -54,6 +54,7 @@ function isInlineEdgePosition(value: unknown): value is FloatButtonEdgePosition 
     && typeof ratio === 'number' && Number.isFinite(ratio) && ratio >= 0 && ratio <= 1
 }
 
+/** 取回上次拖放的位置，没存过或存的不合规就用默认落点 */
 function restorePosition(): FloatButtonEdgePosition {
   const saved = LocalStorage.get<unknown>(WIDGET_FLOAT_TOOLBAR_POSITION_KEY)
   return isInlineEdgePosition(saved)
@@ -65,6 +66,7 @@ const position = ref<FloatButtonPosition>(restorePosition())
 // 组件库只在拖动落定后写回一次，这里随之记到本机
 watch(position, next => LocalStorage.set(WIDGET_FLOAT_TOOLBAR_POSITION_KEY, next))
 
+/** 菜单朝向按这个位置算；组件库给出别的形态时按默认落点 */
 const edgePosition = computed(() => isInlineEdgePosition(position.value)
   ? position.value
   : DEFAULT_POSITION)
@@ -83,6 +85,7 @@ function run(action: () => void) {
   action()
 }
 
+/** 收起整组并切换明暗，动画从点击处扩散 */
 function toggleTheme(event: MouseEvent) {
   open.value = false
   toggleThemeWithTransition(event)

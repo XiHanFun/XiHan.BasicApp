@@ -63,6 +63,7 @@ function startEditor(row?: PermissionRequestRow) {
   editor.start(row).catch((error: unknown) => toast.danger((error as Error).message || t('access.permission_requests.msg_load_candidates_failed')))
 }
 
+/** 重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -236,6 +237,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 操作钮的分发；行操作要带着行才做 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -245,6 +247,7 @@ function onAction(payload: SchemaActionPayload) {
       startEditor()
       break
     case 'trace':
+      // 审批在审批中心办理：带着流程实例跳过去，直接看这条申请的轨迹
       if (row?.workflowInstanceId) {
         void router.push({
           path: '/workflow/approvals',
@@ -267,6 +270,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 撤回自己待审批的申请；确认框由行操作弹出 */
 async function withdraw(row: PermissionRequestRow) {
   try {
     await withdrawPermissionRequest(row.id)
@@ -278,9 +282,11 @@ async function withdraw(row: PermissionRequestRow) {
   }
 }
 
+/** 发起申请或修改重提；校验不过不提交，失败时弹窗留着让用户改 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
+  // 先记下是发起还是修改重提，供提示文案用
   const resubmitting = editor.editingId.value !== null
   try {
     await editor.submit()
@@ -294,9 +300,11 @@ async function onSubmit() {
   }
 }
 
+/** 手工处理别人待审批的申请：驳回或撤回 */
 async function onClose() {
   const status = closer.status.value
   try {
+    // 没有要处理的申请，什么都没做
     if (!await closer.submit())
       return
     toast.success(status === 'Rejected'

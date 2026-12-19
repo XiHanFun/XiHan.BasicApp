@@ -237,6 +237,7 @@ function stackLink(key: 'docs' | 'repository', icon: string, sites: StackSites) 
   }
 }
 
+/** 新标签打开站外地址，不带来源页信息 */
 function openSite(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer')
 }

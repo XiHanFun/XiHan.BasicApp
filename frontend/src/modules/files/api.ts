@@ -24,13 +24,16 @@ async function ensureDownloadable(url: string): Promise<void> {
     throw new Error($t('files.download_unavailable'))
   }
   try {
+    // 取得到：放行，真正的下载由调用方另起
     if (response.ok)
       return
+    // 问题详情里有能读的原因，按它报；别的内容没有，报通用的
     if (response.headers.get('Content-Type')?.includes('json'))
       throw await parseProblem(response, '')
     throw new Error($t('files.download_unavailable'))
   }
   finally {
+    // 成败都中止：只要响应头，不把文件下下来
     controller.abort()
   }
 }

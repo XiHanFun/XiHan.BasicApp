@@ -32,9 +32,11 @@ if (!window.matchMedia) {
 
 /** ResizeObserver / IntersectionObserver：jsdom 未实现，布局与懒加载代码在导入期即引用 */
 class NoopObserver {
+  /** 空操作：不观察，也不回调 */
   observe(): void {}
   unobserve(): void {}
   disconnect(): void {}
+  /** 没观察过，记录恒为空 */
   takeRecords(): [] {
     return []
   }

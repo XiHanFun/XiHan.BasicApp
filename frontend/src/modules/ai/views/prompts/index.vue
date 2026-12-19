@@ -35,12 +35,15 @@ const fieldErrors = useFieldErrors({
 })
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新加载列表当前页 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as PromptRow
 
+/** 启停状态的显示名 */
 function statusLabel(status: PromptStatus): string {
   return status === 'Active'
     ? t('common.statuses.enabled')
@@ -166,6 +169,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作：新建、编辑、启停、删除 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -190,6 +194,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 取详情（列表不带正文）打开编辑弹窗；取不到就不打开，只提示 */
 async function handleEdit(row: PromptRow) {
   try {
     fieldErrors.clear()
@@ -200,8 +205,10 @@ async function handleEdit(row: PromptRow) {
   }
 }
 
+/** 启用与停用互换，成功后刷新列表 */
 async function handleToggle(row: PromptRow) {
   try {
+    // 带上这一行的并发戳：列表加载之后别人改过的，后端拒绝并提示
     await aiPrompts.setStatus({
       id: row.id,
       concurrencyStamp: row.concurrencyStamp,
@@ -217,6 +224,7 @@ async function handleToggle(row: PromptRow) {
   }
 }
 
+/** 删除一个提示词并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: PromptRow) {
   try {
     const result = await aiPrompts.delete({
@@ -235,6 +243,7 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('ai.prompts.modal_edit_title')
   : t('ai.prompts.modal_add_title'))
 
+/** 提交提示词表单：前端查出问题就报在字段下方、不发请求；成功后提示并刷新列表，失败提示、弹窗留着 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return

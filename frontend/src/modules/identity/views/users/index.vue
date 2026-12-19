@@ -65,10 +65,12 @@ const resetErrors = useFieldErrors({
   root: resetFormId,
 })
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 调用方在平台侧（没有进入任何租户） */
 const isPlatformCaller = () => auth.tenantId === null
 /**
  * 用户是否属于调用方这一侧：注册在这一侧，或本租户的外部成员
@@ -85,7 +87,7 @@ const isTenantUser = (row: UserRow) => !row.isSupportMember
 /** 后端拒绝对自己锁定、删除与模仿，入口随之收起 */
 const isSelf = (row: UserRow) => row.id === auth.user?.id
 
-// 状态值是契约字面量，文案键静态写出以便 i18n 门禁核对
+/** 账号状态的文案；状态值是契约字面量，文案键静态写出以便 i18n 门禁核对 */
 function statusLabel(status: UserStatus): string {
   switch (status) {
     case 'Locked': return t('identity.users.status.locked')
@@ -94,6 +96,7 @@ function statusLabel(status: UserStatus): string {
   }
 }
 
+/** 账号状态的语气：正常绿、锁定黄、停用红 */
 function statusTone(status: UserStatus): Tone {
   switch (status) {
     case 'Locked': return 'warning'
@@ -102,12 +105,14 @@ function statusTone(status: UserStatus): Tone {
   }
 }
 
+/** 注册地：平台账号写「平台」，其余显示租户 ID */
 function homeTenantLabel(homeTenantId: string): string {
   return homeTenantId === PLATFORM_TENANT_ID
     ? t('identity.users.home.platform')
     : homeTenantId
 }
 
+/** 性别的文案，没设置的写未知 */
 function genderLabel(gender: UserGender): string {
   switch (gender) {
     case 'Male': return t('common.gender.male')
@@ -116,6 +121,7 @@ function genderLabel(gender: UserGender): string {
   }
 }
 
+/** 性别标签的颜色：男蓝、女黄、未知灰 */
 function genderTone(gender: UserGender): Tone {
   switch (gender) {
     case 'Male': return 'info'
@@ -144,6 +150,7 @@ function renderUserInfo(row: UserRow) {
       row.isSystemAccount
         ? renderTag(t('identity.users.system_account_tag'), 'warning')
         : null,
+      // 运维支持成员同时也算外部成员，只标更具体的那一枚
       row.isSupportMember
         ? renderTag(t('identity.users.support_member_tag'), 'info')
         : row.isExternalMember
@@ -722,6 +729,7 @@ const schema = computed<PageSchema>(() => ({
 }))
 
 // ── 行 / 页面操作分发 ──
+/** 按动作键分发；除新建外都要带着行才处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -807,7 +815,9 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('identity.users.edit_title', { name: editor.form.userName })
   : t('identity.users.create_title'))
 
+/** 提交用户弹窗，存好后刷新列表；弹窗由 editor 自己关 */
 async function onSubmit() {
+  // 没填对的报在字段下方，不发请求
   if (!userErrors.check())
     return
   try {
@@ -822,6 +832,7 @@ async function onSubmit() {
 }
 
 // ── 账号动作 ──
+/** 停用（会话下线、不能登录）或启用一个账号 */
 async function toggleDisabled(row: UserRow, disabled: boolean) {
   try {
     await setUserDisabled(row.id, disabled)
@@ -835,9 +846,11 @@ async function toggleDisabled(row: UserRow, disabled: boolean) {
   }
 }
 
+/** 强制下线一个账号在当前一侧的会话 */
 async function signOut(row: UserRow) {
   try {
     const count = await forceSignOut(row.id, t('identity.online_users.revoke_reason'))
+    // 本来就没有在线会话，不算失败，只说明一句
     if (count === 0)
       toast.info(t('identity.users.no_sessions'))
     else
@@ -848,6 +861,7 @@ async function signOut(row: UserRow) {
   }
 }
 
+/** 锁定（会话下线）或解锁一个账号 */
 async function toggleLock(row: UserRow, locked: boolean) {
   try {
     await setUserLocked(row.id, locked)
@@ -861,6 +875,7 @@ async function toggleLock(row: UserRow, locked: boolean) {
   }
 }
 
+/** 重置双因素：清掉全部方式，此人下次只凭密码登录 */
 async function resetTwoFactor(row: UserRow) {
   try {
     await resetUserTwoFactor(row.id)
@@ -871,6 +886,7 @@ async function resetTwoFactor(row: UserRow) {
   }
 }
 
+/** 取消此人的全部可信设备，之后在那些设备上登录也要两步验证 */
 async function revokeTrustedDevices(row: UserRow) {
   try {
     await revokeUserTrustedDevices(row.id)
@@ -885,6 +901,7 @@ async function revokeTrustedDevices(row: UserRow) {
 const canEditGrants = computed(() => auth.can('access.user-grants.grant'))
 const canEditDataScope = computed(() => auth.can('access.user-data-scopes.update'))
 
+/** 保存直接授权，并按结果提示 */
 async function saveGrants() {
   try {
     const saved = await grants.save()
@@ -892,6 +909,7 @@ async function saveGrants() {
       toast.info(t('identity.users.grants.no_change'))
       return
     }
+    // 全部转为审批时没有可报的保存，只给转审批的提示
     if (saved.grant + saved.deny + saved.revoke > 0 || saved.submitted.length === 0)
       toast.success(t('identity.users.grants.saved', saved))
     if (saved.submitted.length > 0)
@@ -902,8 +920,10 @@ async function saveGrants() {
   }
 }
 
+/** 保存成员数据范围，存好后关抽屉 */
 async function saveDataScope() {
   try {
+    // 还在装载或没选够时不会提交，抽屉留着
     if (await dataScope.save()) {
       toast.success(t('common.messages.save_success'))
       dataScope.open.value = false
@@ -914,6 +934,7 @@ async function saveDataScope() {
   }
 }
 
+/** 删除一个账号 */
 async function removeRow(row: UserRow) {
   try {
     await resource.remove?.(row.id)
@@ -950,6 +971,7 @@ const resetTitle = computed(() => t('identity.users.reset_title', {
     : '',
 }))
 
+/** 提交重置密码，成功后把设下的密码显示一次供复制 */
 async function onResetSubmit() {
   if (!resetErrors.check())
     return
@@ -959,6 +981,7 @@ async function onResetSubmit() {
     password = await passwordReset.submit()
   }
   catch (error) {
+    // 被拒（如不合密码策略）时弹窗留着，换一个再提交
     toast.danger((error as Error).message || t('common.messages.operation_failed'))
     return
   }
@@ -995,6 +1018,7 @@ function openDetail(row: UserRow) {
   })
 }
 
+/** 详情里没有值的写 - */
 function formatNullable(value: null | string | undefined): string {
   return value === null || value === undefined || value === ''
     ? '-'
@@ -1103,6 +1127,7 @@ const roleGroups = computed<GrantTransferGroup<RoleGrantItem>[]>(() => [
   { key: 'roles', name: '', items: roleAssign.items.value },
 ])
 
+/** 打开分配角色抽屉，装载失败时提示 */
 async function openRoles(row: UserRow) {
   try {
     await roleAssign.start(row)
@@ -1112,6 +1137,7 @@ async function openRoles(row: UserRow) {
   }
 }
 
+/** 保存角色分配，没有改动就不发请求 */
 async function saveRoles() {
   if (!roleAssign.dirty.value) {
     toast.info(t('identity.users.roles_no_change'))
@@ -1136,6 +1162,7 @@ const canSetPrimaryDepartment = computed(() => auth.can('organization.membership
 const canRemoveDepartment = computed(() => auth.can('organization.memberships.delete'))
 const canPickPosition = computed(() => canAddDepartment.value && auth.can('organization.positions.read'))
 
+/** 打开所属部门抽屉；部门与岗位候选按权限装，装载失败时提示 */
 async function openDepartments(row: UserRow) {
   try {
     await departments.start(row, { departments: canAddDepartment.value, positions: canPickPosition.value })
@@ -1145,6 +1172,7 @@ async function openDepartments(row: UserRow) {
   }
 }
 
+/** 加入选中的部门；没选部门时什么也不做 */
 async function onAddDepartment() {
   try {
     if (await departments.add())
@@ -1155,6 +1183,7 @@ async function onAddDepartment() {
   }
 }
 
+/** 把一条归属设为主部门 */
 async function onSetPrimaryDepartment(membership: MembershipRow) {
   try {
     await departments.setPrimary(membership)
@@ -1165,12 +1194,14 @@ async function onSetPrimaryDepartment(membership: MembershipRow) {
   }
 }
 
+/** 移出部门前先确认 */
 function confirmRemoveDepartment(membership: MembershipRow) {
   void dialog.confirm({
     title: t('identity.users.actions.remove_department'),
     content: t('identity.users.confirm_remove_department', { name: membership.departmentName }),
     badge: 'warning',
     tone: 'danger',
+    /** 确认后移出；被拒时只提示原因 */
     onOk: async () => {
       try {
         await departments.remove(membership.id)

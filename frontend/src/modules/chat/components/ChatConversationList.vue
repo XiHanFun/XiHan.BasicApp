@@ -71,10 +71,12 @@ const messageHits = computed(() => globalSearch.hits.value.flatMap((hit) => {
 /** 聊天记录的结果还没跟上输入框里的词：防抖等着发，或请求还没回来 */
 const hitsPending = computed(() => globalSearch.searched.value !== keyword.value.trim())
 
+// 停手 300 毫秒再查；清空关键字也走这里，由 search 收掉结果
 watchDebounced(keyword, (value) => {
   globalSearch.search(value).catch(notifyFailure)
 }, { debounce: 300 })
 
+/** 聊天记录的命中再往下取一页 */
 function handleLoadMoreHits() {
   globalSearch.loadMore().catch(notifyFailure)
 }
@@ -117,6 +119,7 @@ function handleStartMenuOpen(details: { open: boolean }) {
   }
 }
 
+/** 选了发起方式：交给聊天面板打开对应的对话框 */
 function handleStartSelect(key: string | number) {
   emit('start', String(key) as 'assistant' | 'department' | 'group' | 'single')
 }
@@ -126,6 +129,7 @@ function notifyFailure(error: unknown) {
   toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
 }
 
+/** 手动重取会话列表 */
 function handleRefresh() {
   chatStore.loadConversations().catch(notifyFailure)
 }
@@ -174,6 +178,7 @@ const ctxItems = computed<ChatContextMenuItem[]>(() => {
   ]
 })
 
+/** 右键会话项：在指针处打开它的菜单 */
 function openItemContextMenu(event: MouseEvent, conversationId: string) {
   event.preventDefault()
   ctxConversationId.value = conversationId
@@ -182,6 +187,7 @@ function openItemContextMenu(event: MouseEvent, conversationId: string) {
   ctxShow.value = true
 }
 
+/** 执行会话右键菜单里选中的操作：置顶、免打扰、隐藏 */
 function handleItemAction(key: string) {
   const id = ctxConversationId.value
   if (!id) {

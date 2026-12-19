@@ -31,6 +31,7 @@ const { t } = useI18n()
 type State = 'loading' | 'ready' | 'unsupported' | 'failed' | 'unavailable'
 
 const found = findPluginForm(props.component)
+/** 进来先判一次：找不到单据组件、插件要的接口版本本站不支持，都不去加载脚本 */
 const state = shallowRef<State>(!found
   ? 'unavailable'
   : supportsPluginApi(found.plugin.pluginApi)
@@ -44,6 +45,7 @@ const raw = computed(() => JSON.stringify(attrs.data ?? null))
 if (found)
   provide(PLUGIN_CONTEXT, pluginContext(found.plugin))
 
+// 能加载的才去取脚本；失败记日志，改为按原样显示单据数据
 onMounted(async () => {
   if (state.value !== 'loading' || !found)
     return

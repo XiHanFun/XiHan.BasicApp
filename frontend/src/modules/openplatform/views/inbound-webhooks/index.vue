@@ -27,8 +27,10 @@ const schemaPageRef = ref<SchemaPageInstance | null>(null)
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref<InboundWebhookDetail | null>(null)
+/** 重放进行中，挡住重复提交 */
 const replaying = ref(false)
 
+/** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as InboundWebhookRow
 
 const fields = computed<ListFieldSchema[]>(() => [
@@ -216,7 +218,9 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 打开详情抽屉，取带请求头与请求体的完整报文 */
 async function openDetail(row: InboundWebhookRow) {
+  // 先清掉上一条再打开，加载中不会看到别的报文
   detail.value = null
   detailVisible.value = true
   detailLoading.value = true
@@ -224,6 +228,7 @@ async function openDetail(row: InboundWebhookRow) {
     detail.value = await inboundWebhooks.get({ id: row.id })
   }
   catch (error) {
+    // 取不到就把抽屉收掉，不留一个空的
     detailVisible.value = false
     toast.danger(error instanceof ApiError
       ? error.detail
@@ -234,7 +239,9 @@ async function openDetail(row: InboundWebhookRow) {
   }
 }
 
+/** 重放选中的报文：一条与批量走同一个接口 */
 async function replay(rows: InboundWebhookRow[]) {
+  // 批量选中的可能混有还在处理的，先筛掉；一条都不剩或上一次还没完就不发
   const ids = rows.filter(canReplay).map(row => row.id)
   if (ids.length === 0 || replaying.value)
     return
@@ -242,6 +249,7 @@ async function replay(rows: InboundWebhookRow[]) {
   try {
     const summary = replaySummary(t, await inboundWebhooks.replay({ ids }))
     toast[summary.tone](summary.text)
+    // 重放后状态变了，列表跟着重取
     void schemaPageRef.value?.reload()
   }
   catch (error) {
@@ -254,6 +262,7 @@ async function replay(rows: InboundWebhookRow[]) {
   }
 }
 
+/** 分发查看、重放与批量重放；重放类的 SchemaPage 已先确认过 */
 function onAction(payload: SchemaActionPayload) {
   if (payload.key === 'view' && payload.row) {
     void openDetail(asRow(payload.row))

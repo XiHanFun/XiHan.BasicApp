@@ -49,6 +49,7 @@ export interface EmailConfigForm {
   remark: string
 }
 
+/** 新建时的表单：缺省 587 端口、加密连接、启用 */
 export function emptyEmailConfigForm(): EmailConfigForm {
   return {
     id: null,
@@ -107,6 +108,7 @@ export function emailConfigProblems(t: Translate, form: EmailConfigForm): FieldP
   }
 }
 
+/** 去掉首尾空白，空的写成 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }

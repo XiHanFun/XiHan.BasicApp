@@ -39,6 +39,7 @@ export interface PermissionRequestForm {
   remark: string
 }
 
+/** 发起申请时的缺省值 */
 function emptyForm(): PermissionRequestForm {
   return {
     targetKind: 'role',
@@ -51,12 +52,14 @@ function emptyForm(): PermissionRequestForm {
   }
 }
 
+/** ISO 时间 → 日期选择器的毫秒时间戳；没有为 null */
 function toMillis(value?: null | string): null | number {
   return value
     ? new Date(value).getTime()
     : null
 }
 
+/** 日期选择器的毫秒时间戳 → ISO 时间；没选为 null */
 function toIso(value: null | number): null | string {
   return value === null
     ? null
@@ -108,6 +111,7 @@ export function requestName(row: PermissionRequestRow): string {
   return `${row.requestUserName ?? row.requestUserId} · ${requestTarget(row)}`
 }
 
+/** 是不是本人提交、还在待审批的申请 */
 function isOwnPending(row: Pick<PermissionRequestRow, 'requestUserId' | 'status'>, me: null | string): boolean {
   return row.status === 'Pending' && !!me && row.requestUserId === me
 }
@@ -248,6 +252,7 @@ export function usePermissionRequestEditor() {
   async function submit(): Promise<void> {
     submitting.value = true
     try {
+      // 有编辑中的申请就是修改重提，否则是新申请
       if (editingId.value)
         await requestsApi.update(toUpdateRequest(editingId.value, form))
       else
@@ -280,6 +285,7 @@ export function usePermissionRequestCloser() {
   const remark = ref('')
   const submitting = ref(false)
 
+  /** 打开处理弹窗，缺省选「驳回」 */
   function start(row: PermissionRequestRow) {
     target.value = row
     status.value = 'Rejected'
@@ -293,6 +299,7 @@ export function usePermissionRequestCloser() {
       return false
     submitting.value = true
     try {
+      // 批量操作传单个 ID，没处理成的在 failed 里，抛给调用处提示
       throwOnFailed(await requestsApi.setStatus({
         ids: [target.value.id],
         status: status.value,

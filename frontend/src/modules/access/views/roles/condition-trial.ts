@@ -59,12 +59,14 @@ export function trialBlocks(result: ConditionTrialResult): TrialBlock[] {
       sets: [...result.denies],
     })
   }
+  // 不经角色的路径（用户直授、委托）没有角色 ID，列表键改用序号
   result.paths.forEach((path, index) => blocks.push({
     key: `${path.source}-${path.roleId ?? index}`,
     source: path.source,
     roleName: path.roleName ?? null,
     holds: path.holds,
     hasUnconditionalGrant: path.hasUnconditionalGrant,
+    // 这条路径上有条件的授予在前、有条件的拒绝在后
     sets: [
       ...path.grantSets,
       ...path.denySets,
@@ -78,6 +80,7 @@ export function outcomeTone(outcome: ConditionOutcome | null | undefined): Condi
   switch (outcome) {
     case 'Matched': return 'success'
     case 'NotMatched': return 'danger'
+    // 待定是属性暂时取不到；其余（无法判定、条件编译不过）按警示
     case 'Pending': return 'info'
     default: return 'warning'
   }
@@ -106,6 +109,7 @@ export function conclusionTone(conclusion: ConditionGroupConclusion): ConditionT
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 求值结果的显示名 */
 export function outcomeLabel(t: Translate, outcome: ConditionOutcome): string {
   switch (outcome) {
     case 'Matched': return t('access.conditions.outcome.matched')
@@ -115,6 +119,7 @@ export function outcomeLabel(t: Translate, outcome: ConditionOutcome): string {
   }
 }
 
+/** 试算结论的显示名 */
 export function verdictLabel(t: Translate, verdict: ConditionVerdict): string {
   switch (verdict) {
     case 'Unconditional': return t('access.conditions.verdict.unconditional')
@@ -124,6 +129,7 @@ export function verdictLabel(t: Translate, verdict: ConditionVerdict): string {
   }
 }
 
+/** 一块结果的来源说明：用户本身的拒绝、直接授予、委托，还是经哪个角色 */
 export function pathLabel(t: Translate, source: TrialBlock['source'], roleName: null | string): string {
   switch (source) {
     case 'denies': return t('access.conditions.path_user_denies')
@@ -134,6 +140,7 @@ export function pathLabel(t: Translate, source: TrialBlock['source'], roleName: 
   }
 }
 
+/** 盘点诊断的显示名 */
 export function diagnosticLabel(t: Translate, diagnostic: ConditionDiagnostic): string {
   switch (diagnostic) {
     case 'UnregisteredAttribute': return t('access.conditions.diagnostics.unregistered_attribute')
@@ -143,6 +150,7 @@ export function diagnosticLabel(t: Translate, diagnostic: ConditionDiagnostic): 
   }
 }
 
+/** 条件组结论的显示名 */
 export function conclusionLabel(t: Translate, conclusion: ConditionGroupConclusion): string {
   switch (conclusion) {
     case 'Evaluable': return t('access.conditions.conclusion.evaluable')

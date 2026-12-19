@@ -23,6 +23,7 @@ export function useScrollStrip(viewport: Ref<HTMLElement | null>) {
   const atStart = ref(true)
   const atEnd = ref(true)
 
+  /** 滚动方式：用户要求减少动效时直接到位，否则平滑滚动 */
   function scrollBehavior(): ScrollBehavior {
     return resolveMotionPreference() === 'reduce'
       ? 'instant'
@@ -46,6 +47,7 @@ export function useScrollStrip(viewport: Ref<HTMLElement | null>) {
     const el = viewport.value
     if (!el)
       return
+    // 一次翻一屏、留一段重叠；RTL 下滚动方向相反，位移取反
     const step = Math.max(el.clientWidth - SCROLL_OVERLAP, SCROLL_OVERLAP)
     const sign = (side === 'end'
       ? 1
@@ -61,6 +63,7 @@ export function useScrollStrip(viewport: Ref<HTMLElement | null>) {
   /** 把某一项滚进可视区（当前选中的那一项） */
   function reveal(target: Element | null | undefined) {
     const el = viewport.value
+    // 排得下时全都看得见，不用滚
     if (!el || !target || el.scrollWidth <= el.clientWidth)
       return
     target.scrollIntoView({
@@ -85,6 +88,7 @@ export function useScrollStrip(viewport: Ref<HTMLElement | null>) {
 
   let observer: null | ResizeObserver = null
 
+  /** 解绑尺寸观察、滚动与滚轮监听 */
   function detach(el: HTMLElement | null | undefined) {
     observer?.disconnect()
     observer = null
@@ -92,6 +96,7 @@ export function useScrollStrip(viewport: Ref<HTMLElement | null>) {
     el?.removeEventListener('wheel', onWheel)
   }
 
+  /** 绑上尺寸观察、滚动与滚轮监听，并先量一次 */
   function attach(el: HTMLElement | null) {
     if (!el)
       return
@@ -105,6 +110,7 @@ export function useScrollStrip(viewport: Ref<HTMLElement | null>) {
     measure()
   }
 
+  // 横条挂上、换了或卸了：旧的解绑，新的绑上；post 时机保证 DOM 已更新
   watch(viewport, (el, previous) => {
     detach(previous)
     attach(el)

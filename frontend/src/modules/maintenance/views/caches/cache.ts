@@ -136,12 +136,14 @@ export function useCacheKeys() {
   const appending = ref(false)
   let generation = 0
 
+  /** 取一页键：append 为真并入现有列表，否则整个换成这一页；返回 false 表示被更新的一次查询作废 */
   async function fetchPage(at: string, token: null | string, append: boolean): Promise<boolean> {
     const current = ++generation
     loading.value = true
     appending.value = append
     try {
       const page = await cachesApi.keys(toKeysRequest(at, token))
+      // 期间换了前缀或又重查过，旧响应不落到列表
       if (current !== generation)
         return false
       prefix.value = at
@@ -155,6 +157,7 @@ export function useCacheKeys() {
       return true
     }
     catch (error) {
+      // 已作废的请求失败了也不报错
       if (current !== generation)
         return false
       throw error
@@ -225,6 +228,7 @@ export function buildKeyTree(keys: readonly string[]): CacheTreeOption[] {
     const parts = key.split(':')
     let siblings = root
     let path = ''
+    // 除最后一段外每段是一层分组：没有就建，有就沿用，并累计叶子数
     for (let i = 0; i < parts.length - 1; i++) {
       const segment = parts[i]!
       path = path
@@ -244,6 +248,7 @@ export function buildKeyTree(keys: readonly string[]): CacheTreeOption[] {
       group.leafCount = (group.leafCount ?? 0) + 1
       siblings = group.children!
     }
+    // 最后一段是真正的键，挂在它的分组下；重复的键只挂一次
     if (!leaves.has(key)) {
       leaves.add(key)
       siblings.push({ value: key, label: parts[parts.length - 1]! })
@@ -255,6 +260,7 @@ export function buildKeyTree(keys: readonly string[]): CacheTreeOption[] {
 /** 全部分组节点的键（键少时展开整棵树用） */
 export function collectGroupKeys(nodes: readonly CacheTreeOption[]): string[] {
   const keys: string[] = []
+  /** 逐层往下收集分组，叶子不算 */
   const walk = (list: readonly CacheTreeOption[]) => {
     for (const node of list) {
       if (node.children?.length) {
@@ -316,6 +322,7 @@ export function formatSeconds(t: Translate, value: number): string {
     },
   ]
   const first = units.findIndex(unit => unit.amount > 0)
+  // 不足一秒，写 0 秒
   if (first < 0)
     return units[3]!.label(0)
   const parts = [
@@ -375,6 +382,7 @@ export function readOnlyReason(entry: Pick<CacheEntry, 'editable' | 'hidden' | '
 /** 值是不是 JSON 对象或数组（据此缺省切到 Json 视图） */
 export function isJson(text: string): boolean {
   const trimmed = text.trim()
+  // 只认对象与数组，纯数字、带引号的字符串照文本显示
   if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('[')))
     return false
   try {
@@ -406,6 +414,7 @@ export function useCacheEntry() {
   const loading = ref(false)
   let generation = 0
 
+  /** 取一个键的缓存项：先清掉旧的，取到再显示 */
   async function open(next: string): Promise<void> {
     const current = ++generation
     key.value = next
@@ -417,8 +426,10 @@ export function useCacheEntry() {
         entry.value = value
     }
     catch (error) {
+      // 期间点了别的键，旧请求的失败不管
       if (current !== generation)
         return
+      // 已过期或不存在：保持为空，不当错误抛
       if (error instanceof ApiError && error.code === ENTRY_NOT_FOUND)
         return
       throw error
@@ -441,10 +452,12 @@ export function useCacheEntry() {
       return
     const at = key.value
     const updated = await cachesApi.update({ key: at, value })
+    // 保存期间切到了别的键，就不覆盖正在看的那一项
     if (key.value === at)
       entry.value = updated
   }
 
+  /** 清空当前查看的键，并作废在途的取值 */
   function reset(): void {
     generation++
     key.value = null

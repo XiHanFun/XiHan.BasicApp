@@ -96,6 +96,7 @@ export function useSearchSettings(
   /** 从 localStorage 恢复 */
   function restore() {
     const persisted = storage.get<PersistedSearchSettings>(storageKey)
+    // 没存过就用默认设置
     if (!persisted) {
       settings.value = buildDefault()
       return
@@ -128,6 +129,7 @@ export function useSearchSettings(
       .filter((f): f is ListFieldSchema => !!f),
   )
 
+  /** 常驻显示，或收进高级区 */
   function togglePin(key: string, value: boolean) {
     const target = settings.value.find(s => s.key === key)
     if (target) {
@@ -135,6 +137,7 @@ export function useSearchSettings(
     }
   }
 
+  /** 显示或隐藏一个搜索字段 */
   function toggleVisible(key: string, value: boolean) {
     const target = settings.value.find(s => s.key === key)
     if (target) {
@@ -142,6 +145,7 @@ export function useSearchSettings(
     }
   }
 
+  /** 把一个字段挪到新位置；越界不动 */
   function move(fromIndex: number, toIndex: number) {
     if (fromIndex < 0 || toIndex < 0 || fromIndex >= settings.value.length || toIndex >= settings.value.length) {
       return
@@ -154,6 +158,7 @@ export function useSearchSettings(
     }
   }
 
+  /** 恢复成按 schema 生成的默认设置，保存之后才落库 */
   function resetDefault() {
     settings.value = buildDefault()
   }

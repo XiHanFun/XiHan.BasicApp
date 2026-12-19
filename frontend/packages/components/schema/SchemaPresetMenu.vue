@@ -104,22 +104,27 @@ const conditionGroups = computed(() => [
     : []),
 ])
 
+/** 悬停时的说明：把这个预设存的条件连成一句话 */
 function presetHint(preset: ConditionPreset): string {
   return conditionSentence(describeConditions(props.fields, preset.snapshot))
 }
 
+/** 眼睛钮：预览这个预设存的条件，再点一次还原成当前条件 */
 function togglePreview(preset: ConditionPreset) {
   previewCode.value = previewCode.value === preset.code
     ? null
     : preset.code
 }
 
+/** 套用一个预设并关掉浮层 */
 function apply(code: string) {
   emit('apply', code)
   open.value = false
 }
 
+/** 按起好的名字保存当前条件，随后清空名字、关掉浮层 */
 function save() {
+  // 没起名，或正在预览别的预设（下面列的不是当前条件）时不存
   if (trimmed.value === '' || previewing.value)
     return
   emit('save', trimmed.value)
@@ -127,6 +132,7 @@ function save() {
   open.value = false
 }
 
+/** 星标：设为默认；已经是默认的再点就取消 */
 function toggleDefault(preset: ConditionPreset) {
   emit('setDefault', preset.isDefault
     ? null

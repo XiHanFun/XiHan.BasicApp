@@ -54,10 +54,12 @@ const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 const catalog = ref<ConditionAttribute[]>([])
 
+/** 重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型是宽的，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as ConstraintRuleRow
 const typeOptions = computed<SelectOption[]>(() => CONSTRAINT_TYPES.map(type => ({
   label: typeLabel(t, type),
@@ -265,6 +267,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 操作钮的分发；行操作要带着行才做 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -296,6 +299,7 @@ function onAction(payload: SchemaActionPayload) {
 const detailVisible = ref(false)
 const detail = ref<ConstraintRuleRow | null>(null)
 
+/** 取这条规则的完整内容，取到了才打开详情 */
 async function openDetail(row: ConstraintRuleRow) {
   try {
     detail.value = await constraintRulesApi.get({ id: row.id })
@@ -314,6 +318,7 @@ let targetSeq = 0
 
 /** 编辑回填的目标先放进候选：远程候选还没回来时也念得出名字 */
 const seededOptions = ref<TargetOption[]>([])
+/** 检索结果在前，结果里没有的回填目标补在后面 */
 function mergeOptions(seed: TargetOption[], next: TargetOption[]) {
   const seen = new Set(next.map(option => option.value))
   return [
@@ -339,6 +344,7 @@ interface RuleFormModel {
   remark: string
 }
 
+/** 新建时的缺省值 */
 function emptyForm(): RuleFormModel {
   return {
     id: null,
@@ -378,6 +384,7 @@ const invalidItems = computed(() => fieldErrors.invalid('items')
   ? invalidItemKeys(items.value)
   : new Set<number>())
 
+/** 取条件属性目录，取过就不再取；取不到返回 false */
 async function ensureCatalog(): Promise<boolean> {
   if (catalog.value.length > 0)
     return true
@@ -393,6 +400,7 @@ async function ensureCatalog(): Promise<boolean> {
   }
 }
 
+/** 打开新建弹窗，先给两条空白规则项（缺省的类型至少要两个） */
 function openCreate() {
   Object.assign(form, emptyForm())
   items.value = [
@@ -406,9 +414,11 @@ function openCreate() {
   void searchTargets()
 }
 
+/** 打开编辑弹窗，按 ID 取最新内容回填 */
 async function openEdit(row: ConstraintRuleRow) {
   try {
     const current = await constraintRulesApi.get({ id: row.id })
+    // 条件要靠属性目录才能编辑，取不到就不开弹窗
     if (current.type === 'Condition' && !await ensureCatalog())
       return
     Object.assign(form, {
@@ -457,6 +467,7 @@ async function changeType(value: unknown) {
 /** 换目标类型：已选的目标不再适用，清掉重选 */
 function changeTargetType(value: unknown) {
   const next = value as ConstraintTargetType
+  // 重选同一项，已选的目标不清
   if (next === form.targetType)
     return
   form.targetType = next
@@ -466,6 +477,7 @@ function changeTargetType(value: unknown) {
   void searchTargets()
 }
 
+/** 加一条空白规则项，组号沿用最后一条的 */
 function addItem() {
   items.value = [
     ...items.value,
@@ -473,13 +485,16 @@ function addItem() {
   ]
 }
 
+/** 去掉一条规则项 */
 function removeItem(index: number) {
   items.value = items.value.filter((_, position) => position !== index)
 }
 
+/** 保存规则；校验不过不提交，失败时弹窗留着让用户改 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
+  // 当前类型用不上的项不照表单填：没有数量上限的固定写 1，非条件类不带条件
   const body = {
     code: form.code.trim(),
     name: form.name.trim(),
@@ -530,6 +545,7 @@ async function searchTargets(keyword = '') {
     const kw = keyword.trim() || null
     let next: TargetOption[]
     switch (form.targetType) {
+      // 权限目录一次取全，在本地按名称与权限码筛；用户与角色交给后端检索
       case 'Permission': {
         const all = (await permissionsApi.list({})).items.map(item => ({ value: item.code, label: item.displayName, description: item.code }))
         next = kw
@@ -563,6 +579,7 @@ async function searchTargets(keyword = '') {
         break
       }
     }
+    // 期间又检索过或换了目标类型，迟到的结果丢掉
     if (seq === targetSeq)
       targetOptions.value = mergeOptions(seededOptions.value, next)
   }
@@ -576,6 +593,7 @@ async function searchTargets(keyword = '') {
 }
 
 // ── 启停 / 删除 ─────────────────────────────────────────────────
+/** 启用或停用规则；确认框由行操作弹出 */
 async function toggleStatus(row: ConstraintRuleRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -587,6 +605,7 @@ async function toggleStatus(row: ConstraintRuleRow) {
   }
 }
 
+/** 删除规则；确认框由行操作弹出 */
 async function removeRow(row: ConstraintRuleRow) {
   try {
     await resource.remove?.(row.id)

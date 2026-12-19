@@ -35,11 +35,13 @@ const formId = useId()
 const saving = ref(false)
 const comment = ref('')
 
+// 每次打开都从空意见开始
 watch(show, (value) => {
   if (value)
     comment.value = ''
 })
 
+/** 批量同意选中的待办 */
 async function submit() {
   if (props.taskIds.length === 0)
     return
@@ -52,6 +54,7 @@ async function submit() {
       comment: comment.value.trim() || null,
     })
     const summary = approveSummary(t, result)
+    // 有办不了的用警示提示，带上第一条原因；办掉的已经生效，弹窗照样收起
     if (summary.tone === 'success')
       toast.success(summary.text)
     else

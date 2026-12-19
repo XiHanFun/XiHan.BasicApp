@@ -22,14 +22,17 @@ const auth = useAuthStore()
 const resource = externalPartiesResource()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 const categories = ref<ExternalCategory[]>([])
+/** 列配置与动作给的行不带类型，转成本页的行类型 */
 const asRow = (row: object) => row as ExternalPartyRow
 const canUpdate = computed(() => auth.can('identity.external-parties.update'))
 const accountsDrawer = useExternalPartyAccounts()
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+// 进入页面取一次类别，给筛选、列与表单共用；取不到只提示，列表照常能用
 onMounted(() => {
   externalParties.categories({})
     .then((result) => {
@@ -211,6 +214,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 动作的对象：行操作是那一行，批量操作是勾选的全部 */
 function targetsOf(payload: SchemaActionPayload): ExternalPartyRow[] {
   return payload.row
     ? [
@@ -219,9 +223,11 @@ function targetsOf(payload: SchemaActionPayload): ExternalPartyRow[] {
     : (payload.rows ?? []).map(asRow)
 }
 
+/** 跑一次批量操作并提示结果 */
 async function runBatch(call: () => Promise<BatchOutcome>, done: string) {
   try {
     const failure = firstFailure(await call())
+    // 逐个给结果：有被拒的报第一个原因，其余照样生效，所以都刷新列表
     if (failure)
       toast.warning(failure)
     else
@@ -233,6 +239,7 @@ async function runBatch(call: () => Promise<BatchOutcome>, done: string) {
   }
 }
 
+/** 工具栏、行与批量操作的分发；编辑与账号只对第一个对象 */
 function onAction(payload: SchemaActionPayload) {
   const targets = targetsOf(payload)
   switch (payload.key) {
@@ -275,6 +282,7 @@ const formErrors = useFieldErrors({
   root: editorFormId,
 })
 
+/** 打开主体弹窗：给了行就填上它的资料来改，没给就是新建 */
 function openEditor(row: ExternalPartyRow | null) {
   form.value = row
     ? {
@@ -289,13 +297,16 @@ function openEditor(row: ExternalPartyRow | null) {
   editorOpen.value = true
 }
 
+/** 提交主体弹窗，成功后关弹窗并刷新列表 */
 async function onSubmitEditor() {
+  // 没填对的报在字段下方，不发请求
   if (!formErrors.check())
     return
 
   editorSaving.value = true
   try {
     const payload = toPartyPayload(form.value)
+    // 带 id 的是修改，没有的是新建
     if ('id' in payload)
       await externalParties.update(payload)
     else
@@ -314,10 +325,12 @@ async function onSubmitEditor() {
 
 // ── 账号 ────────────────────────────────────────────────────────
 
+/** 挂入账号时按关键字找用户，失败只提示 */
 function searchUsers(keyword: string) {
   accountsDrawer.searchUsers(keyword).catch((error: unknown) => toast.danger((error as Error).message))
 }
 
+/** 把选中的用户挂到主体下；账号数变了，列表一并刷新 */
 async function attachAccounts() {
   try {
     const failure = await accountsDrawer.attach()
@@ -332,6 +345,7 @@ async function attachAccounts() {
   }
 }
 
+/** 账号行的操作：设为主账号，或移出主体 */
 async function onAccountAction(account: ExternalPartyAccount, key: string) {
   try {
     if (key === 'master') {

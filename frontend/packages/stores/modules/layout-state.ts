@@ -7,6 +7,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 import { useAppStore } from '~/stores/app'
 
+/** 布局状态：应用 store 里布局相关偏好的可写投影，这里不另存一份 */
 export const useLayoutStateStore = defineStore('layout-state', () => {
   const appStore = useAppStore()
 
@@ -59,6 +60,7 @@ export const useLayoutStateStore = defineStore('layout-state', () => {
     set: value => appStore.setNavigationAccordion(value),
   })
 
+  /** 切换侧栏，交给应用 store */
   function toggleSidebar() {
     appStore.toggleSidebar()
   }

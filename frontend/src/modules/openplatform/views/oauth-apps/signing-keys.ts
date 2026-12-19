@@ -15,6 +15,7 @@ export type SigningKeyStatus = SigningKeyRow['status']
 
 // 状态值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 密钥状态的文案 */
 export function signingKeyStatusLabel(t: Translate, status: SigningKeyStatus): string {
   switch (status) {
     case 'Signing': return t('openplatform.signing_keys.statuses.signing')
@@ -24,6 +25,7 @@ export function signingKeyStatusLabel(t: Translate, status: SigningKeyStatus): s
   }
 }
 
+/** 密钥状态的配色：签名中绿、待接替蓝、已被接替但仍用来验签中性、已停用红 */
 export function signingKeyStatusTone(status: SigningKeyStatus): Tone {
   switch (status) {
     case 'Signing': return 'success'
@@ -51,13 +53,16 @@ export function useSigningKeys() {
   const keys = ref<SigningKeyRow[]>([])
   const leadSeconds = ref(0)
   const loading = ref(false)
+  /** 轮换或停用进行中 */
   const working = ref(false)
 
+  /** 用后端返回的整份结果换掉密钥与接替等待时间 */
   function apply(result: SigningKeys) {
     keys.value = result.items
     leadSeconds.value = result.rotationLeadSeconds
   }
 
+  /** 取全部密钥；失败也收掉加载态，错误交给调用方 */
   async function load() {
     loading.value = true
     try {
@@ -72,6 +77,7 @@ export function useSigningKeys() {
   async function rotate(): Promise<SigningKeyRow | undefined> {
     working.value = true
     try {
+      // 接口回的是全部密钥：记下轮换前有哪些，多出来的就是新的那把
       const before = new Set(keys.value.map(key => key.id))
       const result = await signingKeysApi.rotate({})
       apply(result)
@@ -82,6 +88,7 @@ export function useSigningKeys() {
     }
   }
 
+  /** 停用一把密钥，列表换成停用后的最新状态 */
   async function retire(key: SigningKeyRow) {
     working.value = true
     try {

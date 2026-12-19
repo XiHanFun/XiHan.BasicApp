@@ -26,15 +26,18 @@ export function renderHeader(markup, newline) {
  * 补上版权头，已有的不重复加
  */
 export function applyHeader(path, source) {
+  // 沿用文件自己的换行符，不把整份文件改成另一种
   const newline = source.includes('\r\n')
     ? '\r\n'
     : '\n'
   const header = renderHeader(path.endsWith('.vue'), newline)
   if (source.startsWith(`${header}${newline}`))
     return source
+  // 版权头与正文之间固定空一行，原来开头的空行去掉
   return `${header}${newline}${newline}${source.replace(/^(?:\r?\n)+/, '')}`
 }
 
+/** git 认得的源码：已入库的加上没被忽略的新文件；测试不算 */
 function targets() {
   return execFileSync('git', [
     'ls-files',

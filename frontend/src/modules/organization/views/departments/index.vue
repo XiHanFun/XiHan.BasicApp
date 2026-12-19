@@ -30,16 +30,19 @@ const editor = useDepartmentEditor(treeRows)
 /** 负责人要检索用户：看不了用户时不显示这一栏，编辑时原样带回 */
 const canPickLeader = computed(() => hasPermission('identity.users.read'))
 
+/** 按关键字检索负责人候选，失败只提示 */
 function onSearchLeaders(keyword: string) {
   editor.searchLeaders(keyword).catch((error: unknown) => toast.danger((error as Error).message || t('organization.departments.msg_load_users_failed')))
 }
 
+/** 能不能读归属：不能就不取成员，详情里也不出成员页签 */
 const canReadMembers = () => hasPermission('organization.memberships.read')
 const detail = useDepartmentDetail(canReadMembers)
 const memberEditor = useMembershipEditor()
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+/** 任职弹窗的保存钮同样靠 id 关联到它的表单 */
 const memberFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 /** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
@@ -48,6 +51,7 @@ const departmentErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 重新取整棵树，保存、启停、删除与成员变动后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -59,6 +63,7 @@ function statusLabel(status: DepartmentStatus): string {
     : t('organization.departments.status.active')
 }
 
+/** 状态标签的颜色：启用绿、停用红 */
 function statusTone(status: DepartmentStatus) {
   return status === 'Active'
     ? 'success'
@@ -264,7 +269,9 @@ const schema = computed<PageSchema>(() => ({
 }))
 
 // ── 行 / 页面操作分发 ──
+/** 分发页面与行操作；启停与删除 SchemaPage 已先确认过 */
 function onAction(payload: SchemaActionPayload) {
+  // 新建是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -275,6 +282,7 @@ function onAction(payload: SchemaActionPayload) {
       break
     case 'addChild':
       if (row) {
+        // 新增子部门与新建是同一个弹窗，只是预先填好上级
         departmentErrors.clear()
         editor.startCreate(row.id)
       }
@@ -308,7 +316,9 @@ function openEdit(row: DepartmentRow) {
   editor.startEdit(row, canPickLeader.value).catch((error: unknown) => toast.danger((error as Error).message || t('organization.departments.msg_load_users_failed')))
 }
 
+/** 保存部门，成功后提示并刷新 */
 async function onSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!departmentErrors.check())
     return
   try {
@@ -318,11 +328,14 @@ async function onSubmit() {
     }
   }
   catch (error) {
+    // 后端拒绝（如移动成环）时弹窗不关，改完可以再提交
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
+/** 删除一个部门 */
 async function removeRow(row: DepartmentRow) {
+  // 还有子部门或成员的会被后端拒绝，原因走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('common.messages.delete_success'))
@@ -333,8 +346,10 @@ async function removeRow(row: DepartmentRow) {
   }
 }
 
+/** 切换部门的启停 */
 async function toggleStatus(row: DepartmentRow) {
   try {
+    // 没有单独的启停接口，资源里取最新一份、只改状态再整体保存
     await resource.updateStatus?.(row.id, row.status !== 'Active')
     toast.success(t('common.messages.status_updated'))
     reload()
@@ -346,6 +361,7 @@ async function toggleStatus(row: DepartmentRow) {
 
 // ── 查看详情（概览 / 子部门 / 部门成员） ──
 const detailRow = computed(() => detail.row.value)
+/** 子部门取自整棵树：搜索时表格里的行不全；树里已经没有这个部门时用行上原有的 */
 const childRows = computed(() => {
   const row = detail.row.value
   return row
@@ -353,14 +369,17 @@ const childRows = computed(() => {
     : []
 })
 
+/** 从详情转去编辑 */
 function editFromDetail() {
   const row = detail.row.value
   if (!row)
     return
+  // 先关详情再开编辑，两个弹窗不叠着
   detail.open.value = false
   openEdit(row)
 }
 
+/** 空值显示成短横 */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'
@@ -405,6 +424,7 @@ const canUpdateMember = computed(() => hasPermission('organization.memberships.u
 const canRemoveMember = computed(() => hasPermission('organization.memberships.delete'))
 const canPickPosition = computed(() => hasPermission('organization.positions.read'))
 
+/** 任职弹窗该取哪些候选，按当前用户的读权限 */
 function optionScope(): MembershipOptionScope {
   return {
     users: hasPermission('identity.users.read'),
@@ -412,6 +432,7 @@ function optionScope(): MembershipOptionScope {
   }
 }
 
+/** 成员行的操作钮，按权限逐个放出 */
 function memberActions(member: MembershipRow) {
   const buttons = []
   if (canUpdateMember.value) {
@@ -421,6 +442,7 @@ function memberActions(member: MembershipRow) {
       tone: 'brand',
       onClick: () => openEditMember(member),
     }, () => t('organization.departments.member_actions.edit')))
+    // 已经是主部门的不用再设
     if (!member.isPrimary) {
       buttons.push(h(XhButton, {
         size: 'sm',
@@ -508,12 +530,14 @@ function onOptionsFailed(error: unknown) {
   toast.danger((error as Error).message || t('common.messages.load_failed'))
 }
 
+/** 给详情里的部门添加成员 */
 function openAddMember() {
   const row = detail.row.value
   if (row)
     memberEditor.startCreate(row.id, optionScope()).catch(onOptionsFailed)
 }
 
+/** 编辑一条任职 */
 function openEditMember(member: MembershipRow) {
   memberEditor.startEdit(member, optionScope()).catch(onOptionsFailed)
 }
@@ -527,6 +551,7 @@ const memberModalTitle = computed(() => {
 
 /** 成员变动后：成员数列随列表刷新，详情与成员页签重取 */
 async function afterMemberChange() {
+  // 两边各自重取：列表失败由 SchemaPage 提示，详情失败在这里提示
   reload()
   try {
     await detail.refresh()
@@ -536,7 +561,9 @@ async function afterMemberChange() {
   }
 }
 
+/** 保存任职，成功后连同列表与详情一起刷新 */
 async function onMemberSubmit() {
+  // 只有保存本身失败才留在弹窗里；保存成功而刷新失败另由 afterMemberChange 提示
   try {
     if (!await memberEditor.submit())
       return
@@ -549,6 +576,7 @@ async function onMemberSubmit() {
   await afterMemberChange()
 }
 
+/** 把这条任职的部门设为该成员的主部门 */
 async function setPrimary(member: MembershipRow) {
   try {
     await setPrimaryMembership(member)
@@ -560,12 +588,14 @@ async function setPrimary(member: MembershipRow) {
   }
 }
 
+/** 确认后把成员移出部门 */
 function confirmRemoveMember(member: MembershipRow) {
   void confirmDanger({
     title: t('organization.departments.member_actions.remove'),
     content: t('organization.departments.confirm_remove_member', { name: member.displayName }),
     okText: t('common.actions.confirm'),
     cancelText: t('common.actions.cancel'),
+    // 只解除归属，账号还在
     onOk: async () => {
       try {
         await removeMembership(member.id)

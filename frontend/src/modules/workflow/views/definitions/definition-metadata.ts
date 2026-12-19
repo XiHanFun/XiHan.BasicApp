@@ -30,10 +30,12 @@ export interface WorkflowDefinitionMetadata {
 /** 流程编码（框架的 WorkflowName）：小写字母或数字开头，其后是小写字母、数字、点、下划线与连字符，共 1～128 个字符 */
 const WORKFLOW_NAME = /^[a-z0-9][a-z0-9._-]{0,127}$/
 
+/** 是不是 JSON 对象（数组与 null 不算） */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** 解析定义文档；不是合法 JSON 或不是对象都抛错，由弹窗提示 */
 function parseDefinition(json: string): Record<string, unknown> {
   const raw: unknown = JSON.parse(json)
   if (!isRecord(raw))
@@ -41,12 +43,14 @@ function parseDefinition(json: string): Record<string, unknown> {
   return raw
 }
 
+/** 取文字，别的类型当作没填 */
 function text(value: unknown): string {
   return typeof value === 'string'
     ? value
     : ''
 }
 
+/** 新建时的空白表单 */
 export function emptyDefinitionMetadata(): WorkflowDefinitionMetadata {
   return {
     code: '',

@@ -57,6 +57,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+// 打开时清掉上次的选择与结果，重取数据源与库里的表；数据源沿用上次选的
 watch(
   () => props.show,
   (visible) => {
@@ -68,6 +69,7 @@ watch(
   },
 )
 
+/** 清掉上次的关键字、选择、候选、导入结果与报错 */
 function reset() {
   queryKeyword.value = ''
   selectedTables.value = []
@@ -93,10 +95,12 @@ async function loadDataSources() {
     ]
   }
   catch {
+    // 取不到就只留主库，照样能导入
     dataSourceOptions.value = [primary]
   }
 }
 
+/** 按数据源与关键字列出库里的表 */
 async function loadTables() {
   tableLoading.value = true
   try {
@@ -131,11 +135,13 @@ function blockImplicitSubmit(event: KeyboardEvent) {
     event.preventDefault()
 }
 
+/** 换了数据源：原来选的表不再成立，重新列表 */
 function onDataSourceChange() {
   selectedTables.value = []
   void loadTables()
 }
 
+/** 批量导入选中的表：全成了收起弹窗，有失败的留着看原因 */
 async function handleImport() {
   if (!fieldErrors.check())
     return

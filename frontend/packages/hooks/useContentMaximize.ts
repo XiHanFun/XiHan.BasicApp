@@ -14,6 +14,7 @@ import { readonly, ref } from 'vue'
  */
 const _contentMaximized = ref(false)
 
+/** 读取与切换内容最大化：占满整个页面区域，只留标签栏 */
 export function useContentMaximize() {
   /** 当前是否处于内容最大化模式（只读） */
   const contentIsMaximize = readonly(_contentMaximized)

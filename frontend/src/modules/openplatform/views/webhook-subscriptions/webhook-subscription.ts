@@ -56,6 +56,7 @@ export function webhookSubscriptionResource(): SchemaResource<WebhookSubscriptio
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 订阅状态的文案 */
 export function statusLabel(t: Translate, status: WebhookSubscriptionStatus): string {
   switch (status) {
     case 'Disabled': return t('openplatform.webhook_subscriptions.statuses.disabled')
@@ -118,8 +119,10 @@ export const OWNER_CANDIDATE_LIMIT = 50
 export function useOwnerOptions(isPlatformCaller: () => boolean, selected: () => null | string) {
   const options = ref<OwnerOption[]>([])
   const loading = ref(false)
+  /** 检索的序号，用来认出哪一次是最后一次 */
   let seq = 0
 
+  /** 按关键字取第一页候选；不给关键字即取前几十个 */
   async function search(keyword: string): Promise<void> {
     const current = ++seq
     loading.value = true
@@ -136,20 +139,24 @@ export function useOwnerOptions(isPlatformCaller: () => boolean, selected: () =>
         ],
         keyword: keyword.trim() || null,
       })
+      // 等结果时又搜了一次：这份已经过期，丢掉
       if (current !== seq)
         return
       const next: OwnerOption[] = result.items.map(user => ({ label: user.displayName, value: user.id, description: `@${user.userName}` }))
+      // 选中的账号不在新结果里就补到最前，免得显示不出名字
       const kept = options.value.find(option => option.value === selected())
       if (kept && !next.some(option => option.value === kept.value))
         next.unshift(kept)
       options.value = next
     }
     finally {
+      // 只有最后一次检索能收掉加载态，否则还在等的那次会提前停转
       if (current === seq)
         loading.value = false
     }
   }
 
+  /** 清空候选，打开新建弹窗时调用 */
   function reset() {
     options.value = []
   }
@@ -185,6 +192,7 @@ export interface WebhookSubscriptionForm {
   remark: string
 }
 
+/** 新建时的初值：启用，失败阈值取缺省 */
 export function emptyWebhookSubscriptionForm(): WebhookSubscriptionForm {
   return {
     id: null,
@@ -219,6 +227,7 @@ export function isWebhookUrl(value: string): boolean {
   const text = value.trim()
   if (!text || text.length > MAX_URL_LENGTH)
     return false
+  // 解析不了就不是地址；能解析的再看协议，并拒掉带用户名密码或 # 片段的
   try {
     const url = new URL(text)
     return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password && !url.hash
@@ -247,6 +256,7 @@ export function webhookSubscriptionProblems(t: Translate, form: WebhookSubscript
   }
 }
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }

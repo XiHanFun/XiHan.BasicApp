@@ -68,6 +68,7 @@ watch(show, async (value) => {
   }
 })
 
+/** 跳到选中的节点；没选节点时停在字段下方的提示，后端拒绝时弹窗留着可以改选 */
 async function submit() {
   if (!fieldErrors.check() || !props.instanceId || !target.value)
     return
@@ -78,6 +79,7 @@ async function submit() {
       targetNodeId: target.value,
       reason: reason.value.trim() || null,
     })
+    // 跳转已经生效，但实例在目标节点上又故障了：给警告，不当成失败
     if (result.faultMessage)
       toast.warning(t('workflow.instances.warn_faulted', { message: result.faultMessage }))
     else

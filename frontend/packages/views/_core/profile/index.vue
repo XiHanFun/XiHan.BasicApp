@@ -152,6 +152,7 @@ const tabComponents: Record<string, Component> = {
 // 初始选中页签：URL ?tab=（深链兼容）> 会话记忆 > 默认「个人资料」
 // 注意：个人中心是「一个页面」，子页签切换只改内部状态，不再写入路由 query，
 // 否则带不同 ?tab= 的 fullPath 会被标签栏识别为新标签，导致每点一次就多开一个标签
+// 地址或会话里记的页签可能已经不存在，认得的才用
 activeTab.value = (() => {
   const queryTab = typeof route.query.tab === 'string'
     ? route.query.tab
@@ -175,6 +176,7 @@ const currentComponentProps = computed(() =>
       : {},
 )
 
+/** 切到一个子页签 */
 function selectTab(key: string) {
   activeTab.value = key
   // 仅记入会话存储（刷新后仍停留在原子页），不写入路由，避免标签栏重复开标签
@@ -194,6 +196,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取本人资料；页签里改了东西后经 saved / updated 也回到这里重取 */
 async function loadProfile() {
   profileLoading.value = true
   try {

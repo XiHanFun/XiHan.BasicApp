@@ -51,6 +51,7 @@ export function usePagination<T>(list: MaybeRefOrGetter<T[]>, initialPageSize = 
     if (!Number.isFinite(size)) {
       return
     }
+    // 条数变了原来的页码就对不上内容，回到第一页
     pageSize.value = Math.max(1, size)
     rawPage.value = 1
   }

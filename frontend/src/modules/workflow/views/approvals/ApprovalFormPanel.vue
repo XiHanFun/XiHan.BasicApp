@@ -33,6 +33,7 @@ const loading = ref(false)
 const form = shallowRef<ApprovalForm | null>(null)
 const formRef = ref<InstanceType<typeof WorkflowFormView> | null>(null)
 
+/** 表单已有的数据；内容读不出来为 null，按模板的初始值显示 */
 const values = computed<Record<string, unknown> | null>(() => {
   if (!form.value)
     return null
@@ -51,10 +52,12 @@ const editable = computed(() => {
   return current.access.default === 'Write' || Object.values(current.access.fields).includes('Write')
 })
 
+// 换了流程或待办就重取表单，权限随待办所在的节点变
 watch(() => [props.instanceId, props.taskId] as const, ([instanceId, taskId]) => {
   void load(instanceId, taskId)
 }, { immediate: true })
 
+/** 取流程绑定的表单与我的字段权限，没绑表单为空 */
 async function load(instanceId: string, taskId: string | null): Promise<void> {
   loading.value = true
   form.value = null
@@ -75,6 +78,7 @@ async function load(instanceId: string, taskId: string | null): Promise<void> {
  * @returns 可写字段的值；没有表单或没有可写字段为 undefined；没通过校验为 null，问题标在字段上
  */
 function getVariables(outcome: string): Record<string, unknown> | null | undefined {
+  // 没有可写的字段就没有可交的；驳回不要求先把表填完整
   if (!editable.value || standardOutcome(outcome) === 'rejected')
     return undefined
   return formRef.value?.collect() ?? null

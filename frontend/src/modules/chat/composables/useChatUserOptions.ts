@@ -22,6 +22,7 @@ export function useChatUserOptions() {
   let keyword = ''
   let departmentId: null | string = null
 
+  /** 取一页候选；append 为真接在后面，否则从第一页换掉 */
   async function fetchPage(append: boolean): Promise<void> {
     const current = ++seq
     loading.value = true
@@ -54,6 +55,7 @@ export function useChatUserOptions() {
       if (current !== seq) {
         return
       }
+      // 第一页失败清掉旧结果，翻页失败保留已有的
       if (!append) {
         users.value = []
         hasMore.value = false

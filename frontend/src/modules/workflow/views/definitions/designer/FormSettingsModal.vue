@@ -57,6 +57,7 @@ const settings = ref<FormSettings>({
 /** 打开时绑定的版本：与模板最新版不同时提示应用后会换成最新版 */
 const boundVersion = ref(0)
 
+/** 绑定的模板；列表里取不到为 undefined */
 const selected = computed(() => templates.value.find(item => item.code === settings.value.binding?.template))
 /** 绑定的模板已停用、删除或没有已发布的版本：列表里取不到 */
 const missing = computed(() => settings.value.binding !== null && !loading.value && !selected.value)
@@ -76,6 +77,7 @@ const accessOptions = computed<{ label: string, value: FormFieldAccess }[]>(() =
   },
 ])
 
+/** 模板下拉：绑定的模板取不到时补一项占位，让人看得出原来绑的是谁 */
 const templateOptions = computed(() => {
   const options = templates.value.map(item => ({
     label: `${item.name}（${item.code}）`,
@@ -98,7 +100,9 @@ watch(() => props.show, (show) => {
     void open()
 })
 
+/** 读出此刻的表单设置，再取可选的模板与角色、部门 */
 async function open(): Promise<void> {
+  // 每次打开都从定义重读，上次没应用的修改不留
   settings.value = props.definition
     ? readFormSettings(props.definition)
     : {
@@ -106,10 +110,12 @@ async function open(): Promise<void> {
         starters: { roles: [], departments: [], users: [] },
         nodes: [],
       }
+  // 记下原来绑的版本，供提示应用后会换版本
   boundVersion.value = settings.value.binding?.version ?? 0
   loading.value = true
   directoryFailed.value = false
   try {
+    // 两边一起取；组织清单取不到只影响可发起范围的下拉，不连累模板
     const [list] = await Promise.all([
       workflowDefinitions.listFormTemplates({}),
       loadOrganizationDirectory()
@@ -136,6 +142,7 @@ function selectTemplate(value: string | number | (string | number)[] | null): vo
     ? value
     : null
   const template = templates.value.find(item => item.code === code)
+  // 清空，或选的是取不到的占位项：不绑定
   if (!code || !template) {
     settings.value = { ...settings.value, binding: null }
     return
@@ -147,7 +154,9 @@ function selectTemplate(value: string | number | (string | number)[] | null): vo
   }
 }
 
+/** 改某个节点对一个字段的权限 */
 function setAccess(node: FormNodeAccess, key: string, value: string | number | (string | number)[] | null): void {
+  // 下拉清空交回的空值不算一种权限
   if (value !== 'Write' && value !== 'Read' && value !== 'Hidden')
     return
   settings.value = {
@@ -158,6 +167,7 @@ function setAccess(node: FormNodeAccess, key: string, value: string | number | (
   }
 }
 
+/** 改可发起范围里的角色、部门或用户，三项都空即所有人 */
 function setStarters(key: 'roles' | 'departments' | 'users', value: string | number | (string | number)[] | null): void {
   const values = Array.isArray(value)
     ? value.map(String)

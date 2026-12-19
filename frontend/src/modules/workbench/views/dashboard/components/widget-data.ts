@@ -25,6 +25,7 @@ export function viewerOffset(date: Date = new Date()): number {
 
 /** 错误转成一句文案：后端的问题详情优先 */
 export function errorText(error: unknown): string {
+  // 后端按区域翻译好的说明，比状态码更有用
   if (error instanceof ApiError)
     return error.detail
   return error instanceof Error
@@ -37,8 +38,10 @@ export function useWidgetData(key: string, days: MaybeRefOrGetter<number> = 30) 
   const data = ref<WidgetData | null>(null)
   const loading = ref(true)
   const error = ref<string | null>(null)
+  /** 请求序号：天数连着换时只认最后一次 */
   let seq = 0
 
+  /** 取一次数据，加载中 → 有数据或有错误文案 */
   async function load() {
     const current = ++seq
     loading.value = true
@@ -49,6 +52,7 @@ export function useWidgetData(key: string, days: MaybeRefOrGetter<number> = 30) 
         days: toValue(days),
         offset: viewerOffset(),
       })
+      // 期间又发了新请求，这次的结果、报错与加载态都不作数
       if (current === seq)
         data.value = result
     }

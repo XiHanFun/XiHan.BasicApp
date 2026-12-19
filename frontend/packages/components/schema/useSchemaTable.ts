@@ -61,6 +61,7 @@ export function useSchemaTable<TRow extends object>(
     return count
   }
 
+  /** 当前的页码、排序与筛选拼成查询参数 */
   function buildParams(): SchemaQueryParams {
     return {
       page: page.value,
@@ -75,6 +76,7 @@ export function useSchemaTable<TRow extends object>(
   /** 最近一次 load 的序号：翻页、搜索连着发时先发的可能后回来，只有最后一次的结果、失败与收尾算数 */
   let latestLoad = 0
 
+  /** 按当前条件取数；失败提示并清空列表 */
   async function load() {
     const ticket = ++latestLoad
     loading.value = true
@@ -85,6 +87,7 @@ export function useSchemaTable<TRow extends object>(
           throw new Error('[SchemaPage] 树形模式需在 resource.tree 提供取数函数')
         }
         const items = await treeFn(buildParams())
+        // 等待期间又发起了更新的取数，这次的结果作废
         if (ticket !== latestLoad) {
           return
         }
@@ -105,6 +108,7 @@ export function useSchemaTable<TRow extends object>(
       totals.value = result.totals ?? []
     }
     catch (error) {
+      // 过期请求的失败也不提示
       if (ticket !== latestLoad) {
         return
       }
@@ -114,12 +118,14 @@ export function useSchemaTable<TRow extends object>(
       totals.value = []
     }
     finally {
+      // 只有最后一次取数能收起加载态
       if (ticket === latestLoad) {
         loading.value = false
       }
     }
   }
 
+  /** 按当前筛选从第一页重新查 */
   function search() {
     page.value = 1
     void load()
@@ -138,23 +144,27 @@ export function useSchemaTable<TRow extends object>(
     void load()
   }
 
+  /** 翻页 */
   function changePage(value: number) {
     page.value = value
     void load()
   }
 
+  /** 换每页条数，回到第一页 */
   function changePageSize(value: number) {
     pageSize.value = value
     page.value = 1
     void load()
   }
 
+  /** 换排序，回到第一页 */
   function changeSort(next: SchemaSortRule[]) {
     sorts.value = next
     page.value = 1
     void load()
   }
 
+  /** 删除一行后重新取数；资源不支持删除时不动 */
   async function remove(id: ApiId) {
     if (!schema.resource.remove) {
       return

@@ -43,6 +43,7 @@ const { t } = useI18n()
 const chatStore = useChatStore()
 
 const keyword = ref('')
+/** 正在转发到哪个会话；没在转发为 null */
 const sendingTo = ref<null | string>(null)
 
 const candidates = computed(() => {
@@ -55,6 +56,7 @@ const candidates = computed(() => {
       : !c.isHidden))
 })
 
+// 每次打开从头选：清掉上次的关键字与转发中的标记
 watch(show, (visible) => {
   if (visible) {
     keyword.value = ''
@@ -71,6 +73,7 @@ const title = computed(() => {
     : t('chat.forward.title')
 })
 
+/** 转发到选中的会话：一次只转一个，成了收起对话框，失败留着可重选 */
 async function handleForward(conversationId: string) {
   if (!props.messages.length || sendingTo.value) {
     return

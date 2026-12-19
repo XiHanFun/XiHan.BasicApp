@@ -13,6 +13,7 @@ const SKIP = new Set(['node_modules', 'dist'])
 const DECLARED = /(--xh-[a-z0-9-]+)\s*:/g
 const USED = /var\(\s*(--xh-[a-z0-9-]+)/g
 
+/** 目录下会引用令牌的 .vue、.css 与 .ts，逐层往下；跳过依赖与产物 */
 function files(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(entry.name) || entry.name.startsWith('.'))

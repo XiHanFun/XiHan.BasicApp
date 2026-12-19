@@ -26,6 +26,7 @@ export function workflowProgressTone(progress?: WorkflowProgress | null): Tone {
       return 'warning'
     case 'Faulted':
       return 'danger'
+    // 流程走完不等于通过，还要看结论
     case 'Completed':
       return progress.outcome === 'rejected'
         ? 'danger'
@@ -45,6 +46,7 @@ export function workflowProgressText(t: Translate, progress?: WorkflowProgress |
     case 'Running': {
       const nodes = progress.pendingNodeNames.join('、')
       const assignees = progress.pendingAssignees.map(assignee => assignee.displayName).join('、')
+      // 没有停在待办节点上，只说审批中
       if (!nodes)
         return t('access.permission_requests.progress_running')
       return assignees
@@ -59,6 +61,7 @@ export function workflowProgressText(t: Translate, progress?: WorkflowProgress |
       return t('access.permission_requests.progress_canceled')
     case 'Terminated':
       return t('access.permission_requests.progress_terminated')
+    // 走完了按结论说；通过、驳回以外的结论原样显示，没有结论只说审批结束
     default:
       if (progress.outcome === 'approved')
         return t('access.permission_requests.progress_approved')

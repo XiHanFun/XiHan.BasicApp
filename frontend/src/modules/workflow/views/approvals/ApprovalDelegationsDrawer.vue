@@ -38,6 +38,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 代理的起止时间 */
 function periodText(row: DelegationRow): string {
   return t('workflow.delegations.period_range', {
     from: formatDate(row.startsAt),
@@ -45,6 +46,7 @@ function periodText(row: DelegationRow): string {
   })
 }
 
+/** 取本人的全部代理 */
 async function load() {
   loading.value = true
   try {
@@ -60,6 +62,7 @@ async function load() {
   }
 }
 
+/** 打开编辑弹窗，不给行即新建 */
 function startEdit(row?: DelegationRow) {
   fieldErrors.clear()
   Object.assign(form, row
@@ -68,7 +71,9 @@ function startEdit(row?: DelegationRow) {
   editorOpen.value = true
 }
 
+/** 保存代理，存好后收起弹窗并重取列表 */
 async function save() {
+  // 代理人或起止时间没填对，错误已显示在字段下方
   if (!fieldErrors.check())
     return
   saving.value = true
@@ -86,6 +91,7 @@ async function save() {
     await load()
   }
   catch (error) {
+    // 与别的代理时间重叠等由后端拒绝，弹窗留着可改
     toast.danger((error as Error)?.message || t('common.messages.save_failed'))
   }
   finally {
@@ -93,6 +99,7 @@ async function save() {
   }
 }
 
+/** 确认后删除一条代理 */
 function confirmRemove(row: DelegationRow) {
   void confirmDanger({
     title: t('common.actions.delete'),
@@ -107,6 +114,7 @@ function confirmRemove(row: DelegationRow) {
         const result = await myWorkflowDelegations.delete({
           ids: [row.id],
         })
+        // 删除是批量形态，被拒的在逐项结果里，不会抛出来
         const failure = result.failed[0]
         if (failure) {
           toast.danger(failure.message || t('common.messages.delete_failed'))
@@ -122,6 +130,7 @@ function confirmRemove(row: DelegationRow) {
   })
 }
 
+/** 行上「更多」菜单的分发 */
 function onRowAction(row: DelegationRow, key: string) {
   if (key === 'edit')
     startEdit(row)
@@ -180,6 +189,7 @@ const columns = computed<XDataTableColumn<DelegationRow>[]>(() => [
   },
 ])
 
+// 每次打开抽屉都重取，别处改过的也看得到
 watch(open, (value) => {
   if (value)
     void load()

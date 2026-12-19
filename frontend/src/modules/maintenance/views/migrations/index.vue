@@ -27,6 +27,7 @@ const { visible: detailVisible, loading: detailLoading, record: detailRecord, op
 
 // 库的选项取自版本台账：平台库与已就绪的租户独立库
 const databases = ref<{ label: string, value: string }[]>([])
+// 取不到选项只提示，列表照常可用
 onMounted(async () => {
   try {
     databases.value = await databaseOptions(t('maintenance.versions.platform_database'))
@@ -36,6 +37,7 @@ onMounted(async () => {
   }
 })
 
+/** 行对象在 SchemaPage 边界为宽松类型，这里收敛回升级记录 */
 const asRow = (row: unknown) => row as MigrationRow
 
 // ── 字段单一事实源：列 + 常用搜索 + 高级搜索（可排序的只放后端白名单：版本、脚本名称、执行时间、耗时） ──
@@ -152,6 +154,7 @@ const schema = computed<PageSchema>(() => ({
 
 const detailSchema = computed(() => migrationDetailSchema(t))
 
+/** 行操作的分发，只有查看详情一个 */
 function onAction(payload: SchemaActionPayload) {
   if (payload.key === 'view' && payload.row)
     void openDetail(asRow(payload.row))

@@ -31,6 +31,7 @@ const selected = ref<Set<string>>(new Set())
 const errorMessage = ref('')
 const unchanged = computed(() => roles.value.every(role => role.isActive === selected.value.has(role.roleId)))
 
+/** 取本会话可选的角色，已激活的先勾上 */
 async function load() {
   loading.value = true
   errorMessage.value = ''
@@ -47,6 +48,7 @@ async function load() {
   }
 }
 
+/** 勾选或取消一个角色 */
 function toggle(roleId: string, checked: boolean) {
   const next = new Set(selected.value)
   if (checked)
@@ -56,7 +58,9 @@ function toggle(roleId: string, checked: boolean) {
   selected.value = next
 }
 
+/** 激活勾选的角色：成功会换签令牌并整页重建，失败才留在这里 */
 async function save() {
+  // 至少要留一个角色
   if (selected.value.size === 0) {
     errorMessage.value = t('header.switch_roles.pick_one')
     return
@@ -72,6 +76,7 @@ async function save() {
   }
 }
 
+// 每次打开都重新取，角色可能已经变了
 watch(show, (open) => {
   if (open)
     void load()

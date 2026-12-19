@@ -35,6 +35,7 @@ export function loadPrintRuntime(): Promise<PrintRuntime> {
   return runtimePromise
 }
 
+/** 加载排版、客户端与文案三块代码，组装成打印运行时 */
 async function createRuntime(): Promise<PrintRuntime> {
   const [runtime, clientModule, locales] = await Promise.all([
     import('@xihan-print/runtime'),
@@ -42,6 +43,7 @@ async function createRuntime(): Promise<PrintRuntime> {
     import('~/locales'),
   ])
 
+  // 用到客户端时才建，之后一直复用
   let client: PrintClient | null = null
   const locale = () => locales.i18n.global.locale.value
 
@@ -53,7 +55,9 @@ async function createRuntime(): Promise<PrintRuntime> {
   }
 
   return {
+    /** 在浏览器里打印，返回送去打印的页数 */
     async printInBrowser(document, records, options) {
+      // 一份数据直接交给运行时排版并打印
       if (records.length === 1) {
         const outcome = await runtime.printDocument(document, records[0], {
           ...options,
@@ -61,10 +65,12 @@ async function createRuntime(): Promise<PrintRuntime> {
         })
         return outcome.sheets
       }
+      // 多份数据各自分页后接成一份，只弹一次打印对话框
       const result = paginateRecords(document, records)
       await runtime.printSheets(result, options)
       return result.sheets.length
     },
+    /** 交给本地打印客户端静默打印 */
     printWithClient(document, records, options) {
       const target = (client ??= clientModule.createPrintClient())
       return records.length === 1

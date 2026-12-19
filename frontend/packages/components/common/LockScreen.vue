@@ -54,6 +54,7 @@ const {
   logoutAndRelogin,
 } = useLockScreen()
 
+/** 两步验证登记方式的显示名 */
 function enrollMethodLabel(method: number) {
   if (method === ENROLL_EMAIL)
     return t('component.lock_screen.two_factor_method_email')
@@ -62,6 +63,7 @@ function enrollMethodLabel(method: number) {
   return t('component.lock_screen.two_factor_method_totp')
 }
 
+/** 换一种登记方式 */
 function onEnrollMethodChange(value: string | string[] | null) {
   // 单选且不许清空，这里只会收到一个值
   if (typeof value === 'string')

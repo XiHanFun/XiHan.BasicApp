@@ -29,6 +29,7 @@ const { t } = useI18n()
 const loading = ref(false)
 const result = ref<ResponseOf<'login-bans.list'> | null>(null)
 
+/** 取此刻生效的参数与封禁中的地址 */
 async function load() {
   loading.value = true
   try {
@@ -42,6 +43,7 @@ async function load() {
   }
 }
 
+/** 解封一个地址，先确认 */
 function lift(ip: string) {
   void dialog.confirm({
     badge: 'warning',
@@ -67,6 +69,7 @@ function remainingMinutes(seconds: number) {
   return Math.max(1, Math.ceil(seconds / 60))
 }
 
+// 每次打开都重取：封禁到期会自己解除
 watch(open, (value) => {
   if (value)
     void load()

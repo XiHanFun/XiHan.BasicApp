@@ -40,6 +40,7 @@ export function buildRoleParentOptions(
   descendants: readonly RoleRelative[],
   notes: RoleParentOptionNotes,
 ): RoleParentOption[] {
+  // 深度 1 是直接上级，更深的是经别的上级间接继承来的
   const directParents = new Map(ancestors.filter(item => item.depth === 1).map(item => [item.roleId, item] as const))
   const indirectAncestors = new Set(ancestors.filter(item => item.depth > 1).map(item => item.roleId))
   const descendantIds = new Set(descendants.map(item => item.roleId))
@@ -47,9 +48,11 @@ export function buildRoleParentOptions(
   const options: RoleParentOption[] = []
   const seen = new Set<string>([roleId])
   for (const role of candidates) {
+    // 自己、内置的与停用的不能当上级
     if (seen.has(role.id) || role.isBuiltIn || role.status !== 'Active')
       continue
     seen.add(role.id)
+    // 现有直接上级始终可选（要能取消勾选）；下级会形成环路、间接上级是多余的，列出但不可选并说明原因
     const blocked = directParents.has(role.id)
       ? undefined
       : descendantIds.has(role.id)
@@ -69,6 +72,7 @@ export function buildRoleParentOptions(
     })
   }
 
+  // 现有直接上级不在候选里的（停用了，或候选没取全）补在最后，停用的加说明
   for (const [value, parent] of directParents) {
     if (seen.has(value))
       continue
@@ -110,6 +114,7 @@ export interface InheritedPermissionSources {
 export function summarizeInheritedPermissions(items: readonly InheritedPermission[]): Map<string, InheritedPermissionSources> {
   const summary = new Map<string, InheritedPermissionSources>()
   for (const item of items) {
+    // 授予与拒绝分开记；同一上级可能经多条继承路径重复出现，名称只留一个
     const entry = summary.get(item.permission) ?? { grantedBy: [], deniedBy: [] }
     const sources = item.action === 'Deny'
       ? entry.deniedBy

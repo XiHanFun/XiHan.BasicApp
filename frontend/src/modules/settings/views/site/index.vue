@@ -104,15 +104,18 @@ const images = computed<Array<{ field: SiteAssetField, label: string, help: stri
   },
 ])
 
+/** 这一侧自己设的图片，没设为 null */
 function imageOf(field: SiteAssetField): null | string {
   return siteAssetUrl(editor.settings.value?.own[field])
 }
 
+/** 租户没设时沿用的平台图片；平台自己没有可沿用的，为 null */
 function inheritedImageOf(field: SiteAssetField): null | string {
   return siteAssetUrl(editor.settings.value?.inherited?.[field])
 }
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+/** 打开系统选图框时记下的图片槽位，选完文件才知道要放到哪 */
 let picking: null | SiteAssetField = null
 /** 待裁剪的图片；有值即裁剪弹窗开着。槽位收起后仍留着，弹窗退场时标题与尺寸不跳 */
 const cropSource = shallowRef<ImageCropSource | null>(null)
@@ -120,6 +123,7 @@ const cropField = shallowRef<SiteAssetField>('logo')
 const cropOptions = computed(() => CROP[cropField.value])
 const cropLabel = computed(() => images.value.find(image => image.field === cropField.value)?.label ?? '')
 
+/** 为这个图片槽位打开系统的选图框 */
 function pick(field: SiteAssetField): void {
   picking = field
   fileInput.value?.click()
@@ -129,25 +133,30 @@ function pick(field: SiteAssetField): void {
 async function onFileSelected(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
+  // 清空控件，下次再选同一个文件才会触发变化
   input.value = ''
   const field = picking
+  // 取消了选图
   if (!file || !field)
     return
   try {
     cropSource.value = await loadImageCropSource(file)
     cropField.value = field
   }
+  // 图片坏了或格式浏览器不认，不进裁剪
   catch {
     toast.warning(t('component.image_crop.unreadable'))
   }
 }
 
+/** 收起裁剪弹窗，回收图片占用的对象地址 */
 function closeCrop(): void {
   if (cropSource.value)
     releaseImageCropSource(cropSource.value)
   cropSource.value = null
 }
 
+// 裁剪弹窗还开着就离开页面，同样要回收
 onBeforeUnmount(closeCrop)
 
 /** 传裁好的那张：成功即收起弹窗；被拒提示后端文案，弹窗留着可再传 */
@@ -162,6 +171,7 @@ async function uploadCropped(file: File): Promise<void> {
   }
 }
 
+/** 去掉一张图片并立即保存 */
 async function onRemove(field: SiteAssetField): Promise<void> {
   try {
     await editor.remove(field)

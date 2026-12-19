@@ -63,11 +63,13 @@ export interface SyncedSettingOptions {
   onReady?: () => void
 }
 
+/** 把一项设置接到跨端同步上，分三种情况就绪：关着同步、后端值已在手、要等后端拉取 */
 export function bindSyncedSetting<T>(
   source: SyncedSettingSource,
   target: SyncedSettingTarget<T>,
   options: SyncedSettingOptions = {},
 ): SyncedSettingBinding {
+  /** 采用后端来的值并写回本地；认不出的载荷不用，用户正在编辑时也不覆盖 */
   const adopt = (value: unknown) => {
     if (!target.accept(value) || target.isDirty?.()) {
       return
@@ -75,8 +77,10 @@ export function bindSyncedSetting<T>(
     target.apply(value)
     target.writeLocal(value)
   }
+  // 先订阅再取值：等待期间别的设备推来的改动也不会漏
   const unsubscribe = source.subscribe?.(adopt) ?? (() => {})
   const ready = ref(false)
+  /** 标记就绪，只生效一次：等待超时与后端返回谁先到都行 */
   const markReady = () => {
     if (ready.value) {
       return
@@ -85,6 +89,7 @@ export function bindSyncedSetting<T>(
     options.onReady?.()
   }
 
+  // 关着同步：本地就是准的，立即就绪
   if (!source.enabled()) {
     markReady()
     return {
@@ -94,6 +99,7 @@ export function bindSyncedSetting<T>(
     }
   }
   const inHand = source.peek?.()
+  // 后端值本会话已经有了：直接采用并就绪，不再拉
   if (inHand) {
     adopt(inHand.value)
     markReady()
@@ -104,13 +110,16 @@ export function bindSyncedSetting<T>(
     }
   }
 
+  // 要等后端：等到上限还没回来，先按本地渲染
   let timer: ReturnType<typeof setTimeout> | null = setTimeout(markReady, options.wait ?? SYNCED_SETTING_WAIT)
+  /** 清掉等待计时 */
   const clearTimer = () => {
     if (timer) {
       clearTimeout(timer)
       timer = null
     }
   }
+  // 后端回来就采用（哪怕已经超时就绪过），拉取失败按本地用；两种情况都收掉计时并就绪
   const settled = source.load()
     .then(adopt, () => {})
     .finally(() => {

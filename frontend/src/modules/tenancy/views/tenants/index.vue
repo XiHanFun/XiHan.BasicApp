@@ -57,10 +57,12 @@ const memberFormId = useId()
 const ownerFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 让列表重新取数 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+// 进页面取一次套餐选项；没有读套餐的权限就不取，取不到只提示，列表照常能用
 onMounted(async () => {
   if (!canReadEditions.value)
     return
@@ -81,6 +83,7 @@ function statusLabel(status: TenantStatus): string {
   }
 }
 
+/** 成员类型的显示名 */
 function memberTypeLabel(type: TenantMemberType): string {
   return type === 'Support'
     ? t('tenancy.tenants.members.types.support')
@@ -99,6 +102,7 @@ function editionLabel(id: null | string | undefined): string {
   return editions.editionName(id) ?? t('tenancy.tenants.edition_unrestricted')
 }
 
+/** 管理员列：租户有没有建过管理员 */
 function adminTag(row: TenantRow) {
   return row.adminUserId
     ? renderTag(t('tenancy.tenants.admin_ready'), 'success')
@@ -126,6 +130,7 @@ function databaseStatusLabel(status: TenantDatabaseStatus): string {
   }
 }
 
+/** 数据库状态标签的色调：待初始化黄、已就绪绿、失败红，共库中性 */
 function databaseStatusTone(status: TenantDatabaseStatus) {
   switch (status) {
     case 'Pending':
@@ -165,12 +170,14 @@ function seatCell(quota: TenantQuota | undefined): UsageCell | null {
     : null
 }
 
+/** 存储用量单元格；还没取到配额为 null */
 function storageCell(quota: TenantQuota | undefined): UsageCell | null {
   return quota
     ? storageUsage(quota, t('tenancy.tenants.quota.unlimited'))
     : null
 }
 
+/** 用量单元格：没有数据为 -，水位正常是普通文本，吃紧或超限出带色标签 */
 function renderUsage(cell: UsageCell | null) {
   if (!cell)
     return '-'
@@ -179,6 +186,7 @@ function renderUsage(cell: UsageCell | null) {
     : renderTag(cell.text, cell.tone)
 }
 
+/** 弹窗里上限留空时沿用的套餐；没有读套餐的权限即说不出，为 undefined */
 const inherited = computed(() => (canReadEditions.value
   ? inheritedEdition(editions.editions.value, editor.form.editionId, !editor.isEdit.value)
   : undefined))
@@ -257,6 +265,7 @@ const providerOptions = computed<SelectOption[]>(() => [
   ...TENANT_DATABASE_PROVIDERS.map(provider => ({ label: DATABASE_PROVIDER_NAMES[provider] ?? provider, value: provider })),
 ])
 
+/** 换库类型，「与平台库相同」的占位值换回 null */
 function onProviderChange(value: unknown) {
   editor.form.databaseProvider = typeof value === 'string' && value !== SAME_AS_PLATFORM
     ? value
@@ -523,6 +532,7 @@ function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 开通与配额核对是页面级操作，没有行；其余都对着点中的那一行。开弹窗前先收起上次报出的字段错误
   switch (payload.key) {
     case 'create':
       tenantErrors.clear()
@@ -564,9 +574,12 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 保存租户弹窗；开通的接着引导初始化数据库与管理员 */
 async function onSubmit() {
+  // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!tenantErrors.check())
     return
+  // 先记下是不是开通：保存途中弹窗可能已转为编辑
   const creating = !editor.isEdit.value
   let saved: TenantRow
   try {
@@ -588,6 +601,7 @@ async function onSubmit() {
   }
   toast.success(t('common.messages.save_success'))
   reload()
+  // 编辑到此为止
   if (!creating)
     return
   // 开通三步：独立库先初始化数据库、就绪后再初始化管理员，共库直接接着初始化管理员；都可以稍后从行操作进
@@ -615,6 +629,7 @@ async function confirmInitializeDatabase(row: TenantRow, content: string, thenAd
     cancelText: thenAdmin
       ? t('tenancy.tenants.database.init_later')
       : t('common.actions.cancel'),
+    // 不管成没成都让确认框收起，失败的改正连接后从行操作再试
     onOk: async () => {
       const outcome = await initializeTenantDatabase(row)
       reload()
@@ -632,12 +647,15 @@ async function confirmInitializeDatabase(row: TenantRow, content: string, thenAd
     startAdmin(initialized)
 }
 
+/** 对这个租户打开初始化管理员弹窗 */
 function startAdmin(row: TenantRow) {
   adminErrors.clear()
   admin.start(row)
 }
 
+/** 建租户的管理员 */
 async function onAdminSubmit() {
+  // 登录名或密码没过，错误已显示在字段下方
   if (!adminErrors.check())
     return
   try {
@@ -645,6 +663,7 @@ async function onAdminSubmit() {
       return
   }
   catch (error) {
+    // 后端拒绝（登录名重复、密码强度不够等）：弹窗留着，改好可再提交
     toast.danger((error as Error).message || t('common.messages.save_failed'))
     return
   }
@@ -652,6 +671,7 @@ async function onAdminSubmit() {
   reload()
 }
 
+/** 删除一个租户，确认框由 SchemaPage 出 */
 async function removeRow(row: TenantRow) {
   try {
     await resource.remove?.(row.id)
@@ -659,10 +679,12 @@ async function removeRow(row: TenantRow) {
     reload()
   }
   catch (error) {
+    // 还有用户的租户删不了，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.delete_failed'))
   }
 }
 
+/** 恢复（true）或停用（false）租户，确认框由 SchemaPage 出 */
 async function setStatus(row: TenantRow, enabled: boolean) {
   try {
     await resource.updateStatus?.(row.id, enabled)
@@ -677,6 +699,7 @@ async function setStatus(row: TenantRow, enabled: boolean) {
 // ── 成员 ──
 function startAddMember() {
   const tenant = detail.detail.value?.tenant
+  // 详情还没取到时没有目标租户，不开
   if (tenant) {
     memberErrors.clear()
     memberEditor.start(tenant.tenantId)
@@ -694,10 +717,13 @@ const memberTypeHint = computed(() => (memberEditor.form.memberType === 'Support
   ? t('tenancy.tenants.members.type_hint_support')
   : t('tenancy.tenants.members.type_hint_member')))
 
+/** 添加成员，加好后重取详情里的成员表 */
 async function onMemberSubmit() {
+  // 到期不晚于生效，错误已显示在字段下方
   if (!memberErrors.check())
     return
   try {
+    // 还没选用户，什么都没提交
     if (!await memberEditor.submit())
       return
   }
@@ -723,6 +749,7 @@ function memberExpiry(member: TenantMember): string {
  */
 function startOwnerTransfer(preset: null | string = null) {
   const current = detail.detail.value
+  // 详情还没取到时没有目标租户，不开
   if (current) {
     ownerTransfer.start(current.tenant, canReadMembers.value
       ? detail.members.value
@@ -730,8 +757,10 @@ function startOwnerTransfer(preset: null | string = null) {
   }
 }
 
+/** 提交转移所有权，成功后列表与详情都跟上 */
 async function onOwnerSubmit() {
   try {
+    // 还没选新所有者，什么都没提交
     if (!await ownerTransfer.submit())
       return
   }
@@ -741,6 +770,7 @@ async function onOwnerSubmit() {
   }
   toast.success(t('tenancy.tenants.owner.success'))
   reload()
+  // 转移已经成功，详情没刷新出来单独提示，不算转移失败
   try {
     await detail.refresh()
   }
@@ -749,6 +779,7 @@ async function onOwnerSubmit() {
   }
 }
 
+/** 确认后移除成员 */
 function confirmRemoveMember(member: TenantMember) {
   void dialog.confirm({
     badge: 'warning',
@@ -757,6 +788,7 @@ function confirmRemoveMember(member: TenantMember) {
     content: t('tenancy.tenants.members.remove_confirm', { name: member.displayName || member.userName }),
     okText: t('tenancy.tenants.members.remove'),
     cancelText: t('common.actions.cancel'),
+    // 不管成没成都收起确认框，失败原因用 toast 提示
     onOk: async () => {
       try {
         await detail.removeMember(member)
@@ -769,12 +801,14 @@ function confirmRemoveMember(member: TenantMember) {
   })
 }
 
+/** 空值显示为 - */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'
     : String(value)
 }
 
+/** 时间显示到本地时区，没有为 - */
 function formatNullableDate(value: null | string | undefined): string {
   return value
     ? formatDate(value)
@@ -783,10 +817,12 @@ function formatNullableDate(value: null | string | undefined): string {
 
 /** 到期提醒一行概要：提醒点与下一次（关着、租户不在启用、没有待发的各一句） */
 function expiryReminderSummary(reminder: TenantExpiryReminder, status: TenantStatus): string {
+  // 提醒作业关着，或租户不在启用状态，都不会再发，说明原因即可
   if (!reminder.isEnabled)
     return t('tenancy.tenants.expiry_reminder.disabled')
   if (status !== 'Active')
     return t('tenancy.tenants.expiry_reminder.inactive')
+  // 会发的列出全部提醒点，再接下一次是哪天
   const points = t('tenancy.tenants.expiry_reminder.points', {
     days: reminder.days.join(' / '),
   })
@@ -799,6 +835,7 @@ function expiryReminderSummary(reminder: TenantExpiryReminder, status: TenantSta
   return `${points} ${next}`
 }
 
+/** 已发提醒的结果：没送达写原因，送达写通知了多少人 */
 function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
   return item.errorCode
     ? t('tenancy.tenants.expiry_reminder.undelivered', { reason: item.errorMessage ?? item.errorCode })

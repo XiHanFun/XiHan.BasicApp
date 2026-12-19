@@ -64,6 +64,7 @@ export class ApiError extends Error {
 /** 把失败响应解析成 `ApiError`；不是 Problem Details 的正文也不丢状态码 */
 export async function parseProblem(response: Response, traceId: string): Promise<ApiError> {
   let problem: ProblemDetails = {}
+  // 正文读不出来当空，状态码照样带出去
   const text = await response.text().catch(() => '')
   if (text.length > 0) {
     try {
@@ -72,6 +73,7 @@ export async function parseProblem(response: Response, traceId: string): Promise
         problem = parsed as ProblemDetails
     }
     catch {
+      // 不是 JSON（如网关的错误页）：原文当作说明
       problem = { detail: text }
     }
   }

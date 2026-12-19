@@ -77,17 +77,20 @@ type VersionRow = PluginDetail['versions'][number]
 const switchOpen = ref(false)
 const switching = shallowRef<VersionRow | null>(null)
 
+/** 打开切换版本对话框 */
 function openSwitch(row: VersionRow) {
   switching.value = row
   switchOpen.value = true
 }
 
+/** 换好版本后通知列表刷新，并重取详情 */
 async function onSwitched() {
   emit('changed')
   if (detail.value)
     await load(detail.value.plugin.id)
 }
 
+/** 同时取插件详情与它此刻的运行状态 */
 async function load(id: string) {
   loading.value = true
   try {
@@ -97,6 +100,7 @@ async function load(id: string) {
     ])
     detail.value = loaded
     status.value = runtime
+    // 勾选框只放可选的授予，必需的不给取消
     chosenOptional.value = loaded.grants.filter(grant => loaded.optionalGrants.includes(grant))
   }
   catch (error) {
@@ -108,6 +112,7 @@ async function load(id: string) {
   }
 }
 
+// 打开时取一次，开着时换了插件也重取
 watch([
   open,
   () => props.pluginId,
@@ -116,6 +121,7 @@ watch([
     void load(id)
 })
 
+/** 勾选的与已批准的有没有出入，没有就不给保存 */
 const grantsChanged = computed(() => {
   const current = detail.value
   if (!current)
@@ -124,12 +130,14 @@ const grantsChanged = computed(() => {
   return next.join('\n') !== [...current.grants].sort().join('\n')
 })
 
+/** 保存授予：必需的加上勾选的，整组替换 */
 async function saveGrants() {
   const current = detail.value
   if (!current)
     return
   saving.value = true
   try {
+    // 带上读到时的并发戳，期间别人改过就会被拒
     await pluginsApi.grant({
       id: current.plugin.id,
       concurrencyStamp: current.plugin.concurrencyStamp,

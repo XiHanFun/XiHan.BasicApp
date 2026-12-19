@@ -34,6 +34,7 @@ export const DEFAULT_DATABASE_PORTS: Record<DatabaseType, number> = {
   Sqlite: 0,
 }
 
+/** 数据库类型的显示名 */
 export function databaseTypeLabel(type: DatabaseType): string {
   return DATABASE_TYPE_OPTIONS.find(option => option.value === type)?.label ?? type
 }
@@ -55,6 +56,7 @@ export interface DatasourceForm {
   status: DatasourceStatus
 }
 
+/** 新建数据源的缺省表单 */
 export function emptyDatasourceForm(): DatasourceForm {
   return {
     sourceName: '',
@@ -73,6 +75,7 @@ export function emptyDatasourceForm(): DatasourceForm {
   }
 }
 
+/** 只有空白的交 null，其余去掉首尾空白 */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -120,16 +123,19 @@ export function useDatasourceEditor() {
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
 
+  /** 表单回到缺省值，再盖上给定的字段 */
   function reset(next: Partial<DatasourceForm> = {}) {
     Object.assign(form, emptyDatasourceForm(), next)
   }
 
+  /** 打开新建弹窗 */
   function startCreate() {
     editing.value = null
     reset()
     open.value = true
   }
 
+  /** 取详情填进表单，再打开编辑弹窗；口令与连接串不回显，保持为空 */
   async function startEdit(id: string) {
     const detail = await codegenDatasources.get({ id })
     editing.value = detail

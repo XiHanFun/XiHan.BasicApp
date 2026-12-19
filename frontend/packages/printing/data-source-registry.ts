@@ -31,6 +31,7 @@ export function registerPrintDataSource<T>(
   if (!definition || typeof definition !== 'object')
     throw new TypeError('打印数据源定义不能为空。')
 
+  // 编码全局唯一，名称与样例工厂必填
   const code = normalizeCode(definition.code, '打印数据源编码')
   if (dataSources.has(code))
     throw new Error(`打印数据源编码已注册：${code}`)
@@ -39,11 +40,13 @@ export function registerPrintDataSource<T>(
   if (typeof definition.createSampleData !== 'function')
     throw new TypeError(`打印数据源 ${code} 必须提供 createSampleData。`)
 
+  // 逐个校验字段，同一数据源里的字段编码不能重复
   const fieldKeys = new Set<string>()
   const fields = definition.fields.map((field, index) => normalizeField(code, field, index, fieldKeys))
   if (fields.length === 0)
     throw new Error(`打印数据源 ${code} 至少需要一个字段。`)
 
+  // 冻结后再登记，拿到定义的一方改不了它
   const normalized = Object.freeze({
     ...definition,
     code,
@@ -63,6 +66,7 @@ export function getPrintDataSource<T = Record<string, unknown>>(
   code: null | string | undefined,
 ): Readonly<PrintDataSourceDefinition<T>> | undefined {
   const normalized = code?.trim()
+  // 模板没绑数据源时编码为空，当作没有
   if (!normalized)
     return undefined
   return dataSources.get(normalized) as Readonly<PrintDataSourceDefinition<T>> | undefined
@@ -118,6 +122,7 @@ function normalizeField(
   if (!field.label?.trim())
     throw new Error(`打印字段 ${key} 的名称不能为空。`)
 
+  // 没写种类按文本；明细表必须给出列
   const kind = field.kind ?? 'text'
   if (![
     'barcode',
@@ -131,6 +136,7 @@ function normalizeField(
   if (kind === 'table' && (!field.columns || field.columns.length === 0))
     throw new Error(`明细表字段 ${key} 至少需要一列。`)
 
+  // 只有明细表带列，逐列校验字段与标题
   const columns = kind === 'table'
     ? Object.freeze(field.columns!.map((column) => {
         const columnField = normalizeCode(column.field, `明细表 ${key} 列字段`)

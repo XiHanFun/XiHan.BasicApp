@@ -88,6 +88,7 @@ export function useImportCenter(options: UseImportCenterOptions): UseImportCente
   const error = ref('')
   let generation = 0
 
+  /** 回到待选文件；序号加一，在途的那一轮据此停下 */
   function reset(): void {
     generation += 1
     phase.value = 'idle'
@@ -96,16 +97,19 @@ export function useImportCenter(options: UseImportCenterOptions): UseImportCente
     error.value = ''
   }
 
+  /** 记下选中的文件，等用户点开始导入 */
   function select(chosen: File): void {
     reset()
     file.value = chosen
     phase.value = 'ready'
   }
 
+  /** 上传源文件、提交任务，再隔一段时间查一次进度到结束；中途被重置或请求失败返回 null */
   async function run(): Promise<ImportCenterTask | null> {
     const source = file.value
     if (!source)
       return null
+    // 领一个新序号：之后重置或重跑，这一轮就不再查下去
     const current = ++generation
     phase.value = 'importing'
     error.value = ''
@@ -125,6 +129,7 @@ export function useImportCenter(options: UseImportCenterOptions): UseImportCente
           : {}),
       })
       task.value = latest
+      // 还没结束就接着查；对话框关掉后不再查，任务照常在后台跑
       while (latest.status === 'Pending' || latest.status === 'Processing') {
         await new Promise(resolve => setTimeout(resolve, IMPORT_POLL_INTERVAL_MS))
         if (current !== generation)
@@ -149,6 +154,7 @@ export function useImportCenter(options: UseImportCenterOptions): UseImportCente
     }
   }
 
+  /** 下载任务的结果文件（失败行与原因）；没有就不动 */
   async function downloadResult(): Promise<void> {
     const id = task.value?.resultFileId
     if (id)

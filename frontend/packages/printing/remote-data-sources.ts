@@ -71,6 +71,7 @@ function toDefinition(source: RemotePrintDataSourceDto) {
       inputType: (field.inputType ?? undefined) as PrintSampleInputType | undefined,
       placeholder: field.placeholder ?? undefined,
     })),
+    // 每次给一份副本，改动样例不影响登记的原件
     createSampleData: () => structuredClone(sample) as Record<string, unknown>,
   }
 }

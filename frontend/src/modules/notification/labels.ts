@@ -25,6 +25,7 @@ export function errorText(error: unknown): string {
     : String(error ?? '')
 }
 
+/** 通知类型的文案 */
 export function notificationTypeLabel(t: Translate, type: NotificationType): string {
   switch (type) {
     case 'Security': return t('notification.notifications.type_security')
@@ -46,6 +47,7 @@ export function notificationTypeTone(type: NotificationType): Tone {
   }
 }
 
+/** 通知对象的文案：本侧的全员、角色、部门、用户，或下发给全部租户、按套餐与指定租户 */
 export function targetTypeLabel(t: Translate, type: NotificationTargetType): string {
   switch (type) {
     case 'Role': return t('notification.notifications.target_role')
@@ -58,12 +60,14 @@ export function targetTypeLabel(t: Translate, type: NotificationTargetType): str
   }
 }
 
+/** 下发到租户后通知谁的文案：管理员或全部用户 */
 export function tenantAudienceLabel(t: Translate, audience: TenantAudience): string {
   return audience === 'Admins'
     ? t('notification.notifications.audience_admins')
     : t('notification.notifications.audience_all_users')
 }
 
+/** 下发到各租户的状态文案 */
 export function tenantDeliveryStatusLabel(t: Translate, status: NotificationTenantDeliveryStatus): string {
   switch (status) {
     case 'Delivered': return t('notification.notifications.delivery_delivered')
@@ -74,6 +78,7 @@ export function tenantDeliveryStatusLabel(t: Translate, status: NotificationTena
   }
 }
 
+/** 下发状态的语气：已送达绿、失败红、待下发黄，撤回中与已撤回中性 */
 export function tenantDeliveryStatusTone(status: NotificationTenantDeliveryStatus): Tone {
   switch (status) {
     case 'Delivered': return 'success'
@@ -83,6 +88,7 @@ export function tenantDeliveryStatusTone(status: NotificationTenantDeliveryStatu
   }
 }
 
+/** 优先级的文案 */
 export function priorityLabel(t: Translate, priority: NotificationPriority): string {
   switch (priority) {
     case 'Low': return t('notification.notifications.priority_low')
@@ -92,6 +98,7 @@ export function priorityLabel(t: Translate, priority: NotificationPriority): str
   }
 }
 
+/** 正文格式的文案 */
 export function contentFormatLabel(t: Translate, format: NotificationContentFormat): string {
   switch (format) {
     case 'Markdown': return t('notification.notifications.format_markdown')
@@ -100,6 +107,7 @@ export function contentFormatLabel(t: Translate, format: NotificationContentForm
   }
 }
 
+/** 发送渠道的文案 */
 export function deliveryChannelLabel(t: Translate, channel: DeliveryChannel): string {
   switch (channel) {
     case 'Email': return t('notification.notifications.channel_email')
@@ -109,6 +117,7 @@ export function deliveryChannelLabel(t: Translate, channel: DeliveryChannel): st
   }
 }
 
+/** 发送状态的文案 */
 export function sendStatusLabel(t: Translate, status: MessageSendStatus): string {
   switch (status) {
     case 'Sending': return t('notification.messaging.statuses.sending')
@@ -130,6 +139,7 @@ export function sendStatusTone(status: MessageSendStatus): Tone {
   }
 }
 
+/** 模板渠道的文案 */
 export function templateChannelLabel(t: Translate, channel: TemplateChannel): string {
   switch (channel) {
     case 'InApp': return t('notification.messaging.channels.in_app')
@@ -139,12 +149,14 @@ export function templateChannelLabel(t: Translate, channel: TemplateChannel): st
   }
 }
 
+/** 短信服务商的文案 */
 export function smsProviderLabel(t: Translate, provider: SmsProvider): string {
   return provider === 'Tencent'
     ? t('notification.messaging.providers.tencent')
     : t('notification.messaging.providers.aliyun')
 }
 
+/** 机器人平台的文案 */
 export function botProviderLabel(t: Translate, provider: BotProvider): string {
   switch (provider) {
     case 'Lark': return t('notification.messaging.bot_providers.lark')
@@ -167,6 +179,7 @@ export function enabledOptions(t: Translate): { label: string, value: string }[]
   ]
 }
 
+/** 启停状态的文案 */
 export function enabledLabel(t: Translate, enabled: boolean): string {
   return enabled
     ? t('notification.messaging.enabled')

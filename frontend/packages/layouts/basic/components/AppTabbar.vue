@@ -131,6 +131,7 @@ const contextMenuOptions = computed(() => {
   })
 })
 
+/** 切到某个标签，已经在那一页就只更新选中 */
 function handleJump(path: string) {
   tabbarStore.setActiveTab(path)
   if (route.fullPath !== path) {
@@ -138,6 +139,7 @@ function handleJump(path: string) {
   }
 }
 
+/** 点标签上的关闭钮；关的是当前页就跳到接替它的标签 */
 function handleClose(path: string, e: MouseEvent) {
   e.stopPropagation()
   // 关闭分屏锚定标签 → 一并关闭分屏（右标签随后恢复可见，再被本次关闭逻辑处理）
@@ -150,6 +152,7 @@ function handleClose(path: string, e: MouseEvent) {
   }
 }
 
+/** 关掉其余标签；当前页可能也在其中，跳到留下的这一个 */
 function handleCloseOthers(path: string) {
   tabbarStore.closeOthers(path)
   if (route.fullPath !== path) {
@@ -157,6 +160,7 @@ function handleCloseOthers(path: string) {
   }
 }
 
+/** 右键菜单与「更多」菜单各项的动作，都作用在 tabPath 那个标签上 */
 function handleContextMenuSelect(key: string, tabPath: string) {
   // 分屏：选择某个已打开标签 → 与当前标签合并为分屏（左=当前标签，右=所选标签）
   if (key.startsWith('split:')) {
@@ -171,6 +175,7 @@ function handleContextMenuSelect(key: string, tabPath: string) {
   switch (key) {
     case 'close':
       tabbarStore.removeTab(tabPath)
+      // 关的是当前页，跳到接替它的标签
       if (route.fullPath === tabPath) {
         router.push(tabbarStore.activeTab)
       }
@@ -185,6 +190,7 @@ function handleContextMenuSelect(key: string, tabPath: string) {
       handleCloseOthers(tabPath)
       break
     case 'closeAll':
+      // 不可关闭的会留下，跳到留下的第一个，一个都没有就回首页
       tabbarStore.closeAll()
       router.push(tabbarStore.activeTab)
       break
@@ -195,6 +201,7 @@ function handleContextMenuSelect(key: string, tabPath: string) {
       toggleMaximize()
       break
     case 'reload':
+      // 让那个标签的页面重建；不在那一页的顺便切过去
       tabbarStore.refreshTab(tabPath)
       if (route.fullPath !== tabPath) {
         router.push(tabPath)
@@ -208,6 +215,7 @@ function handleContextMenuSelect(key: string, tabPath: string) {
       break
     case 'favorite': {
       const target = getTabByPath(visibleTabs.value, tabPath)
+      // 收藏要带上标题与图标，标签已经不在就算了
       if (!target) {
         break
       }
@@ -231,6 +239,7 @@ function handleContextMenuSelect(key: string, tabPath: string) {
   }
 }
 
+/** 右键标签：记下点的是哪一个，在指针处打开菜单 */
 function openContextMenu(e: MouseEvent, tab: TabItem) {
   e.preventDefault()
   contextTabPath.value = tab.path
@@ -263,6 +272,7 @@ function openActiveTabMenu(e: MouseEvent) {
   contextMenuVisible.value = true
 }
 
+/** 菜单里选了一项：对打开菜单时记下的标签执行，再收起菜单 */
 function handleDropdownSelect(key: string) {
   if (!contextTabPath.value) {
     return
@@ -271,6 +281,7 @@ function handleDropdownSelect(key: string) {
   contextMenuVisible.value = false
 }
 
+/** 中键关闭标签，不可关闭的不动 */
 function handleMiddleClose(path: string) {
   const target = getTabByPath(visibleTabs.value, path)
   if (!target || !target.closable) {
@@ -297,10 +308,12 @@ const TAB_COLLAPSE = 'var(--xh-motion-duration-move) var(--xh-motion-ease-contin
 const TAB_ENTER_DURATION = 320
 const TAB_LEAVE_DURATION = 200
 
+/** 给标签写内联样式 */
 function setTabStyle(el: HTMLElement, styles: Partial<CSSStyleDeclaration>) {
   Object.assign(el.style, styles)
 }
 
+/** 撤掉动画期间写的内联样式，交还给样式表 */
 function clearTabTransition(el: HTMLElement) {
   setTabStyle(el, {
     transition: '',
@@ -321,12 +334,14 @@ function afterOwnTransitions(el: HTMLElement, properties: string[], timeoutMs: n
   const listening = new AbortController()
   const timer = setTimeout(settle, timeoutMs)
   const pending = new Set(properties)
+  // 自己的过渡结束一项划掉一项，划完才收尾
   el.addEventListener('transitionend', (event) => {
     if (event.target === el && pending.delete(event.propertyName) && pending.size === 0) {
       settle()
     }
   }, { signal: listening.signal })
 
+  /** 收尾：先撤掉兜底计时与监听，保证只走一次 */
   function settle() {
     clearTimeout(timer)
     listening.abort()
@@ -334,18 +349,22 @@ function afterOwnTransitions(el: HTMLElement, properties: string[], timeoutMs: n
   }
 }
 
+/** 入场起点：透明，并往前偏一小段 */
 function onTabBeforeEnter(el: Element) {
   setTabStyle(el as HTMLElement, { opacity: '0', transform: TAB_SHIFT })
 }
 
+/** 入场：滑到原位并淡入 */
 function onTabEnter(el: Element, done: () => void) {
   const htmlEl = el as HTMLElement
+  // 读一次尺寸，逼浏览器先认下起点，后面的过渡才会播
   void htmlEl.offsetHeight
   setTabStyle(htmlEl, {
     transition: `opacity ${TAB_ENTER}, transform ${TAB_ENTER}`,
     opacity: '1',
     transform: 'translateX(0px)',
   })
+  /** 入场走完：撤掉内联样式并通知 Vue */
   const cleanup = () => {
     clearTabTransition(htmlEl)
     done()
@@ -353,12 +372,15 @@ function onTabEnter(el: Element, done: () => void) {
   afterOwnTransitions(htmlEl, ['opacity'], TAB_ENTER_DURATION + 40, cleanup)
 }
 
+/** 离场起点：停在原位 */
 function onTabBeforeLeave(el: Element) {
   setTabStyle(el as HTMLElement, { opacity: '1', transform: 'translateX(0px)' })
 }
 
+/** 离场：淡出、滑开，同时宽度收到 0，后面的标签跟着补上来 */
 function onTabLeave(el: Element, done: () => void) {
   const htmlEl = el as HTMLElement
+  // 宽度先定成此刻的像素值，从 auto 过渡不起来
   setTabStyle(htmlEl, { width: `${htmlEl.getBoundingClientRect().width}px`, minWidth: '0', overflow: 'hidden' })
   void htmlEl.offsetHeight
   setTabStyle(htmlEl, {
@@ -371,16 +393,20 @@ function onTabLeave(el: Element, done: () => void) {
   afterOwnTransitions(htmlEl, ['opacity', 'width'], TAB_LEAVE_DURATION + 40, done)
 }
 
+/** 入场中途被打断（刚开就关）：撤掉内联样式 */
 function onTabEnterCancelled(el: Element) {
   clearTabTransition(el as HTMLElement)
 }
 
+/** 离场中途被打断（标签又回来了）：撤掉内联样式，恢复原样 */
 function onTabLeaveCancelled(el: Element) {
   clearTabTransition(el as HTMLElement)
 }
 
-// 拖拽结束：按路径提交新顺序。固定标签（pinned）在 TabbarTabItem 中已被禁用拖拽，
-// 此处再以数据校验「固定 / 非固定不互换」，保证最终顺序不破坏约束
+/**
+ * 拖拽结束：按路径提交新顺序
+ * 固定标签（pinned）在 TabbarTabItem 中已被禁用拖拽，此处再以数据校验「固定 / 非固定不互换」，保证最终顺序不破坏约束
+ */
 function onTabSort(move: { from: number, to: number }) {
   const tabs = localizedTabs.value
   if (Boolean(tabs[move.from]?.pinned) !== Boolean(tabs[move.to]?.pinned)) {
@@ -395,6 +421,7 @@ function onTabSort(move: { from: number, to: number }) {
 
 // ---- 滚动按钮逻辑 ----
 
+/** 标签排不下时才出左右箭头 */
 function calcShowScrollBtn() {
   const vp = scrollViewportRef.value
   if (!vp)
@@ -402,6 +429,7 @@ function calcShowScrollBtn() {
   showScrollBtn.value = vp.scrollWidth > vp.clientWidth
 }
 
+/** 看两端还有没有可滚的距离，滚到头的一侧箭头置灰 */
 function updateScrollEdge() {
   const vp = scrollViewportRef.value
   if (!vp)
@@ -410,6 +438,7 @@ function updateScrollEdge() {
   scrollAtRight.value = vp.scrollLeft + vp.clientWidth >= vp.scrollWidth - 1
 }
 
+/** 标签栏宽度变化后重算箭头，并把当前标签滚回可视区 */
 const debouncedCalc = useDebounceFn(() => {
   calcShowScrollBtn()
   scrollToActive()
@@ -424,6 +453,7 @@ function scrollBehavior(): ScrollBehavior {
     : 'smooth'
 }
 
+/** 点箭头滚一屏，留 distance 像素与上一屏重叠 */
 function scrollDirection(dir: 'left' | 'right', distance = 150) {
   const vp = scrollViewportRef.value
   if (!vp)
@@ -436,6 +466,7 @@ function scrollDirection(dir: 'left' | 'right', distance = 150) {
   })
 }
 
+/** 把当前标签滚进可视区，排得下时不用滚 */
 async function scrollToActive() {
   const vp = scrollViewportRef.value
   if (!vp)
@@ -443,6 +474,7 @@ async function scrollToActive() {
   await nextTick()
   if (vp.clientWidth >= vp.scrollWidth)
     return
+  // 等下一帧再找：刚切换的标签这时才标上选中
   requestAnimationFrame(() => {
     const activeEl = vp.querySelector('.is-active') as HTMLElement | null
     activeEl?.scrollIntoView({
@@ -452,6 +484,7 @@ async function scrollToActive() {
   })
 }
 
+/** 滚轮横向滚动标签；偏好里关掉时不拦，让外面照常滚 */
 function handleTabsWheel(e: WheelEvent) {
   const vp = scrollViewportRef.value
   if (!vp)
@@ -466,6 +499,7 @@ function handleTabsWheel(e: WheelEvent) {
   }
 }
 
+/** 量一次箭头状态，并盯住宽度与标签数量的变化；重复调用先撤掉上一次的 */
 function initScrollObservers() {
   const vp = scrollViewportRef.value
   if (!vp)
@@ -481,6 +515,7 @@ function initScrollObservers() {
   let prevCount = vp.querySelectorAll('[data-tab-item]').length
   mutationObserver?.disconnect()
   mutationObserver = new MutationObserver(() => {
+    // 多了标签就滚到当前的，数量变了就重算箭头；只是换位置的不处理
     const count = vp.querySelectorAll('[data-tab-item]').length
     if (count > prevCount)
       scrollToActive()
@@ -491,6 +526,7 @@ function initScrollObservers() {
   mutationObserver.observe(vp, { childList: true, subtree: true })
 }
 
+// 挂载：等标签渲染出来再量，并接上滚动与滚轮
 onMounted(async () => {
   await nextTick()
   initScrollObservers()
@@ -498,6 +534,7 @@ onMounted(async () => {
   scrollViewportRef.value?.addEventListener('wheel', handleTabsWheel, { passive: false })
 })
 
+// 卸载：撤掉观察与监听
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
   mutationObserver?.disconnect()
@@ -505,12 +542,14 @@ onBeforeUnmount(() => {
   scrollViewportRef.value?.removeEventListener('wheel', handleTabsWheel)
 })
 
+// 换了标签样式，尺寸跟着变，重新量并重新观察
 watch(() => appStore.tabbarStyle, () => {
   nextTick(() => {
     initScrollObservers()
   })
 })
 
+// 换了页面，把它的标签滚进可视区
 watch(() => route.fullPath, () => {
   nextTick(scrollToActive)
 })

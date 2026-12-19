@@ -83,6 +83,7 @@ export function gotoTraceDimension(router: Router, dimension: string, value: str
  * @returns 三个维度值都为空时返回 false
  */
 export function gotoTrace(router: Router, row: TraceNavRow, time?: string | null): boolean {
+  // 链路标识最准，没有再退到会话、用户名
   const value = row.traceId || row.sessionId || row.userName
   if (!value)
     return false
@@ -97,7 +98,9 @@ export function gotoTrace(router: Router, row: TraceNavRow, time?: string | null
 export function decorateTraceFields(fields: ListFieldSchema[], router: Router, options: TraceFieldOptions = {}): ListFieldSchema[] {
   const timeField = options.timeField ?? 'occurredAt'
   return fields.map((field) => {
+    // 页面自己登记的维度优先，没有再按列键认
     const dimension = options.extraDimensions?.[field.key] ?? DIMENSION_BY_KEY[field.key]
+    // 不是维度列，或页面已经自己写了渲染
     if (!dimension || field.render)
       return field
 
@@ -111,6 +114,7 @@ export function decorateTraceFields(fields: ListFieldSchema[], router: Router, o
 
 /** 渲染一个跳转链路追踪的链接单元格 */
 function traceLink(router: Router, dimension: string, value: unknown, time: string | null | undefined) {
+  // 没有值就没什么可查的，只显示短横
   if (value == null || value === '')
     return '-'
 

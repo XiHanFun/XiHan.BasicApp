@@ -70,6 +70,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 一起取已绑定的账号与登录配置开放的渠道 */
 async function loadData() {
   loading.value = true
   try {
@@ -79,6 +80,7 @@ async function loadData() {
     ])
     linkedAccounts.value = accounts
     oauthProviders.value = config.oAuthProviders ?? []
+    // 重新取过，之前加载失败的头像再试一次
     avatarErrors.value = new Set()
     loaded.value = true
   }
@@ -121,6 +123,7 @@ function providerIcon(type: string) {
   return map[type] || 'lucide:link-2'
 }
 
+/** 头像加载失败：记下来，改显示品牌图标 */
 function handleAvatarError(name: string) {
   const next = new Set(avatarErrors.value)
   next.add(name)

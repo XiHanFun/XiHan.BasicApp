@@ -42,6 +42,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取本人的 API 凭证 */
 async function loadCredentials() {
   credentialsLoading.value = true
   try {
@@ -55,11 +56,13 @@ async function loadCredentials() {
   }
 }
 
+/** 打开新建凭证弹窗 */
 function openCreateModal() {
   createName.value = ''
   createModalVisible.value = true
 }
 
+/** 新建凭证；密钥只在这次返回，收进 newSecret 显示 */
 async function handleCreateCredential() {
   createSubmitting.value = true
   try {
@@ -76,6 +79,7 @@ async function handleCreateCredential() {
   }
 }
 
+/** 滚动密钥前先确认，新密钥同样只显示这一次 */
 function handleRotateSecret(cred: ApiCredentialItem) {
   void dialog.confirm({
     badge: 'warning',
@@ -96,6 +100,7 @@ function handleRotateSecret(cred: ApiCredentialItem) {
   })
 }
 
+/** 启用或停用凭证 */
 async function handleToggleStatus(cred: ApiCredentialItem, enabled: boolean) {
   try {
     await apis.updateApiCredentialStatusApi(cred.basicId, enabled ? 'Enabled' : 'Disabled')
@@ -106,10 +111,12 @@ async function handleToggleStatus(cred: ApiCredentialItem, enabled: boolean) {
   }
   catch (e) {
     toast.danger(messageOf(e) || t('component.profile.developer.err_update_status_failed'))
+    // 没改成也重新取一次，让开关回到真实状态
     await loadCredentials()
   }
 }
 
+/** 删除凭证前先确认 */
 function handleDeleteCredential(cred: ApiCredentialItem) {
   void dialog.confirm({
     badge: 'error',
@@ -121,6 +128,7 @@ function handleDeleteCredential(cred: ApiCredentialItem) {
     onOk: async () => {
       try {
         await apis.deleteApiCredentialApi(cred.basicId)
+        // 删的正是刚显示密钥的那条，一并收起
         if (newSecret.value?.basicId === cred.basicId) {
           newSecret.value = null
         }
@@ -134,6 +142,7 @@ function handleDeleteCredential(cred: ApiCredentialItem) {
   })
 }
 
+/** 复制到剪贴板并提示 */
 function copyText(text: string) {
   void copyToClipboard(text).then(() => toast.success(t('component.profile.developer.msg_copied')))
 }
@@ -147,12 +156,14 @@ const signAlgorithmOptions = ref([
   { label: 'HmacSHA512', value: 'HmacSHA512' },
 ])
 
+/** 把服务端返回的调用设置填进表单，白名单一行一个 */
 function applyOpenApiSettings(settings: ApiCallSettings) {
   signAlgorithm.value = settings.signAlgorithm
   ipWhitelist.value = settings.ipWhitelist.join('\n')
   signAlgorithmOptions.value = settings.algorithms.map(value => ({ label: value, value }))
 }
 
+/** 取签名算法与 IP 白名单 */
 async function loadOpenApiSettings() {
   try {
     applyOpenApiSettings(await apis.getApiCallSettingsApi())
@@ -162,6 +173,7 @@ async function loadOpenApiSettings() {
   }
 }
 
+/** 保存签名算法与 IP 白名单，以服务端返回的为准 */
 async function handleSaveOpenApiSettings() {
   // 每行一个 IP（v4 / v6）或 CIDR 网段；格式由服务端校验，不合法的那一条随错误文案返回
   settingsSaving.value = true
@@ -180,6 +192,7 @@ async function handleSaveOpenApiSettings() {
   }
 }
 
+// 凭证与调用设置各取各的，一个失败不影响另一个
 onMounted(() => {
   void loadCredentials()
   void loadOpenApiSettings()

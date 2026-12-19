@@ -41,6 +41,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 取本人的全部常用意见 */
 async function load() {
   loading.value = true
   try {
@@ -56,6 +57,7 @@ async function load() {
   }
 }
 
+/** 打开编辑弹窗，不给行即新建 */
 function startEdit(row?: OpinionRow) {
   fieldErrors.clear()
   Object.assign(form, row
@@ -64,7 +66,9 @@ function startEdit(row?: OpinionRow) {
   editorOpen.value = true
 }
 
+/** 保存意见，存好后收起弹窗、重取列表，并让意见框旁的菜单跟着刷新 */
 async function save() {
+  // 内容没填，错误已显示在字段下方
   if (!fieldErrors.check())
     return
   saving.value = true
@@ -90,6 +94,7 @@ async function save() {
   }
 }
 
+/** 确认后删除一条意见 */
 function confirmRemove(row: OpinionRow) {
   void confirmDanger({
     title: t('common.actions.delete'),
@@ -101,6 +106,7 @@ function confirmRemove(row: OpinionRow) {
         const result = await myWorkflowOpinions.delete({
           ids: [row.id],
         })
+        // 删除是批量形态，被拒的在逐项结果里，不会抛出来
         const failure = result.failed[0]
         if (failure) {
           toast.danger(failure.message || t('common.messages.delete_failed'))
@@ -117,6 +123,7 @@ function confirmRemove(row: OpinionRow) {
   })
 }
 
+/** 行上「更多」菜单的分发 */
 function onRowAction(row: OpinionRow, key: string) {
   if (key === 'edit')
     startEdit(row)
@@ -157,6 +164,7 @@ const columns = computed<XDataTableColumn<OpinionRow>[]>(() => [
   },
 ])
 
+// 每次打开抽屉都重取
 watch(open, (value) => {
   if (value)
     void load()

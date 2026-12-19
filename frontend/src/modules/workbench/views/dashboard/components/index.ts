@@ -46,6 +46,7 @@ export interface WidgetDef {
   page?: string
 }
 
+/** 内置小组件的定义，标题与说明的文案键按 i18nKey 拼出；permission 不给即人人可见 */
 function widget(key: string, i18nKey: string, icon: string, defaultSpan: number, component: Component, permission?: string): WidgetDef {
   return {
     key,
@@ -60,7 +61,7 @@ function widget(key: string, i18nKey: string, icon: string, defaultSpan: number,
 
 /**
  * 小组件登记表：新增小组件只需在此追加一项
- * 数据小组件取后端 workbench.widget-data（各包经 IWorkbenchWidgetProvider 登记，方案 N2），不再用前端生成的示例数据（方案 6.6）；
+ * 数据小组件取后端 workbench.widget-data（各包经 IWorkbenchWidgetProvider 登记，方案 N2），不用前端生成的示例数据；
  * 权限码与后端登记该小组件时声明的一致，前端据此决定显隐，后端取数时照样核对。今日统计与公告不限权限：
  * 前者只列调用方看得到的指标，后者是本人的收件箱
  */

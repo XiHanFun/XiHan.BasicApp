@@ -44,6 +44,7 @@ function memberTypeLabel(tenant: AppTenantSwitcherItem) {
 }
 
 const loading = ref(false)
+/** 取到过列表才为真：没取到之前不出空态 */
 const loaded = ref(false)
 const switching = ref(false)
 const tenants = ref<AppTenantSwitcherItem[]>([])
@@ -55,6 +56,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取本人能进入的租户 */
 async function loadTenants() {
   loading.value = true
   try {
@@ -71,6 +73,7 @@ async function loadTenants() {
 
 /** 切换租户，同控制中心：服务端续接会话后整页重建 */
 async function switchTo(tenantId: string) {
+  // 一次只切一个：切到一半再点别的不理
   if (switching.value) {
     return
   }
@@ -80,6 +83,7 @@ async function switchTo(tenantId: string) {
   }
   catch (e: unknown) {
     toast.danger(messageOf(e) || t('component.profile.tenants.err_switch_failed'))
+    // 只有失败才放开按钮；成功后整页重建，放开反而能连点
     switching.value = false
   }
 }

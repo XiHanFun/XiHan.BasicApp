@@ -63,6 +63,7 @@ export function ensureFormRenderer(): void {
  */
 export function parseFormDocument(json: string): FormDocument {
   const raw: unknown = JSON.parse(json)
+  // 先看是不是对象，再看格式版本与节点数组，免得坏文档进了设计器才出错
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
     throw new TypeError('form template must be a JSON object')
   const document = raw as Partial<FormDocument>
@@ -82,6 +83,7 @@ export function fieldAccess(access: FormAccess, key: string): FormFieldAccess {
  */
 export function applyFormAccess(controller: Pick<FormController, 'setHidden' | 'setReadOnly'>, document: FormDocument, access: FormAccess): void {
   for (const key of scopeKeys(document, null)) {
+    // true 为强制，null 为撤销强制、交还给模板与联动决定
     const value = fieldAccess(access, key)
     controller.setHidden([key], value === 'Hidden'
       ? true

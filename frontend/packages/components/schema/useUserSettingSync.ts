@@ -18,6 +18,7 @@ const SECTION_NAME_KEYS: Record<string, string> = {
   board: 'island.sync.name.widgets',
 }
 
+/** 分区在同步提示里的名字，没单独登记的叫「页面设置」 */
 function sectionName(section: string): string {
   return i18n.global.t(SECTION_NAME_KEYS[section] ?? 'island.sync.name.page')
 }
@@ -69,11 +70,13 @@ const saveTimers = new Map<string, ReturnType<typeof setTimeout>>()
 /** 会话代次：退出登录或切换身份之后，还在路上的拉取与保存回来不再动缓存 */
 let generation = 0
 
+/** 取接口并记住：防抖回调里已经脱离 pinia 上下文，到时再取就取不到 */
 function resolveApi(): UserSettingApiShape {
   sharedApi ??= useAppContext().apis.userSettingApi as UserSettingApiShape
   return sharedApi
 }
 
+/** 后端那份盖上本机还没传上去的改动 */
 function withUnsent(pageCode: string, payload: Record<string, unknown>): Record<string, unknown> {
   const local = unsent.get(pageCode)
   return local
@@ -128,6 +131,7 @@ async function loadSection(pageCode: string, section: string): Promise<unknown> 
   return cache.get(pageCode)?.[section]
 }
 
+/** 记下一个分区的改动，停手片刻后把整页载荷传上去 */
 function saveSection(pageCode: string, section: string, value: unknown): void {
   // 该分区未开启同步：仅本地（由调用方写 localStorage），不更新合并缓存、不上行后端
   if (!isSectionSyncEnabled(section)) {
@@ -141,6 +145,7 @@ function saveSection(pageCode: string, section: string, value: unknown): void {
     known[section] = value
   }
 
+  // 连着改只传最后一次
   const existing = saveTimers.get(pageCode)
   if (existing) {
     clearTimeout(existing)
@@ -207,6 +212,7 @@ export function subscribeRemotePageSetting(
   section: string,
   listener: (value: unknown) => void,
 ): () => void {
+  // 监听者按页面码、分区两级存放，第一次订阅时建出来
   let sections = remoteListeners.get(pageCode)
   if (!sections) {
     sections = new Map()
@@ -289,10 +295,12 @@ export interface UserSettingSync {
   bindSection: <T>(section: string, target: SyncedSettingTarget<T>) => SyncedSettingBinding
 }
 
+/** 一页设置的跨端同步入口：读写与订阅都限定在这个页面码下 */
 export function useUserSettingSync(pageCode: string): UserSettingSync {
   // 在 setup 阶段提前捕获 api 引用，避免防抖回调里脱离 pinia 上下文
   resolveApi()
   return {
+    /** 读这个分区在后端的值；为空时调用方用本地那份 */
     hydrate: async <T>(section: string): Promise<T | undefined> => {
       // 该分区未开启同步：不拉取后端，使用本地
       if (!isSectionSyncEnabled(section)) {

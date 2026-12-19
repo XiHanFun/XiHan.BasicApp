@@ -37,6 +37,7 @@ export function webhookDeliveryResource(): SchemaResource<WebhookDeliveryRow> {
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 投递状态的文案 */
 export function statusLabel(t: Translate, status: WebhookDeliveryStatus): string {
   switch (status) {
     case 'Succeeded': return t('openplatform.webhook_deliveries.statuses.succeeded')
@@ -64,6 +65,7 @@ export function statusOptions(t: Translate): SchemaSelectOption<WebhookDeliveryS
   }))
 }
 
+/** 失败原因的文案：响应不是 2xx、没回约定文本、超时、连不上、地址被出站策略拦下、签名密钥不可用 */
 export function failureLabel(t: Translate, failure: WebhookDeliveryFailure): string {
   switch (failure) {
     case 'Status': return t('openplatform.webhook_deliveries.failures.status')
@@ -85,6 +87,7 @@ export function canRedeliver(row: Pick<WebhookDeliveryRow, 'status'>): boolean {
 
 /** 耗时：不足一秒按毫秒，其余按秒保留一位 */
 export function formatElapsed(ms: null | number | undefined): string {
+  // 还没尝试过，没有耗时
   if (ms === null || ms === undefined)
     return '-'
   return ms < 1000
@@ -105,9 +108,11 @@ export function redeliverSummary(t: Translate, result: RedeliverResult): { tone:
       text: t('openplatform.webhook_deliveries.msg_redelivered', { count: succeeded }),
     }
   }
+  // 多半是同一个原因，去重后只说一遍
   const reasons = [
     ...new Set(result.failed.map(failure => failure.message)),
   ].join('; ')
+  // 一条都没成是失败；有成有败是警告，把两边的条数都说清
   return succeeded === 0
     ? {
         tone: 'danger',

@@ -16,6 +16,7 @@ export function useXhUiConfig() {
   return computed(xhConfigValue)
 }
 
+/** 当前语言与切换语言 */
 export function useLocale() {
   const appStore = useAppStore()
 

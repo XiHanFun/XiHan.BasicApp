@@ -28,6 +28,7 @@ export function renderSidebarBadgeLabel(
   text: string,
   badge: BadgeInfo,
 ): string | (() => VNodeChild) {
+  // 圆点只提示有内容，不带文字；其余渲染成一枚小标签
   if (badge.dot) {
     return () =>
       h('span', { class: 'menu-badge-wrapper' }, [
@@ -55,6 +56,7 @@ export function renderHorizontalBadgeLabel(
   text: string,
   badge: BadgeInfo,
 ): string | (() => VNodeChild) {
+  // 圆点只提示有内容，不带文字；其余渲染成一枚小标签
   if (badge.dot) {
     return () =>
       h('span', { class: 'inline-flex items-center gap-1' }, [

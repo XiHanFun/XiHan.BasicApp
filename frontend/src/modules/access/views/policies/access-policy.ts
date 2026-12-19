@@ -93,6 +93,7 @@ export function emptyRow(): ConditionRowModel {
 export function toGroups(conditions: readonly PolicyConditionLike[], catalog: readonly ConditionAttribute[]): ConditionGroupModel[] {
   const groups = new Map<number, ConditionRowModel[]>()
   for (const condition of conditions) {
+    // 旧写法的属性名换成现在的；目录里已没有的保留原名，提交时会要求重选
     const resolved = resolveAttribute(catalog, condition.attributeName)
     const rows = groups.get(condition.groupNo) ?? []
     rows.push({
@@ -137,6 +138,7 @@ export function toConditions(groups: readonly ConditionGroupModel[], catalog: re
 /** 一条条件第一处没填完的地方：属性、一族属性的名称或条件值；填好为空 */
 export type ConditionRowGap = 'attribute' | 'family_suffix' | 'value'
 
+/** 按属性、一族属性的名称、条件值的顺序找第一处没填的；都填好为 null */
 export function conditionRowGap(row: ConditionRowModel, catalog: readonly ConditionAttribute[]): ConditionRowGap | null {
   const attribute = catalog.find(item => item.name === row.attribute)
   if (!attribute)
@@ -187,6 +189,7 @@ export function accessPolicyProblems(t: Translate, form: AccessPolicyDraft, grou
   }
 }
 
+/** 策略编码的问题：没填或带空白；没问题为 false */
 function codeProblem(t: Translate, code: string): false | string {
   if (!code)
     return t('access.policies.warn_code_required')
@@ -210,6 +213,7 @@ export function phaseOf(groups: readonly ConditionGroupModel[], catalog: readonl
   if (!platform)
     return 'AfterAuthentication'
   const attributes = groups.flatMap(group => group.rows).map(row => catalog.find(item => item.name === row.attribute))
+  // 还没选属性的条件不算数
   return attributes.every(attribute => attribute?.isBeforeAuthentication ?? true)
     ? 'BeforeAuthentication'
     : 'AfterAuthentication'
@@ -261,6 +265,7 @@ export function accessPolicyResource(): SchemaResource<AccessPolicyRow> {
 
 // 枚举值与模板编码是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 动作的名称 */
 export function actionLabel(t: Translate, action: AccessPolicyAction): string {
   switch (action) {
     case 'Deny': return t('access.policies.actions_kind.deny')
@@ -270,6 +275,7 @@ export function actionLabel(t: Translate, action: AccessPolicyAction): string {
   }
 }
 
+/** 限流分区的名称：按谁分别计数 */
 export function partitionLabel(t: Translate, partition: AccessPolicyRateLimitPartition): string {
   switch (partition) {
     case 'Principal': return t('access.policies.rate_limit.partitions.principal')
@@ -287,12 +293,14 @@ export function rateLimitText(t: Translate, limit: AccessPolicyRateLimit): strin
   })
 }
 
+/** 策略状态的名称 */
 export function statusLabel(t: Translate, status: AccessPolicyStatus): string {
   return status === 'Disabled'
     ? t('access.policies.statuses.disabled')
     : t('access.policies.statuses.active')
 }
 
+/** 生效时机的名称 */
 export function phaseLabel(t: Translate, phase: AccessPolicyPhase): string {
   switch (phase) {
     case 'BeforeAuthentication': return t('access.policies.phases.before_authentication')

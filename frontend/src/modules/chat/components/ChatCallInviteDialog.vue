@@ -74,12 +74,14 @@ function nameOf(member: ChatMemberItem): string {
   return member.userName?.trim() || member.displayName?.trim() || ''
 }
 
+/** 失败提示：设备取不到说清原因，别的用接口给的原因 */
 function notifyFailure(error: unknown) {
   toast.danger(error instanceof ChatCallMediaError
     ? callMediaFailureText(t, error.failure)
     : chatErrorText(error) || t('common.messages.operation_failed'))
 }
 
+// 每次打开都清掉上一次的选择，重取成员与人数上限
 watch(show, async (visible) => {
   if (!visible) {
     return
@@ -119,6 +121,7 @@ watch(show, async (visible) => {
   }
 })
 
+/** 对话框标题随媒体变 */
 const title = computed(() => {
   switch (props.media) {
     case 'Video':
@@ -130,8 +133,10 @@ const title = computed(() => {
   }
 })
 
+/** 已经选满；上限没取到时不算满 */
 const full = computed(() => maxInvitees.value !== null && userIds.value.length >= maxInvitees.value)
 
+/** 按关键字筛过的成员，用户名与显示名都匹配 */
 const candidates = computed(() => {
   const key = keyword.value.trim().toLowerCase()
   return members.value.filter(member => !key
@@ -139,6 +144,7 @@ const candidates = computed(() => {
     || (member.displayName ?? '').toLowerCase().includes(key))
 })
 
+/** 这个人能不能点：要在线；选满之后只有已选中的还能点，用来取消 */
 function selectable(member: ChatMemberItem): boolean {
   return chatStore.isUserOnline(member.userId) && (!full.value || userIds.value.includes(member.userId))
 }
@@ -152,7 +158,9 @@ const collection = computed(() => candidates.value.map(member => ({
 /** 还能再选的在线成员：全选只选到上限为止 */
 const selectableOnline = computed(() => members.value.filter(member => chatStore.isUserOnline(member.userId) && !userIds.value.includes(member.userId)))
 
+/** 全选在线的人，只补到人数上限为止 */
 function handleSelectOnline() {
+  // 上限还没取到时没有余量，不选人
   const room = (maxInvitees.value ?? 0) - userIds.value.length
   if (room > 0) {
     userIds.value = [
@@ -162,6 +170,7 @@ function handleSelectOnline() {
   }
 }
 
+/** 勾选变了：与搜索范围之外已选的合并，再按上限截断 */
 function handleValueChange(next: string[]) {
   // 候选换了一批（搜索）时留着别处选的；超出上限的不要
   const visible = new Set(candidates.value.map(member => member.userId))
@@ -175,8 +184,10 @@ function handleValueChange(next: string[]) {
     : merged.slice(0, maxInvitees.value)
 }
 
+/** 发起通话，打出去了才关对话框；失败提示、对话框留着 */
 async function handleConfirm() {
   const id = props.conversationId
+  // 没选人，或正在发起，不重复发
   if (!id || !userIds.value.length || starting.value) {
     return
   }

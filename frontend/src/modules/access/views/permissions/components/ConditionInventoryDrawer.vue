@@ -35,6 +35,7 @@ const summary = computed(() => {
   }
 })
 
+/** 条件挂在谁身上：用户或角色，加上名称 */
 function subjectOf(item: ConditionInventoryItem): string {
   const kind = item.subjectKind === 'User'
     ? t('access.conditions.subject_user')
@@ -42,12 +43,14 @@ function subjectOf(item: ConditionInventoryItem): string {
   return `${kind} · ${item.subjectName ?? item.subjectId}`
 }
 
+/** 条件挂在哪条授权上：权限码，加上授予或拒绝 */
 function bindingOf(item: ConditionInventoryItem): string {
   return `${item.permission} · ${item.action === 'Deny'
     ? t('access.conditions.action_deny')
     : t('access.conditions.action_grant')}`
 }
 
+/** 取当前一侧全部条件的盘点结果 */
 async function load() {
   loading.value = true
   try {
@@ -61,6 +64,7 @@ async function load() {
   }
 }
 
+/** 把盘点结果导出成 CSV，诊断与结论按当前语言写 */
 function exportCsv() {
   const items = inventory.value?.items ?? []
   const csv = inventoryToCsv(
@@ -96,6 +100,7 @@ function exportCsv() {
   URL.revokeObjectURL(url)
 }
 
+// 每次打开都重新盘点
 watch(open, (value) => {
   if (value)
     void load()

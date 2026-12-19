@@ -49,11 +49,17 @@ export function previewText(conversationType: ChatConversationType | undefined, 
   }
 
   return text
+    // 代码围栏的起止行，里面的代码留着
     .replace(/```[^\n]*\n?/g, '')
+    // 链接与图片只留文字
     .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+    // 表格的分隔行与分隔线
     .replace(/^[ \t:|-]+$/gm, '')
+    // 行首的标题、列表与引用记号
     .replace(/^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+|>[ \t]?)/gm, '')
+    // 加粗、删除线与行内代码记号
     .replace(/[*~`]|__/g, '')
+    // 表格竖线换成空格，再把连续空白与换行并成一个空格
     .replace(/\|/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -115,6 +121,7 @@ export function formatConversationTime(t: Translate, time?: null | string): stri
   const day = time
     ? calendarDayOf(time, zone)
     : null
+  // 没有时间或解析不出：不显示
   if (!time || !day) {
     return ''
   }
@@ -136,6 +143,7 @@ export function formatMessageTime(time?: null | string): string {
   const day = time
     ? calendarDayOf(time, zone)
     : null
+  // 没有时间或解析不出：不显示
   if (!time || !day) {
     return ''
   }
@@ -157,6 +165,7 @@ export function isChatVideoFile(fileName?: null | string): boolean {
     return false
   }
   const dot = fileName.lastIndexOf('.')
+  // 点在最前面的是没有扩展名的文件，不算
   return dot > 0 && VIDEO_EXTENSIONS.has(fileName.slice(dot + 1).toLowerCase())
 }
 
@@ -166,10 +175,12 @@ export function droppedFiles(transfer: DataTransfer | null | undefined): File[] 
     return []
   }
   const items = [...transfer.items]
+  // 浏览器没给条目清单：退回文件列表，这时分不出文件夹
   if (!items.length) {
     return [...transfer.files]
   }
   return items.flatMap((item) => {
+    // 一起拖进来的文字与文件夹不收
     if (item.kind !== 'file' || item.webkitGetAsEntry()?.isDirectory) {
       return []
     }
@@ -191,6 +202,7 @@ export interface ChatTextSegment {
  * 名字对不上的（改过名、已不在名单里）照普通文字留着；一个名字是另一个的开头时先认长的
  */
 export function splitMentionText(content: string, mentionedUserIds: readonly string[], names: Readonly<Record<string, string>>): ChatTextSegment[] {
+  // 名字查不到的（只剩一个 @）去掉，长的排前面先比
   const targets = mentionedUserIds
     .map(userId => ({ userId, token: `@${names[userId] ?? ''}` }))
     .filter(target => target.token.length > 1)
@@ -206,6 +218,7 @@ export function splitMentionText(content: string, mentionedUserIds: readonly str
 
   const segments: ChatTextSegment[] = []
   let plainStart = 0
+  // 从每个 @ 起比对：对上了，先落下它前面攒的普通文字，再落这一段可点的
   let cursor = content.indexOf('@')
   while (cursor !== -1) {
     const at = cursor
@@ -223,6 +236,7 @@ export function splitMentionText(content: string, mentionedUserIds: readonly str
       ? plainStart
       : at + 1)
   }
+  // 最后一个提及之后剩下的文字
   if (plainStart < content.length) {
     segments.push({
       text: content.slice(plainStart),

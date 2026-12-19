@@ -38,6 +38,7 @@ export interface DesignerSettingsSync {
   onSettingsChange: (event: Event) => void
 }
 
+/** 存过的那份是不是能用的设置对象 */
 function isSettings(value: unknown): value is DesignerSettings {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -54,6 +55,7 @@ export function useDesignerSettings(pageCode: string, defaults: DesignerSettings
   let changed: Record<string, SettingValue> = {}
   const removed = new Set<string>()
 
+  /** 把缺省与用户改过的条目合起来赋给设计器；设计器还没挂上时先不动 */
   function apply(): void {
     if (designer) {
       designer.settings = {
@@ -76,13 +78,16 @@ export function useDesignerSettings(pageCode: string, defaults: DesignerSettings
     apply()
   })
 
+  /** 记住挂上的设计器并赋上设置 */
   function attach(element: DesignerSettingsTarget): void {
     designer = element
     apply()
   }
 
+  /** 用户在设计器里改了或清空了一项：更新改动记录并保存 */
   function onSettingsChange(event: Event): void {
     const { key, value } = (event as CustomEvent<{ key: string, value: SettingValue | undefined }>).detail
+    // 没有值即清空这一项：从改动里去掉并记住，设计器立刻换回宿主缺省
     if (value === undefined) {
       const { [key]: _, ...rest } = changed
       changed = rest
@@ -90,6 +95,7 @@ export function useDesignerSettings(pageCode: string, defaults: DesignerSettings
       apply()
     }
     else {
+      // 有值即改过：设计器自己已经生效，只需记下
       changed = { ...changed, [key]: value }
       removed.delete(key)
     }

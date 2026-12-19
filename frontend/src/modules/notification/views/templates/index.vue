@@ -47,10 +47,12 @@ const isPlatformCaller = () => auth.tenantId === null
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取列表，保存、启停与删除成功后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as TemplateRow
 const channelOptions = computed<SelectOption[]>(() => CHANNELS.map(channel => ({
   label: templateChannelLabel(t, channel),
@@ -58,18 +60,21 @@ const channelOptions = computed<SelectOption[]>(() => CHANNELS.map(channel => ({
 })))
 const statusOptions = computed<SelectOption[]>(() => enabledOptions(t))
 
+/** 布尔值显示成是 / 否 */
 function yesNo(value: boolean): string {
   return value
     ? t('common.statuses.yes')
     : t('common.statuses.no')
 }
 
+/** 模板归属：平台的还是租户自己的 */
 function ownerLabel(row: TemplateRow): string {
   return row.isPlatform
     ? t('notification.templates.owner_platform')
     : t('notification.templates.owner_tenant')
 }
 
+/** 这行是不是本侧的：只有本侧的才给编辑、启停与删除 */
 const isOwn = (row: object) => isOwnTemplate(asRow(row), isPlatformCaller())
 
 // ── 字段单一事实源（列 + 搜索；仅搜索字段 visible:false；可排序的只放后端白名单里的：编码、排序） ──
@@ -228,7 +233,9 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作；声明了 confirm 的 SchemaPage 已先问过，到这里就是确认过的 */
 function onAction(payload: SchemaActionPayload) {
+  // 新建是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -263,6 +270,7 @@ function onAction(payload: SchemaActionPayload) {
 const detailVisible = ref(false)
 const currentDetail = ref<TemplateRow | null>(null)
 
+/** 取到详情再打开，取不到只提示 */
 async function openDetail(row: TemplateRow) {
   try {
     currentDetail.value = await templatesApi.get({ id: row.id })
@@ -286,12 +294,15 @@ const modalTitle = computed(() => {
     ? t('notification.templates.override_title')
     : t('notification.templates.add_title')
 })
+/** 邮件才有「HTML 正文」开关 */
 const emailChannel = computed(() => isEmailChannel(form.channel))
+/** 邮件与站内通知才有主题一栏 */
 const subjectChannel = computed(() => hasSubject(form.channel))
 /** 站内通知的主题即通知标题 */
 const subjectLabel = computed(() => form.channel === 'InApp'
   ? t('notification.templates.form_notice_title')
   : t('notification.templates.form_subject'))
+/** 编码与渠道是否锁住：编辑与覆盖都不许改，改了就不是同一份模板 */
 const codeLocked = computed(() => Boolean(form.id) || overriding.value)
 /** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
 const fieldErrors = useFieldErrors({
@@ -299,6 +310,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开新建弹窗，表单与报错回到初始 */
 function openCreate() {
   Object.assign(form, emptyTemplateForm())
   overriding.value = false
@@ -306,7 +318,9 @@ function openCreate() {
   modalVisible.value = true
 }
 
+/** 租户覆盖平台模板：照平台那份预填，保存时存成本侧的新模板 */
 async function openOverride(row: TemplateRow) {
+  // 预填的内容不带 ID，所以提交走的是新建
   try {
     Object.assign(form, toOverrideForm(await templatesApi.get({ id: row.id })))
     overriding.value = true
@@ -318,6 +332,7 @@ async function openOverride(row: TemplateRow) {
   }
 }
 
+/** 打开编辑弹窗，按最新详情回填；取不到就不开 */
 async function openEdit(row: TemplateRow) {
   try {
     Object.assign(form, toTemplateForm(await templatesApi.get({ id: row.id })))
@@ -330,15 +345,19 @@ async function openEdit(row: TemplateRow) {
   }
 }
 
+/** 换渠道；主题与 HTML 开关随渠道显示或收起 */
 function changeChannel(value: unknown) {
   form.channel = value as TemplateChannel
 }
 
+/** 保存：新建（含覆盖平台模板）或整体修改，成功才关弹窗 */
 async function onSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!fieldErrors.check())
     return
   submitting.value = true
   try {
+    // 有 ID 是编辑，没有是新建或覆盖
     if (form.id) {
       await templatesApi.update(toUpdateBody({ ...form, id: form.id }))
       toast.success(t('notification.templates.msg_update_success'))
@@ -351,6 +370,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
+    // 后端拒绝时弹窗不关，填好的内容还在，改完可以再提交
     toast.danger(errorText(error) || t('notification.templates.msg_save_failed'))
   }
   finally {
@@ -359,8 +379,10 @@ async function onSubmit() {
 }
 
 // ── 启停 / 删除 ─────────────────────────────────────────────────
+/** 切换启停 */
 async function toggleStatus(row: TemplateRow) {
   try {
+    // 没有单独的启停接口，资源里取最新一份、改掉启用状态再整体保存
     await resource.updateStatus?.(row.id, !row.isEnabled)
     toast.success(t('notification.templates.msg_status_updated'))
     reload()
@@ -370,7 +392,9 @@ async function toggleStatus(row: TemplateRow) {
   }
 }
 
+/** 删除一份模板 */
 async function removeRow(row: TemplateRow) {
+  // 批量接口逐项返回结果，被拒时资源把原因抛成错误，走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('notification.templates.msg_delete_success'))

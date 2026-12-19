@@ -56,6 +56,7 @@ export const OAUTH_APP_QUERY: PageQueryMapping = {
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 应用类型的文案 */
 export function appTypeLabel(t: Translate, type: OAuthAppType): string {
   switch (type) {
     case 'Mobile': return t('openplatform.oauth_apps.app_types.mobile')
@@ -65,6 +66,7 @@ export function appTypeLabel(t: Translate, type: OAuthAppType): string {
   }
 }
 
+/** 客户端类型的文案：公开客户端没有密钥，机密的有 */
 export function clientTypeLabel(t: Translate, type: OAuthClientType): string {
   return type === 'Public'
     ? t('openplatform.oauth_apps.client_types.public')
@@ -92,6 +94,7 @@ export function enabledOptions(t: Translate): { label: string, value: string }[]
   ]
 }
 
+/** 启用 / 停用的文案 */
 export function enabledLabel(t: Translate, enabled: boolean): string {
   return enabled
     ? t('common.statuses.enabled')
@@ -100,6 +103,7 @@ export function enabledLabel(t: Translate, enabled: boolean): string {
 
 /** 归属：用户在个人中心建的应用显示建它的用户，平台建的显示「平台」 */
 export function ownerLabel(t: Translate, row: Pick<OAuthAppRow, 'ownerUserId' | 'ownerUserName'>): string {
+  // 没有归属人的是平台建的；有归属人但没记下登录名的用短横
   if (!row.ownerUserId)
     return t('openplatform.oauth_apps.owner_platform')
   return row.ownerUserName || '-'
@@ -224,6 +228,7 @@ export function toOAuthAppForm(row: OAuthAppRow): OAuthAppForm {
 /** 提交前要校验的字段 */
 export type OAuthAppField = 'accessTokenLifetime' | 'appName' | 'authorizationCodeLifetime' | 'clientId' | 'redirectUris' | 'refreshTokenLifetime'
 
+/** 是否填了整数且落在范围内 */
 function inRange(value: null | number, range: { min: number, max: number }): boolean {
   return value !== null && Number.isInteger(value) && value >= range.min && value <= range.max
 }
@@ -249,6 +254,7 @@ export function oauthAppProblems(t: Translate, form: OAuthAppForm): FieldProblem
   }
 }
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }

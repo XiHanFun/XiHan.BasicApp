@@ -25,6 +25,7 @@ export function useGlobalShortcuts() {
   const authStore = useAuthStore()
   const layoutBridgeStore = useLayoutBridgeStore()
 
+  // 每个快捷键都要总开关与自己的开关同时开着；锁屏另要求锁屏功能开着
   useHotkey(() => ({
     keys: [...GLOBAL_HOTKEYS.search],
     enabled: appStore.shortcutEnable && appStore.shortcutSearch,
@@ -51,6 +52,7 @@ export function useGlobalShortcuts() {
     },
   }))
 
+  /** 窗口事件里的锁屏请求，转给锁屏组件处理 */
   function handleLockScreenRequest() {
     layoutBridgeStore.requestLockScreen()
   }

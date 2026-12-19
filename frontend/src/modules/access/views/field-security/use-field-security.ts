@@ -55,6 +55,7 @@ export interface FieldRuleForm {
   remark: string
 }
 
+/** 新建时的缺省值 */
 function emptyForm(): FieldRuleForm {
   return {
     targetKind: 'Role',
@@ -197,6 +198,7 @@ export function messageKeys(messages: unknown, prefix = ''): string[] {
 /** 通用字段词表的文案键前缀（创建时间、备注、排序这类各页共有的字段） */
 export const COMMON_FIELD_PREFIX = 'access.field_security.common_fields.'
 
+/** 字段名 → 文案键的下划线写法，如 createdAt → created_at */
 function snakeOf(name: string): string {
   return name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`)
 }
@@ -207,6 +209,7 @@ export function fieldTitleKey(titleKey: string, name: string, keys: readonly str
   if (known.has(titleKey))
     return titleKey
   const snake = snakeOf(name)
+  // 同一页的文案里找：键的前两段相同，末段是字段名或带列、详情、表单前缀的
   const namespace = `${titleKey.split('.').slice(0, 2).join('.')}.`
   const tails = new Set([
     snake,
@@ -217,6 +220,7 @@ export function fieldTitleKey(titleKey: string, name: string, keys: readonly str
   const sibling = keys.find(key => key.startsWith(namespace) && tails.has(key.slice(key.lastIndexOf('.') + 1)))
   if (sibling)
     return sibling
+  // 各页共有的字段用通用词表兜底
   const common = `${COMMON_FIELD_PREFIX}${snake}`
   return known.has(common)
     ? common
@@ -228,6 +232,7 @@ export function useFieldSecurityEntities() {
   const entities = ref<FieldSecurityEntity[]>([])
   const loading = ref(false)
 
+  /** 取实体目录；失败抛给页面提示 */
   async function load() {
     loading.value = true
     try {
@@ -240,6 +245,7 @@ export function useFieldSecurityEntities() {
     }
   }
 
+  /** 按编码找实体；目录还没取到或没有这个实体为 undefined */
   function find(code: string): FieldSecurityEntity | undefined {
     return entities.value.find(entity => entity.code === code)
   }
@@ -265,6 +271,7 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
   /** 当前字段能用的读取方式：非文本只能明文或隐藏；不可空的不能隐藏 */
   function strategyAllowed(strategy: FieldMaskStrategy): boolean {
     const field = currentField.value
+    // 还没选字段，先都放开
     if (!field)
       return true
     if (!field.isText && strategy !== 'None' && strategy !== 'Hidden')
@@ -272,6 +279,7 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
     return field.isNullable || strategy !== 'Hidden'
   }
 
+  /** 表单回到缺省值，再盖上给出的部分 */
   function reset(next: Partial<FieldRuleForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
@@ -297,6 +305,7 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
           next = result.items.map(user => ({ value: user.id, label: user.displayName, description: `@${user.userName}` }))
           break
         }
+        // 取整棵部门树，在本地按名称与所在路径筛
         case 'Department': {
           const tree = await departmentsApi.tree({})
           const all = flattenDepartments(tree.items)
@@ -318,6 +327,7 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
           break
         }
       }
+      // 期间又检索过或换了目标类型，迟到的结果丢掉
       if (seq === targetSeq)
         targetOptions.value = next
     }
@@ -327,6 +337,7 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
     }
   }
 
+  /** 打开新建弹窗，并取第一批目标候选 */
   function startCreate() {
     editing.value = null
     reset()
@@ -335,6 +346,7 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
     return searchTargets('')
   }
 
+  /** 打开编辑弹窗，回填这条规则 */
   function startEdit(row: FieldRuleRow) {
     editing.value = row
     reset({
@@ -357,7 +369,10 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
     open.value = true
   }
 
-  // 联动只响应用户操作：打开编辑时整体回填表单，不能被联动清掉目标与字段
+  /**
+   * 换目标类型：已选的目标作废，按新类型重取候选
+   * 联动只响应用户操作：打开编辑时整体回填表单，不能被联动清掉目标与字段
+   */
   function changeTargetKind(kind: FieldTargetKind) {
     if (kind === form.targetKind)
       return
@@ -367,6 +382,7 @@ export function useFieldRuleEditor(findEntity: (code: string) => FieldSecurityEn
     void searchTargets('')
   }
 
+  /** 换实体：已选的字段不属于新实体，清掉重选 */
   function changeEntity(code: string) {
     if (code === form.entity)
       return

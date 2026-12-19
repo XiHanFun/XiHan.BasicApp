@@ -22,6 +22,7 @@ export function actionMenuPrefix(
         [a.key, a.icon] as const,
       ]
     : [])))
+  // 一条带图标的都没有，不铺这一列
   if (icons.size === 0)
     return undefined
   return (node) => {

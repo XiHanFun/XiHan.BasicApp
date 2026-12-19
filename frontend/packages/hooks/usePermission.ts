@@ -5,6 +5,7 @@
 
 import { useAccessStore, useUserStore } from '~/stores'
 
+/** 按钮与区块按权限码、角色显隐的判断；只改善可用性，真正拦截在后端 */
 export function usePermission() {
   const userStore = useUserStore()
   const accessStore = useAccessStore()
@@ -17,6 +18,7 @@ export function usePermission() {
     return permissions.some(p => !!p && (userStore.hasPermission(p) || accessStore.hasCode(p)))
   }
 
+  /** 有没有权限：单个码要有它，数组有其一即可 */
   function hasPermission(permission: string | string[]): boolean {
     if (Array.isArray(permission))
       return matchAny(permission)
@@ -26,6 +28,7 @@ export function usePermission() {
     return matchAny([permission])
   }
 
+  /** 有没有角色：单个要有它，数组有其一即可；不填即不限制 */
   function hasRole(role: string | string[]): boolean {
     if (!role)
       return true

@@ -56,16 +56,19 @@ const headerColumns = computed(() => [
   },
 ])
 
+/** 改一个字段，换成一份新的交给父表单 */
 function set<K extends keyof HttpCallForm>(field: K, value: HttpCallForm[K]) {
   model.value = { ...model.value, [field]: value }
 }
 
+/** 换请求方法，不认得的值不收 */
 function onMethod(value: unknown) {
   const method = HTTP_CALL_METHODS.find(m => m === value)
   if (method)
     set('method', method as HttpCallMethod)
 }
 
+/** 改一行请求头，其余行不动 */
 function setRow(index: number, patch: Partial<HttpHeaderRow>) {
   set('headers', model.value.headers.map((row, i) => i === index
     ? {
@@ -80,10 +83,12 @@ function header(value: unknown): HttpHeaderRow {
   return value as HttpHeaderRow
 }
 
+/** 新增一行时的空请求头 */
 function blankRow(): HttpHeaderRow {
   return { name: '', value: '', secret: false }
 }
 
+/** 请求头的行增减后整组写回 */
 function onRows(details: FieldArrayValueChangeDetails) {
   set('headers', details.value as HttpHeaderRow[])
 }

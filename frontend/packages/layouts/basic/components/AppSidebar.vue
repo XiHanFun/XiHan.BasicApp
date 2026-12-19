@@ -128,6 +128,7 @@ const extraMenuTheme = computed<'dark' | 'light'>(() => {
     : 'light'
 })
 
+/** 没带图标集前缀的按 lucide 认，空的原样返回 */
 function resolveIcon(icon: string) {
   if (!icon)
     return icon
@@ -136,12 +137,14 @@ function resolveIcon(icon: string) {
     : `lucide:${icon}`
 }
 
+/** 菜单项图标的渲染函数 */
 function renderIcon(icon: string) {
   return () => h(Icon, {
     icon: resolveIcon(icon),
   })
 }
 
+/** 菜单标题是 i18n 键就翻译，不是原样显示 */
 function translateTitle(title: string, _fallback: string) {
   return te(title)
     ? t(title)
@@ -161,12 +164,14 @@ const menuBuildConfig = {
   }),
 }
 
+/** 双列主列的选项：只留一级，下级放到副栏 */
 function toPrimaryOptions(routeList: LayoutRouteRecord[], parentPath = '') {
   return buildMenuOptionsFromRoutes(routeList, menuBuildConfig, parentPath)
     .map(item => ({ ...item, children: undefined }))
 }
 
 // --- Standard menu ---
+/** 单列侧栏的菜单：双列布局不用它；拆分菜单时只列当前一级目录的下级 */
 const menuSource = computed<LayoutRouteRecord[]>(() => {
   if (isSideMixedLayout.value || isHeaderMixLayout.value)
     return []
@@ -210,6 +215,7 @@ const sideMixedActiveTopKey = computed(() => {
 const sideMixedEffectiveTopKey = computed(
   () => sideMixedHoverKey.value || sideMixedActiveTopKey.value,
 )
+/** 副栏的菜单：正悬停的目录优先，没有悬停时取当前页所在的目录 */
 const sideMixedSecondarySource = computed<LayoutRouteRecord[]>(() => {
   if (!isSideMixedLayout.value)
     return []
@@ -256,6 +262,7 @@ const headerMixActivePrimaryKey = computed(() => {
 const headerMixEffectivePrimaryKey = computed(
   () => headerMixHoverKey.value || headerMixActivePrimaryKey.value,
 )
+/** 副栏的菜单：正悬停的目录优先，没有悬停时取当前页所在的目录 */
 const headerMixSecondarySource = computed<LayoutRouteRecord[]>(() => {
   if (!isHeaderMixLayout.value)
     return []
@@ -286,6 +293,7 @@ const stowed = computed(() => !props.isMobile && !props.showSidebar)
 // 只等一帧不够：rAF 回调排在本帧绘制之前，那时撤掉 none，宽度变化照样会被过渡接住
 const placeholderSnap = ref(false)
 let snapFrame = 0
+// 收起或放出时先关掉过渡，隔两帧再恢复；sync 保证赶在这一帧改宽度之前
 watch(stowed, () => {
   placeholderSnap.value = true
   cancelAnimationFrame(snapFrame)
@@ -296,13 +304,16 @@ watch(stowed, () => {
   })
 }, { flush: 'sync' })
 
+/** 占位列：侧栏是固定定位的，由它在正文左边让出宽度 */
 const placeholderStyle = computed((): CSSProperties => {
   let widthValue = `${props.sidebarWidth}px`
 
+  // 没钉住时悬停展开只是浮在正文上，占位仍按收起的宽度
   if (props.expandOnHovering && !appStore.sidebarExpandOnHover) {
     widthValue = `${props.sidebarCollapseWidth}px`
   }
 
+  // 副栏钉住并开着：连副栏的宽度一起让出来
   if (props.isDualColumn && appStore.sidebarExpandOnHover && props.extraVisible) {
     widthValue = `${props.sidebarWidth + props.sidebarExtraWidth}px`
   }
@@ -406,11 +417,12 @@ const extraContentStyle = computed((): CSSProperties => {
 })
 
 // --- Links ---
-// 菜单条目渲染成真链接，点击、Enter、中键与 Ctrl+点击的跳转都由链接本身完成；这里只算去处
+/** 菜单条目渲染成真链接，点击、Enter、中键与 Ctrl+点击的跳转都由链接本身完成；这里只算去处 */
 function menuLinkOf(key: string): MenuLinkTarget {
   const href = externalLinkOf(key)
   if (href)
     return { href }
+  // 选项键可能是路径，也可能是路由名
   return {
     to: key.startsWith('/')
       ? key
@@ -427,16 +439,18 @@ function primaryLinkOf(routes: LayoutRouteRecord[], key: string, parentPath = ''
   return { to: (target && resolveFirstNavigablePath(target, parentPath)) || key }
 }
 
+/** 侧栏双列布局里主列条目的去处 */
 function sideMixedPrimaryLinkOf(key: string): MenuLinkTarget {
   return primaryLinkOf(sideMixedPrimaryRoutes.value, key)
 }
 
+/** 顶栏混合布局里主列条目的去处；主列是二级目录，路径要接在当前一级目录后面 */
 function headerMixPrimaryLinkOf(key: string): MenuLinkTarget {
   return primaryLinkOf(headerMixPrimaryRoutes.value, key, headerMixParentPath.value)
 }
 
 // --- Actions ---
-// 主列点选只决定副栏开合：有可见下级才展开；跳转已由链接完成
+/** 主列点选只决定副栏开合：有可见下级才展开；跳转已由链接完成 */
 function handleSideMixedPrimaryUpdate(key: string) {
   const target = sideMixedPrimaryRoutes.value.find(item => resolveFullPath(item.path) === key)
   if (target) {
@@ -446,6 +460,7 @@ function handleSideMixedPrimaryUpdate(key: string) {
   }
 }
 
+/** 顶栏混合布局的主列点选，同样只决定副栏开合 */
 function handleHeaderMixPrimaryUpdate(key: string) {
   const target = headerMixPrimaryRoutes.value.find(
     item => resolveFullPath(item.path, headerMixParentPath.value) === key,
@@ -457,13 +472,16 @@ function handleHeaderMixPrimaryUpdate(key: string) {
   }
 }
 
+/** 点品牌回首页，已在首页不跳 */
 function handleBrandClick() {
   const targetPath = accessStore.homePath || HOME_PATH
   if (route.path !== targetPath)
     router.push(targetPath)
 }
 
+/** 悬停主列的某个目录时，副栏换成它的下级 */
 function handlePrimaryColumnHover(e: MouseEvent, mode: 'header-mix' | 'side-mixed') {
+  // 副栏钉住时内容跟着当前页走，不随悬停换
   if (appStore.sidebarExpandOnHover)
     return
   // 主列的条目是侧栏导航的链接节点，DOM 上带 data-value=选项键；按键找回选项序号，不数 DOM 位置
@@ -489,17 +507,20 @@ function handlePrimaryColumnHover(e: MouseEvent, mode: 'header-mix' | 'side-mixe
   if (!target)
     return
   const key = resolveFullPath(target.path, parentPath)
+  // 记下悬停的目录，副栏据此取菜单
   if (mode === 'side-mixed') {
     sideMixedHoverKey.value = key
   }
   else {
     headerMixHoverKey.value = key
   }
+  // 没有可见下级就收起副栏
   const hasChildren
     = (target.children?.filter(child => !toLayoutMeta(child).hidden) ?? []).length > 0
   emit('update:extraVisible', hasChildren)
 }
 
+/** 指针离开侧栏：通知布局收起悬停展开；副栏没钉住时清掉悬停的目录并重算开合 */
 function handleAsideMouseLeave() {
   emit('sidebarMouseLeave')
   if (!appStore.sidebarExpandOnHover) {
@@ -526,17 +547,19 @@ useHoverIntent({
   onCloseIntent: handleAsideMouseLeave,
 })
 
-// 悬停意图接管的设备上这两条不再重复触发
+/** 触摸设备的进入；悬停意图接管的设备上不再重复触发 */
 function onAsideMouseEnter() {
   if (!hoverCapable)
     emit('sidebarMouseEnter')
 }
 
+/** 触摸设备的离开；悬停意图接管的设备上不再重复触发 */
 function onAsideMouseLeave() {
   if (!hoverCapable)
     handleAsideMouseLeave()
 }
 
+/** 重算副栏开合：单列没有副栏，没钉住平时收着，钉住时有下级才展开 */
 function syncExtraVisibility() {
   if (!props.isDualColumn)
     return
@@ -554,8 +577,10 @@ function syncExtraVisibility() {
 
 onMounted(syncExtraVisibility)
 
+// 单双列切换、图钉切换都要重算
 watch(() => [props.isDualColumn, appStore.sidebarExpandOnHover], syncExtraVisibility)
 
+// 换了页面，所在目录可能没有下级，重算一次
 watch(
   () => route.path,
   () => {

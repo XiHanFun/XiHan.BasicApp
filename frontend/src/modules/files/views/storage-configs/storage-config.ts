@@ -52,6 +52,7 @@ export interface StorageConfigForm {
   remark: string
 }
 
+/** 新建时的表单：本地存储、条件写入打开、启用 */
 export function emptyStorageConfigForm(): StorageConfigForm {
   return {
     id: null,
@@ -113,6 +114,7 @@ export function storageConfigProblems(t: Translate, form: StorageConfigForm, has
   }
 }
 
+/** 是不是 http 或 https 地址；解析不了的也算不是 */
 function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value)
@@ -123,6 +125,7 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+/** 去掉首尾空白，空的写成 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }
@@ -147,6 +150,7 @@ function remoteSettings(form: StorageConfigForm) {
   }
 }
 
+/** 表单 → 新建请求 */
 export function toCreateBody(form: StorageConfigForm): RequestOf<'storage-configs.create'> {
   return {
     code: form.code.trim(),
@@ -198,6 +202,7 @@ export function storageConfigResource(): SchemaResource<StorageConfigRow> {
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 存储类型的文案 */
 export function storageTypeLabel(t: Translate, type: StorageType): string {
   switch (type) {
     case 'S3': return t('files.storage_configs.types.s3')
@@ -208,6 +213,7 @@ export function storageTypeLabel(t: Translate, type: StorageType): string {
   }
 }
 
+/** 启停状态的文案 */
 export function storageConfigStatusLabel(t: Translate, status: StorageConfigStatus): string {
   return status === 'Disabled'
     ? t('files.storage_configs.statuses.disabled')

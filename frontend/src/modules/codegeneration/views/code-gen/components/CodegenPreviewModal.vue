@@ -68,6 +68,7 @@ const fileName = computed(() => activeArtifact.value?.path.split('/').at(-1) ?? 
 
 /** 展开态：缺省全展开，切换分栏后按新树重置 */
 const expandedKeys = ref<string[]>([])
+/** 这个目录与它下面各层目录的键；文件没有 */
 function directoryKeys(node: ArtifactTreeNode): string[] {
   return node.children
     ? [
@@ -87,6 +88,7 @@ watch(tree, (nodes) => {
 
 const selectedKeys = computed(() => [`file:${activeIndex.value}`])
 
+/** 选中文件就看它的内容；点的是目录不换 */
 function onSelect(keys: string[]) {
   const file = keys.find(key => key.startsWith('file:'))
   if (file)
@@ -114,6 +116,7 @@ const title = computed(() => (props.tableName
   ? `${t('codegeneration.code_gen.preview.title')} · ${props.tableName}`
   : t('codegeneration.code_gen.preview.title')))
 
+// 打开时取产物；收起时清空，下次打开不会先闪出上一张表的
 watch(() => props.show, (open) => {
   if (open && props.tableId) {
     void load()
@@ -125,6 +128,7 @@ watch(() => props.show, (open) => {
   }
 })
 
+/** 预览这张表会生成的全部文件，先看第一个 */
 async function load() {
   if (!props.tableId)
     return

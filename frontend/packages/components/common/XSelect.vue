@@ -128,6 +128,7 @@ const selected = computed<string[]>(() => {
       ]
 })
 
+/** 选中值变化：键还原成原类型再上抛，单选只抛一个值，清空为 null */
 function onValueChange(next: string[]): void {
   const restored = next.map(key => originalByKey.value.get(key) ?? key)
   if (props.multiple) {

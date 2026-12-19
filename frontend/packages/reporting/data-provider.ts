@@ -39,6 +39,7 @@ function keyOf(dataset: string, parameters: ParameterValues): string {
   return JSON.stringify([dataset, sorted])
 }
 
+/** 取消的原因：调用方给了就用它的，没给用标准的 AbortError */
 function abortError(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('Report data request was aborted.', 'AbortError')
 }
@@ -52,6 +53,7 @@ function wait(entry: Entry, signal: AbortSignal, release: () => void): Promise<Q
     let settled = false
     // 监听经它撤下：结果先到时不再等调用方的取消
     const listening = new AbortController()
+    /** 退出等待；取到、失败或取消都走这里，只算一次 */
     const leave = (): void => {
       if (settled)
         return
@@ -59,6 +61,7 @@ function wait(entry: Entry, signal: AbortSignal, release: () => void): Promise<Q
       listening.abort()
       entry.waiting -= 1
     }
+    /** 调用方取消：自己先退出，再没别人等就连请求一起取消并从缓存拿掉 */
     const onAbort = (): void => {
       leave()
       if (entry.waiting === 0) {
@@ -89,8 +92,10 @@ export function createReportDataSource(query?: ReportDatasetQuery): ReportDataSo
   const call: ReportDatasetQuery = query ?? ((request, signal) => reportDatasets.query(request, { signal }))
   let entries = new Map<string, Entry>()
 
+  /** 取一个数据集的明细行：缓存里有就一起等，没有才发请求 */
   const provider: ReportDataProvider = async (request, { signal }): Promise<DatasetData> => {
     const key = keyOf(request.dataset, request.parameters)
+    // clear() 会换一张新表；记住当前这张，收尾只动它
     const owner = entries
     let entry = owner.get(key)
     if (!entry) {
@@ -103,6 +108,7 @@ export function createReportDataSource(query?: ReportDatasetQuery): ReportDataSo
           parameters: { ...request.parameters } as QueryRequest['parameters'],
         }, controller.signal),
       }
+      // 失败不留在缓存里，下次重新取
       created.promise.catch(() => {
         if (owner.get(key) === created)
           owner.delete(key)
@@ -111,6 +117,7 @@ export function createReportDataSource(query?: ReportDatasetQuery): ReportDataSo
       entry = created
     }
     const current = entry
+    // 等结果；没人再等而取消的请求也从缓存里拿掉
     const response = await wait(current, signal, () => {
       if (owner.get(key) === current)
         owner.delete(key)

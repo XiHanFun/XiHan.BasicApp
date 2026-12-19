@@ -62,6 +62,7 @@ const showAddMembers = ref(false)
 const showEditInfo = ref(false)
 const showMedia = ref(false)
 const userCard = useChatUserCard()
+/** 置顶、免打扰的请求在路上：期间不接受下一次点击 */
 const settingBusy = ref(false)
 let loadSeq = 0
 
@@ -112,6 +113,7 @@ function memberName(member: ChatMemberItem): string {
   return member.displayName || member.userName || ''
 }
 
+/** 成员角色的文案 */
 function roleLabel(role: ChatMemberRole): string {
   switch (role) {
     case 'Owner':
@@ -123,6 +125,7 @@ function roleLabel(role: ChatMemberRole): string {
   }
 }
 
+/** 角色标签的语气：群主是警告色，其余是信息色 */
 function roleTone(role: ChatMemberRole): 'info' | 'warning' {
   return role === 'Owner'
     ? 'warning'
@@ -142,11 +145,13 @@ function handleLocateMessage(messageId: string) {
   }
 }
 
+/** 取成员名单；只有群聊与部门群有成员列表 */
 async function loadMembers() {
   if (!isGroupLike.value) {
     members.value = []
     return
   }
+  // 只认最后一次请求：换会话后慢回来的旧名单与报错都丢弃
   const seq = ++loadSeq
   // 已有成员时后台重取，不拿加载罩盖住列表
   loading.value = members.value.length === 0
@@ -154,6 +159,7 @@ async function loadMembers() {
     const items = await getChatApi().members(conversationId.value)
     if (seq === loadSeq) {
       members.value = items
+      // 在线状态并进聊天 store，之后的上下线推送也改在那里
       chatStore.notePresence(items)
     }
   }
@@ -178,6 +184,7 @@ watch(conversationId, () => {
 }, { immediate: true })
 watch(() => chatStore.conversationRevisions[conversationId.value], () => void loadMembers())
 
+/** 执行一项个人设置（置顶、免打扰）：上一项没回来时不接受点击，失败给提示 */
 async function runSetting(action: () => Promise<void>) {
   if (settingBusy.value) {
     return
@@ -196,6 +203,7 @@ async function runSetting(action: () => Promise<void>) {
 
 /** 这一位成员此刻能做的操作（与后端的群治理规则一致，只做显隐） */
 function memberActions(member: ChatMemberItem): RowMenuAction[] {
+  // 对自己没有可做的操作
   if (member.userId === currentUserId.value) {
     return []
   }
@@ -212,6 +220,7 @@ function memberActions(member: ChatMemberItem): RowMenuAction[] {
     },
   ]
   const role = member.memberRole
+  // 任免管理员与转让只有群主能做，且只在普通群
   if (isGroup.value && isOwner.value && userStore.hasPermission(CHAT_PERMISSIONS.manage) && role !== 'Owner') {
     actions.push(role === 'Admin'
       ? {
@@ -230,6 +239,7 @@ function memberActions(member: ChatMemberItem): RowMenuAction[] {
       icon: 'lucide:crown',
     })
   }
+  // 群主与管理员能禁言普通成员
   if (canManage.value && role === 'Member') {
     actions.push(member.isSilenced
       ? {
@@ -243,6 +253,7 @@ function memberActions(member: ChatMemberItem): RowMenuAction[] {
           icon: 'lucide:mic-off',
         })
   }
+  // 移出成员只在普通群：部门群的成员随部门进出
   if (isGroup.value && canManage.value && role !== 'Owner') {
     actions.push({
       key: 'remove',
@@ -254,11 +265,13 @@ function memberActions(member: ChatMemberItem): RowMenuAction[] {
   return actions
 }
 
+/** 成员变了：重取成员名单与会话列表 */
 async function refreshAfterChange() {
   await loadMembers()
   chatStore.loadConversations().catch(() => {})
 }
 
+/** 执行成员菜单里选中的操作；转让与移出先确认 */
 function handleMemberAction(member: ChatMemberItem, key: string) {
   const id = conversationId.value
   const name = memberName(member)
@@ -290,6 +303,7 @@ function handleMemberAction(member: ChatMemberItem, key: string) {
         badge: 'warning',
         title: t('chat.members.transfer'),
         content: t('chat.members.transfer_confirm', { name }),
+        // 确认后转让：我从群主变成成员，名单与会话列表一起重取
         onOk: async () => {
           try {
             await getChatApi().transferOwner(id, member.userId)
@@ -306,6 +320,7 @@ function handleMemberAction(member: ChatMemberItem, key: string) {
       void confirmDanger({
         title: t('chat.member_menu.remove'),
         content: t('chat.members.remove_confirm', { name }),
+        // 确认后移出，再重取成员名单
         onOk: async () => {
           try {
             await getChatApi().removeMember(id, member.userId)
@@ -320,11 +335,13 @@ function handleMemberAction(member: ChatMemberItem, key: string) {
   }
 }
 
+/** 退群，先确认；只有群主以外的人能退 */
 function handleLeave() {
   const id = conversationId.value
   void confirmDanger({
     title: t('chat.members.leave'),
     content: t('chat.members.leave_confirm'),
+    // 确认后退出：已经不在群里，关掉详情与会话，再刷新列表
     onOk: async () => {
       try {
         await getChatApi().leaveConversation(id)
@@ -340,11 +357,13 @@ function handleLeave() {
   })
 }
 
+/** 解散群，先确认；只有群主能做 */
 function handleDissolve() {
   const id = conversationId.value
   void confirmDanger({
     title: t('chat.members.dissolve'),
     content: t('chat.members.dissolve_confirm', { name: props.conversation.displayName }),
+    // 确认后解散：会话已经没了，关掉详情与会话，再刷新列表
     onOk: async () => {
       try {
         await getChatApi().dissolveConversation(id)

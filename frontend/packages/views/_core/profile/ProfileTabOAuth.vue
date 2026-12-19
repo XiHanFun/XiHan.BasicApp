@@ -60,6 +60,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取本人创建的 OAuth 应用 */
 async function loadApps() {
   loading.value = true
   try {
@@ -73,6 +74,7 @@ async function loadApps() {
   }
 }
 
+/** 打开新建弹窗，清空上一次填的 */
 function openCreate() {
   editingId.value = null
   form.appName = ''
@@ -84,6 +86,7 @@ function openCreate() {
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗，带出这个应用现有的资料 */
 function openEdit(app: MyOAuthAppItem) {
   editingId.value = app.basicId
   form.appName = app.appName
@@ -95,7 +98,9 @@ function openEdit(app: MyOAuthAppItem) {
   modalVisible.value = true
 }
 
+/** 保存新建或编辑，返回是否成功；失败时弹窗留着让用户改 */
 async function handleSubmit() {
+  // 应用名与回调地址必填，缺了不发请求
   if (!form.appName.trim()) {
     toast.danger(t('component.profile.oauth.err_name_required'))
     return false
@@ -107,6 +112,7 @@ async function handleSubmit() {
 
   submitting.value = true
   try {
+    // 新建会带回一次性的客户端凭据，收进 newSecret 显示；编辑不换凭据，也不能改客户端类型
     if (editingId.value == null) {
       newSecret.value = await apis.createMyOAuthAppApi({
         appName: form.appName.trim(),
@@ -142,6 +148,7 @@ async function handleSubmit() {
   }
 }
 
+/** 重置客户端密钥，先确认；新密钥同样只显示这一次 */
 function handleRegenerate(app: MyOAuthAppItem) {
   void dialog.confirm({
     badge: 'warning',
@@ -162,6 +169,7 @@ function handleRegenerate(app: MyOAuthAppItem) {
   })
 }
 
+/** 启用或停用应用 */
 async function handleToggleStatus(app: MyOAuthAppItem, enabled: boolean) {
   try {
     await apis.updateMyOAuthAppStatusApi(app.basicId, enabled ? 'Enabled' : 'Disabled')
@@ -172,10 +180,12 @@ async function handleToggleStatus(app: MyOAuthAppItem, enabled: boolean) {
   }
   catch (e) {
     toast.danger(messageOf(e) || t('component.profile.oauth.err_save_failed'))
+    // 没改成也重取一次，让开关回到服务端的真实状态
     await loadApps()
   }
 }
 
+/** 删除应用，先确认 */
 function handleDelete(app: MyOAuthAppItem) {
   void dialog.confirm({
     badge: 'error',
@@ -187,6 +197,7 @@ function handleDelete(app: MyOAuthAppItem) {
     onOk: async () => {
       try {
         await apis.deleteMyOAuthAppApi(app.basicId)
+        // 删的正是刚显示密钥的那个应用，密钥一并收起
         if (newSecret.value?.basicId === app.basicId) {
           newSecret.value = null
         }
@@ -209,6 +220,7 @@ function consentName(consent: OAuthConsentItem): string {
   return consent.appName || consent.clientId
 }
 
+/** 取本人授权过的第三方应用 */
 async function loadConsents() {
   consentsLoading.value = true
   try {
@@ -222,6 +234,7 @@ async function loadConsents() {
   }
 }
 
+/** 撤销给第三方应用的授权，先确认 */
 function handleRevoke(consent: OAuthConsentItem) {
   void dialog.confirm({
     badge: 'error',
@@ -245,10 +258,12 @@ function handleRevoke(consent: OAuthConsentItem) {
   })
 }
 
+/** 复制到剪贴板并提示 */
 function copyText(text: string) {
   void copyToClipboard(text).then(() => toast.success(t('component.profile.oauth.msg_copied')))
 }
 
+// 自己的应用与授权过的应用各取各的，一个失败不影响另一个
 onMounted(() => {
   void loadApps()
   void loadConsents()

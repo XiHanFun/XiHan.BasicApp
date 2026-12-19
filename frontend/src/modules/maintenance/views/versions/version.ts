@@ -58,6 +58,7 @@ const STATUS_TONES: Record<SchemaVersionStatus, Tone> = {
   Unreachable: 'danger',
 }
 
+/** 结构状态的文案 */
 export function statusLabel(t: Translate, status: SchemaVersionStatus): string {
   return t(STATUS_KEYS[status])
 }

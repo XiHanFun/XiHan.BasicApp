@@ -82,9 +82,11 @@ export function queryFiltersFromSchema<TRow extends object>(
   for (const field of fields) {
     const value = values[field.key]
     if (field.searchRange) {
+      // 区间两端都填了才下发
       if (Array.isArray(value) && value.length === 2 && value[0] != null && value[1] != null) {
         const startIso = new Date(value[0] as number).toISOString()
         const endRaw = value[1] as number
+        // 只到日的末值补到当天末刻，带时刻的原样用
         const endTs = field.dataType === 'date'
           ? endOfDayTimestamp(endRaw)
           : endRaw
@@ -99,6 +101,7 @@ export function queryFiltersFromSchema<TRow extends object>(
       }
     }
     else if (field.searchMultiple) {
+      // 多选至少选了一个才下发
       if (Array.isArray(value) && value.length > 0) {
         result.push({ field: field.key, operator: QueryOperator.In, values: value as Array<string | number> })
       }
@@ -107,6 +110,7 @@ export function queryFiltersFromSchema<TRow extends object>(
   return result
 }
 
+/** 当天的最后一毫秒 */
 function endOfDayTimestamp(timestamp: number): number {
   const date = new Date(timestamp)
   date.setHours(23, 59, 59, 999)
@@ -137,6 +141,7 @@ export function toColumns<TRow extends object>(
   fields = byOrder(fields)
 
   if (options?.columnOrder) {
+    /** 列在自定义顺序里的位置；没排过的放到最后 */
     const indexOf = (key: string) => {
       const i = options.columnOrder!.indexOf(key)
       return i === -1

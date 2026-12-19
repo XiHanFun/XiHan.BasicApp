@@ -46,6 +46,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+/** 没带图标集前缀的按 lucide 认，空的原样返回 */
 function resolveIcon(icon: string) {
   if (!icon) {
     return icon
@@ -80,6 +81,7 @@ const tabClass = computed(() => {
   ]
 })
 
+/** 中键点标签即关闭；不可关闭或偏好里关掉时不动 */
 function onAuxClick(event: MouseEvent) {
   if (event.button === 1 && props.item.closable && props.middleCloseEnabled !== false) {
     emit('middleClose', props.item.path)

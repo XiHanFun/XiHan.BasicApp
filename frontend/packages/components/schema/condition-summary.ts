@@ -18,19 +18,23 @@ export interface ConditionSummary {
   pageSize?: number
 }
 
+/** 这里不在组件里，文案直接从全局 i18n 取 */
 function t(key: string, args: Record<string, unknown> = {}): string {
   return i18n.global.t(key, args)
 }
 
+/** 一项条件写成「名称：值」 */
 function pair(label: string, value: string): string {
   return t('component.schema_presets.pair', { label, value })
 }
 
+/** 有没有填：空值、空串、每一格都空的数组都算没填 */
 function isBlank(value: unknown): boolean {
   return value === null || value === undefined || value === ''
     || (Array.isArray(value) && value.every(item => item === null || item === undefined || item === ''))
 }
 
+/** 是不是日期类字段 */
 function isDateField(field: ListFieldSchema): boolean {
   return field.dataType === 'date' || field.dataType === 'datetime'
 }
@@ -40,10 +44,12 @@ function joinList(items: string[], type: 'conjunction' | 'disjunction'): string 
   return new Intl.ListFormat(String(i18n.global.locale.value), { style: 'narrow', type }).format(items)
 }
 
+/** 一个值的显示文字：日期只到日，有选项的取名称，布尔写成是 / 否 */
 function formatScalar(field: ListFieldSchema, value: unknown): string {
   if (isDateField(field))
     return formatDate(value as number | string, 'YYYY-MM-DD')
   if (field.options?.length) {
+    // 布尔字段的选项值是 'true' / 'false' 字符串，先转成同样的写法再找
     const optionValue = typeof value === 'boolean'
       ? String(value)
       : value as number | string
@@ -57,6 +63,7 @@ function formatScalar(field: ListFieldSchema, value: unknown): string {
   return String(value)
 }
 
+/** 一项条件的值：单值直接转，日期区间用 ~ 相连，其余多个值按「或」连起来 */
 function formatValue(field: ListFieldSchema | undefined, value: unknown): string {
   if (!Array.isArray(value)) {
     return field
@@ -77,6 +84,7 @@ export function describeConditions(fields: readonly ListFieldSchema[], snapshot:
   const filters = Object.entries(snapshot.filters)
     .filter(([, value]) => !isBlank(value))
     .map(([key, value]) => {
+      // 字段已从页面去掉的，用字段键顶替名称
       const field = byKey.get(key)
       return pair(field?.title ?? key, formatValue(field, value))
     })

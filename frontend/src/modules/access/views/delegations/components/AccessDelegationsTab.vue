@@ -37,11 +37,12 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
-// 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
+/** 委托状态的名称；枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对 */
 function statusLabel(status: DelegationStatus): string {
   switch (status) {
     case 'Pending': return t('access.delegations.statuses.pending')
@@ -202,6 +203,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 操作钮的分发；行操作要带着行才做 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -209,6 +211,7 @@ function onAction(payload: SchemaActionPayload) {
   switch (payload.key) {
     case 'create':
       fieldErrors.clear()
+      // 弹窗先开着，候选随后到；取不到只提示
       editor.start().catch((error: unknown) => toast.danger((error as Error).message || t('access.delegations.msg_load_candidates_failed')))
       break
     case 'revoke':
@@ -222,10 +225,12 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 按关键字检索委托人与接收人的候选 */
 function onSearchUsers(keyword: string) {
   editor.searchUsers(keyword).catch((error: unknown) => toast.danger((error as Error).message || t('access.delegations.msg_load_candidates_failed')))
 }
 
+/** 撤销委托；确认框由行操作弹出 */
 async function revoke(row: DelegationRow) {
   try {
     await revokeDelegation(row.id)
@@ -237,6 +242,7 @@ async function revoke(row: DelegationRow) {
   }
 }
 
+/** 删除委托记录；确认框由行操作弹出 */
 async function removeRow(row: DelegationRow) {
   try {
     await resource.remove?.(row.id)
@@ -248,6 +254,7 @@ async function removeRow(row: DelegationRow) {
   }
 }
 
+/** 新建委托；校验不过不提交，失败时弹窗留着让用户改 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return

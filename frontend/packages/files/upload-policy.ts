@@ -27,6 +27,7 @@ export class UploadRejectedError extends Error {
   }
 }
 
+/** 本页取过的那份规则；存的是 Promise，同时要用的几处共用一次请求 */
 let policy: Promise<UploadPolicy> | null = null
 
 /**
@@ -43,6 +44,7 @@ export function loadUploadPolicy(): Promise<UploadPolicy> {
 
 /** 某套白名单允许的扩展名（小写含点） */
 export function extensionsOf(rules: UploadPolicy, scope: UploadScope): readonly string[] {
+  // 业务附件：按来源找它自己的白名单，没另设的用通用那份
   if (typeof scope === 'object')
     return rules.attachments.find(item => item.source === scope.attachment)?.extensions ?? rules.general
   if (scope === 'Plugin')
@@ -66,6 +68,7 @@ export function extensionOf(name: string): string {
   const extension = dot < 0
     ? ''
     : name.slice(dot).toLowerCase()
+  // 太长、带别的字符或根本没有点的都当作没有扩展名
   return /^\.[a-z0-9]{1,19}$/.test(extension)
     ? extension
     : ''
@@ -85,6 +88,7 @@ export function typeRejectionOf(name: string): string {
  */
 export async function assertUploadAllowed(file: File, scope: UploadScope): Promise<void> {
   const rules = await loadUploadPolicy()
+  // 没有扩展名的也不收，再看大小有没有超限
   const extension = extensionOf(file.name)
   if (!extension || !extensionsOf(rules, scope).includes(extension))
     throw new UploadRejectedError(typeRejectionOf(file.name))

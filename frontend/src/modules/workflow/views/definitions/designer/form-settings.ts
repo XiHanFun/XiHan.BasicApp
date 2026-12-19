@@ -55,10 +55,12 @@ export interface FormSettings {
 
 type JsonRecord = Record<string, unknown>
 
+/** 是不是 JSON 对象（数组与 null 不算） */
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** 取文字数组，空的与不是文字的项去掉 */
 function texts(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
@@ -98,10 +100,12 @@ export function keepFields(nodes: readonly FormNodeAccess[], keys: ReadonlySet<s
   }))
 }
 
+/** 读出绑定的表单模板，没写模板编码即没绑 */
 function bindingOf(properties: JsonRecord): FormBinding | null {
   const form = properties[FORM_PROPERTY]
   if (!isRecord(form) || typeof form.template !== 'string' || form.template.trim() === '')
     return null
+  // 版本写得不对按 0 算，不猜是哪一版
   return {
     template: form.template,
     version: typeof form.version === 'number' && Number.isInteger(form.version) && form.version > 0
@@ -110,6 +114,7 @@ function bindingOf(properties: JsonRecord): FormBinding | null {
   }
 }
 
+/** 读出可发起范围，没写即三项都空（所有人） */
 function startersOf(properties: JsonRecord): FormStarters {
   const starters = properties[STARTERS_PROPERTY]
   return isRecord(starters)
@@ -121,6 +126,7 @@ function startersOf(properties: JsonRecord): FormStarters {
     : { roles: [], departments: [], users: [] }
 }
 
+/** 读出一个节点的字段权限；只有开始与人工任务有，别的节点为 null */
 function nodeAccessOf(node: WorkflowJsonNode): FormNodeAccess | null {
   if (typeof node.id !== 'string' || typeof node.activityType !== 'string' || !FORM_NODE_TYPES.has(node.activityType))
     return null
@@ -128,6 +134,7 @@ function nodeAccessOf(node: WorkflowJsonNode): FormNodeAccess | null {
   const fields: Record<string, FormFieldAccess> = {}
   if (isRecord(raw)) {
     for (const [key, value] of Object.entries(raw)) {
+      // 不认识的权限值按没写处理
       if (ACCESS_VALUES.includes(value as FormFieldAccess))
         fields[key] = value as FormFieldAccess
     }
@@ -152,6 +159,7 @@ export function readFormSettings(definition: WorkflowJsonDefinition): FormSettin
   }
 }
 
+/** 写进文档的可发起范围：去空去重，空的项不写，三项都空为 null */
 function startersValue(starters: FormStarters): JsonRecord | null {
   const value: JsonRecord = {}
   for (const key of ['roles', 'departments', 'users'] as const) {
@@ -174,6 +182,7 @@ export function writeFormSettings(definition: WorkflowJsonDefinition, settings: 
   const properties: JsonRecord = isRecord(definition.properties)
     ? { ...definition.properties }
     : {}
+  // 先去掉原来的绑定与可发起范围，再按设置写入，清空的就不会留下
   delete properties[FORM_PROPERTY]
   delete properties[STARTERS_PROPERTY]
   if (settings.binding)
@@ -182,6 +191,7 @@ export function writeFormSettings(definition: WorkflowJsonDefinition, settings: 
   if (starters)
     properties[STARTERS_PROPERTY] = starters
 
+  // 再逐个节点写字段权限；没绑表单时都去掉
   const accessById = new Map(settings.nodes.map(node => [node.id, node]))
   const nodes = (definition.nodes ?? []).map((node) => {
     const access = typeof node.id === 'string'
@@ -191,6 +201,7 @@ export function writeFormSettings(definition: WorkflowJsonDefinition, settings: 
     const fields = settings.binding && access && Object.keys(access.fields).length > 0
       ? access.fields
       : null
+    // 原来没有、现在也不用写的节点原样留着
     if (!fields && !hasFields)
       return node
     const nodeProperties: JsonRecord = { ...node.properties }
@@ -202,6 +213,7 @@ export function writeFormSettings(definition: WorkflowJsonDefinition, settings: 
   })
 
   const next: JsonRecord = { ...definition, nodes, properties }
+  // 不留空的 properties
   if (Object.keys(properties).length === 0)
     delete next.properties
   return next as WorkflowJsonDefinition

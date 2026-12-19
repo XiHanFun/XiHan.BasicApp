@@ -109,6 +109,7 @@ const isoMax = computed(() => (props.max == null
   ? undefined
   : timestampToIso(props.max, props.showTime)))
 
+/** 选好的日期换成时间戳上抛，清空为 null */
 function onValueChange(next: string[]): void {
   emit('update:value', next.length === 0
     ? null

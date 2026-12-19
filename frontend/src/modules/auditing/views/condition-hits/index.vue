@@ -28,9 +28,10 @@ const router = useRouter()
 const resource = conditionHitsResource()
 const { visible: detailVisible, loading: detailLoading, record: detailRecord, open: openDetail } = useLogDetail<ConditionHitRow>(id => conditionHits.get({ id }), () => t('auditing.common.detail_load_failed'))
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as ConditionHitRow
 
-// 写入方是 Access 的访问策略与权限条件（排在本批之后），在那之前这里一直是空的
+// 写入方是 Access 的访问策略与权限条件
 const fields = computed<ListFieldSchema[]>(() => [
   {
     key: 'keyword',
@@ -205,10 +206,12 @@ const schema = computed<PageSchema>(() => ({
 
 const detailSchema = computed(() => conditionHitDetailSchema(t))
 
+/** 分发行操作：查看详情、跳到链路追踪 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 追踪按这一行的链路标识、会话、用户名依次取；三个都没有就跳不了，提示一下
   if (payload.key === 'view' && row)
     void openDetail(row)
   else if (payload.key === 'trace' && row && !gotoTrace(router, row, row.occurredAt))

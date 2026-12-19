@@ -50,6 +50,7 @@ const items = ref<InboxItem[]>([])
 const total = ref(0)
 /** 最近的待处理条目：页头计数由它算，也拿它刷新顶栏通知中心 */
 const pending = ref<InboxItem[]>([])
+/** 页头的未读与待确认条数 */
 const counts = computed(() => inboxCounts(pending.value))
 
 const typeOptions = computed<SelectOption[]>(() => [
@@ -74,6 +75,7 @@ const scopeOptions = computed<SelectOption[]>(() => [
   },
 ])
 
+/** 换通知类型并回到第一页；空串是「全部类型」那一项 */
 function changeType(value: unknown) {
   typeFilter.value = typeof value === 'string' && value
     ? value as NotificationType
@@ -82,6 +84,7 @@ function changeType(value: unknown) {
   void refresh()
 }
 
+/** 在全部与待处理之间切换，并回到第一页 */
 function changeScope(value: unknown) {
   scope.value = value === 'pending'
     ? 'pending'
@@ -90,16 +93,19 @@ function changeScope(value: unknown) {
   void refresh()
 }
 
+/** 翻页 */
 function changePage(value: number) {
   page.value = value
   void refresh()
 }
 
+/** 条目图标的样式：前景用类型色，底色是同一颜色的淡色 */
 function iconStyle(item: InboxItem) {
   const color = typeColor(item.notificationType)
   return { color, background: `color-mix(in srgb, ${color} 14%, transparent)` }
 }
 
+/** 按当前筛选与页码取一页；页码越界时退回最后一页再取 */
 async function loadList() {
   const result = await loadInbox({ type: typeFilter.value, scope: scope.value, page: page.value })
   const count = Number(result.total)
@@ -113,11 +119,13 @@ async function loadList() {
   total.value = count
 }
 
+/** 取最近的待处理条目：算页头计数，并同步给顶栏通知中心 */
 async function loadCounts() {
   pending.value = await loadPending()
   notificationStore.setItems(pending.value.map(toHeaderItem))
 }
 
+/** 同时重取列表与计数；任一失败都提示一次 */
 async function refresh() {
   loading.value = true
   try {
@@ -134,11 +142,14 @@ async function refresh() {
   }
 }
 
+/** 把一条标为已读 */
 async function handleMarkRead(item: InboxItem) {
+  // 已读的不再发请求
   if (!isUnread(item))
     return
   try {
     await markRead(item.id)
+    // 后端记下后先改本地与顶栏，界面马上跟上，再重取一遍对齐列表与计数
     item.status = 'Read'
     item.readAt = item.readAt ?? new Date().toISOString()
     notificationStore.markItemRead(item.id)
@@ -149,9 +160,11 @@ async function handleMarkRead(item: InboxItem) {
   }
 }
 
+/** 确认一条通知 */
 async function handleConfirm(item: InboxItem) {
   try {
     await confirmItem(item.id)
+    // 确认即已读：已有的已读时间保留，本地与顶栏先改，再重取对齐
     const now = new Date().toISOString()
     item.status = 'Read'
     item.readAt = item.readAt ?? now
@@ -164,7 +177,9 @@ async function handleConfirm(item: InboxItem) {
   }
 }
 
+/** 把全部未读标为已读；要求确认的仍留在待确认里 */
 async function handleMarkAllRead() {
+  // 没有未读就不发请求
   if (counts.value.unread === 0)
     return
   try {
@@ -184,6 +199,7 @@ function handleDelete(item: InboxItem) {
     content: t('notification.inbox.delete_confirm', { title: item.title }),
     okText: t('common.actions.delete'),
     cancelText: t('common.actions.cancel'),
+    // 用户点了确认才删；删后重取，末页删空由 loadList 退回上一页
     onOk: async () => {
       try {
         await deleteItem(item.id)
@@ -197,19 +213,23 @@ function handleDelete(item: InboxItem) {
   })
 }
 
+/** 打开通知带的链接：站内走路由，外站开新窗口 */
 function handleOpenLink(item: InboxItem) {
   const target = resolveLink(item.link)
+  // 没带链接或协议不认，不跳
   if (!target)
     return
   if (target.kind === 'route')
     void router.push(target.path)
   else
+    // 不把本页的窗口句柄和来源地址交给外站
     window.open(target.url, '_blank', 'noopener,noreferrer')
 }
 
 // 页面缓存在标签里：切回来重取一次，计数与顶栏跟上别处的变化
 let deactivated = false
 onMounted(refresh)
+// 首次进入由 onMounted 取过，只有离开过再切回来才重取
 onActivated(() => {
   if (deactivated) {
     deactivated = false

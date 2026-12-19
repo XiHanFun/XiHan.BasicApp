@@ -28,9 +28,10 @@ const router = useRouter()
 const resource = openApiLogsResource()
 const { visible: detailVisible, loading: detailLoading, record: detailRecord, open: openDetail } = useLogDetail<OpenApiLogRow>(id => openApiLogs.get({ id }), () => t('auditing.common.detail_load_failed'))
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as OpenApiLogRow
 
-// 写入方是 OpenPlatform 的签名开放接口（第六批），在那之前这里一直是空的；列表不含正文摘要，详情才取
+// 写入方是 OpenPlatform 的签名开放接口；列表不含正文摘要，详情才取
 const fields = computed<ListFieldSchema[]>(() => [
   {
     key: 'keyword',
@@ -229,10 +230,12 @@ const schema = computed<PageSchema>(() => ({
 
 const detailSchema = computed(() => openApiLogDetailSchema(t))
 
+/** 分发行操作：查看详情、跳到链路追踪 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 追踪按这一行的链路标识、会话、用户名依次取；三个都没有就跳不了，提示一下
   if (payload.key === 'view' && row)
     void openDetail(row)
   else if (payload.key === 'trace' && row && !gotoTrace(router, row, row.occurredAt))

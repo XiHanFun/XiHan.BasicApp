@@ -46,6 +46,7 @@ const fieldErrors = useFieldErrors({
   validate: () => ingestProblems(t, ingest.form),
   root: editFormId,
 })
+/** 检索试玩自己的一份校验，与摄取表单互不影响 */
 const queryErrors = useFieldErrors({
   validate: () => queryProblems(t, playground.question.value),
   root: queryFormId,
@@ -53,16 +54,20 @@ const queryErrors = useFieldErrors({
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
+/** 重新加载列表当前页 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as KnowledgeRow
 
+/** 来源类型的显示名 */
 function sourceTypeLabel(type: KnowledgeSourceType): string {
   return t(sourceTypeLabelKey(type))
 }
 
+/** 索引状态的显示名 */
 function statusLabel(status: KnowledgeIndexStatus): string {
   return t(statusLabelKey(status))
 }
@@ -200,6 +205,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作：摄取、查看详情、重建索引、删除 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -224,6 +230,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 摄取或重建之后的提示：文档存下了但索引失败的报失败原因，否则按调用方给的成功提示 */
 function notifyIndexed(status: KnowledgeIndexStatus, errorMessage: null | string | undefined, onSuccess: () => void) {
   if (status === 'Failed')
     toast.danger(t('ai.knowledge_documents.ingest_index_failed', { msg: errorMessage ?? '' }))
@@ -231,6 +238,7 @@ function notifyIndexed(status: KnowledgeIndexStatus, errorMessage: null | string
     onSuccess()
 }
 
+/** 打开文档详情；从命中片段打开时带上片段正文，在原文里标出来 */
 async function openDetail(id: string, hit: null | string = null) {
   try {
     await detail.show(id, hit)
@@ -240,10 +248,12 @@ async function openDetail(id: string, hit: null | string = null) {
   }
 }
 
+/** 从命中片段打开它所属的文档 */
 function openCitation(citation: KnowledgeCitation) {
   void openDetail(citation.documentId, citation.text)
 }
 
+/** 重建一个文档的索引并刷新列表（调模型，超时放长） */
 async function handleReindex(row: KnowledgeRow) {
   try {
     const document = await knowledgeDocuments.reindex({ id: row.id }, { timeoutMs: LONG_TIMEOUT_MS })
@@ -255,6 +265,7 @@ async function handleReindex(row: KnowledgeRow) {
   }
 }
 
+/** 删除一个文档并刷新列表 */
 async function handleDelete(row: KnowledgeRow) {
   try {
     await resource.remove!(row.id)
@@ -266,6 +277,7 @@ async function handleDelete(row: KnowledgeRow) {
   }
 }
 
+/** 选了文件：在浏览器里读成文本填进摄取表单，读不出来提示；没选（取消）不动 */
 function onFileSelected(event: Event) {
   const target = event.target as HTMLInputElement
   const file = target.files?.[0]
@@ -279,6 +291,7 @@ function onFileSelected(event: Event) {
   target.value = ''
 }
 
+/** 提交摄取表单：前端查出问题就报在字段下方、不发请求；成功后按索引结果提示并刷新列表，失败提示、弹窗留着 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
@@ -292,6 +305,7 @@ async function onSubmit() {
   }
 }
 
+/** 检索一次：没填问题报在问题框下方，失败只提示、保留上次结果 */
 async function handleQuery() {
   if (!queryErrors.check())
     return
@@ -307,6 +321,7 @@ async function handleQuery() {
 function onQueryKeydown(event: KeyboardEvent) {
   if (isComposingEvent(event))
     return
+  // 拦下回车自带的换行，改成检索
   event.preventDefault()
   void handleQuery()
 }

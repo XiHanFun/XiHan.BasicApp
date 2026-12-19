@@ -26,6 +26,7 @@ export interface StepUpRuleForm {
   remark: string
 }
 
+/** 新建规则的初始表单，有效期预填 5 分钟 */
 export function emptyStepUpRuleForm(): StepUpRuleForm {
   return {
     operationId: '',
@@ -79,10 +80,12 @@ export function useStepUpRuleEditor() {
     ?? operations.value.find(o => o.id === form.operationId)?.declaredMaxAge
     ?? null)
 
+  /** 表单回到初始值，再盖上给定的字段 */
   function reset(next: Partial<StepUpRuleForm> = {}) {
     Object.assign(form, emptyStepUpRuleForm(), next)
   }
 
+  /** 取能配置规则的操作，取过一次就一直用 */
   async function loadOperations() {
     if (operations.value.length > 0)
       return
@@ -103,6 +106,7 @@ export function useStepUpRuleEditor() {
     return loadOperations()
   }
 
+  /** 打开编辑弹窗，用列表行的值回填；操作不能改，不取候选 */
   function startEdit(row: StepUpRuleRow) {
     editing.value = row
     reset({
@@ -117,11 +121,13 @@ export function useStepUpRuleEditor() {
   async function submit(): Promise<void> {
     submitting.value = true
     try {
+      // 备注只有空白的按没填提交
       const remark = form.remark.trim() === ''
         ? null
         : form.remark.trim()
       const maxAge = form.maxAge ?? 0
       const current = editing.value
+      // 编辑只改有效期与备注，操作只在新建时提交
       if (current)
         await stepUpRules.update({ id: current.id, maxAge, remark })
       else

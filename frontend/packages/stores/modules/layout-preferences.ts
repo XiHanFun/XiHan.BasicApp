@@ -6,6 +6,7 @@
 import { computed } from 'vue'
 import { useLayoutStateStore } from './layout-state'
 
+/** 布局偏好的可写 computed：读写都落到布局状态 store */
 export function useLayoutPreferences() {
   const layoutStateStore = useLayoutStateStore()
 

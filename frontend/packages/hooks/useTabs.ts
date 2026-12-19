@@ -100,6 +100,7 @@ export function useTabs() {
     for (const key of keys)
       delete query[key]
     await router.replace({ path: route.path, query, hash: route.hash })
+    // 地址真的变了，才关掉带参数的那个标签
     if (route.fullPath !== from)
       tabbarStore.removeTab(from)
   }

@@ -40,6 +40,7 @@ const pinyinReady = usePinyinReady()
 
 const visible = ref(false)
 const keyword = ref('')
+/** 键盘与鼠标共用的选中位置，对应 flat 里的序号 */
 const activeIndex = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
@@ -56,12 +57,14 @@ interface PaletteItem {
 }
 type PaletteView = PaletteItem & { hl?: number[], gi?: number }
 
+/** 标题是 i18n 键就翻译，不是原样显示 */
 function tt(title: string): string {
   return te(title)
     ? t(title)
     : title
 }
 
+/** 没有图标的给文件图标，没带图标集前缀的按 lucide 认 */
 function resolveIcon(icon?: string): string {
   if (!icon) {
     return 'lucide:file'
@@ -73,12 +76,14 @@ function resolveIcon(icon?: string): string {
 
 // ── 数据源 ───────────────────────────────────────────────────────
 interface FlatMenu { name: string, path: string, title: string, icon?: string }
+/** 把菜单树摊平成能跳转的页面；隐藏的连同它的下级一起略过 */
 function flattenMenuRoutes(routes: MenuRoute[]): FlatMenu[] {
   const result: FlatMenu[] = []
   for (const r of routes) {
     if (r.meta?.hidden) {
       continue
     }
+    // 没有组件的是目录，本身不能跳，只往下找
     if (r.path && r.name && r.meta?.title && r.component) {
       result.push({
         name: r.name,
@@ -130,6 +135,7 @@ const recentItems = computed<PaletteItem[]>(() =>
 
 const currentFavorited = computed(() => favoritesStore.has(route.fullPath))
 
+/** 收藏或取消收藏当前页 */
 function toggleFavoriteCurrent(): void {
   favoritesStore.toggle({
     key: route.fullPath,
@@ -139,6 +145,7 @@ function toggleFavoriteCurrent(): void {
   })
 }
 
+/** 操作一组：切换明暗、打开偏好、收藏、全屏、刷新等，锁屏与引导按可用与否出现 */
 const actionItems = computed<PaletteItem[]>(() => {
   const list: PaletteItem[] = [
     {
@@ -239,6 +246,7 @@ const actionItems = computed<PaletteItem[]>(() => {
 })
 
 // ── 模糊匹配 ─────────────────────────────────────────────────────
+/** 按顺序逐字匹配：q 的字符依次都在 text 里出现才算命中，返回得分与命中位置 */
 function fuzzy(q: string, text: string): { score: number, indices: number[] } | null {
   const lower = text.toLowerCase()
   const ql = q.toLowerCase()
@@ -247,6 +255,7 @@ function fuzzy(q: string, text: string): { score: number, indices: number[] } | 
   let last = -2
   const indices: number[] = []
   for (let i = 0; i < lower.length && qi < ql.length; i++) {
+    // 连着命中的得分高，从开头就命中的再加分
     if (lower[i] === ql[qi]) {
       indices.push(i)
       score += i === last + 1
@@ -266,6 +275,7 @@ function fuzzy(q: string, text: string): { score: number, indices: number[] } | 
 
 const ASCII_QUERY_RE = /^[\w\s]+$/
 
+/** 一项与搜索词的匹配：标题、拼音首字母、拼音全拼、关键字与路径依次试，越靠前加分越多；都不中返回 null */
 function matchItem(item: PaletteItem, q: string): { score: number, indices: number[] } | null {
   const onTitle = fuzzy(q, item.title)
   if (onTitle) {
@@ -290,12 +300,14 @@ function matchItem(item: PaletteItem, q: string): { score: number, indices: numb
       }
     }
   }
+  // 只中了关键字或路径：标题上没有对应的字，不高亮
   const extra = fuzzy(q, `${item.keywords ?? ''} ${item.subtitle ?? ''}`)
   return extra
     ? { score: extra.score, indices: [] }
     : null
 }
 
+/** 留下命中的项，按得分从高到低排 */
 function matchAndSort(items: PaletteItem[], q: string): PaletteView[] {
   const scored: { view: PaletteView, score: number }[] = []
   for (const it of items) {
@@ -311,6 +323,7 @@ function matchAndSort(items: PaletteItem[], q: string): PaletteView[] {
   return scored.map(s => s.view)
 }
 
+/** 面板里的分组：没输入时列最近访问、收藏与操作，输入后只搜操作与菜单 */
 const groups = computed<{ key: string, label: string, items: PaletteView[] }[]>(() => {
   // 拼音词典懒加载完成后触发重算（命中拼音的结果即时生效）
   void pinyinReady.value
@@ -368,7 +381,7 @@ const groupsView = computed(() => {
 const flat = computed<PaletteView[]>(() => groupsView.value.flatMap(g => g.items))
 const activeId = computed(() => flat.value[activeIndex.value]?.id)
 
-// 高亮匹配字符 → 连续段
+/** 把标题按命中与否切成连续的几段，供高亮渲染 */
 function highlight(text: string, indices?: number[]): { text: string, hit: boolean }[] {
   if (!indices?.length) {
     return [
@@ -381,6 +394,7 @@ function highlight(text: string, indices?: number[]): { text: string, hit: boole
   let curHit = set.has(0)
   for (let i = 0; i < text.length; i++) {
     const hit = set.has(i)
+    // 与前一个字同为命中或同为未命中就接着攒，变了就收一段
     if (hit === curHit) {
       cur += text[i]
     }
@@ -403,23 +417,27 @@ function close(): void {
   visible.value = false
 }
 
+/** 跳到某个页面，已经在那一页就不跳 */
 function jumpTo(path: string): void {
   if (route.fullPath !== path) {
     void router.push(path)
   }
 }
 
+/** 执行一项：先收起面板，再跳转或做动作 */
 function execute(item: PaletteView): void {
   close()
   item.run()
 }
 
+/** 鼠标移到哪项就选中哪项 */
 function setActive(item: PaletteView): void {
   if (item.gi != null) {
     activeIndex.value = item.gi
   }
 }
 
+/** 把选中项滚进可视区；等列表更新后再找它 */
 function scrollActiveIntoView(): void {
   void nextTick(() => {
     listRef.value
@@ -428,6 +446,7 @@ function scrollActiveIntoView(): void {
   })
 }
 
+/** 输入框里的键盘操作：上下键选择、回车执行、Esc 关闭 */
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'ArrowDown') {
     e.preventDefault()
@@ -457,6 +476,7 @@ watch(keyword, () => {
   activeIndex.value = 0
 })
 
+/** 打开面板：清掉上次的搜索词，选中第一项，焦点落到输入框 */
 function openSearch(): void {
   visible.value = true
   keyword.value = ''
@@ -466,6 +486,7 @@ function openSearch(): void {
   void nextTick(() => inputRef.value?.focus())
 }
 
+/** 收到 window 上的打开事件时转成 store 请求，与别的入口走同一条路 */
 function handleOpenEvent(): void {
   layoutBridgeStore.requestOpenGlobalSearch()
 }
@@ -491,6 +512,7 @@ onUnmounted(() => {
   window.removeEventListener(LAYOUT_EVENT_OPEN_GLOBAL_SEARCH, handleOpenEvent)
 })
 
+// 各处入口都只让请求序号加一，序号一变就打开
 watch(
   () => layoutBridgeStore.globalSearchVersion,
   () => openSearch(),

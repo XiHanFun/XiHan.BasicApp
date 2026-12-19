@@ -43,11 +43,13 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const router = useRouter()
+/** 抽屉开关转接给父组件，里面点开链路追踪时也经它关掉 */
 const visible = computed({
   get: () => props.show,
   set: value => emit('update:show', value),
 })
 
+/** 字节数换成 B / KB / MB；不是数字的原样显示 */
 function formatSize(value: unknown) {
   const size = Number(value)
   if (!Number.isFinite(size))
@@ -59,6 +61,7 @@ function formatSize(value: unknown) {
   return `${(size / 1024 / 1024).toFixed(1)}MB`
 }
 
+/** 按字段类型把值排成展示文字；空值在排视图时已经滤掉，这里不会遇到 */
 function formatValue(field: LogDetailField, value: unknown) {
   switch (field.type) {
     case 'boolean':
@@ -67,6 +70,7 @@ function formatValue(field: LogDetailField, value: unknown) {
         : field.falseText ?? t('common.statuses.no')
     case 'bytes':
       return formatSize(value)
+    // 代码块：字符串原样，对象转成 JSON 交给折叠树显示
     case 'code':
       return typeof value === 'string'
         ? value
@@ -75,6 +79,7 @@ function formatValue(field: LogDetailField, value: unknown) {
       return formatDate(String(value))
     case 'duration':
       return `${value}ms`
+    // 枚举值换成选项里的文案
     case 'enum':
       return getOptionLabel(field.options ?? [], value as number | string)
     default:
@@ -82,6 +87,7 @@ function formatValue(field: LogDetailField, value: unknown) {
   }
 }
 
+/** 排好的详情视图：抬头、分组与代码块；还没有记录时为空 */
 const view = computed(() => props.record
   ? buildLogDetailView(props.schema, props.record, formatValue)
   : null)
@@ -111,6 +117,7 @@ function columnsOf(entries: LogDetailEntry[]) {
     : 3
 }
 
+/** 按这个值跳到链路追踪页，跳成了就关掉抽屉 */
 function openTrace(entry: LogDetailEntry) {
   if (entry.field.trace && gotoTraceDimension(router, entry.field.trace, entry.raw, recordTime.value))
     visible.value = false

@@ -59,6 +59,7 @@ const emit = defineEmits<{
 // 离线安全：把 monaco 的 web worker 随应用打包（?worker），不走 CDN
 // 首次挂载编辑器前执行；本组件异步懒加载，故仅在真正用到编辑器时才付出代价
 window.MonacoEnvironment = {
+  /** 按语言起对应的后台线程，没有专用的就用通用编辑线程 */
   getWorker(_workerId, label) {
     if (label === 'json') {
       return new JsonWorker()
@@ -117,6 +118,7 @@ let instance: Monaco.editor.IStandaloneCodeEditor | null = null
 let suppressChange = false
 let copyTimer: ReturnType<typeof setTimeout> | null = null
 
+/** 编辑器主题跟随应用的亮暗色 */
 function currentTheme() {
   return appStore.isDark ? 'vs-dark' : 'vs'
 }
@@ -173,6 +175,7 @@ watch(() => props.value, (next) => {
   }
 })
 
+// 换语言只改当前文档的高亮，不重建编辑器
 watch(resolvedLanguage, (language) => {
   const model = instance?.getModel()
   if (model) {
@@ -188,6 +191,7 @@ watch(() => appStore.isDark, () => {
   monaco.editor.setTheme(currentTheme())
 })
 
+// monaco 的文档与实例不会自己回收，卸载时一并释放
 onBeforeUnmount(() => {
   if (copyTimer) {
     clearTimeout(copyTimer)
@@ -198,6 +202,7 @@ onBeforeUnmount(() => {
   instance = null
 })
 
+/** 复制钮切到「已复制」，片刻后复原；连着复制时重新计时 */
 function markCopied() {
   copied.value = true
   if (copyTimer) {
@@ -210,6 +215,7 @@ function markCopied() {
 
 // 兜底复制：非安全上下文（http 且非 localhost）navigator.clipboard 为 undefined，降级到 execCommand
 function fallbackCopy(text: string) {
+  // 借一个看不见的文本框选中再复制，用完即移除
   const textarea = document.createElement('textarea')
   textarea.value = text
   textarea.style.position = 'fixed'
@@ -224,12 +230,14 @@ function fallbackCopy(text: string) {
   }
 }
 
+/** 复制编辑器里的全部内容；没有内容时不动 */
 async function handleCopy() {
   const code = instance?.getValue() ?? props.value ?? ''
   if (!code) {
     return
   }
   try {
+    // 优先用剪贴板接口，没有它（非安全上下文）才走兜底
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(code)
       markCopied()

@@ -15,6 +15,7 @@ defineOptions({ name: 'SidebarFixedButton' })
 
 const expandOnHover = defineModel<boolean>('expandOnHover', { default: true })
 
+/** 在钉住与不钉之间切换 */
 function toggle() {
   expandOnHover.value = !expandOnHover.value
 }

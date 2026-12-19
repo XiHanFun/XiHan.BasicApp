@@ -47,16 +47,19 @@ const resource = webhookSubscriptionResource()
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取列表，保存、启停与删除成功后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as WebhookSubscriptionRow
 
 /** 可订阅的事件：新建、编辑与按事件筛选共用 */
 const eventTypes = ref<WebhookEventType[]>([])
 const eventOptions = computed(() => eventTypeOptions(eventTypes.value))
 
+/** 取可订阅的事件，进页面取一次；失败只提示，列表照常可看 */
 async function loadEventTypes() {
   try {
     eventTypes.value = (await webhookSubscriptions.eventTypes({})).items
@@ -68,12 +71,14 @@ async function loadEventTypes() {
 
 onMounted(loadEventTypes)
 
+/** 空值显示成短横 */
 function formatNullable(value: unknown) {
   return value === null || value === undefined || value === ''
     ? '-'
     : String(value)
 }
 
+/** 时间按本地格式显示，没有就是短横 */
 function formatNullableDate(value?: null | string) {
   return value
     ? formatDate(value)
@@ -242,7 +247,9 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作；声明了 confirm 的 SchemaPage 已先问过，到这里就是确认过的 */
 function onAction(payload: SchemaActionPayload) {
+  // 新建是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -303,18 +310,22 @@ const fieldErrors = useFieldErrors({
 const canPickOwner = computed(() => auth.can('identity.users.read'))
 const owner = useOwnerOptions(() => auth.tenantId === null, () => form.userId)
 
+/** 按关键字检索所属账号，失败只提示 */
 function onSearchOwners(keyword: string) {
   owner.search(keyword).catch((error: unknown) => toast.danger(errorText(error) || t('openplatform.webhook_subscriptions.msg_load_owners_failed')))
 }
 
+/** 打开详情抽屉并取最新的订阅 */
 async function handleView(row: WebhookSubscriptionRow) {
   detailVisible.value = true
   detailLoading.value = true
+  // 先清掉上一条，加载中不会看到别的订阅
   currentDetail.value = null
   try {
     currentDetail.value = await webhookSubscriptions.get({ id: row.id })
   }
   catch (error) {
+    // 取不到就把抽屉收掉，不留一个空的
     detailVisible.value = false
     toast.danger(errorText(error) || t('openplatform.webhook_subscriptions.msg_load_failed'))
   }
@@ -323,15 +334,18 @@ async function handleView(row: WebhookSubscriptionRow) {
   }
 }
 
+/** 打开新建弹窗，表单、报错与账号候选回到初始 */
 function handleAdd() {
   Object.assign(form, emptyWebhookSubscriptionForm())
   fieldErrors.clear()
   owner.reset()
   modalVisible.value = true
+  // 能选所属账号时先带出第一批候选，不用先输入
   if (canPickOwner.value)
     onSearchOwners('')
 }
 
+/** 打开编辑弹窗，按最新详情回填；取不到就不开 */
 async function handleEdit(row: WebhookSubscriptionRow) {
   try {
     Object.assign(form, toWebhookSubscriptionForm(await webhookSubscriptions.get({ id: row.id })))
@@ -343,11 +357,14 @@ async function handleEdit(row: WebhookSubscriptionRow) {
   }
 }
 
+/** 保存订阅：新建或整体修改，成功才关弹窗 */
 async function handleSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!fieldErrors.check())
     return
   submitLoading.value = true
   try {
+    // 有 ID 是编辑，密钥不变；没有是新建
     if (form.id) {
       await webhookSubscriptions.update(toUpdateBody({ ...form, id: form.id }))
     }
@@ -368,6 +385,7 @@ async function handleSubmit() {
   }
 }
 
+/** 重置签名密钥并弹出新的；旧密钥立即不再用于签名，接收方要换上 */
 async function handleResetSecret(row: WebhookSubscriptionRow) {
   try {
     currentSecret.value = await webhookSubscriptions.resetSecret({ id: row.id })
@@ -379,11 +397,13 @@ async function handleResetSecret(row: WebhookSubscriptionRow) {
   }
 }
 
+/** 复制签名密钥 */
 function copySecret() {
   const secret = currentSecret.value?.secret
   if (!secret)
     return
   void copyToClipboard(secret).then((copied) => {
+    // 浏览器可能不许写剪贴板，两种结果都提示
     if (copied)
       toast.success(t('openplatform.webhook_subscriptions.msg_secret_copied'))
     else
@@ -391,7 +411,9 @@ function copySecret() {
   })
 }
 
+/** 切换启停 */
 async function handleToggleStatus(row: WebhookSubscriptionRow) {
+  // 手动停用与连续失败自动停用的都从这里恢复，启用时后端把连续失败清零
   const enabled = row.status !== 'Enabled'
   try {
     await resource.updateStatus?.(row.id, enabled)
@@ -405,7 +427,9 @@ async function handleToggleStatus(row: WebhookSubscriptionRow) {
   }
 }
 
+/** 删除一条订阅 */
 async function handleDelete(row: WebhookSubscriptionRow) {
+  // 批量接口逐项返回结果，被拒时资源把原因抛成错误，走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('openplatform.webhook_subscriptions.msg_deleted'))

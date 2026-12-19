@@ -81,6 +81,7 @@ function isWebhookUrl(value: string): boolean {
   }
 }
 
+/** 订阅状态 → 标签；被系统自动停用的用危险色，本人停用的用中性色 */
 function statusTag(status: MyWebhookSubscriptionItem['status']): { label: string, tone: 'danger' | 'neutral' | 'success' } {
   switch (status) {
     case 'Enabled': return {
@@ -98,6 +99,7 @@ function statusTag(status: MyWebhookSubscriptionItem['status']): { label: string
   }
 }
 
+/** 取本人在当前一侧的订阅 */
 async function loadSubscriptions() {
   loading.value = true
   try {
@@ -111,6 +113,7 @@ async function loadSubscriptions() {
   }
 }
 
+/** 取可订阅的事件清单，供弹窗里选、卡片上显示名称 */
 async function loadEventTypes() {
   try {
     eventTypes.value = await apis.getWebhookEventTypesApi()
@@ -120,6 +123,7 @@ async function loadEventTypes() {
   }
 }
 
+/** 打开新建弹窗，清空上一次填的 */
 function openCreate() {
   editingId.value = null
   form.name = ''
@@ -131,6 +135,7 @@ function openCreate() {
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗，带出这条订阅现有的内容 */
 function openEdit(subscription: MyWebhookSubscriptionItem) {
   editingId.value = subscription.id
   form.name = subscription.name
@@ -156,6 +161,7 @@ function problemOf(): string | null {
   return null
 }
 
+/** 保存新建或编辑，返回是否成功；失败时弹窗留着让用户改 */
 async function handleSubmit() {
   const problem = problemOf()
   if (problem) {
@@ -173,6 +179,7 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
+    // 新建会带回一次性的签名密钥，收进 newSecret 显示；编辑不换密钥
     if (editingId.value === null) {
       newSecret.value = await apis.createMyWebhookSubscriptionApi(input)
       toast.success(t('component.profile.webhooks.msg_created'))
@@ -194,6 +201,7 @@ async function handleSubmit() {
   }
 }
 
+/** 重置签名密钥，先确认；新密钥同样只显示这一次 */
 function handleRegenerate(subscription: MyWebhookSubscriptionItem) {
   void dialog.confirm({
     badge: 'warning',
@@ -213,6 +221,7 @@ function handleRegenerate(subscription: MyWebhookSubscriptionItem) {
   })
 }
 
+/** 启用或停用订阅；被自动停用的重新启用也走这里 */
 async function handleToggleStatus(subscription: MyWebhookSubscriptionItem, enabled: boolean) {
   try {
     await apis.updateMyWebhookSubscriptionStatusApi(subscription.id, enabled)
@@ -223,9 +232,11 @@ async function handleToggleStatus(subscription: MyWebhookSubscriptionItem, enabl
   catch (e) {
     toast.danger(messageOf(e) || t('component.profile.webhooks.err_save_failed'))
   }
+  // 成不成都重取，让开关与连续失败次数回到服务端的真实状态
   await loadSubscriptions()
 }
 
+/** 删除订阅，先确认 */
 function handleDelete(subscription: MyWebhookSubscriptionItem) {
   void dialog.confirm({
     badge: 'error',
@@ -237,6 +248,7 @@ function handleDelete(subscription: MyWebhookSubscriptionItem) {
     onOk: async () => {
       try {
         await apis.deleteMyWebhookSubscriptionApi(subscription.id)
+        // 删的正是刚显示密钥的那条，密钥一并收起
         if (newSecret.value?.id === subscription.id) {
           newSecret.value = null
         }
@@ -250,10 +262,12 @@ function handleDelete(subscription: MyWebhookSubscriptionItem) {
   })
 }
 
+/** 复制到剪贴板并提示 */
 function copyText(text: string) {
   void copyToClipboard(text).then(() => toast.success(t('component.profile.webhooks.msg_copied')))
 }
 
+// 订阅与事件清单各取各的，一个失败不影响另一个
 onMounted(() => {
   void loadSubscriptions()
   void loadEventTypes()

@@ -37,6 +37,7 @@ const { t } = useI18n()
 /** 一层层点进去的聊天记录，最后一个是眼前这份 */
 const stack = ref<ChatRecord[]>([])
 
+// 打开或换了一条聊天记录：回到最外面那份
 watch([
   show,
   () => props.record,
@@ -53,12 +54,14 @@ const title = computed(() => (current.value
   ? chatRecordTitle(t, current.value)
   : t('chat.record.title')))
 
+/** 里面的这条本身也是聊天记录时解析出来；不是或解析不出为 null */
 function nestedOf(item: ChatRecordItem): ChatRecord | null {
   return item.messageType === 'Record'
     ? parseChatRecord(item.content)
     : null
 }
 
+/** 点进套着的聊天记录：压进栈里，成为眼前这份 */
 function handleOpenNested(item: ChatRecordItem) {
   const nested = nestedOf(item)
   if (nested) {
@@ -69,6 +72,7 @@ function handleOpenNested(item: ChatRecordItem) {
   }
 }
 
+/** 返回外面一层 */
 function handleBack() {
   stack.value = stack.value.slice(0, -1)
 }
@@ -80,6 +84,7 @@ async function handleOpenFile(fileId: string, download: boolean) {
     return
   }
   try {
+    // 签名地址会过期，每次点开现换
     const signed = await getChatApi().getFileUrl(conversationId, fileId, download)
     window.open(signed.url, '_blank', 'noopener')
   }

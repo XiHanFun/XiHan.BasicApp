@@ -49,6 +49,7 @@ const observable = typeof IntersectionObserver !== 'undefined'
 
 const shown = computed(() => mounted.value || printing.value || !appStore.chartAnimateInView || !observable)
 
+// 一旦该显示就记成挂上过，之后偏好再打开也不撤
 watch(shown, (value) => {
   if (value)
     mounted.value = true
@@ -59,17 +60,20 @@ let observer: IntersectionObserver | null = null
 /** 挂上之后盯着图表本身：只在视口内动画开着时需要 */
 let tracker: IntersectionObserver | null = null
 
+/** 停掉占位上的观察器 */
 function stopObserving() {
   observer?.disconnect()
   observer = null
 }
 
+/** 停掉对图表本身的观察，「露出一半」随之归零 */
 function stopTracking() {
   tracker?.disconnect()
   tracker = null
   halfVisible = false
 }
 
+// 占位出现就盯着它，露出一半即挂上图表；图表挂上后占位撤掉，观察随之停止
 watch(placeholder, (el) => {
   stopObserving()
   if (!el)
@@ -110,6 +114,7 @@ watch(() => appStore.chartPalette, () => {
     mounted.value = false
 })
 
+/** 打印前：没进过视口的图表一并挂上，动画直接到终态 */
 async function onBeforePrint() {
   printing.value = true
   // 浏览器在 beforeprint 之后立刻排版截图，等不到动画播完：挂上之后把有限时长的动画一步播完，循环动画不动
@@ -120,14 +125,17 @@ async function onBeforePrint() {
   }
 }
 
+/** 打印后退出打印态；打印时挂上的图表不再撤 */
 function onAfterPrint() {
   printing.value = false
 }
 
+// 打印由浏览器发起，只能从 window 的事件得知
 onMounted(() => {
   window.addEventListener('beforeprint', onBeforePrint)
   window.addEventListener('afterprint', onAfterPrint)
 })
+// 停掉两个观察器，摘掉打印监听
 onBeforeUnmount(() => {
   stopObserving()
   stopTracking()

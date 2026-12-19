@@ -36,12 +36,15 @@ const metadataVisible = ref(false)
 const metadataDetail = ref<FormTemplateDetail | null>(null)
 const actionLoading = ref(false)
 
+// 设计器开着时离开本页，先确认丢弃未保存的修改
 onBeforeRouteLeave(async () => !editorVisible.value || (await editorRef.value?.confirmDiscard()) !== false)
 
+/** 按当前查询条件重新取列表 */
 function reload(): void {
   void schemaPageRef.value?.reload()
 }
 
+/** 列配置与动作给的行不带类型，转成本页的行类型 */
 function asRow(row: unknown): FormTemplateRow {
   return row as FormTemplateRow
 }
@@ -202,8 +205,10 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 工具栏与行操作的分发 */
 function onAction(payload: SchemaActionPayload): void {
   const row = payload.row as FormTemplateRow | undefined
+  // 新增没有行，直接开空的元数据弹窗；其余动作都要带着行
   if (payload.key === 'create') {
     metadataDetail.value = null
     metadataVisible.value = true
@@ -232,6 +237,7 @@ async function fetchDetail(row: FormTemplateRow): Promise<FormTemplateDetail | n
   }
 }
 
+/** 打开元数据弹窗；取不到最新详情就不开 */
 async function openMetadata(row: FormTemplateRow): Promise<void> {
   const detail = await fetchDetail(row)
   if (!detail)
@@ -240,6 +246,7 @@ async function openMetadata(row: FormTemplateRow): Promise<void> {
   metadataVisible.value = true
 }
 
+/** 打开设计器；取不到最新详情就不开 */
 async function openEditor(row: FormTemplateRow): Promise<void> {
   const detail = await fetchDetail(row)
   if (!detail)
@@ -259,6 +266,7 @@ function onMetadataSaved(detail: FormTemplateDetail, created: boolean): void {
 
 /** 用列表返回的并发戳启停，防止覆盖并行编辑 */
 async function toggleStatus(row: FormTemplateRow): Promise<void> {
+  // 上一次启停还没返回，不重复提交
   if (actionLoading.value)
     return
   actionLoading.value = true
@@ -290,6 +298,7 @@ function remove(row: FormTemplateRow): void {
     content: t('forms.templates.delete_confirm', { name: row.templateName }),
     okText: t('common.actions.delete'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后删除；失败返回 false，确认框留着不关 */
     onOk: async () => {
       try {
         throwOnFailed(await formTemplates.delete({

@@ -29,6 +29,7 @@ const show = defineModel<boolean>('show', { default: false })
 
 const { t } = useI18n()
 
+/** 显示值：空的写成「-」 */
 function text(value: null | number | string | undefined): string {
   return value === null || value === undefined || value === ''
     ? '-'

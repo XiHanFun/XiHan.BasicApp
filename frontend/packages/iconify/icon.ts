@@ -8,6 +8,7 @@ import { Icon as OfflineIcon } from '@iconify/vue/offline'
 import { defineComponent, h } from 'vue'
 import { hasIconSet, isIconSetLoaded, loadIconSet } from './offline'
 
+/** 图标名里冒号前的图标集前缀；传的是图标数据，或名称没带前缀时返回 undefined */
 function prefixOf(icon: IconProps['icon']): string | undefined {
   if (typeof icon !== 'string')
     return undefined
@@ -24,6 +25,7 @@ function prefixOf(icon: IconProps['icon']): string | undefined {
 export const Icon = defineComponent<IconProps>((props, { attrs, slots }) => () => {
   const prefix = prefixOf(props.icon)
   let ready = true
+  // 本地收录但还没装：先占位并去装，装好后 isIconSetLoaded 变真、这里重新渲染
   if (prefix && hasIconSet(prefix) && !isIconSetLoaded(prefix)) {
     ready = false
     void loadIconSet(prefix)

@@ -19,6 +19,7 @@ export function xhTranslationsOfCurrentLocale(): XhTranslationOverrides {
   return (xhLocales[i18n.global.locale.value] ?? xhFallbackLocale).translations
 }
 
+/** 现取一份组件库全局配置 */
 export function xhConfigValue(): XhConfig {
   return {
     // 语言标记取应用语言而非语言包自带的：没有语言包的 hi-IN 文案用英文，日期时间仍按印地语排

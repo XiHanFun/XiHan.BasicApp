@@ -54,10 +54,13 @@ const presets = computed(() => [
   },
 ])
 
+/** 取流程定义给筛选框当选项 */
 async function loadDefinitions() {
+  // 没有读定义的权限就不取，选项只靠统计结果里出现过的流程编码
   if (!auth.can('workflow.workflow-definitions.read'))
     return
   try {
+    // 一页的上限是 500 条，只取第一页
     const page = await workflowDefinitions.list({
       page: { index: 1, size: 500 },
     })
@@ -71,11 +74,13 @@ async function loadDefinitions() {
   }
 }
 
+/** 按选中的范围与流程取统计，进页面、换筛选与点刷新都走这里 */
 async function load() {
   loading.value = true
   try {
     const result = await workflowInstances.statistics(toStatisticsRequest(range.value, definitionName.value))
     stats.value = result
+    // 结果里出现的流程编码攒进筛选框的选项，只加不减，换了筛选之后别的流程还能选
     known.value = [
       ...known.value,
       ...result.nodes.map(node => ({ name: node.definitionName })),
@@ -96,6 +101,7 @@ function onRange(value: [number, number] | null) {
 
 const cards = computed(() => {
   const summary = stats.value?.summary
+  // 统计还没取到时显示「-」，与真的是 0 分开
   const count = (value: number | undefined) => value ?? '-'
   return [
     {
@@ -220,8 +226,10 @@ const approverColumns = computed<XDataTableColumn<ApproverStatistics>[]>(() => [
   },
 ])
 
+// 换了范围或流程就重新取统计
 watch([range, definitionName], () => void load())
 
+// 选项与统计各取各的，一边失败不影响另一边
 onMounted(() => {
   void loadDefinitions()
   void load()

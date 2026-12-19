@@ -47,6 +47,7 @@ export const useSplitViewStore = defineStore(SetupStoreId.SplitView, () => {
   /** 视觉反转：false=锚定在左；true=锚定在右（互换的结果，纯视觉、不重挂载） */
   const reversed = ref(saved?.reversed ?? false)
 
+  /** 把分屏状态存进会话存储，刷新页面后恢复 */
   function persist(): void {
     SessionStorage.set(SPLIT_VIEW_KEY, {
       active: active.value,
@@ -59,6 +60,7 @@ export const useSplitViewStore = defineStore(SetupStoreId.SplitView, () => {
 
   /** 开启分屏：left 锚定标签 + right 副标签（锚定默认在左） */
   function open(left: string, right: string): void {
+    // 小屏不能分屏；缺一侧或两侧是同一个标签也不开
     if (!canSplit.value || !left || !right || left === right) {
       return
     }

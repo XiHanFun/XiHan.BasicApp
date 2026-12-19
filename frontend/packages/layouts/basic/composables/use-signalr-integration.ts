@@ -33,6 +33,7 @@ function getSessionIdFromToken(token: string | null): string | null {
   if (!token)
     return null
   try {
+    // 载荷在第二段，Base64URL 先换成 atob 认的字符再解
     const parts = token.split('.')
     if (parts.length < 2)
       return null
@@ -40,6 +41,7 @@ function getSessionIdFromToken(token: string | null): string | null {
     return payload?.sid ?? null
   }
   catch {
+    // 解不开的令牌当作没有会话 ID
     return null
   }
 }
@@ -58,7 +60,9 @@ export function useSignalRIntegration() {
   let isListenersBound = false
   let reconnectTimer: ReturnType<typeof setInterval> | null = null
 
+  /** 会话被吊销或被别处登录挤下线：清掉登录状态，弹窗说明原因，确认后回登录页 */
   function handleForceLogout(payload: { reason?: string, targetSessionIds?: string[] }) {
+    // 弹窗已经开着，不再叠一个
     if (isHandlingForceLogout)
       return
 
@@ -127,6 +131,7 @@ export function useSignalRIntegration() {
     window.dispatchEvent(new CustomEvent(NOTIFICATION_RECEIVED_EVENT, { detail: payload }))
   }
 
+  /** 停掉兜底重连的定时器 */
   function clearReconnectTimer() {
     if (reconnectTimer) {
       clearInterval(reconnectTimer)
@@ -134,7 +139,9 @@ export function useSignalRIntegration() {
     }
   }
 
+  /** 没连上时起兜底重连：每隔一段时间试一次，直到连上 */
   function ensureReconnectTimer() {
+    // 已经在重连，或已登出不必再连
     if (reconnectTimer || !accessStore.accessToken) {
       return
     }
@@ -166,6 +173,7 @@ export function useSignalRIntegration() {
     }
   }
 
+  /** 订阅服务端推送；已订阅过就跳过，免得同一条推送处理两遍 */
   function setupListeners() {
     if (isListenersBound) {
       return
@@ -179,10 +187,12 @@ export function useSignalRIntegration() {
     isListenersBound = true
   }
 
+  /** 订阅并建立连接，没登录时什么也不做 */
   async function connect() {
     if (accessStore.accessToken) {
       setupListeners()
       await signalR.start()
+      // 连上就停掉兜底重连，没连上交给定时器接着试
       if (signalR.connected.value) {
         clearReconnectTimer()
       }
@@ -202,6 +212,7 @@ export function useSignalRIntegration() {
       else {
         clearReconnectTimer()
         await signalR.destroy()
+        // destroy 连同订阅一起清掉了，复位标记，下次登录才会重新订阅
         isListenersBound = false
       }
     },
@@ -211,6 +222,7 @@ export function useSignalRIntegration() {
   let realtimeHandle: ReturnType<typeof islandStatus> | null = null
   let realtimeLostTimer: ReturnType<typeof setTimeout> | null = null
 
+  /** 撤掉宽限计时：已恢复或已登出，不必再提示断开 */
   function clearRealtimeLostTimer() {
     if (realtimeLostTimer) {
       clearTimeout(realtimeLostTimer)
@@ -218,9 +230,11 @@ export function useSignalRIntegration() {
     }
   }
 
+  // 连接状态变化：连上收起断开提示，断开起兜底重连并开始宽限计时
   const stopConnectedWatch = watch(
     () => signalR.connected.value,
     (isConnected) => {
+      // 已登出：断开是正常的，撤掉计时与提示
       if (!accessStore.accessToken) {
         clearReconnectTimer()
         clearRealtimeLostTimer()
@@ -231,6 +245,7 @@ export function useSignalRIntegration() {
       if (isConnected) {
         clearReconnectTimer()
         clearRealtimeLostTimer()
+        // 断开提示已经出来了，换成「已恢复」
         if (realtimeHandle) {
           realtimeHandle.success(t('island.realtime_restored'))
           realtimeHandle = null
@@ -259,6 +274,7 @@ export function useSignalRIntegration() {
     void connect()
   })
 
+  // 布局卸载：停掉监听与定时器、收起断开提示，再断开连接
   onUnmounted(() => {
     stopTokenWatch()
     stopConnectedWatch()

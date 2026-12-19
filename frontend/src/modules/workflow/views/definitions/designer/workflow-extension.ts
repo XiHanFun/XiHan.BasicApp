@@ -45,6 +45,7 @@ export interface WorkflowExtensionOptions {
 
 type Context = FlowPropertyEditorContext
 
+/** 定义里声明的启动变量名，写得不对的项跳过 */
 function variableNames(value: unknown): string[] {
   if (!Array.isArray(value))
     return []
@@ -85,7 +86,9 @@ function codeHints(options: WorkflowExtensionOptions, code: string): string[] {
     : [readonlyTip]
 }
 
+/** 连线起点那个节点的常见办理结果，供条件一键填入 */
 function sourceOutcomes(options: WorkflowExtensionOptions, context: Context): readonly string[] {
+  // 同时选了几条连线时起点不同，不给建议
   if (context.target.length !== 1)
     return []
   const edge = context.target[0]!.value as unknown as FlowEdge
@@ -95,7 +98,9 @@ function sourceOutcomes(options: WorkflowExtensionOptions, context: Context): re
     : []
 }
 
+/** 建出装进设计器的扩展：校验规则、问题文案与各处的属性编辑器 */
 export function createWorkflowExtension(options: WorkflowExtensionOptions): FlowDesignerExtension {
+  /** 把 Vue 组件包成属性面板认的编辑器 */
   const editor = (render: (context: Context) => ReturnType<typeof h>) => createVuePropertyEditor(options.appContext, render)
   /** 流程元数据只显示当前值 */
   const metadata = (extra: (value: string) => Record<string, unknown> = () => ({})) => editor((context) => {
@@ -116,6 +121,7 @@ export function createWorkflowExtension(options: WorkflowExtensionOptions): Flow
       serverDiagnostics: options.serverDiagnostics,
     }),
     issueText: (issue) => {
+      // 后端给的问题自带已翻译的文案；其余按问题码取文案，不认识的交回设计器用它自己的
       if (issue.code === SERVER_DIAGNOSTIC_CODE)
         return String(issue.params?.message ?? '')
       const key = WORKFLOW_ISSUE_KEYS[issue.code]
@@ -130,6 +136,7 @@ export function createWorkflowExtension(options: WorkflowExtensionOptions): Flow
           'label': context.descriptor.label ?? '',
           'variables': knownVariables(options),
           'onUpdate:value': (rules: unknown) => {
+            // 没有规则时写 undefined，属性从节点上去掉；每改一次就提交成一步可撤销的修改
             context.setValue((rules ?? undefined) as Context['value'])
             context.commit()
           },

@@ -79,6 +79,7 @@ useHeaderSqueeze(headerRowEl, toolbarEl, breadcrumbRef, menuAreaRef)
 const hasBack = ref(false)
 const hasForward = ref(false)
 
+/** 按路由写进 history.state 的前后地址，判断能不能后退、前进 */
 function updateHistoryState() {
   const state = window.history.state
   hasBack.value = state?.back != null
@@ -109,12 +110,14 @@ const searchCompact = ref(false)
 /** 展开态比图标态多占的宽度：收起前量一次记住（文案随语言变，不能写死） */
 const searchExpandedGain = ref(0)
 
+/** 横向菜单量完内容与空档后，决定命令面板收成图标还是铺开 */
 function onTopMenuFitChange(metrics: { content: number, available: number }) {
   // 窄屏（<lg）横向菜单整条不显示，没有要让的对象，命令面板照常铺开
   if (metrics.available <= 0) {
     searchCompact.value = false
     return
   }
+  // 此刻铺开着：先量出收起能省多少宽度，菜单装不下就收起
   if (!searchCompact.value) {
     const trigger = document.querySelector<HTMLElement>('header .search-trigger')
     if (trigger) {
@@ -123,6 +126,7 @@ function onTopMenuFitChange(metrics: { content: number, available: number }) {
     searchCompact.value = metrics.content > metrics.available
     return
   }
+  // 此刻收着：富余的宽度放得回铺开态才铺开
   if (metrics.available - metrics.content >= searchExpandedGain.value + SEARCH_RESTORE_SPARE) {
     searchCompact.value = false
   }
@@ -135,12 +139,14 @@ watch(showTopMenu, (value) => {
   }
 })
 
+/** 拆分菜单的布局：顶栏只放一级目录，下级由侧栏展示 */
 const isSplitMode = computed(
   () => (appStore.navigationSplit && isMixedNavLayout.value) || isHeaderMixedLayout.value,
 )
 
 const topMenuSource = computed<LayoutRouteRecord[]>(() => baseMenuSource.value)
 
+/** 没带图标集前缀的按 lucide 认，空的原样返回 */
 function resolveIcon(icon: string) {
   if (!icon)
     return icon
@@ -149,12 +155,14 @@ function resolveIcon(icon: string) {
     : `lucide:${icon}`
 }
 
+/** 菜单项图标的渲染函数 */
 function renderRouteIcon(icon: string) {
   return () => h(Icon, {
     icon: resolveIcon(icon),
   })
 }
 
+/** 菜单标题是 i18n 键就翻译，不是原样显示 */
 function translateMenuTitle(title: string, _fallback: string) {
   return te(title)
     ? t(title)
@@ -174,12 +182,14 @@ const topMenuOptions = computed<AppMenuOption[]>(() => {
       style: 'opacity:0.5;flex-shrink:0',
     }),
   })
+  // 下级归侧栏，顶栏的入口不带子菜单
   if (isSplitMode.value) {
     return options.map(item => ({ ...item, children: undefined }))
   }
   return options
 })
 
+/** 顶栏高亮的入口：拆分布局取当前页所在的一级目录，其余布局取路由自己的菜单路径 */
 const topMenuActive = computed(() => {
   if (!isSplitMode.value) {
     return String(route.meta?.activePath || route.path || '')
@@ -190,6 +200,7 @@ const topMenuActive = computed(() => {
   )
 })
 
+/** 面包屑各层，每层带上同级页面供下拉切换；只有一层时可按偏好整条不显示 */
 const breadcrumbs = computed(() => {
   const matched = route.matched.filter(item => item.meta?.title && !item.meta?.hidden)
   if (appStore.breadcrumbHideOnlyOne && matched.length <= 1) {
@@ -269,7 +280,6 @@ const userOptions = computed<AppDropdownOption[]>(() => [
         },
       ]
     : []),
-  // 能否发起模仿由服务端判定后随用户信息下发；模仿态下服务端恒返回 false，此时只出「退出模仿」
   // 切换本会话激活的角色；模仿态的会话服务端不让切，这里也不出
   ...(!userStore.userInfo?.isImpersonating && appContext.apis.sessionRoleApi
     ? [
@@ -280,6 +290,7 @@ const userOptions = computed<AppDropdownOption[]>(() => [
         },
       ]
     : []),
+  // 能否发起模仿由服务端判定后随用户信息下发；模仿态下服务端恒返回 false，此时只出「退出模仿」
   ...(userStore.userInfo?.canImpersonate
     ? [
         {
@@ -337,6 +348,7 @@ const userOptions = computed<AppDropdownOption[]>(() => [
   },
 ])
 
+/** 用户菜单各项的动作：退出、跳转、开对话框、锁屏 */
 async function handleUserAction(key: string) {
   if (key === 'logout') {
     await authStore.logout()
@@ -358,6 +370,7 @@ async function handleUserAction(key: string) {
     showSwitchRolesDialog.value = true
     return
   }
+  // 退出模仿成功会整页重建，只有失败才留在这里提示
   if (key === 'stop-impersonation') {
     try {
       await authStore.stopImpersonation()
@@ -372,27 +385,33 @@ async function handleUserAction(key: string) {
   }
 }
 
+/** 切换明暗，动画从点击处扩散 */
 function handleThemeToggle(event: MouseEvent) {
   toggleThemeWithTransition(event)
 }
 
+/** 点面包屑的某一层或它的同级页面，跳过去 */
 function handleBreadcrumbSelect(path: string) {
   if (path && path !== route.path) {
     router.push(path)
   }
 }
 
+/** 点横向菜单的入口 */
 function handleTopMenuSelect(path: string) {
   if (!path || path === route.path) {
     return
   }
+  // 外链另开窗口，不走路由
   if (openExternalIfMatch(path)) {
     return
   }
+  // 没有拆分：入口就是页面，直接去
   if (!isSplitMode.value) {
     router.push(path)
     return
   }
+  // 拆分布局：入口是一级目录，去它下面第一个能到的页面，侧栏随之换成它的下级
   const rootMenu = topMenuSource.value.find(item => resolveFullPath(item.path) === path)
   if (!rootMenu) {
     return
@@ -408,6 +427,7 @@ function handleReloadPage() {
   window.location.reload()
 }
 
+/** 打开偏好设置抽屉 */
 function openPreferenceDrawer() {
   layoutBridgeStore.requestOpenPreferenceDrawer()
 }
@@ -416,6 +436,7 @@ function openPreferenceDrawer() {
 const NOTIFICATION_RECEIVED_EVENT = 'xihan:notification-received'
 let signalRThrottleTimer: ReturnType<typeof setTimeout> | null = null
 
+/** 拉取站内信列表；没有登录用户时不拉 */
 async function loadNotifications() {
   const userId = userStore.userInfo?.basicId
   if (!userId)
@@ -447,6 +468,7 @@ async function loadNotifications() {
   }
 }
 
+/** 标记一条已读：先在界面上生效，失败再还原 */
 async function handleNotificationMarkRead(id: string) {
   const userId = userStore.userInfo?.basicId
   if (!userId)
@@ -459,6 +481,7 @@ async function handleNotificationMarkRead(id: string) {
     await appContext.apis.userInboxApi.markRead(id, userId, userStore.userInfo?.tenantId)
   }
   catch {
+    // 没标成：放回原来的状态与阅读时间
     if (prev && prevStatus !== undefined) {
       prev.notificationStatus = prevStatus
       prev.readTime = prevReadTime
@@ -466,6 +489,7 @@ async function handleNotificationMarkRead(id: string) {
   }
 }
 
+/** 确认一条需确认的通知：先在界面上生效，失败就重新拉取 */
 async function handleNotificationConfirm(id: string) {
   const userId = userStore.userInfo?.basicId
   if (!userId)
@@ -479,6 +503,7 @@ async function handleNotificationConfirm(id: string) {
   }
 }
 
+/** 全部标为已读：先记下未读的几条，失败时逐条还原 */
 async function handleNotificationMarkAllRead() {
   const userId = userStore.userInfo?.basicId
   if (!userId)
@@ -491,6 +516,7 @@ async function handleNotificationMarkAllRead() {
     await appContext.apis.userInboxApi.markAllRead(userId, userStore.userInfo?.tenantId)
   }
   catch {
+    // 没标成：等待期间列表可能重拉过，按 id 找还在的逐条放回
     for (const s of snapshot) {
       const item = notificationStore.items.find(n => n.basicId === s.id)
       if (item) {
@@ -501,13 +527,14 @@ async function handleNotificationMarkAllRead() {
   }
 }
 
+/** 去站内信页面；应用没注册这个页面就不跳 */
 function handleNotificationViewAll() {
   if (appContext.shellRoutes.inbox) {
     router.push(appContext.shellRoutes.inbox)
   }
 }
 
-// SignalR 推送节流：2 秒内多次推送只触发一次全量刷新
+/** 收到实时推送：2 秒内来多少条都只全量重拉一次 */
 function handleSignalRNotification() {
   if (signalRThrottleTimer)
     return
@@ -517,10 +544,12 @@ function handleSignalRNotification() {
   }, 2000)
 }
 
+/** 按浏览器的实际状态更新，按 Esc 退出全屏时图标也跟着变 */
 function syncFullscreenState() {
   isFullscreen.value = Boolean(document.fullscreenElement)
 }
 
+/** 进入或退出全屏 */
 function toggleFullscreen() {
   if (document.fullscreenElement) {
     document.exitFullscreen()
@@ -539,12 +568,14 @@ onMounted(() => {
   window.addEventListener(NOTIFICATION_RECEIVED_EVENT, handleSignalRNotification)
 })
 
+// 卸载：摘掉挂载时加的监听
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', syncFullscreenState)
   window.removeEventListener('popstate', updateHistoryState)
   window.removeEventListener(NOTIFICATION_RECEIVED_EVENT, handleSignalRNotification)
 })
 
+// 换了页面重新判断能不能后退、前进；等这次导航写完 history 再看
 watch(() => route.fullPath, () => {
   nextTick(() => updateHistoryState())
 })

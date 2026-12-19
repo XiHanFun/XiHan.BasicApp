@@ -101,12 +101,14 @@ const layoutPresets = computed(() => [
   },
 ])
 
+/** 清空本机存储（偏好等都在内）并退出登录 */
 async function clearAndLogout() {
   localStorage.clear()
   sessionStorage.clear()
   await authStore.logout()
 }
 
+/** 把当前偏好以 JSON 复制到剪贴板 */
 async function copyPreferences() {
   try {
     await navigator.clipboard.writeText(JSON.stringify(appStore.$state, null, 2))
@@ -117,6 +119,7 @@ async function copyPreferences() {
   }
 }
 
+/** 偏好恢复默认 */
 function resetPreferences() {
   // 草稿模式下仅把内存值恢复默认（实时预览），需点击「保存」才落地；关闭不保存则还原
   appStore.resetPreferences()
@@ -129,14 +132,17 @@ function savePreferences() {
   toast.success(t('preference.drawer.save_success'))
 }
 
+/** 打开抽屉 */
 function openDrawer() {
   visible.value = true
 }
 
+/** 收到 window 上的打开事件时转成 store 请求，与别的入口走同一条路 */
 function handleOpenPreferenceDrawer() {
   layoutBridgeStore.requestOpenPreferenceDrawer()
 }
 
+/** 切换明暗模式，动画从被点的卡片扩散 */
 function handleThemeModeChange(
   value: 'light' | 'dark' | 'auto',
   origin?: { clientX: number, clientY: number },
@@ -146,10 +152,12 @@ function handleThemeModeChange(
   animateThemeTransition(value, origin)
 }
 
+/** 换布局 */
 function handleLayoutModeChange(value: string) {
   layoutMode.value = value
 }
 
+/** 内容区在定宽与铺满之间切换 */
 function handleContentModeChange(value: 'fixed' | 'fluid') {
   contentMode.value = value
 }
@@ -164,6 +172,7 @@ onUnmounted(() => {
   appStore.discardPreferenceDraft()
 })
 
+// 各处入口都只让请求序号加一，序号一变就打开
 watch(
   () => layoutBridgeStore.preferenceDrawerVersion,
   () => {

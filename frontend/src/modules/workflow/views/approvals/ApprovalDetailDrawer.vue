@@ -52,13 +52,18 @@ const { t } = useI18n()
 
 const loading = ref(false)
 const detail = ref<ApprovalDetail | null>(null)
+/** 审批业务登记的单据组件；没装对应模块为 null */
 const formComponent = shallowRef<Component | null>(null)
+/** 单据组件的实例，暴露了 getVariables 的随办理提交附加变量 */
 const formRef = ref<{ getVariables?: () => Record<string, unknown> } | null>(null)
+/** 没有审批业务时，流程绑定表单的实例 */
 const approvalFormRef = ref<InstanceType<typeof ApprovalFormPanel> | null>(null)
+/** 业务单据的数据；后端没给为 null */
 const formData = ref<unknown>(null)
 
 const comment = ref('')
 const submitting = ref(false)
+/** 办理区正展开哪一种：none 是办理按钮，其余是转办、加签、减签、退回的小表单 */
 const mode = ref<'none' | 'transfer' | 'addSign' | 'removeSign' | 'return'>('none')
 const transferTarget = ref<string | null>(null)
 const addSignUsers = ref<string[]>([])
@@ -110,9 +115,11 @@ function resolveForm(path: string): Component | null {
   }
 }
 
+/** 取这条流程的详情，连同业务单据的组件 */
 async function load() {
   if (!props.instanceId)
     return
+  // 先清掉上一条的内容与填到一半的办理输入
   loading.value = true
   detail.value = null
   formComponent.value = null
@@ -124,6 +131,7 @@ async function load() {
   try {
     const result = await approvals.get({ id: props.instanceId, taskId: props.taskId ?? null })
     detail.value = result
+    // 审批业务的单据用业务自己的组件渲染；别的流程交给 ApprovalFormPanel
     if (result.business) {
       formData.value = result.business.data
         ? JSON.parse(result.business.data) as unknown
@@ -135,6 +143,7 @@ async function load() {
   }
   catch (error) {
     toast.danger((error as Error)?.message || t('workflow.approvals.err_load'))
+    // 取不到详情就没有可看的，提示后收起抽屉
     open.value = false
   }
   finally {
@@ -142,20 +151,24 @@ async function load() {
   }
 }
 
+// 打开抽屉，或开着时换了流程、换了待办，都重新取
 watch(() => [open.value, props.instanceId, props.taskId] as const, ([isOpen]) => {
   if (isOpen)
     void load()
 }, { immediate: true })
 
+/** 办完一件：通知列表刷新并收起抽屉 */
 function finish() {
   emit('changed')
   open.value = false
 }
 
+/** 按选定的结果办理待办，连同意见与单据里填的内容一起提交 */
 async function complete(outcome: string) {
   const task = detail.value?.task
   if (!task)
     return
+  // 业务单据自己决定交什么，流程表单只交本节点可写的字段
   const variables = detail.value?.business
     ? formRef.value?.getVariables?.()
     : approvalFormRef.value?.getVariables(outcome)
@@ -172,6 +185,7 @@ async function complete(outcome: string) {
         ? JSON.stringify(variables)
         : null,
     })
+    // 办理已经生效，是流程往下走时出了故障：提醒一句，照样收起
     if (result.faultMessage) {
       toast.warning(t('workflow.approvals.warn_faulted', { message: result.faultMessage }))
     }
@@ -190,11 +204,13 @@ async function complete(outcome: string) {
   }
 }
 
+/** 把待办转给别人办 */
 async function transfer() {
   const task = detail.value?.task
   if (!task)
     return
   const targetUserId = transferTarget.value
+  // 没选转办对象，错误已显示在字段下方
   if (!handleFieldErrors.check() || !targetUserId)
     return
   submitting.value = true
@@ -211,10 +227,12 @@ async function transfer() {
   }
 }
 
+/** 加签：给这个节点再加几位受理人 */
 async function addSign() {
   const task = detail.value?.task
   if (!task)
     return
+  // 没选加签的人，错误已显示在字段下方
   if (!handleFieldErrors.check())
     return
   submitting.value = true
@@ -231,10 +249,12 @@ async function addSign() {
   }
 }
 
+/** 减签：去掉这个节点上还没办理的受理人 */
 async function removeSign() {
   const task = detail.value?.task
   if (!task)
     return
+  // 没选要减的人，错误已显示在字段下方
   if (!handleFieldErrors.check())
     return
   submitting.value = true
@@ -251,6 +271,7 @@ async function removeSign() {
   }
 }
 
+/** 发起人改过被退回的单据后重新提交 */
 async function resubmit() {
   const task = detail.value?.task
   if (!task)
@@ -270,6 +291,7 @@ async function resubmit() {
         ? JSON.stringify(variables)
         : null,
     })
+    // 提交已经生效，是流程往下走时出了故障
     if (result.faultMessage)
       toast.warning(t('workflow.approvals.warn_faulted', { message: result.faultMessage }))
     else
@@ -284,12 +306,14 @@ async function resubmit() {
   }
 }
 
+/** 撤销自己最近的审批意见，那个节点还在等、或下一步还没人办理时才行 */
 async function revoke() {
   if (!detail.value)
     return
   submitting.value = true
   try {
     const result = await approvals.revoke({ id: detail.value.instanceId, comment: null })
+    // 撤销已经生效，是流程往下走时出了故障
     if (result.faultMessage)
       toast.warning(t('workflow.approvals.warn_faulted', { message: result.faultMessage }))
     else
@@ -304,6 +328,7 @@ async function revoke() {
   }
 }
 
+/** 催办当前的待办人，抽屉留着 */
 async function urge() {
   if (!detail.value)
     return
@@ -315,6 +340,7 @@ async function urge() {
     emit('changed')
     // 只刷新轨迹，单据与办理区不动
     const fresh = await approvals.get({ id: instanceId, taskId: props.taskId ?? null })
+    // 取回期间换看了别的流程，就不写进去
     if (detail.value?.instanceId === instanceId)
       detail.value = { ...detail.value, timeline: fresh.timeline, canUrge: fresh.canUrge }
   }
@@ -326,6 +352,7 @@ async function urge() {
   }
 }
 
+/** 发起人撤回整条流程，可附理由 */
 async function withdraw() {
   if (!detail.value)
     return

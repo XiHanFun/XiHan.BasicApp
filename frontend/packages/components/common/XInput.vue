@@ -114,10 +114,12 @@ const el = computed<HTMLInputElement | HTMLTextAreaElement | null>(
   () => hostEl.value?.querySelector('input, textarea') ?? null,
 )
 
+/** 聚焦到输入框，供调用方程序化调用 */
 function focus() {
   el.value?.focus()
 }
 
+/** 让输入框失焦 */
 function blur() {
   el.value?.blur()
 }
@@ -138,6 +140,7 @@ function isEscapeClear(event: KeyboardEvent): boolean {
  */
 function onTextKeydown(event: KeyboardEvent, canClear: boolean) {
   if (isEscapeClear(event)) {
+    // 清空由组件库做完了，这里只补报一次
     if (canClear)
       emit('clear')
     return
@@ -158,6 +161,7 @@ function onPasswordKeydown(event: KeyboardEvent) {
   if (!isEscapeClear(event) || !props.clearable)
     return
   const input = event.currentTarget as HTMLInputElement
+  // 禁用、只读或本来就是空的，没有可清的
   if (input.disabled || input.readOnly || input.value === '')
     return
   event.preventDefault()

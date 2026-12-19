@@ -112,6 +112,7 @@ const pageSizes = computed(() =>
     ? props.pagination.pageSizes
     : [props.pagination?.pageSize ?? 20])
 
+/** 行的键：按 rowKey 取那个字段，给的是函数就交给它算 */
 function keyOf(row: T): string {
   return typeof props.rowKey === 'function'
     ? props.rowKey(row)
@@ -182,6 +183,7 @@ function onSelectionChange(selection: TableSelection) {
     : selection
 }
 
+/** 单元格内容：列自带 render 就用它，否则取同名字段的原值 */
 function cellContent(column: XDataTableColumn<T>, row: T, index: number): VNodeChild {
   return column.render
     ? column.render(row, index)

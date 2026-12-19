@@ -29,6 +29,7 @@ const { data, loading, error } = useWidgetData(props.widget.dataKey)
 const items = computed(() => data.value?.items ?? [])
 const total = computed(() => data.value?.value ?? null)
 
+/** 点开一条，没带链接的去「查看全部」那一页 */
 function open(link?: string | null) {
   void router.push(link || props.widget.moreLink)
 }

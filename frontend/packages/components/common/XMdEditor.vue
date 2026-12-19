@@ -80,10 +80,12 @@ const resolvedLanguage = computed<'zh-CN' | 'en-US'>(
     : 'en-US'),
 )
 
+/** 编辑器里触发保存：把当前内容交给调用方 */
 function handleSave(val: string) {
   emit('save', val)
 }
 
+/** 选了图片：文件与回填地址的回调一并交给调用方去上传 */
 function handleUploadImg(files: File[], callback: (urls: string[]) => void) {
   emit('uploadImg', files, callback)
 }

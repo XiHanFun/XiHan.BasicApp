@@ -32,7 +32,9 @@ const emit = defineEmits<{
   'update:value': [value: string | string[] | null]
 }>()
 
+/** 已选用户的选项，换一批候选也不丢 */
 const selectedOptions = ref<DirectoryOption[]>([])
+/** 最近一次检索到的候选 */
 const searchOptions = ref<DirectoryOption[]>([])
 const loading = ref(false)
 
@@ -44,6 +46,7 @@ const selectedIds = computed(() => {
     : [props.value]
 })
 
+/** 下拉里的选项：已选的在前、候选在后，按用户主键去重 */
 const options = computed(() => {
   const merged = new Map<string, DirectoryOption>()
   for (const option of [
@@ -56,14 +59,17 @@ const options = computed(() => {
   ]
 })
 
+/** 把已选用户的名字补齐 */
 async function syncSelected() {
   const missing = selectedIds.value.filter(id => !selectedOptions.value.some(option => option.value === id))
+  // 都念得出名字了，不用再取
   if (missing.length === 0)
     return
   const users = await resolveUsers(selectedIds.value)
   selectedOptions.value = users.map(toUserOption)
 }
 
+/** 按关键字换一批候选，空关键字即取最前的一批 */
 async function onSearch(keyword: string) {
   loading.value = true
   try {
@@ -74,6 +80,7 @@ async function onSearch(keyword: string) {
   }
 }
 
+/** 选择变化后按单选或多选的形态交回，一个都没选时交 null */
 function onUpdate(value: string | number | Array<string | number> | null) {
   if (props.multiple) {
     const list = Array.isArray(value)
@@ -89,10 +96,12 @@ function onUpdate(value: string | number | Array<string | number> | null) {
     : String(value))
 }
 
+// 外面换了已选用户（如打开另一条规则）时补名字
 watch(selectedIds, () => {
   void syncSelected()
 })
 
+// 挂载时回显已选的，并先备好一批候选
 onMounted(() => {
   void syncSelected()
   void onSearch('')

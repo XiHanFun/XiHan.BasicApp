@@ -38,10 +38,12 @@ export type JobRow = JobResponse & {
 
 /** 由运行中、暂停与上次结果推出列上的运行状态 */
 export function deriveRunStatus(job: Pick<JobResponse, 'last' | 'paused' | 'runningCount'>): JobRunStatus {
+  // 正在运行优先：暂停只管以后不再触发，不影响正在跑的
   if (job.runningCount > 0)
     return 'Running'
   if (job.paused)
     return 'Paused'
+  // 一次都没跑过
   if (!job.last)
     return 'Pending'
   return job.last.succeeded ? 'Success' : 'Failed'
@@ -55,6 +57,7 @@ export function jobGroup(name: string): null | string {
     : null
 }
 
+/** 作业 → 列表行，补上分组、触发类型、运行状态与累计执行次数 */
 export function toJobRow(job: JobResponse): JobRow {
   return {
     ...job,
@@ -92,6 +95,7 @@ export function kindOptions(t: Translate): { label: string, value: JobScheduleKi
   }))
 }
 
+/** 运行状态的文案 */
 export function runStatusLabel(t: Translate, status: JobRunStatus): string {
   switch (status) {
     case 'Running': return t('maintenance.jobs.run_running')
@@ -133,6 +137,7 @@ export function runStatusFilters(value: unknown): PageFilter[] {
       { field: 'paused', operator: 'eq', value: 'true' },
       { field: 'running', operator: 'eq', value: 'false' },
     ]
+    // 后端筛不了的状态直接报错，不悄悄当作没筛
     default: throw new Error(`运行状态 ${String(value)} 没有对应的后端筛选`)
   }
 }
@@ -215,6 +220,7 @@ export function runStateTone(state: JobRunState): Tone {
   }
 }
 
+/** 执行日志里运行状态筛选的选项 */
 export function runStateOptions(t: Translate): { label: string, value: JobRunState }[] {
   return ([
     'Running',
@@ -238,6 +244,7 @@ export function runTriggerLabel(t: Translate, trigger: JobTrigger): string {
   }
 }
 
+/** 触发器状态的文案 */
 export function triggerStateLabel(t: Translate, state: TriggerState): string {
   switch (state) {
     case 'Paused': return t('maintenance.jobs.trigger_states.paused')
@@ -290,6 +297,7 @@ export const JOB_QUERY: PageQueryMapping = {
 
 /** SchemaPage 的查询 → jobs.list 的分页请求 */
 export function toJobsRequest(params: SchemaQueryParams): PageRequest {
+  // 运行状态单独换算成 running / paused 两条，不按普通字段下发
   const { runState, ...filters } = params.filters
   const request = toPageRequest({ ...params, filters }, JOB_QUERY)
   request.filters.push(...runStatusFilters(runState))
@@ -316,6 +324,7 @@ export function jobResource(): SchemaResource<JobRow> {
         lastRunAt: 'last.startedAt',
       },
     }),
+    /** 启停即恢复 / 暂停；逐项失败翻成文案抛出 */
     updateStatus: async (id, enabled) => {
       const request = {
         ids: [
@@ -372,6 +381,7 @@ export interface ScheduleForm {
 /** 修改计划弹窗的初值：Cron 拆成表达式与时区，其余取计划的文本写法 */
 export function scheduleFormOf(job: Pick<JobResponse, 'triggers'>): ScheduleForm {
   const trigger = job.triggers[0]
+  // 还没有触发器，从空白填起
   if (!trigger)
     return { expression: '', timeZone: '' }
   if (trigger.kind === 'Cron' && trigger.cron)
@@ -428,6 +438,7 @@ export async function restoreJobs(names: readonly string[]): Promise<void> {
 
 /** 间隔秒数写成 `every [d.]hh:mm:ss`，后端按 TimeSpan 的 c 格式解析 */
 export function intervalExpression(seconds: number): string {
+  // 至少一秒，小数舍去
   const total = Math.max(1, Math.floor(seconds))
   const days = Math.floor(total / 86400)
   const pad = (value: number) => String(value).padStart(2, '0')
@@ -480,6 +491,7 @@ export function blankRetry(): RetryForm {
 /** 修改弹窗的初值：int64 统一按 Number 读；不重试时间隔取缺省，便于勾上重试 */
 export function retryFormOf(job: Pick<JobResponse, 'retry' | 'timeoutSeconds'>): RetryForm {
   const retry = job.retry
+  /** int64 换成数字，没有为空 */
   const seconds = (value: null | number | undefined) => (value === null || value === undefined
     ? null
     : Number(value))
@@ -512,6 +524,7 @@ export function retryProblems(t: Translate, form: RetryForm): FieldProblems<Retr
 
 /** 请求里的重试与时限：不重试只发时限；等待上限只对指数退避有意义 */
 function retryParts(form: RetryForm): Pick<RequestOf<'jobs.create'>, 'maxRetries' | 'retryBackoff' | 'retryDelaySeconds' | 'retryMaxDelaySeconds' | 'timeoutSeconds'> {
+  // 不重试：间隔、等待方式与上限都不带
   if (form.maxRetries === null || form.retryDelaySeconds === null)
     return { timeoutSeconds: form.timeoutSeconds, maxRetries: null }
   return {
@@ -631,6 +644,7 @@ function filledHeaders(rows: HttpHeaderRow[]): HttpHeaderRow[] {
 export function httpCallData(form: HttpCallForm): string {
   const headers: Record<string, string> = {}
   const secretHeaders: Record<string, string> = {}
+  // 密钥与明文分开放：后端只加密 secretHeaders 里的
   for (const row of filledHeaders(form.headers))
     (row.secret ? secretHeaders : headers)[row.name.trim()] = row.value
   const body = httpCallHasBody(form.method) && form.body.trim()
@@ -679,6 +693,7 @@ export type HttpCallField = 'httpHeaders' | 'httpUrl'
 export function httpCallProblems(t: Translate, form: HttpCallForm): FieldProblems<HttpCallField> {
   const url = form.url.trim()
   const rows = filledHeaders(form.headers)
+  // 请求头名不分大小写，按小写查重复
   const names = rows.map(row => row.name.trim().toLowerCase())
   return {
     httpUrl: url
@@ -824,6 +839,7 @@ export interface JobRunsQuery {
   keyword: string
 }
 
+/** 执行日志的分页请求：限定这个作业，填了的条件才带上 */
 export function toJobRunsRequest(query: JobRunsQuery): PageRequest {
   const filters: PageFilter[] = [
     { field: 'job', operator: 'eq', value: query.job },
@@ -852,6 +868,7 @@ export function toJobRunsRequest(query: JobRunsQuery): PageRequest {
   }
 }
 
+/** 取一页执行日志，总数换成数字 */
 export async function listJobRuns(query: JobRunsQuery): Promise<{ items: JobRunRow[], total: number }> {
   const result = await jobRunsApi.list(toJobRunsRequest(query))
   return {

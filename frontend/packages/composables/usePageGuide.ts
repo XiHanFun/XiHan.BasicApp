@@ -17,10 +17,12 @@ export function usePageGuide(guide: PageGuide): void {
     return
   const store = useGuideStore()
   let release: (() => void) | null = null
+  /** 登记本页的引导；挂载与激活会接连触发，先撤掉上一次的 */
   function register(): void {
     release?.()
     release = store.registerPage(guide)
   }
+  /** 撤掉登记 */
   function unregister(): void {
     release?.()
     release = null

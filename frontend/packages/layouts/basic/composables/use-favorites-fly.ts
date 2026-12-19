@@ -28,6 +28,7 @@ export function useFavoritesPulse() {
   return pulseTick
 }
 
+/** 让收藏夹按钮抖一下 */
 function triggerPulse(): void {
   pulseTick.value += 1
 }
@@ -48,6 +49,7 @@ export function flyToFavorites(source: DOMRect | null, payload: FlyPayload): voi
     return
   }
 
+  // 从标签中心飞到收藏夹按钮中心
   const targetRect = target.getBoundingClientRect()
   const sx = source.left + source.width / 2
   const sy = source.top + source.height / 2
@@ -80,6 +82,7 @@ export function flyToFavorites(source: DOMRect | null, payload: FlyPayload): voi
   } as Partial<CSSStyleDeclaration>)
   document.body.appendChild(ghost)
 
+  // 先抬高一点再落下，边飞边缩小变淡
   const animation = ghost.animate(
     [
       { transform: 'translate(-50%, -50%) translate(0px, 0px) scale(1)', opacity: 1, offset: 0 },
@@ -98,6 +101,7 @@ export function flyToFavorites(source: DOMRect | null, payload: FlyPayload): voi
   )
 
   let pulsed = false
+  /** 飞到了或动画被取消：抖一次按钮并撤掉药丸 */
   const finish = () => {
     if (!pulsed) {
       pulsed = true

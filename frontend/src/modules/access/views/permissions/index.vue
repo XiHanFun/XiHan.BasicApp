@@ -22,6 +22,7 @@ const resource = permissionsResource()
 // SchemaPage 的行类型在框架边界放宽（Record）：回调里按本页的行类型取用
 const asRow = (row: object) => row as PermissionRow
 
+/** 作用侧的名称 */
 function scopeLabel(scope: PermissionScope): string {
   switch (scope) {
     case 'Platform': return t('access.permissions.scopes.platform')
@@ -30,6 +31,7 @@ function scopeLabel(scope: PermissionScope): string {
   }
 }
 
+/** 作用侧的标签色调 */
 function scopeTone(scope: PermissionScope): 'brand' | 'info' | 'neutral' {
   switch (scope) {
     case 'Platform': return 'brand'
@@ -173,6 +175,7 @@ const schema = computed<PageSchema>(() => ({
 const trialVisible = ref(false)
 const inventoryVisible = ref(false)
 
+/** 打开条件试算或条件盘点的抽屉 */
 function onAction(payload: SchemaActionPayload) {
   if (payload.key === 'conditionTrial')
     trialVisible.value = true

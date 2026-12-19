@@ -34,15 +34,17 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+// 进页先取实体目录：实体、字段的显示名与下拉都从它来
 onMounted(() => {
   catalog.load().catch((error: unknown) => toast.danger((error as Error).message || t('access.field_security.msg_load_entities_failed')))
 })
 
-// 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
+/** 读取方式的名称；枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对 */
 function strategyLabel(strategy: FieldMaskStrategy): string {
   switch (strategy) {
     case 'None': return t('access.field_security.strategies.none')
@@ -54,6 +56,7 @@ function strategyLabel(strategy: FieldMaskStrategy): string {
   }
 }
 
+/** 目标类型的名称 */
 function targetKindLabel(kind: FieldTargetKind): string {
   switch (kind) {
     case 'User': return t('access.field_security.target_kinds.user')
@@ -62,6 +65,7 @@ function targetKindLabel(kind: FieldTargetKind): string {
   }
 }
 
+/** 规则状态的名称 */
 function statusLabel(status: FieldRuleStatus): string {
   return status === 'Disabled'
     ? t('access.field_security.statuses.disabled')
@@ -75,6 +79,7 @@ function titleOf(key: string, fallback: string): string {
     : fallback
 }
 
+/** 实体显示名；目录里没有这个实体为 null，由调用处决定显示什么 */
 function entityTitle(code: string): string | null {
   const entity = catalog.find(code)
   return entity
@@ -90,6 +95,7 @@ function fieldLabel(field: { titleKey: string, name: string }): string {
     : field.name
 }
 
+/** 字段显示名；目录里没有这个字段为 null，由调用处决定显示什么 */
 function fieldTitle(code: string, name: string): string | null {
   const field = catalog.find(code)?.fields.find(item => item.name === name)
   return field
@@ -102,6 +108,7 @@ function ruleName(row: FieldRuleRow): string {
   return [entityTitle(row.entity) ?? row.entity, fieldTitle(row.entity, row.field) ?? row.field].join(' · ')
 }
 
+/** 读取方式的一句话：部分脱敏带上保留位数，替换文字带上显示的内容，其余只写名称 */
 function strategySummary(row: FieldRuleRow): string {
   const label = strategyLabel(row.strategy)
   if (row.strategy === 'PartialMask')
@@ -320,6 +327,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 操作钮的分发；行操作要带着行才做 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -346,10 +354,12 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 按关键字检索规则目标的候选 */
 function onSearchTargets(keyword: string) {
   editor.searchTargets(keyword).catch((error: unknown) => toast.danger((error as Error).message || t('access.field_security.msg_load_target_failed')))
 }
 
+/** 保存规则；校验不过不提交，失败时弹窗留着让用户改 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
@@ -363,6 +373,7 @@ async function onSubmit() {
   }
 }
 
+/** 删除规则；确认框由行操作弹出 */
 async function removeRow(row: FieldRuleRow) {
   try {
     await resource.remove?.(row.id)
@@ -374,6 +385,7 @@ async function removeRow(row: FieldRuleRow) {
   }
 }
 
+/** 启用或停用规则 */
 async function toggleStatus(row: FieldRuleRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')

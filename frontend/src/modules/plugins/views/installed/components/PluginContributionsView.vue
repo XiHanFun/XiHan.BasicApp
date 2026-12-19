@@ -27,6 +27,7 @@ type PermissionRow = PluginContributions['permissions'][number]
 type PageRow = PluginContributions['pages'][number]
 type Scope = PermissionRow['scope']
 
+/** 权限码用在哪一侧：平台、租户或两侧都有 */
 function scopeLabel(scope: Scope): string {
   switch (scope) {
     case 'Platform': return t('plugins.installed.scopes.platform')

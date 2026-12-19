@@ -21,6 +21,7 @@ const { t } = useI18n()
 const resource = pluginsResource()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取列表，安装、升级、启停与卸载后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -187,12 +188,15 @@ const detailId = ref<string | null>(null)
 const deleteOpen = ref(false)
 const deleting = ref<PluginRow | null>(null)
 
+/** 分发页面与行操作；启停 SchemaPage 已先确认过，卸载另开对话框列出影响再确认 */
 function onAction(payload: SchemaActionPayload) {
+  // 安装是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
   switch (payload.key) {
     case 'install':
+      // 安装与升级共用一个向导，没给插件就是安装
       upgrading.value = null
       wizardOpen.value = true
       break
@@ -221,6 +225,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 切换插件的启停 */
 async function toggle(row: PluginRow) {
   try {
     await resource.updateStatus?.(row.id, !row.isEnabled)
@@ -230,10 +235,12 @@ async function toggle(row: PluginRow) {
     toast.danger((error as Error).message || t('common.messages.status_failed'))
   }
   finally {
+    // 启用成功也可能加载不了，错误码记在插件上，重取后列表里看得到
     reload()
   }
 }
 
+/** 卸载完成：提示并刷新列表 */
 function onDeleted() {
   toast.success(t('common.messages.delete_success'))
   reload()

@@ -51,6 +51,7 @@ export interface GrantConditionTarget {
 
 /** 主体的绑定转成条件抽屉的条目（按权限码排，同码先授予后拒绝） */
 export function toGrantConditionTargets(result: PermissionConditionsResult, nameOf: PermissionNameOf): GrantConditionTarget[] {
+  // 先数出每条绑定上有几条子句：同一权限码的授予与拒绝分开算
   const counts = new Map<string, number>()
   for (const condition of result.conditions) {
     const key = `${condition.permission}:${condition.action}`
@@ -66,6 +67,7 @@ export function toGrantConditionTargets(result: PermissionConditionsResult, name
       action: binding.action,
       conditionCount: counts.get(`${binding.permission}:${binding.action}`) ?? 0,
     }))
+    // Grant 的字母序在 Deny 之后，动作倒着排才是先授予后拒绝
     .sort((left, right) => left.permission.localeCompare(right.permission) || left.action.localeCompare(right.action) * -1)
 }
 
@@ -82,6 +84,7 @@ export function groupConditions(conditions: readonly PermissionConditionItem[]) 
     items.push(condition)
     groups.set(condition.groupNo, items)
   }
+  // 按组号从小到大排
   return [
     ...groups.entries(),
   ]
@@ -102,14 +105,17 @@ export type ConditionAttributeLike = Pick<ConditionAttribute, 'aliases' | 'isFam
 /** 按属性名找目录项：精确名、旧名别名、一族属性 */
 export function resolveAttribute<T extends ConditionAttributeLike>(catalog: readonly T[], name: string): { attribute: T | null, isAlias: boolean, familySuffix: string | null } {
   const target = name.trim().toLowerCase()
+  // 先按完整名找，一族属性只登记了前缀，不参与
   const exact = catalog.find(item => !item.isFamily && item.name.toLowerCase() === target)
   if (exact)
     return { attribute: exact, isAlias: false, familySuffix: null }
 
+  // 再按别名找：已有条件里可能还是别名写法，标出来让界面提示
   const aliased = catalog.find(item => item.aliases.some(alias => alias.toLowerCase() === target))
   if (aliased)
     return { attribute: aliased, isAlias: true, familySuffix: null }
 
+  // 最后按一族属性的前缀找（登记名末位是通配符，去掉再比），前缀后面还得有名字才算
   const family = catalog.find(item => item.isFamily && target.startsWith(item.name.slice(0, -1).toLowerCase()) && target.length > item.name.length - 1)
   if (family) {
     return {
@@ -119,6 +125,7 @@ export function resolveAttribute<T extends ConditionAttributeLike>(catalog: read
     }
   }
 
+  // 没登记的属性
   return { attribute: null, isAlias: false, familySuffix: null }
 }
 
@@ -154,6 +161,7 @@ export function conditionProblems(t: Translate, form: ConditionDraft, catalog: r
 
 /** 条件值的书写提示（语言包键的末段） */
 export function valueHintKey(kind: ConditionValueKind, operator: ConditionOperator) {
+  // 运算符决定写一个值、一段区间还是一串，先看运算符；剩下的单值再按值的种类提示
   if (!requiresValue(operator))
     return 'hint_no_value'
   if (operator === 'Between') {

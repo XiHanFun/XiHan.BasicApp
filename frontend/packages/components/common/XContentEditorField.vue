@@ -58,6 +58,7 @@ const visible = ref(false)
 /** 弹窗内编辑副本：确定才回写，取消丢弃 */
 const draft = ref<string>('')
 
+// 每次打开都从当前值重新取草稿，上次取消的改动不会带进来
 watch(visible, (open) => {
   if (open) {
     draft.value = model.value
@@ -81,17 +82,20 @@ const summary = computed(() => {
     : flat
 })
 
+/** 打开编辑弹窗；禁用时不开 */
 function open() {
   if (!props.disabled) {
     visible.value = true
   }
 }
 
+/** 确定：草稿回写并关窗 */
 function confirm() {
   model.value = draft.value
   visible.value = false
 }
 
+/** 编辑器的内容写进草稿，空值存成空串 */
 function updateDraft(value: null | string) {
   draft.value = value ?? ''
 }

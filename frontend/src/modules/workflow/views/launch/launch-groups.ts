@@ -20,6 +20,7 @@ export interface WorkflowLaunchGroup {
 /** 关键字匹配标题、说明、分类、流程编码与表单名称，不分大小写 */
 export function matchesLaunch(launch: WorkflowLaunch, keyword: string): boolean {
   const needle = keyword.trim().toLowerCase()
+  // 没填关键字，全都算匹配
   if (!needle)
     return true
   return [
@@ -38,12 +39,14 @@ export function groupLaunches(items: readonly WorkflowLaunch[], keyword = ''): W
   for (const item of items) {
     if (!matchesLaunch(item, keyword))
       continue
+    // 只有空白的分类也当作没有分类
     const category = item.category?.trim() || null
     groups.set(category, [
       ...(groups.get(category) ?? []),
       item,
     ])
   }
+  // Map 按放入的先后给出各组，顺序就是后端给的；没有分类的单独拿出来接在最后
   const named = [
     ...groups.entries(),
   ].filter(([category]) => category !== null)

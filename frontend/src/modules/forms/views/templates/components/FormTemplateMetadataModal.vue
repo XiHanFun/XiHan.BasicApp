@@ -57,6 +57,7 @@ const fieldErrors = useFieldErrors({
   root: () => formId,
 })
 
+// 每次打开都重新填表单：编辑按详情、新增用空表单，并收起上次报出的错误
 watch(() => props.show, (show) => {
   if (!show)
     return
@@ -77,6 +78,7 @@ function updateShow(value: boolean): void {
 async function save(): Promise<void> {
   if (saving.value || !fieldErrors.check())
     return
+  // 先记下是不是新增，存好后列表页据此决定要不要接着打开设计器
   const created = !props.detail
   saving.value = true
   try {

@@ -77,6 +77,7 @@ const TEXT_COLORS = [
   { value: '#6B7280', label: 'color_gray' },
 ] as const
 
+/** 编辑器里的 HTML；没有内容时给空串，不留下空段落的标签 */
 function htmlOf(editor: { isEmpty: boolean, getHTML: () => string }): string {
   return editor.isEmpty
     ? ''
@@ -119,6 +120,7 @@ const editor = useEditor({
   },
 })
 
+// 外部改了内容才灌进编辑器；编辑器自己发出的值转一圈回来时相同，不重灌，光标不会跳
 watch(model, (value) => {
   const current = editor.value
   if (current && value !== htmlOf(current))
@@ -129,6 +131,7 @@ watch(() => props.disabled, (disabled) => {
   editor.value?.setEditable(!disabled)
 })
 
+/** 光标处是否带着某个标记、处在某种节点里，决定工具栏钮按不按下 */
 function isActive(name: string | Record<string, unknown>, attrs?: Record<string, unknown>): boolean {
   if (!editor.value)
     return false
@@ -153,6 +156,7 @@ const currentColor = computed<string | null>(() => (editor.value?.getAttributes(
 function applyColor(color: string | null) {
   if (!editor.value)
     return
+  // 选「默认颜色」时为空，撤掉文字色，跟随主题
   if (color)
     editor.value.chain().setColor(color).run()
   else
@@ -163,16 +167,19 @@ function applyColor(color: string | null) {
 const linkOpen = ref(false)
 const linkUrl = ref('')
 
+// 打开链接浮层时带出光标处已有的地址
 watch(linkOpen, (open) => {
   if (open)
     linkUrl.value = (editor.value?.getAttributes('link').href as string | undefined) ?? ''
 })
 
+/** 确定链接：地址清空即去掉链接，没选文字时插入地址本身，否则套到选区上 */
 function applyLink() {
   const href = linkUrl.value.trim()
   linkOpen.value = false
   if (!editor.value)
     return
+  // 地址清空就是不要这个链接了
   if (!href) {
     chain().extendMarkRange('link').unsetLink().run()
     return
@@ -191,9 +198,11 @@ function applyLink() {
     }).unsetMark('link').run()
     return
   }
+  // 选了文字，或光标已在链接里：整段换成新地址
   chain().extendMarkRange('link').setLink({ href }).run()
 }
 
+/** 去掉光标所在的整段链接 */
 function removeLink() {
   linkOpen.value = false
   chain().extendMarkRange('link').unsetLink().run()
@@ -203,11 +212,13 @@ function removeLink() {
 const imageOpen = ref(false)
 const imageUrl = ref('')
 
+// 图片浮层每次打开都从空地址开始
 watch(imageOpen, (open) => {
   if (open)
     imageUrl.value = ''
 })
 
+/** 按地址插入一张图片；没填地址只关浮层 */
 function applyImage() {
   const src = imageUrl.value.trim()
   imageOpen.value = false

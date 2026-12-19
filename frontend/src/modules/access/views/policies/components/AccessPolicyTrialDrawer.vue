@@ -66,6 +66,7 @@ const running = ref(false)
 const result = ref<AccessPolicyTrialResult | null>(null)
 let userSeq = 0
 
+/** 空白的试运行情形 */
 function emptyForm(): TrialFormModel {
   return {
     ip: '',
@@ -78,6 +79,7 @@ function emptyForm(): TrialFormModel {
   }
 }
 
+/** 按关键字检索用户候选，只列本侧账号 */
 async function searchUsers(keyword = '') {
   const seq = ++userSeq
   userLoading.value = true
@@ -88,6 +90,7 @@ async function searchUsers(keyword = '') {
       sorts: [],
       keyword: keyword.trim() || null,
     })
+    // 期间又检索过，迟到的结果丢掉
     if (seq === userSeq)
       userOptions.value = page.items.map(user => ({ label: user.displayName, value: user.id, description: `@${user.userName}` }))
   }
@@ -100,12 +103,15 @@ async function searchUsers(keyword = '') {
   }
 }
 
+/** 按填的情形试运行一次；没填的算取不到，时刻没填即现在 */
 async function run() {
   running.value = true
   try {
+    // 权限码填在一个框里，空白与中英文逗号都能分隔
     const codes = form.value.permissionCodes.split(/[\s,，]+/).map(code => code.trim()).filter(Boolean)
     result.value = await policiesApi.trial({
       policyId: props.policyId ?? null,
+      // 已保存的策略只传 ID，草稿才把条件带过去
       conditions: props.policyId
         ? null
         : (props.conditions ?? []),
@@ -131,6 +137,7 @@ async function run() {
   }
 }
 
+// 每次打开从空白情形开始；用户候选取过就不再取
 watch(open, (value) => {
   if (value) {
     form.value = emptyForm()

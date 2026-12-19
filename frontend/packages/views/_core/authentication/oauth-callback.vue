@@ -46,6 +46,7 @@ const ERROR_TEXT: Record<string, string> = {
 function readCallbackParams(): Record<string, string> {
   const params: Record<string, string> = {}
   for (const [key, value] of Object.entries(route.query)) {
+    // 同名参数出现多次时取第一个
     const first = Array.isArray(value)
       ? value[0]
       : value
@@ -66,6 +67,7 @@ function failureText(error: unknown, fallback: string): string {
     : t(fallback)
 }
 
+/** 回个人中心的「账号绑定」页签 */
 function goProfileBinding() {
   // 个人中心路由由应用注册；未配置时回落到首页，别把用户扔到一个不存在的路径上
   const profilePath = appContext.shellRoutes.profile
@@ -92,6 +94,7 @@ function fail(message: string, mode: OAuthMode) {
 
 /** 确认绑定（个人中心发起）：票据绑到当前登录的人，成功回个人中心「账号绑定」 */
 async function confirmBind(ticket: string) {
+  // 要绑到当前登录的人，会话没了就回登录页
   if (!authStore.isAuthenticated) {
     fail(t('page.auth.oauth_bind_login_required'), 'login')
     return

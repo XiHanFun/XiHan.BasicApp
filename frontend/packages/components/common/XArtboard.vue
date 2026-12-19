@@ -40,11 +40,14 @@ const boardStyle = computed(() => ({
 function fit(): void {
   const outer = frame.value
   const inner = board.value
+  // 还没挂上或还没排版（尺寸为 0）时不算，等外框尺寸变化再来
   if (!outer || !inner || inner.offsetWidth === 0 || inner.offsetHeight === 0)
     return
+  // 宽高两个方向取小的那个比例，整块都放得下
   scale.value = Math.min(outer.clientWidth / inner.offsetWidth, outer.clientHeight / inner.offsetHeight)
 }
 
+// 挂上先算一次，之后跟着外框的尺寸变
 onMounted(() => {
   fit()
   if (frame.value && typeof ResizeObserver === 'function') {

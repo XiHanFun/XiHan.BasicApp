@@ -160,10 +160,12 @@ const peek = useRowPeek<TRow>({
 })
 const peekEnabled = computed(() => (props.peekFields?.length ?? 0) > 0)
 
+/** 行的键，统一成字符串 */
 function rowKeyOf(row: TRow): string {
   return String((row as Record<string, unknown>)[props.rowKey])
 }
 
+/** 树形行的子行；没有为 undefined */
 function childrenOf(row: TRow): TRow[] | undefined {
   return (row as Record<string, unknown>)[props.childrenKey] as TRow[] | undefined
 }
@@ -183,6 +185,7 @@ interface FlatRow {
 /** 树形展开集合。收起的分支其子树整段不进序列，行号因此始终连续 */
 const treeExpanded = ref<Set<string> | null>(null)
 
+/** 这一行的子行此刻是否展开 */
 function isTreeOpen(key: string): boolean {
   // null 表示还没人动过：按 defaultExpandAll 决定
   return treeExpanded.value === null
@@ -190,11 +193,13 @@ function isTreeOpen(key: string): boolean {
     : treeExpanded.value.has(key)
 }
 
+/** 展开或收起一行的子行 */
 function toggleTreeRow(key: string): void {
   if (treeExpanded.value === null) {
     // 首次交互：把当前的隐式展开态摊成显式集合，再翻这一行
     const seed = new Set<string>()
     if (props.defaultExpandAll) {
+      /** 收集所有带子行的行：默认全展开时它们都算开着 */
       const walk = (nodes: TRow[]) => {
         for (const node of nodes) {
           const children = childrenOf(node)
@@ -215,6 +220,7 @@ function toggleTreeRow(key: string): void {
   else {
     set.add(key)
   }
+  // 换成新集合，铺平的行才会重算
   treeExpanded.value = new Set(set)
 }
 
@@ -232,6 +238,7 @@ const flatRows = computed<FlatRow[]>(() => {
     })
     return out
   }
+  /** 按展开状态把树铺成要渲染的行，序号按层级写成 1.2.3 */
   const walk = (nodes: TRow[], level: number, prefix: string) => {
     nodes.forEach((node, i) => {
       const key = rowKeyOf(node)
@@ -247,6 +254,7 @@ const flatRows = computed<FlatRow[]>(() => {
         indexLabel: label,
         branch,
       })
+      // 收起的分支不往下铺
       if (branch && isTreeOpen(key)) {
         walk(children!, level + 1, label)
       }
@@ -275,12 +283,14 @@ const allChecked = computed<CheckboxCheckedState>(() => {
     : 'indeterminate'
 })
 
+/** 全选此刻铺出来的行（收起的子行不算），或全部取消 */
 function toggleAll(checked: CheckboxCheckedState): void {
   emit('update:checkedKeys', checked === true
     ? flatRows.value.map(r => r.key)
     : [])
 }
 
+/** 卡片上的勾选框：勾上加进选中键，取消则移出 */
 function toggleCard(key: string, checked: CheckboxCheckedState): void {
   const rest = props.checkedKeys.map(String).filter(k => k !== key)
   emit('update:checkedKeys', checked === true
@@ -290,6 +300,7 @@ function toggleCard(key: string, checked: CheckboxCheckedState): void {
 
 /** 卡片下方展开的详情（renderExpand） */
 const cardDetailOpen = ref<Set<string>>(new Set())
+/** 展开或收起一张卡片的详情 */
 function toggleCardDetail(key: string): void {
   const next = new Set(cardDetailOpen.value)
   if (next.has(key))
@@ -322,6 +333,7 @@ const prefixColumns = computed<Array<{ id: string, width: number }>>(() => {
   return list
 })
 
+/** 列设置里的宽度；没设为 undefined */
 function widthOf(column: SchemaColumn<TRow>): number | undefined {
   return column.width
 }
@@ -401,6 +413,7 @@ const tableColumns = computed<TableColumnDef[]>(() => {
  * 库在按下那一刻会把同排各列的实际宽度一并写进去当基线，因此这里只报真正变过的那些
  */
 const lastWidths = ref<Record<string, number>>({})
+/** 拖拽改了列宽：只把真正变了的列报出去 */
 function onColumnPreferenceChange(details: { value: { widths?: Record<string, number | string> } }): void {
   const widths = details.value.widths ?? {}
   for (const [key, raw] of Object.entries(widths)) {
@@ -434,6 +447,7 @@ const sortChain = computed<TableSortDescriptor[]>(() =>
   })),
 )
 
+/** 点列头排序：换回应用侧的排序规则上抛，数组顺序即优先级 */
 function onSortChange(chain: TableSortDescriptor[]): void {
   emit('sort', chain.map(item => ({
     field: item.id,
@@ -466,6 +480,7 @@ const selection = computed<TableSelection>(() => props.checkedKeys.map(String))
 /** 页面引导讲排序时指的那颗排序钮：第一列能排序的 */
 const firstSortableKey = computed(() => props.columns.find(column => column.sortable)?.key)
 
+/** 表格勾选变化：上抛选中行的键 */
 function onSelectionChange(next: TableSelection): void {
   // 裸 'all' 摊成当前页的显式键：上层按键数组做批量操作
   const keys = next === 'all'

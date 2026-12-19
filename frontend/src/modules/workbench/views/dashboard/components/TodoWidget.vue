@@ -29,6 +29,7 @@ const { t } = useI18n()
 const todos = ref<Todo[]>([])
 const draft = ref('')
 
+// 读出本机存的待办，没存过或内容坏了就从空清单开始
 onMounted(() => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -41,12 +42,15 @@ onMounted(() => {
   }
 })
 
+// 增删、打勾都随即存回本机
 watch(todos, value => localStorage.setItem(STORAGE_KEY, JSON.stringify(value)), { deep: true })
 
 const hasDone = computed(() => todos.value.some(item => item.done))
 
+/** 把输入框里的内容加到清单最前面 */
 function add() {
   const text = draft.value.trim()
+  // 没写字不加
   if (!text)
     return
   todos.value.unshift({
@@ -56,9 +60,11 @@ function add() {
   })
   draft.value = ''
 }
+/** 删掉一条 */
 function remove(id: number) {
   todos.value = todos.value.filter(item => item.id !== id)
 }
+/** 清掉已打勾的 */
 function clearDone() {
   todos.value = todos.value.filter(item => !item.done)
 }

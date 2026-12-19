@@ -20,6 +20,7 @@ const appStore = useAppStore()
 const now = ref(new Date())
 let timer: number | undefined
 
+// 每秒走一次，从看板上拿掉时停表
 onMounted(() => {
   timer = window.setInterval(() => (now.value = new Date()), 1000)
 })

@@ -46,6 +46,7 @@ let resumeAt = 0
 /** 同一时刻只有一段媒体出声：语音占位用消息 ID，视频用这个键 */
 const mediaKey = computed(() => `video:${props.fileId}`)
 
+/** 点封面：换到签名地址就开始播放；换不到交回上层按普通文件显示 */
 async function load(): Promise<void> {
   if (loading.value) {
     return
@@ -62,6 +63,7 @@ async function load(): Promise<void> {
   }
 }
 
+/** 地址换新后元数据到了：从换之前的位置接着放；第一次打开从头放 */
 function onLoadedMetadata(): void {
   const video = videoRef.value
   if (video && resumeAt > 0) {
@@ -89,10 +91,12 @@ async function onError(): Promise<void> {
   emit('unplayable')
 }
 
+/** 开始出声：占住播放位，别的语音与视频随之暂停 */
 function onPlay(): void {
   chatStore.playingMediaId = mediaKey.value
 }
 
+/** 让出播放位；已经被别的语音或视频占走的不动 */
 function release(): void {
   if (chatStore.playingMediaId === mediaKey.value) {
     chatStore.playingMediaId = null

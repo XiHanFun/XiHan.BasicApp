@@ -51,6 +51,7 @@ const showColorPicker = ref(false)
 // ---- 布局 ----
 const currentAlign = ref<LoginFormAlign>('right')
 
+/** 表单位置对应的图标 */
 function getLayoutIcon(align: LoginFormAlign) {
   if (align === 'left')
     return 'lucide:panel-left'
@@ -59,6 +60,7 @@ function getLayoutIcon(align: LoginFormAlign) {
   return 'lucide:panel-right'
 }
 
+/** 记下选中的位置并交给认证布局 */
 function onAlignChange(align: LoginFormAlign) {
   currentAlign.value = align
   emit('layoutChange', align)

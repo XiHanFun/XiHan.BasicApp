@@ -34,6 +34,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取本人的活跃统计 */
 async function loadActivity() {
   loading.value = true
   try {
@@ -56,6 +57,7 @@ function formatOnline(seconds: number): string {
   }
   const h = Math.floor(seconds / 3600)
   const m = Math.round((seconds % 3600) / 60)
+  // 满一小时显示「时 + 分」，正好整点省掉分；不满一小时只显示分
   if (h > 0) {
     return m > 0
       ? t('component.profile.stats.duration_hours_minutes', { hours: h, minutes: m })
@@ -120,6 +122,7 @@ const periodSummary = computed(() => {
 /** 操作趋势原始序列，覆盖近一年 */
 const trend = computed(() => activity.value?.trend ?? [])
 
+/** 日期 → 按本地时区的 YYYY-MM-DD，热力图的区间端点用它 */
 function dateKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
@@ -166,6 +169,7 @@ const heatThresholds = computed(() => {
   if (positives.length === 0) {
     return [1, 2, 3, 4]
   }
+  // 有操作的那些天里，按次数从小到大排在这个比例处的值
   const at = (ratio: number) => positives[Math.min(positives.length - 1, Math.floor(positives.length * ratio))] ?? 1
   const bounds = [
     1,

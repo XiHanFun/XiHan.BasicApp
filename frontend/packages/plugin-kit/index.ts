@@ -31,6 +31,7 @@ export function pageEntries(root: string): Record<string, string> {
   const pages = fs.existsSync(dir)
     ? fs.readdirSync(dir).filter(file => file.endsWith('.vue'))
     : []
+  // 一页都没有就中断构建，不打出空的插件
   if (pages.length === 0)
     throw new Error(`No script pages under ${dir}: every pages/<page>.vue becomes web/<page>.js`)
   return Object.fromEntries(pages.map(file => [
@@ -53,6 +54,7 @@ function injectStyles(name: string): Plugin {
     name: 'xihan:plugin-inject-styles',
     apply: 'build',
     enforce: 'post',
+    /** 把打出来的样式并进各页面的入口脚本，样式文件从产物里删掉 */
     generateBundle(_, bundle) {
       const styles = Object.values(bundle).filter(output => output.type === 'asset' && output.fileName.endsWith('.css'))
       const css = styles.map(asset => asset.type === 'asset'
@@ -62,7 +64,9 @@ function injectStyles(name: string): Plugin {
         delete bundle[asset.fileName]
       if (!css)
         return
+      // 注入脚本先看同一插件的样式写过没有，写过就跳过；没有 document 的环境不执行
       const inject = `(()=>{if(typeof document==='undefined'||document.querySelector(${JSON.stringify(`style[data-xihan-plugin="${name}"]`)}))return;const s=document.createElement('style');s.dataset.xihanPlugin=${JSON.stringify(name)};s.textContent=${JSON.stringify(css)};document.head.append(s)})();\n`
+      // 只加在入口块上，每个页面一个入口
       for (const output of Object.values(bundle)) {
         if (output.type === 'chunk' && output.isEntry)
           output.code = inject + output.code

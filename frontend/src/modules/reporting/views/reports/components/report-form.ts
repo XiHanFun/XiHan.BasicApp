@@ -52,6 +52,7 @@ export function toReportForm(detail: ReportDetail): ReportFormModel {
 export function isReportFormComplete(form: ReportFormModel, creating: boolean): boolean {
   if (!form.reportCode.trim() || !form.reportName.trim())
     return false
+  // 数据集只在新增时选，编辑时不看；看板可以先不绑数据集
   return !creating || form.bodyType === 'Dashboard' || Boolean(form.datasetCode)
 }
 

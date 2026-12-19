@@ -55,6 +55,7 @@ const iconOf = computed<Record<string, string>>(() =>
   Object.fromEntries(ALIGNS.map(a => [a.value, a.icon])),
 )
 
+/** 选中一个位置：回写绑定值，并另发 change */
 function choose(key: string) {
   emit('update:value', key as LayoutAlign)
   emit('change', key as LayoutAlign)

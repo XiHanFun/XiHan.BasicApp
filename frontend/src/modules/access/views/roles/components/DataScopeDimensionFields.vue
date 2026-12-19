@@ -30,6 +30,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+/** 选择控件交来的可能是数组、单个值或空，统一成字符串数组再交出去 */
 function onUpdate(dimension: string, value: Array<number | string> | number | string | null) {
   const keys = Array.isArray(value)
     ? value.map(String)

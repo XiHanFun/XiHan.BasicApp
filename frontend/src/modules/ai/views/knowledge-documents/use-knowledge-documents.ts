@@ -50,6 +50,7 @@ export interface IngestForm {
   remark: string
 }
 
+/** 摄取弹窗的初始表单，来源缺省是粘贴文本 */
 export function emptyIngestForm(): IngestForm {
   return {
     title: '',
@@ -61,6 +62,7 @@ export function emptyIngestForm(): IngestForm {
   }
 }
 
+/** 去掉首尾空白；只有空白的按没填提交（null） */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -126,15 +128,18 @@ export function useKnowledgeIngest() {
   const form = reactive<IngestForm>(emptyIngestForm())
   const submitting = ref(false)
 
+  /** 打开摄取弹窗，表单从空白开始 */
   function startCreate() {
     Object.assign(form, emptyIngestForm())
     open.value = true
   }
 
+  /** 把读到的文件内容填进表单，来源改成上传文件 */
   function applyFile(name: string, text: string) {
     form.text = text
     form.source = name
     form.sourceType = 'UploadFile'
+    // 已经写了标题的不覆盖
     if (form.title.trim() === '')
       form.title = name
   }
@@ -190,6 +195,7 @@ export function useKnowledgePlayground() {
    */
   async function run(): Promise<boolean> {
     const text = question.value.trim()
+    // 页面已经校验过，这里再兜一次
     if (text === '')
       return false
     loading.value = true
@@ -204,6 +210,7 @@ export function useKnowledgePlayground() {
         answer.value = result.answer ?? null
         citations.value = result.citations
       }
+      // 只要片段时没有答案，把上一次的答案清掉
       else {
         const result = await knowledgeDocuments.search(request, { timeoutMs: LONG_TIMEOUT_MS })
         answer.value = null
@@ -248,12 +255,14 @@ export function useKnowledgeDetail() {
 
   /** 加载失败关掉抽屉并抛出，由页面提示 */
   async function show(id: string, hitText: null | string = null) {
+    // 记下这是第几次打开；响应回来时已经又开了别的，就整份丢掉
     const current = ++latest
     document.value = null
     hit.value = hitText
     open.value = true
     loading.value = true
     try {
+      // 以下三处都只认最后一次打开，先开的晚到也不动界面
       const loaded = await knowledgeDocuments.get({ id })
       if (current === latest)
         document.value = loaded
@@ -281,6 +290,7 @@ export function useKnowledgeDetail() {
 /** 原文按命中片段切成三段；没有片段或原文里找不到时整段都在 `before` */
 export function splitByHit(text: string, hit: null | string): { before: string, hit: string, after: string } {
   const needle = hit?.trim() ?? ''
+  // 片段先去掉首尾空白再到原文里找
   const at = needle === ''
     ? -1
     : text.indexOf(needle)

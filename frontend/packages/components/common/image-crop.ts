@@ -30,6 +30,7 @@ export async function loadImageCropSource(file: File): Promise<ImageCropSource> 
   image.src = url
   try {
     await image.decode()
+    // 解码没报错但没有尺寸的，同样当作坏图
     if (!(image.naturalWidth > 0) || !(image.naturalHeight > 0))
       throw new Error('empty image')
   }
@@ -50,6 +51,7 @@ export function initialCropRect(image: Pick<HTMLImageElement, 'naturalWidth' | '
   const { naturalWidth: width, naturalHeight: height } = image
   if (!aspectRatio)
     return { x: 0, y: 0, width, height }
+  // 宽、高两个方向谁先顶到边就以谁为准，再居中摆放
   const cropWidth = Math.min(width, height * aspectRatio)
   const cropHeight = cropWidth / aspectRatio
   return {

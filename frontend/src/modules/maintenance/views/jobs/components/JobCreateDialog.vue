@@ -40,6 +40,7 @@ const { t } = useI18n()
 const formId = useId()
 const timeZones = useTimezoneOptions()
 
+/** 新建时的空表单；重试与执行时限另存一份 */
 function blank(): Omit<JobCreateForm, keyof RetryForm> {
   return {
     name: '',
@@ -68,6 +69,7 @@ const fieldErrors = useFieldErrors({
 
 const timeZoneOptions = computed(() => timeZones.withCurrent(form.timeZone).map(zone => ({ label: zone.label, value: zone.value })))
 
+// 每次打开都从空表单开始，再取作业类型的选项；取不到只提示
 watch(() => props.show, async (show) => {
   if (!show)
     return
@@ -83,13 +85,16 @@ watch(() => props.show, async (show) => {
   }
 }, { immediate: true })
 
+/** 选时区，清空写成空串 */
 function onTimeZone(value: unknown) {
   form.timeZone = value === null || value === undefined
     ? ''
     : String(value)
 }
 
+/** 提交新建作业，成功后通知列表并关弹窗 */
 async function submit() {
+  // 正在保存，或没填对（问题报在字段下方）就不提交
   if (saving.value || !fieldErrors.check())
     return
   saving.value = true
@@ -103,6 +108,7 @@ async function submit() {
     emit('update:show', false)
   }
   catch (error) {
+    // 后端拒绝的只提示，弹窗留着，填过的不丢
     toast.danger(errorText(error) || t('maintenance.jobs.create_failed'))
   }
   finally {

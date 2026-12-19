@@ -25,6 +25,7 @@ export function useControlAttrs() {
   const controlAttrs = computed(() => {
     const rest: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(attrs)) {
+      // 类名与样式由封装的根承接；角色标记落到控件上会盖掉它自己的
       if (key === 'class' || key === 'style' || isRoleMarker(key))
         continue
       rest[key] = value

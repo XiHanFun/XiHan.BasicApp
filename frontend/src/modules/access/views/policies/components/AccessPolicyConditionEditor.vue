@@ -36,6 +36,7 @@ const { t } = useI18n()
 const attributeOptions = computed(() => props.catalog.map(item => ({ value: item.name, label: `${attributeLabel(t, item.name)} · ${item.name}` })))
 const phase = computed(() => phaseOf(groups.value, props.catalog, props.platform))
 
+/** 这条条件所选属性的目录项；没选或目录里没有为 null */
 function attributeOf(row: ConditionRowModel) {
   return props.catalog.find(item => item.name === row.attribute) ?? null
 }
@@ -55,6 +56,7 @@ function gapOf(row: ConditionRowModel) {
     : null
 }
 
+/** 条件值输入框的占位提示：按属性类型与运算符给，没选属性时提示先选 */
 function hintFor(row: ConditionRowModel) {
   const attribute = attributeOf(row)
   return attribute
@@ -62,6 +64,7 @@ function hintFor(row: ConditionRowModel) {
     : t('access.policies.editor.pick_attribute_first')
 }
 
+/** 换属性：一族属性的名称清掉重填，运算符不再适用就换成可用的第一个 */
 function onAttributeChange(row: ConditionRowModel, value: unknown) {
   row.attribute = typeof value === 'string'
     ? value
@@ -72,6 +75,7 @@ function onAttributeChange(row: ConditionRowModel, value: unknown) {
     row.operator = operators[0]!
 }
 
+/** 加一组，先给一条空白条件 */
 function addGroup() {
   groups.value = [
     ...groups.value,
@@ -84,14 +88,17 @@ function addGroup() {
   ]
 }
 
+/** 去掉一组 */
 function removeGroup(index: number) {
   groups.value = groups.value.filter((_, position) => position !== index)
 }
 
+/** 在组里加一条空白条件 */
 function addRow(group: ConditionGroupModel) {
   group.rows.push(emptyRow())
 }
 
+/** 去掉组里的一条；组空了留着，提交时不带 */
 function removeRow(group: ConditionGroupModel, index: number) {
   group.rows.splice(index, 1)
 }

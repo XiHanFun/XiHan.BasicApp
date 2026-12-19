@@ -25,6 +25,7 @@ export type XhElementsLocale = (locale: string) => XhConfig | undefined
 const contributions = new Set<XhElementsLocale>()
 let watching = false
 
+/** 按当前语言更新设计器全局配置：以组件库语言包打底，再逐个并上各款设计器登记的语言包 */
 function apply(locale: string): void {
   let config: XhConfig = { locale, translations: (xhLocales[locale] ?? xhFallbackLocale).translations, scrollRoot: getScrollRoot }
   for (const contribution of contributions)
@@ -37,10 +38,12 @@ export function registerXhElementsLocale(contribution: XhElementsLocale): void {
   if (contributions.has(contribution))
     return
   contributions.add(contribution)
+  // 已经在跟随语言：只把新登记的这款并进当前配置
   if (watching) {
     apply(i18n.global.locale.value)
     return
   }
+  // 第一款登记：开始跟随应用语言，并立即写入一次
   watching = true
   effectScope(true).run(() => watch(() => i18n.global.locale.value, apply, { immediate: true }))
 }

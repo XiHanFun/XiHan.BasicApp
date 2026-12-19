@@ -37,6 +37,7 @@ export interface LogDetailView {
   blocks: LogDetailEntry[]
 }
 
+/** 空值：没有值，或只有空白的字符串；0 与 false 不算空 */
 function isEmptyValue(value: unknown) {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
 }
@@ -51,6 +52,7 @@ export function buildLogDetailView(schema: LogDetailSchema, record: object, form
   const values = record as Record<string, unknown>
   const fieldMap = new Map(schema.fields.map(field => [field.key, field]))
 
+  /** 取一个字段的展示条目；定义里没有这个字段，或值为空时为 null，外层据此略过 */
   function entryOf(key: string): LogDetailEntry | null {
     const field = fieldMap.get(key)
     const value = values[key]
@@ -65,9 +67,11 @@ export function buildLogDetailView(schema: LogDetailSchema, record: object, form
     }
   }
 
+  /** 按给定次序取一串字段，空的略过 */
   const pick = (keys: readonly string[] = []) => keys.map(entryOf).filter((entry): entry is LogDetailEntry => entry !== null)
 
   const { header } = schema
+  // 抬头用过的字段记下来，分组里不再重复
   const headerKeys = new Set([
     ...header.title,
     ...(header.status
@@ -77,6 +81,7 @@ export function buildLogDetailView(schema: LogDetailSchema, record: object, form
     ...header.meta,
   ])
 
+  // 结果字段有语气的做成带色标签
   const statusEntry = header.status
     ? entryOf(header.status)
     : null
@@ -87,6 +92,7 @@ export function buildLogDetailView(schema: LogDetailSchema, record: object, form
       }
     : undefined
 
+  // 分组按固定次序排，代码块另放，整组都空的不出现
   const groups = LOG_DETAIL_GROUP_ORDER
     .map(group => ({
       group,

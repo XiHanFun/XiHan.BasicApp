@@ -74,6 +74,7 @@ export function importSummary(t: Translate, result: ImportResult): { tone: Extra
     }
   }
 
+  // 连定义名都读不出来时，用它在文件里的序号指认
   const named = {
     name: first.name ?? `#${first.index + 1}`,
     message: first.message,

@@ -118,6 +118,7 @@ function onEntryClick(event: MouseEvent): void {
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return
   }
+  // 到这里是普通左键点击：不整页跳，交给上层走路由
   event.preventDefault()
   if (link.getAttribute('aria-disabled') !== 'true') {
     emit('select', link.dataset.topMenuKey!)
@@ -130,6 +131,7 @@ const showScrollBtn = ref(false)
 const scrollAtStart = ref(true)
 const scrollAtEnd = ref(false)
 
+/** 减少动效时改为瞬时滚动 */
 function scrollBehavior(): ScrollBehavior {
   return resolveMotionPreference() === 'reduce'
     ? 'instant'
@@ -147,6 +149,7 @@ function measureContentWidth(list: HTMLElement): number {
   return total + gap * Math.max(items.length - 1, 0)
 }
 
+/** 入口一行排不下时出箭头，并把内容宽与可用宽报给顶栏 */
 function calcShowScrollBtn() {
   const vp = scrollViewportRef.value
   const list = vp?.firstElementChild as HTMLElement | null
@@ -158,6 +161,7 @@ function calcShowScrollBtn() {
   emit('fitChange', { content, available: vp.clientWidth })
 }
 
+/** 看两端还有没有可滚的距离，滚到头的一侧箭头置灰 */
 function updateScrollEdge() {
   const vp = scrollViewportRef.value
   if (!vp) {
@@ -169,11 +173,13 @@ function updateScrollEdge() {
   scrollAtEnd.value = offset + vp.clientWidth >= vp.scrollWidth - 1
 }
 
+/** 点箭头朝起点或终点滚一屏，留一段重叠 */
 function scrollDirection(dir: 'start' | 'end') {
   const vp = scrollViewportRef.value
   if (!vp) {
     return
   }
+  // RTL 下滚动方向相反，位移取反
   const isRtl = getComputedStyle(vp).direction === 'rtl'
   const step = Math.max(vp.clientWidth - SCROLL_OVERLAP, SCROLL_OVERLAP)
   const toEnd = dir === 'end'
@@ -194,6 +200,7 @@ async function scrollToActive() {
     return
   }
   await nextTick()
+  // 排得下时全都看得见，不用滚
   if (vp.clientWidth >= vp.scrollWidth) {
     return
   }
@@ -205,6 +212,7 @@ async function scrollToActive() {
   })
 }
 
+/** 滚轮横向滚动入口；排得下时不拦，让外面照常滚 */
 function handleWheel(event: WheelEvent) {
   const vp = scrollViewportRef.value
   if (!vp || vp.scrollWidth <= vp.clientWidth) {
@@ -222,6 +230,7 @@ function handleWheel(event: WheelEvent) {
 const openValue = ref<string | null>(null)
 const panelInsetStart = ref(0)
 
+/** 导航菜单的根元素，共享外壳挂在它下面 */
 function rootElement(): HTMLElement | null {
   return scrollViewportRef.value?.closest<HTMLElement>('[data-scope="navigation-menu"][data-part="root"]') ?? null
 }
@@ -255,6 +264,7 @@ async function syncPanelInset() {
   panelInsetStart.value = Math.max(0, Math.min(raw, Math.max(maxInset, 0)))
 }
 
+/** 记下展开的是哪个入口，并把面板挪到它下方 */
 function onValueChange(details: { value: string | null }) {
   openValue.value = details.value
   void syncPanelInset()
@@ -271,6 +281,7 @@ function onViewportScroll() {
 
 let resizeObserver: ResizeObserver | null = null
 
+// 挂载：等入口渲染出来再量一遍，盯住宽度变化，接上滚动与滚轮
 onMounted(async () => {
   await nextTick()
   const vp = scrollViewportRef.value
@@ -288,6 +299,7 @@ onMounted(async () => {
   }
 })
 
+// 卸载：撤掉观察与监听
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
   const vp = scrollViewportRef.value

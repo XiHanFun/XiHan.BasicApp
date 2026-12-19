@@ -37,6 +37,7 @@ const resource = chatAuditResource()
 const detail = useAuditLoader((id: string) => chatAudit.get({ id }))
 const members = useAuditLoader((conversationId: string) => chatAudit.members({ conversationId }))
 
+/** SchemaPage 的行类型放宽过，回调里按本页签的行类型取用 */
 const asRow = (row: object) => row as ChatAuditRow
 
 const messageTypeOptions = computed<SelectOption[]>(() => CHAT_MESSAGE_TYPES.map(type => ({
@@ -220,10 +221,12 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 详情或成员取不到时的提示 */
 function notifyLoadFailed(error: unknown) {
   toast.danger(chatErrorText(error) || t('chat.audit.load_failed'))
 }
 
+/** 打开会话成员弹窗；取不到就收起并提示 */
 function openMembers(conversationId: string) {
   members.show(conversationId).catch((error: unknown) => {
     members.open.value = false
@@ -231,6 +234,7 @@ function openMembers(conversationId: string) {
   })
 }
 
+/** 行操作：看消息详情或会话成员，都现取 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)

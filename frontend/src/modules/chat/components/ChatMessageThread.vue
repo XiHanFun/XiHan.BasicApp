@@ -82,11 +82,13 @@ const userStore = useUserStore()
 // 消息流的滚动机器：新消息来了跟到底，用户上翻就松手，往上补历史时按锚元素补偿滚动位置
 // 每条消息是 list 的直接子节点、role=article，根上带方向键 / PageUp / PageDown 的巡航
 const { api: feed, rootRef, viewportRef, contentRef } = useMessageFeed({
-  // 距底 80px 内算在底，沿用旧判定的阈值
+  // 距底 80px 内算在底
   threshold: 80,
+  // 条数写成取值器：换会话、来了新消息都读到最新的
   get count() {
     return chatStore.activeMessages.length
   },
+  // 组件库的读屏文案，随当前语言
   get translations() {
     return xhTranslationsOfCurrentLocale()['message-feed']
   },
@@ -134,17 +136,20 @@ const callInviteMedia = ref<ChatCallMedia>('Voice')
 /** 这个浏览器能共享屏幕才出「屏幕共享」那颗钮（手机浏览器多半不能） */
 const screenShareable = canShareScreen()
 
+/** 通话的失败提示：取不到设备说明原因，其余用后端的话 */
 function notifyCallFailure(error: unknown) {
   toast.danger(error instanceof ChatCallMediaError
     ? callMediaFailureText(t, error.failure)
     : chatErrorText(error) || t('common.messages.operation_failed'))
 }
 
+/** 发起通话：单聊直接打给对方，群聊先选要邀请的人 */
 async function handleStartCall(media: ChatCallMedia) {
   const id = conversationId.value
   if (!id || callBusy.value) {
     return
   }
+  // 群里要点名邀请：打开选人对话框，由它真正发起
   if (isGroupLike.value) {
     callInviteMedia.value = media
     showCallInvite.value = true
@@ -195,6 +200,7 @@ const canJoinCall = computed(() => ongoingCall.value !== null && !joinedElsewher
 /** 眼前在响的正是这一通时加入即接听；占着别的通话、请求在路上时不能加入 */
 const joinBusy = computed(() => callStore.working || (callStore.call !== null && callStore.call.callId !== ongoingCall.value?.callId))
 
+/** 加入这个群里还没结束的通话 */
 async function handleJoinCall() {
   const target = ongoingCall.value
   if (!target || joinBusy.value) {
@@ -246,6 +252,7 @@ const hasMoreOlder = computed(() =>
     : false,
 )
 
+/** 能不能撤回：本人发的已落库消息、有发言权限，且还在撤回时限内 */
 function canRecall(item: ChatLocalMessage): boolean {
   if (item.isRecalled || item.pending || item.failed) {
     return false
@@ -256,10 +263,12 @@ function canRecall(item: ChatLocalMessage): boolean {
   if (!userStore.hasPermission(CHAT_PERMISSIONS.send)) {
     return false
   }
+  // nowTick 每 30 秒走一格，过了时限这里自己变成不能
   const created = Date.parse(item.createdAt)
   return !Number.isNaN(created) && nowTick.value - created <= CHAT_RECALL_WINDOW_MINUTES * 60 * 1000
 }
 
+/** 能不能编辑：本人发的已落库文本消息、有发言权限，且还在编辑时限内 */
 function canEdit(item: ChatLocalMessage): boolean {
   if (item.isRecalled || item.pending || item.failed || item.messageType !== 'Text') {
     return false
@@ -288,7 +297,6 @@ const pinnedList = computed(() =>
     ? chatStore.pinnedMessages[conversationId.value] ?? []
     : [])
 
-/** 公告首行（横条内单行预览，全文在弹层） */
 /**
  * 公告全文的浮层与公告条等宽（两侧各让出一点边距），读起来是这一条往下展开
  * 浮层缺省按内容收窄、另有自己的最大宽度，这里把两样都换成公告条的宽度；可用宽度的上限仍归组件库
@@ -303,26 +311,31 @@ const announcementPanelStyle = computed(() => {
     : undefined
 })
 
+/** 公告首行（横条内单行预览，全文在弹层） */
 const announcementFirstLine = computed(() =>
   (conversation.value?.announcement ?? '').split('\n')[0] ?? '')
 
 /** 本人消息已读回执：已读位加载前为 null（不显示），助手会话也是 null */
 function readCountOf(item: ChatLocalMessage): null | number {
   const id = conversationId.value
+  // 只有自己发的消息、且这种会话有已读回执才显示
   if (!id || item.senderUserId !== currentUserId.value || !hasReadReceipt(conversation.value?.conversationType)) {
     return null
   }
+  // 已读位还没取回来：先不显示，免得误标成未读
   if (!chatStore.readPositions[id]) {
     return null
   }
   return chatStore.readCountFor(id, item.seq)
 }
 
+/** 回复这条消息；与编辑互斥，先退出编辑态 */
 function handleReply(item: ChatLocalMessage) {
   chatStore.editTarget = null
   chatStore.replyTarget = item
 }
 
+/** 编辑这条消息；与回复互斥，先取消回复 */
 function handleEdit(item: ChatLocalMessage) {
   chatStore.replyTarget = null
   chatStore.editTarget = item
@@ -333,6 +346,7 @@ function notifyFailure(error: unknown) {
   toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
 }
 
+/** 点一个表情回应：我点过就取消，没点过就加上 */
 function handleReact(item: ChatLocalMessage, emoji: string) {
   if (!conversationId.value) {
     return
@@ -340,6 +354,7 @@ function handleReact(item: ChatLocalMessage, emoji: string) {
   chatStore.toggleReaction(conversationId.value, item.messageId, emoji).catch(notifyFailure)
 }
 
+/** 置顶或取消置顶一条消息 */
 function handlePin(item: ChatLocalMessage, pin: boolean) {
   if (!conversationId.value) {
     return
@@ -431,6 +446,7 @@ const ctxItems = computed<ChatContextMenuItem[]>(() => {
   return items
 })
 
+/** 右键消息：在指针处打开它的操作菜单 */
 function openContextMenu(event: MouseEvent, item: ChatLocalMessage) {
   // 多选时整行只管勾选，不弹菜单
   if (selecting.value) {
@@ -442,6 +458,7 @@ function openContextMenu(event: MouseEvent, item: ChatLocalMessage) {
     return
   }
   event.preventDefault()
+  // 与头像的成员菜单互斥，先收起那个
   memberCtxShow.value = false
   ctxMessage.value = item
   ctxX.value = event.clientX
@@ -449,6 +466,7 @@ function openContextMenu(event: MouseEvent, item: ChatLocalMessage) {
   ctxShow.value = true
 }
 
+/** 快捷表情条选中：作用在右键的那条消息上 */
 function handleCtxReact(emoji: string) {
   if (ctxMessage.value) {
     handleReact(ctxMessage.value, emoji)
@@ -461,6 +479,7 @@ const showForward = ref(false)
 const forwardMessages = ref<ChatLocalMessage[]>([])
 const forwardMerge = ref(false)
 
+/** 打开转发对话框；merge 为真合并成一条聊天记录，否则逐条转 */
 function openForward(messages: ChatLocalMessage[], merge: boolean) {
   forwardMessages.value = messages
   forwardMerge.value = merge
@@ -475,17 +494,21 @@ const selectedMessages = computed(() => {
   return chatStore.activeMessages.filter(item => picked.has(item.messageId))
 })
 
+/** 进入多选，先勾上右键的这条 */
 function startSelecting(item: ChatLocalMessage) {
   selecting.value = true
   selectedIds.value = [item.messageId]
 }
 
+/** 退出多选并清空勾选 */
 function stopSelecting() {
   selecting.value = false
   selectedIds.value = []
 }
 
+/** 多选时勾选或取消一条消息 */
 function toggleSelected(item: ChatLocalMessage) {
+  // 不能转发的（系统提示、通话记录、已撤回、没落库）点了不勾
   if (!isForwardableMessage(item)) {
     return
   }
@@ -493,6 +516,7 @@ function toggleSelected(item: ChatLocalMessage) {
     selectedIds.value = selectedIds.value.filter(id => id !== item.messageId)
     return
   }
+  // 一次转发有条数上限，勾满了就提示
   if (selectedIds.value.length >= CHAT_MAX_FORWARD_MESSAGES) {
     toast.warning(t('chat.thread.select_limit', { max: CHAT_MAX_FORWARD_MESSAGES }))
     return
@@ -503,6 +527,7 @@ function toggleSelected(item: ChatLocalMessage) {
   ]
 }
 
+/** 点消息所在的整行：只在多选时当作勾选 */
 function handleRowClick(item: ChatLocalMessage) {
   if (selecting.value) {
     toggleSelected(item)
@@ -524,6 +549,7 @@ watch(conversationId, stopSelecting)
 const showRecord = ref(false)
 const openedRecord = ref<ChatRecord | null>(null)
 
+/** 点聊天记录卡片：打开看里面的消息 */
 function handleOpenRecord(record: ChatRecord) {
   openedRecord.value = record
   showRecord.value = true
@@ -542,6 +568,7 @@ function canOpenUserCard(item: ChatLocalMessage): boolean {
     && conversation.value?.conversationType !== 'Assistant'
 }
 
+/** 点头像：打开发送人的资料卡；没有资料可看的不响应 */
 function handleAvatarClick(item: ChatLocalMessage) {
   if (item.senderUserId && canOpenUserCard(item)) {
     userCard?.open(item.senderUserId)
@@ -557,8 +584,10 @@ let mentionNamesSeq = 0
 const hasMentions = computed(() =>
   userCard !== null && isGroupLike.value && chatStore.activeMessages.some(message => message.mentionedUserIds?.length))
 
+/** 取会话成员的名字；眼前没有带提及的消息就清空、不请求 */
 async function loadMentionNames() {
   const id = conversationId.value
+  // 只认最后一次请求：换会话后慢回来的名单丢弃
   const seq = ++mentionNamesSeq
   if (!id || !hasMentions.value) {
     mentionNames.value = {}
@@ -578,6 +607,7 @@ async function loadMentionNames() {
   }
 }
 
+// 换会话、眼前出现或不再有带提及的消息、成员变了：重取名单
 watch([
   conversationId,
   hasMentions,
@@ -590,10 +620,12 @@ const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
 const draggingOver = ref(false)
 const dropActive = computed(() => draggingOver.value && (composerRef.value?.acceptsFiles ?? false))
 
+/** 拖着的是不是文件；拖文字、链接的不管 */
 function draggingFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes('Files') ?? false
 }
 
+/** 文件拖进消息流：出落点提示 */
 function handleDragEnter(event: DragEvent) {
   if (draggingFiles(event)) {
     draggingOver.value = true
@@ -613,6 +645,7 @@ function handleDragLeave(event: DragEvent) {
   draggingOver.value = false
 }
 
+/** 文件悬在消息流上：告诉浏览器这里能不能放 */
 function handleDragOver(event: DragEvent) {
   if (!draggingFiles(event) || !event.dataTransfer) {
     return
@@ -625,17 +658,20 @@ function handleDragOver(event: DragEvent) {
     : 'none'
 }
 
+/** 在消息流上松手：文件交给输入区，收不收由它定 */
 function handleDrop(event: DragEvent) {
   draggingOver.value = false
   if (!draggingFiles(event)) {
     return
   }
+  // 不拦下来浏览器会直接打开这个文件
   event.preventDefault()
   composerRef.value?.addFiles(droppedFiles(event.dataTransfer))
 }
 
 // ===== 头像右键成员菜单（QQ 式；状态 refs 声明在消息菜单段旁） =====
 
+/** 右键他人的头像：先打开成员菜单，再补取他的角色与禁言状态，群治理的几项据此出现 */
 async function openMemberMenu(event: MouseEvent, item: ChatLocalMessage) {
   const convId = conversationId.value
   // 中性系统提示没有发送人，本人的头像不弹菜单
@@ -654,6 +690,7 @@ async function openMemberMenu(event: MouseEvent, item: ChatLocalMessage) {
   try {
     const members = await getChatApi().members(convId)
     const target = members.find(member => member.userId === item.senderUserId)
+    // 名单回来时菜单可能已经换了人，仍是这个人才填
     if (target && memberTarget.value?.senderUserId === target.userId) {
       memberTargetRole.value = target.memberRole
       memberTargetSilenced.value = target.isSilenced
@@ -682,6 +719,7 @@ const memberCtxItems = computed<ChatContextMenuItem[]>(() => {
       icon: 'lucide:message-circle',
     },
   ]
+  // 群聊与部门群里才能 @ 他
   if (isGroupLike.value) {
     items.push({
       key: 'mention',
@@ -693,6 +731,7 @@ const memberCtxItems = computed<ChatContextMenuItem[]>(() => {
   const iCanManage = (iAmOwner || conv.memberRole === 'Admin')
     && userStore.hasPermission(CHAT_PERMISSIONS.manage)
   const role = memberTargetRole.value
+  // 任免管理员：只在普通群、只有群主；对方角色还没取回来先不给
   if (conv.conversationType === 'Group' && iAmOwner
     && userStore.hasPermission(CHAT_PERMISSIONS.manage) && role && role !== 'Owner') {
     items.push(role === 'Admin'
@@ -709,6 +748,7 @@ const memberCtxItems = computed<ChatContextMenuItem[]>(() => {
           divided: true,
         })
   }
+  // 禁言：群主与管理员对普通成员
   if (isGroupLike.value && iCanManage && role === 'Member') {
     items.push(memberTargetSilenced.value
       ? {
@@ -722,6 +762,7 @@ const memberCtxItems = computed<ChatContextMenuItem[]>(() => {
           icon: 'lucide:mic-off',
         })
   }
+  // 移出：只在普通群，群主移不了
   if (conv.conversationType === 'Group' && iCanManage && role && role !== 'Owner') {
     items.push({
       key: 'remove',
@@ -734,6 +775,7 @@ const memberCtxItems = computed<ChatContextMenuItem[]>(() => {
   return items
 })
 
+/** 执行头像右键菜单里选中的操作；角色与禁言的变化由推送带回来，这里不重取 */
 function handleMemberCtxSelect(key: string) {
   const target = memberTarget.value
   const convId = conversationId.value
@@ -775,6 +817,7 @@ function handleMemberCtxSelect(key: string) {
         content: t('chat.members.remove_confirm', { name: userName }),
         okText: t('chat.start.confirm'),
         cancelText: t('chat.start.cancel'),
+        // 确认后移出，再刷新会话列表
         onOk: async () => {
           try {
             await getChatApi().removeMember(convId, userId)
@@ -789,6 +832,7 @@ function handleMemberCtxSelect(key: string) {
   }
 }
 
+/** 执行消息右键菜单里选中的操作 */
 async function handleCtxSelect(key: string | number) {
   ctxShow.value = false
   const target = ctxMessage.value
@@ -797,6 +841,7 @@ async function handleCtxSelect(key: string | number) {
   }
   switch (key) {
     case 'copy':
+      // 浏览器可能不给写剪贴板，成败都说一声
       try {
         await navigator.clipboard.writeText(target.content ?? '')
         toast.success(t('chat.thread.copied'))
@@ -831,22 +876,27 @@ async function handleCtxSelect(key: string | number) {
 
 // ===== 会话内搜索 =====
 
+/** 眼前是搜索定位出来的历史上下文，不是最新一页：出「回到最新」 */
 const isDetached = computed(() =>
   conversationId.value
     ? Boolean(chatStore.detachedConversations[conversationId.value])
     : false)
 
+/** 在当前会话里搜聊天记录；loadMore 为真接着往下取，否则从头搜 */
 async function runSearch(loadMore = false) {
   const id = conversationId.value
   const keyword = searchKeyword.value.trim()
+  // 没有关键字：清掉上次的结果，不发请求
   if (!id || !keyword) {
     searchResults.value = []
     searchHasMore.value = false
     return
   }
+  // 只认最后一次请求：慢响应不覆盖新关键字的结果
   const seq = ++searchSeq
   searchLoading.value = true
   try {
+    // 往下取时从已有的最后一条接着
     const before = loadMore
       ? searchResults.value.at(-1)?.messageId
       : null
@@ -856,6 +906,7 @@ async function runSearch(loadMore = false) {
       beforeMessageId: before,
       take: 20,
     })
+    // 期间又发了新的搜索：这次的结果丢弃
     if (seq !== searchSeq) {
       return
     }
@@ -881,6 +932,7 @@ async function runSearch(loadMore = false) {
   }
 }
 
+/** 点搜索命中：收起搜索面板，跳到那条消息并滚到中间 */
 async function handleLocate(item: ChatMessageItem) {
   const id = conversationId.value
   if (!id) {
@@ -908,6 +960,7 @@ async function handleJumpToReply(item: ChatLocalMessage) {
     return
   }
   try {
+    // 已经在眼前这一段里：只高亮，不重载
     if (chatStore.activeMessages.some(message => message.messageId === target)) {
       chatStore.highlightMessage(target)
     }
@@ -918,6 +971,7 @@ async function handleJumpToReply(item: ChatLocalMessage) {
     document.getElementById(`chat-msg-${target}`)?.scrollIntoView({ block: 'center' })
   }
   catch (error) {
+    // 消息已被清理掉：说明原文不在了；别的错误照常提示
     if (error instanceof ApiError && error.code === 'CHAT_NOTFOUND_002') {
       toast.warning(t('chat.thread.reply_gone'))
     }
@@ -927,6 +981,7 @@ async function handleJumpToReply(item: ChatLocalMessage) {
   }
 }
 
+/** 从历史上下文回到最新一页，并滚到底 */
 async function handleBackToLatest() {
   const id = conversationId.value
   if (!id) {
@@ -941,8 +996,10 @@ async function handleBackToLatest() {
   }
 }
 
+/** 开合会话内搜索面板 */
 function toggleSearch() {
   showSearch.value = !showSearch.value
+  // 收起时清掉关键字与结果，下次从空白开始
   if (!showSearch.value) {
     searchKeyword.value = ''
     searchResults.value = []
@@ -950,14 +1007,17 @@ function toggleSearch() {
   }
 }
 
+/** 视口是不是还在底部附近（距底 80px 内） */
 function isNearBottom(): boolean {
   return feed.value.atBottom
 }
 
+/** 等新内容渲染出来再滚到底 */
 function scrollToBottom() {
   void nextTick(() => feed.value.scrollToBottom())
 }
 
+/** 往上补一页更早的历史 */
 async function handleLoadOlder() {
   const id = conversationId.value
   if (!id) {
@@ -967,13 +1027,16 @@ async function handleLoadOlder() {
   await chatStore.loadOlder(id).catch(() => undefined)
 }
 
+/** 滚到接近顶部时自动补一页历史 */
 function handleScroll() {
   const el = viewportRef.value
+  // 距顶 40px 内才取；没有更早的或正在取时不取
   if (el && el.scrollTop < 40 && hasMoreOlder.value && !historyLoading.value) {
     void handleLoadOlder()
   }
 }
 
+/** 撤回一条消息，失败给提示 */
 async function handleRecall(item: ChatLocalMessage) {
   if (!conversationId.value) {
     return
@@ -1011,6 +1074,7 @@ watch(() => assistantStream.value?.text.length ?? 0, () => {
   }
 })
 
+// 挂载：开始 30 秒一次的心跳（撤回、编辑的时限据此重算），并滚到底
 onMounted(() => {
   tickTimer = setInterval(() => {
     nowTick.value = Date.now()
@@ -1018,6 +1082,7 @@ onMounted(() => {
   scrollToBottom()
 })
 
+// 卸载：停掉心跳
 onBeforeUnmount(() => {
   if (tickTimer) {
     clearInterval(tickTimer)

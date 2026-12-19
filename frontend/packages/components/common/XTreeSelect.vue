@@ -70,6 +70,7 @@ function toNodes(options: TreeSelectOption[]): { value: string, label: string, d
 /** 分支节点也要能被值解析到，整棵树都喂过去 */
 const collection = computed(() => toNodes(props.options))
 
+/** 把选中的那一个上抛，清空为 null */
 function handleChange(next: string[]) {
   emit('update:value', next[0] ?? null)
 }

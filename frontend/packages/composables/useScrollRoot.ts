@@ -21,10 +21,12 @@ const scrollRootEl = shallowRef<HTMLElement | null>(null)
 /** 供 watch 的登记本体 */
 export const scrollRootRef = scrollRootEl
 
+/** 登记滚动容器；布局卸载时传 null 撤掉 */
 export function setScrollRoot(el: HTMLElement | null): void {
   scrollRootEl.value = el
 }
 
+/** 当前登记的滚动容器；没有布局壳的页面为 null */
 export function getScrollRoot(): HTMLElement | null {
   return scrollRootEl.value
 }

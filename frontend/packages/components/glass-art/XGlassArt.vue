@@ -36,6 +36,7 @@ const FRAME_MS = 1000 / 24
 /** 每个文件只下载一次 */
 const blobs = new Map<string, Promise<Blob>>()
 
+/** 下载一个文件；同一文件只下载一次，并发的共用同一次请求 */
 function fetchBlob(url: string): Promise<Blob> {
   let blob = blobs.get(url)
   if (!blob) {
@@ -44,12 +45,14 @@ function fetchBlob(url: string): Promise<Blob> {
         throw new Error(`${url}：HTTP ${response.status}`)
       return response.blob()
     })
+    // 失败的不留在缓存里，下次播放重新下载
     blob.catch(() => blobs.delete(url))
     blobs.set(url, blob)
   }
   return blob
 }
 
+/** 先把图解码好，换上去时不闪空白 */
 async function decode(url: string): Promise<void> {
   const image = new Image()
   image.src = url
@@ -59,10 +62,12 @@ async function decode(url: string): Promise<void> {
 const { isDark } = useTheme()
 const reduced = ref(false)
 const source = ref<string>()
+/** 播放的序号：每播一遍加一，上一遍还没完成的步骤据此作废 */
 let run = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let urls: string[] = []
 
+/** 撤掉换段的计时，回收用过的对象地址 */
 function release(): void {
   clearTimeout(timer)
   for (const url of urls)
@@ -76,6 +81,7 @@ function release(): void {
  */
 async function prepare(url: string, current: number): Promise<string | undefined> {
   const blob = await fetchBlob(url)
+  // 下载期间又重播或已卸载，这一遍不再继续
   if (current !== run)
     return undefined
   const objectUrl = URL.createObjectURL(blob)
@@ -86,6 +92,7 @@ async function prepare(url: string, current: number): Promise<string | undefined
     : undefined
 }
 
+/** 播一遍：先组装段，播完换成循环的旋转段；减少动态效果时只放静帧 */
 async function play(): Promise<void> {
   const current = ++run
   release()
@@ -115,10 +122,12 @@ async function play(): Promise<void> {
   }, wait)
 }
 
+/** 开始播放，失败只记日志 */
 function start(): void {
   play().catch(error => console.error('[glass-art] 动图加载失败', error))
 }
 
+// 动效偏好只在挂载时读一次，读完再开播
 onMounted(() => {
   reduced.value = resolveMotionPreference(document.documentElement) === 'reduce'
   start()
@@ -127,6 +136,7 @@ onMounted(() => {
 // 换明暗时用另一套从组装段重播
 watch(isDark, start)
 
+// 序号加一让在途的步骤作废，再回收地址
 onBeforeUnmount(() => {
   run++
   release()

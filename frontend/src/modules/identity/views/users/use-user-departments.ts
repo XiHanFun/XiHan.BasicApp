@@ -58,6 +58,7 @@ export function useUserDepartments() {
       : option)
   })
 
+  /** 装载加入部门时的候选；没有权限的那一类不取，留空 */
   async function loadPickers(pickers: DepartmentPickers) {
     const [tree, positions] = await Promise.all([
       pickers.departments
@@ -86,6 +87,7 @@ export function useUserDepartments() {
   /** 打开抽屉并装载归属与候选；取数失败时抛出，由页面提示 */
   async function start(row: UserRow, pickers: DepartmentPickers): Promise<void> {
     user.value = row
+    // 先清掉上一个人的归属与所选
     memberships.value = []
     form.departmentId = null
     form.positionId = null
@@ -134,6 +136,7 @@ export function useUserDepartments() {
       await membershipsApi.update({
         id: membership.id,
         positionId: membership.positionId,
+        // 只改这一项，其余照原样带回
         isPrimary: true,
         employeeNumber: membership.employeeNumber,
         jobGrade: membership.jobGrade,
@@ -158,6 +161,7 @@ export function useUserDepartments() {
       const result = await membershipsApi.delete({
         ids: [membershipId],
       })
+      // 先重取再报失败，抽屉里显示的始终是服务端的现状
       memberships.value = await loadMemberships(current.id)
       throwOnFailed(result)
     }

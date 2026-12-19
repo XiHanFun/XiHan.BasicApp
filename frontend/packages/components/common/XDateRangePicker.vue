@@ -110,6 +110,7 @@ const timeTranslations = computed(() => ({
   minute: t('component.date_picker.minute'),
 }))
 
+/** 任一端有变化：草稿先跟上，两端齐备或都清空时才上抛 */
 function onValueChange(next: string[]): void {
   draft.value = [...next]
   const resolved = resolveRangeChange(next)

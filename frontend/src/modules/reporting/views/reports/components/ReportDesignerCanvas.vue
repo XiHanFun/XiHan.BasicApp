@@ -72,6 +72,7 @@ watch(designerRef, (designer) => {
   initialize()
 }, { flush: 'post' })
 
+/** 装载报表定义，装上了才报就绪；装不上把原因显示在画布上方 */
 function initialize(): void {
   loadError.value = ''
   const designer = designerRef.value
@@ -125,6 +126,7 @@ function markSaved(): void {
 function execute(operations: readonly ReportOperation[]): void {
   if (!designerRef.value)
     throw new Error(t('reporting.reports.designer_not_ready'))
+  // 勾选没变就没有操作，不留一步空的撤销
   if (operations.length > 0)
     designerRef.value.execute(operations)
 }

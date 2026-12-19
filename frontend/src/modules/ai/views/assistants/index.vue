@@ -36,12 +36,15 @@ const fieldErrors = useFieldErrors({
 })
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新加载列表当前页 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as AssistantRow
 
+/** 启停状态的显示名 */
 function statusLabel(status: AssistantStatus): string {
   return status === 'Active'
     ? t('common.statuses.enabled')
@@ -202,6 +205,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作：新建、编辑、设为默认、启停、删除 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -210,6 +214,7 @@ function onAction(payload: SchemaActionPayload) {
     case 'create':
       fieldErrors.clear()
       editor.startCreate()
+      // 弹窗先打开，工具目录随后取，取回来即补进选择框
       loadTools()
       break
     case 'edit':
@@ -233,10 +238,12 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 取工具目录；取不到只提示，不挡弹窗 */
 function loadTools() {
   editor.loadTools().catch((error: Error) => toast.danger(error.message || t('ai.assistants.load_tools_failed')))
 }
 
+/** 取详情打开编辑弹窗；取不到就不打开，只提示 */
 async function handleEdit(row: AssistantRow) {
   try {
     fieldErrors.clear()
@@ -247,6 +254,7 @@ async function handleEdit(row: AssistantRow) {
   }
 }
 
+/** 设为默认助手，成功后刷新列表（原来的默认随之取消） */
 async function handleSetDefault(row: AssistantRow) {
   try {
     await aiAssistants.setDefault({ id: row.id })
@@ -258,8 +266,10 @@ async function handleSetDefault(row: AssistantRow) {
   }
 }
 
+/** 启用与停用互换，成功后刷新列表 */
 async function handleToggle(row: AssistantRow) {
   try {
+    // 带上这一行的并发戳：列表加载之后别人改过的，后端拒绝并提示
     await aiAssistants.setStatus({
       id: row.id,
       concurrencyStamp: row.concurrencyStamp,
@@ -275,6 +285,7 @@ async function handleToggle(row: AssistantRow) {
   }
 }
 
+/** 删除一个助手并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: AssistantRow) {
   try {
     const result = await aiAssistants.delete({
@@ -293,6 +304,7 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('ai.assistants.modal_edit_title')
   : t('ai.assistants.modal_add_title'))
 
+/** 提交助手表单：前端查出问题就报在字段下方、不发请求；成功后提示并刷新列表，失败提示、弹窗留着 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return

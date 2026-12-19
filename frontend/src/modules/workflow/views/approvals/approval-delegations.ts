@@ -33,6 +33,7 @@ export function emptyDelegationForm(now = Date.now()): DelegationForm {
   }
 }
 
+/** 已有的代理转成编辑表单 */
 export function delegationForm(row: DelegationRow): DelegationForm {
   return {
     id: row.id,

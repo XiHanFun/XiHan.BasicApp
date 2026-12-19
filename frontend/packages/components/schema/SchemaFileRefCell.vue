@@ -31,6 +31,7 @@ const thumbnailUrl = useAvatarUrl(computed(() => (props.kind === 'image'
   ? props.value
   : null)))
 
+/** 在新窗口打开文件；地址按文件 ID 换取，换不到就提示 */
 async function open() {
   const url = await resolveAvatarUrl(props.value)
   if (!url) {

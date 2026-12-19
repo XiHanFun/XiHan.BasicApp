@@ -32,6 +32,7 @@ let catalogPromise: Promise<readonly ReportDatasetInfo[]> | null = null
 export function loadReportDatasets(refresh = false): Promise<readonly ReportDatasetInfo[]> {
   if (refresh)
     catalogPromise = null
+  // 加载中或已加载的直接共用；失败清掉，下次再取
   catalogPromise ??= reportDatasets.list({}).then(response => response.items).catch((error) => {
     catalogPromise = null
     throw error
@@ -113,6 +114,7 @@ export function planAddDatasets(document: ReportDocument, infos: readonly Report
   const parameters = new Set((document.parameters ?? []).map(parameter => parameter.name))
   const operations: ReportOperation[] = []
   for (const info of infos) {
+    // 报表里已有，或这一批里重复的，跳过
     if (present.has(info.code))
       continue
     present.add(info.code)
@@ -120,6 +122,7 @@ export function planAddDatasets(document: ReportDocument, infos: readonly Report
       type: 'addDataset',
       dataset: toDatasetSchema(info),
     })
+    // 同名的报表参数已有就共用，不重复加
     for (const parameter of toReportParameters(info)) {
       if (parameters.has(parameter.name))
         continue
@@ -144,6 +147,7 @@ export interface DatasetRemovalPlan {
 export function planRemoveDatasets(document: ReportDocument, ids: readonly string[]): DatasetRemovalPlan {
   const plan: DatasetRemovalPlan = { operations: [], inUse: [] }
   for (const id of ids) {
+    // 报表里本就没有的，跳过
     if (!document.datasets.some(dataset => dataset.id === id))
       continue
     if (datasetUsage(document, id) > 0) {

@@ -44,6 +44,7 @@ export interface DelegationForm {
   reason: string
 }
 
+/** 新建时的缺省值：委托一个角色，生效与到期时间都没填 */
 function emptyForm(): DelegationForm {
   return {
     delegatorId: '',
@@ -109,6 +110,7 @@ export function toCreateRequest(form: DelegationForm): RequestOf<'delegations.cr
   return {
     delegatorId: form.delegatorId,
     delegateeId: form.delegateeId,
+    // 只带选中的那一种委托对象，另一种就算填过也不传
     roleId: form.targetKind === 'role'
       ? form.roleId
       : null,
@@ -196,8 +198,10 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
         sorts: [],
         keyword: keyword.trim() || null,
       })
+      // 迟到的结果也记：是不是外部账号按 ID 查，与当前候选无关
       for (const user of result.items)
         externalAccounts.set(user.id, user.isExternalAccount)
+      // 期间又检索过，迟到的候选丢掉
       if (seq === userSeq)
         userOptions.value = result.items.map(user => ({ value: user.id, label: user.displayName, description: `@${user.userName}` }))
     }
@@ -224,6 +228,7 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
         }),
         permissionsApi.list({}),
       ])
+      // 内置角色不能委托，不列出
       roleOptions.value = roles.items.filter(role => !role.isBuiltIn).map(role => ({ value: role.id, label: role.name, description: role.code }))
       permissionCatalog.value = catalog.items.map(item => ({
         value: item.code,
@@ -244,6 +249,7 @@ export function useDelegationEditor(isPlatformCaller: () => boolean) {
       form.permission = ''
   }
 
+  /** 打开弹窗：清空表单并重取候选；候选取不到由调用处提示 */
   function start() {
     Object.assign(form, emptyForm())
     userOptions.value = []

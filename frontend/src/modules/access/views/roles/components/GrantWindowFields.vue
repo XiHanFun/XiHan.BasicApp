@@ -30,6 +30,7 @@ const model = defineModel<PermissionWindowDraft>({ required: true })
 const { t } = useI18n()
 const valid = computed(() => isGrantWindowValid(model.value))
 
+/** 改其中几项，整份换新，不就地改传入的对象 */
 function patch(next: Partial<PermissionWindowDraft>) {
   model.value = {
     ...model.value,

@@ -40,6 +40,7 @@ const formFields = computed<readonly PluginSchemaField[]>(() => view.value?.form
 
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 重新取列表，保存与删除成功后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -52,6 +53,7 @@ function rowName(row: PluginRow): string {
     : String(row[rowKey.value] ?? '')
 }
 
+/** 把插件的页面描述换成 SchemaPage 的定义：插件没绑的操作不出按钮，找不到页面为 null、显示空状态 */
 const schema = computed<PageSchema | null>(() => {
   const current = found.value
   const description = view.value
@@ -143,8 +145,10 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开弹窗：给了行是编辑，没给是新建 */
 function openEditor(row?: PluginRow) {
   editing.value = row ?? null
+  // 表单始终是同一个对象，先清掉上一次的键再填初值
   for (const key of Object.keys(form))
     delete form[key]
   Object.assign(form, initialForm(formFields.value, row))
@@ -152,6 +156,7 @@ function openEditor(row?: PluginRow) {
   editorOpen.value = true
 }
 
+/** 取给文本框的值，不是文本当空 */
 function textOf(key: string): string {
   const value = form[key]
   return typeof value === 'string'
@@ -159,6 +164,7 @@ function textOf(key: string): string {
     : ''
 }
 
+/** 取给数字框的值，不是数字当没填 */
 function numberOf(key: string): number | null {
   const value = form[key]
   return typeof value === 'number'
@@ -166,14 +172,17 @@ function numberOf(key: string): number | null {
     : null
 }
 
+/** 保存：编辑调插件的修改操作，新建调它的新建操作，成功才关弹窗 */
 async function submit() {
   const current = found.value
   const description = view.value
+  // 页面已经取不到，或前端查出问题，就停在这里
   if (!current || !description || !fieldErrors.check())
     return
   submitting.value = true
   try {
     const row = editing.value
+    // 修改要带上行键，插件据此认出改的是哪一行
     if (row && description.update)
       await invokePlugin(current.plugin, description.update, formRequest(formFields.value, form, { name: rowKey.value, value: row[rowKey.value] }))
     else if (description.create)
@@ -183,6 +192,7 @@ async function submit() {
     reload()
   }
   catch (error) {
+    // 被拒时弹窗不关，填好的内容还在，改完可以再提交
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
@@ -190,6 +200,7 @@ async function submit() {
   }
 }
 
+/** 删除一行，调插件的删除操作 */
 async function removeRow(row: PluginRow) {
   try {
     await schema.value?.resource.remove?.(row[rowKey.value] as string)
@@ -201,6 +212,7 @@ async function removeRow(row: PluginRow) {
   }
 }
 
+/** 分发新建、编辑与删除；删除 SchemaPage 已先确认过 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row as PluginRow | undefined
   switch (payload.key) {

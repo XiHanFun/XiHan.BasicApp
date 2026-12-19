@@ -31,6 +31,7 @@ export interface ExportableReport {
  */
 export async function downloadReportWorkbook(viewer: ExportableReport, fileName: string): Promise<void> {
   const file = await viewer.export('xlsx', { name: fileName })
+  // 查看器给的可能是文本，统一包成文件再下载
   const blob = typeof file === 'string'
     ? new Blob([file], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
     : file

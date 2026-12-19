@@ -78,6 +78,7 @@ function displayName(candidate: ImpersonationCandidate) {
   return candidate.nickName || candidate.realName || candidate.userName
 }
 
+/** 按关键字与范围检索可模仿的账号 */
 async function loadCandidates() {
   const seq = ++requestSeq
   loading.value = true
@@ -87,6 +88,7 @@ async function loadCandidates() {
       keyword: keyword.value.trim() || undefined,
       tenantId: targetTenantId.value,
     })
+    // 等待期间又查过一次，这次的结果作废
     if (seq !== requestSeq) {
       return
     }
@@ -107,6 +109,7 @@ async function loadCandidates() {
   }
 }
 
+/** 输入停下 300 毫秒后再检索 */
 function scheduleSearch() {
   if (searchTimer) {
     clearTimeout(searchTimer)
@@ -117,6 +120,7 @@ function scheduleSearch() {
   }, 300)
 }
 
+/** 以选中的账号开始模仿；成功会整页重建，失败才留在这里提示 */
 async function start(candidate: ImpersonationCandidate) {
   errorMessage.value = ''
   try {
@@ -134,6 +138,7 @@ async function start(candidate: ImpersonationCandidate) {
   }
 }
 
+/** 平台侧取可选的租户；取不到只提示，仍可选平台账号 */
 async function loadTenants() {
   tenantsLoading.value = true
   try {
@@ -148,6 +153,7 @@ async function loadTenants() {
   }
 }
 
+/** 换了范围（平台账号或某个租户）就重新检索 */
 function onScopeChange(value: string | number | Array<string | number> | null) {
   scope.value = value === null || Array.isArray(value)
     ? PLATFORM_SCOPE
@@ -155,6 +161,7 @@ function onScopeChange(value: string | number | Array<string | number> | null) {
   void loadCandidates()
 }
 
+// 每次打开都从头来：清空输入，范围回到平台账号，重新取租户与候选
 watch(show, (open) => {
   if (!open) {
     return
@@ -176,6 +183,7 @@ watch(show, (open) => {
 
 watch(keyword, scheduleSearch)
 
+// 卸载：撤掉还没跑的检索
 onBeforeUnmount(() => {
   if (searchTimer) {
     clearTimeout(searchTimer)

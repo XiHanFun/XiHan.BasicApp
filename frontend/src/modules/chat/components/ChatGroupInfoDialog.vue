@@ -44,6 +44,7 @@ const avatarInputRef = ref<HTMLInputElement>()
 
 const isDepartment = computed(() => props.conversation?.conversationType === 'Department')
 
+// 打开时用会话当前的资料填表单
 watch(show, (visible) => {
   if (visible) {
     name.value = props.conversation?.displayName ?? ''
@@ -53,6 +54,7 @@ watch(show, (visible) => {
   }
 })
 
+/** 用户操作的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
   toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
 }
@@ -64,6 +66,7 @@ function notifyFailure(error: unknown) {
 async function handleAvatarPicked(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
+  // 先清空输入框：下次选同一个文件才会再触发 change
   input.value = ''
   if (!file || avatarUploading.value) {
     return
@@ -80,6 +83,7 @@ async function handleAvatarPicked(event: Event) {
   }
 }
 
+/** 保存群信息：成了收起对话框并刷新会话列表，失败留在对话框里 */
 async function handleSubmit() {
   const id = props.conversation?.conversationId
   if (!id || saving.value) {

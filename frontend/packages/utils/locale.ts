@@ -32,6 +32,7 @@ export function resolveBrowserLocale(
       return exact
     }
 
+    // 没有完全相符的：中文按繁简归到一种，其余看主语言
     const primary = lang.split('-')[0]!.toLowerCase()
     if (primary === 'zh') {
       return TRADITIONAL_CHINESE.test(lang)

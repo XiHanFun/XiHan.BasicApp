@@ -16,6 +16,7 @@ export function toDropdownCollection(options: ReadonlyArray<AppDropdownOption>):
   let pendingSeparator = false
 
   for (const option of options) {
+    // 分隔线不单独成条：先记着，画到下一条前面
     if (option.type === 'divider') {
       pendingSeparator = true
       continue

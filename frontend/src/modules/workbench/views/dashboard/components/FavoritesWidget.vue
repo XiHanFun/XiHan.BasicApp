@@ -42,6 +42,7 @@ function displayTitle(title: string) {
     : title
 }
 
+/** 收藏项的图标：没存图标用书签，只有名字没写图标集的按 lucide 算 */
 function resolveIcon(icon?: string | null) {
   if (!icon) {
     return 'lucide:bookmark'
@@ -61,6 +62,7 @@ const links = computed(() =>
   })),
 )
 
+/** 跳到收藏的页面；路由被拦下或取消不当作错误 */
 function go(path: string) {
   router.push(path).catch(() => {})
 }

@@ -76,6 +76,7 @@ const columns = computed<XDataTableColumn<PreviewTableRow>[]>(() => [
   },
 ])
 
+// 弹窗打开或换了规则：预览条件回到缺省，收起上次报出的字段错误
 watch(
   () => [props.show, props.rule?.id] as const,
   ([show]) => {
@@ -91,7 +92,9 @@ onUnmounted(() => {
   preview.dispose()
 })
 
+/** 按当前条件试出编号 */
 async function executePreview(): Promise<void> {
+  // 起始流水或个数不合法，错误已显示在字段下方，不发请求
   if (!fieldErrors.check())
     return
   try {

@@ -64,6 +64,7 @@ const fieldErrors = useFieldErrors({
 })
 let userSeq = 0
 
+/** 空白的试算情形 */
 function emptyForm(): TrialFormModel {
   return {
     userId: null,
@@ -77,6 +78,7 @@ function emptyForm(): TrialFormModel {
   }
 }
 
+/** 按关键字检索用户候选，只列本侧账号 */
 async function searchUsers(keyword = '') {
   const seq = ++userSeq
   userLoading.value = true
@@ -87,6 +89,7 @@ async function searchUsers(keyword = '') {
       sorts: [],
       keyword: keyword.trim() || null,
     })
+    // 期间又检索过，迟到的结果丢掉
     if (seq === userSeq)
       userOptions.value = page.items.map(user => ({ label: user.displayName, value: user.id, description: `@${user.userName}` }))
   }
@@ -99,6 +102,7 @@ async function searchUsers(keyword = '') {
   }
 }
 
+/** 取权限目录作候选，取过就不再取 */
 async function loadPermissions() {
   if (permissionOptions.value.length > 0)
     return
@@ -110,6 +114,7 @@ async function loadPermissions() {
   }
 }
 
+/** 按填的情形试算一次；没填的算取不到，时刻没填即现在 */
 async function run() {
   // 没选的已由校验报在字段下方，后两个判断只为收窄类型
   if (!fieldErrors.check() || !form.value.userId || !form.value.permission)
@@ -137,6 +142,7 @@ async function run() {
   }
 }
 
+/** 一组条件的标题：授予条件或拒绝条件，带上来自谁 */
 function setTitle(set: ConditionTrialSet): string {
   const side = set.action === 'Deny'
     ? t('access.conditions.deny_sets')
@@ -146,16 +152,19 @@ function setTitle(set: ConditionTrialSet): string {
     : side
 }
 
+/** 一组条件的求值结果；没有结果即条件编译不过 */
 function setOutcome(set: ConditionTrialSet): string {
   return set.outcome
     ? outcomeLabel(t, set.outcome)
     : t('access.conditions.missing_set')
 }
 
+/** 结论的文案 */
 function verdictText(verdict: ConditionVerdict): string {
   return verdictLabel(t, verdict)
 }
 
+// 打开时清掉上次的校验错误，补齐还没取过的候选；填过的情形与上次结果留着
 watch(open, (value) => {
   if (value) {
     fieldErrors.clear()

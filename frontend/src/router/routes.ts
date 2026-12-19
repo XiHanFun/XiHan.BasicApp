@@ -8,10 +8,14 @@ import { HOME_PATH } from '~/constants'
 import BasicLayout from '~/layouts/basic/index.vue'
 import { coreRoutes } from '~/router'
 
+/** 控制中心页，进到这个路由才加载 */
 const ControlCenterPage = () => import('~/views/_core/control-center/index.vue')
+/** 第三方应用授权同意页，进到这个路由才加载 */
 const OAuthAuthorizePage = () => import('~/views/_core/oauth/authorize.vue')
+/** 个人中心页，进到这个路由才加载 */
 const ProfilePage = () => import('~/views/_core/profile/index.vue')
 
+/** 不靠后端菜单、一开始就有的路由：主布局与个人中心、两个不挂主布局的独立页，再加认证页与错误页（coreRoutes） */
 export const staticRoutes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -20,7 +24,7 @@ export const staticRoutes: RouteRecordRaw[] = [
     redirect: HOME_PATH,
     children: [
       {
-        // 个人中心（目前只接了账号安全页签）：顶栏用户菜单的「个人中心」指向这里，人人可进，不进菜单
+        // 个人中心：顶栏用户菜单的「个人中心」指向这里，人人可进，不进菜单
         path: '/profile',
         name: 'Profile',
         component: ProfilePage,

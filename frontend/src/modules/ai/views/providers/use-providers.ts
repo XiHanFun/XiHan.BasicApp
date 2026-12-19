@@ -69,6 +69,7 @@ export interface ProviderForm {
   remark: string
 }
 
+/** 新建提供商的初始表单：厂商预选 OpenAI，数值参数先留空 */
 export function emptyProviderForm(): ProviderForm {
   return {
     code: '',
@@ -88,6 +89,7 @@ export function emptyProviderForm(): ProviderForm {
   }
 }
 
+/** 去掉首尾空白；只有空白的按没填提交（null） */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -97,6 +99,7 @@ function blankToNull(value: string): null | string {
 /** 编码：小写字母或数字开头，其后是小写字母、数字与 . _ -，至多 64 个字符 */
 const CODE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
+/** 是不是完整的 http / https 地址；解析不出来的不是 */
 function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value)
@@ -121,12 +124,14 @@ export function providerProblems(t: Translate, form: ProviderForm, isEdit: boole
     field: t(label),
   })
   const code = form.code.trim()
+  // 编码先看填没填，再看格式
   const codeProblem = code === ''
     ? t('common.messages.field_required', {
         field: t('ai.providers.form_code'),
       })
     : !CODE_PATTERN.test(code) && t('ai.providers.validate_code')
   const endpoint = form.endpoint.trim()
+  // 端点只有 OpenAI 能留空；填了就得是完整地址
   const endpointProblem = endpoint === ''
     ? endpointRequired(form.vendor) && t('common.messages.field_required', {
       field: t('ai.providers.form_endpoint'),
@@ -181,6 +186,7 @@ export function probeLines(result: ProviderTestResult): { lines: ProbeLine[], em
       dimensions: null,
     },
   ]
+  // 配了嵌入模型才有嵌入这一行
   if (result.embedding) {
     lines.push({
       kind: 'embedding',
@@ -205,16 +211,19 @@ export function useProviderEditor() {
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
 
+  /** 表单回到初始值，再盖上给定的字段 */
   function reset(next: Partial<ProviderForm> = {}) {
     Object.assign(form, emptyProviderForm(), next)
   }
 
+  /** 打开新建弹窗，表单从空白开始 */
   function startCreate() {
     editing.value = null
     reset()
     open.value = true
   }
 
+  /** 取详情回填后打开编辑弹窗，API 密钥不回显、留空；取不到原样抛出、弹窗不打开 */
   async function startEdit(id: string) {
     const detail = await aiProviders.get({ id })
     editing.value = detail
@@ -240,6 +249,7 @@ export function useProviderEditor() {
   async function submit() {
     submitting.value = true
     try {
+      // 新建与编辑共有的字段，API 密钥留空提交 null、后端保留原密钥；编码与状态只在新建时提交，编辑带上并发戳
       const current = editing.value
       const common = {
         name: form.name.trim(),

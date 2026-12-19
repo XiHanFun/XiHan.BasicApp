@@ -61,12 +61,14 @@ export function configProblems(t: Translate, form: ConfigForm, mode: ConfigEdito
   }
 }
 
+/** 只有空白当作没填，提交 null；有内容的不去首尾空白，参数值里的空格可能有意义 */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value
 }
 
+/** 新建弹窗的初始值 */
 function emptyForm(): ConfigForm {
   return {
     key: '',
@@ -171,10 +173,12 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
 
   const isEdit = computed(() => mode.value === 'edit')
 
+  /** 表单回到初始值，再盖上要预填的内容 */
   function reset(next: Partial<ConfigForm> = {}) {
     Object.assign(form, emptyForm(), next)
   }
 
+  /** 打开空白的新建弹窗 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -182,6 +186,7 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
     open.value = true
   }
 
+  /** 用这行参数填好表单，打开编辑弹窗 */
   function startEdit(row: ConfigRow) {
     mode.value = 'edit'
     editing.value = row
@@ -190,6 +195,7 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
       name: row.name,
       group: row.group ?? '',
       dataType: row.dataType,
+      // 加密参数拿不到原值，留空提交即保留原值
       value: row.isEncrypted
         ? ''
         : (row.value ?? ''),
@@ -222,6 +228,7 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
     submitting.value = true
     try {
       const current = editing.value
+      // 编辑改这一条；新建与覆盖都是在自己这一侧新建，键此后不能再改
       if (mode.value === 'edit' && current) {
         await configsApi.update({
           id: current.id,
@@ -251,6 +258,7 @@ export function useConfigEditor(isPlatformCaller: () => boolean) {
           description: blankToNull(form.description),
         })
       }
+      // 存成才关弹窗
       open.value = false
     }
     finally {

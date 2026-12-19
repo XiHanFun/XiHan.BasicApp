@@ -42,6 +42,7 @@ const fieldErrors = useFieldErrors({
   root: formId,
 })
 
+// 每次打开按来源流程重新预填，不带上次填的
 watch(show, (value) => {
   if (value && props.source) {
     fieldErrors.clear()
@@ -49,7 +50,9 @@ watch(show, (value) => {
   }
 })
 
+/** 复制成新流程的草稿 */
 async function save() {
+  // 没有来源，或编码不合语法（错误已显示在字段下方）
   if (!props.source || !fieldErrors.check())
     return
   saving.value = true

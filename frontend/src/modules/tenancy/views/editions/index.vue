@@ -29,12 +29,14 @@ const canEditWhitelist = computed(() => auth.can('tenancy.editions.update'))
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
 const editFormId = useId()
+/** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
 const editionErrors = useFieldErrors({
   validate: () => editionFormProblems(t, editor.form, editor.isEdit.value),
   root: editFormId,
 })
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 让列表重新取数 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -62,6 +64,7 @@ function renderPrice(row: EditionRow) {
     : formatPrice(row.price)
 }
 
+/** 计费周期，没标周期为 - */
 function billingPeriodText(row: EditionRow): string {
   return row.billingPeriodMonths === null || row.billingPeriodMonths === undefined
     ? '-'
@@ -75,6 +78,7 @@ function userLimitText(row: EditionRow): string {
     : String(row.userLimit)
 }
 
+/** 存储上限，为空即不限 */
 function storageLimitText(row: EditionRow): string {
   return row.storageLimitMb === null || row.storageLimitMb === undefined
     ? t('tenancy.editions.unlimited')
@@ -308,6 +312,7 @@ function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 新建是页面级操作，没有行；其余都对着点中的那一行。开弹窗前先收起上次报出的字段错误
   switch (payload.key) {
     case 'create':
       editionErrors.clear()
@@ -342,15 +347,19 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 保存编辑弹窗；新建的接着打开白名单抽屉 */
 async function onSubmit() {
+  // 必填没过或免费套餐标了价，错误已显示在字段下方
   if (!editionErrors.check())
     return
+  // 先记下是不是新建，保存之后还要用
   const creating = !editor.isEdit.value
   let saved: EditionRow
   try {
     saved = await editor.submit()
   }
   catch (error) {
+    // 后端拒绝：弹窗留着，改好可再存
     toast.danger((error as Error).message || t('common.messages.save_failed'))
     return
   }
@@ -361,6 +370,7 @@ async function onSubmit() {
     void whitelist.start(saved)
 }
 
+/** 启用或停用套餐，确认框由 SchemaPage 出 */
 async function toggleStatus(row: EditionRow, enabled: boolean) {
   try {
     await resource.updateStatus?.(row.id, enabled)
@@ -370,10 +380,12 @@ async function toggleStatus(row: EditionRow, enabled: boolean) {
     reload()
   }
   catch (error) {
+    // 缺省套餐不能停用，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.status_failed'))
   }
 }
 
+/** 把这个套餐设为缺省，之后开通租户没选套餐就用它 */
 async function setDefault(row: EditionRow) {
   try {
     await setDefaultEdition(row.id)
@@ -381,10 +393,12 @@ async function setDefault(row: EditionRow) {
     reload()
   }
   catch (error) {
+    // 停用的套餐不能设为缺省，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.operation_failed'))
   }
 }
 
+/** 删除一个套餐，确认框由 SchemaPage 出 */
 async function removeRow(row: EditionRow) {
   try {
     await resource.remove?.(row.id)
@@ -392,15 +406,19 @@ async function removeRow(row: EditionRow) {
     reload()
   }
   catch (error) {
+    // 还有租户绑着的套餐删不了，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.delete_failed'))
   }
 }
 
 // ── 白名单抽屉 ──
 const whitelistItems = computed(() => toWhitelistItems(whitelist.catalog.value, whitelist.whitelist.value, t('tenancy.editions.permissions_outside')))
+/** 目录里没有的码，界面上另作标记 */
 const outsideCodes = computed(() => new Set(whitelistItems.value.filter(item => item.outside).map(item => item.basicId)))
 
+/** 保存白名单勾选 */
 async function saveWhitelist() {
+  // 存成后刷新列表；没存成而有原因的提示原因，没原因即条件不够、根本没发请求
   if (await whitelist.save()) {
     toast.success(t('tenancy.editions.permissions_saved'))
     reload()

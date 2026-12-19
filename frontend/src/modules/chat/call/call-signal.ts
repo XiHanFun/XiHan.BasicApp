@@ -35,6 +35,7 @@ export function decodeCallSignal(data: string): ChatCallSignal | null {
     return null
   }
   const signal = parsed as Record<string, unknown>
+  // 对端发来的不能直接信：按种类核对字段，形状不对的丢掉
   switch (signal.type) {
     case 'offer':
     case 'answer':

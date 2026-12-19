@@ -92,6 +92,7 @@ export interface NotificationForm {
   remark: null | string
 }
 
+/** 新建时的初值：Markdown 正文、普通优先级、发给全员、只走站内信 */
 export function emptyNotificationForm(): NotificationForm {
   return {
     id: null,
@@ -118,6 +119,7 @@ export function emptyNotificationForm(): NotificationForm {
   }
 }
 
+/** 后端的时间转成日期选择器用的毫秒；没有或解析不了为 null */
 function toTimestamp(value: null | string | undefined): null | number {
   if (!value)
     return null
@@ -171,10 +173,12 @@ export function notificationProblems(t: Translate, form: NotificationForm): Fiel
   }
 }
 
+/** 投递目标的问题；不需要选对象或已选好为 false */
 function targetProblem(t: Translate, form: NotificationForm): false | string {
   if (!needsTargets(form.targetType))
     return false
   const ids = form.targetIds.map(id => id.trim()).filter(Boolean)
+  // 一个都没选：按目标类型说清缺的是什么
   if (ids.length === 0) {
     switch (form.targetType) {
       case 'Role': return t('notification.notifications.msg_role_required')
@@ -188,10 +192,12 @@ function targetProblem(t: Translate, form: NotificationForm): false | string {
   return form.targetType === 'User' && ids.some(id => !GUID.test(id)) && t('notification.notifications.msg_user_id_invalid')
 }
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: null | string): null | string {
   return value?.trim() || null
 }
 
+/** 日期选择器的毫秒转成提交用的 UTC 时间，没选为 null */
 function toIso(value: null | number): null | string {
   return value === null
     ? null
@@ -238,6 +244,7 @@ export function toCreateBody(form: NotificationForm): RequestOf<'notifications.c
   }
 }
 
+/** 编辑：整体覆盖草稿 */
 export function toUpdateBody(form: NotificationForm & { id: string }): RequestOf<'notifications.update'> {
   return {
     id: form.id,
@@ -299,6 +306,7 @@ export function recipientFilters(needConfirm: boolean): readonly NotificationRec
     : ['Unread', 'Read', 'All']
 }
 
+/** 接收人筛选各档的文案 */
 export function recipientFilterLabel(t: Translate, filter: NotificationRecipientFilter): string {
   switch (filter) {
     case 'Unread': return t('notification.notifications.stats_filter_unread')
@@ -324,6 +332,7 @@ export function loadRecipients(id: string, filter: NotificationRecipientFilter, 
 export async function loadUnreadForExport(id: string): Promise<{ rows: RecipientRow[], truncated: boolean }> {
   const rows: RecipientRow[] = []
   let total = 0
+  // 一页页取，攒够上限就停
   for (let page = 1; rows.length < EXPORT_LIMIT; page++) {
     const result = await notificationsApi.recipients({
       id,
@@ -332,6 +341,7 @@ export async function loadUnreadForExport(id: string): Promise<{ rows: Recipient
     })
     total = Number(result.total)
     rows.push(...result.items)
+    // 这一页没装满，或已经取到总数，后面没有了
     if (result.items.length < PAGE_MAX_SIZE || rows.length >= total)
       break
   }
@@ -341,6 +351,7 @@ export async function loadUnreadForExport(id: string): Promise<{ rows: Recipient
   }
 }
 
+/** 一格 CSV：先中和会被表格软件当公式执行的开头，再转义引号并加上引号 */
 function csvCell(value: string): string {
   return `"${csvNeutralize(value).replaceAll('"', '""')}"`
 }

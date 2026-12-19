@@ -19,10 +19,12 @@ export function usePermissionNames() {
   const names = ref<ReadonlyMap<string, string>>(new Map())
   let loadedLocale: null | string = null
 
+  /** 取当前语言的权限名；取成功了才记下语言，失败的下次再取 */
   async function load(): Promise<void> {
     const locale = useAppStore().locale
     if (loadedLocale === locale)
       return
+    // 读不了权限目录：清空，取名时原样显示权限码
     if (!useAuthStore().can('access.permissions.read')) {
       names.value = new Map()
       return

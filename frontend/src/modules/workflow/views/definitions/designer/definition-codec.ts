@@ -15,6 +15,7 @@ import type { FlowDocument, WorkflowJsonDefinition, XihanWorkflowDefinition } fr
 import { fromWorkflowDefinition, fromWorkflowJson, toWorkflowDefinition, toWorkflowJson } from '~/designers/flow'
 import { migrateLegacyAssignees } from './assignee-rules'
 
+/** 是不是 JSON 对象（数组与 null 不算） */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -23,6 +24,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function migrateNode(node: unknown): unknown {
   if (!isRecord(node) || node.activityType !== 'UserTask' || !isRecord(node.properties))
     return node
+  // 改的是副本，传进来的定义不动
   const properties = { ...node.properties }
   return migrateLegacyAssignees(properties)
     ? { ...node, properties }
@@ -34,6 +36,7 @@ export function openDefinition(json: string): FlowDocument {
   const raw: unknown = JSON.parse(json)
   if (!isRecord(raw))
     throw new TypeError('definition must be a JSON object')
+  // 先换成预设的写法，再逐个节点并入受理人，最后交给预设读成流程定义
   const legacy = fromWorkflowJson(raw as WorkflowJsonDefinition)
   const nodes = Array.isArray(legacy.nodes)
     ? legacy.nodes.map(migrateNode)

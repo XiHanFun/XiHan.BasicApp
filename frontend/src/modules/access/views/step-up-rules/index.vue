@@ -34,14 +34,17 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 重新加载列表当前页 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型放宽过，回调里按本页的行类型取用 */
 const asRow = (row: object) => row as StepUpRuleRow
 
 /** 有效期按整分钟或秒显示 */
 function durationText(seconds: null | number | undefined): string {
+  // 代码里没有声明有效期
   if (seconds == null)
     return t('access.step_up_rules.not_declared')
   return seconds % 60 === 0
@@ -147,12 +150,14 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面与行操作：新建、编辑、删除（删除在 SchemaPage 里已二次确认） */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
   switch (payload.key) {
     case 'create':
+      // 弹窗先打开，候选操作随后取；取不到只提示，弹窗留着
       fieldErrors.clear()
       editor.startCreate().catch((error: unknown) => toast.danger((error as Error).message || t('common.messages.load_failed')))
       break
@@ -169,6 +174,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 删除一条规则并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: StepUpRuleRow) {
   try {
     throwOnFailed(await stepUpRules.delete({
@@ -207,6 +213,7 @@ const editingOptions = computed(() => {
     : []
 })
 
+/** 有效期的填写说明：代码里声明过有效期的，上限就是声明的那个值 */
 const maxAgeHelp = computed(() => editor.declaredMaxAge.value == null
   ? t('access.step_up_rules.max_age_help', { min: MIN_MAX_AGE, max: MAX_MAX_AGE })
   : t('access.step_up_rules.max_age_help_declared', {
@@ -214,6 +221,7 @@ const maxAgeHelp = computed(() => editor.declaredMaxAge.value == null
       declared: durationText(editor.declaredMaxAge.value),
     }))
 
+/** 选中或清空操作；清空时存成空串，交给必填校验 */
 function onOperationChange(value: unknown) {
   editor.form.operationId = typeof value === 'string'
     ? value
@@ -224,6 +232,7 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('access.step_up_rules.modal_edit_title')
   : t('access.step_up_rules.modal_add_title'))
 
+/** 提交规则表单：前端查出问题就报在字段下方、不发请求；成功后提示并刷新列表，失败提示、弹窗留着 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return

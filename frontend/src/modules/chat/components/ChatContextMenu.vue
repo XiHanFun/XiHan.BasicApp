@@ -57,11 +57,13 @@ const wrapStyle = computed(() => {
   }
 })
 
+/** 选中菜单项：先收起菜单再交出去 */
 function handleSelect(key: string) {
   show.value = false
   emit('select', key)
 }
 
+/** 选中快捷表情：先收起菜单再交出去 */
 function handleReact(emoji: string) {
   show.value = false
   emit('react', emoji)

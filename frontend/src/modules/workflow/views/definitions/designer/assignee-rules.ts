@@ -89,11 +89,13 @@ export function readRules(value: unknown): AssigneeRule[] {
 /** 规则参数是否填全（不全的规则发布时会被后端拒绝） */
 export function isRuleComplete(rule: AssigneeRule): boolean {
   const editor = ASSIGNEE_RULE_TYPE_MAP[rule.type]?.editor
+  // 前端不认识的类型不拦，交给后端判
   if (editor === undefined)
     return true
   if (editor === 'none')
     return true
   if (editor === 'level') {
+    // 没写层级时后端按 1 级算，也算填全
     if (rule.values.length === 0)
       return true
     const level = Number(rule.values[0])
@@ -109,6 +111,7 @@ export function isRuleComplete(rule: AssigneeRule): boolean {
 export function migrateLegacyAssignees(properties: Record<string, unknown>): boolean {
   let changed = false
 
+  // 固定受理人写成按用户的规则，排在最前
   const assigneeRules = readRules(properties.AssigneeRules)
   const legacyAssignees = Array.isArray(properties.Assignees)
     ? properties.Assignees.map(value => String(value)).filter(value => value.trim() !== '')
@@ -120,6 +123,7 @@ export function migrateLegacyAssignees(properties: Record<string, unknown>): boo
     changed = true
   }
 
+  // 受理人表达式写成表达式规则，排在固定受理人之后、已有规则之前
   const legacyExpression = typeof properties.AssigneesExpression === 'string'
     ? properties.AssigneesExpression.trim()
     : ''
@@ -136,6 +140,7 @@ export function migrateLegacyAssignees(properties: Record<string, unknown>): boo
     changed = true
   }
 
+  // 动过才写回；并完一条都没有就不留空的键
   if (changed) {
     if (assigneeRules.length > 0)
       properties.AssigneeRules = assigneeRules
@@ -143,6 +148,7 @@ export function migrateLegacyAssignees(properties: Record<string, unknown>): boo
       delete properties.AssigneeRules
   }
 
+  // 抄送人同样并进抄送规则的最前面
   if ('CcUserIds' in properties) {
     const ccRules = readRules(properties.CcRules)
     const legacyCc = Array.isArray(properties.CcUserIds)

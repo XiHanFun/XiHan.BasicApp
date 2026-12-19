@@ -12,6 +12,7 @@ export type PermissionScope = PermissionRow['scope']
 
 export const PERMISSION_SCOPES: readonly PermissionScope[] = ['Platform', 'Tenant', 'Both']
 
+/** 搜索条件算不算没填 */
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
 }
@@ -35,6 +36,7 @@ export function permissionsResource(): SchemaResource<PermissionRow> {
       ]
       if (unsupported.length > 0)
         throw new Error(`权限目录不支持按 ${unsupported.join(', ')} 筛选或排序`)
+      // 目录一次取全，往下依次筛选、排序、切出这一页
       const { items } = await permissionsApi.list({})
       const keyword = isBlank(params.filters.keyword)
         ? ''

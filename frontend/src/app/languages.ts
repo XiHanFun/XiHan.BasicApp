@@ -18,6 +18,7 @@ export function registerLanguages(
   loaders: Record<string, () => Promise<{ default: Messages }>> = import.meta.glob<{ default: Messages }>(['/src/languages/*/*.ts', '!/src/languages/*/language.ts']),
 ): void {
   for (const [path, meta] of Object.entries(metas)) {
+    // 目录名就是区域；同一目录下的其余文件都是这种语言的文案，只登记加载函数，用到时才取
     const folder = path.slice(0, -'language.ts'.length)
     const code = folder.split('/').at(-2)!
     registerLanguage({

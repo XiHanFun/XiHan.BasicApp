@@ -231,10 +231,12 @@ const schema = computed<PageSchema>(() => ({
 
 const detailSchema = computed(() => accessLogDetailSchema(t))
 
+/** 分发行操作：查看详情、跳到链路追踪 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
     : undefined
+  // 追踪按这一行的链路标识、会话、用户名依次取；三个都没有就跳不了，提示一下
   if (payload.key === 'view' && row)
     void openDetail(row)
   else if (payload.key === 'trace' && row && !gotoTrace(router, row, row.occurredAt))

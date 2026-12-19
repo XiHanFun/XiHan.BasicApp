@@ -67,6 +67,7 @@ export function canReplay(row: Pick<InboundWebhookRow, 'status'>): boolean {
 
 /** 字节数的可读写法 */
 export function formatBytes(size: number): string {
+  // 取装得下的最小单位：不足 1 KB 按字节，不足 1 MB 按 KB，其余一律按 MB
   if (size < 1024)
     return `${size} B`
   if (size < 1024 * 1024)
@@ -92,9 +93,11 @@ export function replaySummary(t: Translate, result: ReplayResult): { tone: 'succ
       text: t('openplatform.inbound_webhooks.msg_replayed', { count: succeeded }),
     }
   }
+  // 多半是同一个原因，去重后只说一遍
   const reasons = [
     ...new Set(result.failed.map(failure => failure.message)),
   ].join('; ')
+  // 一条都没成是失败；有成有败是警告，把两边的条数都说清
   return succeeded === 0
     ? {
         tone: 'danger',

@@ -52,6 +52,7 @@ export const FILE_QUERY: PageQueryMapping = {
 
 /** 后端存的扩展名是小写带点（`.png`）：搜索时写成 `png`、`PNG` 也能命中 */
 export function normalizeExtension(value: unknown): unknown {
+  // 没填扩展名，原样交给分页请求
   if (typeof value !== 'string' || !value.trim())
     return value
   const extension = value.trim().toLowerCase()
@@ -101,10 +102,12 @@ export interface FileDetailsForm {
 /** 临时文件缺省保留 7 天 */
 export const DEFAULT_RETENTION_DAYS = 7
 
+/** 临时文件的缺省到期时间（时间戳） */
 export function defaultExpiry(now = Date.now()): number {
   return now + DEFAULT_RETENTION_DAYS * 24 * 60 * 60 * 1000
 }
 
+/** 上传表单的缺省值：要授权才能访问、不是临时文件 */
 export function emptyDetailsForm(): FileDetailsForm {
   return {
     accessLevel: 'Authorized',
@@ -115,6 +118,7 @@ export function emptyDetailsForm(): FileDetailsForm {
   }
 }
 
+/** 已有文件的元数据回填编辑表单 */
 export function toDetailsForm(file: FileRow): FileDetailsForm {
   return {
     accessLevel: file.accessLevel,
@@ -210,12 +214,14 @@ export function extensionOf(file: Pick<FileRow, 'extension'>): string {
 export function previewKindOf(file: Pick<FileRow, 'contentType' | 'extension' | 'kind'>): PreviewKind | null {
   const contentType = file.contentType.toLowerCase()
   const extension = extensionOf(file)
+  // 图片与音视频：内容类型、扩展名、大类有一个对得上就算
   if (contentType.startsWith('image/') || IMAGE_EXTENSIONS.has(extension) || file.kind === 'Image')
     return 'image'
   if (contentType.startsWith('video/') || VIDEO_EXTENSIONS.has(extension) || file.kind === 'Video')
     return 'video'
   if (contentType.startsWith('audio/') || AUDIO_EXTENSIONS.has(extension) || file.kind === 'Audio')
     return 'audio'
+  // Markdown 与 CSV 各有专门的显示方式，先于普通文本判断
   if (MARKDOWN_EXTENSIONS.has(extension))
     return 'markdown'
   if (extension === 'csv')
@@ -235,6 +241,7 @@ export function isTextPreview(kind: PreviewKind | null): boolean {
   return kind === 'markdown' || kind === 'text' || kind === 'csv'
 }
 
+/** 文本预览着色用的语言；没有对应语言的返回空 */
 export function textLangOf(file: Pick<FileRow, 'extension'>): string | undefined {
   return TEXT_LANGS[extensionOf(file)] || undefined
 }
@@ -265,6 +272,7 @@ export function canSetPrimary(storage: FileStorageRow): boolean {
  * 主副本不能停用、校验失败的要重新校验，这两种为 null
  */
 export function storageToggleTarget(storage: FileStorageRow): 'Normal' | 'Unavailable' | null {
+  // 主副本停用后文件就没有可读的内容，要先把别的副本设为主副本
   if (storage.status === 'Normal')
     return storage.isPrimary ? null : 'Unavailable'
   if (storage.status === 'Unavailable')
@@ -286,6 +294,7 @@ export function kindIcon(kind: FileKind): string {
   }
 }
 
+/** 文件状态的语气：正常绿、损坏红、归档中性 */
 export function fileStatusTone(status: FileStatus): FileTone {
   switch (status) {
     case 'Normal': return 'success'
@@ -294,6 +303,7 @@ export function fileStatusTone(status: FileStatus): FileTone {
   }
 }
 
+/** 副本状态的语气：正常绿，停用与校验失败红 */
 export function storageStatusTone(status: FileStorageStatus): FileTone {
   return status === 'Normal'
     ? 'success'
@@ -302,6 +312,7 @@ export function storageStatusTone(status: FileStorageStatus): FileTone {
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 文件大类的文案 */
 export function kindLabel(t: Translate, kind: FileKind): string {
   switch (kind) {
     case 'Image': return t('files.library.kinds.image')
@@ -313,6 +324,7 @@ export function kindLabel(t: Translate, kind: FileKind): string {
   }
 }
 
+/** 文件状态的文案 */
 export function fileStatusLabel(t: Translate, status: FileStatus): string {
   switch (status) {
     case 'Archived': return t('files.library.statuses.archived')
@@ -321,6 +333,7 @@ export function fileStatusLabel(t: Translate, status: FileStatus): string {
   }
 }
 
+/** 访问级别的文案 */
 export function accessLevelLabel(t: Translate, level: FileAccessLevel): string {
   switch (level) {
     case 'Authenticated': return t('files.library.access_levels.authenticated')
@@ -339,6 +352,7 @@ export function sourceLabel(t: Translate, source: string): string {
   }
 }
 
+/** 副本状态的文案 */
 export function storageStatusLabel(t: Translate, status: FileStorageStatus): string {
   switch (status) {
     case 'VerificationFailed': return t('files.library.storage_statuses.verification_failed')

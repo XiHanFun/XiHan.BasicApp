@@ -47,6 +47,7 @@ const adding = ref(false)
 // 打开的次数：选人按它换一份新的
 const session = ref(0)
 
+// 每次打开都换一份新的选人并清空已选，上一次的不带过来
 watch(show, (visible) => {
   if (visible) {
     session.value++
@@ -54,8 +55,10 @@ watch(show, (visible) => {
   }
 })
 
+/** 把选中的人加进群；成功即关对话框并通知外层，失败提示、对话框留着 */
 async function handleConfirm() {
   const id = props.conversationId
+  // 没选人，或正在提交，不重复发
   if (!id || !userIds.value.length || adding.value) {
     return
   }

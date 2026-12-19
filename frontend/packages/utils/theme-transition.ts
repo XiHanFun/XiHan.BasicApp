@@ -79,6 +79,7 @@ export async function runThemeTransition(options: ThemeTransitionOptions): Promi
     commitDone()
   })
 
+  /** 播圆形扩散；播不了就只收掉抑制过渡的标记 */
   const playReveal = async () => {
     try {
       await transition.ready

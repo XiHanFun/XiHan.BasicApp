@@ -17,6 +17,7 @@ export function shouldAlertChatMessage(message: ChatMessageItem, currentUserId: 
   if (muted || message.senderUserId === currentUserId || message.messageType === 'System') {
     return false
   }
+  // 通话记录只提醒没接到的那个人
   return message.messageType !== 'Call' || isMissedCallRecord(message.content, currentUserId)
 }
 
@@ -36,6 +37,7 @@ export function conversationGoneNotice(
   if (!conversation) {
     return null
   }
+  // 解散是群主自己做的，不用再告诉他
   if (changeType === 'dissolved') {
     return conversation.memberRole === 'Owner'
       ? null

@@ -26,8 +26,10 @@ const comment = defineModel<string>('comment', { required: true })
 const { t } = useI18n()
 const opinions = ref<OpinionRow[]>([])
 const manageOpen = ref(false)
+/** 菜单里常用意见项的键前缀，与「存为常用」「管理」两个固定项区分开 */
 const OPINION_PREFIX = 'opinion:'
 
+/** 取本人的常用意见 */
 async function load() {
   try {
     opinions.value = [
@@ -66,6 +68,7 @@ const options = computed<AppDropdownOption[]>(() => [
   },
 ])
 
+/** 把意见框里的内容存成常用意见 */
 async function saveCurrent() {
   try {
     await myWorkflowOpinions.create({
@@ -80,6 +83,7 @@ async function saveCurrent() {
   }
 }
 
+/** 菜单分发：存为常用、打开管理抽屉，其余是点了某条意见 */
 function onSelect(key: string) {
   if (key === 'save') {
     void saveCurrent()
@@ -88,6 +92,7 @@ function onSelect(key: string) {
     manageOpen.value = true
   }
   else if (key.startsWith(OPINION_PREFIX)) {
+    // 去掉前缀就是意见的主键，找到后填进意见框
     const picked = opinions.value.find(opinion => opinion.id === key.slice(OPINION_PREFIX.length))
     if (picked)
       comment.value = applyOpinion(comment.value, picked.content)

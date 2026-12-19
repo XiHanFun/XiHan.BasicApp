@@ -44,7 +44,9 @@ watch(() => [props.show, props.name] as const, ([show, name]) => {
     void load(name)
 }, { immediate: true })
 
+/** 取这个流程的发起表单；取不到就关掉弹窗，没有表可填 */
 async function load(name: string): Promise<void> {
+  // 清掉上一个流程的表单与实例名称
   launch.value = null
   displayName.value = ''
   loading.value = true
@@ -60,6 +62,7 @@ async function load(name: string): Promise<void> {
   }
 }
 
+/** 弹窗的开关交给宿主；提交还没回来时不让关，结果出来前弹窗一直在 */
 function updateShow(value: boolean): void {
   if (!value && submitting.value)
     return
@@ -69,13 +72,16 @@ function updateShow(value: boolean): void {
 /** 渲染器整表校验通过才提交，问题标在字段上；后端的错误用 toast 提示 */
 async function submit(): Promise<void> {
   const current = launch.value
+  // 表单还没取到，或上一次提交还没回来
   if (!current || submitting.value)
     return
   const data = formRef.value?.collect()
+  // 整表校验没通过，焦点已停在第一个出问题的字段
   if (!data)
     return
   submitting.value = true
   try {
+    // 带上取表单时的版本：填表期间发布了新版，也按眼前这张表发起
     const instance = await workflowLaunches.start({
       name: current.name,
       version: current.version,
@@ -83,6 +89,7 @@ async function submit(): Promise<void> {
       data: JSON.stringify(data),
     })
     toast.success(t('workflow.launch.started', { title: current.title }))
+    // 发起成功先关弹窗，再通知宿主去看进度
     emit('update:show', false)
     emit('started', instance)
   }

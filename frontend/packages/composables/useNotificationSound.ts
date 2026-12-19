@@ -31,6 +31,7 @@ let nextAvailableAt = 0
 let enabledResolver: (() => boolean) | null = null
 let unlockAttached = false
 
+/** 提示音是否开着；还没注入判定时按开着算 */
 function enabled(): boolean {
   return !enabledResolver || enabledResolver()
 }
@@ -41,6 +42,7 @@ function enabled(): boolean {
  */
 export function configureNotificationSound(isEnabled: () => boolean): void {
   enabledResolver = isEnabled
+  // 解锁监听只挂一次，再次注入只换判定
   if (unlockAttached)
     return
   unlockAttached = true

@@ -39,6 +39,7 @@ function hasMountableChild(nodes: VNodeArrayChildren | VNodeChild | undefined): 
     return nodes.some(node => hasMountableChild(node))
   if (!isVNode(nodes))
     return String(nodes).trim() !== ''
+  // 注释占位与空白文本不算，片段看它里面装了什么
   if (nodes.type === Comment)
     return false
   if (nodes.type === Text)

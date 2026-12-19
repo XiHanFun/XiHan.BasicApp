@@ -32,6 +32,7 @@ export function registerViewSource(source: ViewSource): void {
   sources.push(source)
 }
 
+/** 在壳层自带页面与模块视图表里找，找不到返回 undefined */
 function moduleView(component: string): ViewLoader | undefined {
   const core = coreViews[component]
   if (core)
@@ -45,6 +46,7 @@ export async function prepareViewSources(components: readonly string[]): Promise
   const unresolved = [
     ...new Set(components),
   ].filter(component => !moduleView(component))
+  // 模块里都找得到就不用惊动各来源
   if (unresolved.length > 0)
     await Promise.all(sources.map(source => source.prepare(unresolved)))
 }

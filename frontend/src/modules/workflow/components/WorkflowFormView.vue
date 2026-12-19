@@ -32,8 +32,10 @@ const { t } = useI18n()
 ensureFormRenderer()
 
 const rendererRef = ref<XhFormRenderer | null>(null)
+/** 渲染器认不出这份模板 */
 const failed = ref(false)
 
+/** 解析后的模板；JSON 坏了为 null，只显示提示 */
 const document = computed<FormDocument | null>(() => {
   try {
     return parseFormDocument(props.schema)
@@ -43,6 +45,7 @@ const document = computed<FormDocument | null>(() => {
   }
 })
 
+// 渲染器挂上、换了模板或换了数据：先给值再给模板，表单建出来就带着数据
 watch([
   rendererRef,
   document,
@@ -56,11 +59,13 @@ watch([
 
 /** 每次建好表单（换了模板也会重建）都重新强制一遍字段权限 */
 function onReady(event: Event): void {
+  // 能建出来就说明模板认得
   failed.value = false
   if (document.value)
     applyFormAccess((event as FormRendererEventMap['ready']).detail.controller, document.value, props.access)
 }
 
+// 表单已建好时权限又变了，直接在现有表单上改，不重建
 watch(() => props.access, (access) => {
   const controller = rendererRef.value?.controller
   if (controller && document.value)
@@ -73,8 +78,10 @@ watch(() => props.access, (access) => {
  */
 function collect(): Record<string, unknown> | null {
   const renderer = rendererRef.value
+  // 模板读不出来也当作没通过，拦住提交
   if (!renderer || !document.value || !renderer.validate().valid)
     return null
+  // 只读与隐藏的字段不交，后端也不收
   return pickWritable(renderer.getFormData(), document.value, props.access)
 }
 

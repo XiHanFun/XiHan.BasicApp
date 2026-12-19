@@ -28,12 +28,14 @@ export interface ReturnOption {
  * @param task 审批详情里的待办
  */
 export function returnOptions(t: Translate, task: ReturnTargetSource): ReturnOption[] {
+  // 后端按最近走过的在前给出，第一个就是上一步
   const options = task.returnTargets.map((node, index) => ({
     label: index === 0
       ? t('workflow.approvals.return_previous', { node: node.nodeName })
       : node.nodeName,
     value: node.nodeId,
   }))
+  // 发起人不是节点，另加一项排在最后
   if (task.canReturnToStarter) {
     options.push({
       label: t('workflow.approvals.return_starter'),

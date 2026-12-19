@@ -21,6 +21,7 @@ export const VNodeRender = defineComponent({
       default: null,
     },
   },
+  /** content 是什么就渲染什么 */
   setup(props) {
     return () => props.content as VNode
   },

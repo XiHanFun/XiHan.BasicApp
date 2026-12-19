@@ -113,6 +113,7 @@ const stepUpErrors = new WeakSet<ApiError>()
 /** 正在进行的二次验证：并发撞上的调用共用它 */
 let stepUpPending: Promise<string | null> | null = null
 
+/** 拉起二次验证；已经有一次在进行时共用它的结果，并发的调用只弹一个验证框 */
 function stepUp(error: ApiError): Promise<string | null> {
   stepUpPending ??= config.hooks!.onStepUpRequired!(error).finally(() => {
     stepUpPending = null
@@ -136,12 +137,14 @@ export function newTraceparent(): string {
   return `00-${hex(16)}-${hex(8)}-01`
 }
 
+/** 指定字节数的随机十六进制串 */
 function hex(bytes: number): string {
   const buffer = new Uint8Array(bytes)
   crypto.getRandomValues(buffer)
   return Array.from(buffer, b => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** 能写进查询串的标量 */
 function isScalar(value: unknown): value is string | number | boolean {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
 }
@@ -152,6 +155,7 @@ export function buildRequest(id: string, route: RouteDef, request: unknown): { u
     ? { ...(request as Record<string, unknown>) }
     : {}
   let path = route.template
+  // 路由值写进路径，并从剩下的字段里拿掉
   for (const name of route.path) {
     const value = data[name]
     if (value === undefined || value === null)
@@ -160,12 +164,14 @@ export function buildRequest(id: string, route: RouteDef, request: unknown): { u
     delete data[name]
   }
 
+  // GET / DELETE 没有请求体，其余字段都进查询串；别的方法只有路由表列出的才进
   const query = new URLSearchParams()
   const readsBody = route.method !== 'GET' && route.method !== 'DELETE'
   for (const [name, value] of Object.entries(data)) {
     const toQuery = route.query.includes(name) || !readsBody
     if (!toQuery || value === undefined || value === null)
       continue
+    // 数组写成多个同名参数
     if (Array.isArray(value)) {
       for (const item of value) {
         if (isScalar(item))
@@ -201,7 +207,9 @@ function watchDeadline(deadline: Date, outer: AbortSignal | undefined) {
     expired = true
     controller.abort(new DOMException('The request timed out.', 'TimeoutError'))
   }, Math.max(0, deadline.getTime() - Date.now()) + TIMEOUT_GRACE_MS)
+  /** 把调用方的取消连同原因传给内部信号 */
   const forward = () => controller.abort(outer?.reason)
+  // 发起前就已取消：abort 事件不会再来，直接传
   if (outer?.aborted)
     forward()
   else
@@ -211,6 +219,7 @@ function watchDeadline(deadline: Date, outer: AbortSignal | undefined) {
     get expired() {
       return expired
     },
+    /** 调用结束：停表，不再跟着调用方的信号 */
     dispose() {
       clearTimeout(timer)
       outer?.removeEventListener('abort', forward)
@@ -227,11 +236,14 @@ export async function invoke<TRequest, TResponse>(id: string, route: RouteDef, r
     return await invokeWithin<TResponse>(id, route, request, options)
   }
   catch (error) {
+    // 不是要求二次验证、匿名调用，或没装验证框：原样抛出
     if (!(error instanceof ApiError) || !stepUpErrors.has(error) || options.anonymous || !config.hooks?.onStepUpRequired)
       throw error
     const token = await stepUp(error)
+    // 取消了验证：以原来的错误结束
     if (!token)
       throw error
+    // 用换发的令牌重放一次，再被要求验证也不再弹
     return await invokeWithin<TResponse>(id, route, request, options, token)
   }
 }
@@ -263,6 +275,7 @@ async function invokeWithin<TResponse>(id: string, route: RouteDef, request: unk
 async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unknown, options: CallOptions, deadline: Date | undefined, signal: AbortSignal | undefined, bearer?: string): Promise<TResponse> {
   const { url, body } = buildRequest(id, route, request)
   const traceparent = newTraceparent()
+  /** 发一次请求；重放时只换令牌，traceparent 不变 */
   const send = async (token: string | null): Promise<Response> => {
     const headers: Record<string, string> = {
       'Accept': 'application/json',
@@ -284,11 +297,13 @@ async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unkno
     })
   }
 
+  // 匿名调用不带令牌；二次验证后的重放用换发的令牌，其余取当前的
   let response = await send(options.anonymous
     ? null
     : bearer ?? config.getToken?.() ?? null)
   if (!response.ok) {
     let error = await parseProblem(response, traceparent.split('-')[1] ?? '')
+    // 令牌过期或被拒：换一次令牌重放；换不到就按原来的错误往下走
     if ((error.code === ErrorCodes.unauthenticated || error.code === ErrorCodes.tokenRejected) && !options.anonymous && config.hooks?.onUnauthenticated) {
       const refreshed = await config.hooks.onUnauthenticated()
       if (refreshed) {
@@ -298,6 +313,7 @@ async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unkno
         error = await parseProblem(response, traceparent.split('-')[1] ?? '')
       }
     }
+    // 按错误码分派：要二次验证的做标记由 invoke 处理，其余换文案或通知对应钩子，最后都抛出
     if (isStepUpRequired(response, error))
       stepUpErrors.add(error)
     if (error.code === ErrorCodes.stepUpDelegated && config.getStepUpDelegatedMessage)
@@ -330,6 +346,7 @@ function withDetail(error: ApiError, detail: string): ApiError {
   })
 }
 
+/** 读成功响应的正文；204 或空正文为 undefined */
 async function readBody<T>(response: Response): Promise<T> {
   if (response.status === 204)
     return undefined as T
@@ -365,6 +382,7 @@ export interface UploadOptions {
  */
 export async function uploadForm<TResponse>(path: string, form: FormData, options: UploadOptions = {}): Promise<TResponse> {
   const traceparent = newTraceparent()
+  /** 上传一次；XHR 的结果包成 Response，后面与 fetch 走同一套错误解析 */
   const send = (token: string | null): Promise<Response> => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', endpointUrl(path))
@@ -390,6 +408,7 @@ export async function uploadForm<TResponse>(path: string, form: FormData, option
   let response = await send(config.getToken?.() ?? null)
   if (!response.ok) {
     let error = await parseProblem(response, traceparent.split('-')[1] ?? '')
+    // 令牌过期或被拒：换一次令牌，把表单重传一遍
     if ((error.code === ErrorCodes.unauthenticated || error.code === ErrorCodes.tokenRejected) && config.hooks?.onUnauthenticated) {
       const refreshed = await config.hooks.onUnauthenticated()
       if (refreshed) {
@@ -422,6 +441,7 @@ function fileNameOf(disposition: string | null): string | null {
       return decodeURIComponent(encoded[1].trim())
     }
     catch {
+      // 编码坏了当作没给文件名
       return null
     }
   }
@@ -435,6 +455,7 @@ function fileNameOf(disposition: string | null): string | null {
  */
 export async function downloadEndpoint(path: string, options: { signal?: AbortSignal } = {}): Promise<DownloadedFile> {
   const traceparent = newTraceparent()
+  /** 发一次下载请求；重放时只换令牌 */
   const send = (token: string | null): Promise<Response> => {
     const headers: Record<string, string> = {
       'Accept-Language': config.getLocale?.() ?? 'en-US',
@@ -448,6 +469,7 @@ export async function downloadEndpoint(path: string, options: { signal?: AbortSi
   let response = await send(config.getToken?.() ?? null)
   if (!response.ok) {
     let error = await parseProblem(response, traceparent.split('-')[1] ?? '')
+    // 令牌过期或被拒：换一次令牌重新下载
     if ((error.code === ErrorCodes.unauthenticated || error.code === ErrorCodes.tokenRejected) && config.hooks?.onUnauthenticated) {
       const refreshed = await config.hooks.onUnauthenticated()
       if (refreshed) {

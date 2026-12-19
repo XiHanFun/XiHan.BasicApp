@@ -36,6 +36,7 @@ const options = ref<TimezoneOption[]>([])
 const loading = ref(false)
 let pending: Promise<void> | null = null
 
+/** 偏移分钟数写成 UTC±hh:mm */
 function formatOffset(offsetMinutes: number): string {
   const sign = offsetMinutes < 0
     ? '-'
@@ -46,6 +47,7 @@ function formatOffset(offsetMinutes: number): string {
   return `UTC${sign}${hours}:${minutes}`
 }
 
+/** 拉取时区目录；已有的不再拉，正在拉的共用同一次 */
 async function load(): Promise<void> {
   if (options.value.length > 0) {
     return
@@ -96,6 +98,7 @@ export function useTimezoneOptions() {
    */
   function withCurrent(current?: null | string): TimezoneOption[] {
     const id = current?.trim()
+    // 没有当前值，或目录里本来就有，原样返回
     if (!id || options.value.some(option => option.value === id)) {
       return options.value
     }

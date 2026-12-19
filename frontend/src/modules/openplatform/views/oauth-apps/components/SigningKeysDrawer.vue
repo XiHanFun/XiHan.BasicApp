@@ -30,11 +30,14 @@ const { keys, leadSeconds, loading, working } = state
 
 const canRotate = computed(() => auth.can('openplatform.oauth-signing-keys.rotate'))
 const canRetire = computed(() => auth.can('openplatform.oauth-signing-keys.retire'))
+/** 新密钥从公布到接替签名要等几分钟 */
 const minutes = computed(() => leadMinutes(leadSeconds.value))
 /** 待接替的那把：它接替之前后端不让再轮换 */
 const pending = computed(() => keys.value.find(key => key.status === 'Pending'))
+/** 现在有没有在签名的密钥：一把都没有时轮换即是生成第一把 */
 const signing = computed(() => keys.value.some(key => key.status === 'Signing'))
 
+/** 重取全部密钥，失败只提示 */
 async function load() {
   try {
     await state.load()
@@ -44,6 +47,7 @@ async function load() {
   }
 }
 
+/** 确认后轮换：生成新密钥并公布，到点接替现在这把 */
 function confirmRotate() {
   void dialog.confirm({
     badge: 'warning',
@@ -54,6 +58,7 @@ function confirmRotate() {
       : t('openplatform.signing_keys.confirm_first'),
     okText: t('openplatform.signing_keys.rotate'),
     cancelText: t('common.actions.cancel'),
+    // 新密钥是待接替的，告诉人几点开始签；是第一把的当场就签
     onOk: async () => {
       try {
         const created = await state.rotate()
@@ -70,14 +75,17 @@ function confirmRotate() {
   })
 }
 
+/** 确认后停用一把密钥 */
 function confirmRetire(key: SigningKeyRow) {
   void confirmDanger({
     title: t('openplatform.signing_keys.retire'),
+    // 停用待接替的等于取消这次轮换；停用保留的会让它签过、还没过期的 id_token 验不过
     content: key.status === 'Pending'
       ? t('openplatform.signing_keys.confirm_cancel', { keyId: key.keyId })
       : t('openplatform.signing_keys.confirm_retire', { keyId: key.keyId }),
     okText: t('openplatform.signing_keys.retire'),
     cancelText: t('common.actions.cancel'),
+    // 成功后整表换成后端返回的最新状态
     onOk: async () => {
       try {
         await state.retire(key)
@@ -146,6 +154,7 @@ const columns = computed<XDataTableColumn<SigningKeyRow>[]>(() => [
     : []),
 ])
 
+// 每次打开抽屉都重取：别处可能轮换或停用过
 watch(open, (value) => {
   if (value)
     void load()

@@ -45,6 +45,7 @@ const repositories = computed(() => [
   },
 ])
 
+/** 外部链接另开标签页 */
 function open(url: string) {
   window.open(url, '_blank', 'noopener')
 }

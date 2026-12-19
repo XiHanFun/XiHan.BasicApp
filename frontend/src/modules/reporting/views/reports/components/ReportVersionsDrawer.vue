@@ -37,11 +37,13 @@ const { t } = useI18n()
 const versions = shallowRef<ReportVersion[]>([])
 const loading = ref(false)
 
+// 每次打开都重取，期间可能又发布过
 watch(open, (value) => {
   if (value)
     void load()
 })
 
+/** 取这张报表的全部版本，失败只提示 */
 async function load(): Promise<void> {
   if (!props.reportId)
     return

@@ -169,8 +169,10 @@ const PINNED_STYLES = {
   pointerEvents: 'none',
 } as const
 
+/** 把旧页钉成绝对定位，返回还原函数 */
 function pin(el: HTMLElement): () => void {
   const style = el.style
+  // 先记下接管前的值，还原时不丢页面自己写的内联样式
   const before = Object.fromEntries(Object.keys(PINNED_STYLES).map(key => [key, style[key as keyof typeof PINNED_STYLES]]))
   Object.assign(style, PINNED_STYLES)
   return () => {
@@ -207,6 +209,7 @@ export function playPageLeave(el: Element, name: string, done: () => void): void
   })
   leaving.set(el, { animation, release })
   animation.finished.then(() => {
+    // 中途被 cancelPageLeave 收走的不再收尾
     if (leaving.get(el)?.animation !== animation)
       return
     leaving.delete(el)
@@ -223,6 +226,7 @@ export function playPageLeave(el: Element, name: string, done: () => void): void
  */
 export function cancelPageLeave(el: Element): void {
   const entry = leaving.get(el)
+  // 没有记录：不在离场，或已经播完收过尾
   if (!entry)
     return
   leaving.delete(el)

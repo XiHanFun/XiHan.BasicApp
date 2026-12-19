@@ -53,6 +53,7 @@ const effectiveAdvancedFields = computed(() =>
 
 const hasAdvanced = computed(() => effectiveAdvancedFields.value.length > 0)
 
+/** 展开或收起高级字段 */
 function toggleExpand() {
   expanded.value = !expanded.value
 }

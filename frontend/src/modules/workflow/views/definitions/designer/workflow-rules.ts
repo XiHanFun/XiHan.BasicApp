@@ -39,6 +39,7 @@ export interface WorkflowRuleOptions {
   serverDiagnostics?: () => readonly ServerDiagnostic[]
 }
 
+/** 造一条落在节点上的问题，设计器据 target 把它标在这个节点上 */
 function nodeIssue(document: FlowDocument, index: number, code: string, severity: 'error' | 'warning'): SchemaIssue {
   return {
     code,
@@ -48,6 +49,7 @@ function nodeIssue(document: FlowDocument, index: number, code: string, severity
   }
 }
 
+/** 节点的活动属性（受理人规则、结束结果等都在里面），没有或不是对象时当作空的 */
 function propertiesOf(document: FlowDocument, index: number): Record<string, unknown> {
   const properties = document.nodes[index]!.data?.properties
   return typeof properties === 'object' && properties !== null && !Array.isArray(properties)
@@ -55,11 +57,14 @@ function propertiesOf(document: FlowDocument, index: number): Record<string, unk
     : {}
 }
 
+/** 造出 BasicApp 自己的校验规则，设计器校验时与预设的规则一起跑；错误拦下保存，警告不拦 */
 export function createWorkflowRules(options: WorkflowRuleOptions): SchemaRule<FlowDocument, unknown>[] {
+  /** 人工任务的受理人、抄送与兜底规则参数要填全，缺了后端发布时也会拒绝 */
   const assigneeIncomplete: SchemaRule<FlowDocument, unknown> = document => document.nodes.flatMap((node, index) => {
     if (node.type !== 'UserTask')
       return []
     const properties = propertiesOf(document, index)
+    // 预设自己会查的类型跳过，免得同一处报两次
     const incomplete = RULE_PROPERTY_KEYS.some(key => readRules(properties[key])
       .some(rule => !PRESET_RULE_TYPES.has(rule.type) && !isRuleComplete(rule)))
     return incomplete
@@ -69,6 +74,7 @@ export function createWorkflowRules(options: WorkflowRuleOptions): SchemaRule<Fl
       : []
   })
 
+  /** 关联了审批业务的流程：不能有终止节点，结束节点的结果要是业务认可的；先给警告，发布时由后端拦 */
   const businessOutcomes: SchemaRule<FlowDocument, unknown> = (document) => {
     const code = typeof document.data?.code === 'string'
       ? document.data.code.trim()
@@ -76,15 +82,18 @@ export function createWorkflowRules(options: WorkflowRuleOptions): SchemaRule<Fl
     const outcomes = code
       ? options.businessOutcomes(code)
       : undefined
+    // 没有关联审批业务，怎么结束都行
     if (!outcomes)
       return []
     return document.nodes.flatMap((node, index) => {
+      // 终止节点不带结果，业务单据等不到结论
       if (node.type === 'Terminate') {
         return [
           nodeIssue(document, index, 'workflow.business-terminate', 'warning'),
         ]
       }
       const outcome = propertiesOf(document, index).Outcome
+      // 结束节点没写结果，或写了业务不认的结果
       if (node.type === 'End' && (typeof outcome !== 'string' || !outcomes.includes(outcome))) {
         return [
           nodeIssue(document, index, 'workflow.business-end-outcome', 'warning'),
@@ -94,8 +103,10 @@ export function createWorkflowRules(options: WorkflowRuleOptions): SchemaRule<Fl
     })
   }
 
+  /** 把发布失败时后端给的逐条问题标进设计器，文案后端已翻译好、原样显示 */
   const serverIssues: SchemaRule<FlowDocument, unknown> = document => (options.serverDiagnostics?.() ?? []).flatMap((diagnostic): SchemaIssue[] => {
     const params = { message: diagnostic.message }
+    // 定义级的问题没有落点，只进问题列表
     if (!diagnostic.target) {
       return [
         {
@@ -107,6 +118,7 @@ export function createWorkflowRules(options: WorkflowRuleOptions): SchemaRule<Fl
       ]
     }
     const { kind, id } = diagnostic.target
+    // 按 id 找它此刻的下标：节点或连线已经删掉就不再报
     const index = (kind === 'node'
       ? document.nodes
       : document.edges).findIndex(item => item.id === id)

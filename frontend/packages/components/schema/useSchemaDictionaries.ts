@@ -22,6 +22,7 @@ export interface UseSchemaDictionaries {
   resolve: () => Promise<void>
 }
 
+/** 收集页面字段要用的字典与选项加载器，取回后按字段给出选项 */
 export function useSchemaDictionaries(
   fields: MaybeRefOrGetter<ListFieldSchema[]>,
 ): UseSchemaDictionaries {
@@ -39,6 +40,7 @@ export function useSchemaDictionaries(
     ...new Set(toValue(fields).map(field => field.dictCode).filter((code): code is string => !!code)),
   ])
 
+  /** 依次看异步加载的、系统字典的，非空即用；都没有就退回字段自带的 */
   function optionsFor(field: ListFieldSchema): ReadonlyArray<SchemaSelectOption> | undefined {
     if (field.optionsLoader) {
       const resolved = loaded.get(field.optionsLoader)
@@ -55,6 +57,7 @@ export function useSchemaDictionaries(
     return field.options
   }
 
+  /** 并行取齐全部字典与异步选项；个别失败不影响其余 */
   async function resolve(): Promise<void> {
     await Promise.all([
       // 字典加载失败已在 ensureDictOptions 里提示，这里不让一个字典的失败拖住其余取值

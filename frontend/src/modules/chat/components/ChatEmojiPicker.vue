@@ -70,10 +70,13 @@ function buildPicker() {
   host.append(picker)
 }
 
+// 主题或语言变了：选择器不能就地改配置，整体重建
 watch([isDark, locale], () => buildPicker())
 
+// 容器挂上之后才有地方放选择器
 onMounted(buildPicker)
 
+// 卸载时移除选择器，释放它挂上的监听
 onBeforeUnmount(() => {
   picker?.remove()
   picker = null

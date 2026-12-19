@@ -60,21 +60,25 @@ const kindOptions = computed(() => [
   },
 ])
 
+/** 用户操作的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
   toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
 }
 
+/** 取一页图片或文件；append 为真接着往下取，否则从头取 */
 async function load(append: boolean) {
   const conversationId = props.conversationId
   if (!conversationId) {
     return
   }
+  // 只认最后一次请求：换会话、换类别后慢回来的旧结果与报错都丢弃
   const seq = ++loadSeq
   loading.value = true
   try {
     const result = await getChatApi().conversationMedia({
       conversationId,
       kind: kind.value,
+      // 往下取时从已有的最后一条接着
       beforeMessageId: append
         ? messages.value.at(-1)?.messageId
         : null,
@@ -130,8 +134,10 @@ const { items: galleryItems, open: galleryOpen, index: galleryIndex } = provideC
   ? messages.value
   : []))
 
+/** 点图片：从这一张打开看片浮层 */
 function handleViewImage(messageId: string, fileId: string) {
   const found = galleryItems.value.findIndex(item => item.key === chatGalleryKey(messageId, fileId))
+  // 地址还没换到的那张不在图片组里，点了不开
   if (found >= 0) {
     galleryIndex.value = found
     galleryOpen.value = true
@@ -151,6 +157,7 @@ const files = computed(() => (kind.value === 'File'
     })))
   : []))
 
+/** 下载一个文件：在新标签页打开它的签名地址 */
 async function handleDownload(conversationId: string, fileId: string) {
   try {
     // 签名地址会过期，下载每次即时按会话换取（以附件下载、带原始文件名）
@@ -162,6 +169,7 @@ async function handleDownload(conversationId: string, fileId: string) {
   }
 }
 
+/** 定位到消息：先收起对话框，再由外面跳过去 */
 function handleLocate(messageId: string) {
   show.value = false
   emit('locate', messageId)

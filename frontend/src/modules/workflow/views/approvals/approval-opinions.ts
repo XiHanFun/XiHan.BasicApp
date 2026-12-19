@@ -24,6 +24,7 @@ export interface OpinionForm {
   sort: number | null
 }
 
+/** 新建的表单，可以先带上内容 */
 export function emptyOpinionForm(content = ''): OpinionForm {
   return {
     id: null,
@@ -32,6 +33,7 @@ export function emptyOpinionForm(content = ''): OpinionForm {
   }
 }
 
+/** 已有的意见转成编辑表单 */
 export function opinionForm(row: OpinionRow): OpinionForm {
   return {
     id: row.id,
@@ -47,6 +49,7 @@ export function opinionProblems(t: Translate, form: OpinionForm): Record<string,
   }
 }
 
+/** 表单转成新建的请求，修改另带 id */
 export function toOpinionRequest(form: OpinionForm): RequestOf<'my-workflow-opinions.create'> {
   return {
     content: form.content.trim(),
@@ -60,6 +63,7 @@ export function toOpinionRequest(form: OpinionForm): RequestOf<'my-workflow-opin
  * @param content 常用意见
  */
 export function applyOpinion(current: string, content: string): string {
+  // 末尾的空行不算内容，接在后面时也不留空行
   const text = current.trimEnd()
   if (text === '')
     return content

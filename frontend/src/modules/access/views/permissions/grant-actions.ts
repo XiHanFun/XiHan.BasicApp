@@ -12,10 +12,12 @@ import type { PermissionAction } from '~/contracts'
 export function applyPermissionTransfer(actions: ReadonlyMap<string, PermissionAction>, action: PermissionAction, next: readonly string[]): Map<string, PermissionAction> {
   const keep = new Set(next)
   const result = new Map(actions)
+  // 从右栏移出的，回到未设置
   for (const [code, value] of result) {
     if (value === action && !keep.has(code))
       result.delete(code)
   }
+  // 移入的落为这个动作，原来在另一栏的随之改过来
   for (const code of keep)
     result.set(code, action)
   return result
@@ -29,6 +31,7 @@ export function diffPermissionGrants(actions: ReadonlyMap<string, PermissionActi
   const grant: string[] = []
   const deny: string[] = []
   for (const [code, action] of actions) {
+    // 动作没变，不用提交
     if (current.get(code) === action)
       continue
     if (action === 'Grant')
@@ -36,6 +39,7 @@ export function diffPermissionGrants(actions: ReadonlyMap<string, PermissionActi
     else
       deny.push(code)
   }
+  // 草稿里没有了的，撤销原来的授予或拒绝
   const revoke = [
     ...current.keys(),
   ].filter(code => !actions.has(code))

@@ -66,18 +66,22 @@ export function useWidgetPlacement() {
     ? WIDGET_KEYS.filter(key => settings.value[key] === 'auto')
     : [])
 
+  /** 按设置与当前布局定出一个工具落在顶栏、悬浮组还是隐藏 */
   function resolve(key: WidgetKey): ResolvedWidgetPlacement {
     switch (settings.value[key]) {
       case 'hidden':
         return 'hidden'
       case 'floating':
         return 'floating'
+      // 指定放顶栏，但顶栏没显示或是小屏时放不下，回落悬浮组
       case 'header':
         return headerUnavailable.value ? 'floating' : 'header'
       default:
+        // 自动：此刻没有可用的顶栏就悬浮
         if (!autoInHeader.value) {
           return 'floating'
         }
+        // 顶栏挤时从左数让出去的几个进悬浮组，其余留在顶栏
         return squeezable.value.indexOf(key) < squeezedCount.value
           ? 'floating'
           : 'header'
@@ -123,10 +127,12 @@ export function useWidgetPlacement() {
  * 组件库给面包屑每一级设了最大宽，长标题（如法文）在空档很多时也截断，这与顶栏挤不挤无关
  */
 function cappedByMaxWidth(node: HTMLElement, root: HTMLElement): boolean {
+  // 从自己逐层往上看到面包屑根为止
   for (let el: HTMLElement | null = node; el; el = el === root
     ? null
     : el.parentElement) {
     const max = getComputedStyle(el).maxInlineSize
+    // 没设上限的层（none）跳过；留 0.5px 余量抵掉小数宽度的误差
     if (max.endsWith('px') && el.getBoundingClientRect().width >= Number.parseFloat(max) - 0.5) {
       return true
     }
@@ -138,6 +144,7 @@ function cappedByMaxWidth(node: HTMLElement, root: HTMLElement): boolean {
 export function squeezedTruncation(root: HTMLElement): number {
   let width = 0
   for (const node of root.querySelectorAll<HTMLElement>('*')) {
+    // overflow 可见的元素只是内容撑出去，没有被截断
     if (node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX !== 'visible' && !cappedByMaxWidth(node, root)) {
       width += node.scrollWidth - node.clientWidth
     }
@@ -174,6 +181,7 @@ export function useHeaderSqueeze(
       : 0)
   }
 
+  /** 工具区此刻的宽度，还没挂上时为 0 */
   function toolbarWidth() {
     return toolbar.value?.getBoundingClientRect().width ?? 0
   }
@@ -186,16 +194,20 @@ export function useHeaderSqueeze(
     freed[squeezeLevel.value - 1] = before - toolbarWidth()
   }
 
+  /** 量一遍并停在合适的档：挤就逐档加，空档够了就逐档放回 */
   async function settle() {
     const el = row.value
+    // 顶栏还没挂上，或上一轮还在逐档量
     if (!el || settling) {
       return
     }
     settling = true
     try {
+      // 先加挤：一档一档加到不挤，或已经没有可让的
       while (pressure(el) > 0 && squeezeLevel.value < maxLevel.value) {
         await squeezeOnce()
       }
+      // 再放回：空档放得下当初腾出的宽度才退一档，没记过宽度的档按放不下处理
       while (
         squeezeLevel.value > 0
         && pressure(el) <= 0
@@ -203,6 +215,7 @@ export function useHeaderSqueeze(
       ) {
         squeezeLevel.value--
         await nextTick()
+        // 放回后又挤：退回这一档并重记宽度，就此停手
         if (pressure(el) > 0) {
           await squeezeOnce()
           break
@@ -228,6 +241,7 @@ export function useHeaderSqueeze(
   // 尺寸变化在 ResizeObserver 回调里只记一笔、下一帧再量：回调里当场加挤会改动被观察元素的尺寸，
   // 浏览器这一轮会报「ResizeObserver loop completed with undelivered notifications」。下一帧的量在绘制之前，照样不闪
   let frame = 0
+  /** 排到下一帧再量；这一帧已经排过就不再排 */
   function scheduleSettle() {
     if (frame) {
       return

@@ -40,10 +40,12 @@ export function ensurePinyin(): Promise<void> {
   loading ??= import('pinyin-pro')
     .then((mod) => {
       pinyinFn = mod.pinyin as PinyinFn
+      // 词典就绪：清空索引缓存，再通知依赖方重算
       cache.clear()
       pinyinReady.value = true
     })
     .catch(() => {
+      // 加载失败就放掉这一次，下次用到时重试
       loading = null
     }) as Promise<void>
   return loading

@@ -53,6 +53,7 @@ export function mergeOptions(selected: readonly DimensionOption[], found: readon
   ]
 }
 
+/** 后端的取值候选转成下拉选项 */
 function toOptions(items: readonly { key: string, label: string }[]): DimensionOption[] {
   return items.map(item => ({ label: item.label, value: item.key }))
 }
@@ -70,12 +71,14 @@ export function useDataScopeDimensions() {
 
   /** 列出维度并回显已选取值的显示名 */
   async function load(canRead: boolean, current: readonly { dimension: string, keys: readonly string[] }[]): Promise<void> {
+    // 先清空并记下现有取值：没有读取权限时维度列表一直为空，整块不出现、提交也不带维度
     dimensions.value = []
     options.value = {}
     values.value = fromDimensionPayload(current)
     original.value = fromDimensionPayload(current)
     if (!canRead)
       return
+    // 存的只有键：有已选取值的维度逐个换回显示名，没选的不发请求
     const listed = await dimensionsApi.list({})
     const echoed = await Promise.all(listed.items.map(async (dimension) => {
       const keys = values.value[dimension.code] ?? []
@@ -86,6 +89,7 @@ export function useDataScopeDimensions() {
           : [],
       ] as const
     }))
+    // 选项先备好再放出维度，选择框一出现就能显示已选的名称
     options.value = Object.fromEntries(echoed)
     dimensions.value = [...listed.items]
   }
@@ -101,6 +105,7 @@ export function useDataScopeDimensions() {
     }
   }
 
+  /** 改一个维度的取值 */
   function set(dimension: string, keys: string[]): void {
     values.value = { ...values.value, [dimension]: keys }
   }
@@ -112,6 +117,7 @@ export function useDataScopeDimensions() {
       : undefined
   }
 
+  /** 保存成功后把当前取值当作新的原值，改动标记随之清掉 */
   function commit(): void {
     original.value = { ...values.value }
   }

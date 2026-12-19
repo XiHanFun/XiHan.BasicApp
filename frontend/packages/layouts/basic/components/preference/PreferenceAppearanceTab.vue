@@ -42,6 +42,7 @@ const sidebarSubDarkDisabled = computed(
 )
 const headerDarkDisabled = computed(() => isDark.value)
 
+// 侧栏不用深色了，副栏的深色跟着关掉
 watch(
   () => appStore.sidebarDark,
   (val) => {
@@ -58,6 +59,7 @@ onBeforeUnmount(onDesktopNotificationPermissionChange(() => {
   desktopPermission.value = desktopNotificationPermission()
 }))
 
+/** 开关桌面通知：打开时先向浏览器要权限，没给就不打开并提示 */
 async function handleNotifyDesktopChange(next: boolean) {
   if (!next) {
     appStore.notifyDesktop = false
@@ -99,6 +101,7 @@ function handleModeChange(value: 'light' | 'dark' | 'auto', event: Event) {
   const card = (event.currentTarget as HTMLElement | null)
     ?.closest('.mode-item')
     ?.querySelector('.theme-mode-card')
+  // 找不到卡片就不给起点，从视口中心扩散
   if (!card) {
     emit('themeModeChange', value)
     return
@@ -139,6 +142,7 @@ const chartPaletteItems = computed(() => CHART_PALETTES.map(value => ({
   label: t(`preference.appearance.chart.palettes.${value}`),
 })))
 
+/** 选图表配色，清空或不认识的值不理会 */
 function onChartPaletteChange(value: string | null) {
   const palette = CHART_PALETTES.find(item => item === value)
   if (palette)
@@ -207,10 +211,12 @@ onMounted(() => {
   const ready = () => {
     loaderPreviewsReady.value = true
   }
+  // 没有空闲回调的浏览器改为延后 200 毫秒
   idleHandle = typeof requestIdleCallback === 'function'
     ? requestIdleCallback(ready, { timeout: 600 })
     : window.setTimeout(ready, 200)
 })
+// 卸载：预览还没挂就取消排好的空闲任务
 onBeforeUnmount(() => {
   if (typeof cancelIdleCallback === 'function') {
     cancelIdleCallback(idleHandle)

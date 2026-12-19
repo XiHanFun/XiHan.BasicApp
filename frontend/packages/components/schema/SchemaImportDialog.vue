@@ -112,6 +112,7 @@ const rejectErrors = ref<string[]>([])
 type RecentImport = Awaited<ReturnType<typeof importHistoryApi.recent>>[number]
 const recentImports = ref<RecentImport[]>([])
 
+/** 取最近 5 条导入记录；取不到就当没有，不打扰导入本身 */
 async function loadRecent(): Promise<void> {
   try {
     recentImports.value = await importHistoryApi.recent(props.pageCode, 5)
@@ -171,6 +172,7 @@ function onFileAccept(details: { files: File[] }): void {
   }
 }
 
+/** 选择时被拒收的文件逐个列出原因：一次给了多份，或类型不对 */
 function onFileReject(details: FileUploadFileRejectDetails): void {
   rejectErrors.value = details.files.map(({ file, reasons }) =>
     reasons.includes('too-many-files')
@@ -260,6 +262,7 @@ const hasErrorFile = computed(() => onServer.value
   ? !!task.value?.resultFileId
   : errorRows.value.length > 0)
 
+/** 下载失败行：服务端导入取任务的结果文件，浏览器里导入的就地生成 */
 function downloadErrors(): void {
   if (onServer.value)
     void center.downloadResult()
@@ -267,6 +270,7 @@ function downloadErrors(): void {
     importer.downloadErrors()
 }
 
+/** 开始导入：服务端导入等任务跑完，浏览器里导入的逐行创建后再上报留痕 */
 async function handleRun(): Promise<void> {
   if (!canRun.value) {
     return
@@ -274,17 +278,20 @@ async function handleRun(): Promise<void> {
   if (onServer.value) {
     // 导入历史由后端记
     await center.run()
+    // 整个任务失败时没有汇总，原因已列在弹窗里，不算导入完毕
     if (serverSummary.value) {
       void loadRecent()
       emit('finished', serverSummary.value)
     }
     return
   }
+  // 浏览器里导入：后端没有这次的任务，历史由这里补报
   const result = await importer.run()
   reportHistory(result)
   emit('finished', result)
 }
 
+/** 关闭弹窗 */
 function handleClose(): void {
   show.value = false
 }

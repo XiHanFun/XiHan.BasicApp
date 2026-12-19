@@ -84,12 +84,14 @@ export function dictItemProblems(t: Translate, form: DictItemForm, mode: EditorM
   }
 }
 
+/** 去掉首尾空白，空的当作没填，提交 null */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
 }
 
+/** 新建字典的初始值 */
 function emptyDictForm(): DictForm {
   return {
     code: '',
@@ -101,6 +103,7 @@ function emptyDictForm(): DictForm {
   }
 }
 
+/** 新建字典项的初始值，上级为空即顶层 */
 function emptyItemForm(): DictItemForm {
   return {
     code: '',
@@ -117,11 +120,13 @@ function emptyItemForm(): DictItemForm {
 
 /** 把后端的深度优先平铺列表按 parentId 挂成树；上级不在列表里的项按顶层处理 */
 export function buildDictItemTree(items: readonly DictItemRow[]): DictItemNode[] {
+  // 先把每一项复制成节点并按主键登记，再逐个挂到上级下面
   const nodes = new Map<string, DictItemNode>(items.map(item => [
     item.id,
     { ...item },
   ]))
   const roots: DictItemNode[] = []
+  // 按原顺序挂，同一上级下的先后与后端排好的一致
   for (const item of items) {
     const node = nodes.get(item.id)!
     const parent = item.parentId
@@ -137,11 +142,13 @@ export function buildDictItemTree(items: readonly DictItemRow[]): DictItemNode[]
 
 /** 在树里按主键找节点 */
 export function findDictItem(nodes: readonly DictItemNode[], id: null | string | undefined): DictItemNode | undefined {
+  // 没有上级，不用找
   if (!id)
     return undefined
   for (const node of nodes) {
     if (node.id === id)
       return node
+    // 这一支往下找，找到就停，不再看后面的
     const found = findDictItem(node.children ?? [], id)
     if (found)
       return found
@@ -157,6 +164,7 @@ export function dictItemParentOptions(nodes: readonly DictItemNode[], excludeId?
   return nodes
     .filter(node => node.id !== excludeId)
     .map((node) => {
+      // 没有下级的不带 children，下拉里就不出展开箭头
       const children = dictItemParentOptions(node.children ?? [], excludeId)
       return {
         value: node.id,
@@ -232,6 +240,7 @@ export async function loadDictItemTree(dictId: string): Promise<DictItemNode[]> 
  * `editable`（字典在调用方这一侧）时才带删除、启停与导入新建，导入的项都在顶层
  */
 export function dictItemsResource(dictId: string, editable: boolean): SchemaResource<DictItemRow> {
+  /** 列表与导出共用的请求：限定在这本字典里，另按状态筛选 */
   const toRequest = (params: SchemaQueryParams) => {
     const request = toPageRequest(params, {
       filters: { status: 'eq' },
@@ -302,10 +311,12 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
 
   const isEdit = computed(() => mode.value === 'edit')
 
+  /** 表单回到初始值，再盖上要预填的内容 */
   function reset(next: Partial<DictForm> = {}) {
     Object.assign(form, emptyDictForm(), next)
   }
 
+  /** 打开空白的新建弹窗 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -313,6 +324,7 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
     open.value = true
   }
 
+  /** 用这本字典填好表单，打开编辑弹窗 */
   function startEdit(row: DictRow) {
     mode.value = 'edit'
     editing.value = row
@@ -332,6 +344,7 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
     submitting.value = true
     try {
       const current = editing.value
+      // 编辑改这一本（编码不能改）；新建落在调用方这一侧
       if (mode.value === 'edit' && current) {
         await dictsApi.update({
           id: current.id,
@@ -351,6 +364,7 @@ export function useDictEditor(isPlatformCaller: () => boolean) {
           order: form.order ?? 0,
         })
       }
+      // 存成才关弹窗
       open.value = false
     }
     finally {
@@ -389,10 +403,12 @@ export function useDictItemEditor() {
   const isEdit = computed(() => mode.value === 'edit')
   const parentOptions = computed(() => dictItemParentOptions(nodes.value, editing.value?.id))
 
+  /** 表单回到初始值，再盖上要预填的内容 */
   function reset(next: Partial<DictItemForm> = {}) {
     Object.assign(form, emptyItemForm(), next)
   }
 
+  /** 在这本字典下新建项；tree 供上级下拉选用 */
   function startCreate(dict: DictRow, tree: DictItemNode[]) {
     mode.value = 'create'
     dictId.value = dict.id
@@ -402,6 +418,7 @@ export function useDictItemEditor() {
     open.value = true
   }
 
+  /** 用这一项填好表单，打开编辑弹窗；tree 供上级下拉选用 */
   function startEdit(row: DictItemRow, tree: DictItemNode[]) {
     mode.value = 'edit'
     dictId.value = row.dictId
@@ -426,6 +443,7 @@ export function useDictItemEditor() {
     submitting.value = true
     try {
       const current = editing.value
+      // 新建与编辑都要交的部分
       const common = {
         name: form.name.trim(),
         parentId: form.parentId || null,
@@ -435,6 +453,7 @@ export function useDictItemEditor() {
         isDefault: form.isDefault,
         order: form.order ?? 0,
       }
+      // 状态只在编辑时提交；所属字典与编码只在新建时定，之后不能改
       if (mode.value === 'edit' && current) {
         await dictItemsApi.update({ id: current.id, ...common, status: form.status })
       }
@@ -445,6 +464,7 @@ export function useDictItemEditor() {
           ...common,
         })
       }
+      // 存成才关弹窗
       open.value = false
     }
     finally {

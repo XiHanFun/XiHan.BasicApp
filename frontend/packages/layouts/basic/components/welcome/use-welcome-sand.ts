@@ -44,6 +44,7 @@ const FALLBACK_TOKENS = [
   '--xh-fg-warning',
 ] as const
 
+/** 把数夹在上下限之间 */
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
@@ -56,6 +57,7 @@ function parseColor(color: string): Rgb | null {
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context || !color)
     return null
+  // 画一个像素再读回来，读到的就是 RGB
   context.fillStyle = color
   context.fillRect(0, 0, 1, 1)
   const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data
@@ -86,6 +88,7 @@ const HUE_BINS = 18
 function hueBin(r: number, g: number, b: number): number {
   const max = Math.max(r, g, b)
   const delta = max - Math.min(r, g, b)
+  // 灰色没有色相，归第 0 档
   if (delta === 0)
     return 0
   let hue = max === r
@@ -172,6 +175,7 @@ export function useWelcomeSand(isDark: () => boolean) {
   const supported = ref(true)
   let observer: null | ResizeObserver = null
 
+  /** 画面的宽高；两张一样大，取先有的那张 */
   function size(): { width: number, height: number } {
     const host = hosts[0] ?? hosts[1]
     return { width: host?.clientWidth ?? 0, height: host?.clientHeight ?? 0 }
@@ -183,6 +187,7 @@ export function useWelcomeSand(isDark: () => boolean) {
     return Math.round(clamp(width * height / 70, 6000, 14000))
   }
 
+  /** 标志取不到颜色时的配色，取自语义令牌 */
   function fallbackPalette(): Rgb[] {
     const style = getComputedStyle(document.documentElement)
     return FALLBACK_TOKENS
@@ -202,11 +207,13 @@ export function useWelcomeSand(isDark: () => boolean) {
     const stops = (palette.value.length >= 2
       ? palette.value
       : fallbackPalette()).map(adapt)
+    // 凑不出渐变或没有沙粒，保持原样
     if (stops.length < 2 || cloud.count === 0)
       return cloud
     const { min, max } = boundsOf(cloud)
     const range = Math.max(max[0] - min[0], 1e-6)
     for (let i = 0; i < cloud.count; i++) {
+      // 这颗沙在横向上落在哪两种颜色之间，就按远近混合
       const at = clamp(((cloud.positions[i * 3] ?? 0) - min[0]) / range, 0, 0.9999) * (stops.length - 1)
       const from = stops[Math.floor(at)]!
       const to = stops[Math.floor(at) + 1]!
@@ -238,6 +245,7 @@ export function useWelcomeSand(isDark: () => boolean) {
     const image = logoImage.value
     if (!image || !logoPixels)
       return EMPTY
+    // 不透明的标志按明暗取形，透明底的按不透明度取形
     return drawableToCloud(image, isOpaque(logoPixels)
       ? {
           count: grains(),
@@ -275,6 +283,7 @@ export function useWelcomeSand(isDark: () => boolean) {
     })
   }
 
+  /** 接上或换掉一张画面的容器：旧的销毁，新的等进了文档再建 */
   function mount(layer: 0 | 1, element: HTMLElement | null): void {
     if (hosts[layer] === element)
       return
@@ -285,11 +294,13 @@ export function useWelcomeSand(isDark: () => boolean) {
       return
     // 模板 ref 回调时整层还没进文档：等这一轮渲染完再建画面，它才读得到所在容器的动效偏好
     void nextTick(() => {
+      // 等待期间容器可能又换了，或已经建过
       if (hosts[layer] === element && !surfaces[layer])
         create(layer, element)
     })
   }
 
+  /** 在容器里建沙画；浏览器不支持 WebGL2 时 supported 为假，由静止的标志顶上 */
   function create(layer: 0 | 1, element: HTMLElement): void {
     surfaces[layer] = createBackgroundSurface(element, {
       effect: sandEffect,
@@ -305,6 +316,7 @@ export function useWelcomeSand(isDark: () => boolean) {
       },
     })
     supported.value = surfaces[layer].backend === 'webgl2'
+    // 两张画面共用一个尺寸观察，大小变了一起重摆
     if (!observer && typeof ResizeObserver === 'function') {
       observer = new ResizeObserver(() => {
         place(0)
@@ -344,6 +356,7 @@ export function useWelcomeSand(isDark: () => boolean) {
    * @param box 取摆放位置的函数（窗口尺寸变了会再取）
    */
   function gather(layer: 0 | 1, cloud: PointCloud, box: () => SandBox): void {
+    // 空形状（如标志读不了）不聚
     if (cloud.count === 0)
       return
     shown[layer] = { cloud, box }
@@ -353,6 +366,7 @@ export function useWelcomeSand(isDark: () => boolean) {
 
   /** 把一张画面上的形状吹散 */
   function disperse(layer: 0 | 1): void {
+    // 本来就没有形状，不用吹
     if (!shown[layer])
       return
     shown[layer] = null
@@ -365,6 +379,7 @@ export function useWelcomeSand(isDark: () => boolean) {
     disperse(1)
   }
 
+  // 作用域销毁：撤掉尺寸观察，释放两张画面
   onScopeDispose(() => {
     observer?.disconnect()
     surfaces[0]?.destroy()

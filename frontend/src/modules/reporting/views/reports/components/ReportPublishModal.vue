@@ -31,11 +31,13 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const note = ref('')
 
+// 每次打开清空上一次的说明
 watch(() => props.show, (show) => {
   if (show)
     note.value = ''
 })
 
+/** 发布进行中不许关；取消、关闭钮与 Esc 都走这里 */
 function updateShow(value: boolean): void {
   if (!value && props.submitting)
     return

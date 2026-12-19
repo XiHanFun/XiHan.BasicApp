@@ -36,12 +36,14 @@ const show = defineModel<boolean>('show', { default: false })
 
 const { t } = useI18n()
 
+/** 显示值：空的写成「-」 */
 function text(value: null | number | string | undefined): string {
   return value === null || value === undefined || value === ''
     ? '-'
     : String(value)
 }
 
+/** 「是 / 否」；有发生时间的附在后面 */
 function yesNo(value: boolean, at?: null | string): string {
   if (!value)
     return t('common.statuses.no')

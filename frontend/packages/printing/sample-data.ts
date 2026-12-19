@@ -31,6 +31,7 @@ const DANGEROUS_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'
  */
 export function extractPrintSampleFormSchema(document: PrintDocument, dataSourceCode: null | string): PrintSampleFormSchema {
   const normalizedDataSourceCode = dataSourceCode?.trim() || null
+  // 绑了数据源才有登记的字段可对，自由模板全靠引用推断
   const source = normalizedDataSourceCode
     ? requirePrintDataSource(normalizedDataSourceCode)
     : undefined
@@ -41,10 +42,12 @@ export function extractPrintSampleFormSchema(document: PrintDocument, dataSource
   for (const used of flattenUsedFields(collectDocumentFields(document), '')) {
     validatePrintSamplePath(used.key)
     const registered = registeredFields.get(used.key)
+    // 登记过的用登记的名称与控件
     if (registered) {
       fields.push(toRegisteredFormField(registered))
       continue
     }
+    // 没登记的按模板的引用生成；绑了数据源的另给一条提示
     fields.push(Object.freeze(used))
     if (source)
       warnings.push(`模板字段“${used.key}”未在数据源 ${source.code} 中注册，已按模板的引用生成输入项。`)
@@ -66,6 +69,7 @@ export function normalizePrintSampleData(sample: unknown): PrintSampleDataSet {
   if (Array.isArray(sample)) {
     if (!sample.every(isRecord))
       throw new TypeError('模拟打印数据数组中的每一项都必须是对象。')
+    // 空数组补一条空白记录，表单才有得填
     return {
       isCollection: true,
       records: sample.length > 0
@@ -94,6 +98,7 @@ export function createBlankPrintSampleRecord(
 ): Record<string, unknown> {
   const record: Record<string, unknown> = {}
   for (const field of fields) {
+    // 数字留 null 而不是 0，没填与填了 0 才分得开
     const value = field.kind === 'table'
       ? []
       : field.inputType === 'boolean'
@@ -175,6 +180,7 @@ export function setPrintSampleValue(
 ): undefined {
   const segments = validatePrintSamplePath(path)
   let current = record
+  // 走到倒数第二段，途中缺的层补成空对象
   for (const segment of segments.slice(0, -1)) {
     const next = current[segment]
     if (!isRecord(next))

@@ -38,8 +38,10 @@ const maskers: Record<string, (value: string) => string> = {
   maskPhone: value => (value.length >= 11
     ? `${value.slice(0, 3)}****${value.slice(-4)}`
     : value),
+  /** 邮箱脱敏：只留首字母与 @ 之后的部分 */
   maskEmail: (value) => {
     const at = value.indexOf('@')
+    // 没有 @，或 @ 前只有一位，没有可遮的
     if (at <= 1) {
       return value
     }
@@ -59,6 +61,7 @@ export function formatFieldText<TRow extends object>(
 ): string {
   const raw = readField(row, field.key)
 
+  // 声明了脱敏方式的先脱敏，不再按类型格式化
   const masker = field.formatter ? maskers[field.formatter] : undefined
   if (masker && raw != null) {
     return masker(String(raw))

@@ -58,6 +58,7 @@ const codeCells = ref<string[]>([])
 /** 设新密码的规则：取到登录页配置之前为空 */
 const passwordPolicy = ref<null | PasswordPolicy>(null)
 
+// 取密码规则，供新密码的校验与提示
 onMounted(async () => {
   try {
     passwordPolicy.value = (await apis.getLoginConfigApi()).passwordPolicy
@@ -129,6 +130,7 @@ function handleSendCode() {
   void (async () => {
     try {
       await apis.requestPasswordResetApi({ email: formData.value.email, tenant: formData.value.tenant || undefined })
+      // 发出去了才开始重发倒计时
       resendSeconds.value = 60
       toast.success(t('page.auth.reset_code_sent'))
     }
@@ -139,7 +141,10 @@ function handleSendCode() {
   })()
 }
 
-// 返回的 Promise 交给表单：落定前提交钮报在途、再按不重复提交，失败在这里自己接住
+/**
+ * 设新密码，成功后回登录页
+ * 返回的 Promise 交给表单：落定前提交钮报在途、不重复提交；失败在这里接住
+ */
 async function onSubmit() {
   try {
     await apis.resetPasswordApi({

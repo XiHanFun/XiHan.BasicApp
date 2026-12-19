@@ -40,12 +40,14 @@ const gridRef = computed<HTMLElement | null>(() => gridHostRef.value?.$el ?? nul
 // 总览铺满视口期间背后的内容不该还能滚
 usePageScrollLock(visible)
 
+/** 标题是 i18n 键就翻译，不是原样显示 */
 function tr(title: string): string {
   return te(title)
     ? t(title)
     : title
 }
 
+/** 没有图标的给文件图标，没带图标集前缀的按 lucide 认 */
 function resolveIcon(icon?: string): string {
   if (!icon) {
     return 'lucide:file'
@@ -108,11 +110,13 @@ const filteredCards = computed<OverviewCard[]>(() => {
   })
 })
 
+// 搜索词变了，选中回到第一张
 watch(keyword, () => {
   activeIndex.value = 0
 })
 
 // ── 打开 / 关闭 ──────────────────────────────────────────────────
+/** 打开总览：清掉上次的搜索词，焦点落到搜索框 */
 function open(): void {
   visible.value = true
   keyword.value = ''
@@ -122,10 +126,12 @@ function open(): void {
   void nextTick(() => inputRef.value?.focus())
 }
 
+/** 关闭总览 */
 function close(): void {
   visible.value = false
 }
 
+// 每请求一次就在开与关之间切换
 watch(
   () => layoutBridgeStore.tabOverviewVersion,
   () => {
@@ -139,6 +145,7 @@ watch(
 )
 
 // ── 交互 ─────────────────────────────────────────────────────────
+/** 跳到卡片对应的标签并关闭总览 */
 function jumpTo(card: OverviewCard): void {
   close()
   tabbarStore.setActiveTab(card.path)
@@ -147,26 +154,32 @@ function jumpTo(card: OverviewCard): void {
   }
 }
 
+/** 关掉一张卡片对应的标签，固定等不可关闭的不动 */
 function closeTab(card: OverviewCard, e?: Event): void {
   e?.stopPropagation()
   if (!card.closable) {
     return
   }
+  // 关的是分屏标签，先收起分屏
   if (splitViewStore.isSplitTab(card.path)) {
     splitViewStore.close()
   }
   tabbarStore.removeTab(card.path)
+  // 关的是当前页，跳到接替它的标签
   if (route.fullPath === card.path) {
     void router.push(tabbarStore.activeTab)
   }
+  // 少了一张卡片，别让选中位置越界
   activeIndex.value = Math.min(activeIndex.value, Math.max(0, filteredCards.value.length - 1))
 }
 
 /** 拖拽排序（仅未过滤时启用，避免子集排序歧义）；固定/非固定不互换 */
 const dragEnabled = computed(() => keyword.value.trim() === '')
+/** 拖拽落定后保存新的顺序 */
 function onSort(details: { from: number, to: number }): void {
   const list = filteredCards.value
   const move = details
+  // 固定的与非固定的不能互换位置，跨界的拖放不作数
   if (list[move.from]?.pinned !== list[move.to]?.pinned) {
     return
   }
@@ -178,6 +191,7 @@ function onSort(details: { from: number, to: number }): void {
 }
 
 // ── 键盘导航：↑↓ 按列步进、←→ 线性、Enter 跳转、Esc 关闭 ──────────
+/** 网格此刻一行有几张：与第一张等高的算同一行；上下键按它换行 */
 function columnsCount(): number {
   const grid = gridRef.value
   if (!grid) {
@@ -200,6 +214,7 @@ function columnsCount(): number {
   return Math.max(1, count)
 }
 
+/** 键盘选中挪动若干张，到头为止，并滚进可视区 */
 function moveActive(delta: number): void {
   const max = filteredCards.value.length - 1
   if (max < 0) {
@@ -213,6 +228,7 @@ function moveActive(delta: number): void {
   })
 }
 
+/** 总览里的键盘操作：方向键选卡片、回车跳转、Esc 关闭 */
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
     e.preventDefault()
@@ -235,6 +251,7 @@ function onKeydown(e: KeyboardEvent): void {
     e.preventDefault()
     moveActive(-columnsCount())
   }
+  // 有搜索词时左右键留给输入框移动光标
   else if (e.key === 'ArrowRight' && !keyword.value) {
     e.preventDefault()
     moveActive(1)

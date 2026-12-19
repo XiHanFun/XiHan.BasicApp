@@ -38,12 +38,15 @@ const fieldErrors = useFieldErrors({
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 const testingId = ref<string | null>(null)
 
+/** 重取数据源列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** SchemaPage 的行类型放宽过，回调里按本页签的行类型取用 */
 const asRow = (row: object) => row as DatasourceRow
 
+/** 启停状态的文案 */
 function statusLabel(status: DatasourceStatus): string {
   return status === 'Active'
     ? t('common.statuses.enabled')
@@ -200,6 +203,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 分发页面按钮与行操作 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -224,6 +228,7 @@ function onAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 测试一个数据源的连接，请求期间标出正在测的这一行 */
 async function handleTest(row: DatasourceRow) {
   testingId.value = row.id
   try {
@@ -232,6 +237,7 @@ async function handleTest(row: DatasourceRow) {
       toast.success(t('codegeneration.code_gen.datasource.test_success', { ms: result.elapsedMilliseconds }))
     else
       toast.danger(result.message || t('codegeneration.code_gen.datasource.test_failed'))
+    // 通不通结果都记在数据源上：刷新列表把它显示出来
     reload()
   }
   catch (error) {
@@ -242,6 +248,7 @@ async function handleTest(row: DatasourceRow) {
   }
 }
 
+/** 取到详情再打开编辑弹窗，取不到只提示 */
 async function handleEdit(row: DatasourceRow) {
   try {
     fieldErrors.clear()
@@ -252,8 +259,10 @@ async function handleEdit(row: DatasourceRow) {
   }
 }
 
+/** 删除一个数据源；还被表配置引用的后端会拒绝 */
 async function handleDelete(row: DatasourceRow) {
   try {
+    // 删除逐项返回成败：这一项没删成就抛出它的原因
     throwOnFailed(await codegenDatasources.delete({
       ids: [row.id],
     }))
@@ -269,6 +278,7 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('codegeneration.code_gen.datasource.modal_edit_title')
   : t('codegeneration.code_gen.datasource.modal_add_title'))
 
+/** 校验后保存，弹窗由编辑器收起；失败留着可改 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return

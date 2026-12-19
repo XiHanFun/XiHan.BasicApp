@@ -94,6 +94,7 @@ const keyCountText = computed(() => (hasMore.value
   : String(keyCount.value)))
 const checkedCount = computed(() => checkedKeys.value.length)
 
+/** 树节点的标签：分组带键数徽标，在对象缓存里的键带标签 */
 function renderTreeLabel(option: Record<string, unknown>) {
   const node = option as unknown as CacheTreeOption
   if (!node.children?.length) {
@@ -113,7 +114,7 @@ function renderTreeLabel(option: Record<string, unknown>) {
   }
   return h('span', { class: 'cache-tree-group' }, [
     h('span', null, String(node.label ?? '')),
-    // 键数用徽标显示（与顶部「缓存键」计数同款），不再用括号
+    // 键数用徽标显示，与顶部「缓存键」计数同款
     h(XhTagRoot, { variant: 'subtle', size: 'sm', tone: 'info' }, () => h(XhTagLabel, () => String(node.leafCount ?? 0))),
   ])
 }
@@ -128,12 +129,14 @@ function syncExpanded(reset: boolean) {
   }
 }
 
+/** 按当前前缀重查第一页，勾选清空、展开重新定 */
 async function loadKeys() {
   const prefix = searchPrefix.value
   if (prefix === null) {
     return
   }
   try {
+    // 返回 false 是被更新的一次查询作废，勾选与展开都不动
     if (await keyList.load(prefix)) {
       checkedKeys.value = []
       syncExpanded(true)
@@ -144,6 +147,7 @@ async function loadKeys() {
   }
 }
 
+/** 取下一页并入键树 */
 async function handleLoadMore() {
   try {
     if (await keyList.loadMore()) {
@@ -155,6 +159,7 @@ async function handleLoadMore() {
   }
 }
 
+/** 点查询：先关掉右侧详情，再按当前前缀重查 */
 async function handleSearch() {
   resetDetail()
   await loadKeys()
@@ -169,6 +174,7 @@ function changeNamespace(value: unknown) {
   void handleSearch()
 }
 
+/** 取开放的命名空间，缺省选中第一个 */
 async function loadNamespaceList() {
   loadingNamespaces.value = true
   try {
@@ -201,6 +207,7 @@ function handleCheck(keys: string[]) {
   checkedKeys.value = leafKeys(keys)
 }
 
+/** 取消全部勾选 */
 function clearChecked() {
   checkedKeys.value = []
 }
@@ -208,7 +215,7 @@ function clearChecked() {
 // ── 键值（右侧） ──
 /** 值按 UTF-8 解出的文本；不是文本（二进制）为 null */
 const valueText = computed(() => entry.value?.text ?? null)
-/** 不能改写的原因：二进制值，或鉴权相关的只读命名空间 */
+/** 不能改写的原因（不回显、对象缓存、不是文本或只读的命名空间），能改写时为 null */
 const reason = computed(() => (entry.value
   ? readOnlyReason(entry.value)
   : null))
@@ -222,12 +229,14 @@ const displayValue = computed(() => {
     : valueText.value
 })
 
+/** 清空右侧详情并退出编辑 */
 function resetDetail() {
   entryState.reset()
   draft.value = ''
   editing.value = false
 }
 
+/** 把一个键的值取到右侧并退出编辑；是 JSON 的缺省用 Json 视图 */
 async function loadValue(key: string) {
   editing.value = false
   try {
@@ -246,13 +255,16 @@ async function loadValue(key: string) {
   }
 }
 
+/** 重新取正在看的键 */
 function reloadValue() {
   if (detailKey.value) {
     void loadValue(detailKey.value)
   }
 }
 
+/** 复制当前视图显示的值，Json 视图即缩进后的样子 */
 async function handleCopy() {
+  // 没有文本（不回显、不是文本）就没有可复制的
   if (valueText.value === null) {
     return
   }
@@ -265,12 +277,14 @@ async function handleCopy() {
   }
 }
 
+/** 进入编辑：草稿取现在的值，切到文本视图改原文 */
 function startEdit() {
   draft.value = valueText.value ?? ''
   format.value = 'text'
   editing.value = true
 }
 
+/** 放弃编辑，草稿退回现在的值 */
 function cancelEdit() {
   draft.value = valueText.value ?? ''
   editing.value = false
@@ -278,6 +292,7 @@ function cancelEdit() {
 
 /** 保存：过期设置沿用原项，以返回的缓存项刷新详情 */
 async function handleSave() {
+  // 没选中键或内容为空不提交
   if (!detailKey.value || !draft.value) {
     return
   }
@@ -298,6 +313,7 @@ async function handleSave() {
   }
 }
 
+/** 按结果的语气弹提示 */
 function showToast(result: CacheToast) {
   toast[result.tone](result.message)
 }
@@ -315,6 +331,7 @@ function afterDelete(gone: readonly string[]) {
   }
 }
 
+/** 删除正在看的键，先确认 */
 function handleDeleteCurrent() {
   const key = detailKey.value
   if (!key) {
@@ -327,6 +344,7 @@ function handleDeleteCurrent() {
     content: t('maintenance.caches.confirm_delete_content', { key }),
     okText: t('common.actions.delete'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后删除，按实际结果提示，并从列表里拿掉 */
     onOk: async () => {
       try {
         const outcome = await deleteKeys([key])
@@ -340,7 +358,9 @@ function handleDeleteCurrent() {
   })
 }
 
+/** 批量删除勾选的键，先确认 */
 function handleBatchDelete() {
+  // 先抄下勾选的键，确认后就按这一份删
   const targets = [...checkedKeys.value]
   if (targets.length === 0) {
     return
@@ -352,6 +372,7 @@ function handleBatchDelete() {
     content: t('maintenance.caches.batch_delete_content', { count: targets.length }),
     okText: t('maintenance.caches.confirm_delete_btn'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后分批删除，按实际结果提示，并从列表里拿掉 */
     onOk: async () => {
       try {
         const outcome = await deleteKeys(targets)
@@ -368,6 +389,7 @@ function handleBatchDelete() {
   })
 }
 
+/** 按当前前缀整批删除，先确认 */
 function handleDeleteByPrefix() {
   const prefix = searchPrefix.value
   if (prefix === null) {
@@ -380,6 +402,7 @@ function handleDeleteByPrefix() {
     content: t('maintenance.caches.delete_by_prefix_content', { prefix }),
     okText: t('maintenance.caches.confirm_delete_btn'),
     cancelText: t('common.actions.cancel'),
+    /** 确认后删除并重查列表；失败只提示 */
     onOk: async () => {
       try {
         const count = await deleteByPrefix(prefix)
@@ -394,6 +417,7 @@ function handleDeleteByPrefix() {
   })
 }
 
+// 先定下命名空间，才有前缀可查
 onMounted(async () => {
   await loadNamespaceList()
   await loadKeys()

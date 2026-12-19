@@ -43,15 +43,18 @@ export function useFieldErrors<K extends string>(options: FieldErrorsOptions<K>)
     return found
   })
 
+  /** 字段要显示的错误文案；还没报出过的字段不显示 */
   function error(name: K): string | undefined {
     return revealed.value.has(name)
       ? problems.value[name]
       : undefined
   }
 
+  /** 提交前整表校验：有问题的全部报出来并聚焦第一个，没有问题返回 true */
   function check(): boolean {
     const names = Object.keys(problems.value) as K[]
     revealed.value = new Set(names)
+    // 等错误渲染出来、控件带上 aria-invalid 之后才找得到它
     if (names.length > 0)
       void nextTick(focusFirstInvalid)
     return names.length === 0

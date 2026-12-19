@@ -38,6 +38,7 @@ interface FieldNode {
   children?: FieldNode[]
 }
 
+/** 一个值字段的节点；控件类型与内容种类有对应的才带上 type 与 content */
 function valueNode(name: string, label: string, inputType: PrintSampleInputType | undefined, kind?: PrintFieldKind): FieldNode {
   const type = inputType ? VALUE_TYPES[inputType] : undefined
   const content = kind ? CONTENTS[kind] : undefined
@@ -59,10 +60,12 @@ function insert(siblings: FieldNode[], path: readonly string[], leaf: FieldNode)
   const [head, ...rest] = path
   if (head === undefined)
     return
+  // 走到最后一段，叶子挂在这一层
   if (rest.length === 0) {
     siblings.push({ ...leaf, name: head })
     return
   }
+  // 还有下层：找同名的对象节点，没有就建一个，再往里放
   let parent = siblings.find(node => node.name === head && node.kind === 'object')
   if (!parent) {
     parent = { name: head, kind: 'object', children: [] }
@@ -71,6 +74,7 @@ function insert(siblings: FieldNode[], path: readonly string[], leaf: FieldNode)
   insert(parent.children!, rest, leaf)
 }
 
+/** 明细表的列换成行里的子字段，列字段带点号的同样拆成对象层级 */
 function columnNodes(columns: readonly PrintTableColumn[]): FieldNode[] {
   const nodes: FieldNode[] = []
   for (const column of columns)
@@ -86,6 +90,7 @@ function columnNodes(columns: readonly PrintTableColumn[]): FieldNode[] {
 export function toPrintDataFields(fields: readonly PrintFieldDefinition[]): DataField[] {
   const root: FieldNode[] = []
   for (const field of fields) {
+    // 明细表是 list，列挂在它下面；其余是值字段
     const leaf: FieldNode = field.kind === 'table'
       ? {
           name: field.key,
@@ -107,6 +112,7 @@ export function toPrintDataFields(fields: readonly PrintFieldDefinition[]): Data
  */
 export function listUnregisteredPrintFields(document: PrintDocument, fields: readonly PrintFieldDefinition[]): string[] {
   const missing: string[] = []
+  /** 逐层比对：数据源里没有的记下完整路径，有的再比它的下级 */
   const walk = (used: readonly DataField[], offered: readonly DataField[] | undefined, prefix: string): void => {
     for (const field of used) {
       const path = prefix

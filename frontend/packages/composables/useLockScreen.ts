@@ -38,19 +38,20 @@ function errorText(error: unknown): string | undefined {
 /**
  * 锁屏：**服务端强制**
  *
- * 锁屏位存在 `SysUserSession.IsLocked`，服务端中间件会以 423 拒绝该会话的一切请求
+ * 锁定原因存在 `SysUserSession.LockReason`，服务端以 IDENTITY_DENIED_002 拒绝该会话的一切请求
  * （仅放行解锁/登出/刷新）。所以改 DOM、开新标签页、乃至绕过前端直接 curl 调 API，都取不到数据
  *
  * 客户端这份 localStorage 标记**只是 UI 状态**，不是安全边界：它的作用是让本标签页
- * 立刻显示遮罩、并让其它标签页跟着同步，免得每个标签页都要先撞一次 423 才知道该锁
- * 即便有人手动删掉它，服务端照样 423
+ * 立刻显示遮罩、并让其它标签页跟着同步，免得每个标签页都要先被拒一次才知道该锁
+ * 即便有人手动删掉它，服务端照样拒绝
  */
 const MAX_LOCK_ATTEMPTS = 5
 
-/** 与后端 LockSessionRequestDto 的 [StringLength(64, MinimumLength = 4)] 对齐 */
+/** 锁屏口令的长度范围：后端 auth.lock 只要求不为空、最长 128，这里收得更紧 */
 const LOCK_PWD_MIN_LENGTH = 4
 const LOCK_PWD_MAX_LENGTH = 64
 
+/** 锁屏遮罩的状态与动作：设密码锁定、解锁、强制改密、强制开启两步验证 */
 export function useLockScreen() {
   const { t } = useI18n()
   const accessStore = useAccessStore()
@@ -86,6 +87,7 @@ export function useLockScreen() {
   const enrollError = ref('')
   const enrollLoading = ref(false)
 
+  /** 打开设锁屏密码的框，此时会话还没锁 */
   function doLock() {
     lockMode.value = 'setting'
     lockPwdNew.value = ''
@@ -96,8 +98,7 @@ export function useLockScreen() {
   /** 设置锁屏口令并请求服务端置位 */
   async function confirmLock() {
     if (!lockPwdNew.value) {
-      // 空口令锁屏已被移除：服务端强制模式下，无口令的锁屏毫无意义
-      // （任何持有该 token 的人调一次解锁接口就打开了）
+      // 不收空口令：没有口令的锁屏，拿到令牌的人调一次解锁接口就打开了
       lockPwdError.value = t('component.lock_screen.password_required')
       return
     }
@@ -119,6 +120,7 @@ export function useLockScreen() {
 
     lockLoading.value = true
     try {
+      // 服务端锁上了才写本地标记、换成锁定遮罩；失败则留在设密码这一步
       await ctx.apis.lockSessionApi({ password: lockPwdNew.value })
       localStorage.setItem(LOCK_STATE_KEY, '1')
       lockMode.value = 'locked'
@@ -239,6 +241,7 @@ export function useLockScreen() {
       ]
     }
     catch (error) {
+      // 会话已失效：请求层已强制登出，直接收起引导
       if (!accessStore.accessToken) {
         releaseLock()
         return
@@ -253,6 +256,7 @@ export function useLockScreen() {
     enrollMethod.value = method
     enrollCode.value = []
     enrollCodeSent.value = false
+    // 邮箱与手机等用户点发码；认证器的密钥取过就沿用，免得换掉已经扫过的二维码
     if (method !== ENROLL_TOTP || enrollTotp.value)
       return
     enrollLoading.value = true
@@ -294,16 +298,19 @@ export function useLockScreen() {
     enrollLoading.value = true
     enrollError.value = ''
     try {
+      // 开启成功即已解锁：收起引导，回首页让守卫补上锁定期间没装载的权限与菜单
       await ctx.apis.enable2FAApi(enrollMethod.value, code)
       releaseLock()
       const router = await ctx.getRouter()
       await router.replace({ path: HOME_PATH, force: true })
     }
     catch (error) {
+      // 会话已失效：请求层已强制登出，直接收起引导
       if (!accessStore.accessToken) {
         releaseLock()
         return
       }
+      // 码不对：清空重填
       enrollCode.value = []
       enrollError.value = errorText(error) || t('component.lock_screen.two_factor_enroll_failed')
     }
@@ -326,6 +333,7 @@ export function useLockScreen() {
     }
   }
 
+  /** 收起遮罩：清掉本地锁定标记、失败次数与填过的密码 */
   function releaseLock() {
     clearLockState()
     lockMode.value = 'off'
@@ -376,6 +384,7 @@ export function useLockScreen() {
       lockMode.value = 'two-factor-enrollment'
       void startEnrollment()
     }
+    // 别的标签页已经解锁，这里跟着收起
     else if (!locked && SERVER_LOCK_MODES.has(lockMode.value)) {
       lockMode.value = 'off'
       unlockPwd.value = ''
@@ -391,13 +400,14 @@ export function useLockScreen() {
   }
 
   /**
-   * 本标签页内锁定态变更回到 UI：423 被拦下置位、强制登出清位
+   * 本标签页内锁定态变更回到 UI：请求因会话锁定被拒时置位、强制登出清位
    * 同标签页的 localStorage 改动不触发 storage 事件，只能靠这条自定义事件
    */
   function handleLockChanged() {
     syncFromStorage()
   }
 
+  // 快捷键或菜单要求锁屏时打开设密码的框；锁屏功能关着时不理
   watch(
     () => layoutBridgeStore.lockScreenVersion,
     () => {
@@ -421,10 +431,11 @@ export function useLockScreen() {
   onMounted(() => {
     window.addEventListener('storage', handleStorage)
     window.addEventListener(SESSION_LOCK_CHANGED_EVENT, handleLockChanged)
-    // 新标签页/刷新时恢复锁屏态。真正的兜底是服务端 423——即使这里被绕过，请求也拿不到数据
+    // 新标签页/刷新时恢复锁屏态。真正的兜底是服务端拒绝——即使这里被绕过，请求也拿不到数据
     syncFromStorage()
   })
 
+  // 摘掉两个锁定态监听
   onUnmounted(() => {
     window.removeEventListener('storage', handleStorage)
     window.removeEventListener(SESSION_LOCK_CHANGED_EVENT, handleLockChanged)

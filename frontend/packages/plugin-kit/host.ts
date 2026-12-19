@@ -10,10 +10,12 @@ import { SHARED_MODULES } from './shared.ts'
 
 const runtimeDir = fileURLToPath(new URL('../plugin-runtime/', import.meta.url))
 
+/** 共用模块的入口名，构建后按它找回对应的产物块 */
 function entryName(file: string): string {
   return `plugin-${file}`
 }
 
+/** 共用模块的源码路径：`index` 是插件运行时本身，其余在 shared 目录 */
 function sourceOf(file: string): string {
   return path.join(runtimeDir, file === 'index'
     ? 'index.ts'
@@ -29,6 +31,7 @@ export function pluginRuntimeHost(root: string): Plugin {
   let base = '/'
   return {
     name: 'xihan:plugin-runtime-host',
+    /** 生产构建给每个共用模块各加一个入口；开发态直接指源码，不用加 */
     config(_, env) {
       if (env.command !== 'build')
         return undefined
@@ -48,14 +51,17 @@ export function pluginRuntimeHost(root: string): Plugin {
         },
       }
     },
+    /** 记下部署前缀，import map 里的地址都以它开头 */
     configResolved(config) {
       base = config.base
     },
     transformIndexHtml: {
       order: 'post',
+      /** 把每个共用模块名对应到实际地址，写成 import map 放到页面最前 */
       handler(_html, context) {
         const imports: Record<string, string> = {}
         for (const [specifier, file] of Object.entries(SHARED_MODULES)) {
+          // 有产物清单即生产构建：按入口名找到带散列的文件
           if (context.bundle) {
             const chunk = Object.values(context.bundle).find((output): output is Rolldown.OutputChunk => output.type === 'chunk' && output.isEntry && output.name === entryName(file))
             if (!chunk)
@@ -63,9 +69,11 @@ export function pluginRuntimeHost(root: string): Plugin {
             imports[specifier] = base + chunk.fileName
           }
           else {
+            // 开发态指到源码，由开发服务器转换
             imports[specifier] = base + path.relative(root, sourceOf(file)).split(path.sep).join('/')
           }
         }
+        // import map 要先于所有模块脚本，所以插在 head 最前
         return [
           {
             tag: 'script',

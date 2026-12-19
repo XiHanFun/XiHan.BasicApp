@@ -14,6 +14,7 @@ const BADGE_MAX = 99
 let base: null | string = null
 let badge = 0
 
+/** 把未读数与标题正文合成标签页标题；正文还没给时不动 */
 function render(): void {
   if (base === null)
     return

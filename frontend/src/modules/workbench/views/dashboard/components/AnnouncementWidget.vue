@@ -45,6 +45,7 @@ const TYPE_META: Record<string, TypeMeta> = {
   Emergency: { label: 'workbench.dashboard.type_emergency', accent: 'var(--xh-color-danger-600)' },
 }
 
+/** 这类通知的标签文字与主色，不认识的类型按系统通知算 */
 function metaOf(type?: string | null): TypeMeta {
   const meta = (type && TYPE_META[type]) || DEFAULT_META
   return {
@@ -53,12 +54,14 @@ function metaOf(type?: string | null): TypeMeta {
   }
 }
 
+/** 一条公告的底色：类型主色兑一点到卡片底色里 */
 function slideStyle(item: Announcement) {
   const accent = metaOf(item.kind).accent
   // 浅色「纯色」背景：所有列同色，避免相邻幻灯片边缘透出导致的发丝缝
   return { background: `color-mix(in srgb, ${accent} 7%, var(--xh-bg-surface))` }
 }
 
+/** 类型标签的文字色与底色 */
 function badgeStyle(item: Announcement) {
   const accent = metaOf(item.kind).accent
   // 文字往前景色兑到 60%（组件库提示条的兑法）：深色态下不至于压在深底上发闷
@@ -68,8 +71,10 @@ function badgeStyle(item: Announcement) {
   }
 }
 
+/** 点开一条公告 */
 function openAnnouncement(item: Announcement) {
   if (item.link) {
+    // 站外链接另开标签页，站内路径走路由
     if (/^https?:\/\//.test(item.link)) {
       window.open(item.link, '_blank', 'noopener,noreferrer')
     }
@@ -78,6 +83,7 @@ function openAnnouncement(item: Announcement) {
     }
     return
   }
+  // 没带链接的去收件箱看全文
   void router.push(INBOX_PATH)
 }
 </script>

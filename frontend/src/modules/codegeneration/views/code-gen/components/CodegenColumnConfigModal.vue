@@ -39,6 +39,7 @@ const loading = ref(false)
 const submitLoading = ref(false)
 const rows = ref<ColumnRow[]>([])
 
+// 每次打开都重取：列配置，以及字典与关联表的候选
 watch(
   () => props.show,
   (visible) => {
@@ -50,6 +51,7 @@ watch(
   },
 )
 
+/** 枚举值换成下拉选项 */
 function options<T extends string>(group: string, values: readonly T[]): SelectOption[] {
   return values.map(value => ({
     label: t(enumKey(group, value)),
@@ -64,6 +66,7 @@ const dictSelectorOptions = computed(() => options('dict_selector', DICT_SELECTO
 /** 系统字典的候选（按编码存，下拉显示「名称（编码）」） */
 const dictOptions = ref<SelectOption[]>([])
 
+/** 取系统字典作下拉候选，取不到就没有候选 */
 async function loadDicts() {
   try {
     // 字典是配置型数据，一页取完（页大小上限 500）
@@ -84,6 +87,7 @@ async function loadDicts() {
 /** 关联的候选表（全部表配置，一次取全） */
 const tables = ref<TableRow[]>([])
 
+/** 取全部表配置作关联表的候选，取不到就没有候选 */
 async function loadTables() {
   try {
     tables.value = (await codegenTables.options({})).items
@@ -107,6 +111,7 @@ function relationTableOptionsFor(row: ColumnRow): SelectOption[] {
   const current = row.relationTableId
   if (!current || candidates.some(option => option.value === current))
     return candidates
+  // 已选的表不在候选里（被删了，或不是树表）：补一项标明，免得下拉显示成空
   return [
     {
       label: t('codegeneration.code_gen.column.relation_table_not_found', { id: current }),
@@ -119,14 +124,17 @@ function relationTableOptionsFor(row: ColumnRow): SelectOption[] {
 /** 关联表的列（显示列的候选），按表缓存 */
 const relationColumns = reactive(new Map<string, ColumnRow[]>())
 
+/** 取关联表的列作显示列的候选，每张表只取一次 */
 async function ensureRelationColumns(tableId: null | string | undefined) {
   if (!tableId || relationColumns.has(tableId))
     return
+  // 先占位：几列关联同一张表时不重复请求
   relationColumns.set(tableId, [])
   try {
     relationColumns.set(tableId, (await codegenTableColumns.list({ tableId })).items)
   }
   catch (error) {
+    // 没取到就撤掉占位，下次选中再取
     relationColumns.delete(tableId)
     toast.danger((error as Error).message || t('codegeneration.code_gen.column.load_failed'))
   }
@@ -170,6 +178,7 @@ function dictOptionsFor(row: ColumnRow): SelectOption[] {
   ]
 }
 
+/** 取这张表的列配置 */
 async function loadColumns() {
   if (!props.tableId)
     return
@@ -209,6 +218,7 @@ function isLocked(row: ColumnRow): boolean {
   return row.isBase
 }
 
+/** 勾选单元格；基类的列只读 */
 function renderCheckbox(row: ColumnRow, field: BooleanField) {
   return h(XhCheckbox, {
     'checked': row[field],
@@ -265,6 +275,7 @@ function renderSelectorValue(row: ColumnRow) {
             : String(raw)
           // 换了关联的表，原来的显示列不再成立
           row.relationLabelColumn = null
+          // 取新表的列，作显示列的候选
           void ensureRelationColumns(row.relationTableId)
         },
       }),
@@ -294,9 +305,11 @@ function renderSelectorValue(row: ColumnRow) {
       },
     })
   }
+  // 没有选项来源的列没什么可配
   return h('span', { class: 'empty-cell' }, '—')
 }
 
+/** 文本单元格：就地改 C# 类型或属性名；基类的列只读 */
 function textInput(row: ColumnRow, field: 'cSharpType' | 'cSharpProperty') {
   return h(XInput, {
     'size': 'sm',
@@ -446,6 +459,7 @@ const columns = computed<XDataTableColumn<ColumnRow>[]>(() => [
   },
 ])
 
+/** 整批保存列配置，成了收起弹窗 */
 async function handleSubmit() {
   if (!props.tableId)
     return

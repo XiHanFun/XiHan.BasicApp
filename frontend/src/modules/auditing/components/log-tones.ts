@@ -55,6 +55,7 @@ export function permissionChangeTone(type: unknown): Tone {
     case 'RoleRevoke':
     case 'RoleUnassign': return 'warning'
     case 'RoleDelete': return 'danger'
+    // 其余类型（数据范围、套餐、用户直授与拒绝、委托、条件等）都按蓝
     default: return 'info'
   }
 }

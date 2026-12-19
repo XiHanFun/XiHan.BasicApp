@@ -10,6 +10,7 @@ import { HOME_PATH, TABS_LIST_KEY } from '~/constants'
 import { useAppStore } from '~/stores/app'
 import { SessionStorage } from '~/utils'
 
+/** 标签栏：打开过的页面与当前页，开了持久化就存进会话存储 */
 export const useTabbarStore = defineStore('tabbar', () => {
   const appStore = useAppStore()
   // 菜单固定的标签由 syncAffixTabs 在菜单装好后放进来
@@ -26,7 +27,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     tabs.value.filter(item => item.keepAlive && item.name).map(item => item.name as string),
   )
 
-  // 补齐缓存相关字段：sessionStorage 里旧的持久化标签可能缺 name、keepAlive
+  /** 把新的标签信息并进已有的标签，补齐缓存相关字段：存下的标签可能缺 name、keepAlive */
   function mergeTab(existing: TabItem, tab: TabItem) {
     existing.name = tab.name
     existing.keepAlive = tab.keepAlive
@@ -37,6 +38,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
       }
       existing.title = tab.title
     }
+    // 菜单固定的标签不能关
     if (tab.affix) {
       existing.affix = true
       existing.pinned = true
@@ -44,6 +46,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     }
   }
 
+  /** 访问一个页面时登记它的标签并设为当前；已有的只更新信息 */
   function ensureTab(tab: TabItem) {
     const existing = tabs.value.find(item => item.key === tab.key)
     if (!existing) {
@@ -64,6 +67,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
    */
   function syncAffixTabs(affixTabs: TabItem[]) {
     const keys = new Set(affixTabs.map(tab => tab.key))
+    // 不再固定的降成普通标签
     for (const tab of tabs.value) {
       if (tab.affix && !keys.has(tab.key)) {
         tab.affix = false
@@ -71,6 +75,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
         tab.closable = true
       }
     }
+    // 固定的按菜单顺序取：打开过的沿用原来那个，没有的放新的
     const fixed = affixTabs.map((tab) => {
       const existing = tabs.value.find(item => item.key === tab.key)
       if (!existing) {
@@ -88,6 +93,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     }
   }
 
+  /** 钉住或取消钉住；钉住的不能关，菜单固定的不能取消 */
   function togglePin(key: string) {
     const tab = tabs.value.find(item => item.key === key)
     if (!tab || tab.affix) {
@@ -100,18 +106,22 @@ export const useTabbarStore = defineStore('tabbar', () => {
     }
   }
 
+  /** 刷新一个标签：种子加一，内容区的 key 变了就重新挂载 */
   function refreshTab(path: string) {
     refreshSeeds.value[path] = (refreshSeeds.value[path] || 0) + 1
   }
 
+  /** 标签的刷新种子，没刷新过为 0 */
   function getRefreshSeed(path: string) {
     return refreshSeeds.value[path] || 0
   }
 
+  /** 设当前标签 */
   function setActiveTab(key: string) {
     activeTab.value = key
   }
 
+  /** 关掉一个标签；钉住的关不掉，关的是当前标签时退到左边那个，一个都不剩即回首页 */
   function removeTab(key: string) {
     const index = tabs.value.findIndex(item => item.key === key)
     if (index < 0) {
@@ -133,6 +143,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     }
   }
 
+  /** 只留这个标签与钉住的，并把它设为当前 */
   function closeOthers(key: string) {
     tabs.value = tabs.value.filter(tab => !tab.closable || tab.key === key)
     if (appStore.tabbarPersist) {
@@ -154,6 +165,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
       : HOME_PATH
   }
 
+  /** 关掉左边的标签，钉住的留着 */
   function closeLeft(key: string) {
     const currentIndex = tabs.value.findIndex(tab => tab.key === key)
     if (currentIndex < 0) {
@@ -166,6 +178,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     }
   }
 
+  /** 关掉右边的标签，钉住的留着 */
   function closeRight(key: string) {
     const currentIndex = tabs.value.findIndex(tab => tab.key === key)
     if (currentIndex < 0) {
@@ -178,6 +191,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     }
   }
 
+  /** 关掉全部能关的，当前标签退到剩下的第一个，没有就是首页 */
   function closeAll() {
     tabs.value = tabs.value.filter(tab => !tab.closable)
     activeTab.value = tabs.value[0]?.key ?? HOME_PATH
@@ -197,6 +211,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     SessionStorage.remove(TABS_LIST_KEY)
   }
 
+  /** 拖动排序：把标签挪到目标标签所在的位置 */
   function moveTab(sourcePath: string, targetPath: string) {
     if (!sourcePath || !targetPath || sourcePath === targetPath) {
       return

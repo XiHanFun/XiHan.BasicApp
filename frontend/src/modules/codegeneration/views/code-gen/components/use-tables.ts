@@ -95,6 +95,7 @@ export function parseEnabledActions(raw?: string | null): TableAction[] {
   if (!raw)
     return [...DEFAULT_ACTIONS]
   const selected = raw.split(',').map(item => item.trim().toLowerCase()).filter(Boolean)
+  // 次序按固定的来，不认识的动作忽略
   return ALL_ACTIONS.filter(action => selected.includes(action))
 }
 

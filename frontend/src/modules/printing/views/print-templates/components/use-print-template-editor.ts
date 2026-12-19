@@ -71,6 +71,7 @@ export function usePrintTemplateEditor(
   const printerLoading = ref(false)
   const printers = ref<{ label: string, value: string }[]>([])
   const selectedPrinter = ref<string | null>(null)
+  /** 取消还没打出去的直打用，重新打开或关掉编辑器时触发 */
   let abortController = new AbortController()
 
   const title = computed(() => t('printing.print_templates.design_title', { code: currentDetail.value?.templateCode ?? '' }))
@@ -85,6 +86,7 @@ export function usePrintTemplateEditor(
     ...printers.value,
   ])
 
+  // 打开即重新装载；关掉时收起样例弹窗，并取消还在排队的直打
   watch(
     () => props.show,
     (show) => {
@@ -99,6 +101,7 @@ export function usePrintTemplateEditor(
   )
 
   onMounted(() => window.addEventListener('beforeunload', preventUnload))
+  // 卸载时同样取消直打，并摘掉刷新页面的拦截
   onBeforeUnmount(() => {
     abortController.abort(new DOMException('打印模板编辑器已卸载。', 'AbortError'))
     window.removeEventListener('beforeunload', preventUnload)
@@ -132,6 +135,7 @@ export function usePrintTemplateEditor(
         toast.warning(t('printing.print_templates.legacy_format_reset'))
       }
       selectedPrinter.value = getPreferredPrinter(detail.templateCode)
+      // 换一个键让设计器整个重建，撤销记录不带到下一份模板
       designerKey.value += 1
       await nextTick()
       // 新装的设计器没有修改；旧格式换成空白的要存一次才覆盖库里的旧内容
@@ -141,6 +145,7 @@ export function usePrintTemplateEditor(
     }
     catch (error) {
       toast.danger((error as Error).message || t('printing.print_templates.invalid_json'))
+      // 装不上就关掉编辑器，不留一个空设计器
       emit('update:show', false)
     }
   }
@@ -175,6 +180,7 @@ export function usePrintTemplateEditor(
     const detail = currentDetail.value
     if (saveLoading.value || !detail)
       return null
+    // 只有错误级的问题拦下保存，警告不拦
     const errorCount = designerRef.value?.validate().filter(issue => issue.severity === 'error').length ?? 0
     if (errorCount > 0) {
       toast.warning(t('printing.print_templates.save_blocked_issues', { count: errorCount }))
@@ -225,6 +231,7 @@ export function usePrintTemplateEditor(
     previewLoading.value = true
     try {
       await designerRef.value?.preview(sample)
+      // 调起打印才关样例弹窗，失败时留着，填好的数据还在
       samplePreviewVisible.value = false
     }
     catch (error) {
@@ -241,6 +248,7 @@ export function usePrintTemplateEditor(
       return
     directLoading.value = true
     try {
+      // 直打用的是库里的模板：有未保存的修改先存，存不成就不打
       const saved = dirty.value
         ? await save()
         : currentDetail.value
@@ -258,6 +266,7 @@ export function usePrintTemplateEditor(
       toast.success(t('printing.print_templates.direct_success'))
     }
     catch (error) {
+      // 关掉编辑器而取消的不算失败，不提示
       if ((error as Error).name !== 'AbortError')
         toast.danger((error as Error).message || t('printing.print_templates.direct_failed'))
     }
@@ -279,6 +288,7 @@ export function usePrintTemplateEditor(
     }
     catch (error) {
       printers.value = []
+      // 打开编辑器时顺带取的取不到不打扰，人点了刷新才说原因
       if (forceRefresh)
         toast.danger((error as Error).message || t('printing.print_templates.printer_load_failed'))
     }
@@ -289,6 +299,7 @@ export function usePrintTemplateEditor(
 
   /** 更新本地偏好；空字符串表示交给客户端默认打印机 */
   async function updatePrinterPreference(value: null | string): Promise<void> {
+    // 选中的先换上；偏好记不下来（客户端不可用或没有这台打印机）只提示原因
     selectedPrinter.value = value || null
     const templateCode = currentDetail.value?.templateCode
     if (!templateCode)
@@ -323,6 +334,7 @@ export function usePrintTemplateEditor(
 
   /** 浏览器刷新/关闭时使用原生未保存提示 */
   function preventUnload(event: BeforeUnloadEvent): void {
+    // 编辑器没开，或没有未保存的修改，直接放行
     if (!props.show || !dirty.value)
       return
     event.preventDefault()

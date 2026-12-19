@@ -62,6 +62,7 @@ let resuming: AbortController | null = null
 const isImage = computed(() => props.kind === 'image')
 // 没指定可选类型的文件按通用白名单填；取不到时不限制，上传前的预检照样拦下并给出原因
 const generalAccept = ref<string>()
+// 挂载时取一次通用白名单；图片与自己指定了可选类型的用不着
 onMounted(() => {
   if (props.accept === undefined && !isImage.value) {
     uploadAccept('General').then((accept) => {
@@ -84,6 +85,7 @@ const knownNames = new Map<string, string>()
 const fileName = ref('')
 const fileUnavailable = ref(false)
 
+/** 是不是直链（外链、绝对路径、data: 与 blob:）；直链没有文件 ID，不去查详情 */
 function isDirectUrl(value: string) {
   return /^(?:https?:\/\/|\/|data:|blob:)/i.test(value)
 }
@@ -108,6 +110,7 @@ watch(
     fileName.value = ''
     try {
       const detail = await useAppContext().apis.getFileApi(current)
+      // 查详情期间换了文件，过期的结果不要
       if (reference.value !== current) {
         return
       }
@@ -185,6 +188,7 @@ function handleUpload(request: FileUploadRequest) {
   return transfer(request.file, request.onProgress, request.signal)
 }
 
+/** 接着传中断的那个文件，已经传好的部分不再传 */
 async function resume() {
   const pending = interrupted.value
   if (!pending) {
@@ -199,6 +203,7 @@ async function resume() {
     // 失败已在 transfer 里报出或留下续传提示
   }
   finally {
+    // 期间又起了新的续传时，不去清它的中止器
     if (resuming === controller) {
       resuming = null
     }
@@ -226,6 +231,7 @@ function handleReject(details: FileUploadFileRejectDetails) {
   }
 }
 
+/** 在新窗口打开当前文件；地址按文件 ID 换取，换不到就提示 */
 async function open() {
   if (!reference.value) {
     return
@@ -238,6 +244,7 @@ async function open() {
   window.open(url, '_blank', 'noopener')
 }
 
+/** 清空引用，文件本身仍留在文件库 */
 function clear() {
   emit('update:value', null)
 }

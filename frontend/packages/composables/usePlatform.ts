@@ -37,6 +37,7 @@ function formatShortcut(combo: string): string {
     .join('')
 }
 
+/** 是不是 Mac，以及按平台书写快捷键的方法 */
 export function usePlatform() {
   return { isMac, formatShortcut }
 }

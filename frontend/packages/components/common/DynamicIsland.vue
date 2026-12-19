@@ -35,6 +35,7 @@ const enabled = computed(() => appStore.widgetDynamicIsland)
 // 关闭灵动岛时，终态（成功/失败/信息）由轻提示接管；开启时不接管，全程走灵动岛
 configureDynamicIsland({
   isEnabled: () => appStore.widgetDynamicIsland,
+  /** 终态消息弹成同色的轻提示：成功、失败，其余按普通信息 */
   message: (state, content) => {
     if (state === 'success') {
       toast.success(content)
@@ -109,6 +110,7 @@ const pillTrailing = computed<IslandAccessory | undefined>(() => {
     : task.trailing ?? defaultTrailing(task)
 })
 
+/** 点条目上的操作钮：执行后收掉这一条，标了 keepOpen 的留着 */
 function onActionClick(task: IslandTask, action: IslandAction): void {
   action.handler()
   if (!action.keepOpen) {
@@ -116,10 +118,12 @@ function onActionClick(task: IslandTask, action: IslandAction): void {
   }
 }
 
+/** 点这一条有没有去处：自带点击处理或跳转地址 */
 function isTaskClickable(task: IslandTask): boolean {
   return !!task.onClick || !!task.link
 }
 
+/** 点条目本身：自带处理优先，其次跳转，随后收起面板；两者都没有就不动 */
 function onTaskClick(task: IslandTask): void {
   if (task.onClick) {
     task.onClick()
@@ -136,8 +140,10 @@ const nowTick = ref(Date.now())
 let tickTimer: ReturnType<typeof setInterval> | null = null
 const needsClock = computed(() => activeTasks.value.some(task =>
   (task.state === 'loading' && task.elapsed !== false) || usesElapsed(task)))
+// 有条目要显示计时才每秒走一次，都不需要了就停表
 watch(needsClock, (needed) => {
   if (needed && !tickTimer) {
+    // 停表期间读数是旧的，先对一次表
     nowTick.value = Date.now()
     tickTimer = setInterval(() => {
       nowTick.value = Date.now()
@@ -163,10 +169,12 @@ const panelHeight = ref<number>(120)
 const cardLayerRef = ref<HTMLElement | null>(null)
 const cardHeight = ref<number>(72)
 
+/** 面板与卡片的宽度：至多 340px，窄屏按视口的 86% */
 function panelWidth(): number {
   return Math.min(window.innerWidth * 0.86, 340)
 }
 
+/** 量出胶囊该有的宽度，壳体随之过渡过去 */
 async function measurePill(): Promise<void> {
   await nextTick()
   const inner = pillInnerRef.value
@@ -201,6 +209,7 @@ const cardTask = computed<IslandTask | null>(() =>
     ? activeTasks.value.find(item => item.id === cardTaskId.value) ?? null
     : null))
 
+/** 停掉卡片的收回计时 */
 function clearCardTimer(): void {
   if (cardTimer) {
     clearTimeout(cardTimer)
@@ -208,6 +217,7 @@ function clearCardTimer(): void {
   }
 }
 
+/** 收起卡片，回到胶囊 */
 function dismissCard(): void {
   clearCardTimer()
   cardTaskId.value = null
@@ -219,6 +229,7 @@ function lingerCard(): void {
   cardTimer = setTimeout(dismissCard, CARD_LINGER)
 }
 
+/** 把一条任务展成卡片，停留片刻后自动收回 */
 function presentCard(task: IslandTask): void {
   cardTaskId.value = task.id
   lingerCard()
@@ -235,6 +246,7 @@ const mode = computed<'pill' | 'card' | 'panel'>(() => {
 /** 卡片点击：有跳转目标就直达，否则展开成内容态 */
 function onCardClick(): void {
   const task = cardTask.value
+  // 不管接下来是跳转还是展开，卡片都先撤下
   dismissCard()
   if (task && (task.onClick || task.link)) {
     onTaskClick(task)
@@ -250,7 +262,9 @@ const sliding = ref(false)
 const lastTopOrder = ref(0)
 let slideTimer: ReturnType<typeof setTimeout> | null = null
 
+/** 播一次自顶缘落下的动效；连着来新消息时从头重播 */
 function triggerSlideIn(): void {
+  // 先撤掉类名、下一帧再加回，动画才会重新开始
   sliding.value = false
   requestAnimationFrame(() => {
     sliding.value = true
@@ -301,6 +315,7 @@ watch(expanded, (open) => {
     dismissCard()
   }
 })
+// 卡片上的那条已经不在了：连同收回计时一起撤下
 watch(cardTask, (task) => {
   if (!task) {
     dismissCard()
@@ -309,6 +324,7 @@ watch(cardTask, (task) => {
 
 // 卡片高度随正文行数变化，同样以 ResizeObserver 驱动壳体过渡
 let cardObserver: ResizeObserver | null = null
+// 卡片层挂上就先量一次、再跟着内容变；换层或卸下时不再看旧的那层
 watch(cardLayerRef, (layer, _old, onCleanup) => {
   if (!layer) {
     return
@@ -325,6 +341,7 @@ watch(cardLayerRef, (layer, _old, onCleanup) => {
 
 // 面板内容尺寸随任务变化：ResizeObserver 持续驱动壳体高度过渡（惰性创建，规避挂载时序）
 let panelObserver: ResizeObserver | null = null
+// 面板层同样先量一次、再跟着条目增减变
 watch(panelLayerRef, (layer, _old, onCleanup) => {
   if (!layer) {
     return
@@ -424,16 +441,19 @@ const shellStyle = computed(() => {
 
 // ── 点击外部 / Esc 收起 ──────────────────────────────────────────
 const rootRef = ref<HTMLElement | null>(null)
+/** 点到岛外面就收起面板 */
 function onDocPointer(e: PointerEvent): void {
   if (expanded.value && rootRef.value && !rootRef.value.contains(e.target as Node)) {
     collapse()
   }
 }
+/** Esc 收起面板 */
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
     collapse()
   }
 }
+// 只在展开时监听外部点击与 Esc；收起后摘掉，并按此刻的文案重量胶囊宽度
 watch(expanded, (open) => {
   if (open) {
     document.addEventListener('pointerdown', onDocPointer, true)
@@ -449,6 +469,7 @@ watch(expanded, (open) => {
 // 收起时还给胶囊，不让焦点掉回页面开头
 const pillRef = ref<HTMLElement | null>(null)
 watch(expanded, async (open) => {
+  // 焦点本来就不在岛上（鼠标展开）时不去抢
   if (!rootRef.value?.contains(document.activeElement)) {
     return
   }
@@ -482,6 +503,7 @@ const HOVER_OPEN_DELAY = 150
 const HOVER_CLOSE_DELAY = 250
 let hoverTimer: ReturnType<typeof setTimeout> | null = null
 
+/** 取消还没到点的悬停展开或收起 */
 function clearHoverTimer(): void {
   if (hoverTimer) {
     clearTimeout(hoverTimer)
@@ -489,13 +511,16 @@ function clearHoverTimer(): void {
   }
 }
 
+/** 指针进岛：暂停消息倒计时，停够片刻就展开面板 */
 function onShellEnter(e: PointerEvent): void {
   hovering.value = true
+  // 触屏没有悬停，靠点按展开
   if (e.pointerType !== 'mouse') {
     return
   }
   hold(true)
   clearHoverTimer()
+  // 已经展开着，撤掉待收起的计时就够了
   if (expanded.value) {
     return
   }
@@ -510,6 +535,7 @@ function onShellEnter(e: PointerEvent): void {
   }, HOVER_OPEN_DELAY)
 }
 
+/** 指针离岛：恢复消息倒计时，面板片刻后收起，卡片重新计停留时间 */
 function onShellLeave(e: PointerEvent): void {
   hovering.value = false
   // 触屏抬手也会发 pointerleave，只认鼠标
@@ -539,6 +565,7 @@ watch(hasPanel, (has) => {
 // ── 网络状态（常驻） ─────────────────────────────────────────────
 const online = useOnline()
 let netHandle: ReturnType<typeof islandStatus> | null = null
+// 断网时岛上常驻一条提示，恢复后改成「已恢复」再自动消失；刚挂载就在线的不报
 watch(online, (isOnline, was) => {
   if (!isOnline) {
     netHandle = islandStatus('sys:network', t('island.network_lost'), {
@@ -553,6 +580,7 @@ watch(online, (isOnline, was) => {
   }
 }, { immediate: true })
 
+// 摘掉监听、观察器与全部计时，并放开对消息倒计时的暂停
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocPointer, true)
   document.removeEventListener('keydown', onKeydown)

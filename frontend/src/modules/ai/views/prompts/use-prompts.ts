@@ -28,6 +28,7 @@ export interface PromptForm {
   remark: string
 }
 
+/** 新建提示词的初始表单 */
 export function emptyPromptForm(): PromptForm {
   return {
     code: '',
@@ -41,6 +42,7 @@ export function emptyPromptForm(): PromptForm {
   }
 }
 
+/** 去掉首尾空白；只有空白的按没填提交（null） */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -95,16 +97,19 @@ export function usePromptEditor() {
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
 
+  /** 表单回到初始值，再盖上给定的字段 */
   function reset(next: Partial<PromptForm> = {}) {
     Object.assign(form, emptyPromptForm(), next)
   }
 
+  /** 打开新建弹窗，表单从空白开始 */
   function startCreate() {
     editing.value = null
     reset()
     open.value = true
   }
 
+  /** 取详情回填后打开编辑弹窗；取不到原样抛出、弹窗不打开 */
   async function startEdit(id: string) {
     const detail = await aiPrompts.get({ id })
     editing.value = detail
@@ -125,6 +130,7 @@ export function usePromptEditor() {
   async function submit() {
     submitting.value = true
     try {
+      // 新建与编辑共有的字段；编码与状态只在新建时提交，编辑带上并发戳
       const current = editing.value
       const common = {
         name: form.name.trim(),

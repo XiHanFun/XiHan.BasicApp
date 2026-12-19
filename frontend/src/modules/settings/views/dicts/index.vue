@@ -20,6 +20,7 @@ defineOptions({ name: 'SettingsDictsView' })
 
 const { t } = useI18n()
 const auth = useAuthStore()
+/** 调用方是否在平台一侧 */
 const isPlatformCaller = () => auth.tenantId === null
 const dictEditor = useDictEditor(isPlatformCaller)
 const itemEditor = useDictItemEditor()
@@ -45,6 +46,7 @@ function statusLabel(status: SettingStatus): string {
     : t('settings.dicts.status.active')
 }
 
+/** 字典属于平台还是租户 */
 function ownerLabel(row: DictRow): string {
   return row.isPlatform
     ? t('settings.dicts.owner.platform')
@@ -89,6 +91,7 @@ const currentDict = ref<DictRow | null>(null)
 /** 另一侧的字典只读：它的项也一样（平台看得见租户字典、租户看得见平台字典，都改不了） */
 const canMaintainItems = computed(() => dictEditor.isOwn(currentDict.value))
 
+/** 让左栏的字典列表重新取数 */
 function reloadDicts() {
   void dictPageRef.value?.reload()
 }
@@ -277,6 +280,7 @@ function dictRowProps(row: Record<string, unknown>) {
       ? 'dict-row--active'
       : undefined,
     style: 'cursor: pointer;',
+    // 点整行换当前字典
     onClick: (e: MouseEvent) => {
       if ((e.target as HTMLElement | null)?.closest('[data-scope="table"][data-part="row-select-trigger"], [data-scope="checkbox"]'))
         return
@@ -285,10 +289,12 @@ function dictRowProps(row: Record<string, unknown>) {
   }
 }
 
+/** 左栏字典的操作分发 */
 function onDictAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asDict(payload.row)
     : undefined
+  // 新建是页面级操作，没有行；其余都对着点中的那一行。开弹窗前先收起上次报出的字段错误
   switch (payload.key) {
     case 'create':
       dictFieldErrors.clear()
@@ -315,7 +321,9 @@ function onDictAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 保存字典弹窗 */
 async function onDictSubmit() {
+  // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!dictFieldErrors.check())
     return
   try {
@@ -324,10 +332,12 @@ async function onDictSubmit() {
     reloadDicts()
   }
   catch (error) {
+    // 后端拒绝：弹窗留着，改好可再存
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
+/** 删除一本字典，确认框由 SchemaPage 出 */
 async function removeDict(row: DictRow) {
   try {
     await resource.remove?.(row.id)
@@ -338,10 +348,12 @@ async function removeDict(row: DictRow) {
     reloadDicts()
   }
   catch (error) {
+    // 内建的、还有字典项的删不了，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.delete_failed'))
   }
 }
 
+/** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleDict(row: DictRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -361,6 +373,7 @@ const itemPageRef = ref<{ reload: () => Promise<void>, rows: DictItemRow[] } | n
 /** 当前字典的整棵项树（dict-items.tree）：上级下拉与详情里的上级名称从它取，列表分页后不再有整本字典 */
 const itemNodes = ref<DictItemNode[]>([])
 
+/** 取当前字典的整棵项树；没选字典为空，取失败时提示并沿用手上的树 */
 async function loadItemNodes(): Promise<DictItemNode[]> {
   if (!currentDict.value)
     return []
@@ -373,6 +386,7 @@ async function loadItemNodes(): Promise<DictItemNode[]> {
   return itemNodes.value
 }
 
+// 换了字典：先清掉上一本的树，再取这一本的
 watch(currentDict, () => {
   itemNodes.value = []
   void loadItemNodes()
@@ -556,10 +570,12 @@ const itemSchema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 右栏字典项的操作分发 */
 function onItemAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asItem(payload.row)
     : undefined
+  // 新建要先选中一本字典；其余都对着点中的那一行
   switch (payload.key) {
     case 'create':
       if (currentDict.value)
@@ -587,6 +603,7 @@ function onItemAction(payload: SchemaActionPayload) {
 /** 新建 / 编辑都要整棵树给上级下拉：先取最新的树再开弹窗 */
 async function openItemEditor(mode: 'create' | 'edit', row?: DictItemRow) {
   const tree = await loadItemNodes()
+  // 等树期间字典可能被删或取消选中，没有归属就不开
   if (!currentDict.value)
     return
   itemFieldErrors.clear()
@@ -596,7 +613,9 @@ async function openItemEditor(mode: 'create' | 'edit', row?: DictItemRow) {
     itemEditor.startEdit(row, tree)
 }
 
+/** 保存字典项弹窗 */
 async function onItemSubmit() {
+  // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!itemFieldErrors.check())
     return
   try {
@@ -605,10 +624,12 @@ async function onItemSubmit() {
     reloadItems()
   }
   catch (error) {
+    // 后端拒绝：弹窗留着，改好可再存
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
+/** 删除一个字典项，确认框由 SchemaPage 出 */
 async function removeItem(row: DictItemRow) {
   try {
     await itemResource.value?.remove?.(row.id)
@@ -616,10 +637,12 @@ async function removeItem(row: DictItemRow) {
     reloadItems()
   }
   catch (error) {
+    // 还有下级的项删不了，提示后端给的原因
     toast.danger((error as Error).message || t('common.messages.delete_failed'))
   }
 }
 
+/** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleItem(row: DictItemRow) {
   try {
     await itemResource.value?.updateStatus?.(row.id, row.status !== 'Active')
@@ -637,16 +660,19 @@ const dictDetail = ref<DictRow | null>(null)
 const itemDetailOpen = ref(false)
 const itemDetail = ref<DictItemRow | null>(null)
 
+/** 打开字典详情，直接用列表行上的数据 */
 function openDictDetail(row: DictRow) {
   dictDetail.value = row
   dictDetailOpen.value = true
 }
 
+/** 打开字典项详情，直接用列表行上的数据 */
 function openItemDetail(row: DictItemRow) {
   itemDetail.value = row
   itemDetailOpen.value = true
 }
 
+/** 上级项的「编码 · 名称」，没有上级即顶层 */
 function parentLabel(row: DictItemRow): string {
   const parent = findDictItem(itemNodes.value, row.parentId)
   return parent
@@ -654,12 +680,14 @@ function parentLabel(row: DictItemRow): string {
     : t('settings.dicts.top_level')
 }
 
+/** 空值显示为 - */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'
     : String(value)
 }
 
+/** 布尔值显示为是 / 否 */
 function formatBoolean(value: boolean): string {
   return value
     ? t('common.statuses.yes')

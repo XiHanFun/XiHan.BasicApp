@@ -38,8 +38,10 @@ export interface ReportHostOptions {
   openVersions: () => void
 }
 
+/** 建一个设计器扩展，把数据集、发布与版本记录挂进菜单栏和工具栏 */
 export function createReportHostExtension(options: ReportHostOptions): ReportDesignerExtension {
   const { t } = options
+  /** 现在能不能动这份报表：已装载、可编辑、没有在保存或发布 */
   const usable = (): boolean => options.ready() && options.editable() && !options.busy()
 
   return {

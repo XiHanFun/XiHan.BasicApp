@@ -164,6 +164,7 @@ export function welcomeReleaseFor(version: string, releases: Iterable<string>): 
     return null
   let latest: null | string = null
   for (const release of releases) {
+    // 比当前版本还新的不介绍
     if (compareReleaseLines(release, current) > 0)
       continue
     if (latest === null || compareReleaseLines(release, latest) > 0)
@@ -178,6 +179,7 @@ interface WelcomeSeen {
   release: string
 }
 
+/** 从存下的记录里取看过的版本线；没有或格式不对按没看过处理 */
 function parseSeen(value: null | string | undefined): null | string {
   if (!value)
     return null
@@ -247,6 +249,7 @@ export const useWelcomeStore = defineStore(SetupStoreId.Welcome, () => {
       .sort((a, b) => a.order - b.order)
   }
 
+  /** 裁好要展示的几屏后打开欢迎层 */
   async function present(line: string, asReplay: boolean): Promise<void> {
     slides.value = await resolveSlides(line)
     release.value = line

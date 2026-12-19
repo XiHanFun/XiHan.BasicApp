@@ -29,7 +29,9 @@ const favoritesStore = useFavoritesStore()
 const appStore = useAppStore()
 
 const showPanel = ref(false)
+/** 星标钮的位置，登记给飞入动画当落点 */
 const anchorRef = ref<HTMLElement | null>(null)
+/** 有页面刚飞进收藏夹，按钮正在抖动 */
 const pulsing = ref(false)
 
 /** 标题可能是 i18n key（如 'menu.workspace'），渲染时翻译；非 key 原样展示 */
@@ -39,6 +41,7 @@ function display(title: string): string {
     : title
 }
 
+/** 收藏项的图标：没有的给书签，没带图标集前缀的按 lucide 认 */
 function resolveIcon(icon?: string): string {
   if (!icon) {
     return 'lucide:bookmark'
@@ -50,6 +53,7 @@ function resolveIcon(icon?: string): string {
 
 const items = computed(() => favoritesStore.favorites)
 
+/** 点收藏项：收起浮层并跳过去，已经在那一页就不再跳 */
 function handleNavigate(path: string): void {
   showPanel.value = false
   if (route.fullPath !== path) {
@@ -57,11 +61,13 @@ function handleNavigate(path: string): void {
   }
 }
 
+/** 移除一条收藏；拦下冒泡，免得同时触发那一行的跳转 */
 function handleRemove(path: string, e: MouseEvent): void {
   e.stopPropagation()
   favoritesStore.remove(path)
 }
 
+/** 拖拽落定后保存新的顺序 */
 function onSort(details: { from: number, to: number }): void {
   favoritesStore.move(details.from, details.to)
 }
@@ -69,6 +75,7 @@ function onSort(details: { from: number, to: number }): void {
 // ── 按钮脉冲（飞入命中时抖动一下） ──────────────────────────────
 const pulseTick = useFavoritesPulse()
 let pulseTimer: ReturnType<typeof setTimeout> | null = null
+// 每次有页面飞进来都抖一下
 watch(pulseTick, () => {
   pulsing.value = false
   // 强制下一帧重置，确保连续命中也能重放动画
@@ -89,6 +96,7 @@ onMounted(() => {
   void favoritesStore.hydrate()
 })
 
+// 卸载：撤掉落点登记，清掉没跑完的抖动计时
 onBeforeUnmount(() => {
   registerFavoritesAnchor(null)
   if (pulseTimer) {

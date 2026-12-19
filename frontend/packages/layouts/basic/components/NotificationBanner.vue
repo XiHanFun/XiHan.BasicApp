@@ -33,6 +33,7 @@ const TONE_ICON: Record<BannerTone, string> = {
   brand: 'lucide:megaphone',
 }
 
+/** 公告自带图标就用它（没带图标集前缀的按 lucide 认），没带按语气取 */
 function resolveIcon(item: AppUserInboxDisplayItem): string {
   const icon = item.icon
   if (!icon) {

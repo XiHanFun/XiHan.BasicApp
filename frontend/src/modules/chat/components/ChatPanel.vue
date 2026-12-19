@@ -51,6 +51,7 @@ const detailsCovering = computed(() => detailsVisible.value && !detailsInline.va
 // 成员资料卡只放一张：消息流里点头像、会话详情里点成员都开它
 const { show: showUserCard, userId: userCardUserId } = provideChatUserCard()
 
+/** 在列表里选了会话：打开它 */
 function handleSelect(conversationId: string) {
   void chatStore.openConversation(conversationId)
 }
@@ -61,11 +62,13 @@ async function handleLocate(conversationId: string, messageId: string) {
   await chatStore.jumpToMessage(conversationId, messageId).catch(() => {})
 }
 
+/** 选了发起方式：打开对应的发起对话框 */
 function handleStart(mode: ChatStartMode) {
   startMode.value = mode
   showStartDialog.value = true
 }
 
+/** 窄单栏里返回列表：关掉当前会话 */
 function handleBack() {
   chatStore.closeActiveConversation()
 }
@@ -77,6 +80,7 @@ watch(() => chatStore.activeConversationId, (id) => {
   }
 })
 
+// 挂载时取会话列表，取过的不重取
 onMounted(() => {
   chatStore.ensureConversations().catch(() => {})
 })

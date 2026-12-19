@@ -36,10 +36,12 @@ const resource = storageConfigResource()
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 列配置与动作给的行不带类型，转成本页的行类型 */
 const asRow = (row: object) => row as StorageConfigRow
 const typeOptions = computed<SelectOption[]>(() => STORAGE_TYPES.map(type => ({
   label: storageTypeLabel(t, type),
@@ -213,12 +215,14 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 启停的确认文案：启用中的问要不要停用，停用的问要不要启用 */
 function toggleConfirmText(row: StorageConfigRow): string {
   return row.status === 'Active'
     ? t('files.storage_configs.confirm.disable', { name: row.name })
     : t('files.storage_configs.confirm.enable', { name: row.name })
 }
 
+/** 工具栏与行操作的分发；除新建外都要带着行才处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -265,6 +269,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开新建弹窗，表单回到缺省值 */
 function openCreate() {
   Object.assign(form, emptyStorageConfigForm())
   editingHasSecret.value = false
@@ -272,10 +277,12 @@ function openCreate() {
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗：先取最新的一份回填，取不到就不开 */
 async function openEdit(row: StorageConfigRow) {
   try {
     const current = await storageConfigsApi.get({ id: row.id })
     Object.assign(form, toStorageConfigForm(current))
+    // 密钥不回显，只记有没有存过，据此判断留空算不算漏填
     editingHasSecret.value = current.hasSecretAccessKey
     fieldErrors.clear()
     modalVisible.value = true
@@ -285,6 +292,7 @@ async function openEdit(row: StorageConfigRow) {
   }
 }
 
+/** 换存储类型；换到远程类型才显示地址与密钥 */
 function changeType(value: unknown) {
   form.type = value as StorageType
 }
@@ -296,7 +304,9 @@ function changeEnabled(enabled: boolean) {
     form.isDefault = false
 }
 
+/** 提交弹窗：有 ID 是编辑，没有是新建 */
 async function onSubmit() {
+  // 没填对的报在字段下方，不发请求
   if (!fieldErrors.check())
     return
   submitting.value = true
@@ -310,6 +320,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
+    // 失败只提示，弹窗留着，填过的不丢
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
   finally {
@@ -318,6 +329,7 @@ async function onSubmit() {
 }
 
 // ── 启停 / 设为缺省 / 删除 ──────────────────────────────────────
+/** 启停切换：启用中的停用，停用的启用 */
 async function toggleStatus(row: StorageConfigRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -329,6 +341,7 @@ async function toggleStatus(row: StorageConfigRow) {
   }
 }
 
+/** 设为本侧的缺省存储配置 */
 async function setDefault(row: StorageConfigRow) {
   try {
     await storageConfigsApi.setDefault({ id: row.id })
@@ -340,6 +353,7 @@ async function setDefault(row: StorageConfigRow) {
   }
 }
 
+/** 删除一个存储配置；缺省的、还有副本的由后端拒绝，按失败提示 */
 async function removeRow(row: StorageConfigRow) {
   try {
     await resource.remove?.(row.id)

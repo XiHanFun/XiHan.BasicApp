@@ -43,6 +43,7 @@ const options = computed(() => {
   ]
 })
 
+// 每次打开按报表此刻用到的勾上，并重取目录
 watch(() => props.show, (show) => {
   if (!show)
     return
@@ -50,6 +51,7 @@ watch(() => props.show, (show) => {
   void load()
 })
 
+/** 重取数据集目录，失败只提示 */
 async function load(): Promise<void> {
   loading.value = true
   try {
@@ -63,6 +65,7 @@ async function load(): Promise<void> {
   }
 }
 
+/** 记下勾选；给的不是数组就当一个都没选 */
 function onSelected(value: unknown): void {
   selected.value = Array.isArray(value)
     ? value.map(String)

@@ -47,10 +47,12 @@ const AV1 = [
   '40',
 ]
 
+/** 报一条进度 */
 function step(name, what) {
   process.stdout.write(`[glass] ${name}：${what}\n`)
 }
 
+/** 同步跑一个外部程序，只透出它的错误输出；退出码不是 0 就中止整个脚本 */
 function run(command, args) {
   const result = spawnSync(command, args, {
     stdio: ['ignore', 'ignore', 'inherit'],
@@ -74,6 +76,7 @@ function encode(input, output, options) {
   ])
 }
 
+/** 先渲出带底色的帧，再抠成透明底；上次留下的中间帧先清掉 */
 function render(scene, theme, name, raw, keyed) {
   rmSync(join(WORK, name), { recursive: true, force: true })
   mkdirSync(raw, { recursive: true })

@@ -26,10 +26,12 @@ const resource = botConfigResource()
 const editFormId = useId()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
+/** 行对象在 SchemaPage 边界为宽松类型，这里收敛回列表行 */
 const asRow = (row: object) => row as BotConfigRow
 const providerOptions = computed<SelectOption[]>(() => PROVIDERS.map(provider => ({
   label: botProviderLabel(t, provider),
@@ -174,12 +176,14 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 启停的确认文案：启用中的问要不要停用，停用的问要不要启用 */
 function toggleConfirmText(row: BotConfigRow): string {
   return row.isEnabled
     ? t('notification.bot_configs.message.disable_content', { name: row.name })
     : t('notification.bot_configs.message.enable_content', { name: row.name })
 }
 
+/** 工具栏与行操作的分发；除新建外都要带着行才处理 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -240,6 +244,7 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开新建弹窗，表单回到缺省值 */
 function openCreate() {
   Object.assign(form, emptyBotConfigForm())
   editingHasSecret.value = false
@@ -248,6 +253,7 @@ function openCreate() {
   modalVisible.value = true
 }
 
+/** 打开编辑弹窗：先取最新的一份回填，取不到就不开 */
 async function openEdit(row: BotConfigRow) {
   try {
     const current = await botConfigsApi.get({ id: row.id })
@@ -262,11 +268,14 @@ async function openEdit(row: BotConfigRow) {
   }
 }
 
+/** 换服务商，Webhook 的提示与有没有签名密钥随之变 */
 function changeProvider(value: unknown) {
   form.provider = value as BotProvider
 }
 
+/** 提交弹窗：有 ID 是编辑，没有是新建 */
 async function onSubmit() {
+  // 没填对的报在字段下方，不发请求
   if (!fieldErrors.check())
     return
   submitting.value = true
@@ -280,6 +289,7 @@ async function onSubmit() {
     reload()
   }
   catch (error) {
+    // 后端拒绝的只提示，弹窗留着，填过的不丢
     toast.danger(errorText(error) || t('notification.bot_configs.message.save_failed'))
   }
   finally {
@@ -288,6 +298,7 @@ async function onSubmit() {
 }
 
 // ── 启停 / 设为默认 / 删除 ──────────────────────────────────────
+/** 启停切换：启用中的停用，停用的启用 */
 async function toggleStatus(row: BotConfigRow) {
   try {
     await resource.updateStatus?.(row.id, !row.isEnabled)
@@ -299,6 +310,7 @@ async function toggleStatus(row: BotConfigRow) {
   }
 }
 
+/** 设为这个服务商的默认机器人 */
 async function setDefault(row: BotConfigRow) {
   try {
     await botConfigsApi.setDefault({ id: row.id })
@@ -310,6 +322,7 @@ async function setDefault(row: BotConfigRow) {
   }
 }
 
+/** 删除一个机器人；后端拒绝的按原因提示 */
 async function removeRow(row: BotConfigRow) {
   try {
     await resource.remove?.(row.id)

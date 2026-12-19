@@ -82,12 +82,14 @@ export interface ResetForm {
 
 export type EditorMode = 'create' | 'edit'
 
+/** 去掉首尾空白，空的当作没填，提交 null */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
 }
 
+/** 新建规则的初始值，导入时缺的字段也取自这里 */
 function emptyRuleForm(): RuleForm {
   return {
     code: '',
@@ -253,11 +255,13 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
   /** 发过号即格式冻结：前缀、分隔符、日期格式、流水位数、重置周期与时区不能再改 */
   const formatFrozen = computed(() => isEdit.value && (editing.value?.hasAllocated ?? false))
 
+  /** 表单回到初始值再盖上要预填的内容，上次试出的号一并清掉 */
   function reset(next: Partial<RuleForm> = {}) {
     Object.assign(form, emptyRuleForm(), next)
     previewNumber.value = ''
   }
 
+  /** 打开空白的新建弹窗 */
   function startCreate() {
     mode.value = 'create'
     editing.value = null
@@ -265,6 +269,7 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
     open.value = true
   }
 
+  /** 用这条规则填好表单，打开编辑弹窗 */
   function startEdit(row: RuleRow) {
     mode.value = 'edit'
     editing.value = row
@@ -289,6 +294,7 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
 
   /** 按表单里的格式拼出第一个号（不发号）；请求失败原样抛出，由页面提示 */
   async function runPreview(): Promise<void> {
+    // 上一次还没回来，不重复请求
     if (previewing.value)
       return
     previewing.value = true
@@ -320,6 +326,7 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
         order: form.order ?? 0,
         description: blankToNull(form.description),
       }
+      // 状态只在编辑时提交；编码只在新建时定，之后不能改
       if (mode.value === 'edit' && current) {
         await rulesApi.update({ id: current.id, ...common, status: form.status })
       }
@@ -329,6 +336,7 @@ export function useNumberingRuleEditor(isPlatformCaller: () => boolean) {
           ...common,
         })
       }
+      // 存成才关弹窗
       open.value = false
     }
     finally {
@@ -368,9 +376,11 @@ export function useNumberingReset() {
   /** 平台规则的重置要回填规则编码 */
   const needsConfirm = computed(() => target.value?.isPlatform ?? false)
 
+  /** 对这条规则打开重置弹窗，理由与确认码清空 */
   function start(row: RuleRow) {
     target.value = row
     Object.assign(form, {
+      // 流水最多 18 位，超出 number 的精度，用 BigInt 加一
       nextValue: (BigInt(row.currentValue) + 1n).toString(),
       reason: '',
       confirmCode: '',
@@ -381,6 +391,7 @@ export function useNumberingReset() {
   /** 重置；失败原样抛出（弹窗保持打开），由页面提示 */
   async function submit(): Promise<void> {
     const current = target.value
+    // 没有目标规则，不提交
     if (!current)
       return
     submitting.value = true
@@ -389,10 +400,12 @@ export function useNumberingReset() {
         id: current.id,
         nextValue: form.nextValue.trim(),
         reason: form.reason.trim(),
+        // 租户自己的规则不用确认，不带确认码
         confirmCode: needsConfirm.value
           ? blankToNull(form.confirmCode)
           : null,
       })
+      // 重置成功才关弹窗
       open.value = false
     }
     finally {
@@ -461,10 +474,12 @@ export function useNumberingPreview() {
   const loading = ref(false)
   const numbers = ref<string[]>([])
   const metadata = ref<PreviewMetadata | null>(null)
+  /** 请求的版本号：换规则、重新执行或卸载都加一，回来的响应版本对不上即作废 */
   let version = 0
 
   const rows = computed(() => numbers.value.map((number, index) => ({ sequence: index + 1, number })))
 
+  /** 清掉上次的预览结果 */
   function clear() {
     numbers.value = []
     metadata.value = null
@@ -473,6 +488,7 @@ export function useNumberingPreview() {
   // 输入变化后旧结果已不再对应当前条件，立即清空可避免误读
   watch([mode, startValue, count], clear)
 
+  /** 换一条规则：在途请求作废，预览条件回到缺省、旧结果清空 */
   function load(row: null | RuleRow) {
     version++
     rule.value = row
@@ -486,15 +502,18 @@ export function useNumberingPreview() {
   /** 执行预览；面板先按 previewProblems 把问题报在字段下方，这里只挡住没过校验的条件；请求失败原样抛出，由面板提示 */
   async function execute(): Promise<PreviewOutcome> {
     const current = rule.value
+    // 没有规则或正在执行，这次不算数
     if (!current || loading.value)
       return 'stale'
     const start = startValue.value.trim()
+    // 单个预览不看批量个数
     const size = mode.value === 'single'
       ? 1
       : count.value
     if (!SEQUENCE_VALUE.test(start) || !isPreviewCount(size))
       return 'invalid'
 
+    // 记下这次的版本，响应回来时据此判断还算不算数
     const ticket = ++version
     loading.value = true
     clear()
@@ -509,6 +528,7 @@ export function useNumberingPreview() {
         startValue: start,
         count: size,
       })
+      // 期间换了规则或关了面板，结果作废
       if (ticket !== version)
         return 'stale'
       numbers.value = result.numbers
@@ -516,6 +536,7 @@ export function useNumberingPreview() {
         periodKey: result.periodKey,
         dateText: result.dateText ?? null,
         startValue: start,
+        // 区间终点 = 起点 + 个数 - 1，同样用 BigInt 免得丢精度
         endValue: (BigInt(start) + BigInt(size - 1)).toString(),
       }
       return 'done'
@@ -557,11 +578,13 @@ export function useNumberingAllocations(pageSize = 10) {
   const total = ref(0)
   const items = ref<AllocationRow[]>([])
   const loading = ref(false)
+  /** 请求的版本号：换规则、翻页、搜索或卸载都加一，回来的响应版本对不上即作废 */
   let version = 0
 
   /** 取当前页；请求失败原样抛出（被更新的请求取代时不抛），由抽屉提示 */
   async function load(): Promise<void> {
     const current = rule.value
+    // 还没选规则，没有可取的
     if (!current)
       return
     const ticket = ++version
@@ -572,12 +595,14 @@ export function useNumberingAllocations(pageSize = 10) {
         page: { index: page.value, size: pageSize },
         keyword: keyword.value.trim() || null,
       })
+      // 后面又发了新请求，这份旧的不写入
       if (ticket !== version)
         return
       items.value = result.items
       total.value = Number(result.total)
     }
     catch (error) {
+      // 过期请求的失败不打扰用户
       if (ticket === version)
         throw error
     }
@@ -587,6 +612,7 @@ export function useNumberingAllocations(pageSize = 10) {
     }
   }
 
+  /** 换一条规则：清空关键词与旧记录，从第一页取 */
   function open(row: RuleRow): Promise<void> {
     rule.value = row
     keyword.value = ''
@@ -596,11 +622,13 @@ export function useNumberingAllocations(pageSize = 10) {
     return load()
   }
 
+  /** 换了关键词，从第一页重新取 */
   function search(): Promise<void> {
     page.value = 1
     return load()
   }
 
+  /** 翻到指定页 */
   function changePage(next: number): Promise<void> {
     page.value = next
     return load()

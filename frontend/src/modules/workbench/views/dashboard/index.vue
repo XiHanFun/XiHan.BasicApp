@@ -24,6 +24,7 @@ const MIN_SPAN = 1
 // 尺寸选项：12 等分全部列宽（1/12…1/1），边缘拖拽实时吸附到最近的一档（每一档都吸）
 const SIZE_OPTIONS = Array.from({ length: GRID_COLS - MIN_SPAN + 1 }, (_, i) => MIN_SPAN + i)
 
+/** 最大公约数，约分用 */
 function gcd(a: number, b: number): number {
   return b === 0
     ? a
@@ -49,6 +50,7 @@ const sync = useUserSettingSync('workbench:widgets')
 // 运行期小组件（插件贡献的）由后端列出、已按权限滤过
 const runtime = useRuntimeWidgets()
 
+/** 按键取小组件定义：先找内置的，再找运行期的，都没有为 undefined */
 function defOf(key: string): WidgetDef | undefined {
   return WIDGET_MAP[key] ?? runtime.map.value[key]
 }
@@ -56,15 +58,18 @@ function defOf(key: string): WidgetDef | undefined {
 // 小组件是否对当前用户可见：内置的按声明的权限码与所属页面门控，都没声明则人人可见；运行期的看后端列不列，
 // 列表还没取回时先留着（布局里存的插件小组件不能因为先渲染一帧就被滤掉）
 function canShow(key: string): boolean {
+  // 内置的看权限码与所属页面
   if (WIDGET_MAP[key])
     return canShowWidget(WIDGET_MAP[key], hasPermission, pages.value)
   return !runtime.loaded.value || key in runtime.map.value
 }
+/** 存下的宽度夹到 1 到 12 列之间；不是数的按半行 6 列算 */
 function clampSpan(span: number) {
   if (!Number.isFinite(span))
     return 6
   return Math.min(GRID_COLS, Math.max(MIN_SPAN, Math.round(span)))
 }
+/** 布局落到看板之前先过一遍：看不到的小组件滤掉，宽度夹进范围 */
 function sanitize(items: BoardItem[]): BoardItem[] {
   return items.filter(item => canShow(item.key)).map(item => ({
     key: item.key,
@@ -76,10 +81,12 @@ const LOCAL_BOARD_KEY = 'xh:workbench:widgets:board'
 
 // 空数组也是用户存下的布局（全部移除），不能当成「没存过」回落到缺省
 const board = ref<BoardItem[]>(sanitize(readLocalBoard() ?? DEFAULT_BOARD))
+/** 是否在编辑布局 */
 const customizing = ref(false)
 const showAdd = ref(false)
 // 悬浮操作栏开合：折叠时右侧只露半隐藏按钮，点击展开为半透明毛玻璃操作栏
 const panelOpen = ref(false)
+/** Esc 收起悬浮操作栏 */
 function onPanelEsc(event: KeyboardEvent) {
   if (event.key === 'Escape' && panelOpen.value)
     panelOpen.value = false
@@ -90,17 +97,20 @@ const dirty = ref(false)
 
 // 工具栏可上下自由拖动（避免挡住小组件操作）：竖向偏移量，按本地记忆，跨刷新保留
 const TOOLBAR_OFFSET_KEY = 'xh:workbench:widgets:toolbar-offset'
+/** 竖向偏移夹在视口里，底部留出 160px，免得操作栏拖出屏幕 */
 function clampOffset(value: number): number {
   return Math.min(Math.max(0, window.innerHeight - 160), Math.max(0, value))
 }
 const toolbarOffsetY = ref(clampOffset(Number(localStorage.getItem(TOOLBAR_OFFSET_KEY)) || 0))
 const draggingToolbar = ref(false)
 let toolbarDrag: { y: number, base: number } | null = null
+/** 操作栏跟着指针上下走 */
 function onToolbarDragMove(event: PointerEvent) {
   if (!toolbarDrag)
     return
   toolbarOffsetY.value = clampOffset(toolbarDrag.base + (event.clientY - toolbarDrag.y))
 }
+/** 松手：结束拖动，记下位置供下次打开沿用 */
 function onToolbarDragEnd() {
   window.removeEventListener('pointermove', onToolbarDragMove)
   toolbarDrag = null
@@ -112,6 +122,7 @@ function onToolbarDragEnd() {
     // 忽略本地存储异常
   }
 }
+/** 按住手柄开始拖动，到松手为止在整个窗口上跟踪指针 */
 function onToolbarDragStart(event: PointerEvent) {
   event.preventDefault()
   toolbarDrag = { y: event.clientY, base: toolbarOffsetY.value }
@@ -120,12 +131,14 @@ function onToolbarDragStart(event: PointerEvent) {
   window.addEventListener('pointerup', onToolbarDragEnd, { once: true })
 }
 
+/** 读出本机存的布局；没存过或内容坏了为 null */
 function readLocalBoard(): BoardItem[] | null {
   try {
     const raw = localStorage.getItem(LOCAL_BOARD_KEY)
     const parsed = raw
       ? (JSON.parse(raw) as { items?: BoardItem[] })
       : null
+    // 存的是空数组也照样返回，那是用户清空过的看板
     return Array.isArray(parsed?.items)
       ? parsed.items
       : null
@@ -143,6 +156,7 @@ function writeLocalBoard(items: BoardItem[]) {
     // 忽略本地存储异常（隐私模式等）
   }
 }
+/** 布局落地：写回本机，并交给同步 */
 function persist() {
   writeLocalBoard(board.value)
   // sync.save 内部按「仪表盘看板同步」开关决定是否上行后端
@@ -164,6 +178,7 @@ watch(() => runtime.loaded.value, (loaded) => {
   if (loaded)
     board.value = sanitize(board.value)
 })
+// 离开看板：停掉同步订阅，摘掉窗口上的监听
 onUnmounted(() => {
   remote.dispose()
   window.removeEventListener('keydown', onPanelEsc)
@@ -177,6 +192,7 @@ const available = computed(() => [
 ].filter(widget => !activeKeys.value.has(widget.key) && canShow(widget.key)))
 const ids = computed(() => board.value.map(item => item.key))
 
+/** 拖动排序：把一块从原位置移到新位置 */
 function onSort(move: { from: number, to: number }) {
   const next = board.value.slice()
   const [moved] = next.splice(move.from, 1)
@@ -186,8 +202,10 @@ function onSort(move: { from: number, to: number }) {
   board.value = next
   dirty.value = true
 }
+/** 往看板末尾加一块，宽度取它的缺省值 */
 function addWidget(key: string) {
   const def = defOf(key)
+  // 运行期小组件的清单刚变过，这一块已经没有了
   if (!def)
     return
   board.value = [
@@ -196,10 +214,12 @@ function addWidget(key: string) {
   ]
   dirty.value = true
 }
+/** 从看板上拿掉一块 */
 function removeWidget(key: string) {
   board.value = board.value.filter(item => item.key !== key)
   dirty.value = true
 }
+/** 从尺寸菜单里直接选定宽度 */
 function setSpan(item: BoardItem, span: number) {
   item.span = span
   dirty.value = true
@@ -212,6 +232,7 @@ function clearBoard() {
   board.value = []
   dirty.value = true
 }
+/** 恢复默认布局，看不到的小组件不出现 */
 function resetBoard() {
   board.value = sanitize(DEFAULT_BOARD)
   dirty.value = true
@@ -220,6 +241,7 @@ function resetBoard() {
 function finishCustomize() {
   customizing.value = false
   panelOpen.value = false
+  // 没改过就不写本机、不发请求
   if (!dirty.value)
     return
   dirty.value = false
@@ -239,22 +261,28 @@ function resolveSpan(cols: number): number {
     ? span
     : best), SIZE_OPTIONS[0] ?? MIN_SPAN)
 }
+/** 拖边缘调宽：位移换算成列数并吸附到档位 */
 function onResizeMove(event: PointerEvent) {
   if (!resize)
     return
+  // 左把手往左是变宽，位移方向取反
   const delta = (event.clientX - resize.startX) * resize.sign
   const next = resolveSpan(resize.startSpan + delta / resize.colUnit)
+  // 换了档才改，免得每次移动都重排整个看板
   if (next !== resize.item.span) {
     resize.item.span = next
     dirty.value = true
   }
 }
+/** 松手结束调宽 */
 function onResizeEnd() {
   window.removeEventListener('pointermove', onResizeMove)
   resize = null
 }
+/** 按住左右边缘开始调宽，记下起点与每列的像素宽 */
 function onResizeStart(event: PointerEvent, item: BoardItem, side: 'left' | 'right') {
   const width = gridRef.value?.offsetWidth ?? 0
+  // 网格还没排出宽度，换算不了
   if (width <= 0)
     return
   event.preventDefault()
@@ -272,6 +300,7 @@ function onResizeStart(event: PointerEvent, item: BoardItem, side: 'left' | 'rig
   window.addEventListener('pointerup', onResizeEnd, { once: true })
 }
 
+// 调宽途中离开看板，同样要摘掉监听
 onUnmounted(() => window.removeEventListener('pointermove', onResizeMove))
 </script>
 

@@ -44,6 +44,7 @@ const agreeLabelId = useId()
 const legalKind = ref<LegalDocumentKind>('privacy-policy')
 const legalOpen = ref(false)
 
+/** 打开一份法律文书 */
 function openLegal(kind: LegalDocumentKind) {
   legalKind.value = kind
   legalOpen.value = true
@@ -57,6 +58,7 @@ const captchaCode = ref<string[]>([])
 const captchaCodeStr = computed(() => captchaCode.value.join(''))
 const captchaLoading = ref(false)
 
+/** 换一张图形验证码；没开验证码就不取 */
 async function refreshCaptcha() {
   if (!captchaEnabled.value)
     return
@@ -76,6 +78,7 @@ async function refreshCaptcha() {
 /** 设新密码的规则：取到登录页配置之前为空 */
 const passwordPolicy = ref<null | PasswordPolicy>(null)
 
+// 取注册要用的配置：图形验证码开关与密码规则，开了就取一张
 onMounted(async () => {
   try {
     const config = await apis.getLoginConfigApi()

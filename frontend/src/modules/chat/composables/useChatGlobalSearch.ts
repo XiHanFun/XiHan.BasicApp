@@ -23,6 +23,7 @@ export function useChatGlobalSearch() {
   let seq = 0
   let keyword = ''
 
+  /** 取一页命中；append 为真接在后面，否则从第一页换掉 */
   async function fetchPage(append: boolean): Promise<void> {
     const current = ++seq
     loading.value = true
@@ -55,6 +56,7 @@ export function useChatGlobalSearch() {
       if (current !== seq) {
         return
       }
+      // 第一页失败：清掉旧结果，这个词也算有了结论；翻页失败保留已有的
       if (!append) {
         hits.value = []
         hasMore.value = false
@@ -76,6 +78,7 @@ export function useChatGlobalSearch() {
   function search(nextKeyword: string): Promise<void> {
     keyword = nextKeyword.trim()
     if (!keyword) {
+      // 让在途的请求作废，免得它回来又填上结果
       seq += 1
       hits.value = []
       hasMore.value = false

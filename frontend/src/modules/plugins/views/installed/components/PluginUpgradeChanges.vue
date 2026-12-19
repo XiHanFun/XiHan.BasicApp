@@ -35,6 +35,7 @@ type ChangeRow = ReturnType<typeof upgradeChanges>[number]
 const rows = computed(() => upgradeChanges(props.upgrade))
 const hasRemovals = computed(() => props.upgrade.removedPermissions.length > 0 || props.upgrade.removedPages.length > 0)
 
+/** 变化的是哪一类：操作、权限码或页面 */
 function kindLabel(kind: ChangeRow['kind']): string {
   switch (kind) {
     case 'operation': return t('plugins.installed.contributions.operations')

@@ -40,7 +40,7 @@ const INHERIT = '__inherit__'
 
 const { t } = useI18n()
 
-// 档位是契约字面量，文案键静态写出以便 i18n 门禁核对
+/** 档位的名称；档位是契约字面量，文案键静态写出以便 i18n 门禁核对 */
 function levelLabel(scope: DataScopeValue): string {
   switch (scope) {
     case 'All': return t('access.roles.data_scope.all')
@@ -51,6 +51,7 @@ function levelLabel(scope: DataScopeValue): string {
   }
 }
 
+/** 档位的一句话说明 */
 function levelHint(scope: DataScopeValue): string {
   switch (scope) {
     case 'All': return t('access.roles.scope_editor.hint_all')
@@ -81,6 +82,7 @@ const levels = computed(() => {
 
 const selectedLevel = computed(() => draft.value.dataScope ?? INHERIT)
 
+/** 换档位；「跟随角色」的哨兵值存成 null */
 function onLevelChange(value: null | string) {
   if (value === null || props.readonly)
     return
@@ -100,6 +102,7 @@ interface DepartmentOption {
   children?: DepartmentOption[]
 }
 
+/** 部门树 → 树选择的选项；没有下级的不带 children */
 function toOptions(nodes: readonly DepartmentNode[]): DepartmentOption[] {
   return nodes.map(node => ({
     value: node.department.id,
@@ -125,10 +128,12 @@ watch(() => props.departmentTree, (tree) => {
   expandedKeys.value = tree.map(node => node.department.id)
 }, { immediate: true })
 
+/** 部门名；树里找不到的显示 ID */
 function departmentName(departmentId: string): string {
   return nameById.value.get(departmentId) ?? departmentId
 }
 
+/** 部门勾选变了：留下的保留各自的「含下级」，新勾的默认含下级 */
 function onPick(keys: string[]) {
   if (props.readonly)
     return
@@ -138,6 +143,7 @@ function onPick(keys: string[]) {
   } as TDraft
 }
 
+/** 改一个已选部门的「含下级」 */
 function onIncludeChildren(departmentId: string, includeChildren: boolean) {
   if (props.readonly)
     return
@@ -147,6 +153,7 @@ function onIncludeChildren(departmentId: string, includeChildren: boolean) {
   } as TDraft
 }
 
+/** 从已选里去掉一个部门 */
 function remove(departmentId: string) {
   onPick(pickedKeys.value.filter(id => id !== departmentId))
 }

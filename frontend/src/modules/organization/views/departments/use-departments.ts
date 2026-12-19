@@ -81,21 +81,24 @@ export interface MembershipForm {
 
 export type MembershipEditorMode = 'create' | 'edit'
 
-/** 候选清单与成员列表取前 100 条（与改版前的页面同一上限） */
+/** 候选清单与成员列表一次取多少条 */
 const LIST_LIMIT = 100
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
     : value.trim()
 }
 
+/** 报错文案：问题详情取正文（已本地化），其余转成文字 */
 function describe(error: unknown): string {
   return error instanceof ApiError
     ? error.detail
     : String(error)
 }
 
+/** 筛选值是否等于没填 */
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
 }
@@ -114,6 +117,7 @@ export function toDepartmentRows(nodes: DepartmentNode[]): DepartmentRow[] {
  * 后端也拒绝循环，前端只是少给错误的选项
  */
 export function toParentOptions(rows: DepartmentRow[], excludeId?: string): TreeSelectOption[] {
+  // 在每一层都去掉自己：它不在了，下面的子树也就不会被遍历到
   return rows.filter(row => row.id !== excludeId).map((row) => {
     const children = toParentOptions(row.children, excludeId)
     return children.length > 0
@@ -125,6 +129,7 @@ export function toParentOptions(rows: DepartmentRow[], excludeId?: string): Tree
 /** 在树里按主键找一行（搜索时表格里的行不全，详情的子部门要到整棵树里取） */
 export function findDepartmentRow(rows: readonly DepartmentRow[], id: string): DepartmentRow | undefined {
   for (const row of rows) {
+    // 先看这一行，再往它的子树里找，找到就停
     if (row.id === id)
       return row
     const found = findDepartmentRow(row.children, id)
@@ -141,6 +146,7 @@ export function findDepartmentRow(rows: readonly DepartmentRow[], id: string): D
  */
 export function departmentsResource(onTree?: (rows: DepartmentRow[]) => void): SchemaResource<DepartmentRow> {
   return {
+    // 取部门树：不带关键字时表格与 onTree 用同一份
     tree: async (params: SchemaQueryParams) => {
       const { keyword, ...others } = params.filters
       if ((params.sorts ?? []).length > 0 || (params.conditionFilters ?? []).length > 0 || Object.values(others).some(value => !isBlank(value)))
@@ -153,6 +159,7 @@ export function departmentsResource(onTree?: (rows: DepartmentRow[]) => void): S
         onTree?.(rows)
         return rows
       }
+      // 带关键字时两份同时取：命中的给表格，整棵的给 onTree
       const [matched, whole] = await Promise.all([
         departmentsApi.tree({ keyword: term }),
         onTree
@@ -189,6 +196,7 @@ export function departmentsResource(onTree?: (rows: DepartmentRow[]) => void): S
   }
 }
 
+/** 新建时的初值：类型是部门、启用 */
 function emptyDepartmentForm(): DepartmentForm {
   return {
     code: '',
@@ -223,6 +231,7 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
   const isEdit = computed(() => mode.value === 'edit')
   const parentOptions = computed(() => toParentOptions(tree.value, isEdit.value ? editing.value?.id : undefined))
 
+  /** 重置表单并清空负责人候选，给了值的字段按给的填 */
   function reset(next: Partial<DepartmentForm> = {}) {
     Object.assign(form, emptyDepartmentForm(), next)
     leaderOptions.value = []
@@ -241,15 +250,18 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
         ],
         keyword: keyword.trim() || null,
       })
+      // 等结果时又搜了一次：这份已经过期，丢掉
       if (seq !== leaderSeq)
         return
       const options: UserOption[] = result.items.map(user => ({ label: user.displayName, value: user.id, description: user.userName }))
+      // 选中的负责人不在新结果里就补到最前
       const selected = leaderOptions.value.find(option => option.value === form.leaderUserId)
       if (selected && !options.some(option => option.value === selected.value))
         options.unshift(selected)
       leaderOptions.value = options
     }
     finally {
+      // 只有最后一次检索能收掉加载态，否则还在等的那次会提前停转
       if (seq === leaderSeq)
         leaderLoading.value = false
     }
@@ -283,6 +295,7 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
       description: row.description ?? '',
       status: row.status,
     })
+    // 弹窗先开，不等负责人的名字取回来
     open.value = true
     return leaders && row.leaderUserId
       ? seedLeader(row.id, row.leaderUserId)
@@ -292,6 +305,7 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
   /** 把现任负责人补进候选：他可能不在第一页，不补就显示不出名字 */
   async function seedLeader(departmentId: string, userId: string) {
     const user = await usersApi.get({ id: userId })
+    // 等结果时可能已经换了部门、改选了负责人，或检索已带出他：都不再补
     if (editing.value?.id === departmentId && form.leaderUserId === userId && !leaderOptions.value.some(option => option.value === userId)) {
       leaderOptions.value = [
         { label: user.displayName, value: user.id, description: user.userName },
@@ -361,6 +375,7 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
   }
 }
 
+/** 一个部门的直接成员，按排序再按加入先后 */
 function listMembers(departmentId: string) {
   return membershipsApi.list({
     page: { index: 1, size: LIST_LIMIT },
@@ -394,6 +409,7 @@ export function useDepartmentDetail(canReadMembers: () => boolean) {
     return [...current.ancestors].reverse().map(a => a.name).concat(current.department.name).join(' / ')
   })
 
+  /** 同时取部门详情与成员；没有读归属的权限就不发成员请求 */
   async function load(id: string) {
     const [loaded, memberPage] = await Promise.all([
       departmentsApi.get({ id }),
@@ -405,7 +421,9 @@ export function useDepartmentDetail(canReadMembers: () => boolean) {
     members.value = memberPage?.items ?? []
   }
 
+  /** 打开详情对话框 */
   async function show(target: DepartmentRow) {
+    // 标题取自树里这一行，马上就有；其余清空等新的取回
     row.value = target
     detail.value = null
     members.value = []
@@ -416,6 +434,7 @@ export function useDepartmentDetail(canReadMembers: () => boolean) {
       await load(target.id)
     }
     catch (failure) {
+      // 失败显示在对话框里，不弹提示
       error.value = describe(failure)
     }
     finally {
@@ -442,6 +461,7 @@ export function useDepartmentDetail(canReadMembers: () => boolean) {
   }
 }
 
+/** 添加成员时的初值：不是主部门、没有岗位 */
 function emptyMembershipForm(): MembershipForm {
   return {
     userId: null,
@@ -455,12 +475,14 @@ function emptyMembershipForm(): MembershipForm {
   }
 }
 
+/** 后端的时间转成日期选择器用的毫秒 */
 function toTimestamp(value: null | string | undefined): null | number {
   return value
     ? new Date(value).getTime()
     : null
 }
 
+/** 日期选择器的毫秒转成提交用的 UTC 时间，没选为 null */
 function toIso(value: null | number): null | string {
   return value === null
     ? null
@@ -491,6 +513,7 @@ export function useMembershipEditor() {
 
   const isEdit = computed(() => mode.value === 'edit')
 
+  /** 取候选用户与启用中的岗位，没有权限的那类不取 */
   async function loadOptions(scope: MembershipOptionScope) {
     optionsLoading.value = true
     try {
@@ -520,6 +543,7 @@ export function useMembershipEditor() {
         userOptions.value = usersPage.items.map(user => ({ label: user.displayName, value: user.id, description: user.userName }))
       if (positionsPage) {
         const options: SelectOption[] = positionsPage.items.map(position => ({ label: position.name, value: position.id }))
+        // 原岗位停用后不在结果里，补进来才显示得出名字，也不会被误清掉
         const current = editing.value
         if (current?.positionId && !options.some(option => option.value === current.positionId))
           options.push({ label: current.positionName ?? current.positionId, value: current.positionId })
@@ -531,10 +555,12 @@ export function useMembershipEditor() {
     }
   }
 
+  /** 重置表单，给了值的字段按给的填 */
   function reset(next: Partial<MembershipForm> = {}) {
     Object.assign(form, emptyMembershipForm(), next)
   }
 
+  /** 给指定部门添加成员；返回取候选的过程，失败由页面提示 */
   function startCreate(targetDepartmentId: string, scope: MembershipOptionScope) {
     mode.value = 'create'
     departmentId.value = targetDepartmentId
@@ -544,6 +570,7 @@ export function useMembershipEditor() {
     return loadOptions(scope)
   }
 
+  /** 编辑一条任职；用户不能换，所以不取候选用户 */
   function startEdit(member: MembershipRow, scope: MembershipOptionScope) {
     mode.value = 'edit'
     departmentId.value = member.departmentId
@@ -567,6 +594,7 @@ export function useMembershipEditor() {
     submitting.value = true
     try {
       const current = editing.value
+      // 编辑不改主部门，原样带回：换主部门走 setPrimaryMembership
       if (mode.value === 'edit' && current) {
         await membershipsApi.update({
           id: current.id,
@@ -592,6 +620,7 @@ export function useMembershipEditor() {
           remark: blankToNull(form.remark),
         })
       }
+      // 走到这里才是保存成功；失败直接抛出，弹窗不关
       open.value = false
       return true
     }

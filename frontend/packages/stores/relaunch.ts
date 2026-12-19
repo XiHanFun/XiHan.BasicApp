@@ -13,6 +13,7 @@ import { TABS_LIST_KEY } from '~/constants'
  */
 export function relaunchApp(): void {
   try {
+    // 标签栏列表两处存储都清，免得重建后还原出上一上下文的标签
     sessionStorage.removeItem(TABS_LIST_KEY)
     localStorage.removeItem(TABS_LIST_KEY)
   }

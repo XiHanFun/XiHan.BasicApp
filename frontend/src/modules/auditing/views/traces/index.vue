@@ -46,6 +46,7 @@ const ALL_LOG_TYPES: readonly TraceLogType[] = TRACE_LOG_TYPES
 /** 通用搜索组件无高级区 */
 const EMPTY_FIELDS: ListFieldSchema[] = []
 
+/** 缺省的时间范围：最近 24 小时 */
 function defaultRange(): [number, number] {
   const now = Date.now()
   return [now - DAY_MS, now]
@@ -77,8 +78,10 @@ const detailLogType = ref<TraceLogType | null>(null)
 
 // ── 选项 ─────────────────────────────────────────────────────────
 const logTypeLabel = (type: TraceLogType) => traceLogTypeLabel(t, type)
+/** 条目状态的显示名 */
 const resultLabel = (status: TraceResult) => traceStatusLabel(t, status)
 
+/** 取值框的占位文字随所选维度变 */
 const valuePlaceholder = computed(() => {
   switch (filters.dimension as TraceDimension) {
     case 'TraceId': return t('auditing.traces.placeholders.trace_id')
@@ -127,6 +130,7 @@ const searchFields = computed<ListFieldSchema[]>(() => [
 
 const items = computed(() => result.value?.items ?? [])
 
+/** 空态文案：还没查过与查过但没有结果说法不同 */
 const emptyDescription = computed(() =>
   hasQueried.value
     ? t('auditing.traces.empty_result')
@@ -139,6 +143,7 @@ const detailTitle = computed(() =>
 
 // ── 查询 ─────────────────────────────────────────────────────────
 async function runQuery() {
+  // 维度、取值、时间范围、日志类型逐项检查，缺哪项提示哪项，不发请求
   const dimension = filters.dimension as TraceDimension | null | undefined
   if (!dimension) {
     toast.warning(t('auditing.traces.dimension_required'))
@@ -163,6 +168,7 @@ async function runQuery() {
     return
   }
 
+  // 全选类型时传空，后端按全部类型算；每类最多取 200 条
   loading.value = true
   try {
     result.value = await traces.timeline({
@@ -177,6 +183,7 @@ async function runQuery() {
     })
     hasQueried.value = true
   }
+  // 查询失败只提示，上一次的结果留着
   catch (error) {
     toast.danger(error instanceof ApiError
       ? error.message
@@ -187,6 +194,7 @@ async function runQuery() {
   }
 }
 
+/** 搜索条件回到缺省，结果清空，回到还没查过的样子 */
 function reset() {
   filters.dimension = 'TraceId' satisfies TraceDimension
   filters.value = ''
@@ -252,6 +260,7 @@ function statusText(item: TraceItem): string {
 function pathOf(item: TraceItem): string {
   if (item.path)
     return item.path
+  // 先核对是认得的契约字面量再换文案，不认得的原样显示标题
   if (item.logType === 'Login' && (LOGIN_EVENTS as readonly string[]).includes(item.title))
     return loginEventLabel(t, item.title as LoginEvent)
   if (item.logType === 'PermissionChange' && (PERMISSION_CHANGE_TYPES as readonly string[]).includes(item.title))
@@ -264,6 +273,7 @@ function timeText(value: string): string {
   const parts = formatDate(value).split(' ')
   return parts[1] ?? parts[0] ?? ''
 }
+/** 时间截到分钟，同一分钟的条目归一组 */
 function minuteKey(value: string): string {
   return formatDate(value).slice(0, 16)
 }
@@ -272,6 +282,7 @@ function minuteKey(value: string): string {
 const groups = computed(() => {
   const out: { key: string, datetime: string, minute: string, items: TraceItem[] }[] = []
   let prev = ''
+  // 后端按时间正序给，同一分钟的必然相邻：分钟变了就另起一组
   for (const item of items.value) {
     const key = minuteKey(item.occurredAt)
     if (key !== prev) {
@@ -299,10 +310,12 @@ const maxDuration = computed(() => {
   return max
 })
 
+/** 有没有可画的耗时：没记或为 0 的不画耗时条 */
 function hasDuration(item: TraceItem): boolean {
   const v = Number(item.durationMs)
   return item.durationMs != null && Number.isFinite(v) && v > 0
 }
+/** 耗时条的宽度：相对这批里最慢的一条，最短也留 6% 看得见 */
 function barWidth(item: TraceItem): string {
   const v = Number(item.durationMs)
   const pct = Number.isFinite(v)
@@ -324,6 +337,7 @@ function durationLevel(item: TraceItem): 'fast' | 'mid' | 'slow' {
 /** 元信息（机器值等宽，用户 / 地址 + 链路 / 会话次之） */
 function metaParts(item: TraceItem): { key: string, label: string, value: string }[] {
   const parts: { key: string, label: string, value: string }[] = []
+  // 有用户名就显示用户名，没有才显示用户 ID；其余标识有值才列
   if (item.userName) {
     parts.push({
       key: 'user',
@@ -378,10 +392,12 @@ const detailFetchers: Record<TraceLogType, (id: string) => Promise<object>> = {
   Outbound: id => outboundCallLogs.get({ id }),
 }
 
+/** 打开一条日志的详情：各类日志走各自的详情接口 */
 async function openDetail(item: TraceItem) {
   detailLogType.value = item.logType
   detailVisible.value = true
   detailLoading.value = true
+  // 先用时间线条目垫上，详情回来整份换掉；取不到就留着条目并提示
   detailData.value = item
   try {
     detailData.value = await detailFetchers[item.logType](item.id)
@@ -419,6 +435,7 @@ const detailSchema = computed<LogDetailSchema>(() =>
 
 // ── 深链预填（从各日志页「追踪」跳转，经共享预设复用同一标签页） ──
 function applyPreset(preset: TracePreset) {
+  // 只认已知维度，不认得的保留当前维度；取值、时间与类型都换成预设的，随即查询
   if (([
     'TraceId',
     'UserId',
@@ -434,10 +451,12 @@ function applyPreset(preset: TracePreset) {
   void runQuery()
 }
 
+/** 取走别的日志页留下的追踪预设并按它查询；没有预设不动 */
 function consumePreset() {
   const preset = tracePreset.value
   if (!preset)
     return
+  // 先清掉再用，免得下次进来又查一遍
   tracePreset.value = null
   applyPreset(preset)
 }

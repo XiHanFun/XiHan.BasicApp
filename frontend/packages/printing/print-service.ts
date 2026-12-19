@@ -109,6 +109,7 @@ function ensureExpectedRowVersion(
   resolved: ResolvedPrintTemplate,
   expectedRowVersion: string | undefined,
 ): void {
+  // 调用方没带预期版本，不比对
   if (expectedRowVersion === undefined)
     return
   const expected = expectedRowVersion.trim()
@@ -176,6 +177,7 @@ export async function setPreferredPrinter(
   printerName: null | string,
 ): Promise<void> {
   const normalized = printerName?.trim()
+  // 设成某台打印机时先确认客户端里有它，清除偏好不必连客户端
   if (normalized) {
     const printers = await listPrinters()
     if (!printers.some(printer => printer.name === normalized))
@@ -190,19 +192,23 @@ async function executeDirectPrint<T>(
   data: T | T[],
   options: DirectPrintOptions,
 ): Promise<PrintJobResult> {
+  // 排队期间可能已经取消，轮到时先看一眼
   options.signal?.throwIfAborted()
   const copies = normalizeCopies(options.copies)
   const timeoutMs = normalizeTimeout(options.timeoutMs)
+  // 取此刻的模板并确认是当前格式
   const resolved = await resolveTemplate(templateCode, options.scope ?? DEFAULT_SCOPE)
   const document = parsePrintTemplateJson(resolved.templateJson, resolved.templateCode)
   options.signal?.throwIfAborted()
 
+  // 选打印机：指定的、记住的、客户端默认的依次看
   const printers = await listPrinters()
   if (printers.length === 0)
     throw new Error($t('print_service.no_printers'))
   const printerName = choosePrinter(templateCode, printers, options.printerName)
   options.signal?.throwIfAborted()
 
+  // 交给本地客户端，同步抛出的错误也换成本地化提示
   const runtime = await loadPrintRuntime()
   let job
   try {
@@ -218,6 +224,7 @@ async function executeDirectPrint<T>(
     throw toClientError(error)
   }
 
+  // 交出去之后再取消：让客户端撤掉这个任务
   const onAbort = () => {
     void job.cancel()
   }
@@ -226,6 +233,7 @@ async function executeDirectPrint<T>(
     await job.done
   }
   catch (error) {
+    // 因取消而失败的按取消抛出，不当成打印失败
     if (options.signal?.aborted) {
       throw options.signal.reason instanceof Error
         ? options.signal.reason
@@ -251,12 +259,14 @@ function choosePrinter(
   explicitPrinter?: string,
 ): string {
   const explicit = explicitPrinter?.trim()
+  // 明确指定的打印机不在就报错，不悄悄换一台
   if (explicit) {
     if (!printers.some(printer => printer.name === explicit))
       throw new Error($t('print_service.explicit_printer_unavailable', { name: explicit }))
     return explicit
   }
 
+  // 记住的打印机可能已经不在了，不在就走客户端默认
   const preferred = getPreferredPrinter(templateCode)
   if (preferred && printers.some(printer => printer.name === preferred))
     return preferred
@@ -307,6 +317,7 @@ function normalizeTimeout(timeoutMs = DEFAULT_DIRECT_TIMEOUT_MS): number {
 
 /** 客户端错误换成按错误码的提示；别的错误原样抛出 */
 function toClientError(error: unknown): Error {
+  // 客户端 SDK 按需加载，这里只引用它的类型，按错误名识别
   if (error instanceof Error && error.name === 'PrintClientError') {
     const code = (error as PrintClientError).code
     const key = CLIENT_ERROR_MESSAGES[code]

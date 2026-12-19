@@ -73,6 +73,7 @@ watch(designerRef, (designer) => {
   void initialize()
 }, { flush: 'post' })
 
+// 换了数据源，字段树与样例跟着换
 watch(() => props.dataSourceCode, () => {
   void applyDataSource()
 })
@@ -84,6 +85,7 @@ async function initialize(): Promise<void> {
   if (!designer)
     return
   try {
+    // 先装模板，再给字段与样例；都妥当了才报就绪，编辑器从这时起才收修改
     designer.schema = props.template
     await applyDataSource()
     emit('ready')
@@ -109,16 +111,19 @@ async function applyDataSource(): Promise<void> {
   if (code)
     await ensureRemotePrintDataSourcesLoaded()
   designer.fieldsReadonly = code !== null
+  // 自由模板：给回这次编辑里导入过的字段与示例，没导入过就是空的
   if (code === null) {
     designer.fields = importedFields
     designer.sampleData = importedSample
     designer.data = importedSample
     return
   }
+  // 目录里找不到这个数据源时，字段与样例都留空
   const source = getPrintDataSource(code)
   designer.fields = source
     ? toPrintDataFields(source.fields)
     : undefined
+  // 样例可能有多条，画布只显示第一条
   const sample = source
     ? normalizePrintSampleData(await createDefaultPrintSampleData(code)).records[0]
     : undefined
@@ -134,6 +139,7 @@ function onFieldsChange(event: Event): void {
 /** 导入字段时带了示例数据：设计器已换上 sampleData，记下来，并交给设计器的预览态 */
 function onSampleDataChange(event: Event): void {
   importedSample = (event as PrintDesignerEventMap['sample-data-change']).detail.sampleData
+  // 预览态读的是 data，与 sampleData 分开，两处都要换
   if (designerRef.value)
     designerRef.value.data = importedSample
 }
@@ -181,6 +187,7 @@ async function preview(data: Record<string, unknown> | Record<string, unknown>[]
   const designer = designerRef.value
   if (!designer)
     throw new Error(t('printing.print_templates.designer_not_ready'))
+  // 画布也换成填好的第一条，看到的与打印出来的一致
   const records = normalizePrintSampleData(data).records
   designer.data = records[0]
   await previewPrintDocument(designer.schema, data)

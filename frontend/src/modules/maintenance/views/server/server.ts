@@ -79,6 +79,7 @@ export function formatBytes(value: MaybeNumber): string {
     return UNKNOWN
   if (bytes === 0)
     return '0 B'
+  // 取最大的、数值不小于 1 的单位，超出单位表的用最后一个
   const index = Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(1024)), 0), BYTE_UNITS.length - 1)
   return `${(bytes / 1024 ** index).toFixed(index === 0
     ? 0
@@ -102,6 +103,7 @@ export function formatBitRate(value: MaybeNumber): string {
     return UNKNOWN
   if (bits === 0)
     return '0 bps'
+  // 取最大的、数值不小于 1 的单位，超出单位表的用最后一个
   const index = Math.min(Math.max(Math.floor(Math.log10(bits) / 3), 0), BIT_UNITS.length - 1)
   return `${Number.parseFloat((bits / 1000 ** index).toFixed(2))} ${BIT_UNITS[index]}`
 }
@@ -224,6 +226,7 @@ export function parseDuration(raw: MaybeText): DurationParts | null {
   }
 }
 
+/** 补足两位 */
 function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -539,6 +542,7 @@ export function systemDetails(t: Translate, runtime: RuntimeInfo | null | undefi
 
 // 枚举值是契约字面量，文案键静态写出以便 i18n 门禁核对
 
+/** 磁盘类型的文案 */
 export function driveTypeLabel(t: Translate, type: DriveType): string {
   switch (type) {
     case 'Fixed': return t('maintenance.server.drive_types.fixed')
@@ -574,6 +578,7 @@ export interface DiskCard {
   available: string
 }
 
+/** 一块磁盘的卡片内容；没给已用量时由总量减空闲算出 */
 export function diskCard(t: Translate, disk: DiskInfo): DiskCard {
   const percent = diskUsage(disk)
   return {
@@ -596,6 +601,7 @@ export function diskCard(t: Translate, disk: DiskInfo): DiskCard {
 export function pciId(gpu: Pick<GpuInfo, 'deviceId' | 'vendorId'>): null | string {
   if (gpu.vendorId && gpu.deviceId)
     return `${gpu.vendorId}:${gpu.deviceId}`
+  // 只读到一个就只写那一个
   return gpu.vendorId || gpu.deviceId || null
 }
 
@@ -706,6 +712,7 @@ export function networkTraffic(t: Translate, nic: NetworkInterfaceInfo): DetailR
 
 // ── 健康项（各 Provider 自带，这里只展示） ───────────────────────
 
+/** 生命周期状态的文案 */
 export function healthStateLabel(t: Translate, state: LifecycleState): string {
   switch (state) {
     case 'Declared': return t('maintenance.server.health_states.declared')
@@ -732,6 +739,7 @@ export function healthStateTone(state: LifecycleState): Tone {
   }
 }
 
+/** 语气的轻重，用来挑出最差的一项：红 > 黄 > 其余 > 绿 */
 function severity(tone: Tone): number {
   switch (tone) {
     case 'danger': return 3
@@ -795,6 +803,7 @@ export interface HealthCard {
   data: DetailRow[]
 }
 
+/** 一个健康项的卡片内容 */
 export function healthCard(t: Translate, item: HealthItem): HealthCard {
   return {
     name: item.name,
@@ -852,11 +861,13 @@ export interface Polling {
 export function createPolling(tick: () => void, intervalMs = REFRESH_INTERVAL_MS): Polling {
   let timer: ReturnType<typeof setInterval> | null = null
   return {
+    /** 开始轮询；已经在轮询就不再开一个 */
     start() {
       if (timer !== null)
         return
       timer = setInterval(tick, intervalMs)
     },
+    /** 停止轮询 */
     stop() {
       if (timer === null)
         return

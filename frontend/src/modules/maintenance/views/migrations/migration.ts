@@ -46,6 +46,7 @@ export function executedAtFilters(condition: QueryFilter): PageFilter[] {
   const endAt = end
     ? Date.parse(end)
     : Number.NaN
+  // 不是完整的区间直接报错，不悄悄放宽筛选
   if (condition.operator !== QueryOperator.Between || !start || Number.isNaN(endAt))
     throw new Error(`执行时间的筛选只认区间：${JSON.stringify(condition)}`)
   return [
@@ -74,6 +75,7 @@ export function toMigrationsRequest(params: SchemaQueryParams): PageRequest {
   return request
 }
 
+/** 执行成败的文案 */
 export function successLabel(t: Translate, success: boolean): string {
   return success
     ? t('maintenance.migrations.success_yes')
@@ -100,6 +102,7 @@ export function successOptions(t: Translate): { label: string, value: string }[]
  */
 export function migrationResource(databases: Map<string, string>): SchemaResource<MigrationRow> {
   return {
+    /** 取一页，并记下每行所在的库 */
     page: async (params: SchemaQueryParams) => {
       const result = await migrationsApi.list(toMigrationsRequest(params))
       for (const row of result.items)

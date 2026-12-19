@@ -5,6 +5,7 @@
 
 /** 将 hex 颜色解析为 HSL 数值三元组 [h(0-360), s(0-100), l(0-100)] */
 export function hexToHsl(hex: string): [number, number, number] {
+  // 三个通道先换成 0–1
   const r = Number.parseInt(hex.slice(1, 3), 16) / 255
   const g = Number.parseInt(hex.slice(3, 5), 16) / 255
   const b = Number.parseInt(hex.slice(5, 7), 16) / 255
@@ -13,11 +14,13 @@ export function hexToHsl(hex: string): [number, number, number] {
   let h = 0
   let s = 0
   const l = (max + min) / 2
+  // 三个通道相等是灰色，色相与饱和度都留 0
   if (max !== min) {
     const d = max - min
     s = l > 0.5
       ? d / (2 - max - min)
       : d / (max + min)
+    // 色相看最大的是哪个通道，先按 0–1 记，返回时再换成角度
     switch (max) {
       case r:
         h = ((g - b) / d + (g < b
@@ -112,6 +115,7 @@ export function deriveMaterialPalette(hex: string, dark: boolean): Partial<Recor
  * 选择器叠写一次抬高特指度，压过 variables.css 的 :root / .dark；根元素同时是 .dark 时靠暗色规则在后取胜
  */
 export function materialPaletteCss(hex: string): string {
+  /** 把一套色调写成一条样式规则 */
   const block = (selector: string, palette: Partial<Record<MaterialPaletteKey, string>>) => {
     const lines = Object.entries(palette).map(([name, value]) => `  ${name}: ${value};`)
     return `${selector} {\n${lines.join('\n')}\n}`

@@ -62,6 +62,7 @@ const records = shallowRef<EditableRecord[]>([])
 const isCollection = ref(false)
 const activeRecordId = ref('')
 const dataSourceName = ref('')
+/** 装载的序号：关掉弹窗或重新装载后，之前那一次的结果不再生效 */
 let initializationVersion = 0
 const recordsHeadingId = useId()
 /**
@@ -77,6 +78,7 @@ const canPreview = computed(() => !loading.value
   && !loadError.value
   && records.value.length > 0)
 
+// 每次打开按当前模板重新生成表单，关闭即清空
 watch(
   () => props.show,
   (show) => {
@@ -87,6 +89,7 @@ watch(
   },
 )
 
+// 卸载时让还在路上的那次装载作废，并清空填过的内容
 onBeforeUnmount(() => {
   initializationVersion += 1
   clearSession()
@@ -112,6 +115,7 @@ async function initialize(): Promise<void> {
       ? await source.createSampleData()
       : createBlankPrintSampleRecord(nextSchema.fields)
     const dataSet = normalizePrintSampleData(sample)
+    // 等样例时弹窗关了或又重新装载过：这份已经过期，丢掉
     if (requestVersion !== initializationVersion || !props.show)
       return
 
@@ -150,6 +154,7 @@ function updateField(field: PrintSampleFormField, value: unknown): void {
   const current = currentRecord.value
   if (!current)
     return
+  // 在副本上改，再整条换掉：记录列表是浅响应，原地改页面不会更新
   const nextData = clonePrintSampleRecord(current.data)
   setPrintSampleValue(nextData, field.key, value)
   records.value = records.value.map(record => record.id === current.id
@@ -177,6 +182,7 @@ function duplicateRecord(): void {
     id: crypto.randomUUID(),
     data: clonePrintSampleRecord(current.data),
   }
+  // 副本插在原记录后面，并切到它
   records.value = [
     ...records.value.slice(0, currentIndex + 1),
     duplicate,
@@ -192,6 +198,7 @@ function deleteRecord(): void {
   const currentIndex = records.value.findIndex(record => record.id === activeRecordId.value)
   const nextRecords = records.value.filter(record => record.id !== activeRecordId.value)
   records.value = nextRecords
+  // 切到顶上来的下一条；删的是最后一条就切到前一条
   activeRecordId.value = nextRecords[Math.min(Math.max(currentIndex, 0), nextRecords.length - 1)]!.id
 }
 
@@ -202,6 +209,7 @@ function deleteRecord(): void {
 function submitPreview(): void {
   if (!canPreview.value || props.submitting)
     return
+  // 样例本来是多条的交数组，单条的交对象
   const payload = createPrintSamplePayload(records.value.map(record => record.data), isCollection.value)
   emit('preview', payload)
 }
@@ -223,6 +231,7 @@ function setRecords(values: readonly Record<string, unknown>[]): void {
 
 /** 清理所有模拟数据引用，确保关闭后不会在页面状态中保留打印内容 */
 function clearSession(): void {
+  // 还在路上的装载作废，回来时不会再填进已关的弹窗
   initializationVersion += 1
   loading.value = false
   loadError.value = ''

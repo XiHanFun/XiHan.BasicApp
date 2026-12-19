@@ -32,6 +32,7 @@ const positionErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 重新取列表，保存、启停与删除成功后调用 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -43,6 +44,7 @@ function statusLabel(status: PositionStatus): string {
     : t('organization.positions.status.active')
 }
 
+/** 状态标签的颜色：启用绿、停用红 */
 function statusTone(status: PositionStatus) {
   return status === 'Active'
     ? 'success'
@@ -188,7 +190,9 @@ const schema = computed<PageSchema>(() => ({
 }))
 
 // ── 行 / 页面操作分发 ──
+/** 分发页面与行操作；启停与删除 SchemaPage 已先确认过 */
 function onAction(payload: SchemaActionPayload) {
+  // 新建是页面操作，不带行；其余都是行操作，没有行就不动
   const row = payload.row
     ? asRow(payload.row)
     : undefined
@@ -220,12 +224,15 @@ const modalTitle = computed(() => editor.isEdit.value
   ? t('organization.positions.edit_title')
   : t('organization.positions.create_title'))
 
+/** 打开编辑弹窗，收起上次报出的错误 */
 function openEdit(row: PositionRow) {
   positionErrors.clear()
   editor.startEdit(row)
 }
 
+/** 保存岗位，成功后提示并刷新 */
 async function onSubmit() {
+  // 前端查出问题就停在这里，错误显示在字段下方
   if (!positionErrors.check())
     return
   try {
@@ -235,11 +242,14 @@ async function onSubmit() {
     }
   }
   catch (error) {
+    // 后端拒绝时弹窗不关，改完可以再提交
     toast.danger((error as Error).message || t('common.messages.save_failed'))
   }
 }
 
+/** 删除一个岗位 */
 async function removeRow(row: PositionRow) {
+  // 还有人任这个岗位的会被后端拒绝，原因走下面的提示
   try {
     await resource.remove?.(row.id)
     toast.success(t('common.messages.delete_success'))
@@ -250,8 +260,10 @@ async function removeRow(row: PositionRow) {
   }
 }
 
+/** 切换岗位的启停 */
 async function toggleStatus(row: PositionRow) {
   try {
+    // 没有单独的启停接口，资源里取最新一份、只改状态再整体保存
     await resource.updateStatus?.(row.id, row.status !== 'Active')
     toast.success(t('common.messages.status_updated'))
     reload()
@@ -265,19 +277,23 @@ async function toggleStatus(row: PositionRow) {
 const detailOpen = ref(false)
 const detail = ref<PositionRow | null>(null)
 
+/** 打开详情，直接用列表里的这一行 */
 function openDetail(row: PositionRow) {
   detail.value = row
   detailOpen.value = true
 }
 
+/** 从详情转去编辑 */
 function editFromDetail() {
   const row = detail.value
   if (!row)
     return
+  // 先关详情再开编辑，两个弹窗不叠着
   detailOpen.value = false
   openEdit(row)
 }
 
+/** 空值显示成短横 */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'

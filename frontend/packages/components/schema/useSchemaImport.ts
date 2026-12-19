@@ -67,10 +67,12 @@ export function parseCsv(text: string): string[][] {
   let inQuotes = false
   let index = 0
 
+  /** 收下当前单元格 */
   const pushCell = () => {
     cells.push(cell)
     cell = ''
   }
+  /** 收下当前行 */
   const pushRow = () => {
     pushCell()
     // 跳过完全空行
@@ -80,10 +82,12 @@ export function parseCsv(text: string): string[][] {
     cells = []
   }
 
+  // 逐字符扫描，分引号内、引号外两种状态
   while (index < source.length) {
     const char = source[index]!
     if (inQuotes) {
       if (char === '"') {
+        // 引号里连着两个引号是一个引号字符，单独一个则结束引用
         if (source[index + 1] === '"') {
           cell += '"'
           index += 2
@@ -97,6 +101,7 @@ export function parseCsv(text: string): string[][] {
       index += 1
       continue
     }
+    // 只有单元格开头的引号才开始引用，中间出现的按普通字符
     if (char === '"' && cell === '') {
       inQuotes = true
       index += 1
@@ -112,6 +117,7 @@ export function parseCsv(text: string): string[][] {
       index += 1
       continue
     }
+    // CRLF 算一个换行，单独的 CR 也算
     if (char === '\r') {
       pushRow()
       index += source[index + 1] === '\n'
@@ -122,6 +128,7 @@ export function parseCsv(text: string): string[][] {
     cell += char
     index += 1
   }
+  // 文件末尾没有换行时，收下最后一行
   if (cell !== '' || cells.length > 0) {
     pushRow()
   }
@@ -164,6 +171,7 @@ export function buildImportTemplate(fields: ListFieldSchema[]): string {
       const flag = f.required
         ? t('component.schema_import.flag_required')
         : t('component.schema_import.flag_optional')
+      // 整行首格前加 #，导入时据此认出是说明行
       return csvCell(`${i === 0
         ? '#'
         : ''}${t('component.schema_import.template_cell', {
@@ -181,6 +189,7 @@ const FALSE_TOKENS = new Set(['否', 'false', '0', 'n', 'no'])
 /** 单元格 → 归一化值（按 dataType / options 转换；失败返回错误文案） */
 function convertCell(field: ListFieldSchema, text: string): { value?: unknown, error?: string } {
   const trimmed = text.trim()
+  // 空单元格：必填的报错，选填的不写这个字段
   if (trimmed === '') {
     return field.required
       ? {
@@ -199,6 +208,7 @@ function convertCell(field: ListFieldSchema, text: string): { value?: unknown, e
         }),
       }
     }
+    // 布尔字段的选项值按数字换算，非 0 为是
     if (field.dataType === 'boolean') {
       return {
         value: Boolean(Number(matched.value)),
@@ -222,6 +232,7 @@ function convertCell(field: ListFieldSchema, text: string): { value?: unknown, e
     case 'number':
     case 'money':
     case 'percent': {
+      // 数字里允许有千分位逗号
       const num = Number(trimmed.replace(/,/g, ''))
       return Number.isNaN(num)
         ? {
@@ -237,6 +248,7 @@ function convertCell(field: ListFieldSchema, text: string): { value?: unknown, e
           }
         : { value: trimmed }
     case 'json':
+      // 只校验能不能解析，值仍按原文交
       try {
         JSON.parse(trimmed)
         return { value: trimmed }
@@ -301,6 +313,7 @@ export interface UseSchemaImport {
   reset: () => void
 }
 
+/** 浏览器里导入：解析 CSV、逐行校验，确认后并发逐条创建 */
 export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImport {
   const phase = ref<'done' | 'idle' | 'importing' | 'ready'>('idle')
   const rows = ref<ImportParsedRow[]>([])
@@ -312,6 +325,7 @@ export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImpor
   const validRows = computed(() => rows.value.filter(r => r.errors.length === 0 && r.record))
   const errorRows = computed(() => rows.value.filter(r => r.errors.length > 0))
 
+  /** 回到待选文件 */
   function reset(): void {
     phase.value = 'idle'
     rows.value = []
@@ -321,10 +335,12 @@ export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImpor
     sourceFileName.value = ''
   }
 
+  /** 下载导入模板 */
   function downloadTemplate(): void {
     downloadText(`${options.fileName()}${t('component.schema_import.template_filename_suffix')}.csv`, buildImportTemplate(options.fields()))
   }
 
+  /** 读入一份 CSV：认表头、逐行校验，结果放进 rows 等用户确认导入 */
   async function loadFile(file: File): Promise<void> {
     reset()
     sourceFileName.value = file.name
@@ -363,6 +379,7 @@ export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImpor
       const cells = meaningful[i]!
       const row: ImportParsedRow = { row: i, raw: {}, errors: [] }
       const record: Record<string, unknown> = {}
+      // 逐格转换：原文留着供下载失败行，转不过的记到这一行的错误里
       columnFields.forEach((field, col) => {
         if (!field) {
           return
@@ -392,6 +409,7 @@ export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImpor
     let success = 0
     const queue = [...targets]
     const concurrency = Math.max(1, options.concurrency ?? 4)
+    /** 从队列里一条条取来创建；失败的把原因记到那一行，不影响其余 */
     const worker = async (): Promise<void> => {
       while (queue.length > 0) {
         const row = queue.shift()!
@@ -414,6 +432,7 @@ export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImpor
     return success
   }
 
+  /** 创建校验通过的行并汇总；没通过校验的也计入失败数 */
   async function run(): Promise<ImportSummary> {
     const targets = validRows.value
     phase.value = 'importing'
@@ -429,6 +448,7 @@ export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImpor
     return result
   }
 
+  /** 把失败行的原文连同原因写成 CSV 下载，改好可以直接再导入 */
   function downloadErrors(): void {
     const fields = options.fields()
     const failed = errorRows.value
@@ -439,6 +459,7 @@ export function useSchemaImport(options: UseSchemaImportOptions): UseSchemaImpor
       ...fields.map(f => csvCell(f.title)),
       t('component.schema_import.error_reason_column'),
     ].join(',')
+    // 每行先照原文写回各格，末尾加一列失败原因
     const body = failed
       .map((row) => {
         const cells = fields.map(f => csvCell(row.raw[f.key] ?? ''))

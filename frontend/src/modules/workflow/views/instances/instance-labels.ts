@@ -86,8 +86,10 @@ export function graphStatuses(
   waits: readonly { nodeId: string }[],
 ): Record<string, FlowNodeStatus | null> {
   const result: Record<string, FlowNodeStatus | null> = {}
+  // 历史按开始时间排，同一节点跑过多次时后一次盖掉前一次，留下的就是最近的状态
   for (const node of nodes)
     result[node.nodeId] = NODE_STATUS_MAP[node.status]
+  // 只给历史里没有记录的节点补 waiting；有记录的以执行状态为准，挂起本来就映射成 waiting
   for (const wait of waits) {
     if (result[wait.nodeId] === undefined)
       result[wait.nodeId] = 'waiting'
@@ -104,6 +106,7 @@ export function nodeTitles(document: string | null | undefined): Record<string, 
     return {}
   try {
     const raw: unknown = JSON.parse(document)
+    // 文档形状逐层认过再取，不对就当没有节点
     const nodes = typeof raw === 'object' && raw !== null && Array.isArray((raw as { nodes?: unknown }).nodes)
       ? (raw as { nodes: unknown[] }).nodes
       : []
@@ -111,6 +114,7 @@ export function nodeTitles(document: string | null | undefined): Record<string, 
       const { id, displayName } = (typeof node === 'object' && node !== null
         ? node
         : {}) as { id?: unknown, displayName?: unknown }
+      // 没取名字的节点不进表，调用方查不到就显示节点 id
       return typeof id === 'string' && typeof displayName === 'string' && displayName !== ''
         ? [
             [id, displayName],
@@ -119,6 +123,7 @@ export function nodeTitles(document: string | null | undefined): Record<string, 
     }))
   }
   catch {
+    // 文档不是合法 JSON，当作没有名字可取
     return {}
   }
 }
@@ -135,6 +140,7 @@ export function jumpTargets(document: string | null | undefined): { id: string, 
     return []
   try {
     const raw: unknown = JSON.parse(document)
+    // 文档形状逐层认过再取，不对就当没有节点
     const nodes = typeof raw === 'object' && raw !== null && Array.isArray((raw as { nodes?: unknown }).nodes)
       ? (raw as { nodes: unknown[] }).nodes
       : []
@@ -142,6 +148,7 @@ export function jumpTargets(document: string | null | undefined): { id: string, 
       const { id, displayName, activityType } = (typeof node === 'object' && node !== null
         ? node
         : {}) as { id?: unknown, displayName?: unknown, activityType?: unknown }
+      // 只留后端允许跳到的活动，别的节点选了也会被拒
       return typeof id === 'string' && typeof activityType === 'string' && JUMP_TARGET_TYPES.has(activityType)
         ? [
             {
@@ -155,6 +162,7 @@ export function jumpTargets(document: string | null | undefined): { id: string, 
     })
   }
   catch {
+    // 文档不是合法 JSON，当作没有能跳的节点
     return []
   }
 }

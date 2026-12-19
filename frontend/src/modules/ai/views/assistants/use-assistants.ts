@@ -37,6 +37,7 @@ export interface AssistantForm {
   remark: string
 }
 
+/** 新建助手的初始表单 */
 export function emptyAssistantForm(): AssistantForm {
   return {
     code: '',
@@ -58,6 +59,7 @@ export function emptyAssistantForm(): AssistantForm {
   }
 }
 
+/** 去掉首尾空白；只有空白的按没填提交（null） */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -75,6 +77,7 @@ export type AssistantField = 'code' | 'name'
  */
 export function assistantProblems(t: Translate, form: AssistantForm, isEdit: boolean): FieldProblems<AssistantField> {
   const code = form.code.trim()
+  // 编码必填，中间也不能有空白
   const codeProblem = code === ''
     ? t('common.messages.field_required', {
         field: t('ai.assistants.form_code'),
@@ -133,6 +136,7 @@ export function useAssistantEditor() {
     ]
   })
 
+  /** 表单回到初始值，再盖上给定的字段 */
   function reset(next: Partial<AssistantForm> = {}) {
     Object.assign(form, emptyAssistantForm(), next)
   }
@@ -144,12 +148,14 @@ export function useAssistantEditor() {
     knowledgeAvailable.value = result.knowledgeAvailable
   }
 
+  /** 打开新建弹窗，表单从空白开始 */
   function startCreate() {
     editing.value = null
     reset()
     open.value = true
   }
 
+  /** 取详情回填后打开编辑弹窗；取不到原样抛出、弹窗不打开 */
   async function startEdit(id: string) {
     const detail = await aiAssistants.get({ id })
     editing.value = detail
@@ -178,6 +184,7 @@ export function useAssistantEditor() {
   async function submit() {
     submitting.value = true
     try {
+      // 新建与编辑共有的字段；编码与状态只在新建时提交，编辑带上并发戳
       const current = editing.value
       const common = {
         name: form.name.trim(),

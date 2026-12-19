@@ -55,6 +55,7 @@ const fetched = ref(false)
 watchEffect(() => guide.setHold('notification-gate', !fetched.value || mandatoryList.value.length > 0 || currentPopup.value !== null))
 onBeforeUnmount(() => guide.setHold('notification-gate', false))
 
+/** 读完一条必读公告：标成已读并换下一条，全部读完才放行 */
 async function onMandatoryRead(item: AppUserInboxDisplayItem): Promise<void> {
   markingId.value = item.basicId
   try {
@@ -71,6 +72,7 @@ async function onMandatoryRead(item: AppUserInboxDisplayItem): Promise<void> {
   }
 }
 
+/** 看完一条弹窗公告：记为弹过并换下一条 */
 async function onPopupConfirm(item: AppUserInboxDisplayItem): Promise<void> {
   try {
     await appContext.apis.userInboxApi.markPopupShown(item.basicId)
@@ -83,6 +85,7 @@ async function onPopupConfirm(item: AppUserInboxDisplayItem): Promise<void> {
   }
 }
 
+// 挂载时把两类公告取一次；取回之前界面引导先等着
 onMounted(async () => {
   try {
     const [popup, mandatory] = await Promise.all([

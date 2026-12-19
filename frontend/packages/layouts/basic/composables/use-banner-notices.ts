@@ -53,6 +53,7 @@ function severityRank(item: AppUserInboxDisplayItem): number {
   }[tone]
 }
 
+/** 读出本机关掉过的公告，过期的顺手清掉；读不出当作没关过 */
 function readDismissed(): Record<string, number> {
   try {
     const parsed = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '{}') as Record<string, number>
@@ -69,6 +70,7 @@ function readDismissed(): Record<string, number> {
   }
 }
 
+/** 横幅公告的取数、轮播与关闭记忆 */
 export function useBannerNotices() {
   const appContext = useAppContext()
 
@@ -85,21 +87,25 @@ export function useBannerNotices() {
       .slice(0, MAX_BANNERS),
   )
 
+  /** 正在显示的那一条；关掉几条后序号可能越界，取最后一条 */
   const active = computed<AppUserInboxDisplayItem | null>(
     () => banners.value[Math.min(activeIndex.value, banners.value.length - 1)] ?? null,
   )
 
+  /** 轮到下一条，只有一条时不动 */
   function next() {
     if (banners.value.length > 1) {
       activeIndex.value = (activeIndex.value + 1) % banners.value.length
     }
   }
+  /** 回到上一条，只有一条时不动 */
   function prev() {
     if (banners.value.length > 1) {
       activeIndex.value = (activeIndex.value - 1 + banners.value.length) % banners.value.length
     }
   }
 
+  /** 关掉一条并记在本机，从第一条重新轮起 */
   function dismiss(item: AppUserInboxDisplayItem) {
     dismissed.value = {
       ...dismissed.value,
@@ -116,6 +122,7 @@ export function useBannerNotices() {
 
   let timer: ReturnType<typeof setInterval> | null = null
 
+  // 挂载：取一次公告，然后开始轮播；悬停时不往下轮
   onMounted(async () => {
     try {
       all.value = await appContext.apis.userInboxApi.banner()
@@ -129,6 +136,7 @@ export function useBannerNotices() {
       }
     }, ROTATE_INTERVAL_MS)
   })
+  // 卸载：停掉轮播
   onUnmounted(() => {
     if (timer) {
       clearInterval(timer)

@@ -43,6 +43,7 @@ export function siteAssetUrl(asset: null | SiteAsset | undefined): null | string
     : null
 }
 
+/** 去掉首尾空白，空的当作没设，提交 null */
 function blankToNull(value: string): null | string {
   return value.trim() === ''
     ? null
@@ -63,6 +64,7 @@ export function useSiteSettings() {
   const settings = shallowRef<null | SiteSettings>(null)
   const form = reactive<Record<SiteTextField, string>>(Object.fromEntries(SITE_TEXT_FIELDS.map(field => [field, ''])) as Record<SiteTextField, string>)
 
+  /** 用后端返回的设置换掉手上的，文字回填进表单（没设的为空串） */
   function fill(next: SiteSettings): void {
     settings.value = next
     for (const field of SITE_TEXT_FIELDS)
@@ -74,6 +76,7 @@ export function useSiteSettings() {
     return settings.value?.inherited?.[field] ?? ''
   }
 
+  /** 进页面或重试时取这一侧的站点设置；失败原因留在 loadError，页面据此显示重试 */
   async function load(): Promise<void> {
     loading.value = true
     loadError.value = null
@@ -88,6 +91,7 @@ export function useSiteSettings() {
     }
   }
 
+  /** 组出整份更新请求：文字取表单当前的，图片没指定就带回现在的 */
   function payload(images: Partial<Record<SiteAssetField, null | string>> = {}) {
     const own = settings.value?.own
     return {
@@ -104,11 +108,13 @@ export function useSiteSettings() {
     }
   }
 
+  /** 执行一次改动：用返回的设置刷新本页，再让壳层换上新的名称与图标 */
   async function run(action: () => Promise<SiteSettings>): Promise<void> {
     fill(await action())
     await site.load()
   }
 
+  /** 保存全部文字 */
   async function save(): Promise<void> {
     saving.value = true
     try {
@@ -124,6 +130,7 @@ export function useSiteSettings() {
     const slot = SITE_ASSET_SLOTS.find(item => item.field === field)!.slot
     const body = new FormData()
     body.append('file', file)
+    // 标出正在处理的图片槽位，去掉图片时同样
     uploading.value = field
     try {
       await run(() => uploadForm<SiteSettings>(`/api/site/assets/${slot}`, body))
@@ -136,10 +143,12 @@ export function useSiteSettings() {
   /** 去掉一张图片：文字按上次保存的交回，只改这一张 */
   async function remove(field: SiteAssetField): Promise<void> {
     const own = settings.value?.own
+    // 设置还没取到，拿不出要带回的文字
     if (!own)
       return
     uploading.value = field
     try {
+      // 更新是整体覆盖：另一张图按现在的带回，只有这一张传空
       await run(() => siteApi.update({
         ...Object.fromEntries(SITE_TEXT_FIELDS.map(name => [name, own[name] ?? null])) as Record<SiteTextField, null | string>,
         logo: field === 'logo'

@@ -162,15 +162,18 @@ const avatarCropSource = shallowRef<ImageCropSource | null>(null)
 /** 头像原始值（fileId），用于按钮禁用判断与显示 */
 const currentAvatar = computed(() => props.profile?.avatar || userStore.avatar)
 
+/** 「上传头像」按钮代点藏起来的文件输入框 */
 function triggerAvatarUpload() {
   avatarInputRef.value?.click()
 }
 
+/** 选好图片：格式与大小过了才打开裁剪弹窗 */
 async function handleAvatarChange(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   // 清空 input，保证再次选择同一文件也能触发 change
   input.value = ''
+  // 在系统的选择框里点了取消
   if (!file) {
     return
   }
@@ -182,6 +185,7 @@ async function handleAvatarChange(event: Event) {
     toast.warning(t('component.profile.info.warn_avatar_size', { size: AVATAR_MAX_SIZE / 1024 / 1024 }))
     return
   }
+  // 读出图片即打开裁剪弹窗；文件坏了、解不开图就提示换一张
   try {
     avatarCropSource.value = await loadImageCropSource(file)
   }
@@ -190,6 +194,7 @@ async function handleAvatarChange(event: Event) {
   }
 }
 
+/** 关掉裁剪弹窗，并释放待裁图片占的资源；页签卸载时也走这里 */
 function closeAvatarCrop() {
   if (avatarCropSource.value)
     releaseImageCropSource(avatarCropSource.value)
@@ -198,6 +203,7 @@ function closeAvatarCrop() {
 
 onBeforeUnmount(closeAvatarCrop)
 
+/** 上传裁好的头像，进度走灵动岛；成功才关裁剪弹窗 */
 async function uploadCroppedAvatar(file: File) {
   avatarUploading.value = true
   // 灵动岛实时进度（确定性进度条）
@@ -218,6 +224,7 @@ async function uploadCroppedAvatar(file: File) {
   }
 }
 
+/** 去掉头像，换回缺省的；先确认再做 */
 function handleAvatarRemove() {
   if (!currentAvatar.value) {
     toast.warning(t('component.profile.info.warn_no_avatar_to_remove'))
@@ -230,6 +237,7 @@ function handleAvatarRemove() {
     content: t('component.profile.info.remove_avatar_content'),
     okText: t('component.profile.info.confirm_remove'),
     cancelText: t('common.actions.cancel'),
+    // 失败返回 false，确认框留着可以再试
     onOk: async () => {
       avatarRemoving.value = true
       try {
@@ -248,6 +256,7 @@ function handleAvatarRemove() {
   })
 }
 
+/** 用取回的资料重填表单；资料到了或点「重置」时调 */
 function syncProfileForm() {
   profileErrors.clear()
   if (!props.profile)
@@ -267,6 +276,7 @@ function syncProfileForm() {
 
 watch(() => props.profile, syncProfileForm, { immediate: true })
 
+/** 保存个人信息；校验不过的挂在字段下方，不发请求 */
 async function saveProfile() {
   if (!profileErrors.check())
     return
@@ -317,6 +327,7 @@ const changeResendSeconds = ref(0)
 /** 邮箱的格式，与登录页同一口径 */
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/
 const changeFormId = useId()
+// 换绑表单的校验：新地址必填、邮箱另看格式（手机号的格式由后端校验），当前密码必填
 const changeErrors = useFieldErrors({
   validate: () => {
     const value = changeNewValue.value.trim()
@@ -335,6 +346,7 @@ const changeErrors = useFieldErrors({
 
 // ==================== 验证当前邮箱/手机 ====================
 
+/** 给现在的邮箱或手机发验证码，并展开填码的一行；重发也走这里 */
 async function sendVerifyCode(type: ContactTarget) {
   verifyLoading.value = true
   try {
@@ -359,6 +371,7 @@ async function sendVerifyCode(type: ContactTarget) {
   }
 }
 
+/** 提交验证码，验证现在的邮箱或手机；成功即收起填码行 */
 async function confirmVerify() {
   // 没输满时「确认」钮是禁用的
   if (verifyCodeStr.value.length < OTP_CODE_LENGTH)
@@ -381,6 +394,7 @@ async function confirmVerify() {
   }
 }
 
+/** 收起填码行，清掉填了一半的码与重发倒计时 */
 function cancelVerify() {
   verifyTarget.value = null
   verifyCode.value = []
@@ -389,6 +403,7 @@ function cancelVerify() {
 
 // ==================== 换绑邮箱/手机 ====================
 
+/** 打开换绑弹窗，从第一步（填新地址与当前密码）开始 */
 function openChangeDialog(type: ContactTarget) {
   changeTarget.value = type
   changeNewValue.value = ''
@@ -399,6 +414,7 @@ function openChangeDialog(type: ContactTarget) {
   changeErrors.clear()
 }
 
+/** 换绑第一步：凭当前密码把验证码发到新地址；第二步里的重发也走这里 */
 async function sendChangeCode() {
   if (!changeErrors.check())
     return
@@ -414,6 +430,7 @@ async function sendChangeCode() {
           password: changePassword.value,
         })
     toast.success(t('component.profile.info.msg_code_sent'))
+    // 发出去了才进第二步填码；重发倒计时最长 60 秒，码的有效期更短时按有效期
     changeCodeSent.value = true
     changeCode.value = []
     changeResendSeconds.value = Math.min(res.expiresInSeconds, 60)
@@ -426,6 +443,7 @@ async function sendChangeCode() {
   }
 }
 
+/** 换绑第二步：凭验证码换成新地址，成功即关弹窗 */
 async function confirmChange() {
   // 没输满时「确认」钮是禁用的
   if (changeCodeStr.value.length < OTP_CODE_LENGTH)
@@ -450,6 +468,7 @@ async function confirmChange() {
   }
 }
 
+/** 关掉换绑弹窗，清空两步填的内容 */
 function cancelChange() {
   changeTarget.value = null
   changeNewValue.value = ''

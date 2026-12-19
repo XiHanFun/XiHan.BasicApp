@@ -50,6 +50,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
 
   const count = computed(() => favorites.value.length)
 
+  /** 这个路径收藏过没有 */
   function has(path: string): boolean {
     return favorites.value.some(item => item.path === path)
   }
@@ -97,6 +98,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
   /** 移除收藏 */
   function remove(path: string): void {
     const next = favorites.value.filter(item => item.path !== path)
+    // 本来就没收藏，不必再存一次
     if (next.length === favorites.value.length) {
       return
     }
@@ -115,6 +117,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
 
   /** 拖拽排序：把 fromIndex 项移动到 toIndex 位置 */
   function move(fromIndex: number, toIndex: number): void {
+    // 下标越界或原地不动，不处理
     if (
       fromIndex < 0
       || toIndex < 0
@@ -124,6 +127,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
     ) {
       return
     }
+    // 先取出来，再插到目标位置
     const next = [...favorites.value]
     const [moved] = next.splice(fromIndex, 1)
     if (!moved) {
@@ -155,6 +159,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
       return list ?? undefined
     }
     catch {
+      // 拉取失败或内容坏了：收起提示，保留本地那份
       task.dismiss()
       return undefined
     }
@@ -203,6 +208,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
       list = parseFavorites(JSON.parse(settingValue))
     }
     catch {
+      // 内容坏了就忽略这次推送
       return
     }
     if (!list) {

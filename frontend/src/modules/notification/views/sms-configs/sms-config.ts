@@ -42,6 +42,7 @@ export interface SmsConfigForm {
   remark: string
 }
 
+/** 新建时的初值 */
 export function emptySmsConfigForm(): SmsConfigForm {
   return {
     id: null,
@@ -86,10 +87,12 @@ export function toSmsConfigForm(row: SmsConfigRow): SmsConfigForm {
  */
 export function isValidTemplateMap(value: string): boolean {
   const text = value.trim()
+  // 不填即不映射，算合规
   if (!text)
     return true
   try {
     const parsed: unknown = JSON.parse(text)
+    // null 与数组的 typeof 也是 object，要另外排除
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
       && Object.values(parsed).every(item => typeof item === 'string')
   }
@@ -119,6 +122,7 @@ export function smsConfigProblems(t: Translate, form: SmsConfigForm, hasSecret: 
   }
 }
 
+/** 去掉首尾空白，空的写 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }

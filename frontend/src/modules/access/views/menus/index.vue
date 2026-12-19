@@ -31,6 +31,7 @@ function titleOf(node: MenuRow): string {
   return registeredTitle(node)
 }
 
+/** 页面登记的文案键翻成当前语言；文案没装（模块关闭）时显示键本身 */
 function registeredTitle(node: MenuRow): string {
   return te(node.titleKey)
     ? t(node.titleKey)
@@ -51,21 +52,24 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 打开新建弹窗；从目录行上点的带着种类与上级目录 */
 function startCreate(kind?: OperatorKind, parentId?: string) {
   fieldErrors.clear()
   editor.startCreate(kind, parentId)
 }
 
+/** 打开编辑弹窗 */
 function startEdit(row: MenuRow) {
   fieldErrors.clear()
   editor.startEdit(row)
 }
 
+/** 重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
 
-// 种类是契约字面量，文案键静态写出以便 i18n 门禁核对
+/** 菜单种类的名称；种类是契约字面量，文案键静态写出以便 i18n 门禁核对 */
 function kindLabel(kind: MenuKind): string {
   if (kind === 'Directory')
     return t('access.menus.kinds.directory')
@@ -87,18 +91,21 @@ function kindTone(kind: MenuKind): Tone {
     : 'neutral'
 }
 
+/** 「目标」列：外链与内嵌显示地址，目录与页面显示路由 */
 function targetOf(node: MenuRow): string {
   return takesUrl(node.kind)
     ? node.externalUrl ?? ''
     : node.route
 }
 
+/** 布尔值显示成「是 / 否」 */
 function formatBoolean(value: boolean): string {
   return value
     ? t('common.statuses.yes')
     : t('common.statuses.no')
 }
 
+/** 空值显示成 - */
 function formatNullable(value: unknown): string {
   return value === null || value === undefined || value === ''
     ? '-'
@@ -118,6 +125,7 @@ function renderIconCell(node: MenuRow, text: string) {
   ])
 }
 
+/** 菜单状态的名称 */
 function statusLabel(status: MenuStatus): string {
   return status === 'Active'
     ? t('access.menus.statuses.active')
@@ -434,6 +442,7 @@ const schema = computed<PageSchema>(() => ({
 }))
 
 // ── 行 / 页面操作分发 ──
+/** 操作钮的分发；行操作要带着行才做，目录行上的新增把这个目录当上级 */
 function onAction(payload: SchemaActionPayload) {
   const row = payload.row
     ? asRow(payload.row)
@@ -515,10 +524,12 @@ const parentValue = computed({
   },
 })
 
+/** 新建时换种类 */
 function onKindChange(value: unknown) {
   editor.changeKind(value as OperatorKind)
 }
 
+/** 保存菜单；校验不过不提交，失败时弹窗留着让用户改 */
 async function onSubmit() {
   if (!fieldErrors.check())
     return
@@ -532,6 +543,7 @@ async function onSubmit() {
   }
 }
 
+/** 启用或停用菜单 */
 async function toggleStatus(row: MenuRow) {
   try {
     await resource.updateStatus?.(row.id, row.status !== 'Active')
@@ -543,6 +555,7 @@ async function toggleStatus(row: MenuRow) {
   }
 }
 
+/** 把改过展示的页面恢复成登记时的样子 */
 async function restoreDefaults(row: MenuRow) {
   try {
     await resetMenu(row.id)
@@ -554,6 +567,7 @@ async function restoreDefaults(row: MenuRow) {
   }
 }
 
+/** 删除运营建的目录、外链或内嵌 */
 async function removeRow(row: MenuRow) {
   try {
     await resource.remove?.(row.id)
@@ -569,11 +583,13 @@ async function removeRow(row: MenuRow) {
 const detailOpen = ref(false)
 const detail = ref<MenuRow | null>(null)
 
+/** 打开详情，直接用列表行上的内容 */
 function openDetail(row: MenuRow) {
   detail.value = row
   detailOpen.value = true
 }
 
+/** 从详情转去编辑：先关详情，两层弹窗不叠着 */
 function editFromDetail() {
   const row = detail.value
   detailOpen.value = false

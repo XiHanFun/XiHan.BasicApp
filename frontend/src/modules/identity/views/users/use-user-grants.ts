@@ -32,6 +32,7 @@ export function toGrantItems(catalog: readonly CatalogItem[], current: Iterable<
     groupName: item.resourceName,
     outside: false,
   }))
+  // 当前有、目录里没有的码补在后面，单独归一组
   const known = new Set(catalog.map(item => item.code))
   for (const code of current) {
     if (!known.has(code)) {
@@ -48,6 +49,7 @@ export function toGrantItems(catalog: readonly CatalogItem[], current: Iterable<
   return items
 }
 
+/** 报错文案：问题详情只取已本地化的正文，其余转成文字 */
 function describe(error: unknown): string {
   return error instanceof ApiError
     ? error.detail
@@ -78,6 +80,7 @@ export function useUserGrants(outsideGroup: () => string) {
   const grantIds = computed(() => [...actions.value].filter(([, action]) => action === 'Grant').map(([code]) => code))
   const denyIds = computed(() => [...actions.value].filter(([, action]) => action === 'Deny').map(([code]) => code))
 
+  /** 重取此人的直接授权，草稿回到已保存的样子 */
   async function reloadGrants(userId: string) {
     const { grants } = await userGrantsApi.list({ userId })
     current.value = new Map(grants.map(grant => [grant.permission, grant.action] as const))
@@ -85,6 +88,7 @@ export function useUserGrants(outsideGroup: () => string) {
     dirty.value = false
   }
 
+  /** 打开抽屉，装载此人的直接授权与权限目录；取数失败把原因留在 error 上 */
   async function start(row: UserRow) {
     user.value = row
     open.value = true
@@ -97,6 +101,7 @@ export function useUserGrants(outsideGroup: () => string) {
       const locale = useAppStore().locale
       const [, list] = await Promise.all([
         reloadGrants(row.id),
+        // 同一种界面语言的目录取过就不再取
         catalogLocale === locale
           ? Promise.resolve(null)
           : permissionsApi.list({}),
@@ -114,6 +119,7 @@ export function useUserGrants(outsideGroup: () => string) {
     }
   }
 
+  /** 穿梭框改动写进草稿：一个权限只能落在授予或拒绝一边，后选的为准；装载中不收 */
   function transfer(action: GrantAction, next: readonly string[]) {
     if (loading.value)
       return
@@ -121,23 +127,28 @@ export function useUserGrants(outsideGroup: () => string) {
     dirty.value = true
   }
 
-  /** 保存：返回各动作提交了几项；没有变化返回 null */
-  /** 保存：返回各类的条数与转为审批的说明（触犯需审批的约束规则，已替用户发起授权申请，不算授予） */
+  /**
+   * 保存：按差量依次撤销、授予、拒绝；没有变化返回 null
+   * 返回各类的条数与转为审批的说明（触犯需审批的约束规则，已替用户发起授权申请，不算授予）
+   */
   async function save(): Promise<{ grant: number, deny: number, revoke: number, submitted: string[] } | null> {
     const target = user.value
     if (!target || loading.value)
       return null
     const diff = diffPermissionGrants(actions.value, current.value)
+    // 改了又改回来，没有差量：只清掉未保存标记，不发请求
     if (diff.grant.length === 0 && diff.deny.length === 0 && diff.revoke.length === 0) {
       dirty.value = false
       return null
     }
     loading.value = true
     try {
+      // 三步依次提交，哪一步有被拒的就带着原因抛出，后面的不再提交
       if (diff.revoke.length > 0)
         throwOnFailedPermissions(await userGrantsApi.revoke({ userId: target.id, permissions: diff.revoke }))
       let submitted: string[] = []
       if (diff.grant.length > 0) {
+        // 转为审批的不算失败，说明留给页面提示
         const granted = partitionApprovals((await userGrantsApi.grant({ userId: target.id, permissions: diff.grant })).failed)
         throwOnFailedPermissions(granted)
         submitted = granted.submitted.map(f => `${f.permission}: ${f.message}`)

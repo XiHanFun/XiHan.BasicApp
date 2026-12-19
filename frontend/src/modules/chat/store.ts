@@ -58,15 +58,21 @@ export interface ChatAssistantStream {
 
 /** 乐观消息的本地占位 ID 前缀（REST/推送回执到达后被正式 messageId 替换） */
 const LOCAL_MESSAGE_ID_PREFIX = 'local:'
+/** 历史每页取几条 */
 const HISTORY_PAGE_SIZE = 30
+/** 已读上报的防抖时长 */
 const MARK_READ_DEBOUNCE_MS = 800
+/** 「正在输入」没有后续时显示多久 */
 const TYPING_DISPLAY_MS = 4000
+/** 「正在输入」最快多久上报一次 */
 const TYPING_SEND_THROTTLE_MS = 3000
 
+/** 前端自己的唯一标识：消息的回执与推送据它认出乐观占位，助手回复拿它作本轮 ID */
 function generateClientMessageId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID()
   }
+  // 非安全上下文没有 randomUUID：用时间加随机数凑一个
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
@@ -80,11 +86,13 @@ function isLocalMessage(message: ChatMessageItem): boolean {
  * 本地占位与发送失败的条目始终留在最下方；主键是 GUID，先后只看 seq
  */
 function insertBySeq(list: ChatLocalMessage[], item: ChatLocalMessage): void {
+  // 有序号更大的已落库消息：插在它前面
   const before = list.findIndex(m => !isLocalMessage(m) && m.seq > item.seq)
   if (before >= 0) {
     list.splice(before, 0, item)
     return
   }
+  // 它就是最新的：放在最后一条已落库消息之后，仍在本地占位之前
   let lastPersisted = -1
   for (let index = list.length - 1; index >= 0; index -= 1) {
     if (!isLocalMessage(list[index]!)) {
@@ -156,19 +164,25 @@ export const useChatStore = defineStore('chat', () => {
    */
   const chatPanelOrigin = shallowRef<HTMLElement | null>(null)
 
+  /** 各会话等着发出的已读上报 */
   const markReadTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** 各会话「正在输入」的到点清除 */
   const typingClearTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** 各会话上次上报「正在输入」的时刻（毫秒） */
   const typingSentAt = new Map<string, number>()
 
+  /** 请求打开浮动聊天面板：记下来源元素，版本加一，由面板监听后打开 */
   function requestOpenChatPanel(origin: HTMLElement) {
     chatPanelOrigin.value = origin
     chatPanelVersion.value += 1
   }
 
+  /** 聊天接口，每次用时从注入缝取 */
   function api() {
     return getChatApi()
   }
 
+  /** 当前用户的主键；还没有用户资料时为空串 */
   function currentUserId(): string {
     return useUserStore().userInfo?.basicId ?? ''
   }
@@ -196,6 +210,7 @@ export const useChatStore = defineStore('chat', () => {
       : null,
   )
 
+  /** 按界面上的次序重排会话列表 */
   function sortConversations() {
     conversations.value.sort((a, b) => {
       // 置顶优先，再按最后消息时间倒序
@@ -217,6 +232,7 @@ export const useChatStore = defineStore('chat', () => {
   /** 列表正在读的时候又有人要补取在线状态：等这次读完再读一遍（路上的这次可能是实时连接建好之前拍下的） */
   let reloadAfterLoad = false
 
+  /** 重取会话列表：排好序、记下单聊对端的在线状态，活跃会话已不在其中就退回列表 */
   async function loadConversations() {
     if (conversationsLoading.value) {
       return
@@ -239,6 +255,7 @@ export const useChatStore = defineStore('chat', () => {
     }
     finally {
       conversationsLoading.value = false
+      // 读的期间有人要补取：再读一遍
       if (reloadAfterLoad) {
         reloadAfterLoad = false
         loadConversations().catch(() => {})
@@ -246,6 +263,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 还没取过会话列表才取 */
   async function ensureConversations() {
     if (!conversationsLoaded.value) {
       await loadConversations()
@@ -259,6 +277,7 @@ export const useChatStore = defineStore('chat', () => {
     ]
     const known = new Set(merged.map(m => m.messageId))
     for (const item of items) {
+      // 已有的留原来那条，只补没有的
       if (!known.has(item.messageId)) {
         known.add(item.messageId)
         insertBySeq(merged, item)
@@ -267,6 +286,7 @@ export const useChatStore = defineStore('chat', () => {
     messages.value[conversationId] = merged
   }
 
+  /** 取最新一页历史；这个会话正在取时不另发 */
   async function loadHistory(conversationId: string) {
     if (historyLoading.value[conversationId]) {
       return
@@ -282,11 +302,14 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 往上补一页更早的历史 */
   async function loadOlder(conversationId: string) {
     const list = messages.value[conversationId]
+    // 还没有消息、正在取，或已经到头：不取
     if (!list?.length || historyLoading.value[conversationId] || hasMoreOlder.value[conversationId] === false) {
       return
     }
+    // 以最早的一条已落库消息为界往前取；全是本地占位就没有界可用
     const firstPersisted = list.find(m => !isLocalMessage(m))
     if (!firstPersisted) {
       return
@@ -316,6 +339,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 打开会话：退出上一个、清掉回复与编辑、没有缓存就取历史，然后标为已读 */
   async function openConversation(conversationId: string) {
     if (activeConversationId.value === conversationId) {
       // 重复点击当前会话：仍消费未读（窗口失焦期间积累的未读需要一个触发点）
@@ -323,6 +347,7 @@ export const useChatStore = defineStore('chat', () => {
       showHiddenConversation(conversationId)
       return
     }
+    // 换会话：先退出上一个的实时组，不再收它的组播（正在输入等）
     if (activeConversationId.value) {
       void invokeHub(RealtimeInvocations.LeaveConversation, activeConversationId.value)
     }
@@ -332,6 +357,7 @@ export const useChatStore = defineStore('chat', () => {
     delete mentionsPending.value[conversationId]
     showHiddenConversation(conversationId)
     void invokeHub(RealtimeInvocations.JoinConversation, conversationId)
+    // 打开过的会话直接用缓存，第一次打开才取历史
     if (!messages.value[conversationId]) {
       try {
         await loadHistory(conversationId)
@@ -346,6 +372,7 @@ export const useChatStore = defineStore('chat', () => {
     loadPinnedMessages(conversationId).catch(() => {})
   }
 
+  /** 退回列表：退出实时组，清掉当前会话与回复、编辑目标 */
   function closeActiveConversation() {
     if (activeConversationId.value) {
       void invokeHub(RealtimeInvocations.LeaveConversation, activeConversationId.value)
@@ -373,6 +400,7 @@ export const useChatStore = defineStore('chat', () => {
     if (conv) {
       conv.unreadCount = 0
     }
+    // 短时间内连着来的合成一次上报
     const pendingTimer = markReadTimers.get(conversationId)
     if (pendingTimer) {
       clearTimeout(pendingTimer)
@@ -383,6 +411,7 @@ export const useChatStore = defineStore('chat', () => {
     }, MARK_READ_DEBOUNCE_MS))
   }
 
+  /** 会话列表上的一行预览，超过 60 字截断 */
   function previewOf(message: ChatMessageItem): string {
     // 与回复引用、搜索命中同一个标签：通话记录与聊天记录的正文是 JSON，附件按类型与数量
     const text = messageBodyLabel(message)
@@ -397,16 +426,20 @@ export const useChatStore = defineStore('chat', () => {
    */
   function reconcileSaved(saved: ChatMessageItem) {
     const list = messages.value[saved.conversationId]
+    // 没打开过的会话没有缓存，打开时再取历史
     if (!list) {
       return
     }
+    // 按前端标识找自己的乐观占位
     const localIndex = saved.clientMessageId
       ? list.findIndex(m => m.clientMessageId === saved.clientMessageId && m.messageId !== saved.messageId)
       : -1
     const known = list.some(m => m.messageId === saved.messageId)
+    // 回执与推送都会带来同一条：后到的那次已无事可做
     if (localIndex < 0 && known) {
       return
     }
+    // 先拿掉占位，正式消息还不在列表里才按序号插入
     const next = localIndex >= 0
       ? list.filter((_, index) => index !== localIndex)
       : [...list]
@@ -427,6 +460,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 发送消息：本地占位先上屏（发送中），回执到了换成正式消息；失败标成可重发并抛出 */
   async function sendMessage(
     input: Omit<ChatMessageSendInput, 'clientMessageId'>,
     localExtras?: { replyPreview?: null | string },
@@ -474,6 +508,7 @@ export const useChatStore = defineStore('chat', () => {
       }
     }
     catch (error) {
+      // 发送中 → 失败：占位留在列表里，等用户重发或移除
       const item = messages.value[input.conversationId]?.find(m => m.clientMessageId === clientMessageId)
       if (item) {
         item.pending = false
@@ -483,11 +518,13 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 重发一条失败的消息；沿用原来的前端标识，回执据它换掉这条占位 */
   async function retryMessage(conversationId: string, clientMessageId: string) {
     const item = messages.value[conversationId]?.find(m => m.clientMessageId === clientMessageId && m.failed)
     if (!item) {
       return
     }
+    // 失败 → 发送中；这次又没成就退回失败
     item.failed = false
     item.pending = true
     try {
@@ -521,12 +558,13 @@ export const useChatStore = defineStore('chat', () => {
       content: saved.content,
       editedAt: saved.editedAt,
     })
+    // 输入框正在编辑的就是这条：退出编辑态
     if (editTarget.value?.messageId === messageId) {
       editTarget.value = null
     }
   }
 
-  /** 表情回应 toggle：乐观应用，失败回滚 */
+  /** 语音「已听」记录的键：带上当前用户，同一浏览器换账号不互相染色 */
   function voiceKeyOf(messageId: string): string {
     return `${currentUserId()}:${messageId}`
   }
@@ -546,6 +584,7 @@ export const useChatStore = defineStore('chat', () => {
     LocalStorage.set(CHAT_VOICE_PLAYED_STORAGE_KEY, playedVoiceKeys.value)
   }
 
+  /** 点一个表情回应：我点过就取消，没点过就加上；先改本地，请求失败再改回去 */
   async function toggleReaction(conversationId: string, messageId: string, emoji: string) {
     const me = currentUserId()
     const userStore = useUserStore()
@@ -555,6 +594,7 @@ export const useChatStore = defineStore('chat', () => {
     // 回滚要把同一个展示名原样放回去：优先沿用被乐观移除的那一项的名字（可能来自服务端），
     // 没有才退回本机昵称——传 null 会让加回来的那一项丢名字，气泡悬浮提示变空白
     const myName = mine?.userName || userStore.nickname || userStore.username
+    // 乐观应用：不等服务端，先按点过之后的样子显示
     applyReactionChanged({
       conversationId,
       messageId,
@@ -580,8 +620,10 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 置顶一条消息，并重取置顶列表 */
   async function pinMessage(conversationId: string, messageId: string) {
     await api().pinMessage(messageId)
+    // 置顶已经成了：列表刷新失败不算操作失败
     await loadPinnedMessages(conversationId).catch(() => {})
     const item = messages.value[conversationId]?.find(m => m.messageId === messageId)
     if (item) {
@@ -589,6 +631,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 取消置顶一条消息，并重取置顶列表 */
   async function unpinMessage(conversationId: string, messageId: string) {
     await api().unpinMessage(messageId)
     await loadPinnedMessages(conversationId).catch(() => {})
@@ -598,10 +641,12 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 取会话的置顶消息放进缓存 */
   async function loadPinnedMessages(conversationId: string) {
     pinnedMessages.value[conversationId] = await api().pinnedMessages(conversationId)
   }
 
+  /** 取每个成员读到第几条，已读人数据此算 */
   async function loadReadPositions(conversationId: string) {
     const positions = await api().readPositions(conversationId)
     const map: Record<string, number> = {}
@@ -614,6 +659,7 @@ export const useChatStore = defineStore('chat', () => {
   /** 高亮一条消息几秒：定位到它之后让人一眼认出来 */
   function highlightMessage(messageId: string) {
     highlightMessageId.value = messageId
+    // 前一条还亮着又定位到别的：重新计时
     if (highlightTimer) {
       clearTimeout(highlightTimer)
     }
@@ -629,6 +675,7 @@ export const useChatStore = defineStore('chat', () => {
       aroundMessageId: messageId,
       take: HISTORY_PAGE_SIZE,
     })
+    // 整段换成目标前后的消息：它与最新一页之间有断档，所以进入分离态
     messages.value[conversationId] = [...result.items]
     hasMoreOlder.value[conversationId] = result.hasMore
     detachedConversations.value[conversationId] = true
@@ -643,6 +690,7 @@ export const useChatStore = defineStore('chat', () => {
     await loadHistory(conversationId)
   }
 
+  /** 列表里的这个会话；不在列表里为 undefined */
   function findConversation(conversationId: string): ChatConversationListItem | undefined {
     return conversations.value.find(c => c.conversationId === conversationId)
   }
@@ -657,6 +705,7 @@ export const useChatStore = defineStore('chat', () => {
       return
     }
     const result = await api().setConversationPinned(conversationId, !current.isPinned)
+    // 等响应的时候列表可能重取过：重新找一次，以服务端返回的值为准
     const conv = findConversation(conversationId)
     if (conv) {
       conv.isPinned = result.isOn
@@ -710,10 +759,12 @@ export const useChatStore = defineStore('chat', () => {
 
   // ===== 草稿（localStorage 持久化） =====
 
+  /** 会话的草稿；没有为空串 */
   function getDraft(conversationId: string): string {
     return drafts.value[conversationId] ?? ''
   }
 
+  /** 存会话的草稿；只剩空白就删掉，不留空条目 */
   function setDraft(conversationId: string, text: string) {
     if (text.trim()) {
       drafts.value[conversationId] = text
@@ -743,16 +794,19 @@ export const useChatStore = defineStore('chat', () => {
     return count
   }
 
+  /** 从列表里移除一条没发成的本地消息 */
   function removeLocalMessage(conversationId: string, clientMessageId: string) {
     const list = messages.value[conversationId]
     if (!list) {
       return
     }
+    // 只移除发送中与失败的占位，已落库的不动
     messages.value[conversationId] = list.filter(
       m => !(m.clientMessageId === clientMessageId && (m.failed || m.pending)),
     )
   }
 
+  /** 撤回消息：服务端成了再改本地 */
   async function recallMessage(conversationId: string, messageId: string) {
     await api().recallMessage(messageId)
     applyMessageRecalled({ conversationId, messageId })
@@ -760,12 +814,14 @@ export const useChatStore = defineStore('chat', () => {
 
   // ===== SignalR 事件回灌（由布局层 use-chat-integration 订阅后调用） =====
 
+  /** 来了一条新消息：并进消息缓存、前移会话，再决定标为已读还是记未读 */
   function applyIncomingMessage(payload: ChatMessagePushPayload) {
     const { message, conversation } = payload
     // 视口分离态（搜索定位中）：不追加进 bucket，避免历史上下文与最新消息之间出现空洞
     if (!detachedConversations.value[message.conversationId]) {
       reconcileSaved(message)
     }
+    // 他把话发出来了：收起他的「正在输入」
     if (message.senderUserId) {
       clearTyping(conversation.conversationId, message.senderUserId)
     }
@@ -803,6 +859,7 @@ export const useChatStore = defineStore('chat', () => {
     sortConversations()
   }
 
+  /** 消息被编辑：换成新正文与编辑时间；不在缓存里的不管 */
   function applyMessageEdited(payload: ChatMessageEditedPushPayload) {
     const item = messages.value[payload.conversationId]?.find(m => m.messageId === payload.messageId)
     if (item) {
@@ -811,12 +868,14 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 表情回应变了：按用户与表情加一项或减一项；乐观应用与推送都走这里 */
   function applyReactionChanged(payload: ChatReactionChangedPushPayload) {
     const item = messages.value[payload.conversationId]?.find(m => m.messageId === payload.messageId)
     if (!item) {
       return
     }
     const index = item.reactions.findIndex(r => r.userId === payload.userId && r.emoji === payload.emoji)
+    // 已经是这个结果（自己先乐观应用过）的不重复加减
     if (payload.added && index < 0) {
       item.reactions.push({ emoji: payload.emoji, userId: payload.userId, userName: payload.userName })
     }
@@ -825,7 +884,6 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  /** 已读位只前移不回退（后端同）：推送乱序到达时较旧的那条不把已读人数往回拉 */
   // ===== 在线状态 =====
 
   /** 记下一批用户此刻的在线状态（会话列表、成员、选人候选读回来的） */
@@ -840,6 +898,7 @@ export const useChatStore = defineStore('chat', () => {
     return Boolean(userId && presence.value[userId])
   }
 
+  /** 推来一个人的上线或离线 */
   function applyPresenceChanged(payload: ChatPresenceChangedPushPayload) {
     presence.value[payload.userId] = payload.isOnline
   }
@@ -862,13 +921,19 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /**
+   * 已读位变了
+   * 只前移不回退（后端同）：推送乱序到达时较旧的那条不把已读人数往回拉
+   */
   function applyReadPositionChanged(payload: ChatReadPositionChangedPushPayload) {
     const map = readPositions.value[payload.conversationId]
+    // 没取过已读位的会话不记，打开时再整份取
     if (map) {
       map[payload.userId] = Math.max(map[payload.userId] ?? 0, payload.lastReadSeq)
     }
   }
 
+  /** 消息被撤回：打上标记并清掉正文 */
   function applyMessageRecalled(payload: ChatRecalledPushPayload) {
     const item = messages.value[payload.conversationId]?.find(m => m.messageId === payload.messageId)
     if (item) {
@@ -877,6 +942,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 会话有变化：按变更种类刷新置顶、从列表里拿掉，或重取整个列表 */
   function applyConversationChanged(payload: ChatConversationChangedPushPayload) {
     // Pin 列表变更：仅刷新该会话的 Pin 缓存（已加载过才刷）
     if (payload.changeType === 'pinned-changed') {
@@ -898,11 +964,13 @@ export const useChatStore = defineStore('chat', () => {
     loadConversations().catch(() => {})
   }
 
+  /** 有人正在输入：显示几秒，没有后续就自动消失；自己的不显示 */
   function applyTyping(payload: ChatTypingPushPayload) {
     if (payload.userId === currentUserId()) {
       return
     }
     typingIndicators.value[payload.conversationId] = payload
+    // 还在输入：重新计时
     const oldTimer = typingClearTimers.get(payload.conversationId)
     if (oldTimer) {
       clearTimeout(oldTimer)
@@ -913,6 +981,7 @@ export const useChatStore = defineStore('chat', () => {
     }, TYPING_DISPLAY_MS))
   }
 
+  /** 收起「正在输入」；给了用户时只收他的，眼前显示的是别人就不动 */
   function clearTyping(conversationId: string, userId?: string) {
     const current = typingIndicators.value[conversationId]
     if (!current) {
@@ -946,6 +1015,7 @@ export const useChatStore = defineStore('chat', () => {
 
   // ===== 发起会话（成功后刷新列表并进入） =====
 
+  /** 打开与某人的单聊并进入 */
   async function startSingleConversation(peerUserId: string) {
     const result = await api().openSingleConversation(peerUserId)
     await loadConversations()
@@ -953,6 +1023,7 @@ export const useChatStore = defineStore('chat', () => {
     return result
   }
 
+  /** 建群并进入 */
   async function startGroupConversation(conversationName: string, memberUserIds: string[]) {
     const result = await api().createGroupConversation(conversationName, memberUserIds)
     await loadConversations()
@@ -960,6 +1031,7 @@ export const useChatStore = defineStore('chat', () => {
     return result
   }
 
+  /** 打开部门群并进入 */
   async function startDepartmentConversation(departmentId: string) {
     const result = await api().openDepartmentConversation(departmentId)
     await loadConversations()
@@ -967,6 +1039,7 @@ export const useChatStore = defineStore('chat', () => {
     return result
   }
 
+  /** 打开与 AI 助手的会话并进入；AI 模块不在时抛出 */
   async function startAssistantConversation(assistantId: string) {
     const provider = getChatAssistantProvider()
     if (!provider)
@@ -980,9 +1053,11 @@ export const useChatStore = defineStore('chat', () => {
   /** 问一次可用助手：只有「助手不可用」才记下，别的错误抛给调用方（下次展开菜单再问） */
   async function probeAssistants() {
     const provider = getChatAssistantProvider()
+    // 问过了，或 AI 模块不在：不问
     if (assistantsProbed || !provider) {
       return
     }
+    // 先占上标记：问的期间再展开菜单不重复问
     assistantsProbed = true
     try {
       await provider.availableAssistants()
@@ -992,6 +1067,7 @@ export const useChatStore = defineStore('chat', () => {
         assistantsUnavailable.value = true
         return
       }
+      // 别的错误不算问过，下次展开再问
       assistantsProbed = false
       throw error
     }
@@ -999,6 +1075,7 @@ export const useChatStore = defineStore('chat', () => {
 
   // ===== AI 助手回复 =====
 
+  /** 会话的类型；不在列表里为 null */
   function conversationTypeOf(conversationId: string) {
     return conversations.value.find(c => c.conversationId === conversationId)?.conversationType ?? null
   }
@@ -1011,12 +1088,14 @@ export const useChatStore = defineStore('chat', () => {
     const provider = getChatAssistantProvider()
     if (!provider)
       return
+    // 本轮的标识：增量与收尾的推送据它认领，上一轮迟到的不混进来
     const replyId = generateClientMessageId()
     assistantStreams.value[conversationId] = { replyId, text: '', streaming: true }
     try {
       await provider.reply(conversationId, replyId)
     }
     catch (error) {
+      // 请求本身失败：气泡停在错误上，等用户关掉
       markAssistantFailed(conversationId, replyId, error instanceof ApiError
         ? error.detail
         : error instanceof Error
@@ -1025,6 +1104,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 本轮回复失败：气泡停止生成并显示原因；已经换了新一轮的不动 */
   function markAssistantFailed(conversationId: string, replyId: string, error: string) {
     const stream = assistantStreams.value[conversationId]
     if (stream?.replyId === replyId) {
@@ -1033,6 +1113,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 接上一段回复增量；不是当前这一轮的丢弃 */
   function applyAssistantDelta(payload: ChatAssistantDeltaPushPayload) {
     const stream = assistantStreams.value[payload.conversationId]
     if (stream?.replyId !== payload.replyId) {
@@ -1041,6 +1122,7 @@ export const useChatStore = defineStore('chat', () => {
     stream.text += payload.delta
   }
 
+  /** 本轮回复收尾：失败留下原因，成功丢掉临时气泡；不是当前这一轮的丢弃 */
   function applyAssistantCompleted(payload: ChatAssistantCompletedPushPayload) {
     const stream = assistantStreams.value[payload.conversationId]
     if (stream?.replyId !== payload.replyId) {
@@ -1060,6 +1142,7 @@ export const useChatStore = defineStore('chat', () => {
     delete assistantStreams.value[conversationId]
   }
 
+  /** 登出时清空：状态归零，定时器一并停掉，免得到点后还去改已清空的状态 */
   function $reset() {
     assistantsUnavailable.value = false
     assistantsProbed = false

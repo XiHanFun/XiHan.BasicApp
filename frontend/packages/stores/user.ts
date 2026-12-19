@@ -49,6 +49,7 @@ export const useUserStore = defineStore(SetupStoreId.User, () => {
   const roles = computed(() => userInfo.value?.roles ?? [])
   const permissions = computed(() => userInfo.value?.permissions ?? [])
 
+  /** 有没有这个角色 */
   function hasRole(role: string): boolean {
     return roles.value.includes(role)
   }
@@ -58,10 +59,12 @@ export const useUserStore = defineStore(SetupStoreId.User, () => {
     return auth.can(permission)
   }
 
+  /** 有其中任意一个角色即可 */
   function hasAnyRole(roleList: string[]): boolean {
     return roleList.some(role => hasRole(role))
   }
 
+  /** 清掉会话与权限，回到未登录 */
   function $reset() {
     auth.clear()
   }

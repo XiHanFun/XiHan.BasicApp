@@ -59,6 +59,7 @@ export function usePresetManager(pageCode: string) {
   })
   onScopeDispose(remote.dispose)
 
+  /** 写本地，并交给同步模块上行 */
   function persist() {
     storage.set(storageKey, presets.value)
     sync.save(SYNC_SECTION, presets.value)
@@ -69,6 +70,7 @@ export function usePresetManager(pageCode: string) {
     let index = presets.value.length + 1
     let code = `${CODE_PREFIX}${index}`
     const existing = new Set(presets.value.map(p => p.code))
+    // 删过预设的，按数量算出的码可能还被占着，往后找第一个空的
     while (existing.has(code)) {
       index += 1
       code = `${CODE_PREFIX}${index}`
@@ -100,6 +102,7 @@ export function usePresetManager(pageCode: string) {
   /** 删除预设 */
   function removePreset(code: string) {
     presets.value = presets.value.filter(p => p.code !== code)
+    // 删掉的正是当前预设，就不再有当前预设
     if (activeCode.value === code) {
       activeCode.value = undefined
     }

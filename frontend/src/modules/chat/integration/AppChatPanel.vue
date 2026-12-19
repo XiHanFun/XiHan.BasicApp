@@ -85,6 +85,7 @@ function keepInViewport(): void {
   }
 }
 
+// 顶栏按钮请求打开：第一次贴着按钮落位，之后留在用户摆的地方、只收回视口内
 watch(() => chatStore.chatPanelVersion, () => {
   if (placed) {
     keepInViewport()
@@ -109,6 +110,7 @@ watch(open, (value) => {
     void nextTick(() => origin.focus())
 })
 
+/** 去整页聊天：收起浮动面板再跳过去 */
 function handleOpenFullPage() {
   open.value = false
   void router.push(CHAT_PAGE_PATH)

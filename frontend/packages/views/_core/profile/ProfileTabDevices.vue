@@ -30,6 +30,7 @@ const { t } = useI18n()
 
 const sessionsLoading = ref(false)
 const sessions = ref<UserSessionItem[]>([])
+/** 取到过列表才为真：没取到之前不出「没有会话」的空态 */
 const sessionsLoaded = ref(false)
 
 /** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
@@ -39,6 +40,7 @@ function messageOf(error: unknown): string | undefined {
     : (error as Error | undefined)?.message
 }
 
+/** 取本人在线的会话；失败只提示，留着上一次的列表 */
 async function loadSessions() {
   sessionsLoading.value = true
   try {
@@ -53,6 +55,7 @@ async function loadSessions() {
   }
 }
 
+/** 下线一个会话，成功后重取列表 */
 async function handleRevokeSession(sid: string) {
   try {
     await apis.revokeSessionApi(sid)
@@ -64,8 +67,10 @@ async function handleRevokeSession(sid: string) {
   }
 }
 
+/** 下线当前会话以外的全部会话，先确认再做 */
 function handleRevokeOthers() {
   const cnt = sessions.value.filter(s => !s.isCurrent).length
+  // 只有当前这一个会话时没什么可下线的，说一声就停
   if (!cnt) {
     toast.info(t('component.profile.devices.info_no_other_devices'))
     return
@@ -77,6 +82,7 @@ function handleRevokeOthers() {
     content: t('component.profile.devices.logout_all_content', { count: cnt }),
     okText: t('common.actions.confirm'),
     cancelText: t('common.actions.cancel'),
+    // 失败只提示，确认框照常关闭
     onOk: async () => {
       try {
         await apis.revokeOtherSessionsApi()
@@ -95,6 +101,7 @@ const trusted = ref<TrustedDeviceItem[]>([])
 /** 平台给的信任天数；0 即没开放「记住这台设备」，整节不出 */
 const rememberDeviceDays = ref(0)
 
+/** 取受信设备与平台给的信任天数 */
 async function loadTrusted() {
   trustedLoading.value = true
   try {
@@ -110,6 +117,7 @@ async function loadTrusted() {
   }
 }
 
+/** 取消一台设备的信任 */
 async function handleUntrust(id: string) {
   try {
     await apis.untrustDeviceApi(id)
@@ -118,6 +126,7 @@ async function handleUntrust(id: string) {
   catch (e: unknown) {
     toast.danger(messageOf(e) || t('component.profile.devices.err_operation_failed'))
   }
+  // 失败也重取：设备可能已经在别处被取消了
   await loadTrusted()
 }
 
@@ -130,6 +139,7 @@ function confirmNotMe() {
     content: t('component.profile.devices.not_me_content'),
     okText: t('component.profile.devices.not_me_ok'),
     cancelText: t('common.actions.cancel'),
+    // 提示里报出下线了几个会话、取消了几台设备，两份列表一起重取
     onOk: async () => {
       try {
         const result = await apis.secureAccountApi()
@@ -146,11 +156,13 @@ function confirmNotMe() {
   })
 }
 
+// 带着「不是我」进来时立即弹处置确认；已在本页签时参数变成真也弹
 watch(() => props.notMe, (notMe) => {
   if (notMe)
     confirmNotMe()
 }, { immediate: true })
 
+/** 设备类型编号 → 图标：2 手机、3 桌面、4 平板，机器人与没识别出来的是 1（地球） */
 function deviceIcon(t: number) {
   const map: Record<number, string> = {
     1: 'lucide:globe',

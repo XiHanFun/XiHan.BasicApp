@@ -87,6 +87,7 @@ export function describeCondition(t: Translate, condition: { attributeName: stri
       ? t('access.conditions.negated_prefix')
       : ''}${operatorLabel(t, condition.operator)}`,
   ]
+  // 判空的运算符没有条件值，只显示属性与运算符
   if (requiresValue(condition.operator) && condition.value)
     parts.push(condition.value)
   return parts.join(' ')

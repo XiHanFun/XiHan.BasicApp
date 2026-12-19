@@ -38,10 +38,12 @@ interface DraftStep extends ApprovalStep {
   users?: string[]
 }
 
+/** 这一步是谁做的；没有人即系统自动处理 */
 function userOf(t: Translate, item: ApprovalTimelineItem) {
   return item.userName || item.userId || t('workflow.approvals.tl_system')
 }
 
+/** 说明行，写了意见的另起一行附上 */
 function withComment(line: string, comment?: string | null) {
   const text = comment?.trim()
   return text
@@ -54,10 +56,12 @@ function withinMinute(a?: string | null, b?: string | null) {
   return !!a && !!b && Math.abs(Date.parse(b) - Date.parse(a)) < 60_000
 }
 
+/** 步骤标题取节点名，没名字用节点 ID，都没有写「审批节点」 */
 function nodeTitle(t: Translate, item: ApprovalTimelineItem) {
   return item.nodeName || item.nodeId || t('workflow.approvals.step_node')
 }
 
+/** 同意绿、驳回红，其余结果跟随品牌色 */
 function outcomeTone(outcome?: string | null): Tone | undefined {
   if (outcome === 'approved')
     return 'success'
@@ -66,8 +70,10 @@ function outcomeTone(outcome?: string | null): Tone | undefined {
   return undefined
 }
 
+/** 流程结束的那一步，写明最后的结论 */
 function finishedStep(t: Translate, item: ApprovalTimelineItem, key: string): DraftStep {
   const status = item.instanceStatus ?? 'Terminated'
+  // 正常走完的看结论，驳回也算走完，标红
   if (status === 'Completed') {
     return {
       key,
@@ -79,6 +85,7 @@ function finishedStep(t: Translate, item: ApprovalTimelineItem, key: string): Dr
         : 'success',
     }
   }
+  // 撤回、终止或故障收场的写实例状态
   return {
     key,
     title: t('workflow.approvals.step_end'),

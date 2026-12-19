@@ -92,6 +92,7 @@ const draft = shallowRef<NumberDraft | null>(null)
 
 const text = computed(() => resolveDisplayText(props.value, draft.value, props.precision))
 
+/** 输入串换成数字上抛；打的字留作草稿，框里的写法不被改写 */
 function onValueChange(next: string): void {
   const value = toModelValue(next, props.precision)
   // 还不成数的中间态不上抛，模型值保持原样，只留住框里的字

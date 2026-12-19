@@ -12,12 +12,14 @@ import { ApiError } from '~/request'
 
 type UserRow = ResponseOf<'users.list'>['items'][number]
 
+/** 报错文案：问题详情只取已本地化的正文，其余转成文字 */
 function describe(error: unknown): string {
   return error instanceof ApiError
     ? error.detail
     : String(error)
 }
 
+/** 两份数据范围是否一样：范围相同，部门与是否含下级逐个对得上 */
 function same(left: MemberDataScopeDraft, right: MemberDataScopeDraft): boolean {
   return left.dataScope === right.dataScope
     && left.departments.length === right.departments.length
@@ -41,9 +43,11 @@ export function useUserDataScope() {
   /** 自定义要至少一个部门才能保存 */
   const complete = computed(() => draft.value.dataScope !== 'Custom' || draft.value.departments.length > 0)
 
+  /** 打开抽屉并装载此人的数据范围；取数失败把原因留在 error 上 */
   async function start(row: UserRow, canReadDimensions = false) {
     user.value = row
     open.value = true
+    // 先清空，装载期间不显示上一个人的设置
     error.value = null
     draft.value = { dataScope: null, departments: [] }
     original.value = { dataScope: null, departments: [] }
@@ -52,6 +56,7 @@ export function useUserDataScope() {
     try {
       const [setting, departments] = await Promise.all([
         userDataScopesApi.get({ userId: row.id }),
+        // 部门树只取一次，看下一个人时接着用
         tree.value.length > 0
           ? Promise.resolve(null)
           : departmentsApi.tree({}),
@@ -63,10 +68,12 @@ export function useUserDataScope() {
         departments: setting.departments.map(d => ({ departmentId: d.departmentId, includeChildren: d.includeChildren ?? false })),
       }
       draft.value = loaded
+      // 另留一份原值作比较；部门数组要复制，改草稿才不会连原值一起改
       original.value = {
         ...loaded,
         departments: [...loaded.departments],
       }
+      // 没有读取权限时业务维度整块不出现，保存时也不带
       await dimensions.load(canReadDimensions, setting.dimensions)
     }
     catch (e) {
@@ -77,6 +84,7 @@ export function useUserDataScope() {
     }
   }
 
+  /** 保存；还在装载或自定义没选部门时不提交，返回 false */
   async function save(): Promise<boolean> {
     const target = user.value
     if (!target || loading.value || !complete.value)
@@ -86,6 +94,7 @@ export function useUserDataScope() {
       await userDataScopesApi.set({
         userId: target.id,
         dataScope: draft.value.dataScope,
+        // 只有自定义才带部门；跟随角色即不覆盖，业务维度也不带
         departments: draft.value.dataScope === 'Custom'
           ? draft.value.departments
           : [],
@@ -93,6 +102,7 @@ export function useUserDataScope() {
           ? undefined
           : dimensions.payload(),
       })
+      // 存好后以当前草稿为新的原值，不再算有改动
       dimensions.commit()
       original.value = {
         ...draft.value,

@@ -18,8 +18,10 @@ defineOptions({ name: 'IdentityApiCredentialsView' })
 const { t } = useI18n()
 const resource = apiCredentialsResource()
 const schemaPageRef = ref<SchemaPageInstance | null>(null)
+/** 列配置与动作给的行不带类型，转成本页的行类型 */
 const asRow = (row: object) => row as ApiCredentialRow
 
+/** 按当前查询条件重新取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -193,6 +195,7 @@ const schema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 动作的对象：行操作是那一行，批量操作是勾选的全部 */
 function targetsOf(payload: SchemaActionPayload): ApiCredentialRow[] {
   if (payload.row) {
     return [
@@ -203,6 +206,7 @@ function targetsOf(payload: SchemaActionPayload): ApiCredentialRow[] {
   return (payload.rows ?? []).map(asRow)
 }
 
+/** 行与批量操作的分发；没有对象就不处理 */
 function onAction(payload: SchemaActionPayload) {
   const targets = targetsOf(payload)
   if (targets.length === 0) {
@@ -221,9 +225,11 @@ function onAction(payload: SchemaActionPayload) {
 }
 
 // ── 启停 ─────────────────────────────────────────────────────────
+/** 启停一批凭证 */
 async function changeStatus(targets: ApiCredentialRow[], enable: boolean) {
   try {
     const failure = firstFailure(await setStatus(targets.map(r => r.id), enable))
+    // 批量接口逐个给结果：有被拒的报第一个原因，其余照样生效，所以都刷新列表
     if (failure) {
       toast.warning(failure)
     }
@@ -262,6 +268,7 @@ const rateLimitTitle = computed(() => rateLimit.ids.length > 1
   ? t('identity.api_credentials.rate_limit_title_many', { count: rateLimit.ids.length })
   : t('identity.api_credentials.rate_limit_title'))
 
+/** 打开额度弹窗：只选了一个就填它现在的额度，选了多个从缺省开始 */
 function openRateLimit(targets: ApiCredentialRow[]) {
   const first = targets[0]!
   rateLimit.ids = targets.map(r => r.id)
@@ -278,13 +285,16 @@ function openRateLimit(targets: ApiCredentialRow[]) {
   rateLimitOpen.value = true
 }
 
+/** 提交额度弹窗，把同一份额度设给选中的全部凭证 */
 async function onSubmitRateLimit() {
+  // 没填对的报在字段下方，不发请求
   if (!rateLimitErrors.check())
     return
 
   saving.value = true
   try {
     const failure = firstFailure(await setRateLimit(rateLimit.ids, rateLimit.mode, rateLimit.permits, rateLimit.periodSeconds))
+    // 有被拒的报第一个原因，其余已经设好，弹窗照常关闭
     if (failure) {
       toast.warning(failure)
     }

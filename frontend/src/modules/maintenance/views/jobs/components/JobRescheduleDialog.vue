@@ -60,6 +60,7 @@ let previewSeq = 0
 let previewKey: null | string = null
 let previewTimer: ReturnType<typeof setTimeout> | null = null
 
+/** 计划的比较键：表达式与时区都相同就算没改 */
 function keyOf(value: ScheduleForm): string {
   return `${value.expression.trim()}\n${value.timeZone.trim()}`
 }
@@ -68,6 +69,7 @@ const title = computed(() => t('maintenance.jobs.reschedule_title', { name: prop
 const currentTrigger = computed(() => props.job?.triggers[0] ?? null)
 const timeZoneOptions = computed(() => timeZones.withCurrent(form.timeZone).map(zone => ({ label: zone.label, value: zone.value })))
 
+/** 撤掉还没到点的预览 */
 function clearPreviewTimer() {
   if (previewTimer) {
     clearTimeout(previewTimer)
@@ -75,10 +77,12 @@ function clearPreviewTimer() {
   }
 }
 
+/** 校验计划并取接下来的执行时间 */
 async function runPreview() {
   clearPreviewTimer()
   const seq = ++previewSeq
   previewKey = keyOf(form)
+  // 没填计划就没有可预览的，清掉上次的结果与报错
   if (!form.expression.trim()) {
     preview.value = null
     previewError.value = null
@@ -89,6 +93,7 @@ async function runPreview() {
   previewError.value = null
   try {
     const result = await previewSchedule(form)
+    // 期间又改过计划的，这次的结果不用
     if (seq === previewSeq) {
       preview.value = result
     }
@@ -106,6 +111,7 @@ async function runPreview() {
   }
 }
 
+/** 停顿片刻再预览，连续输入只发最后一次 */
 function schedulePreviewSoon() {
   clearPreviewTimer()
   previewTimer = setTimeout(() => void runPreview(), PREVIEW_DEBOUNCE_MS)
@@ -134,6 +140,7 @@ watch(
   { immediate: true },
 )
 
+// 计划或时区改了就稍后预览；弹窗关着、或与刚校验过的一样都不发
 watch(() => [form.expression, form.timeZone], () => {
   if (!props.show) {
     return
@@ -143,20 +150,25 @@ watch(() => [form.expression, form.timeZone], () => {
   }
 })
 
+// 弹窗卸载时把还没到点的预览一并撤掉
 onBeforeUnmount(clearPreviewTimer)
 
+/** 选时区，清空写成空串 */
 function onTimeZone(value: unknown) {
   form.timeZone = value === null || value === undefined
     ? ''
     : String(value)
 }
 
+/** 关闭弹窗 */
 function close() {
   emit('update:show', false)
 }
 
+/** 提交新计划连同重试与时限，成功后通知列表并关弹窗 */
 async function submit() {
   const job = props.job
+  // 没有作业、正在保存，或没填对（问题报在字段下方）就不提交
   if (!job || saving.value || !fieldErrors.check()) {
     return
   }

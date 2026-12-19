@@ -82,6 +82,7 @@ export function buildArtifactTree(entries: readonly { artifact: Artifact, index:
     const fileName = segments.pop() ?? artifact.path
     let siblings = roots
     let prefix = ''
+    // 沿路径逐层往下走，还没有的目录当场建上
     for (const segment of segments) {
       prefix = prefix
         ? `${prefix}/${segment}`
@@ -94,6 +95,7 @@ export function buildArtifactTree(entries: readonly { artifact: Artifact, index:
       }
       siblings = directory.children!
     }
+    // 走到底：文件挂在最里面那层目录下
     siblings.push({
       value: `file:${index}`,
       label: fileName,
@@ -102,6 +104,7 @@ export function buildArtifactTree(entries: readonly { artifact: Artifact, index:
     })
   }
 
+  /** 逐层排：目录在前，同类按名称 */
   function sort(nodes: ArtifactTreeNode[]): ArtifactTreeNode[] {
     nodes.sort((a, b) => {
       const aIsDirectory = a.children !== undefined

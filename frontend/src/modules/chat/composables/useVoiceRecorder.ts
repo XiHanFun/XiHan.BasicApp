@@ -32,6 +32,7 @@ export interface VoiceRecording {
   durationSeconds: number
 }
 
+/** 挑一个当前浏览器录得了的格式；都不支持为 undefined，由浏览器自己定 */
 function pickMimeType(): string | undefined {
   if (typeof MediaRecorder === 'undefined') {
     return undefined
@@ -39,6 +40,7 @@ function pickMimeType(): string | undefined {
   return PREFERRED_MIME_TYPES.find(type => MediaRecorder.isTypeSupported(type))
 }
 
+/** 录音文件的扩展名，随实际录出来的格式 */
 function extensionOf(mimeType: string | undefined): string {
   if (!mimeType) {
     return 'webm'
@@ -52,6 +54,7 @@ function extensionOf(mimeType: string | undefined): string {
   return 'webm'
 }
 
+/** 录一段语音：start 开始，stop 停下取回结果，cancel 放弃；组件卸载时自动放弃 */
 export function useVoiceRecorder() {
   const recording = ref(false)
   const elapsed = ref(0)
@@ -69,6 +72,7 @@ export function useVoiceRecorder() {
   /** 到上限自动停下来、但调用方还没来取的结果（按住不放录满 60 秒的情形） */
   let finishedResult: VoiceRecording | null = null
 
+  /** 收尾：停掉计时与自动停止、放掉麦克风，状态回到没在录 */
   function cleanup(): void {
     if (tickTimer) {
       clearInterval(tickTimer)
@@ -78,6 +82,7 @@ export function useVoiceRecorder() {
       clearTimeout(autoStopTimer)
       autoStopTimer = null
     }
+    // 停掉轨道，浏览器的「正在使用麦克风」才会消失
     stream?.getTracks().forEach(track => track.stop())
     stream = null
     recorder = null
@@ -106,6 +111,7 @@ export function useVoiceRecorder() {
         chunks.push(event.data)
       }
     }
+    // 停下之后（松手或到上限）把收到的数据合成一段结果
     recorder.onstop = () => {
       const seconds = Math.ceil((Date.now() - startedAt) / 1000)
       const type = recorder?.mimeType || mimeType || 'audio/webm'
@@ -120,6 +126,7 @@ export function useVoiceRecorder() {
             file: new File([blob], `voice-${startedAt}.${extensionOf(type)}`, { type }),
             durationSeconds: Math.min(seconds, MAX_VOICE_SECONDS),
           }
+      // 有人在等 stop() 的结果：直接交给他
       if (done) {
         done(result)
         return
@@ -159,10 +166,12 @@ export function useVoiceRecorder() {
 
   /** 放弃本次录音（松手前移出按钮等） */
   function cancel(): void {
+    // 有人在等 stop() 的结果也要给个交代：最后交 null，不让他一直等
     const done = resolveResult
     resolveResult = null
     finishedResult = null
     if (recorder?.state === 'recording') {
+      // 先摘掉 onstop 再停：放弃的录音不产出结果
       recorder.onstop = null
       recorder.stop()
     }
@@ -170,6 +179,7 @@ export function useVoiceRecorder() {
     done?.(null)
   }
 
+  // 组件卸载：没录完的放弃，麦克风放掉
   onBeforeUnmount(cancel)
 
   return {

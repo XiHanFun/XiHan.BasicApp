@@ -30,6 +30,7 @@ const { t } = useI18n()
 const options = computed(() => backoffOptions(t))
 const retrying = computed(() => model.value.maxRetries !== null)
 
+/** 改一个字段，换成一份新的交给父表单 */
 function set<K extends keyof RetryForm>(field: K, value: RetryForm[K]) {
   model.value = { ...model.value, [field]: value }
 }

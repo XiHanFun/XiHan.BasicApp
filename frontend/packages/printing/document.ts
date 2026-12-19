@@ -25,6 +25,7 @@ export class PrintTemplateFormatError extends Error {
   }
 }
 
+/** 是不是普通对象（null 与数组不算） */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -49,6 +50,7 @@ export function parsePrintTemplateJson(json: string, templateCode?: string): Pri
   }
   if (!isRecord(value))
     throw new PrintTemplateFormatError(`${subject}的根节点必须是对象。`, templateCode)
+  // 版本对不上或一页都没有，提示重新设计
   if (value.schemaVersion !== PRINT_TEMPLATE_SCHEMA_VERSION || !Array.isArray(value.pages) || value.pages.length === 0)
     throw new PrintTemplateFormatError(`${subject}不是当前的打印模板格式，请在打印模板页重新设计后再使用。`, templateCode)
   return value as unknown as PrintDocument

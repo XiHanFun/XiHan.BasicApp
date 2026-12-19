@@ -46,6 +46,7 @@ const { consumeQuery } = useTabs()
 const ownPath = route.path
 
 const activeTab = ref<ApprovalTab>('todo')
+/** 四个页签里的列表实例，办完一件后一起刷新 */
 const pageRefs: Partial<Record<ApprovalTab, SchemaPageInstance | null>> = {}
 
 const drawerOpen = ref(false)
@@ -56,35 +57,41 @@ const delegationsOpen = ref(false)
 const batchOpen = ref(false)
 const batchTaskIds = ref<string[]>([])
 
+/** 把地址里的 tab 认成页签，认不出的落到「待我审批」 */
 function readTab(value: unknown): ApprovalTab {
   return TABS.includes(value as ApprovalTab)
     ? value as ApprovalTab
     : 'todo'
 }
 
+/** 取地址参数里的文字，没有、空白或重复出现的都当没给 */
 function toStr(value: unknown) {
   return typeof value === 'string'
     ? value.trim() || undefined
     : undefined
 }
 
+/** 给页签里的列表做 ref 函数，挂上与卸下都跟着记 */
 function bindPage(tab: ApprovalTab) {
   return (instance: unknown) => {
     pageRefs[tab] = instance as SchemaPageInstance | null
   }
 }
 
+/** 四个页签一起刷新：办一条待办会同时动到待办、已办与发起的列表 */
 function reloadAll() {
   for (const tab of TABS)
     void pageRefs[tab]?.reload()
 }
 
+/** 打开流程详情，taskId 指明办哪条待办，不给即我在这条流程里的第一条 */
 function openDetail(instanceId: string, taskId: string | null = null) {
   drawerInstanceId.value = instanceId
   drawerTaskId.value = taskId
   drawerOpen.value = true
 }
 
+/** 按深链意图选页签、开详情，没给的部分不动 */
 function applyIntent(intent: ApprovalIntent) {
   if (intent.tab !== undefined)
     activeTab.value = readTab(intent.tab)
@@ -105,6 +112,7 @@ watch(() => [
   route.query.instanceId,
   route.query.taskId,
 ] as const, ([path, tab, instanceId, taskId]) => {
+  // 别的页面的地址变化，或没带深链参数，都不处理
   if (path !== ownPath || (tab === undefined && instanceId === undefined && taskId === undefined))
     return
   const intent: ApprovalIntent = {
@@ -119,12 +127,14 @@ watch(() => [
   void consumeQuery(['tab', 'instanceId', 'taskId'])
 }, { immediate: true })
 
+/** 办理结果的标签，还没有结果显示「-」 */
 function outcomeTag(outcome?: string | null) {
   return outcome
     ? renderTag(outcomeLabel(t, outcome), outcomeTone(outcome))
     : '-'
 }
 
+/** 流程状态的标签 */
 function statusTag(status?: WorkflowInstanceStatus | null) {
   return status
     ? renderTag(instanceStatusLabel(t, status), instanceStatusTone(status))
@@ -154,6 +164,7 @@ const keywordField = computed<ListFieldSchema>(() => ({
   order: 0,
 }))
 
+/** 行上的「查看」，打开流程详情 */
 const viewAction = computed(() => ({
   key: 'view',
   title: t('workflow.approvals.action_view'),
@@ -241,6 +252,7 @@ const todoSchema = computed<PageSchema>(() => ({
 }))
 
 // ── 我已审批 / 抄送我的（同一记录列表形状） ─────────────────────
+// 两个记录列表共用的列与筛选项，按 kind 换时间列等差异
 function recordFields(kind: 'done' | 'cc'): ListFieldSchema[] {
   const fields: ListFieldSchema[] = [
     keywordField.value,
@@ -275,6 +287,7 @@ function recordFields(kind: 'done' | 'cc'): ListFieldSchema[] {
       render: row => asRecord(row).starterName || asRecord(row).starterId || '-',
     },
   ]
+  // 抄送我的没有办理，不出动作、结论与意见三列
   if (kind === 'done') {
     fields.push(
       {
@@ -474,12 +487,14 @@ const startedSchema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 待我审批的动作：设置代理、批量同意、办理某一条 */
 function onTodoAction(payload: SchemaActionPayload) {
   if (payload.key === 'delegations') {
     delegationsOpen.value = true
     return
   }
   if (payload.key === 'approve') {
+    // 批量同意先记下选中的待办，再由弹窗填意见并提交
     batchTaskIds.value = (payload.rows ?? []).map(row => asTodo(row).id)
     if (batchTaskIds.value.length > 0)
       batchOpen.value = true
@@ -491,11 +506,13 @@ function onTodoAction(payload: SchemaActionPayload) {
   }
 }
 
+/** 我已审批与抄送我的只能查看 */
 function onRecordAction(payload: SchemaActionPayload) {
   if (payload.row && payload.key === 'view')
     openDetail(asRecord(payload.row).instanceId)
 }
 
+/** 在行上催办当前的待办人，冷却中被后端拒绝时提示原因 */
 async function urge(row: StartedRow) {
   try {
     const result = await approvals.urge({ id: row.id, comment: null })
@@ -506,6 +523,7 @@ async function urge(row: StartedRow) {
   }
 }
 
+/** 我发起的动作：查看详情或催办 */
 function onStartedAction(payload: SchemaActionPayload) {
   if (!payload.row)
     return

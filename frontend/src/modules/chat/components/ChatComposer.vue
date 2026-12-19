@@ -115,6 +115,7 @@ const placeholder = computed(() =>
 /** 发送模式下拉（当前项打勾，另一项占位对齐） */
 const sendKeyOptions = computed<AppDropdownOption[]>(() => {
   const checkIcon = { icon: 'lucide:check', width: 14, height: 14 }
+  /** 当前那一项前面的勾 */
   const check = () => h(Icon, checkIcon)
   // 占位用同一枚图标隐身，宽度天然与勾一致
   const blank = () => h(Icon, { ...checkIcon, style: 'visibility:hidden' })
@@ -136,6 +137,7 @@ const sendKeyOptions = computed<AppDropdownOption[]>(() => {
   ]
 })
 
+/** 换发送键：Enter 直发或 Ctrl+Enter 发送，选择记在本机 */
 function handleSendKeySelect(key: number | string) {
   sendKey.value = key === 'ctrl-enter'
     ? 'ctrl-enter'
@@ -208,6 +210,7 @@ watch(() => chatStore.mentionRequest, (request) => {
   })
 })
 
+/** 回复引用的预览「谁: 内容」，供消息乐观上屏时先显示；没在回复为 null */
 function buildReplyPreview(): null | string {
   const target = replyTarget.value
   if (!target) {
@@ -229,14 +232,17 @@ const canMentionAll = computed(() => {
 function insertMentionAll() {
   const textarea = textInputRef.value?.el
   const caret = textarea?.selectionStart ?? draft.value.length
+  // 打 @ 唤起的从那个 @ 开始替换，点工具条唤起的插在光标处
   const start = mentionAtIndex !== null && mentionAtIndex < caret && draft.value[mentionAtIndex] === '@'
     ? mentionAtIndex
     : caret
   const token = `@${t('chat.composer.mention_all')}`
   textarea?.focus()
   draft.value = `${draft.value.slice(0, start)}${token} ${draft.value.slice(caret)}`
+  // 记下记号：发送时它还在正文里才算提及所有人
   mentionAllToken = token
   chatStore.setDraft(props.conversationId, draft.value)
+  // 等正文渲染出来，再把光标放到插入内容之后
   void nextTick(() => {
     const next = start + token.length + 1
     textarea?.setSelectionRange(next, next)
@@ -252,14 +258,18 @@ function focusMentionRow(event: MouseEvent) {
 function collectMentionIds(content: string): string[] {
   const ids: string[] = []
   for (const [name, userId] of mentionDrafts) {
+    // 名字已被删掉的不算；同一个人只收一次
     if (content.includes(`@${name}`) && !ids.includes(userId)) {
       ids.push(userId)
     }
   }
+  // 超出单条提及上限的不带
   return ids.slice(0, CHAT_MAX_MENTION_COUNT)
 }
 
+/** 正文变了：存草稿、上报正在输入、看要不要唤起成员选择 */
 function handleInput() {
+  // 编辑态里改的是已发出的消息，不写进草稿
   if (!isEditing.value) {
     chatStore.setDraft(props.conversationId, draft.value)
   }
@@ -272,10 +282,12 @@ function insertNewlineAtCursor() {
   const textarea = textInputRef.value?.el
   const start = textarea?.selectionStart ?? draft.value.length
   const end = textarea?.selectionEnd ?? draft.value.length
+  // 有选中内容时用换行替换它
   draft.value = `${draft.value.slice(0, start)}\n${draft.value.slice(end)}`
   if (!isEditing.value) {
     chatStore.setDraft(props.conversationId, draft.value)
   }
+  // 等正文渲染出来，再把光标放到换行之后
   void nextTick(() => {
     textarea?.focus()
     textarea?.setSelectionRange(start + 1, start + 1)
@@ -322,18 +334,22 @@ function handleKeydown(event: KeyboardEvent) {
 
 /** 群聊中输入 @ 唤起成员选择 */
 function detectMentionTrigger() {
+  // 只有群聊与部门群能 @ 人；编辑已发出的消息时不唤起
   if (!isGroupLike.value || isEditing.value) {
     return
   }
   const textarea = textInputRef.value?.el
   const pos = textarea?.selectionStart ?? draft.value.length
+  // 光标前刚打出 @：记下它的位置，选中成员时从这里替换
   if (pos > 0 && draft.value[pos - 1] === '@') {
     mentionAtIndex = pos - 1
     showMentionPicker.value = true
   }
 }
 
+/** 取当前会话的成员名单（不含本人），同一会话只取一次 */
 async function loadMentionMembers() {
+  // 已有名单或正在取：不重复请求
   if (mentionMembers.value.length || mentionLoading.value) {
     return
   }
@@ -349,6 +365,7 @@ async function loadMentionMembers() {
     mentionMembers.value = members.filter(member => member.userId !== me)
   }
   catch {
+    // 取不到就留空名单，下次打开再取
     mentionMembers.value = []
   }
   finally {
@@ -379,12 +396,14 @@ function focusFirstMentionRow() {
 function insertMention(member: ChatMemberItem) {
   const textarea = textInputRef.value?.el
   const caret = textarea?.selectionStart ?? draft.value.length
+  // 打 @ 唤起的从那个 @ 开始替换，点工具条唤起的插在光标处
   const start = mentionAtIndex !== null && mentionAtIndex < caret && draft.value[mentionAtIndex] === '@'
     ? mentionAtIndex
     : caret
   const name = member.userName || member.userId
   textarea?.focus()
   draft.value = `${draft.value.slice(0, start)}@${name} ${draft.value.slice(caret)}`
+  // 记下名字对应的用户，发送时据此得出提及名单
   mentionDrafts.set(name, member.userId)
   chatStore.setDraft(props.conversationId, draft.value)
   void nextTick(() => {
@@ -399,6 +418,7 @@ function insertEmoji(emoji: string) {
     return
   }
   const textarea = textInputRef.value?.el
+  // 有选中内容时用表情替换它
   const start = textarea?.selectionStart ?? draft.value.length
   const end = textarea?.selectionEnd ?? draft.value.length
   draft.value = draft.value.slice(0, start) + emoji + draft.value.slice(end)
@@ -412,9 +432,11 @@ function insertEmoji(emoji: string) {
   })
 }
 
+/** 发送：编辑态保存改动；否则先传附件、图片与文件各发一条，最后发正文 */
 async function handleSendText() {
   const content = trimmedDraft.value
   const attachments = pendingAttachments.value
+  // 没有可发的内容，或上一次还没发完
   if ((!content && !attachments.length) || sending.value) {
     return
   }
@@ -431,6 +453,7 @@ async function handleSendText() {
     sending.value = true
     try {
       await chatStore.editMessage(props.conversationId, chatStore.editTarget.messageId, content)
+      // 改好了：正文框换回编辑之前的草稿
       draft.value = chatStore.getDraft(props.conversationId)
     }
     catch (error) {
@@ -478,6 +501,7 @@ async function handleSendText() {
     if (!content) {
       return
     }
+    // 阶段三：先取出回复与提及，再清空输入区，最后发正文
     const replyPreview = buildReplyPreview()
     const replyToMessageId = replyTarget.value?.messageId ?? null
     const mentionedUserIds = collectMentionIds(content)
@@ -501,10 +525,12 @@ async function handleSendText() {
   }
 }
 
+/** 退出编辑态；正文框随 isEditing 的监听恢复成草稿 */
 function cancelEdit() {
   chatStore.editTarget = null
 }
 
+/** 取消回复，收起引用条 */
 function cancelReply() {
   chatStore.replyTarget = null
 }
@@ -518,6 +544,7 @@ const voiceElapsedText = computed(() => {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 })
 
+/** 进入语音面板，开始在窗口上听空格与 Esc */
 function enterVoiceMode(): void {
   voiceMode.value = true
   // 面板接管键盘，输入框留着焦点会让空格打进草稿
@@ -526,6 +553,7 @@ function enterVoiceMode(): void {
   window.addEventListener('keyup', handleVoiceKeyup)
 }
 
+/** 退出语音面板：丢弃没录完的、停止听键盘；组件卸载时也走这里 */
 function exitVoiceMode(): void {
   voice.cancel()
   voiceMode.value = false
@@ -591,11 +619,13 @@ function handleOrbLeave(): void {
   }
 }
 
+/** 语音面板的按键：Esc 退出，按住空格开始录音 */
 function handleVoiceKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     exitVoiceMode()
     return
   }
+  // 按住不放会连着触发，只认第一次
   if (event.code !== 'Space' || event.repeat) {
     return
   }
@@ -604,6 +634,7 @@ function handleVoiceKeydown(event: KeyboardEvent): void {
   void startTalking()
 }
 
+/** 松开空格：停止录音并发送 */
 function handleVoiceKeyup(event: KeyboardEvent): void {
   if (event.code !== 'Space') {
     return
@@ -619,6 +650,7 @@ async function uploadPending(attachments: PendingAttachment[]) {
   uploadingPercent.value = 0
   try {
     for (const [index, attachment] of attachments.entries()) {
+      // 逐个上传；进度按「已传完的个数 + 当前这个的百分比」折算成整批的
       const uploaded = await getChatApi().uploadAttachment(attachment.file, (percent) => {
         uploadingPercent.value = Math.round(((index + percent / 100) / attachments.length) * 100)
       })
@@ -627,6 +659,7 @@ async function uploadPending(attachments: PendingAttachment[]) {
         fileName: uploaded.fileName,
         fileSize: uploaded.fileSize,
       }
+      // 图片与文件分开收：发送时各合成一条消息
       ;(attachment.messageType === 'Image'
         ? images
         : files).push(entry)
@@ -651,6 +684,7 @@ function clearPendingAttachments() {
 /** 暂存到待发列表，发送时才上传 */
 function addAttachments(files: File[], forcedType?: ChatMessageType) {
   for (const file of files) {
+    // 没指定类型的（粘贴、拖放）按内容类型分图片与文件
     const messageType = forcedType ?? (file.type.startsWith('image/')
       ? 'Image'
       : 'File')
@@ -665,6 +699,7 @@ function addAttachments(files: File[], forcedType?: ChatMessageType) {
   }
 }
 
+/** 移除一个待发附件，图片的本地预览一并释放 */
 function removeAttachment(id: number) {
   const target = pendingAttachments.value.find(attachment => attachment.id === id)
   if (target?.previewUrl) {
@@ -673,9 +708,11 @@ function removeAttachment(id: number) {
   pendingAttachments.value = pendingAttachments.value.filter(attachment => attachment.id !== id)
 }
 
+/** 从选文件的框里选了一个：暂存待发 */
 function handlePickedFile(event: Event, messageType: ChatMessageType) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
+  // 先清空输入框：下次选同一个文件才会再触发 change
   input.value = ''
   if (!file) {
     return
@@ -685,6 +722,7 @@ function handlePickedFile(event: Event, messageType: ChatMessageType) {
 
 /** 剪贴板带文件（截图、复制的文件）时暂存待发，纯文本走默认粘贴 */
 function handlePaste(event: ClipboardEvent) {
+  // 编辑态只能改正文，不收附件
   if (isEditing.value) {
     return
   }

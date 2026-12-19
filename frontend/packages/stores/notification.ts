@@ -57,10 +57,12 @@ export const useNotificationStore = defineStore('notification', () => {
     mentionedItems.value.filter(needsAttention),
   )
 
+  /** 换上新取到的通知列表 */
   function setItems(list: NotificationItem[]) {
     items.value = list
   }
 
+  /** 本地把一条记成已读；要确认而没确认的仍算需要关注 */
   function markItemRead(id: string) {
     const item = items.value.find(n => n.basicId === id)
     if (item) {
@@ -69,6 +71,7 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   }
 
+  /** 本地把一条记成已确认，没读过的同时算已读 */
   function markItemConfirmed(id: string) {
     const item = items.value.find(n => n.basicId === id)
     if (item) {
@@ -78,6 +81,7 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   }
 
+  /** 本地把未读的全部记成已读；要确认的不会因此算确认过 */
   function markAllRead() {
     items.value.forEach((n) => {
       if (n.notificationStatus === NotificationStatusEnum.Unread) {
@@ -87,10 +91,12 @@ export const useNotificationStore = defineStore('notification', () => {
     })
   }
 
+  /** 新通知放到最前 */
   function prependItem(item: NotificationItem) {
     items.value.unshift(item)
   }
 
+  /** 清空列表与加载态 */
   function $reset() {
     items.value = []
     loading.value = false

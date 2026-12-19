@@ -15,6 +15,7 @@ const SKIP = new Set(['node_modules', 'dist', 'tests'])
 const PX = /(?<![\w-])(-?\d+(?:\.\d+)?)px\b/g
 const update = process.argv.includes('--update')
 
+/** 目录下要计数的 .css、.vue 与 .ts，逐层往下；跳过依赖、产物、测试与类型声明 */
 function files(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(entry.name) || entry.name.startsWith('.'))
@@ -31,12 +32,14 @@ function files(dir, out = []) {
 /** 去掉注释：块注释与 HTML 注释，脚本里另去掉行注释（`//` 前面是行首或空白与标点，不碰 URL 里的 `//`） */
 function stripComments(source, file) {
   let body = source.replace(/\/\*[\s\S]*?\*\//g, '')
+  // 样式文件没有行注释，双斜杠只会出现在 URL 里
   if (file.endsWith('.css'))
     return body
   body = body.replace(/<!--[\s\S]*?-->/g, '')
   return body.replace(/(^|[\s;{}(,])\/\/.*$/gm, '$1')
 }
 
+/** 这个数字算不算裸 px：不超过 2 的（描边与发丝线）和 9999（胶囊圆角）不算 */
 function counts(value) {
   const n = Math.abs(Number(value))
   return n > 2 && n !== 9999

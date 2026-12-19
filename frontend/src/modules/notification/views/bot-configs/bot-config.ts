@@ -61,6 +61,7 @@ export interface BotConfigForm {
   remark: string
 }
 
+/** 新建时的表单：缺省钉钉、启用 */
 export function emptyBotConfigForm(): BotConfigForm {
   return {
     id: null,
@@ -110,6 +111,7 @@ export function botConfigProblems(t: Translate, form: BotConfigForm): FieldProbl
   }
 }
 
+/** 去掉首尾空白，空的写成 null */
 function blankToNull(value: string): null | string {
   return value.trim() || null
 }

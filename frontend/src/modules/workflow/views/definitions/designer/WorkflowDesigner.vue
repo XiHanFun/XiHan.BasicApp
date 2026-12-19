@@ -132,8 +132,10 @@ const designerSettings = useDesignerSettings('workflow.definitions', FLOW_DESIGN
 const { ready: settingsReady } = designerSettings
 const groupTexts = computed(() => xihanWorkflowTexts(locale.value))
 
+/** 给设计器装上扩展，连同物料分组与属性分组的展示名 */
 function applyExtensions(designer: XhFlowDesigner) {
   designer.extensions = extensions.value
+  // 后端的分类名排在后面，同名分组以它为准
   designer.paletteGroupLabels = {
     ...groupTexts.value?.categories,
     ...categoryNames.value,
@@ -141,6 +143,7 @@ function applyExtensions(designer: XhFlowDesigner) {
   designer.propertyGroupLabels = groupTexts.value?.groups
 }
 
+// 语言、审批业务或发布问题变了，扩展随之换新；设计器还没挂上时由下面挂上那一步装
 watch([extensions, groupTexts, categoryNames], () => {
   if (designerRef.value)
     applyExtensions(designerRef.value)
@@ -173,12 +176,15 @@ watch(designerRef, (designer) => {
     designer.schema = schema.value
 }, { flush: 'post' })
 
+// 宿主给了另一份定义就重新读入
 watch(() => props.initialJson, json => load(json))
 
+/** 跟上设计器里此刻的流程定义 */
 function onSchemaChange(event: Event) {
   schema.value = (event as FlowDesignerEventMap['schema-change']).detail.schema
 }
 
+/** 跟上设计器里有没有未保存的修改 */
 function onDirtyChange(event: Event) {
   dirty.value = (event as FlowDesignerEventMap['dirty-change']).detail.dirty
 }
@@ -186,6 +192,7 @@ function onDirtyChange(event: Event) {
 /** 设计的都是库里已有的草稿，没改过就是已保存 */
 const saved = computed(() => !dirty.value)
 
+/** 标题显示的流程名称与编码 */
 const identity = computed(() => {
   const data = schema.value?.data
   return {
@@ -233,6 +240,7 @@ function applyFormSettings(settings: FormSettings) {
   if (!designer || !source)
     return
   try {
+    // 走设计器的命令，才进撤销栈
     designer.execute([
       {
         type: 'replaceDocument',
@@ -247,6 +255,7 @@ function applyFormSettings(settings: FormSettings) {
   }
 }
 
+/** 把弹窗里的引擎定义读进画布，写错了提示原因、弹窗留着可改 */
 function applyJsonToCanvas() {
   if (load(jsonText.value)) {
     jsonVisible.value = false

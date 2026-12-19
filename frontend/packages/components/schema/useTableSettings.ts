@@ -205,6 +205,7 @@ export function useTableSettings(
   /** 从 localStorage 恢复 */
   function restore() {
     const persisted = storage.get<PersistedTableSettings>(storageKey)
+    // 没存过就用默认设置
     if (!persisted) {
       columns.value = buildDefault()
       return
@@ -258,6 +259,7 @@ export function useTableSettings(
   const defaultSorts = computed<TableDefaultSort[]>(() =>
     columns.value.filter(c => c.sort).map(c => ({ field: c.key, order: c.sort! })))
 
+  /** 显示或隐藏一列 */
   function toggleVisible(key: string, value: boolean) {
     const target = columns.value.find(c => c.key === key)
     if (target) {
@@ -265,6 +267,7 @@ export function useTableSettings(
     }
   }
 
+  /** 固定一列到左或右；不给方向即取消固定 */
   function setFixed(key: string, fixed?: 'left' | 'right') {
     const target = columns.value.find(c => c.key === key)
     if (target) {
@@ -272,6 +275,7 @@ export function useTableSettings(
     }
   }
 
+  /** 设一列的宽度；不给或不是正数即恢复自动 */
   function setWidth(key: string, width?: number) {
     const target = columns.value.find(c => c.key === key)
     if (target) {
@@ -318,6 +322,7 @@ export function useTableSettings(
         : undefined
   }
 
+  /** 把一列挪到新位置；越界不动 */
   function move(fromIndex: number, toIndex: number) {
     if (fromIndex < 0 || toIndex < 0 || fromIndex >= columns.value.length || toIndex >= columns.value.length) {
       return
@@ -334,6 +339,7 @@ export function useTableSettings(
     density.value = value
   }
 
+  /** 全部恢复默认，保存之后才落库 */
   function resetDefault() {
     // buildDefault 不含 sort，列重建后 defaultSorts 计算属性自然清空
     columns.value = buildDefault()

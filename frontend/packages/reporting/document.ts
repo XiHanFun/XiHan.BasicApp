@@ -28,6 +28,7 @@ export class ReportFormatError extends Error {
   }
 }
 
+/** 是不是普通对象（null 与数组不算） */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -49,6 +50,7 @@ export function parseReportJson(json: string, reportCode?: string): ReportDocume
   catch (error) {
     throw new ReportFormatError(`${subject} is not valid JSON.`, reportCode, { cause: error })
   }
+  // 版本、数据集清单与主体都对得上才算当前格式
   if (!isRecord(value) || value.schemaVersion !== REPORT_SCHEMA_VERSION || !Array.isArray(value.datasets) || !isRecord(value.body))
     throw new ReportFormatError(`${subject} is not a schema version ${REPORT_SCHEMA_VERSION} report definition.`, reportCode)
   return value as unknown as ReportDocument
@@ -86,8 +88,10 @@ export interface NewReportInit {
 /** 明细表的起点列数：太多列一开始就挤，其余在设计器里拖进来 */
 const STARTER_COLUMNS = 6
 
+/** 按主体类型铺好新报表的起点，其余在设计器里改 */
 function starterBody(init: NewReportInit): ReportBody {
   const info = init.dataset
+  // 看板，或没给数据集：一块空看板
   if (init.bodyType === 'Dashboard' || !info) {
     return {
       type: 'dashboard',
@@ -95,11 +99,13 @@ function starterBody(init: NewReportInit): ReportBody {
       cards: [],
     }
   }
+  // 其余主体都取这个数据集，参数绑到同名的报表参数
   const binding = {
     dataset: info.code,
     parameters: datasetBindings(info),
   }
   const fields = info.fields
+  // 分组报表：第一个字段作分组，后面几个作列
   if (init.bodyType === 'Group') {
     const [first, ...rest] = fields
     return {
@@ -113,6 +119,7 @@ function starterBody(init: NewReportInit): ReportBody {
       columns: rest.slice(0, STARTER_COLUMNS).map(field => ({ id: field.name, field: field.name })),
     }
   }
+  // 交叉表：第一个文本字段作行，先数行数，列留给使用者加
   if (init.bodyType === 'Crosstab') {
     const first = fields.find(field => field.type === 'string') ?? fields[0]
     return {
@@ -129,6 +136,7 @@ function starterBody(init: NewReportInit): ReportBody {
       ],
     }
   }
+  // 明细表：前几个字段作列
   return {
     type: 'table',
     ...binding,

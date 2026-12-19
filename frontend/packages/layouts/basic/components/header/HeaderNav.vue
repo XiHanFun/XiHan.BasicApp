@@ -49,6 +49,7 @@ const shouldShowBreadcrumb = computed(() => {
   return true
 })
 
+/** 没带图标集前缀的按 lucide 认，空的原样返回 */
 function resolveIcon(icon: string) {
   if (!icon)
     return icon
@@ -57,6 +58,7 @@ function resolveIcon(icon: string) {
     : `lucide:${icon}`
 }
 
+/** 是不是最后一级（当前页）；后面没有别的层级时首页就是最后一级 */
 function isLast(isHome: boolean, index?: number): boolean {
   if (isHome)
     return props.breadcrumbs.length === 0

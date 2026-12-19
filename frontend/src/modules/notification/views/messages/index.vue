@@ -47,13 +47,16 @@ const smsPageRef = ref<SchemaPageInstance | null>(null)
 /** 页面本身由邮件记录的读权限放行；短信记录另有读权限，没有就只显示邮件 */
 const canReadSms = computed(() => auth.can('notification.sms.read'))
 
+/** 重新取指定标签页的列表，另一种记录不动 */
 function reload(tab: MessageTab) {
   void (tab === 'email'
     ? emailPageRef
     : smsPageRef).value?.reload()
 }
 
+/** 邮件列表的行：SchemaPage 边界放宽了类型，按邮件记录取用 */
 const asEmail = (row: object) => row as EmailRecordRow
+/** 短信列表的行：同上，按短信记录取用 */
 const asSms = (row: object) => row as SmsRecordRow
 
 const statusOptions = computed<SelectOption[]>(() => STATUSES.map(status => ({
@@ -61,12 +64,14 @@ const statusOptions = computed<SelectOption[]>(() => STATUSES.map(status => ({
   value: status,
 })))
 
+/** 布尔值显示成是 / 否 */
 function yesNo(value: boolean): string {
   return value
     ? t('common.statuses.yes')
     : t('common.statuses.no')
 }
 
+/** 发送状态的标签，邮件与短信共用一套状态 */
 function statusTag(row: { status: EmailRecordRow['status'] }) {
   return renderTag(sendStatusLabel(t, row.status), sendStatusTone(row.status))
 }
@@ -390,21 +395,25 @@ const smsSchema = computed<PageSchema>(() => ({
   ],
 }))
 
+/** 邮件列表的操作全是行操作，带上记录种类交给共用的处理 */
 function onEmailAction(payload: SchemaActionPayload) {
   if (payload.row)
     void handleAction('email', payload.key, asEmail(payload.row).id)
 }
 
+/** 短信列表的操作，同样交给共用的处理 */
 function onSmsAction(payload: SchemaActionPayload) {
   if (payload.row)
     void handleAction('sms', payload.key, asSms(payload.row).id)
 }
 
+/** 邮件与短信共用的行操作：看详情、重发、取消、删除；能不能点已由各操作的 visible 按状态挡过 */
 async function handleAction(tab: MessageTab, key: string, id: string) {
   switch (key) {
     case 'detail':
       await openDetail(tab, id)
       break
+    // 重发与取消只改排队状态，真正发送由后台作业做，所以提示的是重新排队
     case 'resend':
       await runAction(tab, () => resendRecord(tab, id), tab === 'email'
         ? t('notification.messages.msg_email_requeued')
@@ -423,6 +432,7 @@ async function handleAction(tab: MessageTab, key: string, id: string) {
   }
 }
 
+/** 执行一个写操作：成功与失败各给一句提示，最后都刷新列表 */
 async function runAction(tab: MessageTab, action: () => Promise<unknown>, success: string, failure: string) {
   try {
     await action()
@@ -444,13 +454,16 @@ const detailTab = ref<MessageTab>('email')
 const currentEmail = ref<EmailRecordRow | null>(null)
 const currentSms = ref<SmsRecordRow | null>(null)
 
+/** 打开详情抽屉并取完整记录（邮件与短信共用） */
 async function openDetail(tab: MessageTab, id: string) {
+  // 先清掉上一条再打开，加载中不会看到别的记录的内容
   detailTab.value = tab
   currentEmail.value = null
   currentSms.value = null
   detailVisible.value = true
   detailLoading.value = true
   try {
+    // 两种记录来自不同接口，内容按 detailTab 显示
     if (tab === 'email')
       currentEmail.value = await emailsApi.get({ id })
     else
@@ -466,10 +479,12 @@ async function openDetail(tab: MessageTab, id: string) {
   }
 }
 
+/** 关联业务的显示：业务类型 / 业务 ID，缺的用短横 */
 function businessRef(type: null | string | undefined, id: null | string | undefined): string {
   return `${type || '-'} / ${id || '-'}`
 }
 
+/** 发送人 -> 接收人的显示，系统发送或没有对应用户的用短横 */
 function userRef(sender: null | string | undefined, receiver: null | string | undefined): string {
   return `${sender || '-'} -> ${receiver || '-'}`
 }

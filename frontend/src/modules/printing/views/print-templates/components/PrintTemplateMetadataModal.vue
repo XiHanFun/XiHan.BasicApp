@@ -41,6 +41,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const form = ref<PrintTemplateFormModel>(createDefaultPrintTemplateForm())
+/** 每次打开加一，表单组件随之重建 */
 const formKey = ref(0)
 const saving = ref(false)
 const complete = computed(() => isPrintTemplateFormComplete(form.value))
@@ -80,10 +81,12 @@ async function save(): Promise<void> {
       ? await printTemplates.update(toPrintTemplateUpdateInput(props.detail, form.value, props.detail.templateJson, context))
       : await printTemplates.create(toPrintTemplateCreateInput(form.value, JSON.stringify(createEmptyPrintDocument()), context))
     toast.success(t('printing.print_templates.save_success'))
+    // 先关弹窗再通知：新建的接着打开设计器，两个弹窗不叠着
     emit('update:show', false)
     emit('saved', saved, created)
   }
   catch (error) {
+    // 失败时弹窗不关，填好的内容还在，改完可以再提交
     toast.danger((error as Error).message || t('printing.print_templates.save_failed'))
   }
   finally {

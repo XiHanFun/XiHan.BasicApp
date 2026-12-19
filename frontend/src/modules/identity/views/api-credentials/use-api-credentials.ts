@@ -23,6 +23,7 @@ export const API_CREDENTIAL_QUERY: PageQueryMapping = {
   filters: { isEnabled: 'eq', userId: 'eq' },
 }
 
+/** SchemaPage 的资源：分页与提交到导出中心 */
 export function apiCredentialsResource(): SchemaResource<ApiCredentialRow> {
   return {
     page: async params => toSchemaPageResult(await apiCredentials.list(toPageRequest(params, API_CREDENTIAL_QUERY)), params),

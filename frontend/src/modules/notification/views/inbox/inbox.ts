@@ -28,6 +28,7 @@ export interface InboxQuery {
 /** 列表请求：类型精确匹配、待处理走 `pending eq true`，按发布时间倒序（后端缺省） */
 export function inboxRequest(query: InboxQuery, size: number = INBOX_PAGE_SIZE): RequestOf<'inbox.list'> {
   const filters: NonNullable<RequestOf<'inbox.list'>['filters']> = []
+  // 没选类型、范围是全部时不加条件
   if (query.type)
     filters.push({ field: 'notificationType', operator: 'eq', value: query.type })
   if (query.scope === 'pending')
@@ -40,6 +41,7 @@ export function inboxRequest(query: InboxQuery, size: number = INBOX_PAGE_SIZE):
   }
 }
 
+/** 取一页收件箱 */
 export function loadInbox(query: InboxQuery): Promise<InboxPage> {
   return inboxApi.list(inboxRequest(query))
 }
@@ -49,6 +51,7 @@ export async function loadPending(): Promise<InboxItem[]> {
   return (await inboxApi.list(inboxRequest({ type: null, scope: 'pending', page: 1 }, PENDING_SAMPLE_SIZE))).items
 }
 
+/** 是否还没读 */
 export function isUnread(item: Pick<InboxItem, 'status'>): boolean {
   return item.status === 'Unread'
 }
@@ -63,6 +66,7 @@ export function needsAttention(item: Pick<InboxItem, 'confirmedAt' | 'needConfir
   return isUnread(item) || isUnconfirmed(item)
 }
 
+/** 数出未读与待确认各有几条；一条可以两边都算 */
 export function inboxCounts(items: readonly InboxItem[]): { unread: number, confirm: number } {
   return { unread: items.filter(isUnread).length, confirm: items.filter(isUnconfirmed).length }
 }
@@ -100,6 +104,7 @@ export async function deleteItem(id: string): Promise<void> {
   }))
 }
 
+/** 确认一条要求确认的通知，后端同时记成已读 */
 export async function confirmItem(id: string): Promise<void> {
   await inboxApi.confirm({ id })
 }
@@ -122,15 +127,18 @@ export function resolveLink(link: null | string | undefined): { kind: 'external'
   const value = link?.trim()
   if (!value)
     return null
+  // 站内路径走路由；`//` 开头是省略协议的外站地址，不算站内
   if (value.startsWith('/') && !value.startsWith('//'))
     return { kind: 'route', path: value }
   try {
+    // 剩下的按绝对地址解析，只放行 http 与 https
     const url = new URL(value)
     return url.protocol === 'http:' || url.protocol === 'https:'
       ? { kind: 'external', url: url.href }
       : null
   }
   catch {
+    // 解析不了就不是链接
     return null
   }
 }

@@ -29,6 +29,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+/** 把条件填成「办理结果等于它」，并当场提交成一步可撤销的修改 */
 function fill(outcome: string) {
   emit('update:value', `outcome == '${outcome}'`)
   emit('commit')
