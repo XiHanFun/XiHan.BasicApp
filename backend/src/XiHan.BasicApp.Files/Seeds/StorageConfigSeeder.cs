@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Files.Seeds;
 /// 写入平台的缺省存储配置 <c>local-default</c>
 /// </summary>
 /// <remarks>
-/// 本地目录、桶 <c>files</c>。编码不存在才写入，之后由运营维护
+/// 本地目录、桶 <c>files</c>。只在从没写过时写入，之后由运营维护：改过的保持原样，删掉的不再长回来
 /// </remarks>
 /// <param name="service">配置服务</param>
 public sealed class StorageConfigSeeder(StorageConfigService service) : ISeeder
@@ -33,8 +33,8 @@ public sealed class StorageConfigSeeder(StorageConfigService service) : ISeeder
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        // 平台已有这条编码就不碰，运营改过的保持原样
-        if ((await service.FindByCodeAsync(TenantIds.Platform, LocalDefault, context.CancellationToken).ConfigureAwait(false)).HasValue)
+        // 写过就不再碰，已删除的也算：再建一条会抢走运营改设的缺省，上传随之换了地方
+        if (await service.EverCreatedAsync(TenantIds.Platform, LocalDefault, context.CancellationToken).ConfigureAwait(false))
         {
             return Result.Success();
         }

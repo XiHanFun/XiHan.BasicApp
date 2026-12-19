@@ -90,6 +90,16 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     }
 
     /// <summary>
+    /// 这个编码的配置有没有建过
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="code">编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有这个编码的配置为真，已删除的也算</returns>
+    public async Task<bool> EverCreatedAsync(string owner, string code, CancellationToken cancellationToken)
+        => await configs.CountAsync(EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => c.OwnerTenantId == owner && c.Code == code)) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false) > 0;
+
+    /// <summary>
     /// 一批配置（列副本时补配置的编码与名称）
     /// </summary>
     /// <param name="ids">配置 ID</param>

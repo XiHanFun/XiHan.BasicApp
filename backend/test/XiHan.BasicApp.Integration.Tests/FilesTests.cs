@@ -452,6 +452,21 @@ public sealed class FilesTests : IDisposable
         Assert.Equal("FILES_NOTFOUND_002", (await SendAsync(server, HttpMethod.Get, $"/api/storage-configs/{localDefault}", null, tenant)).Body.GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task DeletedLocalDefault_IsNotSeededAgain_NorTakesTheDefaultBack()
+    {
+        var (server, platform, _) = await StartAsync();
+        await using var running = server;
+        var localDefault = Assert.Single(await ListAsync(server, "storage-configs", platform)).GetProperty("id").GetString()!;
+        await SendAsync(server, HttpMethod.Post, "/api/storage-configs", """{"code":"archive","name":"Archive","type":"Local","bucket":"archive","isDefault":true}""", platform);
+        Assert.Empty((await SendAsync(server, HttpMethod.Delete, $"/api/storage-configs?ids={localDefault}", null, platform)).Body.GetProperty("failed").EnumerateArray());
+
+        // 重启时种子再跑一遍：不重建，缺省还是运营设的那条
+        await server.RunSeedersAsync();
+        var remaining = Assert.Single(await ListAsync(server, "storage-configs", platform));
+        Assert.Equal(("archive", true), (remaining.GetProperty("code").GetString(), remaining.GetProperty("isDefault").GetBoolean()));
+    }
+
     /// <summary>
     /// S3 兼容存储的条件写入开关（真实服务，<see cref="S3TestService.Variable"/> 没设即跳过）
     /// </summary>
