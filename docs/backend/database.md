@@ -253,7 +253,7 @@ var rows = await query.ToStablePageAsync(request.Page, total, context.Cancellati
 
 | 用例 | 库 |
 | --- | --- |
-| 绝大多数集成测试 | SQLite 临时库，经 `BasicAppTestServer` 走完整管道 |
+| 绝大多数集成测试 | SQLite 临时库（WAL 日志模式，提交时不挡住读取），经 `BasicAppTestServer` 走完整管道 |
 | PostgreSQL 用例（两库冒烟、从库读主库、并发发号、Provider 一致性、表结构升级等） | 读环境变量 `XIHAN_TEST_POSTGRES`（服务器级连接串，不含库名），测试自建临时库；没设置即跳过 |
 | 整套换一种库跑 | 环境变量 `XIHAN_TEST_DB` 设为 `postgresql`、`mysql`、`sqlserver` 或 `oracle`，每个用例在 `XIHAN_TEST_POSTGRES`、`XIHAN_TEST_MYSQL`、`XIHAN_TEST_SQLSERVER`、`XIHAN_TEST_ORACLE` 指向的服务器上建临时库（Oracle 是临时用户，连接账号要能建用户）；选了库却没配服务器即失败，不悄悄退回 SQLite。直接用 SQLite 语句准备数据的用例固定在 SQLite 上 |
 
