@@ -5,10 +5,12 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_LOCK_CHANGED_EVENT } from '~/composables/session-lock'
 import { destroyAllSignalRConnections } from '~/composables/useSignalR'
-import { LOCK_STATE_KEY, LOGIN_PATH, TABS_LIST_KEY } from '~/constants'
+import { FAVORITES_KEY, LOCK_STATE_KEY, LOGIN_PATH, TABS_LIST_KEY } from '~/constants'
 import { configureRequest } from '~/request'
+import { useAppStore } from '~/stores/app'
 import { registerAppContext } from '~/stores/app-context'
 import { oauthChallengeUrl, takeIdentitySwitchedMarker, takeOAuthPending, useAuthStore } from '~/stores/auth'
+import { useFavoritesStore } from '~/stores/favorites'
 import { resetPreferenceBackendSync } from '~/stores/helpers'
 import { relaunchApp } from '~/stores/relaunch'
 import { useSplitViewStore } from '~/stores/split-view'
@@ -642,6 +644,42 @@ describe('auth store', () => {
   })
 })
 
+describe('模仿登录换身份时的收藏夹', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    sessionStorage.clear()
+    // 同步开关由偏好注册表读，建一个新的让它指到这次的 store
+    useAppStore()
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    registerAppContext({
+      apis: {
+        impersonationApi: {
+          start: vi.fn(async () => ({
+            ...session('b-1', 'r-2'),
+            sessionId: 's-2',
+          })),
+        },
+      } as unknown as AppContextApis,
+    })
+    useFavoritesStore().add({ key: '/ai/providers', title: 'x', path: '/ai/providers' })
+  })
+
+  it('开着收藏夹同步：本机那份随身份一起换掉，不会存进对方的账号', async () => {
+    await useAuthStore().startImpersonation({ targetUserId: 'u-2', reason: 'r' })
+
+    expect(localStorage.getItem(FAVORITES_KEY)).toBeNull()
+  })
+
+  it('关着收藏夹同步：本机那份是唯一的副本，留着', async () => {
+    useAppStore().setFavoritesSyncEnabled(false)
+
+    await useAuthStore().startImpersonation({ targetUserId: 'u-2', reason: 'r' })
+
+    expect(localStorage.getItem(FAVORITES_KEY)).not.toBeNull()
+  })
+})
+
 describe('退出登录的本地清理', () => {
   let replace: ReturnType<typeof vi.fn>
   let order: string[]
@@ -716,6 +754,28 @@ describe('退出登录的本地清理', () => {
     expect(localStorage.getItem(LOCK_STATE_KEY)).toBeNull()
     expect(lockChanged).toHaveBeenCalledOnce()
     expect(resetPreferenceBackendSync).toHaveBeenCalledOnce()
+  })
+
+  it('收藏夹一起清掉：下一个登录的人看不到上一个人的收藏', async () => {
+    const favorites = useFavoritesStore()
+    favorites.add({ key: '/ai/providers', title: 'x', path: '/ai/providers' })
+    expect(localStorage.getItem(FAVORITES_KEY)).not.toBeNull()
+
+    await useAuthStore().logout()
+
+    expect(favorites.favorites).toEqual([])
+    expect(localStorage.getItem(FAVORITES_KEY)).toBeNull()
+  })
+
+  it('关着收藏夹同步：本机那份是唯一的副本，退出后再登录还在', async () => {
+    useAppStore().setFavoritesSyncEnabled(false)
+    const favorites = useFavoritesStore()
+    favorites.add({ key: '/ai/providers', title: 'x', path: '/ai/providers' })
+
+    await useAuthStore().logout()
+
+    expect(favorites.favorites.map(item => item.path)).toEqual(['/ai/providers'])
+    expect(localStorage.getItem(FAVORITES_KEY)).not.toBeNull()
   })
 
   it('模仿之后权限没装载成就退出：身份切换标记留给下一次水合，不拿上一身份的偏好播种', async () => {

@@ -15,7 +15,8 @@ import { endpointUrl } from '~/request'
 import { getPasskey } from '~/utils'
 import { useAccessStore } from './access'
 import { useAppContext } from './app-context'
-import { resetPreferenceBackendSync } from './helpers'
+import { useFavoritesStore } from './favorites'
+import { isFavoritesSyncEnabled, resetPreferenceBackendSync } from './helpers'
 import { relaunchApp } from './relaunch'
 import { useSplitViewStore } from './split-view'
 import { useTabbarStore } from './tabbar'
@@ -569,6 +570,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * 收藏属于这个人：退出、换身份时清掉本机那份，新身份从后端取自己的
+   * 关着同步时本机这份没有别的副本，清了就找不回来，也不会写进新身份，留着
+   */
+  function resetSyncedFavorites(): void {
+    if (isFavoritesSyncEnabled())
+      useFavoritesStore().$reset()
+  }
+
+  /**
    * 退出时清掉属于这个人的本地状态，下一个登录的人不该看到
    * 菜单路由不在这里卸：守卫下次装载前先卸掉上一份
    */
@@ -576,6 +586,7 @@ export const useAuthStore = defineStore('auth', () => {
     useAccessStore().$reset()
     useTabbarStore().$reset()
     useSplitViewStore().close()
+    resetSyncedFavorites()
     clearSessionStorage()
     // 锁屏标记在 localStorage（跨标签页共享），不清会让重新登录后仍卡在锁屏；
     // 走 clearLockState 而非直接删键：它广播变更，本标签页的遮罩当场收起（storage 事件只通知其他标签页）
@@ -689,6 +700,7 @@ export const useAuthStore = defineStore('auth', () => {
       announceContextChange()
       // 偏好属于人：上一身份还没发出去的回写不能带着新令牌写进新身份
       resetPreferenceBackendSync()
+      resetSyncedFavorites()
       try {
         sessionStorage.setItem(IDENTITY_SWITCHED_KEY, '1')
       }

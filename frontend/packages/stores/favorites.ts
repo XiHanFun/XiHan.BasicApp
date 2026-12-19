@@ -47,6 +47,8 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
   const ready = ref(!isFavoritesSyncEnabled())
   let inflight: Promise<void> | null = null
   let saveTimer: ReturnType<typeof setTimeout> | null = null
+  /** 第几份收藏：复位一次加一，之前发出的拉取回来时据此认出已经作废 */
+  let generation = 0
 
   const count = computed(() => favorites.value.length)
 
@@ -173,11 +175,12 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
     if (inflight) {
       return inflight
     }
+    const current = generation
     const binding = bindSyncedSetting<FavoriteItem[]>(
       { enabled: isFavoritesSyncEnabled, load: loadRemote },
       {
-        // 空数组也是用户存下的（收藏全删了），同样采用
-        accept: (value): value is FavoriteItem[] => Array.isArray(value),
+        // 空数组也是用户存下的（收藏全删了），同样采用；拉取期间退出过就是上一个人的，不采用
+        accept: (value): value is FavoriteItem[] => current === generation && Array.isArray(value),
         apply: (list) => {
           favorites.value = list
         },
@@ -185,12 +188,17 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
       },
       {
         onReady: () => {
-          ready.value = true
+          if (current === generation) {
+            ready.value = true
+          }
         },
       },
     )
     inflight = binding.settled.finally(() => {
-      inflight = null
+      // 复位后去重标记归新的那次拉取，作废的这次不碰
+      if (current === generation) {
+        inflight = null
+      }
     })
     return inflight
   }
@@ -219,6 +227,22 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
     settingSyncRemoteApplied('favorites:remote', i18n.global.t('island.sync.name.favorites'))
   }
 
+  /**
+   * 清掉内存与本机那份，供退出登录、换身份时用，下一个人从后端取自己的
+   * 没到点的保存一并作废，免得带着下一个人的令牌写进他的账号
+   */
+  function $reset(): void {
+    generation += 1
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    inflight = null
+    favorites.value = []
+    ready.value = !isFavoritesSyncEnabled()
+    LocalStorage.remove(FAVORITES_KEY)
+  }
+
   return {
     favorites,
     ready,
@@ -231,5 +255,6 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
     clear,
     hydrate,
     applyRemote,
+    $reset,
   }
 })

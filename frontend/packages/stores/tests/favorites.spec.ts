@@ -563,3 +563,92 @@ describe('ready：开着同步以后端那份为准', () => {
     expect(store.ready).toBe(true)
   })
 })
+
+describe('$reset：退出登录时清掉这个人的收藏', () => {
+  it('内存与本机缓存一起清，就绪回到等后端', async () => {
+    const store = setupStores()
+    store.add(item('/mine'))
+    await store.hydrate()
+    expect(store.ready).toBe(true)
+
+    store.$reset()
+
+    expect(store.favorites).toEqual([])
+    expect(readLocal()).toBeNull()
+    expect(store.ready).toBe(false)
+  })
+
+  it('下一个登录的人没有收藏记录：看到的是空的，第一次收藏只存自己的', async () => {
+    vi.useFakeTimers()
+    const store = setupStores()
+    store.add(item('/previous'))
+    store.$reset()
+
+    await store.hydrate()
+    expect(store.favorites).toEqual([])
+    store.add(item('/next'))
+    await vi.advanceTimersByTimeAsync(600)
+
+    expect(saveApi).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(String(saveApi.mock.calls[0]![0].settingValue)).map((x: FavoriteItem) => x.path)).toEqual(['/next'])
+  })
+
+  it('同一账号再登录：从后端取回自己的收藏', async () => {
+    const store = setupStores()
+    store.add(item('/mine'))
+    store.$reset()
+    getApi.mockResolvedValue({
+      scene: 0,
+      settingKey: FAVORITES_SETTING_KEY,
+      settingValue: JSON.stringify([
+        { path: '/mine', title: 'M' },
+      ]),
+    })
+
+    await store.hydrate()
+
+    expect(store.favorites.map(x => x.path)).toEqual(['/mine'])
+    expect(store.ready).toBe(true)
+  })
+
+  it('还没发出去的保存作废，不带着下一个人的令牌写进他的账号', async () => {
+    vi.useFakeTimers()
+    const store = setupStores()
+    store.add(item('/mine'))
+
+    store.$reset()
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(saveApi).not.toHaveBeenCalled()
+  })
+
+  it('退出前发出的拉取迟到了也不采用；下一个人照样自己拉一次', async () => {
+    let answer: (dto: SettingDto) => void = () => {}
+    getApi.mockImplementationOnce(() => new Promise((done) => {
+      answer = done
+    }))
+    const store = setupStores()
+    const previous = store.hydrate()
+    store.$reset()
+    getApi.mockImplementationOnce(() => new Promise(() => {}))
+    void store.hydrate()
+    expect(getApi).toHaveBeenCalledTimes(2)
+
+    answer({
+      scene: 0,
+      settingKey: FAVORITES_SETTING_KEY,
+      settingValue: JSON.stringify([
+        { path: '/previous', title: 'P' },
+      ]),
+    })
+    await previous
+
+    expect(store.favorites).toEqual([])
+    expect(readLocal()).toBeNull()
+    // 这个人的那份还没回来，不能被上一次的结果提前摆出来
+    expect(store.ready).toBe(false)
+    // 上一次的收尾不放开去重：下一个人的拉取还在途
+    void store.hydrate()
+    expect(getApi).toHaveBeenCalledTimes(2)
+  })
+})
