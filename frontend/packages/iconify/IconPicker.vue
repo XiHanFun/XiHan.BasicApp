@@ -81,7 +81,10 @@ async function loadIcons() {
   loading.value = true
   try {
     const names = await loadIconNames(prefix)
-    iconNamesCache[prefix] = names
+    // 空的是没装上（断网、分包加载失败），不记住，下次再试
+    if (names.length) {
+      iconNamesCache[prefix] = names
+    }
     // 等待期间已切到别的图标集：只缓存，不盖掉正在看的列表
     if (activePrefix.value === prefix) {
       iconNames.value = names
