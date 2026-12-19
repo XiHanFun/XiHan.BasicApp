@@ -453,9 +453,9 @@ export function useLayoutShellAdapter() {
     }
   }
 
-  /** 命令面板发来的开合请求：窄屏开合抽屉，其余切换收起并记进偏好 */
+  /** 命令面板发来的折叠 / 展开请求：移动端侧栏是抽屉，开合抽屉；其余宽度切换收起并记进偏好 */
   function handleSidebarToggleRequest() {
-    if (isNarrowScreen.value) {
+    if (isMobile.value) {
       mobileSidebarOpen.value = !mobileSidebarOpen.value
       return
     }
