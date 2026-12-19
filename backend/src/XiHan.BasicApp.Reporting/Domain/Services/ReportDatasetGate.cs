@@ -309,7 +309,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
     /// <param name="range">时间区间的声明</param>
     /// <param name="values">核对过的参数取值</param>
     /// <param name="context">调用上下文</param>
-    /// <returns>起止时刻（起含、止不含）；起晚于止或跨度超过上限 <c>REPORTING_VALIDATION_006</c></returns>
+    /// <returns>起止时刻（起含、止不含）；日期靠近日历两端、起晚于止或跨度超过上限 <c>REPORTING_VALIDATION_006</c></returns>
     private async ValueTask<Result<ReportTimeRange>> TimeRangeAsync(ReportDatasetDefinition definition, ReportDatasetTimeRange range, Dictionary<string, JsonElement> values, InvocationContext context)
     {
         var zoned = await TodayAsync(context).ConfigureAwait(false);
@@ -321,6 +321,19 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         // 都没给取最近几天，只给起到今天为止，只给止从它往前推，都给了就照用
         var query = new ReportDatasetQuery(values, null, 0, 0);
         var given = (From: query.Day(range.From), To: query.Day(range.To));
+        // 太靠近日历两端的日期，往前补天数、取次日或换时区都会越界，直接当取值不合格
+        var earliest = DateOnly.MinValue.AddDays(range.DefaultDays + 1);
+        var latest = DateOnly.MaxValue.AddDays(-2);
+        if (given.From < earliest || given.From > latest)
+        {
+            return InvalidParameter(definition, range.From, ReportingMessages.ParameterValueInvalid);
+        }
+
+        if (given.To < earliest || given.To > latest)
+        {
+            return InvalidParameter(definition, range.To, ReportingMessages.ParameterValueInvalid);
+        }
+
         var (from, to) = given switch
         {
             (null, null) => (today.Date.AddDays(1 - range.DefaultDays), today.Date),
