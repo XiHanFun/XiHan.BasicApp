@@ -4,7 +4,8 @@
  * 职责边界：切换器用专属短标签 page.auth.entry.*，而不是借用页面标题键——
  * 登录卡片右栏固定宽，德文 / 日文等长标题会把整排挤出容器，最右侧的扫码入口被裁掉看不见
  * 页面标题（浏览器标签页）仍用完整说法，不受影响
- * 入口按登录设置开放的方式列出：只开放一种也出标签带，停在没开放的方式上换到第一个开放的入口
+ * 入口按登录设置开放的方式列出：只开放一种也出标签带，停在没开放的方式上换到第一个开放的入口；
+ * 换入口时地址上的回跳参数跟着走
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -171,6 +172,16 @@ describe('登录方式切换器按登录设置列入口', () => {
     const { router } = await mountAt(LOGIN_PATH, ['phone', 'email'])
 
     expect(router.currentRoute.value.path).toBe(CODE_LOGIN_PATH)
+  })
+
+  it('换入口带着回跳地址：自动换与手动切换都不丢', async () => {
+    const { router, wrapper } = await mountAt(`${CODE_LOGIN_PATH}?redirect=/settings/configs`, ['password', 'email'])
+    expect(router.currentRoute.value.fullPath).toBe(`${LOGIN_PATH}?redirect=/settings/configs`)
+
+    await wrapper.findAll('[data-scope="tabs"][data-part="trigger"]')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe(`${EMAIL_LOGIN_PATH}?redirect=/settings/configs`)
   })
 
   it('停在开放的方式上：不换页', async () => {

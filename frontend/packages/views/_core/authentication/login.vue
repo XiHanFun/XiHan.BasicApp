@@ -12,7 +12,7 @@ import { useElementSize } from '@vueuse/core'
 import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhCheckbox, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhFormSubmitTrigger, XhPinInputInput, XhPinInputRoot, XhPopoverContent, XhPopoverPositioner, XhPopoverRoot, XhPopoverTrigger, XhSeparator } from '@xihan-ui/vue'
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { XInput } from '~/components'
 import { toast } from '~/composables'
 import { useTheme } from '~/hooks'
@@ -23,12 +23,12 @@ import { isPasskeyCancelled, passkeysSupported } from '~/utils'
 import { CAPTCHA_CODE_LENGTH } from '../shared/pin-code'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
 import { useAuthNotice } from './use-auth-notice'
+import { useAuthRedirect } from './use-auth-redirect'
 
 defineOptions({ name: 'LoginPage' })
 
 const { isDark } = useTheme()
 const { t } = useI18n()
-const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const { apis } = useAppContext()
@@ -150,9 +150,7 @@ const rules = computed<FormRules<typeof formData.value>>(() => ({
   ],
 }))
 
-const redirect = computed(() => {
-  return (route.query.redirect as string) || undefined
-})
+const redirect = useAuthRedirect()
 
 // 品牌图标用离线已预加载的图标集（offline.ts 预加载 lucide/tabler/mdi/simple-icons）
 // 企业微信、飞书在这四个集里都没有品牌 logo，先用语义相近的通用图标占位以便彼此区分；
@@ -444,11 +442,16 @@ async function handleResendCode() {
     return
   sendingCode.value = true
   try {
-    // 重发也走登录接口：带票据而没带码的请求，即请服务端再发一次
-    const result = await authStore.login(buildLoginParams(), redirect.value)
+    // 重发也走登录接口：带票据而没带码的请求，即请服务端再发一次；格子里没输完的码不能带上，带了就成了验证
+    const result = await authStore.login({
+      ...buildLoginParams(),
+      twoFactorCode: undefined,
+    }, redirect.value)
     rememberTwoFactorTicket(result)
     if (result?.codeSent) {
       codeSent.value = true
+      // 新码一发，上一个码就作废，输了一半的清掉重输
+      twoFactorCode.value = []
       toast.success(t('page.auth.code_resent'))
     }
   }

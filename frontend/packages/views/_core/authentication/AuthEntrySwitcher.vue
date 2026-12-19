@@ -93,7 +93,7 @@ const activeEntry = computed(
   () => entryList.value.find(entry => entry.path === route.path)?.value ?? entryList.value[0]?.value ?? '',
 )
 
-/** 停在没开放的登录方式上：换到第一个开放的入口，不把表单留给一个后端会拒绝的方式 */
+/** 停在没开放的登录方式上：换到第一个开放的入口，不把表单留给一个后端会拒绝的方式；地址上的回跳参数跟着走 */
 watch(
   [
     () => props.enabled,
@@ -103,17 +103,17 @@ watch(
   ([enabled, entries, path]) => {
     const first = entries[0]
     if (enabled && props.methods && first && !entries.some(entry => entry.path === path)) {
-      void router.replace(first.path)
+      void router.replace({ path: first.path, query: route.query })
     }
   },
   { immediate: true },
 )
 
-/** 切换登录方式就换到那条路由；已经在那条路由上不重复跳 */
+/** 切换登录方式就换到那条路由，地址上的回跳参数跟着走；已经在那条路由上不重复跳 */
 function onEntryChange(details: TabsValueChangeDetails) {
   const target = entryList.value.find(entry => entry.value === details.value)
   if (target && route.path !== target.path) {
-    router.push(target.path)
+    router.push({ path: target.path, query: route.query })
   }
 }
 </script>

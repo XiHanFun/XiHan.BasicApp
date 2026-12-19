@@ -162,7 +162,6 @@ export interface EmailLoginParams {
 
 export interface VerificationCodeResult {
   expiresInSeconds: number
-  debugCode?: string
 }
 
 /** 登录图形验证码挑战 */

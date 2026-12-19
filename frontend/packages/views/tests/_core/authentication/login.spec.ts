@@ -146,6 +146,63 @@ describe('登录页与第三方登录', () => {
   })
 })
 
+describe('两步验证重发验证码', () => {
+  /** 第三方登录带着邮箱挑战回到登录页：码已发过一次，停在输入阶段，先敲两位 */
+  async function openWithResidue() {
+    const store = useAuthStore()
+    vi.spyOn(store, 'takePendingTwoFactor').mockReturnValue({
+      requiresTwoFactor: true,
+      availableTwoFactorMethods: ['email'],
+      twoFactorMethod: 'email',
+      codeSent: true,
+      twoFactorTicket: 't-1',
+      token: null,
+    })
+    const login = vi.spyOn(store, 'login')
+    const wrapper = await open(LOGIN_PATH)
+    const cells = () => wrapper.findAll<HTMLInputElement>('[data-scope="pin-input"][data-part="input"]')
+    await cells()[0]!.setValue('1')
+    await cells()[1]!.setValue('2')
+    const typed = () => cells().map(cell => cell.element.value).join('')
+    expect(typed()).toBe('12')
+    const resend = wrapper.findAll('button').find(button => button.text() === t('page.auth.two_factor_resend'))!
+    return { login, resend, typed }
+  }
+
+  it('格子里有没输完的码：照样请服务端重发，不拿残码去验；发出后清空旧码', async () => {
+    const { login, resend, typed } = await openWithResidue()
+    const success = vi.spyOn(toast, 'success').mockReturnValue('sent')
+    login.mockResolvedValue({
+      requiresTwoFactor: true,
+      twoFactorMethod: 'email',
+      codeSent: true,
+      twoFactorTicket: 't-1',
+      token: null,
+    })
+
+    await resend.trigger('click')
+    await flushPromises()
+
+    expect(login).toHaveBeenCalledTimes(1)
+    expect(login.mock.calls[0]![0]).toMatchObject({ twoFactorTicket: 't-1', twoFactorMethod: 'email' })
+    expect(login.mock.calls[0]![0].twoFactorCode).toBeUndefined()
+    expect(success).toHaveBeenCalledWith(t('page.auth.code_resent'))
+    expect(typed()).toBe('')
+  })
+
+  it('重发没成：上一次的码还有效，已输入的留着', async () => {
+    const { login, resend, typed } = await openWithResidue()
+    const danger = vi.spyOn(toast, 'danger').mockReturnValue('failed')
+    login.mockRejectedValue(new ApiError(429, { code: 'IDENTITY_VALIDATION_020', detail: '发送过于频繁' }))
+
+    await resend.trigger('click')
+    await flushPromises()
+
+    expect(danger).toHaveBeenCalledWith('发送过于频繁')
+    expect(typed()).toBe('12')
+  })
+})
+
 describe('找回密码与注册入口', () => {
   async function mountWithAuthRoutes() {
     const router = createRouter({

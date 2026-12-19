@@ -16,7 +16,7 @@ import {
   XhPinInputInput,
   XhPinInputRoot,
 } from '@xihan-ui/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XInput } from '~/components'
 import { toast } from '~/composables'
@@ -24,8 +24,9 @@ import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppContext, useAuthStore } from '~/stores'
 import CodeCountdown from '../shared/CodeCountdown.vue'
-import { OTP_CODE_LENGTH, splitPinCode } from '../shared/pin-code'
+import { OTP_CODE_LENGTH } from '../shared/pin-code'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
+import { useAuthRedirect } from './use-auth-redirect'
 
 defineOptions({ name: 'EmailLoginPage' })
 
@@ -33,6 +34,7 @@ const { isDark } = useTheme()
 const { t } = useI18n()
 const authStore = useAuthStore()
 const { apis } = useAppContext()
+const redirect = useAuthRedirect()
 /** 重发倒计时这一轮的时长，大于 0 即正在倒计时 */
 const resendSeconds = ref(0)
 
@@ -42,17 +44,8 @@ const formData = ref({
   code: '',
 })
 
-/**
- * 验证码的逐格值。表单里的 code 是拼接后的串（规则按长度校验、发码接口回填调试码都用它），
- * 格子这边是逐格数组，两边在此互转：格子每次改动把串写回表单，表单的串被外部整份改写
- * （回填调试码）时再拆回格子。用户逐格编辑不经串往返——见 splitPinCode 的说明
- */
+/** 验证码的逐格值；表单里的 code 是拼接后的串（规则按长度校验、提交都用它），格子每次改动时写过去 */
 const codeCells = ref<string[]>([])
-
-watch(() => formData.value.code, (code) => {
-  if (code !== codeCells.value.join(''))
-    codeCells.value = splitPinCode(code, OTP_CODE_LENGTH)
-})
 
 // 规则写成 computed：文案要跟着语言切换
 const rules = computed<FormRules<typeof formData.value>>(() => ({
@@ -93,12 +86,9 @@ function handleSendCode() {
   }
   void (async () => {
     try {
-      const response = await apis.sendEmailLoginCodeApi(formData.value.email, formData.value.tenant || undefined)
+      await apis.sendEmailLoginCodeApi(formData.value.email, formData.value.tenant || undefined)
       // 发出去了才开始重发倒计时
       resendSeconds.value = 60
-      if (response.debugCode) {
-        formData.value.code = response.debugCode
-      }
       toast.success(t('page.auth.code_sent'))
     }
     catch (err: unknown) {
@@ -118,7 +108,7 @@ async function onSubmit() {
       tenant: formData.value.tenant || undefined,
       email: formData.value.email,
       code: formData.value.code,
-    })
+    }, redirect.value)
   }
   catch (err: unknown) {
     const error = err as { message?: string }
