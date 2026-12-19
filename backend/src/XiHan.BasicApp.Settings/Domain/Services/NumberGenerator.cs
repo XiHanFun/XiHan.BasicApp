@@ -282,7 +282,8 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         try
         {
             // 还没取过、换了周期、规则被往回重置或剩下的不够，都另取一段，旧号段里没发的号跳过
-            if (!segment.CanServe(ordinal, rule.CurrentPeriodOrdinal, rule.CurrentValue, request.Count))
+            if (!segment.CanServe(ordinal, rule.CurrentPeriodOrdinal, rule.CurrentValue, request.Count)
+                && !await IsCurrentAsync(segment, ruleId, ordinal, request.Count, cancellationToken).ConfigureAwait(false))
             {
                 var taken = await TakeSegmentAsync(ruleId, request.Count, ordinal, local, cancellationToken).ConfigureAwait(false);
                 if (!taken.TryGetValue(out var range))
@@ -331,6 +332,30 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         };
         var added = await records.AddAsync(record, cancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : Rebuild(record, isReplay: false);
+    }
+
+    /// <summary>
+    /// 按规则行的最新值再判一次号段还能不能发
+    /// </summary>
+    /// <remarks>
+    /// 调用方手里的规则行是进门之前读的：排队时前一个请求刚取过段，拿旧的当前值去比会误判成被往回重置，各取一整段
+    /// </remarks>
+    /// <param name="segment">号段，调用方持有它的门</param>
+    /// <param name="ruleId">规则主键</param>
+    /// <param name="ordinal">当前周期序号</param>
+    /// <param name="count">要的数量</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>能发为真；规则已被删除为假</returns>
+    private async Task<bool> IsCurrentAsync(NumberSegment segment, Guid ruleId, long ordinal, int count, CancellationToken cancellationToken)
+    {
+        // 号段自己就不够，读了也没用
+        if (!segment.Covers(ordinal, count))
+        {
+            return false;
+        }
+
+        var latest = await StoreScope.ReadPrimaryAsync(scopes, async (services, token) => await services.GetRequiredService<IRepository<SysNumberingRule, Guid>>().FindAsync(ruleId, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        return latest.TryGetValue(out var rule) && segment.CanServe(ordinal, rule.CurrentPeriodOrdinal, rule.CurrentValue, count);
     }
 
     /// <summary>

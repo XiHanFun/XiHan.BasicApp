@@ -80,5 +80,16 @@ public sealed class NumberSegment
     /// <param name="count">要的数量</param>
     /// <returns>能发为真</returns>
     public bool CanServe(long ordinal, long ruleOrdinal, long ruleValue, int count)
-        => HasRange && PeriodOrdinal == ordinal && ruleOrdinal == ordinal && ruleValue >= End && End - Next + 1 >= count;
+        => Covers(ordinal, count) && ruleOrdinal == ordinal && ruleValue >= End;
+
+    /// <summary>
+    /// 号段自己够不够发 <paramref name="count"/> 个号
+    /// </summary>
+    /// <remarks>
+    /// 只看同一周期与剩下的数，不看规则行有没有被重置
+    /// </remarks>
+    /// <param name="ordinal">当前周期序号</param>
+    /// <param name="count">要的数量</param>
+    /// <returns>取到过、同一周期且够数为真</returns>
+    public bool Covers(long ordinal, int count) => HasRange && PeriodOrdinal == ordinal && End - Next + 1 >= count;
 }

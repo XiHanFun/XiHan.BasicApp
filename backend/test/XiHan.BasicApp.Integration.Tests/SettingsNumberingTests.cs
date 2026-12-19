@@ -296,5 +296,28 @@ public sealed class SettingsNumberingTests : IDisposable
         var values = concurrent.SelectMany(static a => new[] { a.Start, a.End }).ToList();
         Assert.Equal(values.Count, values.Distinct().Count());
         Assert.All(concurrent, static a => Assert.True(a.Start > 57 && a.End == a.Start + 1));
+
+        // 没写段大小即缺省 100，60 个号都出自一段
+        Assert.Equal(157L, await CurrentValueAsync());
+
+        // 排队的手里的规则行是进门之前读的：前一个取过新段后接着发同一段，不各取一段
+        var gate = server.Services.GetRequiredService<NumberSegments>().For(Guid.Parse(ruleId)).Gate;
+        await gate.WaitAsync(TestContext.Current.CancellationToken);
+        Task<(long Start, long End, bool Replay)>[] queued;
+        try
+        {
+            queued = [.. Enumerable.Range(0, 3).Select(i => TakeAsync($"q{i}", 30))];
+            // 门关着：等三个都读完规则行、停在门口
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+            Assert.All(queued, static q => Assert.False(q.IsCompleted));
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        // 手上剩 40 个：第一个接着发，第二个不够另取一段，第三个接着发第二段
+        Assert.Equal([118L, 158L, 188L], (await Task.WhenAll(queued)).Select(static q => q.Start).Order());
+        Assert.Equal(257L, await CurrentValueAsync());
     }
 }
