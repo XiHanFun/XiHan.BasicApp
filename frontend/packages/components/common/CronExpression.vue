@@ -5,10 +5,12 @@
 
 <script setup lang="ts">
 import type { TabsNode } from '@xihan-ui/headless'
+import type { CronFieldKey, CronFieldRange, CronFieldState } from './cron-fields'
 import { useFieldControl, XhButton, XhInputGroupRoot, XhRadioGroupItem, XhRadioGroupItemText, XhRadioGroupRoot, XhSwitch, XhTabsRoot, XhToggleGroupItem, XhToggleGroupRoot } from '@xihan-ui/vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
+import { createCronField, matchedCronValues, parseCronField, stringifyCronField } from './cron-fields'
 import XEditModal from './XEditModal.vue'
 import XInput from './XInput.vue'
 import XNumberInput from './XNumberInput.vue'
@@ -19,7 +21,7 @@ import XSelect from './XSelect.vue'
  *
  * - 表现为「输入框 + 构建器按钮」，点击按钮弹出可视化构建器（不直接占用表单空间）
  * - 支持 5 段（分 时 日 月 周）与 6 段（秒 分 时 日 月 周），与后端 CronHelper 方言一致
- * - 字段语法：* ? , - /（不含 L/W/#）；周 0-6（0=周日）
+ * - 字段语法：* ? , - /（不含 L/W/#），月与周也认英文缩写；周 0-7（0 与 7 都是周日）
  * - v-model:value 双向绑定表达式字符串；构建器与手动输入实时同步，并预览最近执行时间
  */
 defineOptions({ name: 'CronExpression' })
@@ -46,24 +48,9 @@ const { t } = useI18n()
 const fieldControl = useFieldControl()
 const secondsLabelId = useId()
 
-type FieldKey = 'second' | 'minute' | 'hour' | 'day' | 'month' | 'week'
-type FieldMode = 'every' | 'interval' | 'range' | 'specific' | 'unspecified'
-
-interface FieldState {
-  mode: FieldMode
-  start: number
-  step: number
-  from: number
-  to: number
-  values: number[]
-}
-
-interface FieldDef {
-  key: FieldKey
+/** 字段的取值范围与显示名 */
+interface FieldDef extends CronFieldRange {
   label: string
-  min: number
-  max: number
-  unspecified: boolean
 }
 
 const builderVisible = ref(false)
@@ -123,175 +110,29 @@ const activeFieldDefs = computed(() =>
     : fieldDefs.value.filter(d => d.key !== 'second'))
 
 /** 按键取字段定义，找不到时退回分 */
-function defOf(key: FieldKey): FieldDef {
+function defOf(key: CronFieldKey): FieldDef {
   return fieldDefs.value.find(d => d.key === key) ?? fieldDefs.value[1]!
 }
 
-/** 一个字段的初始状态：不限，各输入框停在该字段的最小值 */
-function createField(min: number): FieldState {
-  return {
-    mode: 'every',
-    start: min,
-    step: 1,
-    from: min,
-    to: min,
-    values: [],
-  }
-}
-
-const fields = reactive<Record<FieldKey, FieldState>>({
-  second: createField(0),
-  minute: createField(0),
-  hour: createField(0),
-  day: createField(1),
-  month: createField(1),
-  week: createField(0),
+const fields = reactive<Record<CronFieldKey, CronFieldState>>({
+  second: createCronField(0),
+  minute: createCronField(0),
+  hour: createCronField(0),
+  day: createCronField(1),
+  month: createCronField(1),
+  week: createCronField(0),
 })
 const tabCollection = computed<TabsNode[]>(() =>
   activeFieldDefs.value.map(def => ({ value: def.key, label: def.label })),
 )
 
-const activeTab = ref<FieldKey>('minute')
+const activeTab = ref<CronFieldKey>('minute')
 
 // 防止「解析回填」触发「再次 emit」造成回环
 let syncingFromValue = false
 
-// ── 工具 ───────────────────────────────────────────────────────
-const MONTH_NAMES = [
-  'JAN',
-  'FEB',
-  'MAR',
-  'APR',
-  'MAY',
-  'JUN',
-  'JUL',
-  'AUG',
-  'SEP',
-  'OCT',
-  'NOV',
-  'DEC',
-]
-const DAY_NAMES = [
-  'SUN',
-  'MON',
-  'TUE',
-  'WED',
-  'THU',
-  'FRI',
-  'SAT',
-]
-
-/** 夹到范围内；输入框清空产生的 NaN 按最小值算 */
-function clamp(v: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, Number.isFinite(v)
-    ? v
-    : min))
-}
-
-/** 段里的一个值转成数字：认数字，也认月份、星期的英文缩写；都不是就用回退值 */
-function toNum(v: string, def: FieldDef, fallback: number): number {
-  const n = Number.parseInt(v, 10)
-  if (!Number.isNaN(n)) {
-    return n
-  }
-  const u = v.trim().toUpperCase()
-  // 上限 12 的字段是月份，JAN 为 1
-  if (def.max === 12) {
-    const mi = MONTH_NAMES.indexOf(u)
-    if (mi >= 0) {
-      return mi + 1
-    }
-  }
-  // 上限 6 的字段是星期，SUN 为 0
-  if (def.max === 6) {
-    const di = DAY_NAMES.indexOf(u)
-    if (di >= 0) {
-      return di
-    }
-  }
-  return fallback
-}
-
-// ── 字段 ↔ 字符串 ──────────────────────────────────────────────
-
-/** 字段状态 → 表达式里的那一段；「指定值」一个都没选时写成 *，等同不限 */
-function fieldToStr(f: FieldState, def: FieldDef): string {
-  switch (f.mode) {
-    case 'every':
-      return '*'
-    case 'unspecified':
-      return '?'
-    case 'interval':
-      return `${clamp(f.start, def.min, def.max)}/${Math.max(1, f.step)}`
-    case 'range':
-      return `${clamp(f.from, def.min, def.max)}-${clamp(f.to, def.min, def.max)}`
-    case 'specific':
-      return f.values.length
-        ? [...f.values].sort((a, b) => a - b).join(',')
-        : '*'
-    default:
-      return '*'
-  }
-}
-
-/** 表达式里的一段 → 字段状态；认不出的值按该字段的最小值算 */
-function parseFieldStr(raw: string, def: FieldDef): FieldState {
-  const f = createField(def.min)
-  const s = (raw ?? '').trim()
-  if (s === '' || s === '*') {
-    f.mode = 'every'
-    return f
-  }
-  // 问号只有日和周能写，出现在别的字段就当作不限
-  if (s === '?') {
-    f.mode = def.unspecified ? 'unspecified' : 'every'
-    return f
-  }
-  // 起点/步长：起点写 * 或没写就从最小值起
-  if (s.includes('/')) {
-    const segs = s.split('/')
-    const head = segs[0] ?? '*'
-    f.mode = 'interval'
-    f.start = head === '*' || head === ''
-      ? def.min
-      : toNum(head, def, def.min)
-    f.step = Math.max(1, Number.parseInt(segs[1] ?? '1', 10) || 1)
-    return f
-  }
-  // 整段就是一个数字区间
-  if (/^\d+-\d+$/.test(s)) {
-    const segs = s.split('-')
-    f.mode = 'range'
-    f.from = toNum(segs[0] ?? '', def, def.min)
-    f.to = toNum(segs[1] ?? '', def, def.max)
-    return f
-  }
-  // 列表（含名称、内嵌区间）
-  const values: number[] = []
-  for (const part of s.split(',')) {
-    const p = part.trim()
-    const rng = p.match(/^(\d+)-(\d+)$/)
-    if (rng) {
-      const a = toNum(rng[1] ?? '', def, def.min)
-      const b = toNum(rng[2] ?? '', def, def.max)
-      for (let i = a; i <= b; i++) {
-        values.push(i)
-      }
-    }
-    else if (p) {
-      values.push(toNum(p, def, def.min))
-    }
-  }
-  // 去重、丢掉越界的值再排序
-  f.mode = 'specific'
-  f.values = [
-    ...new Set(values),
-  ].filter(v => v >= def.min && v <= def.max).sort((a, b) => a - b)
-  return f
-}
-
 // ── 组装 / 解析整表达式 ────────────────────────────────────────
-const fieldOrder = computed<FieldKey[]>(() =>
+const fieldOrder = computed<CronFieldKey[]>(() =>
   hasSeconds.value
     ? [
         'second',
@@ -309,7 +150,7 @@ const fieldOrder = computed<FieldKey[]>(() =>
         'week',
       ])
 
-const expression = computed(() => fieldOrder.value.map(k => fieldToStr(fields[k], defOf(k))).join(' '))
+const expression = computed(() => fieldOrder.value.map(k => stringifyCronField(fields[k], defOf(k))).join(' '))
 
 /** 把表达式拆开回填到构建器；不是 5 段或 6 段就不动 */
 function applyExpression(raw: string | null | undefined): void {
@@ -322,7 +163,7 @@ function applyExpression(raw: string | null | undefined): void {
   // 先定有没有秒，下面按段落顺序对应的字段才不会错位
   hasSeconds.value = parts.length === 6
   fieldOrder.value.forEach((k, i) => {
-    Object.assign(fields[k], parseFieldStr(parts[i] ?? '*', defOf(k)))
+    Object.assign(fields[k], parseCronField(parts[i] ?? '*', defOf(k)))
   })
   void nextTick(() => {
     syncingFromValue = false
@@ -387,36 +228,7 @@ function specificOptions(def: FieldDef): { label: string, value: number }[] {
   return out
 }
 
-// ── 预览：最近 N 次执行（各段都命中才算；周 0-6=周日..周六）──
-function fieldAllowed(f: FieldState, def: FieldDef): Set<number> | null {
-  switch (f.mode) {
-    case 'every':
-    case 'unspecified':
-      return null // 任意
-    case 'interval': {
-      const set = new Set<number>()
-      for (let i = clamp(f.start, def.min, def.max); i <= def.max; i += Math.max(1, f.step)) {
-        set.add(i)
-      }
-      return set
-    }
-    case 'range': {
-      const set = new Set<number>()
-      for (let i = clamp(f.from, def.min, def.max); i <= clamp(f.to, def.min, def.max); i++) {
-        set.add(i)
-      }
-      return set
-    }
-    case 'specific':
-      // 未选值时视为通配（与 fieldToStr 输出 '*' 一致），避免空集导致永不匹配的长循环
-      return f.values.length
-        ? new Set(f.values)
-        : null
-    default:
-      return null
-  }
-}
-
+// ── 预览：最近 N 次执行（各段都命中才算） ─────────────────────────
 const nextRuns = ref<Date[]>([])
 let previewTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -427,13 +239,13 @@ let previewTimer: ReturnType<typeof setTimeout> | null = null
  */
 function computeNextRuns(): Date[] {
   const sec = hasSeconds.value
-    ? fieldAllowed(fields.second, defOf('second'))
+    ? matchedCronValues(fields.second, defOf('second'))
     : new Set([0])
-  const min = fieldAllowed(fields.minute, defOf('minute'))
-  const hour = fieldAllowed(fields.hour, defOf('hour'))
-  const day = fieldAllowed(fields.day, defOf('day'))
-  const month = fieldAllowed(fields.month, defOf('month'))
-  const week = fieldAllowed(fields.week, defOf('week'))
+  const min = matchedCronValues(fields.minute, defOf('minute'))
+  const hour = matchedCronValues(fields.hour, defOf('hour'))
+  const day = matchedCronValues(fields.day, defOf('day'))
+  const month = matchedCronValues(fields.month, defOf('month'))
+  const week = matchedCronValues(fields.week, defOf('week'))
   if ([sec, min, hour, day, month, week].some(s => s !== null && s.size === 0)) {
     return []
   }
@@ -595,14 +407,14 @@ function onPresetChange(v: string | null): void {
             <!-- 单选组根接管冒泡上来的方向键（移焦并改选）；行内的数字框与下拉都在它的子树里，
                  各自 @keydown.stop 把按键留在自己身上，否则按 ↑ 会切走模式、←/→ 挪不动光标 -->
             <XhRadioGroupRoot
-              v-if="defOf(node.value as FieldKey)"
-              v-model:value="fields[node.value as FieldKey].mode"
+              v-if="defOf(node.value as CronFieldKey)"
+              v-model:value="fields[node.value as CronFieldKey].mode"
               class="cron-modes"
             >
               <div class="cron-mode-row">
                 <XhRadioGroupItem value="every">
                   <XhRadioGroupItemText>
-                    {{ t('component.cron.mode_every', { unit: defOf(node.value as FieldKey).label }) }}
+                    {{ t('component.cron.mode_every', { unit: defOf(node.value as CronFieldKey).label }) }}
                   </XhRadioGroupItemText>
                 </XhRadioGroupItem>
               </div>
@@ -610,53 +422,53 @@ function onPresetChange(v: string | null): void {
                 <XhRadioGroupItem value="interval">
                   <XhRadioGroupItemText>{{ t('component.cron.mode_interval') }}</XhRadioGroupItemText>
                 </XhRadioGroupItem>
-                <span class="cron-inline" :class="{ 'is-disabled': fields[node.value as FieldKey].mode !== 'interval' }" @keydown.stop>
+                <span class="cron-inline" :class="{ 'is-disabled': fields[node.value as CronFieldKey].mode !== 'interval' }" @keydown.stop>
                   {{ t('component.cron.from') }}
                   <XNumberInput
-                    v-model:value="fields[node.value as FieldKey].start"
+                    v-model:value="fields[node.value as CronFieldKey].start"
                     size="sm"
                     :show-button="false"
-                    :min="defOf(node.value as FieldKey).min"
-                    :max="defOf(node.value as FieldKey).max"
-                    :disabled="fields[node.value as FieldKey].mode !== 'interval'"
+                    :min="defOf(node.value as CronFieldKey).min"
+                    :max="defOf(node.value as CronFieldKey).max"
+                    :disabled="fields[node.value as CronFieldKey].mode !== 'interval'"
                     class="w-22"
                   />
                   {{ t('component.cron.every_step') }}
                   <XNumberInput
-                    v-model:value="fields[node.value as FieldKey].step"
+                    v-model:value="fields[node.value as CronFieldKey].step"
                     size="sm"
                     :show-button="false"
                     :min="1"
-                    :max="defOf(node.value as FieldKey).max"
-                    :disabled="fields[node.value as FieldKey].mode !== 'interval'"
+                    :max="defOf(node.value as CronFieldKey).max"
+                    :disabled="fields[node.value as CronFieldKey].mode !== 'interval'"
                     class="w-22"
                   />
-                  {{ defOf(node.value as FieldKey).label }}
+                  {{ defOf(node.value as CronFieldKey).label }}
                 </span>
               </div>
               <div class="cron-mode-row">
                 <XhRadioGroupItem value="range">
                   <XhRadioGroupItemText>{{ t('component.cron.mode_range') }}</XhRadioGroupItemText>
                 </XhRadioGroupItem>
-                <span class="cron-inline" :class="{ 'is-disabled': fields[node.value as FieldKey].mode !== 'range' }" @keydown.stop>
+                <span class="cron-inline" :class="{ 'is-disabled': fields[node.value as CronFieldKey].mode !== 'range' }" @keydown.stop>
                   {{ t('component.cron.from') }}
                   <XNumberInput
-                    v-model:value="fields[node.value as FieldKey].from"
+                    v-model:value="fields[node.value as CronFieldKey].from"
                     size="sm"
                     :show-button="false"
-                    :min="defOf(node.value as FieldKey).min"
-                    :max="defOf(node.value as FieldKey).max"
-                    :disabled="fields[node.value as FieldKey].mode !== 'range'"
+                    :min="defOf(node.value as CronFieldKey).min"
+                    :max="defOf(node.value as CronFieldKey).max"
+                    :disabled="fields[node.value as CronFieldKey].mode !== 'range'"
                     class="w-22"
                   />
                   {{ t('component.cron.to') }}
                   <XNumberInput
-                    v-model:value="fields[node.value as FieldKey].to"
+                    v-model:value="fields[node.value as CronFieldKey].to"
                     size="sm"
                     :show-button="false"
-                    :min="defOf(node.value as FieldKey).min"
-                    :max="defOf(node.value as FieldKey).max"
-                    :disabled="fields[node.value as FieldKey].mode !== 'range'"
+                    :min="defOf(node.value as CronFieldKey).min"
+                    :max="defOf(node.value as CronFieldKey).max"
+                    :disabled="fields[node.value as CronFieldKey].mode !== 'range'"
                     class="w-22"
                   />
                 </span>
@@ -666,18 +478,18 @@ function onPresetChange(v: string | null): void {
                   <XhRadioGroupItemText>{{ t('component.cron.mode_specific') }}</XhRadioGroupItemText>
                 </XhRadioGroupItem>
                 <XSelect
-                  v-model:value="fields[node.value as FieldKey].values"
+                  v-model:value="fields[node.value as CronFieldKey].values"
                   class="cron-specific"
                   multiple
                   size="sm"
-                  :options="specificOptions(defOf(node.value as FieldKey))"
+                  :options="specificOptions(defOf(node.value as CronFieldKey))"
                   :max-tag-count="6"
-                  :placeholder="t('component.cron.specific_placeholder', { unit: defOf(node.value as FieldKey).label })"
-                  :disabled="fields[node.value as FieldKey].mode !== 'specific'"
+                  :placeholder="t('component.cron.specific_placeholder', { unit: defOf(node.value as CronFieldKey).label })"
+                  :disabled="fields[node.value as CronFieldKey].mode !== 'specific'"
                   @keydown.stop
                 />
               </div>
-              <div v-if="defOf(node.value as FieldKey).unspecified" class="cron-mode-row">
+              <div v-if="defOf(node.value as CronFieldKey).unspecified" class="cron-mode-row">
                 <XhRadioGroupItem value="unspecified">
                   <XhRadioGroupItemText>{{ t('component.cron.mode_unspecified') }}</XhRadioGroupItemText>
                 </XhRadioGroupItem>
