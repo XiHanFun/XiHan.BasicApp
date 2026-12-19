@@ -20,6 +20,8 @@ const recorders: FakeMediaRecorder[] = []
 let supportedMimeTypes: string[] = ['audio/webm;codecs=opus', 'audio/webm']
 let getUserMediaCalls = 0
 let getUserMediaError: Error | null = null
+/** 授权弹窗：设了就等它放行才给麦克风 */
+let permission: Promise<void> | null = null
 
 class FakeMediaRecorder {
   static isTypeSupported(type: string): boolean {
@@ -57,10 +59,11 @@ function installMediaStack(): void {
     configurable: true,
     writable: true,
     value: {
-      getUserMedia: () => {
+      getUserMedia: async () => {
         getUserMediaCalls += 1
+        await permission
         if (getUserMediaError) {
-          return Promise.reject(getUserMediaError)
+          throw getUserMediaError
         }
         const track: FakeTrack = {
           stopped: false,
@@ -69,9 +72,9 @@ function installMediaStack(): void {
           },
         }
         tracks.push(track)
-        return Promise.resolve({
+        return {
           getTracks: () => [track],
-        })
+        }
       },
     },
   })
@@ -99,6 +102,7 @@ beforeEach(() => {
   supportedMimeTypes = ['audio/webm;codecs=opus', 'audio/webm']
   getUserMediaCalls = 0
   getUserMediaError = null
+  permission = null
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-08-27T00:00:00Z'))
   installMediaStack()
@@ -336,6 +340,63 @@ describe('结果产出规则', () => {
 
     await expect(recorder.stop()).resolves.toBeNull()
     unmount()
+  })
+})
+
+describe('等麦克风授权', () => {
+  /** 按下即弹授权，放行由用例决定 */
+  function askPermission() {
+    let allow!: () => void
+    permission = new Promise<void>((resolve) => {
+      allow = resolve
+    })
+    return allow
+  }
+
+  it('等待期间 starting 为真，再按一次不重复要麦克风，放行后开始录', async () => {
+    const allow = askPermission()
+    const { recorder, unmount } = mountRecorder()
+
+    const started = recorder.start()
+    expect(recorder.starting.value).toBe(true)
+    expect(recorder.recording.value).toBe(false)
+    await recorder.start()
+    expect(getUserMediaCalls).toBe(1)
+
+    allow()
+    await started
+    expect(recorder.starting.value).toBe(false)
+    expect(recorder.recording.value).toBe(true)
+    unmount()
+  })
+
+  it('等待途中放弃：之后放行也不录，刚拿到的麦克风当场放掉', async () => {
+    const allow = askPermission()
+    const { recorder, unmount } = mountRecorder()
+
+    const started = recorder.start()
+    recorder.cancel()
+    expect(recorder.starting.value).toBe(false)
+    allow()
+    await started
+
+    expect(recorder.recording.value).toBe(false)
+    expect(recorders).toHaveLength(0)
+    expect(tracks[0]?.stopped).toBe(true)
+    unmount()
+  })
+
+  it('等待途中组件卸载：之后放行不会留着麦克风', async () => {
+    const allow = askPermission()
+    const { recorder, unmount } = mountRecorder()
+
+    const started = recorder.start()
+    unmount()
+    allow()
+    await started
+
+    expect(recorders).toHaveLength(0)
+    expect(tracks[0]?.stopped).toBe(true)
   })
 })
 

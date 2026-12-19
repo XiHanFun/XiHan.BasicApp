@@ -538,6 +538,8 @@ function cancelReply() {
 // ── 语音消息：进入独立的「按住说话」面板，按住空格/按钮录音，松开即发 ────
 const voice = useVoiceRecorder()
 const voiceMode = ref(false)
+/** 正按着说话（按钮或空格）：录满 60 秒会自己停，是不是还按着不能看录音状态 */
+let talking = false
 
 const voiceElapsedText = computed(() => {
   const seconds = voice.elapsed.value
@@ -555,6 +557,7 @@ function enterVoiceMode(): void {
 
 /** 退出语音面板：丢弃没录完的、停止听键盘；组件卸载时也走这里 */
 function exitVoiceMode(): void {
+  talking = false
   voice.cancel()
   voiceMode.value = false
   window.removeEventListener('keydown', handleVoiceKeydown)
@@ -563,9 +566,10 @@ function exitVoiceMode(): void {
 
 /** 开始说话：麦克风被拒绝时退出面板，免得停在一个按了没反应的界面 */
 async function startTalking(): Promise<void> {
-  if (voice.recording.value || sending.value) {
+  if (voice.recording.value || voice.starting.value || sending.value) {
     return
   }
+  talking = true
   try {
     await voice.start()
   }
@@ -576,9 +580,16 @@ async function startTalking(): Promise<void> {
   }
 }
 
-/** 松开发送：太短当误触，留在面板可重来 */
+/** 松开发送：太短当误触，留在面板可重来；录满自动停了的，松手时照样把那段发出去 */
 async function stopTalking(): Promise<void> {
-  if (!voice.recording.value) {
+  // 没按着的松手与滑出不算；按一次只处理一次
+  if (!talking) {
+    return
+  }
+  talking = false
+  // 还在等麦克风授权就松了手（多半是去点浏览器的弹窗）：这次不录，也不当成说得太短
+  if (voice.starting.value) {
+    voice.cancel()
     return
   }
   const result = await voice.stop()
@@ -609,13 +620,6 @@ async function stopTalking(): Promise<void> {
   }
   finally {
     sending.value = false
-  }
-}
-
-/** 按住后指针滑出按钮：按松手处理，避免录音卡在进行中 */
-function handleOrbLeave(): void {
-  if (voice.recording.value) {
-    void stopTalking()
   }
 }
 
@@ -758,7 +762,7 @@ defineExpose({ acceptsFiles, addFiles })
       <Icon icon="lucide:mic-off" width="12" height="12" class="mr-1 inline-block align-[-1px]" />
       {{ t('chat.composer.silenced') }}
     </div>
-    <!-- 语音输入面板：接管整个输入区，按住空格或按钮说话，松开即发 -->
+    <!-- 语音输入面板：接管整个输入区，按住空格或按钮说话，松开或按着滑出即发 -->
     <div v-else-if="voiceMode" class="chat-voice-panel">
       <button
         type="button"
@@ -768,7 +772,7 @@ defineExpose({ acceptsFiles, addFiles })
         :disabled="sending"
         @pointerdown.prevent="startTalking"
         @pointerup.prevent="stopTalking"
-        @pointerleave="handleOrbLeave"
+        @pointerleave="stopTalking"
       >
         <Icon icon="lucide:mic" width="26" height="26" />
       </button>

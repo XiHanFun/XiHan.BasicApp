@@ -57,6 +57,8 @@ function extensionOf(mimeType: string | undefined): string {
 /** 录一段语音：start 开始，stop 停下取回结果，cancel 放弃；组件卸载时自动放弃 */
 export function useVoiceRecorder() {
   const recording = ref(false)
+  /** 正在要麦克风（第一次用时浏览器会弹窗等用户点），还没开始录 */
+  const starting = ref(false)
   const elapsed = ref(0)
   /** 浏览器是否具备录音能力（无 MediaRecorder 或非安全上下文时为 false） */
   const supported = computed(() =>
@@ -69,6 +71,8 @@ export function useVoiceRecorder() {
   let startedAt = 0
   let autoStopTimer: ReturnType<typeof setTimeout> | null = null
   let resolveResult: ((value: VoiceRecording | null) => void) | null = null
+  /** 第几次要麦克风：等待途中放弃的那次，拿到麦克风也不再录 */
+  let attempt = 0
   /** 到上限自动停下来、但调用方还没来取的结果（按住不放录满 60 秒的情形） */
   let finishedResult: VoiceRecording | null = null
 
@@ -92,13 +96,47 @@ export function useVoiceRecorder() {
   }
 
   /**
-   * 开始录音。麦克风被拒绝或不支持时抛出，调用方负责提示
+   * 要到麦克风；等待途中放弃了的为 null，刚拿到的麦克风当场放掉
+   */
+  async function requestStream(): Promise<MediaStream | null> {
+    const current = ++attempt
+    starting.value = true
+    try {
+      const granted = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (current === attempt) {
+        return granted
+      }
+      granted.getTracks().forEach(track => track.stop())
+      return null
+    }
+    catch (error) {
+      // 已经放弃的那次被拒绝也不再报
+      if (current === attempt) {
+        throw error
+      }
+      return null
+    }
+    finally {
+      if (current === attempt) {
+        starting.value = false
+      }
+    }
+  }
+
+  /**
+   * 开始录音。麦克风被拒绝或不支持时抛出，调用方负责提示；等麦克风途中 cancel() 了就不录
    */
   async function start(): Promise<void> {
-    if (recording.value || !supported.value) {
+    if (recording.value || starting.value || !supported.value) {
       return
     }
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    const granted = await requestStream()
+    if (!granted) {
+      return
+    }
+    stream = granted
+    // 上一段录满后没人来取的不再留着
+    finishedResult = null
     const mimeType = pickMimeType()
     recorder = new MediaRecorder(stream, mimeType
       ? { mimeType }
@@ -170,6 +208,9 @@ export function useVoiceRecorder() {
     const done = resolveResult
     resolveResult = null
     finishedResult = null
+    // 还在等麦克风的那次作废
+    attempt++
+    starting.value = false
     if (recorder?.state === 'recording') {
       // 先摘掉 onstop 再停：放弃的录音不产出结果
       recorder.onstop = null
@@ -185,6 +226,7 @@ export function useVoiceRecorder() {
   return {
     supported,
     recording,
+    starting,
     elapsed,
     start,
     stop,
