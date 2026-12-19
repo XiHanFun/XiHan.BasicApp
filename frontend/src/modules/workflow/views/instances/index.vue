@@ -87,6 +87,15 @@ function isRunning(row: WorkflowInstanceRow) {
   return row.status === 'Running'
 }
 
+/** 还没了结的实例（运行中、挂起与故障）：后端许可取消、终止与跳转，行操作据此显隐 */
+function isOpen(row: WorkflowInstanceRow) {
+  return [
+    'Running',
+    'Suspended',
+    'Faulted',
+  ].includes(row.status)
+}
+
 // ── 字段单一事实源：列 + 搜索 ───────────────────────────────────
 // SchemaPage 的行类型在框架边界放宽（Record）：回调里按本页的行类型取用
 // 五列可排序、可 Shift 追加次级排序，不排序时创建时间降序；关键字匹配实例名称（标题）与关联 ID
@@ -273,12 +282,7 @@ const schema = computed<PageSchema>(() => ({
       icon: 'lucide:route',
       tone: 'warning',
       permission: 'workflow.workflow-instances.execute',
-      // 后端按实例状态再判一次（引擎只许运行中、挂起与故障的跳转）
-      visible: row => [
-        'Running',
-        'Suspended',
-        'Faulted',
-      ].includes(asRow(row).status),
+      visible: row => isOpen(asRow(row)),
     },
     {
       key: 'cancel',
@@ -287,7 +291,7 @@ const schema = computed<PageSchema>(() => ({
       icon: 'lucide:circle-x',
       tone: 'warning',
       permission: 'workflow.workflow-instances.execute',
-      visible: row => isRunning(asRow(row)) || asRow(row).status === 'Suspended',
+      visible: row => isOpen(asRow(row)),
     },
     {
       key: 'terminate',
@@ -296,12 +300,7 @@ const schema = computed<PageSchema>(() => ({
       icon: 'lucide:octagon-x',
       tone: 'danger',
       permission: 'workflow.workflow-instances.execute',
-      visible: row => ![
-        'Completed',
-        'Canceled',
-        'Faulted',
-        'Terminated',
-      ].includes(asRow(row).status),
+      visible: row => isOpen(asRow(row)),
     },
   ],
 }))
@@ -310,6 +309,8 @@ const schema = computed<PageSchema>(() => ({
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailData = ref<WorkflowInstanceDetail | null>(null)
+// 连点两行时只认最后一次：慢响应回来不覆盖后打开的实例
+let detailSeq = 0
 
 /** 定义节点 id → 运行态（取该节点最近一次执行的状态；等待中的补 waiting） */
 const nodeStatuses = computed<Record<string, FlowNodeStatus | null>>(() => {
@@ -333,17 +334,24 @@ async function handleDetail(row: WorkflowInstanceRow) {
 
 /** 取实例详情，打开抽屉与改派之后都走这里；取回来之前抽屉里显示加载中 */
 async function loadDetail(id: string) {
+  const opened = ++detailSeq
   detailLoading.value = true
   // 清掉上一份：这次取失败时抽屉里不留着别的实例
   detailData.value = null
   try {
-    detailData.value = await workflowInstances.get({ id })
+    const detail = await workflowInstances.get({ id })
+    // 期间又打开了别的实例，这次的结果作废
+    if (opened === detailSeq)
+      detailData.value = detail
   }
   catch (error) {
-    toast.danger((error as Error)?.message || t('workflow.instances.err_load_detail'))
+    // 作废的那次出错也不提示
+    if (opened === detailSeq)
+      toast.danger((error as Error)?.message || t('workflow.instances.err_load_detail'))
   }
   finally {
-    detailLoading.value = false
+    if (opened === detailSeq)
+      detailLoading.value = false
   }
 }
 

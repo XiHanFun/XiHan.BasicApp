@@ -92,17 +92,19 @@ export interface DefinitionOption {
 /**
  * 流程筛选的选项：按编码去重，有显示名的带上显示名，按标签排
  * @param t 文案函数
- * @param definitions 定义（编码与显示名）
+ * @param definitions 定义（编码与显示名），同一编码的各版本新的在前
  */
 export function definitionOptions(t: Translate, definitions: readonly { name: string, displayName?: string | null }[]): DefinitionOption[] {
-  const labels = new Map<string, string>()
-  for (const definition of definitions) {
-    // 同一编码会出现多次（多个版本、统计里攒来的只有编码）：带显示名的盖掉先前的，只有编码的不盖
-    if (!labels.has(definition.name) || definition.displayName) {
-      labels.set(definition.name, definition.displayName
-        ? t('workflow.statistics.definition_label', { name: definition.displayName, code: definition.name })
-        : definition.name)
-    }
+  const names = new Map<string, string | null>()
+  for (const { name, displayName } of definitions) {
+    // 同一编码会出现多次（多个版本、统计里攒来的只有编码）：取先出现的显示名，即最新那一版的；还没有显示名的等后面的补上
+    if (!names.get(name))
+      names.set(name, displayName || null)
   }
-  return [...labels].map(([value, label]) => ({ label, value })).sort((a, b) => a.label.localeCompare(b.label))
+  return [...names].map(([code, name]) => ({
+    label: name
+      ? t('workflow.statistics.definition_label', { name, code })
+      : code,
+    value: code,
+  })).sort((a, b) => a.label.localeCompare(b.label))
 }

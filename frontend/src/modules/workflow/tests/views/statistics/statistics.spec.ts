@@ -67,4 +67,15 @@ describe('definitionOptions', () => {
       { value: 'leave', label: 'workflow.statistics.definition_label{"name":"Leave","code":"leave"}' },
     ])
   })
+
+  it('同一编码有几个版本时取先出现的显示名：列表按版本降序，先出现的就是最新那一版', () => {
+    const options = definitionOptions(t, [
+      { name: 'leave' },
+      { name: 'leave', displayName: '请假（新）' },
+      { name: 'leave', displayName: '请假' },
+    ])
+    expect(options).toEqual([
+      { value: 'leave', label: 'workflow.statistics.definition_label{"name":"请假（新）","code":"leave"}' },
+    ])
+  })
 })

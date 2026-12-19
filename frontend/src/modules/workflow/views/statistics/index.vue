@@ -28,6 +28,8 @@ const range = ref<DayRange>(defaultRange(Date.now()))
 const definitionName = ref<string | null>(null)
 const stats = ref<WorkflowStatistics | null>(null)
 const loading = ref(false)
+// 连着换范围或流程时只认最后一次取的：先发的慢响应回来不盖掉眼前这份
+let seq = 0
 
 /** 流程选项的来源：有定义读权限时取定义列表，另把统计里出现过的流程编码攒进来 */
 const known = ref<{ name: string, displayName?: string | null }[]>([])
@@ -76,9 +78,13 @@ async function loadDefinitions() {
 
 /** 按选中的范围与流程取统计，进页面、换筛选与点刷新都走这里 */
 async function load() {
+  const loaded = ++seq
   loading.value = true
   try {
     const result = await workflowInstances.statistics(toStatisticsRequest(range.value, definitionName.value))
+    // 期间又换了筛选，这次的结果作废
+    if (loaded !== seq)
+      return
     stats.value = result
     // 结果里出现的流程编码攒进筛选框的选项，只加不减，换了筛选之后别的流程还能选
     known.value = [
@@ -87,10 +93,13 @@ async function load() {
     ]
   }
   catch (error) {
-    toast.danger((error as Error)?.message || t('workflow.statistics.err_load'))
+    // 作废的那次出错也不提示
+    if (loaded === seq)
+      toast.danger((error as Error)?.message || t('workflow.statistics.err_load'))
   }
   finally {
-    loading.value = false
+    if (loaded === seq)
+      loading.value = false
   }
 }
 
