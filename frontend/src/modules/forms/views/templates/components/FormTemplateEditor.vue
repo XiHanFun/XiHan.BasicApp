@@ -120,12 +120,15 @@ async function save(): Promise<boolean> {
     toast.warning(t('forms.templates.save_blocked', { count: errors.length }))
     return false
   }
+  const draft = JSON.stringify(designer.schema)
   saving.value = true
   try {
-    const saved = await formTemplates.update(toFormTemplateUpdateInput(detail, toFormTemplateForm(detail), JSON.stringify(designer.schema)))
+    const saved = await formTemplates.update(toFormTemplateUpdateInput(detail, toFormTemplateForm(detail), draft))
     // 换成后端返回的那份，下次保存与发布才带着新的并发戳
     current.value = saved
-    designer.markSaved()
+    // 存进去的就是眼前这份才让设计器记为已保存、删掉本机草稿；请求途中又改过的照旧算未保存，草稿也留着
+    if (JSON.stringify(designer.schema) === draft)
+      designer.markSaved()
     toast.success(t('forms.templates.save_success'))
     emit('saved', saved)
     return true

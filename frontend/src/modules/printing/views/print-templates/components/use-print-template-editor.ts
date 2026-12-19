@@ -172,6 +172,11 @@ export function usePrintTemplateEditor(
     designerRef.value = instance as InstanceType<typeof PrintDesignerCanvas> | null
   }
 
+  /** 眼前这份设计的 JSON：以设计器里的为准，设计器还没装好时取草稿 */
+  function currentJson(): string {
+    return JSON.stringify(designerRef.value?.getJson() ?? draftTemplate.value)
+  }
+
   /**
    * 保存设计，元数据沿用详情里的那份
    * 并发戳拒绝覆盖并行编辑；有错误级问题、重复提交或接口失败时返回 null
@@ -186,8 +191,7 @@ export function usePrintTemplateEditor(
       toast.warning(t('printing.print_templates.save_blocked_issues', { count: errorCount }))
       return null
     }
-    const templateSnapshot = designerRef.value?.getJson() ?? draftTemplate.value
-    const templateJson = JSON.stringify(templateSnapshot)
+    const templateJson = currentJson()
 
     saveLoading.value = true
     try {
@@ -197,8 +201,9 @@ export function usePrintTemplateEditor(
         templateJson,
         { globalMode: props.globalMode },
       ))
-      // 存好后让设计器记为已保存，删掉这份模板的本机草稿；设计器随之报干净
-      designerRef.value?.markSaved()
+      // 存进去的就是眼前这份才让设计器记为已保存、删掉本机草稿；请求途中又改过的照旧算未保存，草稿也留着
+      if (currentJson() === templateJson)
+        designerRef.value?.markSaved()
       currentDetail.value = saved
       legacyReset.value = false
       emit('saved', saved)

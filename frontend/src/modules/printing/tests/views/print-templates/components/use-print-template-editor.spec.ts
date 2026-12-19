@@ -2,7 +2,7 @@
  * 打印模板编辑会话（use-print-template-editor.ts）的单元测试
  *
  * 锁定：设计器只打开已有模板，没有详情时提示找不到并关掉；本机草稿键是模板 id；
- * 保存只更新这份模板，设计取设计器里的，元数据与并发戳沿用详情，存好后让设计器记为已保存；
+ * 保存只更新这份模板，设计取设计器里的，元数据与并发戳沿用详情，存好后让设计器记为已保存，请求途中又改过的不算；
  * 未保存跟随设计器的判定，改了又撤销回原样即复位，只有旧格式模板换成空白时在存好前一直算未保存
  */
 import type { PrintTemplateDetail } from '@/modules/printing/views/print-templates/components/models'
@@ -137,6 +137,33 @@ describe('保存', () => {
     })
     expect(markSaved).toHaveBeenCalledTimes(1)
     expect(editor.currentDetail.value).toEqual(saved)
+  })
+
+  it('请求途中又改过：照旧算未保存，草稿留着，下次保存带新的并发戳', async () => {
+    const { editor, props } = setup({ ...saved, concurrencyStamp: '1' } as unknown as PrintTemplateDetail)
+    props.show = true
+    await flushPromises()
+    let pages = ['第一版']
+    const markSaved = vi.fn(() => editor.onDesignerDirtyChange(false))
+    editor.setDesignerRef({
+      validate: () => [],
+      getJson: () => ({ pages }),
+      markSaved,
+    })
+    editor.onDesignerDirtyChange(true)
+    vi.mocked(printTemplates.update).mockImplementationOnce(async () => {
+      pages = ['第二版']
+      return { ...saved, concurrencyStamp: '2' } as never
+    })
+
+    await editor.save()
+    expect(markSaved).not.toHaveBeenCalled()
+    expect(editor.dirty.value).toBe(true)
+
+    await editor.save()
+    expect(vi.mocked(printTemplates.update).mock.lastCall?.[0]).toMatchObject({ concurrencyStamp: '2', templateJson: '{"pages":["第二版"]}' })
+    expect(markSaved).toHaveBeenCalledTimes(1)
+    expect(editor.dirty.value).toBe(false)
   })
 })
 

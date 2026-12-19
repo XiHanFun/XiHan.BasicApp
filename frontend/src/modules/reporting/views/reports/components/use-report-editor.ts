@@ -122,6 +122,11 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
     canvasRef.value = instance as InstanceType<typeof ReportDesignerCanvas> | null
   }
 
+  /** 眼前这份报表的 JSON：以设计器里的为准，设计器还没装好时取草稿 */
+  function currentJson(): string {
+    return JSON.stringify(canvasRef.value?.getJson() ?? draftReport.value)
+  }
+
   /**
    * 保存草稿，元数据沿用详情里的那份
    * 并发戳拒绝覆盖并行编辑；有错误级问题、重复提交或接口失败时返回 null
@@ -136,12 +141,13 @@ export function useReportEditor(props: Readonly<ReportEditorProps>, emit: Report
       toast.warning(t('reporting.reports.save_blocked_issues', { count: errors }))
       return null
     }
-    const draftJson = JSON.stringify(canvasRef.value?.getJson() ?? draftReport.value)
+    const draftJson = currentJson()
     saveLoading.value = true
     try {
       const saved = await reports.update(toReportUpdateInput(detail, toReportForm(detail), draftJson, { globalMode: props.globalMode }))
-      // 存好后让设计器记为已保存，删掉这份报表的本机草稿；设计器随之报干净
-      canvasRef.value?.markSaved()
+      // 存进去的就是眼前这份才让设计器记为已保存、删掉本机草稿；请求途中又改过的照旧算未保存，草稿也留着
+      if (currentJson() === draftJson)
+        canvasRef.value?.markSaved()
       currentDetail.value = saved
       emit('saved', saved)
       toast.success(t('reporting.reports.save_success'))
