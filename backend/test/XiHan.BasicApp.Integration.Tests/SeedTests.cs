@@ -4,11 +4,14 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Host;
 using XiHan.BasicApp.Host.Commands;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.Framework.Hosting.CommandLine;
 using XiHan.Framework.Hosting.CommandLine.Runtime;
+using XiHan.Framework.Persistence.Abstractions.Queries;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -44,6 +47,35 @@ public sealed class SeedTests : IDisposable
         var (list, listBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:list", """{"keyword":"superadmin"}""", second.GetProperty("accessToken").GetString()));
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         Assert.Equal(1, listBody.GetProperty("total").GetInt64());
+    }
+
+    [Fact]
+    public async Task PlatformRole_IsGivenBackToTheSuperAdmin_OnceItsMembershipHasExpired()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
+        await server.RunSeedersAsync();
+        async Task<(Guid Id, DateTimeOffset? EffectiveAt, DateTimeOffset? ExpiresAt)> MembershipAsync(Action<SysUserRole>? change = null) => await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var members = ctx.Services.GetRequiredService<IRepository<SysUserRole, Guid>>();
+            var row = Assert.Single(await members.ListAsync(EntityQuery.All<SysUserRole>(), ctx.CancellationToken));
+            if (change is not null)
+            {
+                change(row);
+                (await members.UpdateAsync(row, ctx.CancellationToken)).ThrowIfFailure();
+            }
+
+            return (row.Id, row.EffectiveAt, row.ExpiresAt);
+        });
+
+        // 到期了等于没有管理员：再跑种子改回长期有效，仍是原来那一行
+        var (id, _, _) = await MembershipAsync(static row => row.ExpiresAt = DateTimeOffset.UtcNow.AddDays(-1));
+        await server.RunSeedersAsync();
+        Assert.Equal((id, null, null), await MembershipAsync());
+
+        // 还有效的限期指派是运维定的，不动它
+        var (_, _, until) = await MembershipAsync(static row => row.ExpiresAt = DateTimeOffset.UtcNow.AddDays(1));
+        await server.RunSeedersAsync();
+        Assert.True(Math.Abs(((await MembershipAsync()).ExpiresAt!.Value - until!.Value).TotalSeconds) < 1);
     }
 
     [Fact]

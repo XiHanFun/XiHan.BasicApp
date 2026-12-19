@@ -22,7 +22,7 @@ namespace XiHan.BasicApp.Access.Seeds;
 /// </summary>
 /// <remarks>
 /// 号段 100 + 模块偏移 10，在平台身份种子之后
-/// 内建平台角色 <c>admin</c>（平台授予 <c>*</c>）并把 <c>superadmin</c> 指派进去。已有的角色不改名；缺了 <c>*</c> 时补授予，其余授予不动
+/// 内建平台角色 <c>admin</c>（平台授予 <c>*</c>）并把 <c>superadmin</c> 指派进去，指派过但已失效的改成长期有效。已有的角色不改名；缺了 <c>*</c> 时补授予，其余授予不动
 /// </remarks>
 /// <param name="roles">角色仓储</param>
 /// <param name="members">指派仓储</param>
@@ -30,13 +30,15 @@ namespace XiHan.BasicApp.Access.Seeds;
 /// <param name="grants">角色授予</param>
 /// <param name="accounts">账号域服务（找超级管理员）</param>
 /// <param name="ids">标识生成器</param>
+/// <param name="clock">时间源</param>
 public sealed class PlatformRoleSeeder(
     IRepository<SysRole, Guid> roles,
     IRepository<SysUserRole, Guid> members,
     RoleService service,
     RoleGrants grants,
     UserAccountService accounts,
-    IIdGenerator<Guid> ids) : ISeeder
+    IIdGenerator<Guid> ids,
+    TimeProvider clock) : ISeeder
 {
     /// <summary>
     /// 内建平台管理员角色码
@@ -93,12 +95,24 @@ public sealed class PlatformRoleSeeder(
             return Result.Success();
         }
 
-        // 已经在角色里就不重复指派
+        // 一人在一个角色里只有一行：没有就新加
         var userId = superAdmin.Id;
         var roleId = admin.Id;
         var assigned = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == userId && m.RoleId == roleId)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        return assigned.Count > 0
-            ? Result.Success()
-            : await members.AddAsync(new SysUserRole { Id = ids.NewId(), OwnerTenantId = TenantIds.Platform, UserId = userId, RoleId = roleId }, context.CancellationToken).ConfigureAwait(false);
+        if (assigned.Count == 0)
+        {
+            return await members.AddAsync(new SysUserRole { Id = ids.NewId(), OwnerTenantId = TenantIds.Platform, UserId = userId, RoleId = roleId }, context.CancellationToken).ConfigureAwait(false);
+        }
+
+        // 还有效的保持原样；到期了或还没生效的等于没有，改成从现在起长期有效
+        var member = assigned[0];
+        if (member.IsEffectiveAt(clock.GetUtcNow()))
+        {
+            return Result.Success();
+        }
+
+        member.EffectiveAt = null;
+        member.ExpiresAt = null;
+        return await members.UpdateAsync(member, context.CancellationToken).ConfigureAwait(false);
     }
 }
