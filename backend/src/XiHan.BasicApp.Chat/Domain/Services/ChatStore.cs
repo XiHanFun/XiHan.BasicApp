@@ -123,7 +123,8 @@ public sealed class ChatStore(SideRows rows, SqlSugarUnitOfWork unitOfWork, IRep
     /// 对会话行加锁再读回
     /// </summary>
     /// <remarks>
-    /// 会话行是整行更新的：改信息、转让群主与解散先调它排成先后，等在解散后面的那次更新才不会把解散了的群写回来
+    /// 会话行是整行更新的：改信息、转让群主、解散、重算成员数与刷新预览先调它排成先后，
+    /// 等在发送后面的那次更新才不会把序号写旧，等在解散后面的才不会把解散了的群写回来
     /// </remarks>
     /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
     /// <param name="conversationId">会话</param>

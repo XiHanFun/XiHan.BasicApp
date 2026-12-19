@@ -946,13 +946,14 @@ public sealed class ChatMessageService(
     /// <returns>会话不存在或已解散为失败</returns>
     private async Task<Result> RefreshPreviewAsync(string side, SysChatMessage message, string preview, CancellationToken cancellationToken)
     {
-        var found = await store.ConversationAsync(side, message.ConversationId, cancellationToken).ConfigureAwait(false);
+        // 先锁住会话行再读：会话是整行更新的，读旧了写回去会把同时发出的消息的序号与预览盖掉
+        var found = await store.LockedConversationAsync(side, message.ConversationId, cancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var conversation))
         {
             return found.Error!;
         }
 
-        // 预览只跟着最后一条消息，改的是更早的就不用动
+        // 预览只跟着最后一条消息，改的是更早的（含等锁时又来了新消息）就不用动
         if (conversation.LastMessageId != message.Id)
         {
             return Result.Success();

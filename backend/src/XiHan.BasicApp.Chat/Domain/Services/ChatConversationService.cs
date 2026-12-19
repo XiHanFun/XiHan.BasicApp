@@ -191,11 +191,14 @@ public sealed class ChatConversationService(
             await AddMemberRowsAsync(caller.Side, conversation.Id, missing, ownerUserId: null, context.CancellationToken).ConfigureAwait(false);
         }
 
-        // 新建或补过人才更新成员数，平常打开不写库
+        // 新建或补过人才重算成员数，平常打开不写库
         if (created || missing.Count > 0)
         {
-            conversation.MemberCount = existing.Count + missing.Count;
-            await store.Rows.UpdateAsync(conversation, context.CancellationToken).ConfigureAwait(false);
+            var recounted = await RecountAsync(caller.Side, conversation.Id, context.CancellationToken).ConfigureAwait(false);
+            if (!recounted.TryGetValue(out conversation))
+            {
+                return recounted.Error!;
+            }
         }
 
         return OpenedOf(conversation, created);
@@ -803,7 +806,8 @@ public sealed class ChatConversationService(
     /// <returns>更新后的会话，不存在或已解散为失败</returns>
     public async Task<Result<SysChatConversation>> RecountAsync(string side, Guid conversationId, CancellationToken cancellationToken)
     {
-        var found = await store.ConversationAsync(side, conversationId, cancellationToken).ConfigureAwait(false);
+        // 先锁住会话行再读：会话是整行更新的，读旧了写回去会把同时发出的消息的序号与预览盖掉
+        var found = await store.LockedConversationAsync(side, conversationId, cancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var conversation))
         {
             return found;

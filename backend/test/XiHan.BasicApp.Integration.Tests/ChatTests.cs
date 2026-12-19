@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
 using XiHan.BasicApp.Chat;
 using XiHan.BasicApp.Chat.Domain.Entities;
+using XiHan.BasicApp.Chat.Domain.Services;
 using XiHan.BasicApp.Chat.Jobs;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Files.Domain.Entities;
@@ -18,6 +19,7 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Organization;
 using XiHan.Framework.Persistence.SqlSugar;
+using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Scheduling.Abstractions.Schedulers;
 using XiHan.Framework.Security.Abstractions.Permissions;
@@ -139,6 +141,58 @@ public sealed class ChatTests : IDisposable
         Assert.False((await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:hide", new { conversationId = conversation, isHidden = false }, alice)).Body.GetProperty("isOn").GetBoolean());
         Assert.False((await ConversationAsync(server, alice, conversation)).GetProperty("isHidden").GetBoolean());
         Assert.Equal("CHAT_DENIED_001", (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:hide", new { conversationId = conversation, isHidden = true }, users["carol"])).Body.GetProperty("code").GetString());
+    }
+
+    /// <summary>
+    /// 消息已写、还没提交的同时改会话行：不能把序号与最后一条消息写回旧的
+    /// </summary>
+    /// <remarks>
+    /// 能分出对错的是真的行锁：PostgreSQL、MySQL、SQL Server 上读不被写挡住；SQLite 整库一把写锁，这里只验证结果
+    /// </remarks>
+    [Theory]
+    [InlineData("edit")]
+    [InlineData("recall")]
+    [InlineData("recount")]
+    public async Task ConversationRow_IsNotWrittenStale_WhileAMessageIsBeingSent(string action)
+    {
+        var (server, users) = await StartAsync();
+        await using var running = server;
+        var alice = users["alice"];
+        var (_, opened) = await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:open-single", new { peerUserId = users["bob"] }, alice);
+        var conversation = opened.GetProperty("conversationId").GetString()!;
+        var first = (await SendTextAsync(server, alice, conversation, "first")).GetProperty("messageId").GetString()!;
+
+        Task<bool> ActAsync() => action switch
+        {
+            "edit" => SucceededAsync("/api/chat-messages:edit", new { messageId = first, content = "changed" }),
+            "recall" => SucceededAsync("/api/chat-messages:recall", new { messageId = first }),
+            _ => RecountAsync(),
+        };
+        async Task<bool> SucceededAsync(string path, object body) => (await CallAsync(server, HttpMethod.Post, path, body, alice)).Status == HttpStatusCode.OK;
+        async Task<bool> RecountAsync() => (await server.InvokeAsync(async ctx =>
+        {
+            var recounted = await ctx.Services.GetRequiredService<ChatConversationService>().RecountAsync("acme", Guid.Parse(conversation), ctx.CancellationToken);
+            return recounted.IsSuccess ? Result.Success() : recounted.Error!;
+        }, Token(alice))).IsSuccess;
+
+        Task<bool>? acting = null;
+        (await server.InvokeAsync(async ctx =>
+        {
+            var sent = await ctx.Services.GetRequiredService<ChatMessageService>().AppendSystemAsync(ctx, "acme", Guid.Parse(conversation), "second", "second", senderUserId: null, senderName: null);
+            // 另一个请求从头走自己的上下文，等它走到会话行再提交
+            using (ExecutionContext.SuppressFlow())
+            {
+                acting = Task.Run(ActAsync, CancellationToken.None);
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), ctx.CancellationToken);
+            return sent.IsSuccess ? Result.Success() : sent.Error!;
+        }, Token(alice))).ThrowIfFailure();
+
+        Assert.True(await acting!);
+        var current = await ConversationAsync(server, alice, conversation);
+        Assert.Equal((2L, "second"), (current.GetProperty("lastSeq").GetInt64(), current.GetProperty("lastMessagePreview").GetString()));
+        Assert.Equal(3L, (await SendTextAsync(server, alice, conversation, "third")).GetProperty("seq").GetInt64());
     }
 
     [Fact]
