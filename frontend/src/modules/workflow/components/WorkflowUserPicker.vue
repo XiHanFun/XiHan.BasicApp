@@ -6,7 +6,9 @@
 <script setup lang="ts">
 import type { DirectoryOption } from './workflow-directory'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { XCombobox } from '~/components'
+import { toast } from '~/composables'
 import { resolveUsers, searchUsers, toUserOption } from './workflow-directory'
 
 /**
@@ -32,11 +34,15 @@ const emit = defineEmits<{
   'update:value': [value: string | string[] | null]
 }>()
 
+const { t } = useI18n()
+
 /** 已选用户的选项，换一批候选也不丢 */
 const selectedOptions = ref<DirectoryOption[]>([])
 /** 最近一次检索到的候选 */
 const searchOptions = ref<DirectoryOption[]>([])
 const loading = ref(false)
+// 连着输入时只认最后一次检索
+let seq = 0
 
 const selectedIds = computed(() => {
   if (props.value === null || props.value === undefined)
@@ -59,24 +65,44 @@ const options = computed(() => {
   ]
 })
 
-/** 把已选用户的名字补齐 */
+/** 取用户失败的提示，检索候选与回显已选共用 */
+function reportFailure(error: unknown) {
+  toast.danger((error as Error)?.message || t('common.messages.load_failed'))
+}
+
+/** 把已选用户的名字补齐；取不到就提示，已选的照旧留着 */
 async function syncSelected() {
   const missing = selectedIds.value.filter(id => !selectedOptions.value.some(option => option.value === id))
   // 都念得出名字了，不用再取
   if (missing.length === 0)
     return
-  const users = await resolveUsers(selectedIds.value)
-  selectedOptions.value = users.map(toUserOption)
+  try {
+    const users = await resolveUsers(selectedIds.value)
+    selectedOptions.value = users.map(toUserOption)
+  }
+  catch (error) {
+    reportFailure(error)
+  }
 }
 
-/** 按关键字换一批候选，空关键字即取最前的一批 */
+/** 按关键字换一批候选，空关键字即取最前的一批；检索失败只提示，候选留着上一批 */
 async function onSearch(keyword: string) {
+  const searched = ++seq
   loading.value = true
   try {
-    searchOptions.value = (await searchUsers(keyword)).map(toUserOption)
+    const users = await searchUsers(keyword)
+    // 期间又输入了别的关键字，这次的结果作废
+    if (searched === seq)
+      searchOptions.value = users.map(toUserOption)
+  }
+  catch (error) {
+    // 作废的那次出错也不提示
+    if (searched === seq)
+      reportFailure(error)
   }
   finally {
-    loading.value = false
+    if (searched === seq)
+      loading.value = false
   }
 }
 
