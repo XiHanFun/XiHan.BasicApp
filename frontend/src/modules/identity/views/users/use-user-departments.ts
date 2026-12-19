@@ -49,6 +49,8 @@ export function useUserDepartments() {
   const departmentOptions = ref<SelectOption[]>([])
   const positionOptions = ref<SelectOption[]>([])
   const form = reactive<MemberForm>({ departmentId: null, positionId: null })
+  // 第几次打开：连点两行或改动途中换了人时，前一次的结果回来不写进后打开的那个人
+  let seq = 0
 
   /** 加入部门的候选：已加入的部门不可再选 */
   const departmentChoices = computed<SelectOption[]>(() => {
@@ -84,8 +86,16 @@ export function useUserDepartments() {
       : []
   }
 
+  /** 按服务端重取此人的归属；opened 不是最近一次打开的就不写 */
+  async function reload(userId: string, opened: number): Promise<void> {
+    const rows = await loadMemberships(userId)
+    if (opened === seq)
+      memberships.value = rows
+  }
+
   /** 打开抽屉并装载归属与候选；取数失败时抛出，由页面提示 */
   async function start(row: UserRow, pickers: DepartmentPickers): Promise<void> {
+    const opened = ++seq
     user.value = row
     // 先清掉上一个人的归属与所选
     memberships.value = []
@@ -94,14 +104,19 @@ export function useUserDepartments() {
     open.value = true
     loading.value = true
     try {
-      const [rows] = await Promise.all([
-        loadMemberships(row.id),
+      await Promise.all([
+        reload(row.id, opened),
         loadPickers(pickers),
       ])
-      memberships.value = rows
+    }
+    catch (error) {
+      // 作废的那次出错也不提示
+      if (opened === seq)
+        throw error
     }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
@@ -110,12 +125,16 @@ export function useUserDepartments() {
     const current = user.value
     if (!current || !form.departmentId)
       return false
+    const opened = seq
     working.value = true
     try {
       await membershipsApi.create({ userId: current.id, departmentId: form.departmentId, positionId: form.positionId })
-      form.departmentId = null
-      form.positionId = null
-      memberships.value = await loadMemberships(current.id)
+      // 途中换了人，那边的表单不动
+      if (opened === seq) {
+        form.departmentId = null
+        form.positionId = null
+      }
+      await reload(current.id, opened)
       return true
     }
     finally {
@@ -131,6 +150,7 @@ export function useUserDepartments() {
     const current = user.value
     if (!current || membership.isPrimary)
       return
+    const opened = seq
     working.value = true
     try {
       await membershipsApi.update({
@@ -144,7 +164,7 @@ export function useUserDepartments() {
         order: membership.order,
         remark: membership.remark,
       })
-      memberships.value = await loadMemberships(current.id)
+      await reload(current.id, opened)
     }
     finally {
       working.value = false
@@ -156,13 +176,14 @@ export function useUserDepartments() {
     const current = user.value
     if (!current)
       return
+    const opened = seq
     working.value = true
     try {
       const result = await membershipsApi.delete({
         ids: [membershipId],
       })
       // 先重取再报失败，抽屉里显示的始终是服务端的现状
-      memberships.value = await loadMemberships(current.id)
+      await reload(current.id, opened)
       throwOnFailed(result)
     }
     finally {

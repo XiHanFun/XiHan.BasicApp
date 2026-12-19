@@ -39,12 +39,15 @@ export function useUserDataScope() {
   const original = ref<MemberDataScopeDraft>({ dataScope: null, departments: [] })
 
   const dimensions = useDataScopeDimensions()
+  // 第几次打开：连点两行或保存途中换了人时，前一次的结果回来不写进后打开的那个人
+  let seq = 0
   const dirty = computed(() => !same(draft.value, original.value) || (draft.value.dataScope !== null && dimensions.dirty.value))
   /** 自定义要至少一个部门才能保存 */
   const complete = computed(() => draft.value.dataScope !== 'Custom' || draft.value.departments.length > 0)
 
   /** 打开抽屉并装载此人的数据范围；取数失败把原因留在 error 上 */
   async function start(row: UserRow, canReadDimensions = false) {
+    const opened = ++seq
     user.value = row
     open.value = true
     // 先清空，装载期间不显示上一个人的设置
@@ -63,6 +66,9 @@ export function useUserDataScope() {
       ])
       if (departments)
         tree.value = [...departments.items]
+      // 期间又打开了别的人，这次的结果作废（部门树与人无关，照存）
+      if (opened !== seq)
+        return
       const loaded: MemberDataScopeDraft = {
         dataScope: setting.dataScope ?? null,
         departments: setting.departments.map(d => ({ departmentId: d.departmentId, includeChildren: d.includeChildren ?? false })),
@@ -77,10 +83,12 @@ export function useUserDataScope() {
       await dimensions.load(canReadDimensions, setting.dimensions)
     }
     catch (e) {
-      error.value = describe(e)
+      if (opened === seq)
+        error.value = describe(e)
     }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
@@ -89,6 +97,7 @@ export function useUserDataScope() {
     const target = user.value
     if (!target || loading.value || !complete.value)
       return false
+    const opened = seq
     loading.value = true
     try {
       await userDataScopesApi.set({
@@ -102,16 +111,19 @@ export function useUserDataScope() {
           ? undefined
           : dimensions.payload(),
       })
-      // 存好后以当前草稿为新的原值，不再算有改动
-      dimensions.commit()
-      original.value = {
-        ...draft.value,
-        departments: [...draft.value.departments],
+      // 存好后以当前草稿为新的原值，不再算有改动；途中换了人，眼前的草稿就不是存的那份
+      if (opened === seq) {
+        dimensions.commit()
+        original.value = {
+          ...draft.value,
+          departments: [...draft.value.departments],
+        }
       }
       return true
     }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 

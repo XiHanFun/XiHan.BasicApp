@@ -392,23 +392,34 @@ const detailFetchers: Record<TraceLogType, (id: string) => Promise<object>> = {
   Outbound: id => outboundCallLogs.get({ id }),
 }
 
+// 连点两条时只认最后一次：慢响应回来不覆盖新打开的那条
+let detailSeq = 0
+
 /** 打开一条日志的详情：各类日志走各自的详情接口 */
 async function openDetail(item: TraceItem) {
+  const current = ++detailSeq
   detailLogType.value = item.logType
   detailVisible.value = true
   detailLoading.value = true
   // 先用时间线条目垫上，详情回来整份换掉；取不到就留着条目并提示
   detailData.value = item
   try {
-    detailData.value = await detailFetchers[item.logType](item.id)
+    const detail = await detailFetchers[item.logType](item.id)
+    // 期间又点了别的条目，这次的结果作废
+    if (current === detailSeq)
+      detailData.value = detail
   }
   catch (error) {
+    // 作废的那次出错也不提示
+    if (current !== detailSeq)
+      return
     toast.danger(error instanceof ApiError
       ? error.message
       : t('auditing.common.detail_load_failed'))
   }
   finally {
-    detailLoading.value = false
+    if (current === detailSeq)
+      detailLoading.value = false
   }
 }
 

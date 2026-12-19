@@ -373,19 +373,29 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailData = ref<JobRow | null>(null)
 
+// 连点两行时只认最后一次：慢响应回来不覆盖新打开的作业
+let detailSeq = 0
+
 /** 打开详情：抽屉先开，再按作业名取最新的一份 */
 async function handleDetail(row: JobRow) {
+  const current = ++detailSeq
   detailVisible.value = true
   detailLoading.value = true
   detailData.value = null
   try {
-    detailData.value = await getJob(row.name)
+    const job = await getJob(row.name)
+    // 期间又点了别的行，这次的结果作废
+    if (current === detailSeq)
+      detailData.value = job
   }
   catch (error) {
-    toast.danger(errorText(error) || t('maintenance.jobs.load_detail_failed'))
+    // 作废的那次出错也不提示
+    if (current === detailSeq)
+      toast.danger(errorText(error) || t('maintenance.jobs.load_detail_failed'))
   }
   finally {
-    detailLoading.value = false
+    if (current === detailSeq)
+      detailLoading.value = false
   }
 }
 
@@ -471,6 +481,9 @@ function handleLogs(row: JobRow) {
   logTriggerNameFilter.value = ''
   logNodeFilter.value = ''
   logKeywordFilter.value = ''
+  // 上一个作业的记录先清掉，加载期间或取数失败时不会当成这个作业的
+  logItems.value = []
+  logPagination.value.itemCount = 0
   logVisible.value = true
   void loadJobRuns(1)
 }
@@ -491,11 +504,15 @@ function changeLogFailed(value: unknown) {
   void loadJobRuns(1)
 }
 
+// 换作业、换筛选、翻页都只认最后一次：慢响应回来不覆盖新取的
+let logSeq = 0
+
 /** 取执行日志；给了页码就翻到那一页，没给就取当前页 */
 async function loadJobRuns(page?: number) {
   if (!logJob.value) {
     return
   }
+  const current = ++logSeq
   if (page) {
     logPagination.value.page = page
   }
@@ -511,15 +528,24 @@ async function loadJobRuns(page?: number) {
       node: logNodeFilter.value,
       keyword: logKeywordFilter.value,
     })
+    // 期间又取了一次，这次的结果作废
+    if (current !== logSeq) {
+      return
+    }
     logItems.value = result.items
     // 分页器按后端给的真实总数翻页
     logPagination.value.itemCount = result.total
   }
   catch (error) {
-    toast.danger(errorText(error) || t('maintenance.jobs.load_logs_failed'))
+    // 作废的那次出错也不提示
+    if (current === logSeq) {
+      toast.danger(errorText(error) || t('maintenance.jobs.load_logs_failed'))
+    }
   }
   finally {
-    logLoading.value = false
+    if (current === logSeq) {
+      logLoading.value = false
+    }
   }
 }
 

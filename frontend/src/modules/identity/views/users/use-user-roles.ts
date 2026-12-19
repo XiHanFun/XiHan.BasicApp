@@ -52,14 +52,16 @@ export function useUserRoles() {
   const items = ref<RoleGrantItem[]>([])
   const assigned = ref<string[]>([])
   const draft = ref<string[]>([])
+  // 第几次打开：连点两行或保存途中换了人时，前一次的结果回来不写进后打开的那个人
+  let seq = 0
 
   const dirty = computed(() => {
     const current = new Set(assigned.value)
     return draft.value.length !== current.size || draft.value.some(id => !current.has(id))
   })
 
-  /** 取角色目录与此人已有的角色，草稿回到已保存的样子 */
-  async function load(userId: string) {
+  /** 取角色目录与此人已有的角色，草稿回到已保存的样子；opened 不是最近一次打开的就不写 */
+  async function load(userId: string, opened: number) {
     const [catalog, mine] = await Promise.all([
       rolesApi.list({
         page: { index: 1, size: ROLE_CATALOG_SIZE },
@@ -71,6 +73,8 @@ export function useUserRoles() {
       }),
       rolesApi.byUser({ userId }),
     ])
+    if (opened !== seq)
+      return
     // 已有却不在目录里的（目录超过一页）补进条目，右栏「已分配」才看得全
     const known = new Set(catalog.items.map(role => role.id))
     items.value = [
@@ -83,6 +87,7 @@ export function useUserRoles() {
 
   /** 打开抽屉并装载；取数失败时抛出（抽屉保持打开、条目为空），由页面提示 */
   async function start(row: UserRow): Promise<void> {
+    const opened = ++seq
     user.value = row
     items.value = []
     assigned.value = []
@@ -90,10 +95,16 @@ export function useUserRoles() {
     open.value = true
     loading.value = true
     try {
-      await load(row.id)
+      await load(row.id, opened)
+    }
+    catch (error) {
+      // 作废的那次出错也不提示
+      if (opened === seq)
+        throw error
     }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
@@ -115,6 +126,7 @@ export function useUserRoles() {
     const toUnassign = assigned.value.filter(id => !after.has(id))
     if (toAssign.length === 0 && toUnassign.length === 0)
       return { assigned: 0, unassigned: 0, submitted: [] }
+    const opened = seq
     loading.value = true
     try {
       const failed: string[] = []
@@ -141,7 +153,7 @@ export function useUserRoles() {
         interrupted = error
       }
       // 中途失败时前面几笔可能已落地：先按服务端重取，再把原因抛给页面
-      await load(current.id)
+      await load(current.id, opened)
       if (interrupted)
         throw interrupted
       // 有被拒的就整条报错，已转审批的说明一并写上
@@ -154,7 +166,9 @@ export function useUserRoles() {
       return { assigned: toAssign.length - submitted.length, unassigned: toUnassign.length, submitted }
     }
     finally {
-      loading.value = false
+      // 途中换了人，那边自己的装载还没完，不替它收起
+      if (opened === seq)
+        loading.value = false
     }
   }
 

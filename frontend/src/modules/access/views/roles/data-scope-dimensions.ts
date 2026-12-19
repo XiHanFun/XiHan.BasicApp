@@ -67,10 +67,14 @@ export function useDataScopeDimensions() {
   const original = ref<DimensionValues>({})
   const options = ref<Record<string, DimensionOption[]>>({})
 
+  // 换了对象重新装载时只认最后一次：慢响应回来不把上一个的维度放进来
+  let seq = 0
+
   const dirty = computed(() => isDimensionDirty(dimensions.value, values.value, original.value))
 
   /** 列出维度并回显已选取值的显示名 */
   async function load(canRead: boolean, current: readonly { dimension: string, keys: readonly string[] }[]): Promise<void> {
+    const loaded = ++seq
     // 先清空并记下现有取值：没有读取权限时维度列表一直为空，整块不出现、提交也不带维度
     dimensions.value = []
     options.value = {}
@@ -89,6 +93,8 @@ export function useDataScopeDimensions() {
           : [],
       ] as const
     }))
+    if (loaded !== seq)
+      return
     // 选项先备好再放出维度，选择框一出现就能显示已选的名称
     options.value = Object.fromEntries(echoed)
     dimensions.value = [...listed.items]

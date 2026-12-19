@@ -75,14 +75,18 @@ export function useUserGrants(outsideGroup: () => string) {
   const current = ref(new Map<string, GrantAction>())
   const actions = ref(new Map<string, GrantAction>())
   const dirty = ref(false)
+  // 第几次打开：连点两行或保存途中换了人时，前一次的结果回来不写进后打开的那个人
+  let seq = 0
 
   const items = computed(() => toGrantItems(catalog.value, current.value.keys(), outsideGroup()))
   const grantIds = computed(() => [...actions.value].filter(([, action]) => action === 'Grant').map(([code]) => code))
   const denyIds = computed(() => [...actions.value].filter(([, action]) => action === 'Deny').map(([code]) => code))
 
-  /** 重取此人的直接授权，草稿回到已保存的样子 */
-  async function reloadGrants(userId: string) {
+  /** 重取此人的直接授权，草稿回到已保存的样子；opened 不是最近一次打开的就不写 */
+  async function reloadGrants(userId: string, opened: number) {
     const { grants } = await userGrantsApi.list({ userId })
+    if (opened !== seq)
+      return
     current.value = new Map(grants.map(grant => [grant.permission, grant.action] as const))
     actions.value = new Map(current.value)
     dirty.value = false
@@ -90,6 +94,7 @@ export function useUserGrants(outsideGroup: () => string) {
 
   /** 打开抽屉，装载此人的直接授权与权限目录；取数失败把原因留在 error 上 */
   async function start(row: UserRow) {
+    const opened = ++seq
     user.value = row
     open.value = true
     tab.value = 'grant'
@@ -100,7 +105,7 @@ export function useUserGrants(outsideGroup: () => string) {
     try {
       const locale = useAppStore().locale
       const [, list] = await Promise.all([
-        reloadGrants(row.id),
+        reloadGrants(row.id, opened),
         // 同一种界面语言的目录取过就不再取
         catalogLocale === locale
           ? Promise.resolve(null)
@@ -112,10 +117,12 @@ export function useUserGrants(outsideGroup: () => string) {
       }
     }
     catch (e) {
-      error.value = describe(e)
+      if (opened === seq)
+        error.value = describe(e)
     }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
@@ -141,6 +148,7 @@ export function useUserGrants(outsideGroup: () => string) {
       dirty.value = false
       return null
     }
+    const opened = seq
     loading.value = true
     try {
       // 三步依次提交，哪一步有被拒的就带着原因抛出，后面的不再提交
@@ -155,7 +163,7 @@ export function useUserGrants(outsideGroup: () => string) {
       }
       if (diff.deny.length > 0)
         throwOnFailedPermissions(await userGrantsApi.deny({ userId: target.id, permissions: diff.deny }))
-      await reloadGrants(target.id)
+      await reloadGrants(target.id, opened)
       return {
         grant: diff.grant.length - submitted.length,
         deny: diff.deny.length,
@@ -164,7 +172,9 @@ export function useUserGrants(outsideGroup: () => string) {
       }
     }
     finally {
-      loading.value = false
+      // 途中换了人，那边自己的装载还没完，不替它收起
+      if (opened === seq)
+        loading.value = false
     }
   }
 

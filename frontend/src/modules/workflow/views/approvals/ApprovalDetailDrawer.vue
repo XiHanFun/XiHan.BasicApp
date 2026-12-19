@@ -115,10 +115,14 @@ function resolveForm(path: string): Component | null {
   }
 }
 
+// 连着打开两条时只认最后一次：慢响应回来不覆盖，免得照着一条办了另一条
+let loadSeq = 0
+
 /** 取这条流程的详情，连同业务单据的组件 */
 async function load() {
   if (!props.instanceId)
     return
+  const current = ++loadSeq
   // 先清掉上一条的内容与填到一半的办理输入
   loading.value = true
   detail.value = null
@@ -127,9 +131,14 @@ async function load() {
   mode.value = 'none'
   comment.value = ''
   withdrawReason.value = ''
+  transferTarget.value = null
+  addSignUsers.value = []
   removeSignUsers.value = []
   try {
     const result = await approvals.get({ id: props.instanceId, taskId: props.taskId ?? null })
+    // 期间又打开了别的流程，这次的结果作废
+    if (current !== loadSeq)
+      return
     detail.value = result
     // 审批业务的单据用业务自己的组件渲染；别的流程交给 ApprovalFormPanel
     if (result.business) {
@@ -138,16 +147,21 @@ async function load() {
         : null
       // 单据组件可能来自视图来源（插件审批业务的单据组件不在菜单里），先让来源准备好
       await prepareViewSources([result.business.formComponent])
-      formComponent.value = resolveForm(result.business.formComponent)
+      if (current === loadSeq)
+        formComponent.value = resolveForm(result.business.formComponent)
     }
   }
   catch (error) {
+    // 作废的那次出错也不提示
+    if (current !== loadSeq)
+      return
     toast.danger((error as Error)?.message || t('workflow.approvals.err_load'))
     // 取不到详情就没有可看的，提示后收起抽屉
     open.value = false
   }
   finally {
-    loading.value = false
+    if (current === loadSeq)
+      loading.value = false
   }
 }
 

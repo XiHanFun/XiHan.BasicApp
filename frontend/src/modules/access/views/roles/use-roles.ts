@@ -314,6 +314,8 @@ export function useRolePermissionEditor() {
   const inherited = ref<Map<string, InheritedPermissionSources>>(new Map())
   const loading = ref(false)
   const saving = ref(false)
+  // 第几次打开：连点两行或保存途中换了角色时，前一次的结果回来不写进后打开的那个
+  let seq = 0
 
   const items = computed(() => toPermissionItems(catalog.value, [
     ...current.value.keys(),
@@ -342,6 +344,7 @@ export function useRolePermissionEditor() {
 
   /** 打开抽屉并取权限目录、角色现状与继承来的权限；请求失败照常抛出，由页面提示 */
   async function start(row: RoleRow): Promise<void> {
+    const opened = ++seq
     // 先清掉上一个角色的内容再打开，加载期间看不到旧数据
     role.value = row
     tab.value = 'grant'
@@ -364,11 +367,20 @@ export function useRolePermissionEditor() {
         catalog.value = list.items
         catalogLocale = locale
       }
+      // 期间又打开了别的角色，这次的结果作废
+      if (opened !== seq)
+        return
       applyDetail(roleDetail)
       inherited.value = summarizeInheritedPermissions(hierarchy.inherited)
     }
+    catch (error) {
+      // 作废的那次出错也不提示
+      if (opened === seq)
+        throw error
+    }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
@@ -388,6 +400,7 @@ export function useRolePermissionEditor() {
     const { grant, deny, revoke } = diffPermissionGrants(actions.value, current.value)
     if (grant.length + deny.length + revoke.length === 0)
       return null
+    const opened = seq
     saving.value = true
     try {
       const outcome = emptyOutcome()
@@ -408,9 +421,12 @@ export function useRolePermissionEditor() {
         outcome.denied = result.succeeded.length
         outcome.failures.push(...result.failed.map(f => `${f.permission}: ${f.message}`))
       }
-      // 保存后重读现状：没成功的那几项随之回到原样
-      applyDetail(await rolesApi.get({ id: target.id }))
-      windowDraft.value = emptyGrantWindow()
+      // 保存后重读现状：没成功的那几项随之回到原样；途中换了角色就不写回
+      const latest = await rolesApi.get({ id: target.id })
+      if (opened === seq) {
+        applyDetail(latest)
+        windowDraft.value = emptyGrantWindow()
+      }
       return outcome
     }
     finally {
@@ -426,6 +442,7 @@ export function useRolePermissionEditor() {
     const target = role.value
     if (!target)
       return
+    const opened = seq
     saving.value = true
     try {
       const request = {
@@ -442,7 +459,9 @@ export function useRolePermissionEditor() {
       const failed = result.failed[0]
       if (failed)
         throw new Error(failed.message)
-      applyDetail(await rolesApi.get({ id: target.id }))
+      const latest = await rolesApi.get({ id: target.id })
+      if (opened === seq)
+        applyDetail(latest)
     }
     finally {
       saving.value = false
@@ -541,6 +560,8 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
   const windowDraft = ref<PermissionWindowDraft>(emptyGrantWindow())
   const loading = ref(false)
   const saving = ref(false)
+  // 第几次打开：连点两行或保存途中换了角色时，前一次的结果回来不写进后打开的那个
+  let seq = 0
 
   const items = computed(() => mergeMemberCandidates(users.value, members.value))
   const dirty = computed(() => {
@@ -557,6 +578,7 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
 
   /** 打开抽屉并取现有成员与候选人；没有读用户目录的权限就不取候选，请求失败照常抛出 */
   async function start(row: RoleRow, canListUsers: boolean): Promise<void> {
+    const opened = ++seq
     // 先清掉上一个角色的内容再打开，加载期间看不到旧数据
     role.value = row
     tab.value = 'members'
@@ -578,11 +600,20 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
             })
           : Promise.resolve(null),
       ])
+      // 期间又打开了别的角色，这次的结果作废
+      if (opened !== seq)
+        return
       users.value = candidates?.items ?? []
       applyMembers(current.items)
     }
+    catch (error) {
+      // 作废的那次出错也不提示
+      if (opened === seq)
+        throw error
+    }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
@@ -594,6 +625,7 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
     const { assign, unassign } = diffMembers(draft.value, members.value)
     if (assign.length === 0 && unassign.length === 0)
       return null
+    const opened = seq
     saving.value = true
     try {
       const outcome = emptyOutcome()
@@ -615,9 +647,12 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
         outcome.removed = result.succeeded.length
         outcome.failures.push(...result.failed.map(f => f.message))
       }
-      // 保存后重读成员：没成功的和转审批的随之回到原样
-      applyMembers((await rolesApi.members({ id: current.id })).items)
-      windowDraft.value = emptyGrantWindow()
+      // 保存后重读成员：没成功的和转审批的随之回到原样；途中换了角色就不写回
+      const latest = await rolesApi.members({ id: current.id })
+      if (opened === seq) {
+        applyMembers(latest.items)
+        windowDraft.value = emptyGrantWindow()
+      }
       return outcome
     }
     finally {
@@ -633,6 +668,7 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
     const current = role.value
     if (!current)
       return
+    const opened = seq
     saving.value = true
     try {
       await rolesApi.updateMember({
@@ -640,7 +676,9 @@ export function useRoleMemberEditor(isPlatformCaller: () => boolean) {
         userId,
         ...toGrantWindowPayload(next),
       })
-      applyMembers((await rolesApi.members({ id: current.id })).items)
+      const latest = await rolesApi.members({ id: current.id })
+      if (opened === seq)
+        applyMembers(latest.items)
     }
     finally {
       saving.value = false
@@ -682,6 +720,8 @@ export function useRoleDataScopeEditor() {
   const original = ref<DataScopeDraft>({ dataScope: 'SelfOnly', departments: [] })
   const loading = ref(false)
   const saving = ref(false)
+  // 第几次打开：连点两行或保存途中换了角色时，前一次的结果回来不写进后打开的那个
+  let seq = 0
   const dimensions = useDataScopeDimensions()
 
   const dirty = computed(() => isDataScopeDirty(draft.value, original.value) || dimensions.dirty.value)
@@ -695,6 +735,7 @@ export function useRoleDataScopeEditor() {
 
   /** 打开抽屉并取角色现状、部门树与业务维度；没有对应读取权限的不取，请求失败照常抛出 */
   async function start(row: RoleRow, canReadDepartments: boolean, canReadDimensions = false): Promise<void> {
+    const opened = ++seq
     // 先清掉上一个角色的内容；档位用列表行的垫上，部门等详情回来再填
     role.value = row
     detail.value = null
@@ -711,6 +752,9 @@ export function useRoleDataScopeEditor() {
           ? departmentsApi.tree({})
           : Promise.resolve(null),
       ])
+      // 期间又打开了别的角色，这次的结果作废
+      if (opened !== seq)
+        return
       detail.value = current
       tree.value = departments?.items ?? []
       // 只有自定义档位带部门，别的档位即使返回了也不取
@@ -722,8 +766,14 @@ export function useRoleDataScopeEditor() {
       })
       await dimensions.load(canReadDimensions, current.dimensions)
     }
+    catch (error) {
+      // 作废的那次出错也不提示
+      if (opened === seq)
+        throw error
+    }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
@@ -732,6 +782,7 @@ export function useRoleDataScopeEditor() {
     const current = detail.value
     if (!current || !complete.value)
       return false
+    const opened = seq
     saving.value = true
     try {
       await rolesApi.update({
@@ -739,9 +790,11 @@ export function useRoleDataScopeEditor() {
         ...toDataScopePayload(draft.value),
         dimensions: dimensions.payload(),
       })
-      // 保存成功：维度的当前取值成为新的原值，抽屉关闭
-      dimensions.commit()
-      open.value = false
+      // 保存成功：维度的当前取值成为新的原值，抽屉关闭；途中换了角色的，后打开的抽屉不动
+      if (opened === seq) {
+        dimensions.commit()
+        open.value = false
+      }
       return true
     }
     finally {
@@ -815,6 +868,8 @@ export function useRoleDetail() {
   const hierarchy = ref<RoleHierarchy | null>(null)
   const departmentNames = ref<Map<string, string>>(new Map())
   const permissionNames = usePermissionNames()
+  // 连点两行时只认最后一次：慢响应回来不覆盖新打开的角色
+  let seq = 0
 
   const permissions = computed<RolePermissionEntry[]>(() => detail.value
     ? rolePermissionEntries(detail.value.permissions, detail.value.rules, permissionNames.nameOf)
@@ -828,6 +883,7 @@ export function useRoleDetail() {
 
   /** 打开抽屉并同时取角色详情、成员、上下级与权限名称；请求失败照常抛出，由页面提示 */
   async function start(row: RoleRow, canReadDepartments: boolean): Promise<void> {
+    const opened = ++seq
     // 先清空再取，加载期间看不到上一个角色的内容
     open.value = true
     loading.value = true
@@ -845,6 +901,9 @@ export function useRoleDetail() {
           : Promise.resolve(null),
         permissionNames.load(),
       ])
+      // 期间又打开了别的角色，这次的结果作废
+      if (opened !== seq)
+        return
       detail.value = current
       members.value = list.items
       hierarchy.value = relatives
@@ -852,8 +911,14 @@ export function useRoleDetail() {
         ? buildNameMap(departments.items)
         : new Map()
     }
+    catch (error) {
+      // 作废的那次出错也不提示
+      if (opened === seq)
+        throw error
+    }
     finally {
-      loading.value = false
+      if (opened === seq)
+        loading.value = false
     }
   }
 
