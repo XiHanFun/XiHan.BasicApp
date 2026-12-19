@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SqlSugar;
 using XiHan.BasicApp.Chat.Domain.Entities;
@@ -27,6 +28,7 @@ namespace XiHan.BasicApp.Chat.Domain.Services;
 /// <param name="messages">消息服务</param>
 /// <param name="policy">聊天策略（敏感词）</param>
 /// <param name="push">推送</param>
+/// <param name="scopes">作用域工厂，失败的推送不跟这次调用的事务</param>
 /// <param name="logger">日志</param>
 public sealed partial class ChatAssistantService(
     IEnumerable<IChatAssistants> assistants,
@@ -35,6 +37,7 @@ public sealed partial class ChatAssistantService(
     ChatMessageService messages,
     ChatPolicy policy,
     ChatPush push,
+    IServiceScopeFactory scopes,
     ILogger<ChatAssistantService> logger)
 {
     private readonly IChatAssistants? _assistants = assistants.FirstOrDefault();
@@ -144,7 +147,7 @@ public sealed partial class ChatAssistantService(
             return member.Error!;
         }
 
-        // 从这里到过完敏感词的失败都先立即推给本人再返回，前端的占位气泡才收得到结束
+        // 从这里起的失败都先立即推给本人再返回，前端的占位气泡才收得到结束
         var assistantFound = await _assistants.FindAsync(context, assistantId).ConfigureAwait(false);
         if (!assistantFound.TryGetValue(out var assistant))
         {
@@ -176,7 +179,7 @@ public sealed partial class ChatAssistantService(
         var appended = await messages.AppendAssistantAsync(context, caller.Side, conversationId, assistantId, assistant.Name, answer).ConfigureAwait(false);
         if (!appended.TryGetValue(out var result))
         {
-            return appended.Error!;
+            return await FailAsync(context, caller, conversationId, replyId, appended.Error!).ConfigureAwait(false);
         }
 
         // 两个推送都在提交之后发出：先是落库的消息，再是回复完成
@@ -259,6 +262,9 @@ public sealed partial class ChatAssistantService(
     /// <summary>
     /// 失败：立即推给本人，再把错误交回调用方
     /// </summary>
+    /// <remarks>
+    /// 回答落不了库时这次调用已经开了事务：跟着事务的推送随回滚丢弃，事务里又不许立即推，所以在另一个作用域里推
+    /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="caller">发起调用的用户与所在的一侧</param>
     /// <param name="conversationId">会话 ID</param>
@@ -267,7 +273,8 @@ public sealed partial class ChatAssistantService(
     /// <returns>传进来的同一个失败</returns>
     private async Task<Result<ReplyAssistantResponse>> FailAsync(InvocationContext context, ChatCaller caller, Guid conversationId, string replyId, Error error)
     {
-        await push.AssistantFailedAsync(caller.Side, conversationId, replyId, error.Code, context.Localize(error), caller.UserId, context.CancellationToken).ConfigureAwait(false);
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ChatPush>().AssistantFailedAsync(caller.Side, conversationId, replyId, error.Code, context.Localize(error), caller.UserId, context.CancellationToken).ConfigureAwait(false);
         return error;
     }
 

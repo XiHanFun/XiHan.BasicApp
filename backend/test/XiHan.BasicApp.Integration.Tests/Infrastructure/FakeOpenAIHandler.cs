@@ -58,6 +58,11 @@ public sealed class FakeOpenAIHandler : HttpMessageHandler
     public bool Failing { get; set; }
 
     /// <summary>
+    /// 回答之前先做的事（模拟生成途中别处的改动）
+    /// </summary>
+    public Func<Task>? Replying { get; set; }
+
+    /// <summary>
     /// 收到的请求：(路径, 正文)
     /// </summary>
     public IReadOnlyList<(string Path, JsonNode Body)> Requests
@@ -105,6 +110,11 @@ public sealed class FakeOpenAIHandler : HttpMessageHandler
         if (!path.EndsWith("/chat/completions", StringComparison.Ordinal))
         {
             return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        if (Replying is { } replying)
+        {
+            await replying().ConfigureAwait(false);
         }
 
         if (body["stream"]?.GetValue<bool>() != true)

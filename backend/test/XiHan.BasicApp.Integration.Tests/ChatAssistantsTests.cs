@@ -10,8 +10,10 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.AI;
 using XiHan.BasicApp.Chat;
+using XiHan.BasicApp.Chat.Domain.Entities;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Security.Abstractions.Permissions;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -347,6 +349,27 @@ public sealed class ChatAssistantsTests : IDisposable
         var (notAssistant, notAssistantBody) = await ReplyAsync(server, single.GetProperty("conversationId").GetString()!, token);
         Assert.Equal(HttpStatusCode.BadRequest, notAssistant.StatusCode);
         Assert.Equal(ChatErrors.NotAssistantConversation, notAssistantBody.GetProperty("code").GetString());
+
+        // 生成途中会话没了、回答落不了库：同样推 Completed，不然占位气泡一直转
+        _model.Reply = "too late";
+        _model.Replying = () =>
+        {
+            // 另一个请求从头走自己的上下文
+            using (ExecutionContext.SuppressFlow())
+            {
+                return Task.Run(() => SettingsTestHost.InvokeAsync(server, "acme", async ctx =>
+                {
+                    var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+                    await unitOfWork.EnsureTransactionAsync(ctx.CancellationToken);
+                    var id = Guid.Parse(conversation);
+                    return await unitOfWork.ConnectionFor(typeof(SysChatConversation)).Deleteable<SysChatConversation>().Where(c => c.Id == id).ExecuteCommandAsync(ctx.CancellationToken);
+                }));
+            }
+        };
+        var (gone, goneBody) = await ReplyAsync(server, conversation, token, replyId: "r-gone");
+        Assert.Equal((HttpStatusCode.NotFound, ChatErrors.ConversationNotFound), (gone.StatusCode, goneBody.GetProperty("code").GetString()));
+        await EventuallyAsync(() => Task.FromResult(completions.Any(static c => c.GetProperty("replyId").GetString() == "r-gone")));
+        Assert.Equal(ChatErrors.ConversationNotFound, completions.First(static c => c.GetProperty("replyId").GetString() == "r-gone").GetProperty("errorCode").GetString());
     }
 
     [Fact]
