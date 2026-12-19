@@ -10,7 +10,6 @@ import type { CaptchaChallenge, PasswordPolicy } from '~/types'
 import { XhButton, XhCheckbox, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormFieldGroup, XhFormRoot, XhFormSubmitTrigger, XhPinInputInput, XhPinInputRoot } from '@xihan-ui/vue'
 import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { XInput } from '~/components'
 import { toast } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
@@ -21,12 +20,13 @@ import { passwordPolicyError } from '~/utils'
 import { CAPTCHA_CODE_LENGTH } from '../shared/pin-code'
 import LegalDocumentDialog from './LegalDocumentDialog.vue'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
+import { useAuthPageJump } from './use-auth-redirect'
 
 defineOptions({ name: 'RegisterPage' })
 
 const { isDark } = useTheme()
 const { t } = useI18n()
-const router = useRouter()
+const goTo = useAuthPageJump()
 const { apis } = useAppContext()
 
 const formData = ref({
@@ -206,7 +206,7 @@ async function onSubmit() {
       captchaCode: captchaEnabled.value ? captchaCodeStr.value : undefined,
     })
     toast.success(t('page.auth.register_success'))
-    router.push(LOGIN_PATH)
+    goTo(LOGIN_PATH)
   }
   catch (err: unknown) {
     // 图形验证码一次一用：失败后换一张
@@ -395,7 +395,7 @@ const onAuthInvalid = useAuthFormInvalid()
       :class="isDark ? 'text-gray-400' : 'text-[hsl(var(--muted-foreground))]'"
     >
       {{ t('page.auth.already_have_account') }}
-      <XhButton variant="link" size="sm" class="xh-link-button xh-link-button--inline" @click="router.push(LOGIN_PATH)">
+      <XhButton variant="link" size="sm" class="xh-link-button xh-link-button--inline" @click="goTo(LOGIN_PATH)">
         {{ t('page.auth.back_to_login') }}
       </XhButton>
     </p>

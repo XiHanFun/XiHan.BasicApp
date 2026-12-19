@@ -28,7 +28,7 @@ const getLoginConfigApi = vi.fn()
 
 const t = (key: string) => i18n.global.t(key)
 
-async function open() {
+async function open(entry = '/auth/register') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -40,7 +40,7 @@ async function open() {
       },
     ],
   })
-  await router.push('/auth/register')
+  await router.push(entry)
   registerAppContext({
     apis: {
       registerApi,
@@ -59,7 +59,7 @@ async function open() {
   for (const input of wrapper.findAll('input[autocomplete="new-password"]')) {
     await input.setValue('Passw0rd!')
   }
-  return wrapper
+  return Object.assign(wrapper, { router })
 }
 
 beforeEach(() => {
@@ -74,6 +74,19 @@ beforeEach(() => {
     oAuthProviders: [],
     captchaEnabled: false,
     registrationEnabled: true,
+  })
+})
+
+describe('注册成功之后', () => {
+  it('回到登录页，登录后要去的地址还在', async () => {
+    const wrapper = await open('/auth/register?redirect=/workflow/approvals')
+    await wrapper.find('[role="checkbox"]').trigger('click')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.router.currentRoute.value).toMatchObject({
+      path: '/auth/login',
+      query: { redirect: '/workflow/approvals' },
+    })
   })
 })
 

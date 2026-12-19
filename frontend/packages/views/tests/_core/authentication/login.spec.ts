@@ -230,7 +230,10 @@ describe('找回密码与注册入口', () => {
         },
       ],
     })
-    await router.push(LOGIN_PATH)
+    await router.push({
+      path: LOGIN_PATH,
+      query: { redirect: '/workflow/approvals' },
+    })
     registerAppContext({
       apis: { getLoginConfigApi, getCaptchaApi } as unknown as AppContextApis,
     })
@@ -240,8 +243,18 @@ describe('找回密码与注册入口', () => {
       },
     })
     await flushPromises()
-    return wrapper
+    return Object.assign(wrapper, { router })
   }
+
+  it('去找回密码：登录后要去的地址带过去', async () => {
+    const wrapper = await mountWithAuthRoutes()
+    await wrapper.findAll('button').find(button => button.text().includes(t('page.login.forgot_password')))!.trigger('click')
+    await flushPromises()
+    expect(wrapper.router.currentRoute.value).toMatchObject({
+      path: '/auth/forget-password',
+      query: { redirect: '/workflow/approvals' },
+    })
+  })
 
   it('找回密码总在；注册入口只在登录配置开放注册时出现', async () => {
     const closed = await mountWithAuthRoutes()

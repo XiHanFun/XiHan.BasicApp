@@ -19,7 +19,6 @@ import {
 } from '@xihan-ui/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { XInput } from '~/components'
 import { toast } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
@@ -30,6 +29,7 @@ import { passwordPolicyError } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import { OTP_CODE_LENGTH } from '../shared/pin-code'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
+import { useAuthPageJump } from './use-auth-redirect'
 
 /**
  * 找回密码：发验证码（auth.request-password-reset），
@@ -39,7 +39,7 @@ defineOptions({ name: 'ForgetPasswordPage' })
 
 const { isDark } = useTheme()
 const { t } = useI18n()
-const router = useRouter()
+const goTo = useAuthPageJump()
 const { apis } = useAppContext()
 /** 重发倒计时这一轮的时长，大于 0 即正在倒计时 */
 const resendSeconds = ref(0)
@@ -154,7 +154,7 @@ async function onSubmit() {
       newPassword: formData.value.newPassword,
     })
     toast.success(t('page.auth.reset_success'))
-    router.push(LOGIN_PATH)
+    goTo(LOGIN_PATH)
   }
   catch (err: unknown) {
     const error = err as { message?: string }
@@ -317,7 +317,7 @@ const onAuthInvalid = useAuthFormInvalid()
       class="mt-6 auth-helper text-center"
       :class="isDark ? 'text-gray-400' : 'text-[hsl(var(--muted-foreground))]'"
     >
-      <XhButton variant="link" size="sm" class="xh-link-button xh-link-button--inline" @click="router.push(LOGIN_PATH)">
+      <XhButton variant="link" size="sm" class="xh-link-button xh-link-button--inline" @click="goTo(LOGIN_PATH)">
         {{ t('page.auth.back_to_login') }}
       </XhButton>
     </p>

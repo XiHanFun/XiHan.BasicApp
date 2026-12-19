@@ -23,7 +23,7 @@ import { isPasskeyCancelled, passkeysSupported } from '~/utils'
 import { CAPTCHA_CODE_LENGTH } from '../shared/pin-code'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
 import { useAuthNotice } from './use-auth-notice'
-import { useAuthRedirect } from './use-auth-redirect'
+import { useAuthPageJump, useAuthRedirect } from './use-auth-redirect'
 
 defineOptions({ name: 'LoginPage' })
 
@@ -488,10 +488,8 @@ if (oauthChallenge) {
   void applyTwoFactorChallenge(oauthChallenge)
 }
 
-/** 去别的认证页 */
-function goTo(path: string) {
-  router.push(path)
-}
+/** 去注册或找回密码，登录后要回到的地址带过去 */
+const goTo = useAuthPageJump()
 
 // ==================== 通行密钥 ====================
 
