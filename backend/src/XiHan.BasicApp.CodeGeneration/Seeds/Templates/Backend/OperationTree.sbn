@@ -40,6 +40,7 @@ public sealed class Get{{ ClassName }}Tree({{ ClassName }}Queries queries) : IOp
                 ? [.. children.Where(e => visited.Add(e.Id)).Select(e => new {{ ClassName }}Node({{ ClassName }}Response.From(e), Build(e.Id)))]
                 : [];
 
+        // 先从顶层展开，再把没挂上的补成顶层：先补上级已不在的，最后补成环的，一行都不丢
         var items = Build(Guid.Empty);
         foreach (var entity in all.Where(e => !known.Contains(ParentOf(e))).Concat(all))
         {
@@ -52,6 +53,11 @@ public sealed class Get{{ ClassName }}Tree({{ ClassName }}Queries queries) : IOp
         return new {{ ClassName }}TreeResponse(items, all.Count);
     }
 
+    /// <summary>
+    /// 节点的上级
+    /// </summary>
+    /// <param name="entity">节点</param>
+    /// <returns>上级主键；顶层为 <see cref="Guid.Empty"/></returns>
     private static Guid ParentOf({{ ClassName }} entity) => entity.{{ TreeParentColumn.CSharpProperty }}{{ if TreeParentColumn.IsNullableType }} ?? Guid.Empty{{ end }};
 }
 {{~ end ~}}

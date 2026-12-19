@@ -46,6 +46,7 @@ public sealed class Update{{ ClassName }}(IRepository<{{ ClassName }}, Guid> rep
         var id = entity.Id;
 {{~ end ~}}
 {{~ for col in UpdateUniqueColumns ~}}
+        // {{ col.Label | xml_doc }}租户内唯一：被别的行占用就拒绝，自己除外
         var {{ col.Field }}Value = request.{{ col.CSharpProperty }}{{ if col.IsString }}{{ if col.IsNullableType }}?{{ end }}.Trim(){{ end }};
         if ({{ if col.IsString }}!string.IsNullOrEmpty({{ col.Field }}Value) && {{ else if col.IsNullableType }}{{ col.Field }}Value is not null && {{ end }}await repository.CountAsync(EntityQuery.All<{{ ClassName }}>().Where(new Specification<{{ ClassName }}>(e => e.{{ col.CSharpProperty }} == {{ col.Field }}Value && e.Id != id)), context.CancellationToken).ConfigureAwait(false) > 0)
         {
@@ -54,6 +55,7 @@ public sealed class Update{{ ClassName }}(IRepository<{{ ClassName }}, Guid> rep
 
 {{~ end ~}}
 {{~ if parent ~}}
+        // 留空即挪到顶层；给了上级就要存在，且不会成环
         var parentId = request.{{ TreeParentColumn.CSharpProperty }}{{ if TreeParentColumn.IsNullableType }} ?? Guid.Empty{{ end }};
         if (parentId != Guid.Empty && !await ParentAllowedAsync(entity.Id, parentId, context.CancellationToken).ConfigureAwait(false))
         {
@@ -67,7 +69,16 @@ public sealed class Update{{ ClassName }}(IRepository<{{ ClassName }}, Guid> rep
     }
 {{~ if parent ~}}
 
-    // 上级要存在，且沿上级链走不回自己；取全部行在内存里走（树表数据量小，也避开递归查询的方言差异）
+    /// <summary>
+    /// 上级是否可以挂
+    /// </summary>
+    /// <remarks>
+    /// 取全部行在内存里走：树表数据量小，也避开递归查询的方言差异
+    /// </remarks>
+    /// <param name="id">要修改的节点</param>
+    /// <param name="parentId">新的上级</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>上级存在且不是自己或自己的下级为真</returns>
     private async Task<bool> ParentAllowedAsync(Guid id, Guid parentId, CancellationToken cancellationToken)
     {
         if (parentId == id)
@@ -82,6 +93,7 @@ public sealed class Update{{ ClassName }}(IRepository<{{ ClassName }}, Guid> rep
             return false;
         }
 
+        // 从新上级沿上级链往上走，碰到自己就是要挂到自己的下级下面；走过的记下，已有的环也转得出来
         var visited = new HashSet<Guid>();
         for (Guid? cursor = parentId; cursor is { } node && node != Guid.Empty && visited.Add(node); cursor = parents.GetValueOrDefault(node))
         {

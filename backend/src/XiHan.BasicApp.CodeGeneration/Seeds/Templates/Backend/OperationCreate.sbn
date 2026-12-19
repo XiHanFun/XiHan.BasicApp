@@ -40,6 +40,7 @@ public sealed class Create{{ ClassName }}(IRepository<{{ ClassName }}, Guid> rep
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 {{~ for col in CreateUniqueColumns ~}}
+        // {{ col.Label | xml_doc }}租户内唯一：已被占用就拒绝
         var {{ col.Field }}Value = request.{{ col.CSharpProperty }}{{ if col.IsString }}{{ if col.IsNullableType }}?{{ end }}.Trim(){{ end }};
         if ({{ if col.IsString }}!string.IsNullOrEmpty({{ col.Field }}Value) && {{ else if col.IsNullableType }}{{ col.Field }}Value is not null && {{ end }}await repository.CountAsync(EntityQuery.All<{{ ClassName }}>().Where(new Specification<{{ ClassName }}>(e => e.{{ col.CSharpProperty }} == {{ col.Field }}Value)), context.CancellationToken).ConfigureAwait(false) > 0)
         {
@@ -48,6 +49,7 @@ public sealed class Create{{ ClassName }}(IRepository<{{ ClassName }}, Guid> rep
 
 {{~ end ~}}
 {{~ if parent ~}}
+        // 留空即作为顶层；给了上级就要存在
         var parentId = request.{{ TreeParentColumn.CSharpProperty }}{{ if TreeParentColumn.IsNullableType }} ?? Guid.Empty{{ end }};
         if (parentId != Guid.Empty && !(await repository.FindAsync(parentId, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {

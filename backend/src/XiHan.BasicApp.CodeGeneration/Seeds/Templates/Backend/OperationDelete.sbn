@@ -39,6 +39,7 @@ public sealed class Delete{{ ResourcePascal }}(IRepository<{{ ClassName }}, Guid
         var found = (await repository.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项处理：不能删的记下原因接着删下一项，只有写库失败才整批回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var entity))
@@ -48,6 +49,7 @@ public sealed class Delete{{ ResourcePascal }}(IRepository<{{ ClassName }}, Guid
             }
 
 {{~ if IsTree ~}}
+            // 还有下级的不删，否则下级会整枝挪成顶层
             var nodeId = entity.Id;
             if (await repository.CountAsync(EntityQuery.All<{{ ClassName }}>().Where(new Specification<{{ ClassName }}>(e => e.{{ TreeParentColumn.CSharpProperty }} == nodeId)), context.CancellationToken).ConfigureAwait(false) > 0)
             {

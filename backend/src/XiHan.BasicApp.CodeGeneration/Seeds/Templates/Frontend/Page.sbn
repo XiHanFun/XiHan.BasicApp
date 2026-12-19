@@ -193,6 +193,7 @@ const schemaPageRef = ref<SchemaPageInstance | null>(null)
 {{~ end ~}}
 {{~ if has_reload ~}}
 
+/** 按当前的筛选与页码重取列表 */
 function reload() {
   void schemaPageRef.value?.reload()
 }
@@ -216,7 +217,9 @@ const detailColumns = computed(() => detailTableColumns(t))
 const detailRows = ref<Record<string, Record<string, Record<string, unknown>[]>>>({})
 const detailLoading = ref<Record<string, boolean>>({})
 
+/** 取一行主表的全部明细 */
 async function loadDetails(masterId: string) {
+  // 取过的、正在取的不再取
   if (!masterId || detailRows.value[masterId] || detailLoading.value[masterId])
     return
   detailLoading.value = { ...detailLoading.value, [masterId]: true }
@@ -250,8 +253,10 @@ async function loadDetails(masterId: string) {
 {{~ end ~}}
 {{~ if has_actions ~}}
 
-// ── 行 / 页面操作分发 ──
-// SchemaPage 的行类型在框架边界放宽（Record）：回调里按本页的行类型取用
+/**
+ * 行 / 页面操作分发
+ * SchemaPage 的行类型在框架边界放宽（Record）：回调里按本页的行类型取用
+ */
 function onAction(payload: SchemaActionPayload) {
 {{~ if has_row_action ~}}
   const row = payload.row as {{ ClassName }}Row | undefined
@@ -291,6 +296,7 @@ function onAction(payload: SchemaActionPayload) {
 {{~ end ~}}
 {{~ if CanDelete ~}}
 
+/** 删除一行，成功后重取列表 */
 async function removeRow(row: {{ ClassName }}Row) {
   try {
     await pageResource.remove?.(row.id)
@@ -304,6 +310,7 @@ async function removeRow(row: {{ ClassName }}Row) {
 {{~ end ~}}
 {{~ if CanStatus ~}}
 
+/** 启停切换：启用的停用，其余的启用 */
 async function toggleStatus(row: {{ ClassName }}Row) {
   try {
     await pageResource.updateStatus?.(row.id, row.{{ StatusColumn.Field }} !== 'Active')
@@ -415,6 +422,7 @@ const fieldErrors = useFieldErrors({
 })
 {{~ end ~}}
 
+/** 表单换成给定的值{{ if has_validation }}，上次留下的字段错误一并清掉{{ end }} */
 function resetForm(next: {{ ClassName }}FormModel) {
   Object.assign(form, next)
 {{~ if has_validation ~}}
@@ -423,6 +431,7 @@ function resetForm(next: {{ ClassName }}FormModel) {
 }
 {{~ if can_create ~}}
 
+/** 打开空表单新建 */
 function startCreate() {
   editing.value = null
   resetForm(createDefaultForm())
@@ -439,6 +448,7 @@ function startEdit(row: {{ ClassName }}Row) {
 }
 {{~ end ~}}
 
+/** 保存：成功关弹窗并重取列表，失败留着弹窗让人改了再试 */
 async function onSubmit() {
 {{~ if has_validation ~}}
   if (!fieldErrors.check())

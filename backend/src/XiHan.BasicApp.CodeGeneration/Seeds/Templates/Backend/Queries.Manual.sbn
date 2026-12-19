@@ -15,6 +15,6 @@ namespace {{ Namespace }}.Queries;
 /// </remarks>
 public sealed partial class {{ ClassName }}Queries
 {
-    // 列表与树共用的缺省条件（如只看某种状态），不加即原样返回；要用服务从 context.Services 取
+    // 在这里加列表与树共用的缺省条件（如只看某种状态），不加即原样返回；要用服务从 context.Services 取
     private static partial ISugarQueryable<{{ ClassName }}> Customize(ISugarQueryable<{{ ClassName }}> query, InvocationContext context) => query;
 }

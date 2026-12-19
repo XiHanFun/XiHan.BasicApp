@@ -49,6 +49,7 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
         ArgumentNullException.ThrowIfNull(context);
         var query = Customize(await StartAsync(context).ConfigureAwait(false), context);
 {{~ if (KeywordColumns | array.size) > 0 ~}}
+        // 关键字：任一可搜索列包含即命中
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
@@ -56,6 +57,7 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
         }
 
 {{~ end ~}}
+        // 逐条套筛选，遇到白名单以外的列或运算符就整次拒绝
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -65,11 +67,13 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
             }
         }
 
+        // 没给排序时新建的在前
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(e => e.CreatedAt, OrderByType.Desc);
         }
 
+        // 按给出的先后依次排序，白名单以外的列拒绝
         foreach (var sort in request.Sorts)
         {
             var direction = sort.Descending ? OrderByType.Desc : OrderByType.Asc;
@@ -119,11 +123,28 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
     }
 {{~ end ~}}
 
+    /// <summary>
+    /// 查询起点：已按当前租户过滤
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>只含当前租户数据的查询</returns>
     private ValueTask<ISugarQueryable<{{ ClassName }}>> StartAsync(InvocationContext context)
         => TenantScopedQuery.ForAsync<{{ ClassName }}>(unitOfWork.ConnectionFor(typeof({{ ClassName }})), context);
 
+    /// <summary>
+    /// 补上缺省条件，实现在手写部分
+    /// </summary>
+    /// <param name="query">已按租户过滤的查询</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>加了缺省条件的查询</returns>
     private static partial ISugarQueryable<{{ ClassName }}> Customize(ISugarQueryable<{{ ClassName }}> query, InvocationContext context);
 
+    /// <summary>
+    /// 套上一条筛选
+    /// </summary>
+    /// <param name="query">当前查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>加了条件的查询；列或运算符不在白名单、值解析不了为校验失败</returns>
     private static Result<ISugarQueryable<{{ ClassName }}>> Apply(ISugarQueryable<{{ ClassName }}> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;
@@ -152,20 +173,52 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
 {{~ for col in QueryableColumns ~}}
 {{~ if !(col.FilterOperators | array.contains "contains") ~}}
 
+    /// <summary>
+    /// 把筛选值解析成{{ col.Label | xml_doc }}的类型
+    /// </summary>
+    /// <param name="text">筛选值原文</param>
+    /// <param name="value">解析出的值</param>
+    /// <returns>解析得了为真</returns>
     private static bool Parse{{ col.CSharpProperty }}(string text, out {{ col.CSharpTypeQualifiedBase }} value) => {{ col.Parser }};
 {{~ end ~}}
 {{~ end ~}}
 
+    /// <summary>
+    /// 把筛选值解析成创建时间
+    /// </summary>
+    /// <remarks>
+    /// 没带时区的按 UTC 算
+    /// </remarks>
+    /// <param name="text">筛选值原文</param>
+    /// <param name="value">解析出的值</param>
+    /// <returns>解析得了为真</returns>
     private static bool ParseCreatedAt(string text, out DateTimeOffset value) => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out value);
 {{~ if MasterFilterColumn && !MasterFilterColumn.IsQueryable ~}}
 
+    /// <summary>
+    /// 把筛选值解析成主表的主键
+    /// </summary>
+    /// <param name="text">筛选值原文</param>
+    /// <param name="value">解析出的值</param>
+    /// <returns>解析得了为真</returns>
     private static bool Parse{{ MasterFilterColumn.CSharpProperty }}(string text, out Guid value) => Guid.TryParse(text, out value);
 {{~ end ~}}
 {{~ if has_in ~}}
 
+    /// <summary>
+    /// 单个值的解析方法
+    /// </summary>
+    /// <param name="text">筛选值原文</param>
+    /// <param name="value">解析出的值</param>
+    /// <returns>解析得了为真</returns>
     private delegate bool Parser<T>(string text, out T value);
 
-    // 逗号分隔的多个值，有一个解析不了即整条不认
+    /// <summary>
+    /// 解析逗号分隔的多个值
+    /// </summary>
+    /// <param name="text">逗号分隔的原文</param>
+    /// <param name="parse">单个值的解析方法</param>
+    /// <returns>各个值；有一个解析不了或一个值都没有为空，整条筛选不认</returns>
     private static List<T>? ListOf<T>(string text, Parser<T> parse)
     {
         var items = new List<T>();
