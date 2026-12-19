@@ -6,6 +6,8 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Settings;
+using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
@@ -47,6 +49,58 @@ public sealed class LoginByCodeTests : IDisposable
 
     private static async Task<List<string>> MethodsAsync(BasicAppTestServer server)
         => [.. (await SendAsync(server, HttpMethod.Get, "/api/auth:login-config", null)).Body.GetProperty("loginMethods").EnumerateArray().Select(static m => m.GetString()!)];
+
+    /// <summary>
+    /// 第一次取码停在半路、等放行的码源
+    /// </summary>
+    private sealed class PausedCodes : ICaptchaCodeSource, IDisposable
+    {
+        private int _calls;
+
+        public ManualResetEventSlim Entered { get; } = new();
+
+        public ManualResetEventSlim Released { get; } = new();
+
+        public string Generate(int length)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                Entered.Set();
+                Released.Wait(TimeSpan.FromSeconds(30));
+            }
+
+            return Code[..length];
+        }
+
+        public void Dispose()
+        {
+            Entered.Dispose();
+            Released.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Codes_ForOneTargetOrOneAddress_AreIssuedOneAtATime()
+    {
+        using var codes = new PausedCodes();
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<ICaptchaCodeSource>(codes));
+        await using var running = server;
+        var issuer = server.Services.GetRequiredService<VerificationCodes>();
+        var day = BusinessDay.Of(DateTimeOffset.UtcNow, TimeZoneInfo.Utc);
+        async Task<string?> IssueAsync(string target, string address) => (await issuer.IssueAsync("login", target, target, string.Empty, address, day, CancellationToken.None)).Error?.Code;
+
+        // 前一个查过间隔与上限、还没记下：同一目标或同一地址的再来，不能照旧的计数放行
+        var first = Task.Run(() => IssueAsync("ann@example.com", "203.0.113.1"));
+        Assert.True(codes.Entered.Wait(TimeSpan.FromSeconds(30)));
+        Assert.Equal(IdentityErrors.CodeTooFrequent, await IssueAsync("ann@example.com", "203.0.113.2"));
+        Assert.Equal(IdentityErrors.CodeTooFrequent, await IssueAsync("bob@example.com", "203.0.113.1"));
+        Assert.Null(await IssueAsync("bob@example.com", "203.0.113.2"));
+
+        // 前一个发完，同一地址给别的目标照常发
+        codes.Released.Set();
+        Assert.Null(await first);
+        Assert.Null(await IssueAsync("cat@example.com", "203.0.113.1"));
+    }
 
     [Fact]
     public async Task CodeLogin_IsOpenedByASystemParameter_RevealsNoAccounts_AndKeepsTwoFactor()

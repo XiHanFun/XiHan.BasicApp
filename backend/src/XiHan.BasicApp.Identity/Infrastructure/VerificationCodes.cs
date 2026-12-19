@@ -28,7 +28,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// <param name="codes">码源（与图形验证码共用，测试换成固定码）</param>
 /// <param name="clock">时间源</param>
 /// <param name="protector">加密缓存里的码</param>
-/// <param name="locks">分布式锁（同一个码的核对排队）</param>
+/// <param name="locks">分布式锁（同一个码的核对排队，同一目标与同一地址的签发逐个来）</param>
 public sealed class VerificationCodes(ISharedCache cache, IdentityOptions options, ICaptchaCodeSource codes, TimeProvider clock, ISecretProtector protector, IDistributedLock locks)
 {
     /// <summary>
@@ -68,8 +68,24 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
             return Locked();
         }
 
+        // 间隔与每日上限都是先读后写：同一目标、同一地址的签发逐个来，并发的请求不会一起越过上限；正在签发时让对方一秒后再试
+        var targetHash = HashOf(Normalize(target));
+        var addressHash = string.IsNullOrWhiteSpace(address) ? null : HashOf(address.Trim());
+        if (!(await locks.TryAcquireAsync(new CacheKey($"identity:code-issue:target:{targetHash}"), SignInLocks.Lease, cancellationToken).ConfigureAwait(false)).TryGetValue(out var targetLease))
+        {
+            return Error.Unavailable(IdentityErrors.CodeTooFrequent, IdentityMessages.CodeTooFrequent, MessageArguments.Of(("seconds", 1)));
+        }
+
+        await using var heldTarget = targetLease;
+        LockHandle? addressLease = null;
+        if (addressHash is not null && !(await locks.TryAcquireAsync(new CacheKey($"identity:code-issue:address:{addressHash}"), SignInLocks.Lease, cancellationToken).ConfigureAwait(false)).TryGetValue(out addressLease))
+        {
+            return Error.Unavailable(IdentityErrors.CodeTooFrequent, IdentityMessages.CodeTooFrequent, MessageArguments.Of(("seconds", 1)));
+        }
+
+        await using var heldAddress = addressLease;
         // 两次发码的间隔按收码的目标算，换个主体也不能对着同一个邮箱或手机号连发
-        var intervalKey = new CacheKey($"identity:code-interval:{purpose}:{HashOf(Normalize(target))}");
+        var intervalKey = new CacheKey($"identity:code-interval:{purpose}:{targetHash}");
         if ((await cache.GetAsync<string>(intervalKey, cancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Unavailable(IdentityErrors.CodeTooFrequent, IdentityMessages.CodeTooFrequent, MessageArguments.Of(("seconds", (int)options.VerificationCodeInterval.TotalSeconds)));
@@ -79,13 +95,13 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
         var now = clock.GetUtcNow();
         var date = day.Date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var untilTomorrow = day.End > now ? day.End - now : TimeSpan.FromSeconds(1);
-        var targetKey = new CacheKey($"identity:code-daily:{date}:target:{HashOf(Normalize(target))}");
+        var targetKey = new CacheKey($"identity:code-daily:{date}:target:{targetHash}");
         if (await CountAsync(targetKey, cancellationToken).ConfigureAwait(false) >= options.VerificationCodeDailyPerTarget)
         {
             return Error.Unavailable(IdentityErrors.CodeTargetDailyLimit, IdentityMessages.CodeTargetDailyLimit);
         }
 
-        var addressKey = string.IsNullOrWhiteSpace(address) ? (CacheKey?)null : new CacheKey($"identity:code-daily:{date}:address:{HashOf(address.Trim())}");
+        var addressKey = addressHash is null ? (CacheKey?)null : new CacheKey($"identity:code-daily:{date}:address:{addressHash}");
         if (addressKey is { } byAddress && await CountAsync(byAddress, cancellationToken).ConfigureAwait(false) >= options.VerificationCodeDailyPerAddress)
         {
             return Error.Unavailable(IdentityErrors.CodeAddressDailyLimit, IdentityMessages.CodeAddressDailyLimit);
