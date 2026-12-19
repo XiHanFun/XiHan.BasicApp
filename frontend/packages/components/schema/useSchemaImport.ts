@@ -208,10 +208,10 @@ function convertCell(field: ListFieldSchema, text: string): { value?: unknown, e
         }),
       }
     }
-    // 布尔字段的选项值按数字换算，非 0 为是
+    // 布尔字段的选项值写成 'true' / 'false' 或 1 / 0，换成真正的布尔
     if (field.dataType === 'boolean') {
       return {
-        value: Boolean(Number(matched.value)),
+        value: TRUE_TOKENS.has(String(matched.value).toLowerCase()),
       }
     }
     return { value: matched.value }

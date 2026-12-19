@@ -104,7 +104,10 @@ export function useImportCenter(options: UseImportCenterOptions): UseImportCente
     phase.value = 'ready'
   }
 
-  /** 上传源文件、提交任务，再隔一段时间查一次进度到结束；中途被重置或请求失败返回 null */
+  /**
+   * 上传源文件、提交任务，再隔一段时间查一次进度到结束；中途被重置或请求失败返回 null
+   * 每次等到结果都先核对序号：对话框可能已经关掉又重开、选了别的文件，这一轮的状态不能再写进去
+   */
   async function run(): Promise<ImportCenterTask | null> {
     const source = file.value
     if (!source)
@@ -128,6 +131,9 @@ export function useImportCenter(options: UseImportCenterOptions): UseImportCente
             }
           : {}),
       })
+      // 上传、提交途中关掉了对话框：任务已经交给后台，这里不再跟
+      if (current !== generation)
+        return null
       task.value = latest
       // 还没结束就接着查；对话框关掉后不再查，任务照常在后台跑
       while (latest.status === 'Pending' || latest.status === 'Processing') {
@@ -135,6 +141,8 @@ export function useImportCenter(options: UseImportCenterOptions): UseImportCente
         if (current !== generation)
           return null
         latest = await api.get(latest.id)
+        if (current !== generation)
+          return null
         task.value = latest
       }
       // 整个任务失败（文件读不了、缺列、中断）回到已选文件，原因留在任务上，可另选文件重来

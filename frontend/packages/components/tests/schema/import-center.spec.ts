@@ -174,6 +174,58 @@ describe('useImportCenter', () => {
     expect(center.task.value?.errorMessage).toBe('缺少必填列：登录名')
   })
 
+  /** 一个由用例决定何时完成的异步步骤 */
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => {}
+    const promise = new Promise<T>((done) => {
+      resolve = done
+    })
+    return { promise, resolve }
+  }
+
+  it.each(['上传', '提交'])('%s 途中关掉又重开、选了新文件：上一个任务的状态不写进来', async (step) => {
+    const uploading = deferred<string>()
+    const submitting = deferred<ImportCenterTask>()
+    const { api, center } = setup(async () => task('Success', 100))
+    if (step === '上传')
+      api.upload.mockReturnValueOnce(uploading.promise)
+    else
+      api.submit.mockReturnValueOnce(submitting.promise)
+    center.select(new File(['x'], 'old.csv'))
+    const running = center.run()
+    await vi.advanceTimersByTimeAsync(0)
+
+    center.reset()
+    const next = new File(['y'], 'new.csv')
+    center.select(next)
+    uploading.resolve('f-old')
+    submitting.resolve(task('Success', 100))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(await running).toBeNull()
+    expect(center.phase.value).toBe('ready')
+    expect(center.file.value).toBe(next)
+    expect(center.task.value).toBeNull()
+    // 关掉之前已经开始的导入照常交给后台
+    expect(api.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('查进度的请求还没回来就关掉：回来的状态不写进来', async () => {
+    const polling = deferred<ImportCenterTask>()
+    const { center } = setup(() => polling.promise)
+    center.select(new File(['x'], 'users.csv'))
+    const running = center.run()
+    await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL_MS)
+
+    center.reset()
+    polling.resolve(task('Success', 100))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(await running).toBeNull()
+    expect(center.phase.value).toBe('idle')
+    expect(center.task.value).toBeNull()
+  })
+
   it('关掉对话框（reset）即不再查进度', async () => {
     const { api, center } = setup(async () => task('Processing', 10))
     center.select(new File(['x'], 'users.csv'))
