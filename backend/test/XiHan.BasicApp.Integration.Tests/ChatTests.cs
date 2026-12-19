@@ -18,6 +18,7 @@ using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Organization;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -193,6 +194,38 @@ public sealed class ChatTests : IDisposable
         var current = await ConversationAsync(server, alice, conversation);
         Assert.Equal((2L, "second"), (current.GetProperty("lastSeq").GetInt64(), current.GetProperty("lastMessagePreview").GetString()));
         Assert.Equal(3L, (await SendTextAsync(server, alice, conversation, "third")).GetProperty("seq").GetInt64());
+    }
+
+    [Fact]
+    public async Task MemberRow_ColumnsAreWrittenAlone_KeepingWhatChangedSinceItWasRead()
+    {
+        var (server, users) = await StartAsync();
+        await using var running = server;
+        var (_, opened) = await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:open-single", new { peerUserId = users["bob"] }, users["alice"]);
+        var conversation = opened.GetProperty("conversationId").GetGuid();
+        var bob = Guid.Parse(users["bob"]);
+
+        var (before, after) = await SettingsTestHost.InvokeAsync(server, "acme", async ctx =>
+        {
+            var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(ctx.CancellationToken);
+            var client = unitOfWork.ConnectionFor(typeof(SysChatConversationMember));
+            Task<SysChatConversationMember> ReadAsync() => client.Queryable<SysChatConversationMember>().Where(m => m.ConversationId == conversation && m.UserId == bob).FirstAsync(ctx.CancellationToken);
+
+            // 读出之后来了五条新消息，再写免打扰
+            var read = await ReadAsync();
+            await client.Updateable<SysChatConversationMember>().SetColumns(static m => new SysChatConversationMember { UnreadCount = 5 }).Where(m => m.Id == read.Id).ExecuteCommandAsync(ctx.CancellationToken);
+            read.IsMuted = true;
+            read.IsPinned = true;
+            var stamp = read.ConcurrencyStamp;
+            await ctx.Services.GetRequiredService<SideRows>().UpdateColumnsAsync([read], [nameof(SysChatConversationMember.IsMuted)], ctx.CancellationToken);
+            return (stamp, await ReadAsync());
+        });
+
+        // 没点名的列（未读数、置顶）不动，修改时间与并发戳照写
+        Assert.Equal((5, true, false), (after.UnreadCount, after.IsMuted, after.IsPinned));
+        Assert.NotEqual(before, after.ConcurrencyStamp);
+        Assert.NotNull(after.ModifiedAt);
     }
 
     [Fact]
@@ -756,6 +789,11 @@ public sealed class ChatTests : IDisposable
         var (_, filtered) = await CallAsync(server, HttpMethod.Post, "/api/chat-audit:list", new { page = new { index = 1, size = 20 }, keyword = "audit", filters = new[] { new { field = "senderUserId", @operator = "eq", value = alice } } }, auditor);
         Assert.Equal(1, filtered.GetProperty("total").GetInt32());
         Assert.Equal("CHAT_VALIDATION_025", (await CallAsync(server, HttpMethod.Post, "/api/chat-audit:list", new { page = new { index = 1, size = 20 }, filters = new[] { new { field = "content", @operator = "eq", value = "x" } } }, auditor)).Body.GetProperty("code").GetString());
+
+        // 消息类型一个都认不出：不能当成没有结果
+        async Task<JsonElement> OfTypesAsync(string types) => (await CallAsync(server, HttpMethod.Post, "/api/chat-audit:list", new { page = new { index = 1, size = 20 }, filters = new[] { new { field = "messageType", @operator = "in", value = types } } }, auditor)).Body;
+        Assert.Equal(1, (await OfTypesAsync("Text")).GetProperty("total").GetInt32());
+        Assert.Equal("CHAT_VALIDATION_025", (await OfTypesAsync("Nonsense")).GetProperty("code").GetString());
 
         var (_, detail) = await CallAsync(server, HttpMethod.Get, $"/api/chat-audit/{kept.GetProperty("messageId").GetString()}", null, auditor);
         Assert.Equal(("audit me", "Single", 1L), (detail.GetProperty("message").GetProperty("content").GetString(), detail.GetProperty("conversation").GetProperty("conversationType").GetString(), detail.GetProperty("seq").GetInt64()));

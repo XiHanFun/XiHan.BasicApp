@@ -150,6 +150,41 @@ public sealed class SideRows(SqlSugarUnitOfWork unitOfWork, TimeProvider clock)
     }
 
     /// <summary>
+    /// 只更新给出的几列
+    /// </summary>
+    /// <remarks>
+    /// 读出之后别处也会改其余列的行用它：整行更新会把读到的旧值写回去。修改时间、操作人与并发戳一并写
+    /// </remarks>
+    /// <typeparam name="T">实体类型</typeparam>
+    /// <param name="rows">行，按 1000 行一批写</param>
+    /// <param name="columns">要写的属性名</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    public async Task UpdateColumnsAsync<T>(IReadOnlyList<T> rows, IReadOnlyCollection<string> columns, CancellationToken cancellationToken)
+        where T : TenantScopedAuditedEntity, new()
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(columns);
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var now = clock.GetUtcNow();
+        foreach (var row in rows)
+        {
+            row.ModifiedAt = now;
+            row.ConcurrencyStamp = Guid.NewGuid().ToString("N");
+        }
+
+        string[] written = [.. columns, nameof(TenantScopedAuditedEntity.ModifiedAt), nameof(TenantScopedAuditedEntity.ModifiedBy), nameof(TenantScopedAuditedEntity.ConcurrencyStamp)];
+        foreach (var chunk in rows.Chunk(1000))
+        {
+            await unitOfWork.ConnectionFor(typeof(T)).Updateable(chunk.ToList()).UpdateColumns(written).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// 一侧只追加的记录
     /// </summary>
     /// <typeparam name="T">记录类型</typeparam>

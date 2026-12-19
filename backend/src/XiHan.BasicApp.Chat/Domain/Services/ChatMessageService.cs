@@ -611,13 +611,16 @@ public sealed class ChatMessageService(
         // 未读总是清零，已读位只往前走：晚到的请求不能把它拉回去
         reader.UnreadCount = 0;
         reader.LastReadAt = clock.GetUtcNow();
+        var columns = new List<string> { nameof(reader.UnreadCount), nameof(reader.LastReadAt) };
         if (targetSeq > reader.LastReadSeq)
         {
             reader.LastReadSeq = targetSeq;
             reader.LastReadMessageId = targetId;
+            columns.AddRange([nameof(reader.LastReadSeq), nameof(reader.LastReadMessageId)]);
         }
 
-        await store.Rows.UpdateAsync(reader, context.CancellationToken).ConfigureAwait(false);
+        // 只写已读相关的列：成员行读出之后，角色、禁言与个人设置可能刚被别的请求改过
+        await store.Rows.UpdateColumnsAsync([reader], columns, context.CancellationToken).ConfigureAwait(false);
         var recipients = await store.MemberIdsAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false);
         await push.ReadPositionAsync(caller.Side, new ChatReadPositionChangedPayload(conversationId, caller.UserId, reader.LastReadMessageId, reader.LastReadSeq), recipients, context.CancellationToken).ConfigureAwait(false);
         return new ChatReadPosition(caller.UserId, reader.LastReadMessageId, reader.LastReadSeq);
@@ -932,7 +935,8 @@ public sealed class ChatMessageService(
         sender.LastReadMessageId = message.Id;
         sender.LastReadSeq = message.Seq;
         sender.LastReadAt = message.CreatedAt;
-        await store.Rows.UpdateAsync(sender, context.CancellationToken).ConfigureAwait(false);
+        // 成员行是排队之前读的，等待期间未读数、角色与禁言都可能变了，只写已读位
+        await store.Rows.UpdateColumnsAsync([sender], [nameof(sender.LastReadMessageId), nameof(sender.LastReadSeq), nameof(sender.LastReadAt)], context.CancellationToken).ConfigureAwait(false);
         return new ChatAppended(message, conversation);
     }
 

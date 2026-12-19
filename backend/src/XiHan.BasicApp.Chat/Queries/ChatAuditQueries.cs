@@ -416,7 +416,7 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
                     types.Add(parsed);
                 }
 
-                return Result.Success(query.Where(m => types.Contains(m.Type)));
+                return types.Count == 0 ? Unsupported(filter) : Result.Success(query.Where(m => types.Contains(m.Type)));
             // 起止时间没带时区的按 UTC 算
             case (FieldCreatedAt, "ge" or "le"):
                 if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))

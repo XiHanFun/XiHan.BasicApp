@@ -502,7 +502,7 @@ public sealed class ChatConversationService(
         // 两个人的角色与会话行上的群主一起改，三处始终一致
         from.Role = ChatMemberRole.Member;
         to.Role = ChatMemberRole.Owner;
-        await store.Rows.UpdateRangeAsync([from, to], context.CancellationToken).ConfigureAwait(false);
+        await store.Rows.UpdateColumnsAsync([from, to], [nameof(from.Role)], context.CancellationToken).ConfigureAwait(false);
         conversation.OwnerUserId = newOwnerUserId;
         await store.Rows.UpdateAsync(conversation, context.CancellationToken).ConfigureAwait(false);
         var users = await store.UsersAsync([caller.UserId, newOwnerUserId], context.CancellationToken).ConfigureAwait(false);
@@ -623,7 +623,8 @@ public sealed class ChatConversationService(
             }
         }
 
-        await store.Rows.UpdateRangeAsync(changed, context.CancellationToken).ConfigureAwait(false);
+        // 成员行的未读数随新消息变，只写禁言这一列
+        await store.Rows.UpdateColumnsAsync(changed, [nameof(SysChatConversationMember.IsSilenced)], context.CancellationToken).ConfigureAwait(false);
         // 全都失败就没有变化可推
         if (succeeded.Count > 0)
         {
@@ -686,7 +687,7 @@ public sealed class ChatConversationService(
         if (target.Role != role)
         {
             target.Role = role;
-            await store.Rows.UpdateAsync(target, context.CancellationToken).ConfigureAwait(false);
+            await store.Rows.UpdateColumnsAsync([target], [nameof(target.Role)], context.CancellationToken).ConfigureAwait(false);
         }
 
         var recipients = await store.MemberIdsAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false);
@@ -717,7 +718,9 @@ public sealed class ChatConversationService(
         // 置顶与免打扰共用这里，一次只给一个，没给的保持原样
         mine.IsPinned = isPinned ?? mine.IsPinned;
         mine.IsMuted = isMuted ?? mine.IsMuted;
-        await store.Rows.UpdateAsync(mine, context.CancellationToken).ConfigureAwait(false);
+        // 只写给了的那一项：未读数与另一项可能刚被别的请求改过
+        List<string> columns = [.. isPinned.HasValue ? [nameof(mine.IsPinned)] : Array.Empty<string>(), .. isMuted.HasValue ? [nameof(mine.IsMuted)] : Array.Empty<string>()];
+        await store.Rows.UpdateColumnsAsync([mine], columns, context.CancellationToken).ConfigureAwait(false);
         await push.ChangedAsync(caller.Side, conversationId, ChatRealtimeMethods.ChangeTypes.MemberSettingChanged, [caller.UserId], context.CancellationToken).ConfigureAwait(false);
         return new ChatToggleResponse(isPinned.HasValue ? mine.IsPinned : mine.IsMuted);
     }
@@ -755,7 +758,7 @@ public sealed class ChatConversationService(
         }
 
         mine.HiddenUpToSeq = hiddenUpTo;
-        await store.Rows.UpdateAsync(mine, context.CancellationToken).ConfigureAwait(false);
+        await store.Rows.UpdateColumnsAsync([mine], [nameof(mine.HiddenUpToSeq)], context.CancellationToken).ConfigureAwait(false);
         await push.ChangedAsync(caller.Side, conversationId, ChatRealtimeMethods.ChangeTypes.MemberSettingChanged, [caller.UserId], context.CancellationToken).ConfigureAwait(false);
         return new ChatToggleResponse(isHidden);
     }
