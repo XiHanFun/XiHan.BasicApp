@@ -135,26 +135,46 @@ export async function setUserLocked(id: string, locked: boolean): Promise<void> 
       }))
 }
 
+/** 一次取、一次下线的会话数：sessions.revoke 一次最多收 100 个 */
+const SESSION_BATCH = 100
+
 /**
  * 按人强制下线，返回下线的会话数
- * 取此人在当前一侧的有效会话交给 sessions.revoke，与在线用户页同一套语义与审计
+ * 取此人在当前一侧的有效会话交给 sessions.revoke，与在线用户页同一套语义与审计；会话多的分批，直到下完
  * 全部被拒时带着原因抛出
  */
 export async function forceSignOut(userId: string, reason: string): Promise<number> {
-  const page = await sessionsApi.list({
-    page: { index: 1, size: 100 },
-    filters: [
-      { field: 'userId', operator: 'eq', value: userId },
-    ],
-    sorts: [],
-  })
-  const ids = page.items.map(session => session.id)
-  if (ids.length === 0)
-    return 0
-  const result = await sessionsApi.revoke({ ids, reason })
-  if (result.succeeded.length === 0)
-    throwOnFailed(result)
-  return result.succeeded.length
+  // 先翻页取全再下线：边取边下线，后面的会话会往前挪，翻页就跳过它们
+  const ids = new Set<string>()
+  for (let index = 1; ; index++) {
+    const page = await sessionsApi.list({
+      page: { index, size: SESSION_BATCH },
+      filters: [
+        { field: 'userId', operator: 'eq', value: userId },
+      ],
+      sorts: [],
+    })
+    page.items.forEach(session => ids.add(session.id))
+    // 没取满一页就是最后一页
+    if (page.items.length < SESSION_BATCH)
+      break
+  }
+
+  const all = [...ids]
+  const failed: { message: string }[] = []
+  let count = 0
+  for (let start = 0; start < all.length; start += SESSION_BATCH) {
+    const result = await sessionsApi.revoke({
+      ids: all.slice(start, start + SESSION_BATCH),
+      reason,
+    })
+    count += result.succeeded.length
+    failed.push(...result.failed)
+  }
+  // 下线了一部分的按成功算，一个都没下线才报原因
+  if (count === 0)
+    throwOnFailed({ failed })
+  return count
 }
 
 /** 角色筛选的选项：当前一侧的全部角色 */

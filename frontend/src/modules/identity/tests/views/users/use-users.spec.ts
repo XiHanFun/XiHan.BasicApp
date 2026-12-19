@@ -305,6 +305,45 @@ describe('forceSignOut', () => {
     })
   })
 
+  it('会话超过一批：翻页取全，再按每批 100 个下线', async () => {
+    const all = Array.from({ length: 230 }, (_, index) => ({ id: `s-${index}` }))
+    const calls = record((call) => {
+      const body = call.body as { ids?: string[], page?: { index: number, size: number } }
+      if (body.ids)
+        return json(200, { succeeded: body.ids, failed: [] })
+      const { index, size } = body.page!
+      return json(200, {
+        items: all.slice((index - 1) * size, index * size),
+        total: all.length,
+        page: { index, size },
+      })
+    })
+    await expect(forceSignOut('u-1', '维护')).resolves.toBe(230)
+    const revoked = calls.filter(call => call.url.endsWith(':revoke')).map(call => (call.body as { ids: string[] }).ids)
+    expect(revoked.map(ids => ids.length)).toEqual([100, 100, 30])
+    expect(revoked.flat()).toEqual(all.map(session => session.id))
+  })
+
+  it('一个都没下线才带着原因抛出，下线了一部分的按成功算', async () => {
+    const failed = [
+      { id: 's-2', code: 'IDENTITY_DENIED_001', message: '不能下线自己' },
+    ]
+    const reply = (succeeded: string[]) => record(call => call.url.endsWith(':list')
+      ? json(200, {
+          items: [
+            { id: 's-1' },
+            { id: 's-2' },
+          ],
+          total: 2,
+          page: { index: 1, size: 100 },
+        })
+      : json(200, { succeeded, failed }))
+    reply(['s-1'])
+    await expect(forceSignOut('u-1', '维护')).resolves.toBe(1)
+    reply([])
+    await expect(forceSignOut('u-1', '维护')).rejects.toThrow('不能下线自己')
+  })
+
   it('没有会话不调吊销，返回 0', async () => {
     const calls = record(() => json(200, {
       items: [],
