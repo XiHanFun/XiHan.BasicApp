@@ -9,4 +9,5 @@ namespace CrmPlugin;
 /// <param name="Id">客户 ID</param>
 /// <param name="Name">名称</param>
 /// <param name="Email">邮箱，可空</param>
-internal sealed record Customer(Guid Id, string Name, string? Email);
+/// <param name="Sequence">加进来的次序，越大越晚</param>
+internal sealed record Customer(Guid Id, string Name, string? Email, long Sequence);

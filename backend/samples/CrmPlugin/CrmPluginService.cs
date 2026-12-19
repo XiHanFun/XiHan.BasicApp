@@ -488,7 +488,8 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     private InvokeResponse Recent(string tenant)
     {
         var all = customers.List(tenant);
-        var items = all.Reverse().Take(RecentCount).Select(static c => (JsonNode)new JsonObject
+        // 列表按名称排，这里另按加进来的次序倒着取
+        var items = all.OrderByDescending(static c => c.Sequence).Take(RecentCount).Select(static c => (JsonNode)new JsonObject
         {
             ["id"] = c.Id.ToString(),
             ["title"] = c.Name,

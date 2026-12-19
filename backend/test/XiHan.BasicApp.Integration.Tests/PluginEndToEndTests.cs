@@ -118,6 +118,20 @@ public sealed class PluginEndToEndTests : IDisposable
         Assert.Equal(1, count.GetProperty("value").GetInt64());
         var recent = Assert.Single(count.GetProperty("items").EnumerateArray());
         Assert.Equal((customerId, "Ada Lovelace", "ada@contoso.test", "/plugins/crm/customers"), (recent.GetProperty("id").GetString(), recent.GetProperty("title").GetString(), recent.GetProperty("kind").GetString(), recent.GetProperty("link").GetString()));
+
+        // 最近的客户按加进来的先后倒着排，与名称无关；改名不算新加
+        var (_, second) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/crm-customers", """{"name":"Aaron","email":"aaron@contoso.test"}""", contoso));
+        async Task<List<string?>> RecentAsync()
+        {
+            var (_, data) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workbench:widget-data?key={CrmPluginPackage.Widget}&days=30&offset=480", token: contoso));
+            return data.GetProperty("items").EnumerateArray().Select(static i => i.GetProperty("title").GetString()).ToList();
+        }
+
+        Assert.Equal(["Aaron", "Ada Lovelace"], await RecentAsync());
+        await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/crm-customers/{customerId}", """{"name":"Ada","email":"ada@contoso.test"}""", contoso));
+        Assert.Equal(["Aaron", "Ada"], await RecentAsync());
+        var (removed, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/crm-customers/{second.GetProperty("id").GetString()}", token: contoso));
+        Assert.True(removed.IsSuccessStatusCode);
         var (_, none) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/workbench:widget-data?key={CrmPluginPackage.Widget}&days=30&offset=480", token: fabrikam));
         Assert.Equal(0, none.GetProperty("value").GetInt64());
 

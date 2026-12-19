@@ -19,6 +19,11 @@ internal sealed class CustomerStore
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, Customer>> _byTenant = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// 发到第几个次序
+    /// </summary>
+    private long _sequence;
+
+    /// <summary>
     /// 一个租户的全部客户，按名称
     /// </summary>
     /// <param name="tenant">租户</param>
@@ -33,7 +38,7 @@ internal sealed class CustomerStore
     /// <param name="email">邮箱，可空</param>
     public Customer Create(string tenant, string name, string? email)
     {
-        var customer = new Customer(Guid.NewGuid(), name, email);
+        var customer = new Customer(Guid.NewGuid(), name, email, Interlocked.Increment(ref _sequence));
         _byTenant.GetOrAdd(tenant, static _ => new ConcurrentDictionary<Guid, Customer>())[customer.Id] = customer;
         return customer;
     }
@@ -49,12 +54,13 @@ internal sealed class CustomerStore
     public Customer? Update(string tenant, Guid id, string name, string? email)
     {
         // 只在自己租户里找：别的租户的客户按不存在处理，改不到
-        if (!_byTenant.TryGetValue(tenant, out var customers) || !customers.ContainsKey(id))
+        if (!_byTenant.TryGetValue(tenant, out var customers) || !customers.TryGetValue(id, out var current))
         {
             return null;
         }
 
-        var customer = new Customer(id, name, email);
+        // 次序沿用，改名不算新加
+        var customer = current with { Name = name, Email = email };
         customers[id] = customer;
         return customer;
     }
