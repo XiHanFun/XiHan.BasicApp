@@ -557,7 +557,7 @@ public sealed partial class FileService(
     /// 校验副本：读出内容按 SHA-256 比对
     /// </summary>
     /// <remarks>
-    /// 读不到或不符记校验失败，是主副本时文件记为损坏；通过时记校验时间，主副本通过时损坏的文件恢复正常
+    /// 读不到或不符记校验失败，是主副本时文件记为损坏；通过时记校验时间，主副本通过时损坏的文件恢复正常，手工停用的副本通过了也不会启用
     /// 存储本身不可用（网络、权限）时不改状态，返回存储的错误
     /// </remarks>
     /// <param name="file">文件</param>
@@ -594,8 +594,13 @@ public sealed partial class FileService(
             return opened.Error!;
         }
 
-        // 结论记到副本上：没过的写明原因
-        storage.Status = problem is null ? FileStorageStatus.Normal : FileStorageStatus.VerificationFailed;
+        // 结论记到副本上：没过的写明原因，通过的回到正常；手工停用的通过了也仍是停用，要用得另外启用
+        storage.Status = (problem, storage.Status) switch
+        {
+            (null, FileStorageStatus.Unavailable) => FileStorageStatus.Unavailable,
+            (null, _) => FileStorageStatus.Normal,
+            _ => FileStorageStatus.VerificationFailed,
+        };
         storage.VerifiedAt = clock.GetUtcNow();
         storage.Remark = problem;
         await rows.UpdateAsync(storage, cancellationToken).ConfigureAwait(false);

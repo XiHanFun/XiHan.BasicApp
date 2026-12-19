@@ -387,6 +387,20 @@ public sealed class FilesTests : IDisposable
         Assert.Equal((HttpStatusCode.NotFound, "FILES_NOTFOUND_002"), Code(await CopyAsync(fileId, Guid.NewGuid().ToString(), platform)));
         Assert.Equal((HttpStatusCode.NotFound, "FILES_NOTFOUND_001"), Code(await CopyAsync(fileId, archive, tenant)));
 
+        // 手工停用的副本校验通过也不会自己启用，要用得另外启用
+        var copyId = copy.GetProperty("id").GetString();
+        async Task<string?> StatusAfterAsync(string action, object body)
+        {
+            var (done, storage) = await SendAsync(server, HttpMethod.Post, $"/api/files/{fileId}:{action}", JsonSerializer.Serialize(body), platform);
+            Assert.True(done == HttpStatusCode.OK, storage.ToString());
+            return (await StoragesAsync(server, platform, fileId)).Single(s => s.GetProperty("id").GetString() == copyId).GetProperty("status").GetString();
+        }
+
+        Assert.Equal("Unavailable", await StatusAfterAsync("set-storage-status", new { storageId = copyId, status = "Unavailable" }));
+        Assert.Equal("Unavailable", await StatusAfterAsync("verify-storage", new { storageId = copyId }));
+        Assert.Equal("Normal", await StatusAfterAsync("set-storage-status", new { storageId = copyId, status = "Normal" }));
+        Assert.Equal("Normal", await StatusAfterAsync("verify-storage", new { storageId = copyId }));
+
         // 设为主副本即完成迁移：内容从新的配置读出，原来的那份留作非主副本
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/files/{fileId}:set-primary-storage", JsonSerializer.Serialize(new { storageId = copy.GetProperty("id").GetString() }), platform)).Status);
         File.Delete(blob);
