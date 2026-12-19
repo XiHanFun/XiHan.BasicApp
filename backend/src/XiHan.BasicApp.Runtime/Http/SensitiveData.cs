@@ -111,11 +111,18 @@ public static class SensitiveData
                 // 先把字段名取成列表，边遍历边改值才不出错
                 foreach (var name in obj.Select(static p => p.Key).ToList())
                 {
-                    // 名字敏感的单个值换成掩码；值是对象或数组的接着往里看，按里面的字段名判
-                    if (IsSensitiveName(name) && obj[name] is not (JsonObject or JsonArray))
+                    // 名字敏感的单个值换成掩码；是数组的逐项换；是对象的接着往里看，按里面的字段名判
+                    if (IsSensitiveName(name) && obj[name] is not JsonObject)
                     {
-                        obj[name] = Masked;
-                        masked = true;
+                        if (obj[name] is JsonArray values)
+                        {
+                            masked |= MaskItems(values);
+                        }
+                        else
+                        {
+                            obj[name] = Masked;
+                            masked = true;
+                        }
                     }
                     else if (obj[name] is { } child)
                     {
@@ -134,6 +141,38 @@ public static class SensitiveData
                 }
 
                 break;
+        }
+
+        return masked;
+    }
+
+    /// <summary>
+    /// 名字敏感的数组逐项打码
+    /// </summary>
+    /// <remarks>
+    /// 数组里的项没有自己的名字，随数组的名字算敏感；是对象的按里面的字段名判
+    /// </remarks>
+    /// <param name="values">数组，命中的项就地改值</param>
+    /// <returns>是否有项被打码</returns>
+    private static bool MaskItems(JsonArray values)
+    {
+        var masked = false;
+        for (var i = 0; i < values.Count; i++)
+        {
+            switch (values[i])
+            {
+                case JsonObject item:
+                    masked |= MaskJson(item);
+                    break;
+                // 数组套数组，里面的项同样没有名字
+                case JsonArray nested:
+                    masked |= MaskItems(nested);
+                    break;
+                default:
+                    values[i] = Masked;
+                    masked = true;
+                    break;
+            }
         }
 
         return masked;
