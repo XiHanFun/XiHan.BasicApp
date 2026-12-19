@@ -83,9 +83,20 @@ describe('buildTraceFlow', () => {
 
 describe('time buckets', () => {
   it('按跨度选最细且不超过上限的桶宽', () => {
-    expect(pickTraceBucketMinutes(30 * 60_000)).toBe(1)
-    expect(pickTraceBucketMinutes(3 * 60 * 60_000)).toBe(5)
-    expect(pickTraceBucketMinutes(24 * 60 * 60_000)).toBe(30)
+    const start = new Date('2026-09-30T10:00:00').getTime()
+    expect(pickTraceBucketMinutes(start, start + 30 * 60_000)).toBe(1)
+    expect(pickTraceBucketMinutes(start, start + 3 * 60 * 60_000)).toBe(5)
+    expect(pickTraceBucketMinutes(start, start + 24 * 60 * 60_000)).toBe(30)
+  })
+
+  it('起点要对齐到整刻度，连着对齐多出来的那一桶也算在上限里', () => {
+    // 跨度 59 分 20 秒，按 1 分钟从 10:00 铺到 11:00 要 61 个桶
+    const { bucketMinutes, buckets } = buildTraceTimeBuckets([
+      log({ occurredAt: '2026-09-30T10:00:50', status: 'Success' }),
+      log({ occurredAt: '2026-09-30T11:00:10', status: 'Success' }),
+    ])
+    expect(bucketMinutes).toBe(2)
+    expect(buckets).toHaveLength(31)
   })
 
   it('桶从对齐的起点连续铺开，空档计 0，按结果分类计数', () => {

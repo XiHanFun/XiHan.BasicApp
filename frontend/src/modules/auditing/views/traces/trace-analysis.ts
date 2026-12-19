@@ -194,17 +194,6 @@ const BUCKET_MINUTES = [
   1440,
 ] as const
 
-/** 选最细、又不超过 maxBuckets 个桶的宽度 */
-export function pickTraceBucketMinutes(spanMs: number, maxBuckets = 60): number {
-  // 从细到粗试，第一个装得下的就用；都装不下按天分
-  for (const minutes of BUCKET_MINUTES) {
-    if (Math.floor(Math.max(spanMs, 0) / (minutes * 60_000)) + 1 <= maxBuckets) {
-      return minutes
-    }
-  }
-  return BUCKET_MINUTES.at(-1)!
-}
-
 /** 按本地时间对齐到桶的起点：5 分钟桶落在 :00 :05 …，小时桶落在整点，天桶落在零点 */
 function floorToBucket(time: number, minutes: number): Date {
   const date = new Date(time)
@@ -222,6 +211,23 @@ function floorToBucket(time: number, minutes: number): Date {
   return date
 }
 
+/** 从最早一条所在的桶铺到最晚一条所在的桶：起点（对齐到整刻度）与一共几个桶 */
+function bucketSpan(min: number, max: number, minutes: number): { origin: number, count: number } {
+  const origin = floorToBucket(min, minutes).getTime()
+  return { origin, count: Math.floor((max - origin) / (minutes * 60_000)) + 1 }
+}
+
+/** 从 min 到 max 选最细、又不超过 maxBuckets 个桶的宽度；起点对齐后可能多出一桶，按对齐后的算 */
+export function pickTraceBucketMinutes(min: number, max: number, maxBuckets = 60): number {
+  // 从细到粗试，第一个装得下的就用；都装不下按天分
+  for (const minutes of BUCKET_MINUTES) {
+    if (bucketSpan(min, max, minutes).count <= maxBuckets) {
+      return minutes
+    }
+  }
+  return BUCKET_MINUTES.at(-1)!
+}
+
 export type TraceTimeBucket = { start: Date, end: Date } & Record<TraceResult, number>
 
 /** 时间分布：从最早到最晚一条连续铺桶，空时段也计 0 占位 */
@@ -235,11 +241,9 @@ export function buildTraceTimeBuckets(items: readonly TraceItem[], maxBuckets = 
 
   const min = Math.min(...valid)
   const max = Math.max(...valid)
-  const bucketMinutes = pickTraceBucketMinutes(max - min, maxBuckets)
+  const bucketMinutes = pickTraceBucketMinutes(min, max, maxBuckets)
   const bucketMs = bucketMinutes * 60_000
-  // 起点对齐到整刻度，再一直铺到最晚一条所在的桶
-  const origin = floorToBucket(min, bucketMinutes).getTime()
-  const count = Math.floor((max - origin) / bucketMs) + 1
+  const { origin, count } = bucketSpan(min, max, bucketMinutes)
 
   const buckets: TraceTimeBucket[] = Array.from({ length: count }, (_, index) => ({
     start: new Date(origin + index * bucketMs),

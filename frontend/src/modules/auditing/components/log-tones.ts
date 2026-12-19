@@ -47,15 +47,17 @@ export function diffKindTone(kind: unknown): Tone {
   }
 }
 
-/** 权限变更：授予与加入绿、撤销与移出黄、删除角色红、范围与套餐蓝 */
+/** 权限变更：授予与加入绿、撤销与移出黄、删除角色红、其余蓝；角色与用户直授同一套 */
 export function permissionChangeTone(type: unknown): Tone {
   switch (type as PermissionChangeType) {
     case 'RoleGrant':
-    case 'RoleAssign': return 'success'
+    case 'RoleAssign':
+    case 'UserGrant': return 'success'
     case 'RoleRevoke':
-    case 'RoleUnassign': return 'warning'
+    case 'RoleUnassign':
+    case 'UserRevoke': return 'warning'
     case 'RoleDelete': return 'danger'
-    // 其余类型（数据范围、套餐、用户直授与拒绝、委托、条件等）都按蓝
+    // 其余类型（拒绝、数据范围、套餐、委托、条件等）都按蓝
     default: return 'info'
   }
 }
