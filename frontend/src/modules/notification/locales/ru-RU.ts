@@ -70,6 +70,7 @@ export default {
       stats_filter_unconfirmed: 'Не подтвердили',
       stats_remind: 'Напомнить',
       stats_remind_confirm: 'Отправить повторно {count} пользователям, которые ещё не прочитали?',
+      stats_remind_confirm_pending: 'Отправить повторно {count} пользователям, которые ещё не прочитали или не подтвердили?',
       stats_remind_success: 'Напоминание отправлено {count} пользователям',
       stats_remind_failed: 'Не удалось отправить напоминание',
       stats_export: 'Экспорт непрочитавших',

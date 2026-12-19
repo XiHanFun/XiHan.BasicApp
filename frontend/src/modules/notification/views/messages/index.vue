@@ -208,7 +208,7 @@ const emailSchema = computed<PageSchema>(() => ({
       icon: 'lucide:refresh-cw',
       confirm: true,
       confirmText: row => actionConfirmText(t, t('notification.messages.action_resend'), asEmail(row).subject),
-      visible: row => canResend(asEmail(row).status),
+      visible: row => canResend(asEmail(row)),
       permission: 'notification.emails.resend',
     },
     {
@@ -368,7 +368,7 @@ const smsSchema = computed<PageSchema>(() => ({
       icon: 'lucide:refresh-cw',
       confirm: true,
       confirmText: row => actionConfirmText(t, t('notification.messages.action_resend'), asSms(row).toPhone),
-      visible: row => canResend(asSms(row).status),
+      visible: row => canResend(asSms(row)),
       permission: 'notification.sms.resend',
     },
     {

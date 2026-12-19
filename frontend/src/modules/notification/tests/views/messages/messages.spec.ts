@@ -113,7 +113,7 @@ describe('发送记录的列表筛选', () => {
 
 describe('发送记录的行操作', () => {
   it('重发不收排队中与发送中的，取消只收排队中的，删除不收发送中的', () => {
-    expect(MessageSendStatus.filter(canResend)).toEqual(['Success', 'Failed', 'Cancelled'])
+    expect(MessageSendStatus.filter(status => canResend({ status, businessType: 'notification' }))).toEqual(['Success', 'Failed', 'Cancelled'])
     expect(MessageSendStatus.filter(canCancel)).toEqual(['Pending'])
     expect(MessageSendStatus.filter(canDelete)).toEqual([
       'Pending',
@@ -122,6 +122,11 @@ describe('发送记录的行操作', () => {
       'Cancelled',
     ])
     expect(formatAttempts({ attempts: 2, maxAttempts: 5 })).toBe('2/5')
+  })
+
+  it('验证码的正文发完即清空：什么状态都不给重发；没有业务类型的照状态判断', () => {
+    expect(MessageSendStatus.filter(status => canResend({ status, businessType: 'identity.verification' }))).toEqual([])
+    expect(canResend({ status: 'Failed', businessType: null })).toBe(true)
   })
 
   it('重发与取消按种类走各自的批量接口，逐项拒绝即抛错', async () => {

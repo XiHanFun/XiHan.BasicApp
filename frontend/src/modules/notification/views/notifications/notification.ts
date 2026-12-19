@@ -274,6 +274,13 @@ export function readRate(stats: Pick<ReadStats, 'readCount' | 'recipientCount'>)
     : 0
 }
 
+/** 催办会推给几个人（与后端 notifications.remind 同一口径）：要求确认的是还没确认的（没读的都没确认），其余是未读的 */
+export function pendingRecipients(stats: Pick<ReadStats, 'confirmedCount' | 'needConfirm' | 'recipientCount' | 'unreadCount'>): number {
+  return stats.needConfirm
+    ? stats.recipientCount - stats.confirmedCount
+    : stats.unreadCount
+}
+
 /** 租户投递的状态筛选：全部、失败、已送达、排队中（撤回的不会出现：群发已删即查不到） */
 export const TENANT_DELIVERY_FILTERS = [
   'All',

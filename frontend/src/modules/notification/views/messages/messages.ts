@@ -23,9 +23,15 @@ export const RECORD_QUERY: PageQueryMapping = {
   filters: { templateCode: 'eq', businessType: 'eq' },
 }
 
-/** 能否重发：排队中与发送中的不行（后端 NOTIFICATION_CONFLICT_006） */
-export function canResend(status: MessageSendStatus): boolean {
-  return status !== 'Pending' && status !== 'Sending'
+/** 验证码类记录的业务类型（后端 MessageBusinessTypes.Verification） */
+const VERIFICATION_BUSINESS_TYPE = 'identity.verification'
+
+/**
+ * 能否重发：排队中与发送中的不行（后端 NOTIFICATION_CONFLICT_006）；
+ * 验证码的正文发完即清空，什么状态都不行（后端 NOTIFICATION_CONFLICT_009）
+ */
+export function canResend(row: { status: MessageSendStatus, businessType?: null | string }): boolean {
+  return row.businessType !== VERIFICATION_BUSINESS_TYPE && row.status !== 'Pending' && row.status !== 'Sending'
 }
 
 /** 取消：只有还在排队的（NOTIFICATION_CONFLICT_007） */

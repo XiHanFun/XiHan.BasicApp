@@ -70,6 +70,7 @@ export default {
       stats_filter_unconfirmed: 'Non confirmés',
       stats_remind: 'Relancer',
       stats_remind_confirm: 'Renvoyer à {count} utilisateurs qui ne l’ont pas lue ?',
+      stats_remind_confirm_pending: 'Renvoyer à {count} utilisateurs qui ne l’ont pas lue ou confirmée ?',
       stats_remind_success: '{count} utilisateurs relancés',
       stats_remind_failed: 'Échec de la relance',
       stats_export: 'Exporter les non-lecteurs',

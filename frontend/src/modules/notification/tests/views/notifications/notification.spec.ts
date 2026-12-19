@@ -19,6 +19,7 @@ import {
   NOTIFICATION_QUERY,
   notificationProblems,
   notificationResource,
+  pendingRecipients,
   readRate,
   recipientFilters,
   redeliverFailed,
@@ -423,6 +424,17 @@ describe('通知公告的运营数据', () => {
     expect(readRate({ recipientCount: 0, readCount: 0 })).toBe(0)
     expect(recipientFilters(false)).toEqual(['Unread', 'Read', 'All'])
     expect(recipientFilters(true)).toEqual(['Unread', 'Read', 'Unconfirmed', 'All'])
+  })
+
+  it('催办的人数：只要求阅读的是未读，要求确认的是还没确认的（读了没确认也算）', () => {
+    const stats = {
+      recipientCount: 10,
+      readCount: 7,
+      unreadCount: 3,
+      confirmedCount: 4,
+    }
+    expect(pendingRecipients({ ...stats, needConfirm: false })).toBe(3)
+    expect(pendingRecipients({ ...stats, needConfirm: true })).toBe(6)
   })
 
   it('接收人按筛选与页码分页取', async () => {

@@ -61,6 +61,7 @@ import {
   normalizeChannels,
   notificationProblems,
   notificationResource,
+  pendingRecipients,
   readRate,
   RECIPIENT_PAGE_SIZE,
   recipientFilterLabel,
@@ -590,6 +591,14 @@ const statsReadRate = computed(() => (readStats.value
   ? readRate(readStats.value)
   : 0))
 const canRemind = computed(() => auth.can('notification.notifications.publish'))
+/** 催办前的确认：说清推给多少人，要求确认的通知连没确认的一起算 */
+const remindConfirmText = computed(() => (readStats.value
+  ? t(readStats.value.needConfirm
+      ? 'notification.notifications.stats_remind_confirm_pending'
+      : 'notification.notifications.stats_remind_confirm', {
+      count: pendingRecipients(readStats.value),
+    })
+  : ''))
 const recipientFilterOptions = computed(() => recipientFilters(readStats.value?.needConfirm ?? false).map(filter => ({
   label: recipientFilterLabel(t, filter),
   value: filter,
@@ -1191,7 +1200,7 @@ async function exportUnread() {
               </XPopconfirm>
             </div>
             <div v-else-if="!isBroadcastStats" class="notification-stats__ops">
-              <XPopconfirm v-if="canRemind" :description="t('notification.notifications.stats_remind_confirm', { count: readStats.unreadCount })" @confirm="confirmRemind">
+              <XPopconfirm v-if="canRemind" :description="remindConfirmText" @confirm="confirmRemind">
                 <template #trigger>
                   <XhButton variant="link" size="sm" class="xh-link-button" :loading="remindLoading">
                     {{ t('notification.notifications.stats_remind') }}
