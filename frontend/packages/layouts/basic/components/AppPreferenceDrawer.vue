@@ -22,13 +22,10 @@ import {
   XhTabsRoot,
   XhTabsTrigger,
 } from '@xihan-ui/vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SyncStatusBadge from '~/components/common/SyncStatusBadge.vue'
 import { toast } from '~/composables'
-import {
-  LAYOUT_EVENT_OPEN_PREFERENCE_DRAWER,
-} from '~/constants'
 import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppStore, useAuthStore, useLayoutBridgeStore } from '~/stores'
@@ -137,11 +134,6 @@ function openDrawer() {
   visible.value = true
 }
 
-/** 收到 window 上的打开事件时转成 store 请求，与别的入口走同一条路 */
-function handleOpenPreferenceDrawer() {
-  layoutBridgeStore.requestOpenPreferenceDrawer()
-}
-
 /** 切换明暗模式，动画从被点的卡片扩散 */
 function handleThemeModeChange(
   value: 'light' | 'dark' | 'auto',
@@ -162,12 +154,7 @@ function handleContentModeChange(value: 'fixed' | 'fluid') {
   contentMode.value = value
 }
 
-onMounted(() => {
-  window.addEventListener(LAYOUT_EVENT_OPEN_PREFERENCE_DRAWER, handleOpenPreferenceDrawer)
-})
-
 onUnmounted(() => {
-  window.removeEventListener(LAYOUT_EVENT_OPEN_PREFERENCE_DRAWER, handleOpenPreferenceDrawer)
   // 兜底：组件卸载（如登出）时结束草稿，避免残留暂停态影响后续正常落地
   appStore.discardPreferenceDraft()
 })

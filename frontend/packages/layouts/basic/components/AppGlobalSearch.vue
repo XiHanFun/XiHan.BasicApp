@@ -6,12 +6,12 @@
 <script setup lang="ts">
 import type { MenuRoute } from '~/types'
 import { useFullscreen } from '@vueuse/core'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ensurePinyin, getPinyinIndex, usePinyinReady } from '~/composables/usePinyin'
 import { useRecentRoutes } from '~/composables/useRecentRoutes'
-import { AUTH_PATH, LAYOUT_EVENT_OPEN_GLOBAL_SEARCH } from '~/constants'
+import { AUTH_PATH } from '~/constants'
 import { useRefresh, useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAccessStore, useAppStore, useAuthStore, useFavoritesStore, useGuideStore, useLayoutBridgeStore } from '~/stores'
@@ -486,11 +486,6 @@ function openSearch(): void {
   void nextTick(() => inputRef.value?.focus())
 }
 
-/** 收到 window 上的打开事件时转成 store 请求，与别的入口走同一条路 */
-function handleOpenEvent(): void {
-  layoutBridgeStore.requestOpenGlobalSearch()
-}
-
 // 记录最近访问（设备本地）
 watch(
   () => route.fullPath,
@@ -503,14 +498,6 @@ watch(
   },
   { immediate: true },
 )
-
-onMounted(() => {
-  window.addEventListener(LAYOUT_EVENT_OPEN_GLOBAL_SEARCH, handleOpenEvent)
-})
-
-onUnmounted(() => {
-  window.removeEventListener(LAYOUT_EVENT_OPEN_GLOBAL_SEARCH, handleOpenEvent)
-})
 
 // 各处入口都只让请求序号加一，序号一变就打开
 watch(

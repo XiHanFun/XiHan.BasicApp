@@ -1,21 +1,13 @@
 /**
- * packages/constants 跨模块契约测试（http / route / layout-events / user-setting /
- * notification / index 汇总）
+ * packages/constants 跨模块契约测试（http / route / user-setting / notification / index 汇总）
  *
  * 职责边界：这些常量都是与后端或与 shell 其它层的**约定**——状态码与后端一致、
  * 场景枚举与后端 UserSettingScene 一致、静态选项覆盖枚举的全部成员、
- * 事件名不与其它自定义事件撞名、汇总入口不丢导出。逐条锁定，改一处即失败
+ * 汇总入口不丢导出。逐条锁定，改一处即失败
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BIZ_CODE, HTTP_STATUS } from '~/constants/http'
 import * as barrel from '~/constants/index'
-import {
-  LAYOUT_EVENT_LOCK_SCREEN,
-  LAYOUT_EVENT_NAMES,
-  LAYOUT_EVENT_OPEN_GLOBAL_SEARCH,
-  LAYOUT_EVENT_OPEN_PREFERENCE_DRAWER,
-  LAYOUT_EVENT_TOGGLE_SIDEBAR_REQUEST,
-} from '~/constants/layout-events'
 import { NOTIFICATION_TYPE_OPTIONS } from '~/constants/notification'
 import {
   AUTH_PATH,
@@ -84,51 +76,6 @@ describe('状态码契约（HTTP 与业务码）', () => {
     const bizValues = Object.values(BIZ_CODE)
     expect(new Set(httpValues).size).toBe(httpValues.length)
     expect(new Set(bizValues).size).toBe(bizValues.length)
-  })
-})
-
-describe('布局事件名', () => {
-  it('清单恰好收录四个事件且与各自常量一致', () => {
-    expect(LAYOUT_EVENT_NAMES).toEqual([
-      LAYOUT_EVENT_TOGGLE_SIDEBAR_REQUEST,
-      LAYOUT_EVENT_OPEN_PREFERENCE_DRAWER,
-      LAYOUT_EVENT_OPEN_GLOBAL_SEARCH,
-      LAYOUT_EVENT_LOCK_SCREEN,
-    ])
-  })
-
-  it('事件名互不重复，否则一次派发会触发多个监听', () => {
-    expect(new Set(LAYOUT_EVENT_NAMES).size).toBe(LAYOUT_EVENT_NAMES.length)
-  })
-
-  it('全部以 xihan- 前缀命名，避免与第三方库的自定义事件撞名', () => {
-    const wrong = LAYOUT_EVENT_NAMES.filter(name => !name.startsWith('xihan-'))
-    expect(wrong).toEqual([])
-  })
-
-  it('事件名可直接用于 DOM 自定义事件的派发与监听', () => {
-    const received: string[] = []
-    const handler = (event: Event): void => {
-      received.push(event.type)
-    }
-
-    for (const name of LAYOUT_EVENT_NAMES) {
-      window.addEventListener(name, handler)
-    }
-    for (const name of LAYOUT_EVENT_NAMES) {
-      window.dispatchEvent(new CustomEvent(name))
-    }
-    for (const name of LAYOUT_EVENT_NAMES) {
-      window.removeEventListener(name, handler)
-    }
-
-    expect(received).toEqual([...LAYOUT_EVENT_NAMES])
-
-    // 移除监听后再派发不应再收到，确认清理生效
-    for (const name of LAYOUT_EVENT_NAMES) {
-      window.dispatchEvent(new CustomEvent(name))
-    }
-    expect(received).toHaveLength(LAYOUT_EVENT_NAMES.length)
   })
 })
 
@@ -258,7 +205,6 @@ describe('汇总入口', () => {
     const modules = await Promise.all([
       import('~/constants/app'),
       import('~/constants/http'),
-      import('~/constants/layout-events'),
       import('~/constants/notification'),
       import('~/constants/route'),
       import('~/constants/storage'),

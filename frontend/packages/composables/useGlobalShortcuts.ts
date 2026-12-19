@@ -3,8 +3,6 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
-import { onMounted, onUnmounted } from 'vue'
-import { LAYOUT_EVENT_LOCK_SCREEN } from '~/constants'
 import { useAppStore, useAuthStore, useLayoutBridgeStore } from '~/stores'
 import { useHotkey } from './useHotkey'
 
@@ -19,7 +17,7 @@ export const GLOBAL_HOTKEYS = {
   logout: ['Alt', 'Q'],
 } as const
 
-/** 注册全局快捷键与锁屏事件监听，在 App 根组件调用一次 */
+/** 注册全局快捷键，在 App 根组件调用一次 */
 export function useGlobalShortcuts() {
   const appStore = useAppStore()
   const authStore = useAuthStore()
@@ -51,17 +49,4 @@ export function useGlobalShortcuts() {
       void authStore.logout()
     },
   }))
-
-  /** 窗口事件里的锁屏请求，转给锁屏组件处理 */
-  function handleLockScreenRequest() {
-    layoutBridgeStore.requestLockScreen()
-  }
-
-  onMounted(() => {
-    window.addEventListener(LAYOUT_EVENT_LOCK_SCREEN, handleLockScreenRequest)
-  })
-
-  onUnmounted(() => {
-    window.removeEventListener(LAYOUT_EVENT_LOCK_SCREEN, handleLockScreenRequest)
-  })
 }

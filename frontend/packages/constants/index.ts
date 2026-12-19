@@ -6,7 +6,6 @@
 export * from './app'
 export * from './guide'
 export * from './http'
-export * from './layout-events'
 export * from './notification'
 export * from './route'
 export * from './storage'

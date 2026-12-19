@@ -4,7 +4,6 @@
  */
 
 import type { RouteRecordRaw } from 'vue-router'
-import type { LayoutEventName } from '~/constants'
 import type { useAppStore, useUserStore } from '~/stores'
 import type { AppDropdownOption, AppMenuOption, MenuMeta, MenuRoute } from '~/types'
 
@@ -86,13 +85,6 @@ export type LayoutRouteRecord = RouteRecordRaw & {
 
 export type LayoutMenuRoute = MenuRoute
 
-export const LAYOUT_COMPAT_EVENTS: LayoutEventName[] = [
-  'xihan-toggle-sidebar-request',
-  'xihan-open-preference-drawer',
-  'xihan-open-global-search',
-  'xihan-lock-screen',
-]
-
 export const LAYOUT_CONTRACT_SNAPSHOT = {
   requiredAppStoreFields: [
     'layoutMode',
@@ -136,5 +128,4 @@ export const LAYOUT_CONTRACT_SNAPSHOT = {
     'roles',
     'permissions',
   ],
-  events: LAYOUT_COMPAT_EVENTS,
 } as const
