@@ -85,8 +85,8 @@ public static class ApiCredentialRateLimitSettings
             var root = document.RootElement;
             // 须是带 permits 与 periodSeconds 两个整数的对象
             if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("permits", out var permits) || !permits.TryGetInt32(out var permitCount)
-                || !root.TryGetProperty("periodSeconds", out var period) || !period.TryGetInt32(out var periodSeconds))
+                || !root.TryGetProperty("permits", out var permits) || permits.ValueKind != JsonValueKind.Number || !permits.TryGetInt32(out var permitCount)
+                || !root.TryGetProperty("periodSeconds", out var period) || period.ValueKind != JsonValueKind.Number || !period.TryGetInt32(out var periodSeconds))
             {
                 return null;
             }

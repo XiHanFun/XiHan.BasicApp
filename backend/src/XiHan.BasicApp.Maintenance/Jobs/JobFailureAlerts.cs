@@ -110,7 +110,7 @@ public sealed record JobAlertSettings(bool IsEnabled, IReadOnlyList<string> Role
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("isEnabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                 || !root.TryGetProperty("roleCodes", out var roles) || roles.ValueKind != JsonValueKind.Array
-                || !root.TryGetProperty("cooldownMinutes", out var cooldown) || !cooldown.TryGetInt32(out var minutes) || minutes is < 0 or > MaxCooldownMinutes
+                || !root.TryGetProperty("cooldownMinutes", out var cooldown) || cooldown.ValueKind != JsonValueKind.Number || !cooldown.TryGetInt32(out var minutes) || minutes is < 0 or > MaxCooldownMinutes
                 || !root.TryGetProperty("email", out var email) || email.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             {
                 return null;

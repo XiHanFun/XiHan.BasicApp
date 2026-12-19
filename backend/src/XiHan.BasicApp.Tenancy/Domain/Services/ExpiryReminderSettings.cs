@@ -169,7 +169,7 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
             var days = new List<int>();
             foreach (var item in daysElement.EnumerateArray())
             {
-                if (!item.TryGetInt32(out var day) || day is < 1 or > MaxDays || days.Contains(day))
+                if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var day) || day is < 1 or > MaxDays || days.Contains(day))
                 {
                     return null;
                 }
