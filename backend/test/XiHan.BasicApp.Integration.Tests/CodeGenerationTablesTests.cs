@@ -4,9 +4,14 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.CodeGeneration;
+using XiHan.BasicApp.CodeGeneration.Domain.Entities;
+using XiHan.BasicApp.CodeGeneration.Domain.Services;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Persistence.Abstractions.Schema;
 using XiHan.Framework.Security.Abstractions.Permissions;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -130,6 +135,17 @@ public sealed class CodeGenerationTablesTests : IDisposable
         Assert.True(Column(product, "product_code").GetProperty("isRequired").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(CodeGenDatabaseType.Oracle, "LONG", "string", CodeGenHtmlType.Textarea)]
+    [InlineData(CodeGenDatabaseType.Oracle, "CLOB", "string", CodeGenHtmlType.Textarea)]
+    [InlineData(CodeGenDatabaseType.MySql, "longtext", "string", CodeGenHtmlType.Textarea)]
+    [InlineData(CodeGenDatabaseType.MySql, "bigint", "long", CodeGenHtmlType.InputNumber)]
+    public void LongText_IsToldApartFromIntegers(CodeGenDatabaseType database, string dataType, string csharpType, CodeGenHtmlType htmlType)
+    {
+        var mapped = CodeGenTypeMapping.Map(database, new ColumnInfo { Name = "c", DataType = dataType });
+        Assert.Equal((csharpType, htmlType), (mapped.CSharpType, mapped.HtmlType));
+    }
+
     [Fact]
     public async Task Update_TracksHandEditedFields_ThatSyncKeeps_AndSyncFollowsTheSchema()
     {
@@ -189,6 +205,20 @@ public sealed class CodeGenerationTablesTests : IDisposable
         Assert.Equal("SalesOrder", after.GetProperty("table").GetProperty("className").GetString());
         Assert.Equal("Input", Column(after, "amount").GetProperty("htmlType").GetString());
         Assert.Equal("DateTimePicker", Column(after, "paid_at").GetProperty("htmlType").GetString());
+
+        // 导入之后数据源换了库类型：再同步时类型名按现在的库解释，表配置里的库类型一起更正
+        Assert.True((await server.InvokeAsync(async ctx =>
+        {
+            var tables = ctx.Services.GetRequiredService<IRepository<SysCodeGenTable, Guid>>();
+            var row = (await tables.FindAsync(Guid.Parse(id!), ctx.CancellationToken)).ValueOrThrow();
+            row.DatabaseType = CodeGenDatabaseType.Oracle;
+            return await tables.UpdateAsync(row, ctx.CancellationToken);
+        })).IsSuccess);
+        Execute(_database.ConnectionString, "ALTER TABLE demo_order ADD COLUMN ship_on DATE NULL");
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/codegen-tables/{id}:sync-schema", null, admin)).Response.StatusCode);
+        var corrected = await DetailOfAsync(server, admin, "demo_order");
+        Assert.Equal("Sqlite", corrected.GetProperty("table").GetProperty("databaseType").GetString());
+        Assert.Equal("DatePicker", Column(corrected, "ship_on").GetProperty("htmlType").GetString());
 
         // 删除连带列配置；之后可以重新导入
         var (deleted, _) = await SendAsync(server, HttpMethod.Delete, $"/api/codegen-tables?ids={id}", null, admin);

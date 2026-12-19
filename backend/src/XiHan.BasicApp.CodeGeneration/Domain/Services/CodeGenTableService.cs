@@ -236,9 +236,11 @@ public sealed class CodeGenTableService(
             return read.Error!;
         }
 
-        var suggestion = await inference.InferAsync(schema, table.DatabaseType, source.DataSourceId is null, author, cancellationToken).ConfigureAwait(false);
+        // 类型名按数据源现在的库类型解释：导入之后数据源可能换了库
+        var suggestion = await inference.InferAsync(schema, source.DatabaseType, source.DataSourceId is null, author, cancellationToken).ConfigureAwait(false);
 
-        // 表级：表注释与主键以库为准，被跟踪的字段没人工改过才跟随推断
+        // 表级：库类型、表注释与主键以库为准，被跟踪的字段没人工改过才跟随推断
+        table.DatabaseType = source.DatabaseType;
         table.TableComment = schema.Table.Comment;
         table.PrimaryKeyColumn = suggestion.PrimaryKeyColumn;
         SyncField(table, nameof(SysCodeGenTable.ClassName), () => table.ClassName = suggestion.ClassName);

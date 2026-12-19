@@ -20,7 +20,7 @@ public sealed record CodeGenColumnType(string CSharpType, string TsType, CodeGen
 /// </summary>
 /// <remarks>
 /// 按各库的数据库类型名映射（框架读库结构的口径，修订（八十三））：Oracle 的 <c>NUMBER</c> 按精度与小数位分整数与定点数，
-/// 有小数位是 <c>decimal</c>，否则精度不超过 9 是 <c>int</c>、不超过 18 是 <c>long</c>，没写精度或更大是 <c>decimal</c>；Oracle 的 <c>DATE</c> 带时分秒，按日期时间；
+/// 有小数位是 <c>decimal</c>，否则精度不超过 9 是 <c>int</c>、不超过 18 是 <c>long</c>，没写精度或更大是 <c>decimal</c>；Oracle 的 <c>DATE</c> 带时分秒，按日期时间，<c>LONG</c> 是长文本；
 /// SQL Server 的 <c>timestamp</c> 是行版本，按二进制
 /// 其余按常规映射，不认得的类型按字符串；<c>long</c> 在报文里是数字，TypeScript 是 number、控件是数字框
 /// </remarks>
@@ -34,7 +34,7 @@ public static class CodeGenTypeMapping
     private static readonly HashSet<string> _dateTimes = new(StringComparer.Ordinal) { "datetime", "datetime2", "smalldatetime", "timestamp", "timestamptz", "timestamp with time zone", "timestamp without time zone", "timestamp with local time zone", "datetimeoffset" };
     private static readonly HashSet<string> _times = new(StringComparer.Ordinal) { "time", "timetz", "time with time zone", "time without time zone" };
     private static readonly HashSet<string> _guids = new(StringComparer.Ordinal) { "uniqueidentifier", "uuid", "guid" };
-    private static readonly HashSet<string> _texts = new(StringComparer.Ordinal) { "text", "tinytext", "mediumtext", "longtext", "ntext", "clob", "nclob", "long" };
+    private static readonly HashSet<string> _texts = new(StringComparer.Ordinal) { "text", "tinytext", "mediumtext", "longtext", "ntext", "clob", "nclob" };
     private static readonly HashSet<string> _binaries = new(StringComparer.Ordinal) { "binary", "varbinary", "blob", "tinyblob", "mediumblob", "longblob", "image", "bytea", "raw", "long raw" };
     private static readonly HashSet<string> _jsons = new(StringComparer.Ordinal) { "json", "jsonb" };
 
@@ -58,6 +58,12 @@ public static class CodeGenTypeMapping
         if (database == CodeGenDatabaseType.Oracle && type == "date")
         {
             return Of("DateTimeOffset", "string", CodeGenHtmlType.DateTimePicker, CodeGenQueryType.Between, nullable);
+        }
+
+        // Oracle 的 LONG 是长文本，不是整数
+        if (database == CodeGenDatabaseType.Oracle && type == "long")
+        {
+            return Of("string", "string", CodeGenHtmlType.Textarea, CodeGenQueryType.Like, nullable);
         }
 
         if (database == CodeGenDatabaseType.SqlServer && type is "timestamp" or "rowversion")
