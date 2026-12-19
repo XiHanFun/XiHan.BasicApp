@@ -2,12 +2,14 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using Scriban;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access;
+using XiHan.BasicApp.CodeGeneration.Domain.Services;
 using XiHan.BasicApp.Host;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Seeding;
@@ -452,12 +454,33 @@ public sealed class SecurityBoundaryTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, sqlite);
         Assert.Equal("CODEGENERATION_VALIDATION_013", sqliteBody.GetProperty("code").GetString());
 
-        // 改了地址要重新填口令：留空的旧口令不能发给假数据库
-        var (created, source2) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/codegen-datasources", """{"sourceName":"erp","databaseType":"PostgreSql","host":"db.example.com","port":5432,"databaseName":"d","userName":"u","password":"p@ss"}""", superadmin));
+        // 改了地址要重新填口令：留空的旧口令不能发给假数据库；只填空白算留空，附加参数也能改写主机
+        var (created, source2) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/codegen-datasources", """{"sourceName":"erp","databaseType":"PostgreSql","host":"93.184.216.34","port":5432,"databaseName":"d","userName":"u","password":"p@ss"}""", superadmin));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var (moved, movedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/codegen-datasources/{source2.GetProperty("id").GetString()}", JsonSerializer.Serialize(new { concurrencyStamp = source2.GetProperty("concurrencyStamp").GetString(), sourceName = "erp", databaseType = "PostgreSql", host = "attacker.example.com", port = 5432, databaseName = "d", userName = "u" }), superadmin));
-        Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
-        Assert.Equal("CODEGENERATION_VALIDATION_014", movedBody.GetProperty("code").GetString());
+        var sourceId = source2.GetProperty("id").GetString()!;
+        Task<(HttpResponseMessage Response, JsonElement Body)> UpdateAsync(string host, string? password = null, string? extraParams = null, string databaseName = "d")
+            => server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/codegen-datasources/{sourceId}", JsonSerializer.Serialize(new { concurrencyStamp = source2.GetProperty("concurrencyStamp").GetString(), sourceName = "erp", databaseType = "PostgreSql", host, port = 5432, databaseName, userName = "u", password, extraParams }), superadmin));
+        foreach (var update in new[]
+        {
+            await UpdateAsync("attacker.example.com"),
+            await UpdateAsync("attacker.example.com", password: "  "),
+            await UpdateAsync("93.184.216.34", extraParams: "Host=attacker.example.com"),
+        })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, update.Response.StatusCode);
+            Assert.Equal("CODEGENERATION_VALIDATION_014", update.Body.GetProperty("code").GetString());
+        }
+
+        // 库名里写的主机只当库名的一部分，连的还是原来的地址
+        Assert.Equal(HttpStatusCode.OK, (await UpdateAsync("93.184.216.34", databaseName: "d;Host=attacker.example.com")).Response.StatusCode);
+        (await server.InvokeAsync(async ctx =>
+        {
+            var service = ctx.Services.GetRequiredService<CodeGenDataSourceService>();
+            var row = (await service.FindAsync(Guid.Parse(sourceId), ctx.CancellationToken)).ValueOrThrow();
+            var connection = new DbConnectionStringBuilder { ConnectionString = (await service.DefinitionOfAsync(row, ctx.CancellationToken)).ValueOrThrow().ConnectionString };
+            Assert.Equal(("93.184.216.34", "d;Host=attacker.example.com", "p@ss"), ((string)connection["Host"], (string)connection["Database"], (string)connection["Password"]));
+            return Result.Success();
+        })).ThrowIfFailure();
     }
 
     [Fact]

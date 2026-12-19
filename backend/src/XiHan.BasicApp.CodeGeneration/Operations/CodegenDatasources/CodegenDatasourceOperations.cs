@@ -169,6 +169,21 @@ public sealed class UpdateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
     /// </summary>
     public const string Id = "codegen-datasources.update";
 
+    /// <summary>
+    /// 口令要发去的地方改了没有
+    /// </summary>
+    /// <remarks>
+    /// 附加参数接在连接串末尾，能改写主机、关掉加密，改了同样算
+    /// </remarks>
+    /// <param name="source">改之前的数据源</param>
+    /// <param name="request">修改请求</param>
+    /// <returns>库类型、主机、端口或附加参数有一样变了为真</returns>
+    private static bool TargetChanged(SysCodeGenDataSource source, UpdateCodegenDatasourceRequest request)
+        => source.DatabaseType != request.DatabaseType
+            || source.Port != request.Port
+            || !string.Equals(source.Host, request.Host.Trim(), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(CodeGenDataSourceService.Trimmed(source.ExtraParams), CodeGenDataSourceService.Trimmed(request.ExtraParams), StringComparison.Ordinal);
+
     /// <inheritdoc />
     public async ValueTask<Result<CodegenDatasourceDetailResponse>> HandleAsync(UpdateCodegenDatasourceRequest request, InvocationContext context)
     {
@@ -186,8 +201,8 @@ public sealed class UpdateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
             return Error.Conflict(CodeGenerationErrors.DataSourceNameTaken, CodeGenerationMessages.DataSourceNameTaken, MessageArguments.Of(("name", name)));
         }
 
-        // 留空的口令保留旧值，但不能跟着改过的地址走：只有改配置权限的人也能把它发给假数据库
-        if (source.Password is not null && string.IsNullOrEmpty(request.Password) && (source.DatabaseType != request.DatabaseType || source.Port != request.Port || !string.Equals(source.Host, request.Host.Trim(), StringComparison.OrdinalIgnoreCase)))
+        // 留空的口令保留旧值（只有空白的也算留空），但不能跟着改过的地址走：只有改配置权限的人也能把它发给假数据库
+        if (source.Password is not null && string.IsNullOrWhiteSpace(request.Password) && TargetChanged(source, request))
         {
             return Error.Validation(CodeGenerationErrors.DataSourceSecretRequired, CodeGenerationMessages.DataSourceSecretRequired);
         }

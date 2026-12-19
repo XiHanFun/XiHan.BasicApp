@@ -5,6 +5,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Kernel.Security;
@@ -370,19 +371,39 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
         }
 
         // 超时没配按 30 秒；各驱动的键名不同，按数据库类型分别拼
-        var timeout = source.ConnectionTimeout <= 0 ? 30 : source.ConnectionTimeout;
+        var timeout = (source.ConnectionTimeout <= 0 ? 30 : source.ConnectionTimeout).ToString(CultureInfo.InvariantCulture);
+        var port = source.Port.ToString(CultureInfo.InvariantCulture);
         var built = source.DatabaseType switch
         {
-            CodeGenDatabaseType.MySql => $"Server={source.Host};Port={source.Port};Database={source.DatabaseName};Uid={source.UserName};Pwd={password};Connection Timeout={timeout};",
-            CodeGenDatabaseType.SqlServer => $"Server={source.Host},{source.Port};Database={source.DatabaseName};User Id={source.UserName};Password={password};Connect Timeout={timeout};TrustServerCertificate=true;",
-            CodeGenDatabaseType.PostgreSql => $"Host={source.Host};Port={source.Port};Database={source.DatabaseName};Username={source.UserName};Password={password};Timeout={timeout};",
-            CodeGenDatabaseType.Oracle => $"Data Source={source.Host}:{source.Port}/{source.DatabaseName};User Id={source.UserName};Password={password};Connection Timeout={timeout};",
-            CodeGenDatabaseType.Sqlite => $"Data Source={source.DatabaseName};",
+            CodeGenDatabaseType.MySql => Joined(("Server", source.Host), ("Port", port), ("Database", source.DatabaseName), ("Uid", source.UserName), ("Pwd", password), ("Connection Timeout", timeout)),
+            CodeGenDatabaseType.SqlServer => Joined(("Server", $"{source.Host},{port}"), ("Database", source.DatabaseName), ("User Id", source.UserName), ("Password", password), ("Connect Timeout", timeout), ("TrustServerCertificate", "true")),
+            CodeGenDatabaseType.PostgreSql => Joined(("Host", source.Host), ("Port", port), ("Database", source.DatabaseName), ("Username", source.UserName), ("Password", password), ("Timeout", timeout)),
+            CodeGenDatabaseType.Oracle => Joined(("Data Source", $"{source.Host}:{port}/{source.DatabaseName}"), ("User Id", source.UserName), ("Password", password), ("Connection Timeout", timeout)),
+            CodeGenDatabaseType.Sqlite => Joined(("Data Source", source.DatabaseName)),
             _ => throw new ArgumentOutOfRangeException(nameof(source), source.DatabaseType, null),
         };
         // 附加参数接在最后，开头多写的分号去掉
         var extra = Trimmed(source.ExtraParams);
-        return extra is null ? built : built + extra.TrimStart(';');
+        return extra is null ? built : $"{built};{extra.TrimStart(';')}";
+    }
+
+    /// <summary>
+    /// 按键值拼连接串
+    /// </summary>
+    /// <remarks>
+    /// 值里有分号、等号或引号就加引号：库名写成 <c>erp;Host=…</c> 也只是一个库名，改不了别的键
+    /// </remarks>
+    /// <param name="pairs">键与值，按给的顺序拼</param>
+    /// <returns>连接串，结尾不带分号</returns>
+    private static string Joined(params ReadOnlySpan<(string Key, string? Value)> pairs)
+    {
+        var text = new StringBuilder();
+        foreach (var (key, value) in pairs)
+        {
+            DbConnectionStringBuilder.AppendKeyValuePair(text, key, value);
+        }
+
+        return text.ToString();
     }
 
     /// <summary>

@@ -106,7 +106,7 @@ GET /api/codegen-histories/{historyId}/package
 | `codegen-datasources.list` | `POST /api/codegen-datasources:list` | 分页；关键字匹配名称、描述、主机与库名，数据库类型与状态可多选 |
 | `codegen-datasources.options` | `GET /api/codegen-datasources:options` | 全部数据源（含停用的），给下拉用 |
 | `codegen-datasources.get` | `GET /api/codegen-datasources/{id}` | 详情。口令与连接串不回显，只说有没有显式连接串 |
-| `codegen-datasources.create` / `update` | `POST /api/codegen-datasources`、`PUT …/{id}` | 名称唯一（`CODEGENERATION_CONFLICT_001`）。口令与显式连接串加密存储，编辑时留空即不改；改了库类型、主机或端口必须重新填口令（`CODEGENERATION_VALIDATION_014`）。设为缺省时其余的取消缺省 |
+| `codegen-datasources.create` / `update` | `POST /api/codegen-datasources`、`PUT …/{id}` | 名称唯一（`CODEGENERATION_CONFLICT_001`）。口令与显式连接串加密存储，编辑时留空即不改；改了库类型、主机、端口或附加参数必须重新填口令（`CODEGENERATION_VALIDATION_014`）。设为缺省时其余的取消缺省 |
 | `codegen-datasources.set-status` | `POST …/{id}:set-status` | 启停。停用的不能用于读库结构与查询（`CODEGENERATION_CONFLICT_003`） |
 | `codegen-datasources.delete` | `DELETE /api/codegen-datasources?ids=…` | 批量；仍被表配置引用的逐项拒绝（`CODEGENERATION_CONFLICT_002`） |
 | `codegen-datasources.test-connection` | `POST …/{id}:test-connection` | 按当前设置临时连一次（停用的也能测），记下时间、结果与说明。连不上写在结果里，不算失败的调用 |
@@ -411,7 +411,7 @@ _registration/<资源>.md                        登记片段，合完即可删
 | `CODEGENERATION_VALIDATION_011` | 表配置的表名不能改 |
 | `CODEGENERATION_VALIDATION_012` | 数据源的地址被出站地址策略拒绝 |
 | `CODEGENERATION_VALIDATION_013` | 没有开放 SQLite 数据源 |
-| `CODEGENERATION_VALIDATION_014` | 改了数据源的地址要重新填写口令 |
+| `CODEGENERATION_VALIDATION_014` | 改了数据源的地址或附加参数要重新填写口令 |
 | `CODEGENERATION_VALIDATION_015` | 零代码运行时不读应用自己的表 |
 | `CODEGENERATION_UNAVAILABLE_001` | 数据源的口令或连接串解不开 |
 | `CODEGENERATION_UNAVAILABLE_002` | 主库的数据库类型不在支持之列 |
