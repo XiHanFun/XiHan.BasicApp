@@ -21,7 +21,8 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// <remarks>
 /// 为新租户建内建角色 <c>admin</c>（租户侧、<c>*</c>、数据范围全部），并把管理员指派进去
 /// 角色与授予都走租户侧（授予主体 <c>role:&lt;角色 ID&gt;</c>、租户列为该租户），与平台的内建管理员角色同构。幂等：已有即复用
-/// 转移所有权时新所有者同样指派进 <c>admin</c>（新加的记一条指派日志），原所有者的角色不动；两人的指派缓存随即失效（判定与下次续签立即看到）
+/// 管理员的指派长期有效：原来带着有效期的改成长期，所有者不会到点丢掉管理权限
+/// 转移所有权时新所有者同样指派进 <c>admin</c>（新加的与改成长期的记一条指派日志），原所有者的角色不动；两人的指派缓存随即失效（判定与下次续签立即看到）
 /// 成员被移出租户时解除他在这个租户的全部角色，每条记一条解除日志
 /// </remarks>
 /// <param name="roles">角色仓储</param>
@@ -30,13 +31,15 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// <param name="grants">角色授予</param>
 /// <param name="ids">标识生成器</param>
 /// <param name="assignments">指派缓存</param>
+/// <param name="clock">时钟，判定指派此刻有没有效</param>
 public sealed class TenantRoleInitializer(
     IRepository<SysRole, Guid> roles,
     IRepository<SysUserRole, Guid> members,
     RoleService service,
     RoleGrants grants,
     IIdGenerator<Guid> ids,
-    RoleAssignments assignments) : ITenantInitializer
+    RoleAssignments assignments,
+    TimeProvider clock) : ITenantInitializer
 {
     /// <inheritdoc />
     public async Task<Result> InitializeAsync(string tenantId, Guid adminUserId, InvocationContext context)
@@ -65,7 +68,7 @@ public sealed class TenantRoleInitializer(
             return ensured.Error!;
         }
 
-        // 本来就是管理员的没有新的指派，不记日志
+        // 本来就是长期管理员的没有变更，不记日志
         if (outcome.Assigned)
         {
             context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.RoleAssign) { RoleId = outcome.Role.Id, RoleName = outcome.Role.Name, TargetUserId = ownerId, TargetTenantId = tenantId });
@@ -114,7 +117,7 @@ public sealed class TenantRoleInitializer(
     /// <param name="tenantId">租户</param>
     /// <param name="adminUserId">要成为管理员的用户</param>
     /// <param name="context">调用上下文</param>
-    /// <returns>角色，以及这次是否新加了指派</returns>
+    /// <returns>角色，以及这次是否新加了指派或把它改成了长期</returns>
     private async Task<Result<(SysRole Role, bool Assigned)>> EnsureAdminAsync(string tenantId, Guid adminUserId, InvocationContext context)
     {
         SysRole admin;
@@ -151,12 +154,23 @@ public sealed class TenantRoleInitializer(
             }
         }
 
-        // 第三步，指派：已经在里面就不重复加
+        // 第三步，指派：一人在一个角色里只有一行
         var roleId = admin.Id;
         var assigned = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == adminUserId && m.RoleId == roleId)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
         if (assigned.Count > 0)
         {
-            return (admin, false);
+            var member = assigned[0];
+            // 已经生效且不会到期的不用动
+            if (member.ExpiresAt is null && member.IsEffectiveAt(clock.GetUtcNow()))
+            {
+                return (admin, false);
+            }
+
+            // 到期了、还没生效或会到期的，改成从现在起长期有效
+            member.EffectiveAt = null;
+            member.ExpiresAt = null;
+            var extended = await members.UpdateAsync(member, context.CancellationToken).ConfigureAwait(false);
+            return extended.IsFailure ? extended.Error! : (admin, true);
         }
 
         var joined = await members.AddAsync(new SysUserRole { Id = ids.NewId(), OwnerTenantId = tenantId, UserId = adminUserId, RoleId = roleId }, context.CancellationToken).ConfigureAwait(false);

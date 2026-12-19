@@ -127,7 +127,7 @@ POST /api/tenants/{id}:initialize-database
 | `tenants.configure-database` | `tenancy.tenants.configure-database` | 设隔离方式与独立库连接（`ISecretProtector` 加密，独立库要给连接串 `TENANCY_VALIDATION_008`）；独立库就绪后不能再改（`TENANCY_CONFLICT_013`） |
 | `tenants.initialize-database` | `tenancy.tenants.initialize-database` | 建库、只建租户库实体的表、在该库登记结构版本；幂等，失败记原因，改连接后可重试；共库租户即 `TENANCY_VALIDATION_009` |
 | `tenants.initialize-admin` | `tenancy.tenants.initialize-admin` | 每个租户只能一次（`TENANCY_CONFLICT_002`）；独立库要先初始化数据库（`TENANCY_CONFLICT_014`） |
-| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 要求近期二次验证；所有权转移给注册地用户或生效中的普通成员（启用、未锁定，否则 `TENANCY_VALIDATION_005`）；新所有者进 `admin` 角色，原所有者保留已有角色 |
+| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 要求近期二次验证；所有权转移给注册地用户或生效中的普通成员（启用、未锁定，否则 `TENANCY_VALIDATION_005`）；新所有者长期进 `admin` 角色（原来带有效期的改成长期），原所有者保留已有角色 |
 | `tenants.quotas` | `tenancy.tenants.read` | 各租户的用量与配额（平台侧） |
 | `tenants.mine` | 登录即可 | 我能进入的租户（控制中心、个人中心「我的租户」） |
 

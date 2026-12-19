@@ -4,9 +4,14 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.Framework.Auditing.Database.Trail;
+using XiHan.Framework.Domain.Specifications;
+using XiHan.Framework.Persistence.Abstractions.Queries;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -14,7 +19,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证租户所有权转移与运维支持成员
 /// </summary>
 /// <remarks>
-/// 所有者即租户的管理员（<c>adminUserId</c>）：转移只给注册地用户或生效中的普通成员（启用、未锁定），新所有者拿到管理员角色、原所有者保留，记权限变更日志；
+/// 所有者即租户的管理员（<c>adminUserId</c>）：转移只给注册地用户或生效中的普通成员（启用、未锁定），新所有者拿到长期的管理员角色、原所有者保留，记权限变更日志；
 /// 所有者不能被删除、锁定或移出成员。运维支持成员只能是平台账号、不占席位、不进模仿候选，到期即不能进入
 /// </remarks>
 public sealed class TenantOwnershipTests : IDisposable
@@ -43,6 +48,38 @@ public sealed class TenantOwnershipTests : IDisposable
         var (status, body) = await SendAsync(server, HttpMethod.Post, "/api/users", $$"""{"userName":"{{userName}}","displayName":"{{userName}}","password":"Passw0rd@123"{{home}}}""", token);
         Assert.Equal(HttpStatusCode.Created, status);
         return body.GetProperty("id").GetString()!;
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task NewOwner_GetsTheAdminRoleForGood_EvenWhenAnEarlierAssignmentWasTimeLimited(int expiresInDays)
+    {
+        await using var server = await StartAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var contosoId = (await SendAsync(server, HttpMethod.Post, "/api/tenants", """{"tenantId":"contoso","name":"Contoso"}""", superadmin)).Body.GetProperty("id").GetString()!;
+        await SendAsync(server, HttpMethod.Post, $"/api/tenants/{contosoId}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", superadmin);
+        var bobId = Guid.Parse(await CreateUserAsync(server, superadmin, "bob", "contoso"));
+
+        async Task<SysUserRole?> AssignmentAsync(InvocationContext ctx)
+            => (await ctx.Services.GetRequiredService<IRepository<SysUserRole, Guid>>().ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == bobId)), ctx.CancellationToken)).SingleOrDefault();
+
+        // bob 当过有期限的管理员：一种已经到期，一种明天到期
+        (await server.InvokeAsync(async ctx =>
+        {
+            var role = Assert.Single(await ctx.Services.GetRequiredService<IRepository<SysRole, Guid>>().ListAsync(EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == "contoso" && r.Code == "admin")), ctx.CancellationToken));
+            return await ctx.Services.GetRequiredService<IRepository<SysUserRole, Guid>>().AddAsync(new SysUserRole { Id = Guid.CreateVersion7(), OwnerTenantId = "contoso", UserId = bobId, RoleId = role.Id, EffectiveAt = DateTimeOffset.UtcNow.AddDays(-2), ExpiresAt = DateTimeOffset.UtcNow.AddDays(expiresInDays) }, ctx.CancellationToken);
+        })).ThrowIfFailure();
+
+        // 成为所有者之后管理员角色长期有效
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tenants/{contosoId}:transfer-owner", $$"""{"userId":"{{bobId}}"}""", superadmin)).Status);
+        var bob = (await AuthFlowTests.LoginAsync(server, "bob", "Passw0rd@123", "contoso")).GetProperty("accessToken").GetString()!;
+        Assert.NotEmpty((await SendAsync(server, HttpMethod.Get, "/api/auth:permissions", null, bob)).Body.GetProperty("permissions").EnumerateArray());
+        (await server.InvokeAsync(async ctx =>
+        {
+            Assert.Null((await AssignmentAsync(ctx))!.ExpiresAt);
+            return Result.Success();
+        })).ThrowIfFailure();
     }
 
     private static string FirstFailure(JsonElement batch) => batch.GetProperty("failed")[0].GetProperty("code").GetString()!;
