@@ -712,6 +712,7 @@ export default {
         section_title: 'Journaux de connexion',
         unknown_ip: 'IP inconnue',
       },
+      msg_copy_failed: 'Échec de la copie ; sélectionnez le texte et copiez-le manuellement',
       msg_load_profile_failed: 'Échec du chargement du profil',
       nav: {
         aria_nav: 'Navigation du profil',

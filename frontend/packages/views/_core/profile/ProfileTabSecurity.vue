@@ -16,9 +16,10 @@ import { LOGIN_PATH } from '~/constants'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useAccessStore, useAppContext, useUserStore } from '~/stores'
-import { copyToClipboard, downloadBlob, formatDate, passwordPolicyError } from '~/utils'
+import { downloadBlob, formatDate, passwordPolicyError } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import ProfilePasskeys from './ProfilePasskeys.vue'
+import { useCopyText } from './use-copy-text'
 
 /**
  * 账号安全页签：修改密码、两步验证、恢复码、通行密钥，以及停用或注销账号
@@ -32,6 +33,7 @@ const props = defineProps<{ profile: UserProfile | null }>()
 const emit = defineEmits<{ updated: [] }>()
 
 const { t } = useI18n()
+const { copyText } = useCopyText()
 const { apis } = useAppContext()
 
 /** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
@@ -188,7 +190,7 @@ function startGenerateRecoveryCodes() {
 function copyRecoveryCodes() {
   if (!recoveryCodes.value)
     return
-  void copyToClipboard(recoveryCodes.value.join('\n')).then(() => toast.success(t('component.profile.security.msg_copied')))
+  void copyText(recoveryCodes.value.join('\n'), t('component.profile.security.msg_copied'))
 }
 
 /** 把刚生成的这组恢复码存成文本文件 */
@@ -656,7 +658,7 @@ async function submitAccountAction() {
                 <div class="pf-secret-row">
                   <code class="pf-secret">{{ tfTotpSetup.sharedKey }}</code>
                   <XTooltip :content="t('component.profile.security.copy_key')">
-                    <XhButton size="sm" variant="ghost" icon-only :aria-label="t('component.profile.security.copy_key')" @click="copyToClipboard(tfTotpSetup.sharedKey).then(() => toast.success(t('component.profile.security.msg_copied')))">
+                    <XhButton size="sm" variant="ghost" icon-only :aria-label="t('component.profile.security.copy_key')" @click="copyText(tfTotpSetup.sharedKey, t('component.profile.security.msg_copied'))">
                       <span><Icon icon="lucide:copy" /></span>
                     </XhButton>
                   </XTooltip>

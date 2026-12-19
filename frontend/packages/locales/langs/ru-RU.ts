@@ -712,6 +712,7 @@ export default {
         section_title: 'Журнал входов',
         unknown_ip: 'Неизвестный IP',
       },
+      msg_copy_failed: 'Не удалось скопировать; выделите текст и скопируйте вручную',
       msg_load_profile_failed: 'Не удалось загрузить профиль',
       nav: {
         aria_nav: 'Навигация по профилю',

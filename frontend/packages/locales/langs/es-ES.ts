@@ -712,6 +712,7 @@ export default {
         section_title: 'Registros de inicio de sesión',
         unknown_ip: 'IP desconocida',
       },
+      msg_copy_failed: 'No se pudo copiar; seleccione el texto y cópielo a mano',
       msg_load_profile_failed: 'No se pudo cargar el perfil',
       nav: {
         aria_nav: 'Navegación del perfil',

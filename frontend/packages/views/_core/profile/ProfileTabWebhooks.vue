@@ -13,7 +13,8 @@ import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { copyToClipboard, formatDate, webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
+import { formatDate, webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
+import { useCopyText } from './use-copy-text'
 
 /**
  * 个人中心「Webhook 订阅」：本人在当前一侧的订阅，新建即启用
@@ -24,6 +25,7 @@ defineOptions({ name: 'ProfileTabWebhooks' })
 
 const { apis } = useAppContext()
 const { t } = useI18n()
+const { copyText } = useCopyText()
 
 /** 失败阈值的取值范围与缺省值（与后端一致） */
 const THRESHOLD = { min: 1, max: 1000, initial: 10 } as const
@@ -262,9 +264,9 @@ function handleDelete(subscription: MyWebhookSubscriptionItem) {
   })
 }
 
-/** 复制到剪贴板并提示 */
-function copyText(text: string) {
-  void copyToClipboard(text).then(() => toast.success(t('component.profile.webhooks.msg_copied')))
+/** 复制到剪贴板并提示结果 */
+function copy(text: string) {
+  void copyText(text, t('component.profile.webhooks.msg_copied'))
 }
 
 // 订阅与事件清单各取各的，一个失败不影响另一个
@@ -304,7 +306,7 @@ onMounted(() => {
             <XhAlertDescription>
               <XhInputGroupRoot class="pf-webhook-secret__group">
                 <XInput :value="newSecret.secret" read-only size="sm" type="password" :aria-label="t('component.profile.webhooks.secret_label')" />
-                <XhButton variant="subtle" size="sm" icon-only :aria-label="t('common.actions.copy')" @click="copyText(newSecret.secret)">
+                <XhButton variant="subtle" size="sm" icon-only :aria-label="t('common.actions.copy')" @click="copy(newSecret.secret)">
                   <span><Icon icon="lucide:copy" /></span>
                 </XhButton>
               </XhInputGroupRoot>

@@ -712,6 +712,7 @@ export default {
         section_title: 'ログインログ',
         unknown_ip: '不明な IP',
       },
+      msg_copy_failed: 'コピーできませんでした。手動で選択してコピーしてください',
       msg_load_profile_failed: 'プロフィールの読み込みに失敗しました',
       nav: {
         aria_nav: 'マイページのナビゲーション',

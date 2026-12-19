@@ -712,6 +712,7 @@ export default {
         section_title: 'Registros de login',
         unknown_ip: 'IP desconhecido',
       },
+      msg_copy_failed: 'Falha ao copiar; selecione o texto e copie manualmente',
       msg_load_profile_failed: 'Falha ao carregar o perfil',
       nav: {
         aria_nav: 'Navegação do perfil',

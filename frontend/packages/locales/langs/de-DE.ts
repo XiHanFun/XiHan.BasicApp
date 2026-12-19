@@ -712,6 +712,7 @@ export default {
         section_title: 'Anmeldeprotokolle',
         unknown_ip: 'Unbekannte IP',
       },
+      msg_copy_failed: 'Kopieren fehlgeschlagen; Text bitte manuell markieren und kopieren',
       msg_load_profile_failed: 'Profil konnte nicht geladen werden',
       nav: {
         aria_nav: 'Profilnavigation',

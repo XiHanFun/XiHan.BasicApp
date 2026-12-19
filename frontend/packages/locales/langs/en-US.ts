@@ -712,6 +712,7 @@ export default {
         section_title: 'Login Logs',
         unknown_ip: 'Unknown IP',
       },
+      msg_copy_failed: 'Copy failed; select the text and copy it manually',
       msg_load_profile_failed: 'Failed to load profile',
       nav: {
         aria_nav: 'Profile navigation',

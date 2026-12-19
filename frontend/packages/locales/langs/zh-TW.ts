@@ -712,6 +712,7 @@ export default {
         section_title: '登入日誌',
         unknown_ip: '未知的 IP',
       },
+      msg_copy_failed: '複製失敗，請手動選取複製',
       msg_load_profile_failed: '載入個人資料失敗',
       nav: {
         aria_nav: '個人中心導覽',

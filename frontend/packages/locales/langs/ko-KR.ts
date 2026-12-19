@@ -712,6 +712,7 @@ export default {
         section_title: '로그인 로그',
         unknown_ip: '알 수 없는 IP',
       },
+      msg_copy_failed: '복사하지 못했습니다. 직접 선택해 복사하세요',
       msg_load_profile_failed: '프로필을 불러오지 못했어요',
       nav: {
         aria_nav: '마이페이지 내비게이션',

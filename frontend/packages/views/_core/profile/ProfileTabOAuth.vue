@@ -13,7 +13,8 @@ import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { copyToClipboard, formatDate } from '~/utils'
+import { formatDate } from '~/utils'
+import { useCopyText } from './use-copy-text'
 
 /**
  * OAuth 应用页签：本人创建的 OAuth 客户端，以及本人授权过的第三方应用
@@ -24,6 +25,7 @@ defineOptions({ name: 'ProfileTabOAuth' })
 
 const { apis } = useAppContext()
 const { t } = useI18n()
+const { copyText } = useCopyText()
 
 const loading = ref(false)
 const apps = ref<MyOAuthAppItem[]>([])
@@ -258,9 +260,9 @@ function handleRevoke(consent: OAuthConsentItem) {
   })
 }
 
-/** 复制到剪贴板并提示 */
-function copyText(text: string) {
-  void copyToClipboard(text).then(() => toast.success(t('component.profile.oauth.msg_copied')))
+/** 复制到剪贴板并提示结果 */
+function copy(text: string) {
+  void copyText(text, t('component.profile.oauth.msg_copied'))
 }
 
 // 自己的应用与授权过的应用各取各的，一个失败不影响另一个
@@ -302,7 +304,7 @@ onMounted(() => {
                 <span class="pf-secret-label">Client ID</span>
                 <XhInputGroupRoot class="pf-secret-group">
                   <XInput :value="newSecret.clientId" read-only size="sm" aria-label="Client ID" />
-                  <XhButton variant="subtle" size="sm" icon-only :aria-label="t('common.actions.copy')" @click="copyText(newSecret.clientId)">
+                  <XhButton variant="subtle" size="sm" icon-only :aria-label="t('common.actions.copy')" @click="copy(newSecret.clientId)">
                     <span><Icon icon="lucide:copy" /></span>
                   </XhButton>
                 </XhInputGroupRoot>
@@ -311,7 +313,7 @@ onMounted(() => {
                 <span class="pf-secret-label">Secret</span>
                 <XhInputGroupRoot class="pf-secret-group">
                   <XInput :value="newSecret.clientSecret" read-only size="sm" type="password" aria-label="Secret" />
-                  <XhButton variant="subtle" size="sm" icon-only :aria-label="t('common.actions.copy')" @click="copyText(newSecret.clientSecret)">
+                  <XhButton variant="subtle" size="sm" icon-only :aria-label="t('common.actions.copy')" @click="copy(newSecret.clientSecret)">
                     <span><Icon icon="lucide:copy" /></span>
                   </XhButton>
                 </XhInputGroupRoot>
@@ -352,7 +354,7 @@ onMounted(() => {
                 </div>
                 <div class="pf-credential__key">
                   <code>{{ app.clientId }}</code>
-                  <XhButton size="sm" variant="ghost" icon-only :aria-label="t('common.actions.copy')" @click="copyText(app.clientId)">
+                  <XhButton size="sm" variant="ghost" icon-only :aria-label="t('common.actions.copy')" @click="copy(app.clientId)">
                     <span><Icon icon="lucide:copy" /></span>
                   </XhButton>
                 </div>

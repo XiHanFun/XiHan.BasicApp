@@ -712,6 +712,7 @@ export default {
         section_title: '登录日志',
         unknown_ip: '未知 IP',
       },
+      msg_copy_failed: '复制失败，请手动选中复制',
       msg_load_profile_failed: '加载个人资料失败',
       nav: {
         aria_nav: '个人中心导航',
