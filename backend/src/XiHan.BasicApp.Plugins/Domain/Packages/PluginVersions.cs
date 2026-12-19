@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Globalization;
+using System.Numerics;
 
 namespace XiHan.BasicApp.Plugins.Domain.Packages;
 
@@ -10,7 +11,7 @@ namespace XiHan.BasicApp.Plugins.Domain.Packages;
 /// </summary>
 /// <remarks>
 /// 按 SemVer 2.0 的优先级比较：主、次、修订号按数值，有预发布标识的排在没有的之前，预发布标识逐段比较（纯数字按数值且排在字母数字之前，其余按 ASCII），段数少的在前；构建元数据不参与
-/// 版本号已经由框架清单按 SemVer 文法核对过
+/// 版本号已经由框架清单按 SemVer 文法核对过，文法不限一段数字有多长，所以按任意大的整数比
 /// </remarks>
 public static class PluginVersions
 {
@@ -63,12 +64,12 @@ public static class PluginVersions
     /// </summary>
     /// <param name="version">版本号</param>
     /// <returns>三段数字，与按点号分开的预发布标识；没有预发布标识为空数组</returns>
-    private static (ulong[] Core, string[] PreRelease) Split(string version)
+    private static (BigInteger[] Core, string[] PreRelease) Split(string version)
     {
         // 加号之后是构建元数据，不参与比较；第一个连字符之后是预发布标识
         var withoutBuild = version.Split('+', 2)[0];
         var parts = withoutBuild.Split('-', 2);
-        var core = parts[0].Split('.').Select(static n => ulong.Parse(n, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+        var core = parts[0].Split('.').Select(static n => BigInteger.Parse(n, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
         return (core, parts.Length > 1 ? parts[1].Split('.') : []);
     }
 
@@ -80,8 +81,8 @@ public static class PluginVersions
     /// <returns>小于 0 即 <paramref name="left"/> 在前，0 即相同</returns>
     private static int CompareIdentifier(string left, string right)
     {
-        var leftNumeric = ulong.TryParse(left, NumberStyles.None, CultureInfo.InvariantCulture, out var l);
-        var rightNumeric = ulong.TryParse(right, NumberStyles.None, CultureInfo.InvariantCulture, out var r);
+        var leftNumeric = BigInteger.TryParse(left, NumberStyles.None, CultureInfo.InvariantCulture, out var l);
+        var rightNumeric = BigInteger.TryParse(right, NumberStyles.None, CultureInfo.InvariantCulture, out var r);
         // 都是数字按数值比，数字排在字母数字之前，其余按 ASCII 比
         return (leftNumeric, rightNumeric) switch
         {

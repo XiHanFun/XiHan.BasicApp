@@ -219,6 +219,8 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
                 if (restored.IsFailure)
                 {
                     LogRestoreFailed(logger, previous.ManifestId, previous.Version, restored.Error!.Code);
+                    // 旧版本的失败盖掉了新版本的，换回来：要处理的是换版本为什么不成
+                    Remember(release, loaded.Error!);
                 }
             }
         }
@@ -519,10 +521,18 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <returns>带着这个原因的失败结果，供调用处直接返回</returns>
     private Result Fail(PluginRelease release, Error error)
     {
-        ImmutableInterlocked.Update(ref _failures, static (failures, failure) => failures.SetItem(failure.PluginId, failure), new PluginFailure(release.PluginId, release.ManifestId, release.Version, error));
+        Remember(release, error);
         LogLoadFailed(logger, release.ManifestId, release.Version, error.Code);
         return error;
     }
+
+    /// <summary>
+    /// 把失败登记给健康项看，一个插件只留一条
+    /// </summary>
+    /// <param name="release">加载失败的版本</param>
+    /// <param name="error">失败原因</param>
+    private void Remember(PluginRelease release, Error error)
+        => ImmutableInterlocked.Update(ref _failures, static (failures, failure) => failures.SetItem(failure.PluginId, failure), new PluginFailure(release.PluginId, release.ManifestId, release.Version, error));
 
     /// <summary>
     /// 清掉本节点上记的失败

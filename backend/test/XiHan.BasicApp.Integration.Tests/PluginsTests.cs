@@ -452,6 +452,19 @@ public sealed class PluginsTests : IDisposable
         Assert.True(response.StatusCode == HttpStatusCode.Conflict && body.GetProperty("code").GetString() == PluginsErrors.ContributionConflict, body.GetRawText());
     }
 
+    [Theory]
+    [InlineData("1.2.3", "1.2.3", 0)]
+    [InlineData("1.10.0", "1.9.0", 1)]
+    [InlineData("1.0.0", "1.0.0-rc.1", 1)]
+    [InlineData("1.0.20261219093000123", "1.0.20261219093000122", 1)]
+    [InlineData("99999999999999999999.0.0", "100000000000000000000.0.0", -1)]
+    [InlineData("1.0.0-build.99999999999999999999", "1.0.0-build.100000000000000000000", -1)]
+    public void Versions_CompareByNumber_HoweverManyDigits(string left, string right, int expected)
+    {
+        Assert.Equal(expected, Math.Sign(PluginVersions.Compare(left, right)));
+        Assert.Equal(-expected, Math.Sign(PluginVersions.Compare(right, left)));
+    }
+
     [Fact]
     public async Task PluginsModule_CanBeSwitchedOff()
     {

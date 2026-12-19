@@ -262,6 +262,28 @@ public sealed class PluginReconcilerTests : IDisposable
     }
 
     [Fact]
+    public async Task VersionChangeFailure_KeepsTheNewVersionsError_WhenThePreviousVersionFailsToo()
+    {
+        var (server, platform, host) = await StartAsync();
+        await using var _ = server;
+        var id = await InstallAsync(server, platform, PluginsTests.Package(), Cache, Config);
+        await SwitchAsync(server, platform, id, enable: true);
+
+        // 升级到 2.0.0：新版本起不来，退回旧版本时也失败了，错误各不相同
+        host.FailWith = static m => m.Version == "2.0.0" ? new Error("PLUGINS_TIMEOUT_001", "plugins.standin.timeout") : new Error("PLUGINS_UNAVAILABLE_101", "plugins.standin.unavailable");
+        var fileId = await PluginsTests.UploadAsync(server, platform, PluginsTests.Package(manifest: static m => m["version"] = "2.0.0"));
+        var stamp = (await DetailAsync(server, platform, id)).GetProperty("plugin").GetProperty("concurrencyStamp").GetString()!;
+        var (upgraded, upgradedBody) = await PluginsTests.UpgradeAsync(server, platform, id, stamp, fileId, Cache, Config);
+        Assert.True(upgraded.StatusCode == HttpStatusCode.OK, upgradedBody.GetRawText());
+
+        // 留给人看的是换版本为什么不成，不是退回时的那个错误
+        Assert.Equal(["1.0.0", "2.0.0", "1.0.0"], host.Loads.Select(static l => l.Version));
+        var status = await StatusAsync(server, platform, id);
+        Assert.Equal((false, "PLUGINS_TIMEOUT_001"), (status.GetProperty("isLoaded").GetBoolean(), ErrorCodeOf(status, "errorCode")));
+        Assert.Equal("2.0.0", Assert.Single(server.Services.GetRequiredService<PluginReconciler>().Failures.Values).Version);
+    }
+
+    [Fact]
     public async Task MissingHostOrChangedPackage_IsRecordedAsUnavailable()
     {
         var (server, platform, _) = await StartAsync(new("BasicApp:Plugins:Isolations:0", "out-of-process"), new("BasicApp:Plugins:Isolations:1", "wasm"));
