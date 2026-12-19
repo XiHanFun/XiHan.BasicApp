@@ -55,7 +55,7 @@ import { files as filesApi, storageConfigs as storageConfigsApi } from '~/contra
 import { typeRejectionOf, uploadAccept, uploadFile } from '~/files'
 import { usePermission } from '~/hooks'
 import { LONG_TIMEOUT_MS, throwOnFailed } from '~/request'
-import { formatDate, formatFileSize } from '~/utils'
+import { copyToClipboard, formatDate, formatFileSize } from '~/utils'
 import { downloadFile, fetchFileBlob, fileLink } from '../../api'
 import { storageTypeLabel } from '../storage-configs/storage-config'
 import {
@@ -991,15 +991,12 @@ function fillCsv(text: string) {
   csvRows.value = table.rows
 }
 
-/** 把预览中的文本复制到剪贴板 */
+/** 把预览中的文本复制到剪贴板；浏览器可能不许写剪贴板，两种结果都提示 */
 async function copyPreviewText() {
-  try {
-    await navigator.clipboard.writeText(previewText.value)
+  if (await copyToClipboard(previewText.value))
     toast.success(t('files.library.preview.copied'))
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('files.library.preview.copy_failed'))
-  }
+  else
+    toast.danger(t('files.library.preview.copy_failed'))
 }
 </script>
 

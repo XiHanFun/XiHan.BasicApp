@@ -11,6 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { Icon, XIconButton, XInput, XSegmented, XSelect, XTooltip, XTree } from '~/components'
 import { dialog, toast } from '~/composables'
 import { usePermission } from '~/hooks'
+import { copyToClipboard } from '~/utils'
 import { errorText } from '../jobs/job'
 import {
   batchDeleteToast,
@@ -262,19 +263,16 @@ function reloadValue() {
   }
 }
 
-/** 复制当前视图显示的值，Json 视图即缩进后的样子 */
+/** 复制当前视图显示的值，Json 视图即缩进后的样子；浏览器可能不许写剪贴板，两种结果都提示 */
 async function handleCopy() {
   // 没有文本（不回显、不是文本）就没有可复制的
   if (valueText.value === null) {
     return
   }
-  try {
-    await navigator.clipboard.writeText(displayValue.value)
+  if (await copyToClipboard(displayValue.value))
     toast.success(t('maintenance.caches.copied'))
-  }
-  catch (error) {
-    toast.danger(errorText(error) || t('maintenance.caches.copy_failed'))
-  }
+  else
+    toast.danger(t('maintenance.caches.copy_failed'))
 }
 
 /** 进入编辑：草稿取现在的值，切到文本视图改原文 */

@@ -503,6 +503,39 @@ describe('copyToClipboard', () => {
     await copyToClipboard('<script>1</script>')
     expect(capturedValue).toBe('<script>1</script>')
   })
+
+  it('在困住焦点的弹出层里也能选中文本，做完焦点还给原来的按钮', async () => {
+    overrideProperty(navigator, 'clipboard', undefined)
+    document.body.innerHTML = '<div role="dialog"><button>复制</button></div>'
+    const layer = document.querySelector<HTMLElement>('[role="dialog"]')!
+    const button = layer.querySelector('button')!
+    button.focus()
+    // 与组件库的焦点陷阱同样处理：焦点落到弹出层外面就立即拉回来
+    const pullBack = (event: FocusEvent) => {
+      if (!layer.contains(event.target as Node))
+        button.focus()
+    }
+    document.addEventListener('focusin', pullBack)
+    let selected: null | string = null
+    overrideProperty(document, 'execCommand', () => {
+      const active = document.activeElement
+      selected = active instanceof HTMLTextAreaElement
+        ? active.value.slice(active.selectionStart, active.selectionEnd)
+        : null
+      return selected !== null
+    })
+
+    try {
+      await expect(copyToClipboard('弹出层里的文本')).resolves.toBe(true)
+      expect(selected).toBe('弹出层里的文本')
+      expect(document.activeElement).toBe(button)
+      expect(layer.innerHTML).toBe('<button>复制</button>')
+    }
+    finally {
+      document.removeEventListener('focusin', pullBack)
+      document.body.innerHTML = ''
+    }
+  })
 })
 
 describe('getStatusType', () => {

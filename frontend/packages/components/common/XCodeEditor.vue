@@ -15,6 +15,7 @@ import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '~/stores'
+import { copyToClipboard } from '~/utils'
 
 declare global {
   interface Window {
@@ -213,45 +214,15 @@ function markCopied() {
   }, 1500)
 }
 
-// 兜底复制：非安全上下文（http 且非 localhost）navigator.clipboard 为 undefined，降级到 execCommand
-function fallbackCopy(text: string) {
-  // 借一个看不见的文本框选中再复制，用完即移除
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  try {
-    return document.execCommand('copy')
-  }
-  finally {
-    document.body.removeChild(textarea)
-  }
-}
-
 /** 复制编辑器里的全部内容；没有内容时不动 */
 async function handleCopy() {
   const code = instance?.getValue() ?? props.value ?? ''
   if (!code) {
     return
   }
-  try {
-    // 优先用剪贴板接口，没有它（非安全上下文）才走兜底
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(code)
-      markCopied()
-      return
-    }
-    if (fallbackCopy(code)) {
-      markCopied()
-    }
-  }
-  catch {
-    // 现代剪贴板 API 被拒时再试 execCommand 兜底
-    if (fallbackCopy(code)) {
-      markCopied()
-    }
+  // 没复制成时按钮不变，不冒充已复制
+  if (await copyToClipboard(code)) {
+    markCopied()
   }
 }
 </script>

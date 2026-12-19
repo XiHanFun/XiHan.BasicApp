@@ -198,8 +198,47 @@ export function parseQuery(search: string): Record<string, string> {
   return result
 }
 
+/** 会困住焦点的弹出层：焦点一离开就被拉回来 */
+const FOCUS_TRAPS = '[role="dialog"], [role="alertdialog"], [role="menu"]'
+
+/**
+ * 借临时文本框执行复制命令
+ *
+ * 命令复制的是当前选中的内容，所以要先把文本放进文本框选中；做完移除文本框，焦点还给原来的元素
+ * @param text 要复制的文本
+ * @returns 浏览器照办返回 true
+ */
+function copyByCommand(text: string): boolean {
+  const focused = document.activeElement instanceof HTMLElement
+    ? document.activeElement
+    : null
+  // 还焦点时照原样决定画不画聚焦环：鼠标点的按钮不该因此多出一道环
+  const focusVisible = focused?.matches(':focus-visible') ?? false
+  const el = document.createElement('textarea')
+  el.value = text
+  // 只读不弹出手机键盘；固定定位加全透明，不撑动页面也看不见
+  el.readOnly = true
+  el.style.position = 'fixed'
+  el.style.opacity = '0'
+  // 在弹出层里复制时放进弹出层：放到外面，一选中焦点就被拉回去，什么也复制不到
+  const host = focused?.closest(FOCUS_TRAPS) ?? document.body
+  host.appendChild(el)
+  try {
+    // 先聚焦再选中：有的浏览器选中时不带上焦点，复制命令只认有焦点的选区
+    el.focus({ preventScroll: true })
+    el.select()
+    return document.execCommand('copy')
+  }
+  finally {
+    el.remove()
+    focused?.focus({ preventScroll: true, focusVisible })
+  }
+}
+
 /**
  * 复制到剪贴板
+ * @param text 要复制的文本
+ * @returns 复制成功返回 true；浏览器不许写剪贴板返回 false，由调用方提示
  */
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
@@ -207,14 +246,8 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     return true
   }
   catch {
-    // 剪贴板接口不可用或被拒（如非 https 页面）：借临时文本框执行复制命令，仍不行返回 false
-    const el = document.createElement('textarea')
-    el.value = text
-    document.body.appendChild(el)
-    el.select()
-    const success = document.execCommand('copy')
-    document.body.removeChild(el)
-    return success
+    // 剪贴板接口只在 https 与 localhost 下有，有时也会被拒：改用复制命令
+    return copyByCommand(text)
   }
 }
 

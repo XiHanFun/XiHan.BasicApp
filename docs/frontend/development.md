@@ -248,6 +248,7 @@ pnpm build
 | `chat.spec.ts` | 两人单聊实时收发、语音通话（Chromium 假媒体设备）、聊天审计查得到 |
 | `user-import.spec.ts` | 超管批量导入用户 |
 | `passkey.spec.ts` | 添加通行密钥后不填账号登录 |
+| `clipboard.spec.ts` | 没有启用 HTTPS 时在抽屉里复制偏好设置 |
 | `plugins.spec.ts` | 上传、安装、启用示例插件，租户使用插件页面，升级、回退与卸载 |
 | `welcome.spec.ts` | 新账号首次登录看到欢迎页，看完不再出现 |
 

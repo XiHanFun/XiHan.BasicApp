@@ -29,6 +29,7 @@ import { toast } from '~/composables'
 import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppStore, useAuthStore, useLayoutBridgeStore } from '~/stores'
+import { copyToClipboard } from '~/utils'
 import PreferenceAppearanceTab from './preference/PreferenceAppearanceTab.vue'
 import PreferenceGeneralTab from './preference/PreferenceGeneralTab.vue'
 import PreferenceLayoutTab from './preference/PreferenceLayoutTab.vue'
@@ -105,15 +106,12 @@ async function clearAndLogout() {
   await authStore.logout()
 }
 
-/** 把当前偏好以 JSON 复制到剪贴板 */
+/** 把当前偏好以 JSON 复制到剪贴板；浏览器可能不许写剪贴板，两种结果都提示 */
 async function copyPreferences() {
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(appStore.$state, null, 2))
+  if (await copyToClipboard(JSON.stringify(appStore.$state, null, 2)))
     toast.success(t('preference.drawer.copy_success'))
-  }
-  catch (error) {
-    toast.danger((error as Error)?.message || t('preference.drawer.copy_failed'))
-  }
+  else
+    toast.danger(t('preference.drawer.copy_failed'))
 }
 
 /** 偏好恢复默认 */

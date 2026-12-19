@@ -23,6 +23,7 @@ import { dialog, toast, xhTranslationsOfCurrentLocale } from '~/composables'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useUserStore } from '~/stores'
+import { copyToClipboard } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { callMediaFailureText, callMediaIcon, callParticipantName } from '../call/call-helpers'
 import { canShareScreen, ChatCallMediaError } from '../call/call-media'
@@ -842,13 +843,10 @@ async function handleCtxSelect(key: string | number) {
   switch (key) {
     case 'copy':
       // 浏览器可能不给写剪贴板，成败都说一声
-      try {
-        await navigator.clipboard.writeText(target.content ?? '')
+      if (await copyToClipboard(target.content ?? ''))
         toast.success(t('chat.thread.copied'))
-      }
-      catch (error) {
-        toast.danger(chatErrorText(error) || t('chat.thread.copy_failed'))
-      }
+      else
+        toast.danger(t('chat.thread.copy_failed'))
       break
     case 'reply':
       handleReply(target)
