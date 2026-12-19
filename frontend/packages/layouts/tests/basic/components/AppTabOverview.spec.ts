@@ -1,0 +1,112 @@
+/**
+ * 标签总览的键盘操作：焦点在搜索框或卡片上都只响应一次，方向键一次挪一格、回车跳到眼前那一张
+ */
+import type { TabItem } from '~/types'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import AppTabOverview from '~/layouts/basic/components/AppTabOverview.vue'
+import { i18n } from '~/locales'
+import { useLayoutBridgeStore, useTabbarStore } from '~/stores'
+
+function tab(path: string): TabItem {
+  return {
+    key: path,
+    path,
+    title: path,
+    closable: true,
+  } as TabItem
+}
+
+/** 打开总览：四个标签，当前停在第一个 */
+async function openOverview() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/:rest(.*)*',
+        component: { template: '<div />' },
+      },
+    ],
+  })
+  await router.push('/a')
+  const tabbar = useTabbarStore()
+  for (const path of ['/b', '/c', '/d', '/a'])
+    tabbar.ensureTab(tab(path))
+  tabbar.moveTab('/a', '/b')
+  const wrapper = mount(AppTabOverview, {
+    global: {
+      plugins: [i18n, router],
+    },
+    attachTo: document.body,
+  })
+  const push = vi.spyOn(router, 'push')
+  useLayoutBridgeStore().requestOpenTabOverview()
+  await flushPromises()
+  return { push, router, wrapper }
+}
+
+/** 在某个元素上按一个键 */
+async function press(target: Element, key: string): Promise<void> {
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  await flushPromises()
+}
+
+function cards(): HTMLElement[] {
+  return [
+    ...document.body.querySelectorAll<HTMLElement>('[data-overview-card]'),
+  ]
+}
+
+/** 键盘选中的是第几张 */
+function focusedIndex(): number {
+  return cards().findIndex(card => card.classList.contains('is-focused'))
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  // jsdom 没有 scrollIntoView
+  Element.prototype.scrollIntoView = vi.fn()
+})
+
+describe('标签总览的键盘操作', () => {
+  it('搜索框里按方向键：一次挪一格', async () => {
+    const { wrapper } = await openOverview()
+    const input = document.body.querySelector('.tab-ov__input')!
+    expect(focusedIndex()).toBe(0)
+
+    await press(input, 'ArrowRight')
+    expect(focusedIndex()).toBe(1)
+    await press(input, 'ArrowRight')
+    expect(focusedIndex()).toBe(2)
+    await press(input, 'ArrowLeft')
+    expect(focusedIndex()).toBe(1)
+    wrapper.unmount()
+  })
+
+  it('搜索框里按回车：跳到选中的那一张，只跳一次', async () => {
+    const { push, wrapper } = await openOverview()
+    const input = document.body.querySelector('.tab-ov__input')!
+    await press(input, 'ArrowRight')
+    await press(input, 'Enter')
+
+    expect(push.mock.calls).toEqual([
+      ['/b'],
+    ])
+    wrapper.unmount()
+  })
+
+  it('用 Tab 停到别的卡片上按回车：跳到焦点所在的那一张', async () => {
+    const { push, router, wrapper } = await openOverview()
+    // 方向键选中的是第二张，焦点在第四张上
+    await press(document.body.querySelector('.tab-ov__input')!, 'ArrowRight')
+    await press(cards()[3]!, 'Enter')
+
+    expect(push.mock.calls).toEqual([
+      ['/d'],
+    ])
+    expect(router.currentRoute.value.fullPath).toBe('/d')
+    wrapper.unmount()
+  })
+})

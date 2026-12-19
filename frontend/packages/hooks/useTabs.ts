@@ -77,9 +77,9 @@ export function useTabs() {
     router.push(HOME_PATH)
   }
 
-  /** 刷新当前 tab 对应的页面内容 */
+  /** 刷新当前 tab 对应的页面内容，按带参数的完整地址认标签 */
   function refreshCurrentTab() {
-    tabbarStore.refreshTab(route.path)
+    tabbarStore.refreshTab(route.fullPath)
   }
 
   /**

@@ -228,7 +228,7 @@ function moveActive(delta: number): void {
   })
 }
 
-/** 总览里的键盘操作：方向键选卡片、回车跳转、Esc 关闭 */
+/** 总览里的键盘操作：方向键选卡片、回车跳转、Esc 关闭；只挂在最外层，搜索框与卡片上的按键冒泡上来 */
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
     e.preventDefault()
@@ -282,7 +282,6 @@ function onKeydown(e: KeyboardEvent): void {
                 class="tab-ov__input"
                 :placeholder="t('tabbar.overview_search')"
                 spellcheck="false"
-                @keydown="onKeydown"
               >
             </div>
             <XIconButton icon="lucide:x" :label="t('tabbar.close')" class="tab-ov__close-btn" @click="close" />
@@ -310,7 +309,7 @@ function onKeydown(e: KeyboardEvent): void {
               tabindex="0"
               @click="jumpTo(card)"
               @mousemove="activeIndex = index"
-              @keydown.enter.prevent="jumpTo(card)"
+              @keydown.enter.stop.prevent="jumpTo(card)"
             >
               <span class="tab-ov-card__icon">
                 <Icon :icon="card.splitWith ? 'lucide:columns-2' : card.icon" width="22" height="22" />

@@ -160,6 +160,16 @@ function handleCloseOthers(path: string) {
   }
 }
 
+/** 执行一次批量关闭；正在看的页面的标签也在其中时，跳到接替它的标签 */
+function closeBatch(close: () => void) {
+  // 当前页可能本来就没有标签，那就不算被关掉
+  const wasOpen = Boolean(getTabByPath(tabbarStore.tabs, route.fullPath))
+  close()
+  if (wasOpen && !getTabByPath(tabbarStore.tabs, route.fullPath)) {
+    router.push(tabbarStore.activeTab)
+  }
+}
+
 /** 右键菜单与「更多」菜单各项的动作，都作用在 tabPath 那个标签上 */
 function handleContextMenuSelect(key: string, tabPath: string) {
   // 分屏：选择某个已打开标签 → 与当前标签合并为分屏（左=当前标签，右=所选标签）
@@ -181,10 +191,10 @@ function handleContextMenuSelect(key: string, tabPath: string) {
       }
       break
     case 'closeLeft':
-      tabbarStore.closeLeft(tabPath)
+      closeBatch(() => tabbarStore.closeLeft(tabPath))
       break
     case 'closeRight':
-      tabbarStore.closeRight(tabPath)
+      closeBatch(() => tabbarStore.closeRight(tabPath))
       break
     case 'closeOthers':
       handleCloseOthers(tabPath)

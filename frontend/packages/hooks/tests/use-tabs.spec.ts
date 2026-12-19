@@ -48,6 +48,7 @@ function seedTabs(): ReturnType<typeof useTabbarStore> {
     tab('/c', true),
   ]
   routeStub.path = '/b'
+  routeStub.fullPath = '/b'
   return store
 }
 
@@ -370,10 +371,23 @@ describe('useRefresh 与 refreshCurrentTab', () => {
 
     refresh()
     routeStub.path = '/c'
+    routeStub.fullPath = '/c'
     refresh()
 
     expect(store.getRefreshSeed('/b')).toBe(1)
     expect(store.getRefreshSeed('/c')).toBe(1)
+  })
+
+  it('地址带参数：种子记在完整地址上（标签与内容区都按它认），只重建这一页', () => {
+    const store = seedTabs()
+    routeStub.path = '/approval/center'
+    routeStub.fullPath = '/approval/center?tab=done'
+
+    useRefresh().refresh()
+    useTabs().refreshCurrentTab()
+
+    expect(store.getRefreshSeed('/approval/center?tab=done')).toBe(2)
+    expect(store.getRefreshSeed('/approval/center')).toBe(0)
   })
 })
 
