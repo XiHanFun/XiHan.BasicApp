@@ -82,7 +82,9 @@ public sealed partial class FormSchema
 
         // 骨架没问题，再走一遍节点树，把数据字段收出来
         var fields = new List<FormSchemaField>();
-        var walked = Walk(children, fields, conditional: false, depth: 0);
+        // 整张表单设成禁用或只读，等于最外层就锁住了
+        var settings = document["settings"] as JsonObject;
+        var walked = Walk(children, fields, conditional: false, locked: Flag(settings, "disabled") || Flag(settings, "readOnly"), depth: 0);
         return walked.IsFailure ? walked.Error! : new FormSchema(fields);
     }
 
@@ -124,9 +126,10 @@ public sealed partial class FormSchema
     /// <param name="nodes">同一层的节点</param>
     /// <param name="scope">当前作用域的字段，往里追加</param>
     /// <param name="conditional">外层容器有没有联动</param>
+    /// <param name="locked">外层有没有锁住</param>
     /// <param name="depth">容器嵌套的层数，顶层为 0</param>
     /// <returns>结构上用不了时返回 <see cref="FormsErrors.SchemaInvalid"/>，说明是哪个节点</returns>
-    private static Result Walk(JsonArray nodes, List<FormSchemaField> scope, bool conditional, int depth)
+    private static Result Walk(JsonArray nodes, List<FormSchemaField> scope, bool conditional, bool locked, int depth)
     {
         // 套得太深就不再往下走，免得递归失控
         if (depth > MaxDepth)
@@ -148,6 +151,8 @@ public sealed partial class FormSchema
             // 自己或任一外层容器有联动，字段就是有条件的：联动只在前端生效，服务端不知道它当时显不显示
             var hasLinkage = node["linkage"] is JsonArray { Count: > 0 };
             var nodeConditional = conditional || hasLinkage;
+            // 锁住由外向里传：容器锁住了，里面的字段都改不了
+            var nodeLocked = IsLocked(node, basic, locked);
             switch (type)
             {
                 // 静态内容不带数据
@@ -162,7 +167,7 @@ public sealed partial class FormSchema
                         return Invalid(FormsMessages.SchemaKeyInvalid, ("id", id), ("key", key ?? string.Empty));
                     }
 
-                    var field = FieldOf(node, key, kind, basic, nodeConditional, rows: null);
+                    var field = FieldOf(node, key, kind, basic, nodeConditional, nodeLocked, rows: null);
                     if (!Add(scope, field))
                     {
                         return Invalid(FormsMessages.SchemaKeyDuplicate, ("key", key));
@@ -193,7 +198,7 @@ public sealed partial class FormSchema
                         target = rows;
                     }
 
-                    // 布局容器对数据透明，列表容器的字段在行作用域里；条件性都由容器向下传
+                    // 布局容器对数据透明，列表容器的字段在行作用域里；条件性与锁住都由容器向下传
                     foreach (var region in regions)
                     {
                         if (region is not JsonObject { } cell || cell["children"] is not JsonArray children)
@@ -201,14 +206,14 @@ public sealed partial class FormSchema
                             return Invalid(FormsMessages.SchemaRegions, ("id", id));
                         }
 
-                        var walked = Walk(children, target, nodeConditional, depth + 1);
+                        var walked = Walk(children, target, nodeConditional, nodeLocked, depth + 1);
                         if (walked.IsFailure)
                         {
                             return walked;
                         }
                     }
 
-                    if (key is not null && !Add(scope, FieldOf(node, key, kind, basic, nodeConditional, rows)))
+                    if (key is not null && !Add(scope, FieldOf(node, key, kind, basic, nodeConditional, nodeLocked, rows)))
                     {
                         return Invalid(FormsMessages.SchemaKeyDuplicate, ("key", key));
                     }
@@ -222,6 +227,26 @@ public sealed partial class FormSchema
         }
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// 节点是不是静态锁住的
+    /// </summary>
+    /// <param name="node">节点</param>
+    /// <param name="basic">节点的基本设置，没写为空</param>
+    /// <param name="outer">外层有没有锁住</param>
+    /// <returns>填表的人怎么都改不了它为真</returns>
+    private static bool IsLocked(JsonObject node, JsonObject? basic, bool outer)
+    {
+        var linkage = node["linkage"] as JsonArray ?? [];
+        // 外层锁住了，自己的联动解不开；只有会赋值的例外：值由联动算出来，交上来就是变了的
+        if (outer)
+        {
+            return !linkage.OfType<JsonObject>().Any(static rule => Text(rule["action"]) == "assign");
+        }
+
+        // 隐藏、禁用、只读有一样就算锁住；自己有联动的可能被它显示、启用或赋值，不算
+        return linkage.Count == 0 && (Flag(basic, "hidden") || Flag(basic, "disabled") || Flag(basic, "readOnly"));
     }
 
     /// <summary>
@@ -249,15 +274,14 @@ public sealed partial class FormSchema
     /// <param name="kind">种类</param>
     /// <param name="basic">节点的基本设置，没写为空</param>
     /// <param name="conditional">自己或所在容器有没有联动</param>
+    /// <param name="locked">自己或所在容器有没有静态锁住</param>
     /// <param name="rows">子表单与子表的行字段；普通字段为空</param>
     /// <returns>字段</returns>
-    private static FormSchemaField FieldOf(JsonObject node, string key, string kind, JsonObject? basic, bool conditional, List<FormSchemaField>? rows)
+    private static FormSchemaField FieldOf(JsonObject node, string key, string kind, JsonObject? basic, bool conditional, bool locked, List<FormSchemaField>? rows)
     {
         var data = node["data"] as JsonObject;
         // 普通字段的显示名写在 label，列表容器的写在 title
         var label = rows is null ? Text(basic?["label"]) : Text(basic?["title"]);
-        // 隐藏、禁用、只读有一样就算锁住
-        var locked = Flag(basic, "hidden") || Flag(basic, "disabled") || Flag(basic, "readOnly");
         var rules = new List<FormSchemaRule>();
         if (node["validation"] is JsonArray validation)
         {
@@ -275,8 +299,7 @@ public sealed partial class FormSchema
             kind,
             string.IsNullOrWhiteSpace(label) ? key : label.Trim(),
             rows is null ? ShapeOf(kind, data) : FieldShape.Rows,
-            // 模板里静态隐藏、禁用或只读、又没有联动能改变它的，填表的人改不了
-            locked && !conditional,
+            locked,
             conditional,
             rules,
             basic?["initialValue"]?.DeepClone(),
@@ -383,7 +406,7 @@ public sealed partial class FormSchema
 /// <param name="Kind">种类</param>
 /// <param name="Label">标签（没写时是数据键）</param>
 /// <param name="Shape">值的形状</param>
-/// <param name="Locked">模板里静态隐藏、禁用或只读，且没有联动能改变它</param>
+/// <param name="Locked">自己、所在容器或整张表单在模板里静态隐藏、禁用或只读，且没有联动能改变它</param>
 /// <param name="Conditional">自己或所在容器有联动（必填与必须勾选在服务端不核对）</param>
 /// <param name="Rules">校验规则</param>
 /// <param name="Initial">初始值</param>

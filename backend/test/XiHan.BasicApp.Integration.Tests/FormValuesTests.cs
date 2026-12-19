@@ -230,6 +230,42 @@ public sealed class FormValuesTests
     }
 
     [Fact]
+    public void Merge_LocksTheFieldsInsideALockedContainer()
+    {
+        // 隐藏的栅格里：必填的内部编号、带「显示」联动的备注、由联动算出的合计；有联动的折叠面板里一个只读的来源
+        var schema = FormSchema.Parse("""
+            {"schemaVersion":1,"settings":{},"children":[
+              {"id":"g","type":"container","kind":"grid","basic":{"hidden":true},"regions":[{"children":[
+                {"id":"a","type":"field","kind":"text","key":"code","basic":{"label":"Code"},"validation":[{"kind":"required"}]},
+                {"id":"b","type":"field","kind":"text","key":"note","basic":{"label":"Note"},"linkage":[{"id":"l1","action":"show"}]},
+                {"id":"c","type":"field","kind":"number","key":"total","basic":{"label":"Total"},"linkage":[{"id":"l2","action":"assign","value":"1 + 1"}]}
+              ]}]},
+              {"id":"p","type":"container","kind":"collapse","linkage":[{"id":"l3","action":"hide"}],"regions":[{"children":[
+                {"id":"d","type":"field","kind":"text","key":"origin","basic":{"label":"Origin","readOnly":true}},
+                {"id":"e","type":"field","kind":"text","key":"city","basic":{"label":"City"}}
+              ]}]}
+            ]}
+            """).ValueOrThrow();
+        Assert.Equal(["code", "note", "origin"], schema.Fields.Where(static f => f.Locked).Select(static f => f.Key));
+
+        Result<FormMerge> Merge(JsonObject submitted) => FormValues.Merge(schema, _start, [], submitted);
+
+        // 藏着的必填字段没法填，不拦提交；联动算出的值与没锁的字段照收
+        Assert.True(Merge([]).IsSuccess);
+        Assert.Equal(["total", "city"], Merge(new JsonObject { ["total"] = 2, ["city"] = "Xi'an" }).ValueOrThrow().Changed.Select(static p => p.Key));
+
+        // 锁在里面的字段改了即拒绝
+        foreach (var key in new[] { "code", "note", "origin" })
+        {
+            Assert.Equal(FormsErrors.FieldNotWritable, Merge(new JsonObject { [key] = "x" }).Error?.Code);
+        }
+
+        // 整张表单设成只读：哪个字段都改不了
+        var readOnly = FormSchema.Parse("""{"schemaVersion":1,"settings":{"readOnly":true},"children":[{"id":"a","type":"field","kind":"text","key":"name"}]}""").ValueOrThrow();
+        Assert.Equal(FormsErrors.FieldNotWritable, FormValues.Merge(readOnly, _start, [], new JsonObject { ["name"] = "x" }).Error?.Code);
+    }
+
+    [Fact]
     public void Merge_AtATask_OnlyAcceptsWritableFields_AndReportsWhatChanged()
     {
         var schema = Leave();
