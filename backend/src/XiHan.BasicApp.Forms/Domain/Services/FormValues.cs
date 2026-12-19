@@ -16,7 +16,7 @@ namespace XiHan.BasicApp.Forms.Domain.Services;
 /// <remarks>
 /// 服务端是安全边界：不可写的字段（节点上只读或隐藏、模板里静态锁住的）提交的值与当前值不同即拒绝，可写的字段按模板的规则校验
 /// 核对值的形状、固定选项与必填、必须勾选、长度、范围、正则；表达式规则与联动只在前端生效，所以自己或所在容器有联动的字段不核对必填与必须勾选
-/// 子表单与子表整体按顶层字段的权限，行里的字段随它
+/// 子表单与子表整体按顶层字段的权限，行里的字段随它；行里静态锁住的字段只能是初始值，或原来某一行的值
 /// </remarks>
 public static class FormValues
 {
@@ -56,11 +56,22 @@ public static class FormValues
 
             if (!Writable(field, access))
             {
-                return Error.Denied(FormsErrors.FieldNotWritable, FormsMessages.FieldNotWritable, MessageArguments.Of(("field", field.Label)));
+                return NotWritable(field.Label);
             }
 
-            merged[key] = value?.DeepClone();
-            changed[key] = value?.DeepClone();
+            var accepted = value?.DeepClone();
+            // 子表单与子表能改，行里锁住的字段仍不能改：没交的补成初始值，交了的与原来的行对
+            if (field.Rows is { } rowFields)
+            {
+                FillLocked(rowFields, accepted);
+                if (ChangedLock(rowFields, accepted, before, field.Label, locked: false) is { } label)
+                {
+                    return NotWritable(label);
+                }
+            }
+
+            merged[key] = accepted;
+            changed[key] = accepted?.DeepClone();
         }
 
         // 可写字段不论这次改没改都按规则核对，必填没填才拦得住
@@ -151,6 +162,134 @@ public static class FormValues
     /// <param name="access">节点上的字段权限</param>
     /// <returns>没被锁住且权限是可写为真</returns>
     private static bool Writable(FormSchemaField field, FormAccess access) => !field.Locked && access.Of(field.Key) == FormFieldAccess.Write;
+
+    /// <summary>
+    /// 把各行里没交的锁住的字段补成初始值
+    /// </summary>
+    /// <remarks>
+    /// 与顶层一致：锁住的字段不交就保持初始值，不因为没交而变空
+    /// </remarks>
+    /// <param name="rowFields">行里的字段</param>
+    /// <param name="value">提交的行，就地补；不是列表的不动</param>
+    private static void FillLocked(IReadOnlyList<FormSchemaField> rowFields, JsonNode? value)
+    {
+        foreach (var row in (value as JsonArray ?? []).OfType<JsonObject>())
+        {
+            foreach (var field in rowFields)
+            {
+                if (field.Locked && field.Initial is { } initial && !row.ContainsKey(field.Key))
+                {
+                    row[field.Key] = initial.DeepClone();
+                }
+                // 行里还套着子表的，往下一层补
+                else if (field.Rows is { } nested)
+                {
+                    FillLocked(nested, row[field.Key]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 找出行里被改了的锁住的字段
+    /// </summary>
+    /// <remarks>
+    /// 行可以增、删、挪，又没有行标识：一行里锁住的字段全是初始值，或与原来的某一行全一样（原来的一行只抵一次），就算没改
+    /// </remarks>
+    /// <param name="rowFields">行里的字段</param>
+    /// <param name="value">提交的行，形状不对的留给规则核对去报</param>
+    /// <param name="before">原来的行，没有时为空</param>
+    /// <param name="label">报错时显示的名称</param>
+    /// <param name="locked">列表自己锁住了，里面的字段不论有没有锁都按锁住算</param>
+    /// <returns>第一处被改了的字段的显示名称，没有时为空</returns>
+    private static string? ChangedLock(IReadOnlyList<FormSchemaField> rowFields, JsonNode? value, JsonNode? before, string label, bool locked)
+    {
+        var rows = value as JsonArray ?? [];
+        var originals = (before as JsonArray ?? []).Select(static row => row as JsonObject).ToList();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i] is not JsonObject row)
+            {
+                continue;
+            }
+
+            // 先当它是新加的行
+            var rowLabel = RowLabel(label, i);
+            if (ChangedLockInRow(rowFields, row, original: null, rowLabel, locked) is not { } asNew)
+            {
+                continue;
+            }
+
+            // 不是新行的样子，就得对得上原来的一行：先看同一位置的，再看别的（前面删过行或挪过）
+            var inPlace = i < originals.Count && originals[i] is { } same ? ChangedLockInRow(rowFields, row, same, rowLabel, locked) : asNew;
+            var match = inPlace is null ? i : originals.FindIndex(original => original is not null && ChangedLockInRow(rowFields, row, original, rowLabel, locked) is null);
+            if (match < 0)
+            {
+                return inPlace;
+            }
+
+            originals[match] = null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 找出一行里被改了的锁住的字段
+    /// </summary>
+    /// <param name="rowFields">行里的字段</param>
+    /// <param name="row">提交的行</param>
+    /// <param name="original">与它对的原来的行，按新加的行看时为空</param>
+    /// <param name="rowLabel">这一行的显示名称</param>
+    /// <param name="locked">里面的字段不论有没有锁都按锁住算</param>
+    /// <returns>第一处被改了的字段的显示名称，没有时为空</returns>
+    private static string? ChangedLockInRow(IReadOnlyList<FormSchemaField> rowFields, JsonObject row, JsonObject? original, string rowLabel, bool locked)
+    {
+        foreach (var field in rowFields)
+        {
+            var value = row[field.Key];
+            var label = $"{rowLabel} · {field.Label}";
+            // 行里还套着子表的，逐行往下看
+            if (field.Rows is { } nested)
+            {
+                if (ChangedLock(nested, value, original?[field.Key], label, locked || field.Locked) is { } changed)
+                {
+                    return changed;
+                }
+            }
+            // 锁住的字段：有原来的行就与它比，新加的行只能是初始值，没写初始值的只能空着
+            else if ((locked || field.Locked) && !(original is null ? IsInitial(field, value) : Same(value, original[field.Key])))
+            {
+                return label;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 值是不是新加一行时的样子
+    /// </summary>
+    /// <param name="field">行里的字段</param>
+    /// <param name="value">提交的值</param>
+    /// <returns>等于初始值，或没写初始值而值空着、开关关着为真</returns>
+    private static bool IsInitial(FormSchemaField field, JsonNode? value)
+        => field.Initial is { } initial ? Same(value, initial) : IsEmpty(value) || value!.GetValueKind() == JsonValueKind.False;
+
+    /// <summary>
+    /// 一行的显示名称
+    /// </summary>
+    /// <param name="label">列表的显示名称</param>
+    /// <param name="index">第几行，从 0 起</param>
+    /// <returns>带行号的名称，行号从 1 起</returns>
+    private static string RowLabel(string label, int index) => string.Create(CultureInfo.InvariantCulture, $"{label} #{index + 1}");
+
+    /// <summary>
+    /// 改了不可写的字段
+    /// </summary>
+    /// <param name="label">报错时显示的名称</param>
+    /// <returns>错误</returns>
+    private static Error NotWritable(string label) => Error.Denied(FormsErrors.FieldNotWritable, FormsMessages.FieldNotWritable, MessageArguments.Of(("field", label)));
 
     /// <summary>
     /// 按字段的规则核对一个值
@@ -256,7 +395,7 @@ public static class FormValues
         // 再逐行核对，名称带上行号，报错能指到是哪一行
         for (var i = 0; i < rows.Count; i++)
         {
-            var rowLabel = string.Create(CultureInfo.InvariantCulture, $"{label} #{i + 1}");
+            var rowLabel = RowLabel(label, i);
             if (rows[i] is not JsonObject row)
             {
                 return Error.Validation(FormsErrors.FieldInvalid, FormsMessages.FieldType, MessageArguments.Of(("field", rowLabel)));

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using XiHan.BasicApp.Contracts.Forms;
 using XiHan.BasicApp.Forms;
 using XiHan.BasicApp.Forms.Domain.Services;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -13,7 +14,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 文档：格式版本、数据键文法与作用域内唯一、容器区域；布局容器对数据透明、列表容器自成作用域
-/// 数据：不认识的字段、不可写字段改值即拒绝（同值放过）、静态锁住的字段、形状与固定选项、必填与必须勾选、长度、范围、正则（作者的提示），有联动的字段不核对必填；子表的行数与行内字段
+/// 数据：不认识的字段、不可写字段改值即拒绝（同值放过）、静态锁住的字段、形状与固定选项、必填与必须勾选、长度、范围、正则（作者的提示），有联动的字段不核对必填；子表的行数与行内字段，行内锁住的字段只能是初始值或原来的值
 /// </remarks>
 public sealed class FormValuesTests
 {
@@ -179,6 +180,53 @@ public sealed class FormValuesTests
         var missing = new JsonObject { ["days"] = 1 };
         var required = FormValues.Merge(schema, _start, schema.Initial(), missing);
         Assert.Equal(FormsMessages.FieldRequired, required.Error!.MessageKey);
+    }
+
+    [Fact]
+    public void Merge_KeepsLockedColumnsOfRows_WhileRowsAreAddedRemovedAndMoved()
+    {
+        // 子表里：名称可改，单位只读带初始值，价格禁用没有初始值，批次是行里再套的子表、批号可改、来源隐藏
+        var schema = FormSchema.Parse("""
+            {"schemaVersion":1,"children":[{"id":"t","type":"container","kind":"subtable","key":"items","basic":{"title":"Items"},"regions":[{"children":[
+              {"id":"a","type":"field","kind":"text","key":"name","basic":{"label":"Name"}},
+              {"id":"b","type":"field","kind":"text","key":"unit","basic":{"label":"Unit","readOnly":true,"initialValue":"pcs"}},
+              {"id":"c","type":"field","kind":"number","key":"price","basic":{"label":"Price","disabled":true}},
+              {"id":"d","type":"container","kind":"subform","key":"lots","basic":{"title":"Lots"},"regions":[{"children":[
+                {"id":"e","type":"field","kind":"text","key":"no","basic":{"label":"No"}},
+                {"id":"f","type":"field","kind":"text","key":"origin","basic":{"label":"Origin","hidden":true,"initialValue":"CN"}}
+              ]}]}
+            ]}]}]}
+            """).ValueOrThrow();
+
+        Result<FormMerge> Merge(string rows, string current = "[]")
+            => FormValues.Merge(schema, _start, new JsonObject { ["items"] = JsonNode.Parse(current) }, new JsonObject { ["items"] = JsonNode.Parse(rows) });
+
+        void Denied(string field, string rows, string current = "[]")
+        {
+            var merged = Merge(rows, current);
+            Assert.Equal((FormsErrors.FieldNotWritable, field), (merged.Error?.Code, merged.Error?.Details?["field"]));
+        }
+
+        // 新加的行：锁住的列是初始值或空着才收；没交的补成初始值，套在里面的也补
+        Assert.True(Merge("""[{"name":"A","unit":"pcs","price":null,"lots":[{"no":"1","origin":"CN"}]}]""").IsSuccess);
+        var filled = Merge("""[{"name":"A","lots":[{"no":"1"}]}]""").ValueOrThrow();
+        Assert.True(FormValues.Same(JsonNode.Parse("""[{"name":"A","unit":"pcs","lots":[{"no":"1","origin":"CN"}]}]"""), filled.Data["items"]));
+        Assert.True(FormValues.Same(filled.Data["items"], filled.Changed["items"]));
+        Denied("Items #1 · Unit", """[{"name":"A","unit":"kg"}]""");
+        Denied("Items #1 · Unit", """[{"name":"A","unit":null}]""");
+        Denied("Items #2 · Price", """[{"name":"A"},{"name":"B","price":1}]""");
+        Denied("Items #1 · Lots #1 · Origin", """[{"name":"A","lots":[{"no":"1","origin":"US"}]}]""");
+
+        // 原有的行：锁住的列保持原值，别的列照改；删行、挪行、插行都不算改
+        const string Current = """[{"name":"A","unit":"box","price":5},{"name":"B","unit":"box","price":9,"lots":[{"no":"1","origin":"JP"}]}]""";
+        Assert.True(Merge("""[{"name":"A2","unit":"box","price":5},{"name":"B","unit":"box","price":9,"lots":[{"no":"2","origin":"JP"}]}]""", Current).IsSuccess);
+        Assert.True(Merge("""[{"name":"B","unit":"box","price":9,"lots":[]}]""", Current).IsSuccess);
+        Assert.True(Merge("""[{"name":"B","unit":"box","price":9},{"name":"new"},{"name":"A","unit":"box","price":5}]""", Current).IsSuccess);
+        Denied("Items #1 · Price", """[{"name":"A","unit":"box","price":6},{"name":"B","unit":"box","price":9}]""", Current);
+        Denied("Items #2 · Lots #1 · Origin", """[{"name":"A","unit":"box","price":5},{"name":"B","unit":"box","price":9,"lots":[{"no":"1","origin":"US"}]}]""", Current);
+
+        // 原来的一行只抵一次：不能照着它再多出一行
+        Denied("Items #2 · Price", """[{"name":"A","unit":"box","price":5},{"name":"A","unit":"box","price":5}]""", Current);
     }
 
     [Fact]
