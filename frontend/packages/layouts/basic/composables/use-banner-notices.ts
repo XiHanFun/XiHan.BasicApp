@@ -121,15 +121,22 @@ export function useBannerNotices() {
   }
 
   let timer: ReturnType<typeof setInterval> | null = null
+  let disposed = false
 
   // 挂载：取一次公告，然后开始轮播；悬停时不往下轮
   onMounted(async () => {
+    let items: AppUserInboxDisplayItem[] = []
     try {
-      all.value = await appContext.apis.userInboxApi.banner()
+      items = await appContext.apis.userInboxApi.banner()
     }
     catch {
       // 横幅拉取失败静默：不渲染即可
     }
+    // 取数途中已卸载：卸载那一步已经走过，再建的定时器没人停
+    if (disposed) {
+      return
+    }
+    all.value = items
     timer = setInterval(() => {
       if (!paused.value) {
         next()
@@ -138,6 +145,7 @@ export function useBannerNotices() {
   })
   // 卸载：停掉轮播
   onUnmounted(() => {
+    disposed = true
     if (timer) {
       clearInterval(timer)
     }
