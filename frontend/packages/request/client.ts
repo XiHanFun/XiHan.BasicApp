@@ -382,8 +382,14 @@ export interface UploadOptions {
  */
 export async function uploadForm<TResponse>(path: string, form: FormData, options: UploadOptions = {}): Promise<TResponse> {
   const traceparent = newTraceparent()
+  const aborted = () => new DOMException('The upload was aborted.', 'AbortError')
   /** 上传一次；XHR 的结果包成 Response，后面与 fetch 走同一套错误解析 */
   const send = (token: string | null): Promise<Response> => new Promise((resolve, reject) => {
+    // 已经取消的信号不会再触发 abort 事件，先看一眼：没开始传就取消、等换令牌时取消都不再发
+    if (options.signal?.aborted) {
+      reject(aborted())
+      return
+    }
     const xhr = new XMLHttpRequest()
     xhr.open('POST', endpointUrl(path))
     xhr.setRequestHeader('Accept', 'application/json')
@@ -400,8 +406,11 @@ export async function uploadForm<TResponse>(path: string, form: FormData, option
       headers: { 'Content-Type': xhr.getResponseHeader('Content-Type') ?? 'application/json' },
     }))
     xhr.onerror = () => reject(new TypeError('Network request failed'))
-    xhr.onabort = () => reject(new DOMException('The upload was aborted.', 'AbortError'))
-    options.signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.onabort = () => reject(aborted())
+    const abort = () => xhr.abort()
+    options.signal?.addEventListener('abort', abort, { once: true })
+    // 这次请求有了结果就不再听取消，同一信号可能还管着别的上传
+    xhr.onloadend = () => options.signal?.removeEventListener('abort', abort)
     xhr.send(form)
   })
 

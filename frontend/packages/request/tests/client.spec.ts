@@ -1,6 +1,6 @@
 import type { RouteDef } from '~/request/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, buildRequest, configureRequest, DEFAULT_TIMEOUT_MS, downloadEndpoint, invoke } from '~/request/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, buildRequest, configureRequest, DEFAULT_TIMEOUT_MS, downloadEndpoint, ErrorCodes, invoke, uploadForm } from '~/request/client'
 
 const create: RouteDef = {
   method: 'POST',
@@ -506,5 +506,99 @@ describe('downloadEndpoint', () => {
       getToken: () => 't',
     })
     await expect(downloadEndpoint('/api/codegen-histories/h-2/package')).rejects.toMatchObject({ code: 'CODEGENERATION_NOTFOUND_005' })
+  })
+})
+
+describe('uploadForm 的取消', () => {
+  /** XMLHttpRequest 替身：记下发出的请求，由用例决定怎么答复 */
+  class FakeXhr {
+    static sent: FakeXhr[] = []
+    upload: { onprogress?: (event: ProgressEvent) => void } = {}
+    status = 0
+    responseText = ''
+    aborted = false
+    onload?: () => void
+    onerror?: () => void
+    onabort?: () => void
+    onloadend?: () => void
+    headers: Record<string, string> = {}
+    open() {}
+    setRequestHeader(name: string, value: string) {
+      this.headers[name] = value
+    }
+
+    getResponseHeader() {
+      return 'application/json'
+    }
+
+    send() {
+      FakeXhr.sent.push(this)
+    }
+
+    abort() {
+      this.aborted = true
+      this.onabort?.()
+      this.onloadend?.()
+    }
+
+    /** 服务端答复 */
+    respond(status: number, body: object) {
+      this.status = status
+      this.responseText = JSON.stringify(body)
+      this.onload?.()
+      this.onloadend?.()
+    }
+  }
+
+  beforeEach(() => {
+    FakeXhr.sent = []
+    vi.stubGlobal('XMLHttpRequest', FakeXhr)
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 't-1',
+    })
+  })
+
+  it('开始之前就取消了：不发请求，按取消失败', async () => {
+    const abort = new AbortController()
+    abort.abort()
+
+    await expect(uploadForm('/api/files/upload', new FormData(), { signal: abort.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(FakeXhr.sent).toHaveLength(0)
+  })
+
+  it('换令牌期间取消：不再重传', async () => {
+    const abort = new AbortController()
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 't-1',
+      hooks: {
+        onUnauthenticated: async () => {
+          abort.abort()
+          return 't-2'
+        },
+      },
+    })
+
+    const uploading = uploadForm('/api/files/upload', new FormData(), { signal: abort.signal })
+    FakeXhr.sent[0]!.respond(401, { code: ErrorCodes.unauthenticated, status: 401 })
+
+    await expect(uploading).rejects.toMatchObject({ name: 'AbortError' })
+    expect(FakeXhr.sent).toHaveLength(1)
+  })
+
+  it('传到一半取消：中止那次请求；传完后再取消不碰已结束的请求', async () => {
+    const midway = new AbortController()
+    const uploading = uploadForm('/api/files/upload', new FormData(), { signal: midway.signal })
+    midway.abort()
+    await expect(uploading).rejects.toMatchObject({ name: 'AbortError' })
+    expect(FakeXhr.sent[0]!.aborted).toBe(true)
+
+    const late = new AbortController()
+    const done = uploadForm('/api/files/upload', new FormData(), { signal: late.signal })
+    FakeXhr.sent[1]!.respond(201, { id: 'f-1' })
+    await expect(done).resolves.toEqual({ id: 'f-1' })
+    late.abort()
+    expect(FakeXhr.sent[1]!.aborted).toBe(false)
   })
 })
