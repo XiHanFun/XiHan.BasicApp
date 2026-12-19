@@ -207,9 +207,9 @@ public sealed record IdentityOptions
             options = options with { SessionMaxLifetime = TimeSpan.FromDays(maxDays) };
         }
 
-        if (ReadPositive(section, "MaxFailedAccessAttempts") is { } attempts)
+        if (ReadCount(section, "MaxFailedAccessAttempts") is { } attempts)
         {
-            options = options with { MaxFailedAccessAttempts = (int)attempts };
+            options = options with { MaxFailedAccessAttempts = attempts };
         }
 
         if (ReadPositive(section, "LockoutMinutes") is { } lockoutMinutes)
@@ -247,14 +247,14 @@ public sealed record IdentityOptions
             options = options with { LoginThrottleWindow = TimeSpan.FromSeconds(windowSeconds) };
         }
 
-        if (ReadPositive(section, "LoginThrottleAccountLimit") is { } accountLimit)
+        if (ReadCount(section, "LoginThrottleAccountLimit") is { } accountLimit)
         {
-            options = options with { LoginThrottleAccountLimit = (int)accountLimit };
+            options = options with { LoginThrottleAccountLimit = accountLimit };
         }
 
-        if (ReadPositive(section, "LoginThrottleIpLimit") is { } ipLimit)
+        if (ReadCount(section, "LoginThrottleIpLimit") is { } ipLimit)
         {
-            options = options with { LoginThrottleIpLimit = (int)ipLimit };
+            options = options with { LoginThrottleIpLimit = ipLimit };
         }
 
         if (ReadPositive(section, "TwoFactorTicketMinutes") is { } ticketMinutes)
@@ -262,9 +262,9 @@ public sealed record IdentityOptions
             options = options with { TwoFactorTicketLifetime = TimeSpan.FromMinutes(ticketMinutes) };
         }
 
-        if (ReadPositive(section, "TwoFactorTicketMaxFailures") is { } ticketFailures)
+        if (ReadCount(section, "TwoFactorTicketMaxFailures") is { } ticketFailures)
         {
-            options = options with { TwoFactorTicketMaxFailures = (int)ticketFailures };
+            options = options with { TwoFactorTicketMaxFailures = ticketFailures };
         }
 
         if (ReadPositive(section, "VerificationCodeMinutes") is { } codeMinutes)
@@ -277,19 +277,19 @@ public sealed record IdentityOptions
             options = options with { VerificationCodeInterval = TimeSpan.FromSeconds(codeInterval) };
         }
 
-        if (ReadPositive(section, "VerificationCodeDailyPerTarget") is { } perTarget)
+        if (ReadCount(section, "VerificationCodeDailyPerTarget") is { } perTarget)
         {
-            options = options with { VerificationCodeDailyPerTarget = (int)perTarget };
+            options = options with { VerificationCodeDailyPerTarget = perTarget };
         }
 
-        if (ReadPositive(section, "VerificationCodeDailyPerAddress") is { } perAddress)
+        if (ReadCount(section, "VerificationCodeDailyPerAddress") is { } perAddress)
         {
-            options = options with { VerificationCodeDailyPerAddress = (int)perAddress };
+            options = options with { VerificationCodeDailyPerAddress = perAddress };
         }
 
-        if (ReadPositive(section, "VerificationCodeMaxFailures") is { } codeFailures)
+        if (ReadCount(section, "VerificationCodeMaxFailures") is { } codeFailures)
         {
-            options = options with { VerificationCodeMaxFailures = (int)codeFailures };
+            options = options with { VerificationCodeMaxFailures = codeFailures };
         }
 
         if (ReadPositive(section, "VerificationCodeLockoutMinutes") is { } codeLockout)
@@ -357,5 +357,27 @@ public sealed record IdentityOptions
         return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0
             ? value
             : throw new ArgumentException($"'{ConfigurationSection}:{key}' must be a positive number, but was '{raw}'.");
+    }
+
+    /// <summary>
+    /// 读一个次数配置项
+    /// </summary>
+    /// <remarks>
+    /// 次数只认整数：小数取整会变成 0，等于一次都不许
+    /// </remarks>
+    /// <param name="section">配置节</param>
+    /// <param name="key">配置键</param>
+    /// <returns>没写为 <see langword="null"/>；写了但不是正整数则抛出</returns>
+    private static int? ReadCount(IConfiguration section, string key)
+    {
+        var raw = section[key];
+        if (string.IsNullOrEmpty(raw))
+        {
+            return null;
+        }
+
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0
+            ? value
+            : throw new ArgumentException($"'{ConfigurationSection}:{key}' must be a positive integer, but was '{raw}'.");
     }
 }
