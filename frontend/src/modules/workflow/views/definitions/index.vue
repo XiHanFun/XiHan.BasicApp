@@ -357,21 +357,30 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailData = ref<WorkflowDefinitionDetail | null>(null)
 const showDetailJson = ref(false)
+// 连点两行时只认最后一次：慢响应回来不覆盖后打开的流程
+let detailSeq = 0
 
 /** 先开抽屉再取详情，取回来之前抽屉里显示加载中 */
 async function handleDetail(row: WorkflowDefinitionRow) {
+  const opened = ++detailSeq
   detailVisible.value = true
   detailLoading.value = true
   // 清掉上一条：这次取失败时抽屉里不留着别的流程
   detailData.value = null
   try {
-    detailData.value = await workflowDefinitions.get({ id: row.id })
+    const detail = await workflowDefinitions.get({ id: row.id })
+    // 期间又打开了别的流程，这次的结果作废
+    if (opened === detailSeq)
+      detailData.value = detail
   }
   catch (error) {
-    toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
+    // 作废的那次出错也不提示
+    if (opened === detailSeq)
+      toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
   }
   finally {
-    detailLoading.value = false
+    if (opened === detailSeq)
+      detailLoading.value = false
   }
 }
 
@@ -386,16 +395,33 @@ function openCreate() {
   metadataVisible.value = true
 }
 
-/** 读出最新的草稿详情再开编辑弹窗：改的是整份定义文档里的几项 */
-async function openMetadata(row: WorkflowDefinitionRow) {
+// 编辑、设计与发起都要先取定义再打开，连着点几行时只认最后一次，免得先点的后回来、换成别的流程
+let openSeq = 0
+
+/** 取一行的定义，准备打开弹窗或设计器；取不到即提示，取不到或期间又点了别的返回 null，不打开 */
+async function fetchToOpen(row: WorkflowDefinitionRow): Promise<WorkflowDefinitionDetail | null> {
+  const opened = ++openSeq
   try {
-    // 取到详情才开弹窗，取不到只提示
-    metadataDetail.value = await workflowDefinitions.get({ id: row.id })
-    metadataVisible.value = true
+    const detail = await workflowDefinitions.get({ id: row.id })
+    return opened === openSeq
+      ? detail
+      : null
   }
   catch (error) {
-    toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
+    // 作废的那次出错也不提示
+    if (opened === openSeq)
+      toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
+    return null
   }
+}
+
+/** 读出最新的草稿详情再开编辑弹窗：改的是整份定义文档里的几项 */
+async function openMetadata(row: WorkflowDefinitionRow) {
+  const detail = await fetchToOpen(row)
+  if (!detail)
+    return
+  metadataDetail.value = detail
+  metadataVisible.value = true
 }
 
 /** 元数据存好后刷新列表；新建的流程还是空白的，接着打开设计器 */
@@ -427,15 +453,12 @@ function openDesigner(detail: WorkflowDefinitionDetail, diagnostics: readonly Se
 
 /** 列表行不带定义文档，先取回草稿再打开设计器 */
 async function openDesign(row: WorkflowDefinitionRow) {
-  try {
-    openDesigner(await workflowDefinitions.get({ id: row.id }))
-  }
-  catch (error) {
-    toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
-  }
+  const detail = await fetchToOpen(row)
+  if (detail)
+    openDesigner(detail)
 }
 
-/** 设计器按了保存：整份定义写回草稿，存好后关掉设计器；存不进去就留在设计器里接着改 */
+/** 设计器按了保存：整份定义写回草稿，存好后关掉设计器；存不进去或请求途中又改过的留在设计器里接着改 */
 async function handleDesignerSave(json: string) {
   if (!editTargetId.value)
     return
@@ -443,9 +466,9 @@ async function handleDesignerSave(json: string) {
   try {
     await workflowDefinitions.update({ id: editTargetId.value, document: json })
     toast.success(t('workflow.definitions.msg_updated'))
-    // 记为已保存再关：设计器删掉本机草稿，下次打开这个流程不再提示恢复
-    workflowDesignerRef.value?.markSaved()
-    editVisible.value = false
+    // 记为已保存才关：设计器删掉本机草稿，下次打开这个流程不再提示恢复；又改过的没存进去，关掉就丢了
+    if (workflowDesignerRef.value?.markSaved(json))
+      editVisible.value = false
     reload()
   }
   catch (error) {
@@ -471,20 +494,16 @@ const startForm = ref({
 
 /** 绑定了表单的流程只能填表发起：转到发起中心打开那张表；别的照旧手填变量 */
 async function openStart(row: WorkflowDefinitionRow) {
-  try {
-    const detail = await workflowDefinitions.get({ id: row.id })
-    // 绑定了表单：带着流程编码去发起中心，那边直接打开这张表
-    if (readFormSettings(JSON.parse(detail.document) as Record<string, unknown>).binding) {
-      void router.push({
-        path: '/workflow/launch',
-        query: { name: row.name },
-      })
-      return
-    }
-  }
-  catch (error) {
-    toast.danger((error as Error)?.message || t('workflow.definitions.err_load_detail'))
-    // 取不到定义就不知道要不要填表，停在这里
+  // 取不到定义就不知道要不要填表，停在这里
+  const detail = await fetchToOpen(row)
+  if (!detail)
+    return
+  // 绑定了表单：带着流程编码去发起中心，那边直接打开这张表
+  if (readFormSettings(JSON.parse(detail.document) as Record<string, unknown>).binding) {
+    void router.push({
+      path: '/workflow/launch',
+      query: { name: row.name },
+    })
     return
   }
   // 没绑定表单：弹窗预填这一版的编码与版本，其余留给人填

@@ -26,13 +26,14 @@ import FormSettingsModal from './FormSettingsModal.vue'
 import { createWorkflowExtension } from './workflow-extension'
 import { createWorkflowHostExtension } from './workflow-host-extension'
 import { paletteCategoryNames, restrictActivityTypes } from './workflow-palette'
+import { blockingIssues } from './workflow-rules'
 
 /**
  * 流程定义设计器：XiHan 流程设计器（<xh-flow-designer>）装上工作流引擎预设与 BasicApp 的扩展，在流程定义页满屏打开
  *
  * 画布与各面板由设计器提供；这里只管装载与保存，表单设置与引擎定义 JSON 两个弹窗经宿主扩展挂进菜单栏（见 workflow-host-extension.ts）
  * 应用语义经 workflow-extension.ts 接入，物料只放后端能跑的活动；定义文档是框架的 WorkflowJson，经 definition-codec.ts 互转
- * 保存走设计器内置的 save 命令（「文件」菜单与 Ctrl / ⌘ + S），有错误级问题即拦下；关闭钮在保存中按了不理
+ * 保存走设计器内置的 save 命令（「文件」菜单与 Ctrl / ⌘ + S），当场判出错误级问题即拦下；关闭钮在保存中按了不理
  */
 defineOptions({ name: 'WorkflowDesigner' })
 
@@ -41,7 +42,7 @@ const props = defineProps<{
   saving?: boolean
   /**
    * 本机草稿的键：定义 id，不同流程的草稿不串
-   * 草稿只在设置里开了自动保存时才写；宿主存好后调 markSaved()，设计器随之删掉草稿
+   * 草稿只在设置里开了自动保存时才写；宿主存好后调 markSaved，设计器随之删掉草稿
    */
   draftKey?: string
   /** 最近一次发布失败时后端给的问题（见 server-diagnostics.ts），标在对应的节点与连线上 */
@@ -264,9 +265,16 @@ function applyJsonToCanvas() {
 }
 
 // ── 保存 ───────────────────────────────────────────────────────
-/** 宿主存好后调用：记为已保存，设计器随之删掉本机草稿，下次打开不再提示恢复 */
-function markSaved() {
-  designerRef.value?.markSaved()
+/**
+ * 宿主存好后调用：存进去的就是眼前这份才记为已保存，设计器随之删掉本机草稿，下次打开不再提示恢复
+ * 请求途中又改过的照旧算未保存、草稿也留着；返回是否记上了，宿主据此决定关不关
+ */
+function markSaved(json: string): boolean {
+  const designer = designerRef.value
+  if (!designer || serializeDefinition(designer.schema) !== json)
+    return false
+  designer.markSaved()
+  return true
 }
 
 defineExpose({ markSaved })
@@ -278,12 +286,12 @@ function handleClose() {
   emit('close')
 }
 
-/** 设计器的 save 命令派发 save；正在保存时不再提交。错误级问题拦下保存，警告不拦；问题明细在设计器的问题列表里 */
+/** 设计器的 save 命令派发 save；正在保存时不再提交。当场判出的错误拦下保存，警告与后端上次发布给的问题不拦；问题明细在设计器的问题列表里 */
 function handleSave() {
   const designer = designerRef.value
   if (props.saving || !designer)
     return
-  const errors = designer.validate().filter(issue => issue.severity === 'error')
+  const errors = blockingIssues(designer.validate())
   if (errors.length > 0) {
     toast.warning(t('workflow.designer.save_blocked', { count: errors.length }))
     return

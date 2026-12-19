@@ -9,7 +9,8 @@
  * - 受理人规则里 BasicApp 注册的类型（角色、部门、岗位、发起人主管等）参数要填全；
  *   框架内置的 User / Expression 由预设检查，这里不重复报
  * - 关联了审批业务的流程：结束节点要声明业务认可的结果，终止节点让业务得不到结论
- * - 发布失败时后端给的逐条问题（见 server-diagnostics.ts）：标在对应的节点与连线上，对象已删掉的不再报
+ * - 发布失败时后端给的逐条问题（见 server-diagnostics.ts）：标在对应的节点与连线上，对象已删掉的不再报；
+ *   改没改好要再发布一次才知道，所以只标出来、不拦保存
  */
 
 import type { ServerDiagnostic } from './server-diagnostics'
@@ -39,6 +40,11 @@ export interface WorkflowRuleOptions {
   serverDiagnostics?: () => readonly ServerDiagnostic[]
 }
 
+/** 拦下保存的问题：设计器当场判出来的错误；后端上次发布时给的改好了也还标着，拿它拦就再也存不进去 */
+export function blockingIssues<T extends Pick<SchemaIssue, 'code' | 'severity'>>(issues: readonly T[]): T[] {
+  return issues.filter(issue => issue.severity === 'error' && issue.code !== SERVER_DIAGNOSTIC_CODE)
+}
+
 /** 造一条落在节点上的问题，设计器据 target 把它标在这个节点上 */
 function nodeIssue(document: FlowDocument, index: number, code: string, severity: 'error' | 'warning'): SchemaIssue {
   return {
@@ -57,7 +63,7 @@ function propertiesOf(document: FlowDocument, index: number): Record<string, unk
     : {}
 }
 
-/** 造出 BasicApp 自己的校验规则，设计器校验时与预设的规则一起跑；错误拦下保存，警告不拦 */
+/** 造出 BasicApp 自己的校验规则，设计器校验时与预设的规则一起跑；哪些拦下保存见 blockingIssues */
 export function createWorkflowRules(options: WorkflowRuleOptions): SchemaRule<FlowDocument, unknown>[] {
   /** 人工任务的受理人、抄送与兜底规则参数要填全，缺了后端发布时也会拒绝 */
   const assigneeIncomplete: SchemaRule<FlowDocument, unknown> = document => document.nodes.flatMap((node, index) => {
