@@ -111,10 +111,10 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldCode, "eq") => Result.Success(query.Where(r => r.Code == value)),
             (FieldCode, "contains") => Result.Success(query.Where(r => r.Code.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(r => r.Name.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) => Result.Success(query.Where(r => r.Status == status)),
+            (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(r => r.Status == status)),
             (FieldOwner, "eq") when value == "platform" => Result.Success(query.Where(r => r.OwnerTenantId == platform)),
             (FieldOwner, "eq") when value == "tenant" => Result.Success(query.Where(r => r.OwnerTenantId != platform)),
-            (FieldResetCycle, "eq") when Enum.TryParse<NumberingResetCycle>(value, ignoreCase: true, out var cycle) => Result.Success(query.Where(r => r.ResetCycle == cycle)),
+            (FieldResetCycle, "eq") when Enum.TryParse<NumberingResetCycle>(value, ignoreCase: true, out var cycle) && Enum.IsDefined(cycle) => Result.Success(query.Where(r => r.ResetCycle == cycle)),
             _ => Error.Validation(SettingsErrors.QueryUnsupported, SettingsMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }

@@ -77,7 +77,7 @@ public static class WorkflowQueryMapping
                 case ("category", "eq"):
                     category = value;
                     break;
-                case ("status", "eq") when Enum.TryParse<WorkflowDefinitionStatus>(value, ignoreCase: true, out var parsed):
+                case ("status", "eq") when Enum.TryParse<WorkflowDefinitionStatus>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed):
                     status = parsed;
                     break;
                 case ("createdAt", "ge") when TryParseTime(value, out var from):
@@ -280,7 +280,7 @@ public static class WorkflowQueryMapping
         var parsed = new List<WorkflowInstanceStatus>();
         foreach (var part in Split(value))
         {
-            if (!Enum.TryParse<WorkflowInstanceStatus>(part, ignoreCase: true, out var status))
+            if (!Enum.TryParse<WorkflowInstanceStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
             {
                 statuses = [];
                 return false;

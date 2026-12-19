@@ -158,7 +158,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldTemplateName, "contains") => Result.Success(query.Where(t => t.TemplateName.Contains(value))),
             (FieldDataSourceCode, "eq") => Result.Success(query.Where(t => t.DataSourceCode == value)),
             (FieldDataSourceCode, "contains") => Result.Success(query.Where(t => t.DataSourceCode != null && t.DataSourceCode.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<PrintTemplateStatus>(value, ignoreCase: true, out var status) => Result.Success(query.Where(t => t.Status == status)),
+            (FieldStatus, "eq") when Enum.TryParse<PrintTemplateStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(t => t.Status == status)),
             (FieldAllowTenantUse, "eq") when bool.TryParse(value, out var open) => Result.Success(query.Where(t => t.AllowTenantUse == open)),
             _ => Error.Validation(PrintingErrors.QueryUnsupported, PrintingMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

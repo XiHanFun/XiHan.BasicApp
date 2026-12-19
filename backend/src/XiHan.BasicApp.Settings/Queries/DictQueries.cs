@@ -107,7 +107,7 @@ public sealed class DictQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldCode, "contains") => Result.Success(query.Where(d => d.Code.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(d => d.Name.Contains(value))),
             (FieldCategory, "eq") => Result.Success(query.Where(d => d.Category == value)),
-            (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) => Result.Success(query.Where(d => d.Status == status)),
+            (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(d => d.Status == status)),
             (FieldOwner, "eq") when value == "platform" => Result.Success(query.Where(d => d.OwnerTenantId == platform)),
             (FieldOwner, "eq") when value == "tenant" => Result.Success(query.Where(d => d.OwnerTenantId != platform)),
             (FieldBuiltIn, "eq") when bool.TryParse(value, out var builtIn) => Result.Success(query.Where(d => d.IsBuiltIn == builtIn)),

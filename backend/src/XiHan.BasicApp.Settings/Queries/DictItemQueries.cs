@@ -124,7 +124,7 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
             (FieldCode, "eq") => Result.Success(query.Where(i => i.Code == value)),
             (FieldCode, "contains") => Result.Success(query.Where(i => i.Code.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(i => i.Name.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) => Result.Success(query.Where(i => i.Status == status)),
+            (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(i => i.Status == status)),
             (FieldIsDefault, "eq") when bool.TryParse(value, out var isDefault) => Result.Success(query.Where(i => i.IsDefault == isDefault)),
             _ => Error.Validation(SettingsErrors.QueryUnsupported, SettingsMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

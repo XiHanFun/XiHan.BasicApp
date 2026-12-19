@@ -55,7 +55,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
             var value = filter.Value;
             switch (filter.Field, filter.Operator)
             {
-                case (FieldStatus, "eq") when Enum.TryParse<ExternalPartyStatus>(value, out var status):
+                case (FieldStatus, "eq") when Enum.TryParse<ExternalPartyStatus>(value, out var status) && Enum.IsDefined(status):
                     query = query.Where(p => p.Status == status);
                     break;
                 case (FieldCategory, "eq") when !string.IsNullOrWhiteSpace(value):

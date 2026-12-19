@@ -233,11 +233,11 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
             (FieldEmail, "contains") => Result.Success(query.Where(u => u.Email != null && u.Email.Contains(value))),
             (FieldHomeTenantId, "eq") => Result.Success(query.Where(u => u.HomeTenantId == value)),
             (FieldHomeTenantId, "ne") => Result.Success(query.Where(u => u.HomeTenantId != value)),
-            (FieldStatus, "eq") when Enum.TryParse<UserStatus>(value, ignoreCase: true, out var status) => Result.Success(query.Where(u => u.Status == status)),
+            (FieldStatus, "eq") when Enum.TryParse<UserStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(u => u.Status == status)),
             (FieldStatus, "in") when ParseAll<UserStatus>(value) is { } statuses => Result.Success(query.Where(u => statuses.Contains(u.Status))),
             (FieldPhoneNumber, "eq") => Result.Success(query.Where(u => u.PhoneNumber == value)),
             (FieldPhoneNumber, "contains") => Result.Success(query.Where(u => u.PhoneNumber != null && u.PhoneNumber.Contains(value))),
-            (FieldGender, "eq") when Enum.TryParse<UserGender>(value, ignoreCase: true, out var gender) => Result.Success(query.Where(u => u.Gender == gender)),
+            (FieldGender, "eq") when Enum.TryParse<UserGender>(value, ignoreCase: true, out var gender) && Enum.IsDefined(gender) => Result.Success(query.Where(u => u.Gender == gender)),
             (FieldGender, "in") when ParseAll<UserGender>(value) is { } genders => Result.Success(query.Where(u => genders.Contains(u.Gender))),
             (FieldCreatedAt, "ge") when TryParseTime(value, out var from) => Result.Success(query.Where(u => u.CreatedAt >= from)),
             (FieldCreatedAt, "gt") when TryParseTime(value, out var after) => Result.Success(query.Where(u => u.CreatedAt > after)),
@@ -281,7 +281,7 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
         where TEnum : struct, Enum
     {
         var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = parts.Select(static p => Enum.TryParse<TEnum>(p, ignoreCase: true, out var v) ? v : (TEnum?)null).ToList();
+        var parsed = parts.Select(static p => Enum.TryParse<TEnum>(p, ignoreCase: true, out var v) && Enum.IsDefined(v) ? v : (TEnum?)null).ToList();
         return parsed.Count == 0 || parsed.Any(static v => v is null) ? null : parsed.Select(static v => v!.Value).ToList();
     }
 

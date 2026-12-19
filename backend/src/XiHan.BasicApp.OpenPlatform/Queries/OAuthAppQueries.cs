@@ -44,7 +44,7 @@ public sealed class OAuthAppQueries(SqlSugarUnitOfWork unitOfWork)
             ISugarQueryable<SysOAuthApp>? filtered = (filter.Field, filter.Operator) switch
             {
                 ("appType", "eq" or "in") when EnumsOf<OAuthAppType>(value) is { } types => query.Where(a => types.Contains(a.AppType)),
-                ("clientType", "eq") when Enum.TryParse<OAuthClientType>(value, ignoreCase: true, out var clientType) => query.Where(a => a.ClientType == clientType),
+                ("clientType", "eq") when Enum.TryParse<OAuthClientType>(value, ignoreCase: true, out var clientType) && Enum.IsDefined(clientType) => query.Where(a => a.ClientType == clientType),
                 ("isEnabled", "eq") when bool.TryParse(value, out var enabled) => query.Where(a => a.IsEnabled == enabled),
                 ("skipConsent", "eq") when bool.TryParse(value, out var skip) => query.Where(a => a.SkipConsent == skip),
                 ("personal", "eq") when bool.TryParse(value, out var personal) => personal ? query.Where(a => a.OwnerUserId != null) : query.Where(a => a.OwnerUserId == null),

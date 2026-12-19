@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -106,6 +107,13 @@ public sealed class UsersStatusSearchTests : IDisposable
         var hourAgo = DateTimeOffset.UtcNow.AddHours(-1).ToString("O", CultureInfo.InvariantCulture);
         Assert.Contains("ann", await ListAsync(server, tenant, $$"""[{"field":"createdAt","operator":"ge","value":"{{hourAgo}}"}]"""));
         Assert.Empty(await ListAsync(server, tenant, """[{"field":"createdAt","operator":"lt","value":"2000-01-01T00:00:00Z"}]"""));
+
+        // 状态只认有定义的：写成别的数字不能当成没有结果
+        foreach (var undefined in new[] { "99", "Active,99" })
+        {
+            var (undefinedStatus, undefinedBody) = await SendAsync(server, HttpMethod.Post, "/api/users:list", $$"""{"filters":[{"field":"status","operator":"in","value":"{{undefined}}"}]}""", tenant);
+            Assert.Equal((HttpStatusCode.BadRequest, IdentityErrors.QueryUnsupported), (undefinedStatus, undefinedBody.GetProperty("code").GetString()));
+        }
 
         // 角色或部门写得不对：校验错误
         var (invalid, invalidBody) = await SendAsync(server, HttpMethod.Post, "/api/users:list", """{"page":{"index":1,"size":10},"filters":[{"field":"roleId","operator":"eq","value":"nope"}]}""", tenant);

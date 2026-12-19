@@ -100,7 +100,7 @@ public sealed class TenantQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldTenantId, "eq") => Result.Success(query.Where(t => t.TenantId == value)),
             (FieldTenantId, "contains") => Result.Success(query.Where(t => t.TenantId.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(t => t.Name.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<TenantStatus>(value, ignoreCase: true, out var status) => Result.Success(query.Where(t => t.Status == status)),
+            (FieldStatus, "eq") when Enum.TryParse<TenantStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(t => t.Status == status)),
             _ => Error.Validation(TenancyErrors.QueryUnsupported, TenancyMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }

@@ -98,7 +98,7 @@ public sealed class PositionQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldCode, "eq") => Result.Success(query.Where(p => p.Code == value)),
             (FieldCode, "contains") => Result.Success(query.Where(p => p.Code.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(p => p.Name.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<OrganizationStatus>(value, ignoreCase: true, out var status) => Result.Success(query.Where(p => p.Status == status)),
+            (FieldStatus, "eq") when Enum.TryParse<OrganizationStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(p => p.Status == status)),
             _ => Error.Validation(OrganizationErrors.QueryUnsupported, OrganizationMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
