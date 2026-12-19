@@ -71,11 +71,16 @@ export function welcomeSaved(page: Page): Promise<Response> {
   return page.waitForResponse(response => isWelcomeSetting(response, 'PUT'))
 }
 
-/** 登录页填表提交；落到首页还是强制改密的锁屏由调用方断言 */
+/** 打开登录页填表提交；落到首页还是强制改密的锁屏由调用方断言 */
 export async function submitLogin(page: Page, credentials: Credentials) {
+  await page.goto('/#/auth/login')
+  await fillLogin(page, credentials)
+}
+
+/** 已经停在登录页时填表提交：登录失效后地址上带着要回去的页面，不能重新打开登录页 */
+export async function fillLogin(page: Page, credentials: Credentials) {
   // 换了账号，上一个账号留下的读取结果不算数
   watchWelcome(page).length = 0
-  await page.goto('/#/auth/login')
   // 登录配置取到之前提交钮是禁用的，页面还在挂载，先填的值可能被换掉
   const submit = page.getByRole('button', { name: '登录', exact: true })
   await expect(submit).toBeEnabled()

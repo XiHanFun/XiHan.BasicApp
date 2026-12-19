@@ -60,7 +60,7 @@ export function useSignalRIntegration() {
   let isListenersBound = false
   let reconnectTimer: ReturnType<typeof setInterval> | null = null
 
-  /** 会话被吊销或被别处登录挤下线：清掉登录状态，弹窗说明原因，确认后回登录页 */
+  /** 会话被吊销或被别处登录挤下线：清掉登录状态，弹窗说明原因，确认后回登录页；标签页留着，本人重新登录接着做 */
   function handleForceLogout(payload: { reason?: string, targetSessionIds?: string[] }) {
     // 弹窗已经开着，不再叠一个
     if (isHandlingForceLogout)
@@ -87,7 +87,9 @@ export function useSignalRIntegration() {
         okText: t('page.signalr.force_logout_confirm'),
         onOk: async () => {
           isHandlingForceLogout = false
-          await authStore.logout()
+          // 提示开着的工夫本人已在别的标签页重新登录，会话接了过来：只收起提示，不再清
+          if (!accessStore.accessToken)
+            await authStore.expire()
         },
       })
       .finally(() => {

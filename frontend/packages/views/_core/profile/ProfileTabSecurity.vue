@@ -12,10 +12,9 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XInput, XTooltip } from '~/components'
 import { dialog, toast, useFieldErrors } from '~/composables'
-import { LOGIN_PATH } from '~/constants'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
-import { useAccessStore, useAppContext, useUserStore } from '~/stores'
+import { useAppContext, useAuthStore } from '~/stores'
 import { downloadBlob, formatDate, passwordPolicyError } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import ProfilePasskeys from './ProfilePasskeys.vue'
@@ -25,7 +24,7 @@ import { useCopyText } from './use-copy-text'
  * 账号安全页签：修改密码、两步验证、恢复码、通行密钥，以及停用或注销账号
  *
  * 两步验证的认证器、邮箱、手机各自开关；改动后经 updated 让个人中心重取资料
- * 停用或注销成功后会话已被服务端吊销，清掉本地登录态并整页回登录页
+ * 停用或注销成功后会话已被服务端吊销，清掉本机属于这个账号的东西并回登录页
  */
 defineOptions({ name: 'ProfileTabSecurity' })
 
@@ -35,6 +34,7 @@ const emit = defineEmits<{ updated: [] }>()
 const { t } = useI18n()
 const { copyText } = useCopyText()
 const { apis } = useAppContext()
+const authStore = useAuthStore()
 
 /** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
 function messageOf(error: unknown): string | undefined {
@@ -447,17 +447,6 @@ function cancelDisable() {
 
 // ==================== 账号管理 ====================
 
-/** 停用/注销成功后：清理本地凭证与用户态（会话已被服务端吊销），再整页跳登录 */
-function cleanupAuthAndRedirect() {
-  try {
-    useAccessStore().$reset()
-    useUserStore().$reset()
-  }
-  catch {
-    // 清理失败不阻断跳转，整页导航会重建全部内存态
-  }
-  window.location.href = LOGIN_PATH
-}
 const accountActionLoading = ref(false)
 
 /** 停用与注销共用一张凭当前密码确认的弹窗；为空即关着 */
@@ -504,10 +493,8 @@ async function submitAccountAction() {
       toast.success(t('component.profile.security.msg_account_deleted'))
     }
     accountAction.value = null
-    // 留一会儿让用户看到成功提示，再清登录态回登录页
-    setTimeout(() => {
-      cleanupAuthAndRedirect()
-    }, 1500)
+    // 留一会儿让用户看到成功提示，再清掉本机属于这个账号的东西回登录页；会话在服务端已经作废
+    setTimeout(() => void authStore.leaveAccount(), 1500)
   }
   catch (e: unknown) {
     toast.danger(messageOf(e) || (action === 'deactivate'

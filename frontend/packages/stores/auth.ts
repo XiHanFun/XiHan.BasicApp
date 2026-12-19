@@ -7,6 +7,7 @@ import type { ResponseOf, StepUpMethod, TwoFactorMethod } from '~/contracts'
 import type { EmailLoginParams, ImpersonationCandidate, ImpersonationCandidateQuery, ImpersonationTenantOption, LoginParams, LoginResponse, OAuthProviderItem, PhoneLoginParams, SessionRoleOption, StartImpersonationParams } from '~/types'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { START_LOCATION } from 'vue-router'
 import { clearLockState } from '~/composables/session-lock'
 import { destroyAllSignalRConnections } from '~/composables/useSignalR'
 import { LOGIN_PATH } from '~/constants'
@@ -26,6 +27,10 @@ const SESSION_KEY = 'xihan.next.session'
 const REFRESH_LOCK = 'xihan.next.session-refresh'
 /** 换上下文的广播：切换租户、激活角色、模仿与退出模仿之后写一下，别的标签页跟着整页重建 */
 const SESSION_CONTEXT_KEY = 'xihan.next.session-context'
+/** 退出登录的广播：主动退出时写一下，别的标签页跟着清掉本地状态。会话只是过期时不写，各标签页留着自己的标签页与分屏 */
+const SIGNED_OUT_KEY = 'xihan.next.signed-out'
+/** 会话没了时记下是谁的：本标签页的标签页与分屏还是他的，登录时据此认出换没换人 */
+const EXPIRED_USER_KEY = 'xihan.next.expired-user'
 /** 模仿 / 退出模仿后整页重建前留的标记：重建后的偏好水合不拿本地那份（属于上一身份）给新身份播种 */
 const IDENTITY_SWITCHED_KEY = 'xihan.next.identity-switched'
 
@@ -54,6 +59,34 @@ function clearSessionStorage(): void {
       sessionStorage.setItem(IDENTITY_SWITCHED_KEY, marker)
   }
   catch {}
+}
+
+/** 记下会话没了的是哪个用户；存储不可用时记不上，登录时按没有上一个人处理 */
+function writeExpiredUser(userId: string): void {
+  try {
+    sessionStorage.setItem(EXPIRED_USER_KEY, userId)
+  }
+  catch {}
+}
+
+/** 会话没了的是哪个用户；没有记录（新开的标签页、主动退出之后）为 null */
+function readExpiredUser(): string | null {
+  try {
+    return sessionStorage.getItem(EXPIRED_USER_KEY)
+  }
+  catch {
+    return null
+  }
+}
+
+/** 取走（并清除）会话没了的用户 */
+function takeExpiredUser(): string | null {
+  const userId = readExpiredUser()
+  try {
+    sessionStorage.removeItem(EXPIRED_USER_KEY)
+  }
+  catch {}
+  return userId
 }
 
 /** 登录 / 刷新返回的会话：访问令牌、刷新令牌、会话 ID、当前租户与用户资料（后端 `TokenResponse`） */
@@ -204,10 +237,10 @@ function sameContext(a: Session, b: Session): boolean {
   return a.sessionId === b.sessionId && a.user.id === b.user.id && (a.tenantId ?? null) === (b.tenantId ?? null)
 }
 
-/** 告诉别的标签页上下文换了：值每次不同才会触发它们的 storage 事件 */
-function announceContextChange(): void {
+/** 广播给别的标签页（换上下文、退出登录）：值每次不同才会触发它们的 storage 事件 */
+function announce(key: typeof SESSION_CONTEXT_KEY | typeof SIGNED_OUT_KEY): void {
   try {
-    localStorage.setItem(SESSION_CONTEXT_KEY, `${Date.now()}-${Math.random()}`)
+    localStorage.setItem(key, `${Date.now()}-${Math.random()}`)
   }
   catch {}
 }
@@ -293,23 +326,28 @@ export const useAuthStore = defineStore('auth', () => {
 
   /**
    * 跟上别的标签页写下的会话
-   * 同一上下文只换令牌与资料；会话没了即回登录页；换了会话、用户或租户（含别处刚登录）即整页重建，本标签页的壳层属于上一上下文
+   * 同一上下文只换令牌与资料；会话没了（别处先发现过期）即回登录页；换了会话、用户或租户即整页重建，本标签页的壳层属于上一上下文
+   * 过期之后同一个人在别处重新登录，本标签页接过会话、回到原来的页面，标签页还在；换了人则先清掉上一个人的再重建
    * @returns 接过来的会话；要离开本页即 null
    */
   function follow(next: Session | null): Session | null {
     const current = session.value
     if (!next) {
-      // 别处已退出：本标签页也走一遍注销，清掉本地状态回登录页
-      if (current) {
-        session.value = null
-        void logout()
-      }
+      if (current)
+        void expire()
       return null
     }
     if (current && sameContext(current, next)) {
       session.value = next
       return next
     }
+    const previous = current?.user.id ?? readExpiredUser()
+    if (!current && previous === next.user.id) {
+      void resume(next)
+      return next
+    }
+    if (previous !== null && previous !== next.user.id)
+      clearLocalState(previous)
     relaunchApp()
     return null
   }
@@ -317,11 +355,19 @@ export const useAuthStore = defineStore('auth', () => {
   followStorage((event) => {
     if (event.storageArea !== null && event.storageArea !== localStorage)
       return
-    // key 为 null 是别处整个清空了 localStorage
-    if (event.key === SESSION_KEY || event.key === null)
+    // 别处主动退出，或整个清空了 localStorage（key 为 null）：本标签页也按退出清掉，过期后停在登录页的同样清
+    if (event.key === SIGNED_OUT_KEY || event.key === null) {
+      if (session.value || readExpiredUser() !== null) {
+        clear()
+        void endSession({ revoke: false, broadcast: false })
+      }
+    }
+    else if (event.key === SESSION_KEY) {
       follow(readSession())
-    else if (event.key === SESSION_CONTEXT_KEY && session.value)
+    }
+    else if (event.key === SESSION_CONTEXT_KEY && session.value) {
       relaunchApp()
+    }
   })
 
   /** 是否持有某个权限码（精确匹配；后端已把 `*` 展开） */
@@ -382,11 +428,37 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /** 存下会话后跳到回跳地址（缺省首页）；权限与菜单由路由守卫首次进入时装载 */
+  /**
+   * 存下会话后跳到回跳地址（缺省首页）；权限与菜单由路由守卫首次进入时装载
+   * 上次会话过期或被强制下线时留着的标签页、分屏与收藏：同一个人接着用；换了人就按退出登录清掉，也不去上一个人的页面，从首页开始
+   */
   async function afterLogin(token: Session, redirect?: string): Promise<void> {
+    const previous = takeExpiredUser()
+    const switched = previous !== null && previous !== token.user.id
+    if (switched)
+      clearLocalState(previous)
     store(token)
     const router = await useAppContext().getRouter()
-    await router.replace(safeRedirect(redirect))
+    await router.replace(switched
+      ? '/'
+      : safeRedirect(redirect))
+  }
+
+  /** 会话没了之后，同一个人在别的标签页重新登录了：接过会话，回到登录页上带着的地址 */
+  async function resume(next: Session): Promise<void> {
+    takeExpiredUser()
+    session.value = next
+    const router = await useAppContext().getRouter()
+    const current = router.currentRoute.value
+    // 还停在原来的页面（强制下线的提示没关）：原地重新加载，按新会话重装菜单，标签页照旧
+    if (current.path !== LOGIN_PATH) {
+      window.location.reload()
+      return
+    }
+    const { redirect } = current.query
+    await router.replace(safeRedirect(typeof redirect === 'string'
+      ? redirect
+      : undefined))
   }
 
   /** 第三方登录：整页跳去发起，带注册地租户；回跳地址随发起记录带回 */
@@ -539,7 +611,7 @@ export const useAuthStore = defineStore('auth', () => {
         const winner = readSession()
         if (winner && winner.refreshToken !== held.refreshToken)
           return adoptOrLeave(winner)
-        store(null)
+        clear()
         return null
       }
     }).finally(() => {
@@ -570,23 +642,23 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * 收藏属于这个人：退出、换身份时清掉本机那份，新身份从后端取自己的
-   * 关着同步时本机这份没有别的副本，清了就找不回来，也不会写进新身份，留着
+   * 收藏属于这个人：退出、换身份时清掉他在本机的那份，再登录时从后端取
+   * 关着同步时本机这份没有别的副本，清了就找不回来；它只存在他自己名下，别人看不到，留着等他回来
    */
-  function resetSyncedFavorites(): void {
+  function forgetSyncedFavorites(userId: string): void {
     if (isFavoritesSyncEnabled())
-      useFavoritesStore().$reset()
+      useFavoritesStore().forget(userId)
   }
 
   /**
-   * 退出时清掉属于这个人的本地状态，下一个登录的人不该看到
-   * 菜单路由不在这里卸：守卫下次装载前先卸掉上一份
+   * 清掉属于这个人的本地状态（退出时，或会话过期后换了别人登录），下一个人不该看到
+   * 会话不在这里清；菜单路由也不在这里卸：守卫下次装载前先卸掉上一份
    */
-  function clearLocalState(): void {
-    useAccessStore().$reset()
+  function clearLocalState(userId: string | null): void {
     useTabbarStore().$reset()
     useSplitViewStore().close()
-    resetSyncedFavorites()
+    if (userId)
+      forgetSyncedFavorites(userId)
     clearSessionStorage()
     // 锁屏标记在 localStorage（跨标签页共享），不清会让重新登录后仍卡在锁屏；
     // 走 clearLockState 而非直接删键：它广播变更，本标签页的遮罩当场收起（storage 事件只通知其他标签页）
@@ -596,20 +668,46 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * 注销：断开实时连接、请求后端吊销会话，再清本地并回登录页
-   * 吊销失败也照常清，会话本就不可用；没有会话也要清，刷新失败后从锁屏退出还是走这里
+   * 注销：断开实时连接、请求后端吊销会话，再清本地并回登录页，别的标签页一起退出
+   * 没有会话也要清，刷新失败后从锁屏退出还是走这里
+   */
+  function logout(): Promise<void> {
+    return endSession({ revoke: true, broadcast: true })
+  }
+
+  /**
+   * 本人停用或注销了自己的账号：会话在服务端已经作废，不再请求吊销，其余同注销
+   * 收藏关着同步时本机那份也一起清，不等他回来
+   * 最后整页重建：服务端同时会推来下线提示，提示框没有别的办法收起，不重建就留在登录页上
+   */
+  async function leaveAccount(): Promise<void> {
+    const userId = session.value?.user.id ?? readExpiredUser()
+    if (userId)
+      useFavoritesStore().forget(userId)
+    await endSession({ revoke: false, broadcast: true })
+    relaunchApp()
+  }
+
+  /**
+   * 退出的共同流程：断开实时连接，`revoke` 时请求后端吊销会话，清掉本地状态后回登录页
+   * 吊销失败也照常清，会话本就不可用；`broadcast` 时告诉别的标签页一起退出，跟着别处退出的不再广播
    * 回登录页由 store 自己跳，壳层各退出入口都指望这一点
    */
-  async function logout(): Promise<void> {
+  async function endSession(options: { revoke: boolean, broadcast: boolean }): Promise<void> {
     // 全部 Hub 一起销毁，不逐个枚举；各集成在令牌清空后的收尾照旧（销毁可重入）
     await destroyAllSignalRConnections().catch(() => {})
-    if (session.value) {
+    if (options.revoke && session.value) {
       try {
         await authApi.logout({})
       }
       catch {}
     }
-    clearLocalState()
+    const userId = session.value?.user.id ?? readExpiredUser()
+    // 广播先于清会话：别的标签页先收到退出，才不会把随后的会话没了当成过期、留着标签页
+    if (options.broadcast)
+      announce(SIGNED_OUT_KEY)
+    useAccessStore().$reset()
+    clearLocalState(userId)
     const router = await useAppContext().getRouter().catch(() => null)
     if (!router || router.currentRoute.value.path === LOGIN_PATH)
       return
@@ -646,9 +744,31 @@ export const useAuthStore = defineStore('auth', () => {
     patchSession({ user: nextUser })
   }
 
-  /** 清掉会话与权限，不请求后端吊销 */
+  /**
+   * 清掉会话与权限，不请求后端吊销
+   * 记下会话是谁的：标签页、分屏与收藏先留着，下次登录时换了人才清（见 afterLogin）
+   */
   function clear(): void {
+    if (session.value)
+      writeExpiredUser(session.value.user.id)
     store(null)
+  }
+
+  /**
+   * 登录失效（刷新令牌也换不回、会话被吊销、被强制下线）：清掉会话回登录页，带上当前地址供登录后跳回；已经在登录页就不再跳
+   * 与注销不同，标签页、分屏与收藏留着，同一个人重新登录接着做
+   */
+  async function expire(): Promise<void> {
+    clear()
+    const router = await useAppContext().getRouter()
+    const current = router.currentRoute.value
+    // 首次导航还没落定时不跳：路由守卫发现没有会话会回登录页，带的才是真正要去的地址
+    if (current === START_LOCATION || current.path === LOGIN_PATH)
+      return
+    await router.replace({
+      path: LOGIN_PATH,
+      query: { redirect: current.fullPath },
+    })
   }
 
   /**
@@ -657,7 +777,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function switchTenant(tenantId: null | string): Promise<void> {
     store(await useAppContext().apis.tenantApi.switchTenant({ tenantId }))
-    announceContextChange()
+    announce(SESSION_CONTEXT_KEY)
     relaunchApp()
   }
 
@@ -670,7 +790,7 @@ export const useAuthStore = defineStore('auth', () => {
   /** 换本会话激活的角色：后端续接会话并签发新令牌，存下后整页重建（同切换租户） */
   async function activateRoles(roleIds: string[]): Promise<void> {
     store(await useAppContext().apis.sessionRoleApi.activate(roleIds))
-    announceContextChange()
+    announce(SESSION_CONTEXT_KEY)
     relaunchApp()
   }
 
@@ -695,12 +815,14 @@ export const useAuthStore = defineStore('auth', () => {
     if (impersonationLoading.value)
       return
     impersonationLoading.value = true
+    const previous = session.value?.user.id
     try {
       store(await run())
-      announceContextChange()
+      announce(SESSION_CONTEXT_KEY)
       // 偏好属于人：上一身份还没发出去的回写不能带着新令牌写进新身份
       resetPreferenceBackendSync()
-      resetSyncedFavorites()
+      if (previous)
+        forgetSyncedFavorites(previous)
       try {
         sessionStorage.setItem(IDENTITY_SWITCHED_KEY, '1')
       }
@@ -746,6 +868,8 @@ export const useAuthStore = defineStore('auth', () => {
     stepUp,
     loadPermissions,
     logout,
+    leaveAccount,
+    expire,
     loadMe,
     markPasswordChanged,
     applyUser,

@@ -2,7 +2,7 @@
  * 收藏夹 Store（favorites）单元测试
  * 职责边界：本地即时事实源（localStorage）+ 后端「尽力而为」跨端同步
  * 覆盖增删改查去重、拖拽排序边界、防抖落库、同步开关门控、
- * hydrate 的 in-flight 去重与失败静默、远端推送覆盖与脏数据过滤
+ * hydrate 的 in-flight 去重与失败静默、远端推送覆盖与脏数据过滤，本机那份按账号分开存
  * 后端 API 经 AppContext 注入替身，不发真实请求
  */
 import type { AppContextApis, FavoriteItem } from '~/types'
@@ -12,6 +12,7 @@ import { SYNCED_SETTING_WAIT } from '~/composables/useSyncedSetting'
 import { FAVORITES_KEY, FAVORITES_SETTING_KEY, FAVORITES_SYNC_KEY, USER_SETTING_CLIENT_ID, UserSettingScene } from '~/constants'
 import { useAppStore } from '~/stores/app'
 import { registerAppContext } from '~/stores/app-context'
+import { useAuthStore } from '~/stores/auth'
 import { useFavoritesStore } from '~/stores/favorites'
 
 interface SettingDto { scene: number, settingKey: string, settingValue?: null | string }
@@ -28,8 +29,17 @@ function item(path: string, overrides?: Partial<FavoriteItem>): FavoriteItem {
   }
 }
 
-function readLocal(): FavoriteItem[] | null {
-  const raw = localStorage.getItem(FAVORITES_KEY)
+/** 当前登录的人；换人登录换成别的 id */
+function signedInAs(userId: string): ReturnType<typeof useAuthStore>['session'] {
+  return {
+    accessToken: `a-${userId}`,
+    refreshToken: `r-${userId}`,
+    user: { id: userId },
+  } as ReturnType<typeof useAuthStore>['session']
+}
+
+function readLocal(userId = 'u-1'): FavoriteItem[] | null {
+  const raw = localStorage.getItem(`${FAVORITES_KEY}:${userId}`)
   return raw
     ? (JSON.parse(raw) as FavoriteItem[])
     : null
@@ -45,6 +55,7 @@ function setupStores(): ReturnType<typeof useFavoritesStore> {
 beforeEach(() => {
   // 这套用例测的是收藏同步开着时的行为，写明而不是依赖缺省值
   localStorage.setItem(FAVORITES_SYNC_KEY, 'true')
+  localStorage.setItem('xihan.next.session', JSON.stringify(signedInAs('u-1')))
   getApi.mockReset()
   saveApi.mockReset()
   getApi.mockResolvedValue({ scene: 0, settingKey: FAVORITES_SETTING_KEY, settingValue: null })
@@ -69,7 +80,7 @@ describe('初始状态与本地还原', () => {
   })
 
   it('store 初始化时从 localStorage 还原收藏列表', () => {
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify([
+    localStorage.setItem(`${FAVORITES_KEY}:u-1`, JSON.stringify([
       item('/a'),
       item('/b'),
     ]))
@@ -80,7 +91,7 @@ describe('初始状态与本地还原', () => {
   })
 
   it('本地缓存是损坏 JSON 时降级为空列表，不抛异常', () => {
-    localStorage.setItem(FAVORITES_KEY, '{损坏')
+    localStorage.setItem(`${FAVORITES_KEY}:u-1`, '{损坏')
     const store = setupStores()
 
     expect(store.favorites).toEqual([])
@@ -564,14 +575,64 @@ describe('ready：开着同步以后端那份为准', () => {
   })
 })
 
-describe('$reset：退出登录时清掉这个人的收藏', () => {
+describe('关着同步：本机那份按账号分开存', () => {
+  beforeEach(() => {
+    localStorage.setItem(FAVORITES_SYNC_KEY, 'false')
+  })
+
+  it('换人登录各看各的，原来的人回来收藏还在', () => {
+    const store = setupStores()
+    const auth = useAuthStore()
+    store.add(item('/mine'))
+
+    // 会话没了不动；换了人登录，看不到上一个人的
+    auth.session = null
+    auth.session = signedInAs('u-2')
+    expect(store.favorites).toEqual([])
+    store.add(item('/theirs'))
+
+    auth.session = null
+    auth.session = signedInAs('u-1')
+    expect(store.favorites.map(x => x.path)).toEqual(['/mine'])
+    expect(readLocal('u-2')?.map(x => x.path)).toEqual(['/theirs'])
+    expect(saveApi).not.toHaveBeenCalled()
+  })
+
+  it('没记是谁的那份归先登录的人，只认领一次，后面登录的人看不到', () => {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify([
+      item('/old'),
+    ]))
+    const store = setupStores()
+    expect(store.favorites.map(x => x.path)).toEqual(['/old'])
+    expect(readLocal()?.map(x => x.path)).toEqual(['/old'])
+    expect(localStorage.getItem(FAVORITES_KEY)).toBeNull()
+
+    useAuthStore().session = signedInAs('u-2')
+    expect(store.favorites).toEqual([])
+    expect(readLocal('u-2')).toBeNull()
+  })
+
+  it('停在登录页时没有归属：登录后再读这个人的，没登录时不写本机', () => {
+    localStorage.setItem(`${FAVORITES_KEY}:u-1`, JSON.stringify([
+      item('/mine'),
+    ]))
+    localStorage.removeItem('xihan.next.session')
+    const store = setupStores()
+    expect(store.favorites).toEqual([])
+
+    useAuthStore().session = signedInAs('u-1')
+    expect(store.favorites.map(x => x.path)).toEqual(['/mine'])
+  })
+})
+
+describe('forget：退出登录时清掉这个人的收藏', () => {
   it('内存与本机缓存一起清，就绪回到等后端', async () => {
     const store = setupStores()
     store.add(item('/mine'))
     await store.hydrate()
     expect(store.ready).toBe(true)
 
-    store.$reset()
+    store.forget('u-1')
 
     expect(store.favorites).toEqual([])
     expect(readLocal()).toBeNull()
@@ -582,7 +643,8 @@ describe('$reset：退出登录时清掉这个人的收藏', () => {
     vi.useFakeTimers()
     const store = setupStores()
     store.add(item('/previous'))
-    store.$reset()
+    store.forget('u-1')
+    useAuthStore().session = signedInAs('u-2')
 
     await store.hydrate()
     expect(store.favorites).toEqual([])
@@ -596,7 +658,7 @@ describe('$reset：退出登录时清掉这个人的收藏', () => {
   it('同一账号再登录：从后端取回自己的收藏', async () => {
     const store = setupStores()
     store.add(item('/mine'))
-    store.$reset()
+    store.forget('u-1')
     getApi.mockResolvedValue({
       scene: 0,
       settingKey: FAVORITES_SETTING_KEY,
@@ -611,12 +673,36 @@ describe('$reset：退出登录时清掉这个人的收藏', () => {
     expect(store.ready).toBe(true)
   })
 
+  it('清别人的那份不碰内存里当前这个人的', () => {
+    localStorage.setItem(`${FAVORITES_KEY}:u-2`, JSON.stringify([
+      item('/theirs'),
+    ]))
+    const store = setupStores()
+    store.add(item('/mine'))
+
+    store.forget('u-2')
+
+    expect(readLocal('u-2')).toBeNull()
+    expect(store.favorites.map(x => x.path)).toEqual(['/mine'])
+  })
+
+  it('换了人登录，上一个人还没发出去的保存同样作废', async () => {
+    vi.useFakeTimers()
+    const store = setupStores()
+    store.add(item('/mine'))
+
+    useAuthStore().session = signedInAs('u-2')
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(saveApi).not.toHaveBeenCalled()
+  })
+
   it('还没发出去的保存作废，不带着下一个人的令牌写进他的账号', async () => {
     vi.useFakeTimers()
     const store = setupStores()
     store.add(item('/mine'))
 
-    store.$reset()
+    store.forget('u-1')
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(saveApi).not.toHaveBeenCalled()
@@ -629,7 +715,8 @@ describe('$reset：退出登录时清掉这个人的收藏', () => {
     }))
     const store = setupStores()
     const previous = store.hydrate()
-    store.$reset()
+    store.forget('u-1')
+    useAuthStore().session = signedInAs('u-2')
     getApi.mockImplementationOnce(() => new Promise(() => {}))
     void store.hydrate()
     expect(getApi).toHaveBeenCalledTimes(2)
@@ -645,6 +732,7 @@ describe('$reset：退出登录时清掉这个人的收藏', () => {
 
     expect(store.favorites).toEqual([])
     expect(readLocal()).toBeNull()
+    expect(readLocal('u-2')).toBeNull()
     // 这个人的那份还没回来，不能被上一次的结果提前摆出来
     expect(store.ready).toBe(false)
     // 上一次的收尾不放开去重：下一个人的拉取还在途

@@ -6,7 +6,6 @@
 import { createPinia } from 'pinia'
 import { createApp, watch } from 'vue'
 import { markLockedFromServer, requestStepUp, toast } from '~/composables'
-import { LOGIN_PATH } from '~/constants'
 import { setupIconifyOffline } from '~/iconify'
 import { $t, DEFAULT_LOCALE, isLocale, setLocale, setupI18n } from '~/locales'
 import { configureRequest } from '~/request'
@@ -42,16 +41,6 @@ async function bootstrap() {
   const auth = useAuthStore()
   const appStore = useAppStore()
   let lastMaintenanceNotice = 0
-  /** 清掉本地登录态回登录页，带上当前地址供登录后跳回；已经在登录页就不再跳 */
-  const toLogin = () => {
-    auth.clear()
-    if (router.currentRoute.value.path !== LOGIN_PATH) {
-      void router.replace({
-        path: LOGIN_PATH,
-        query: { redirect: router.currentRoute.value.fullPath },
-      })
-    }
-  }
   configureRequest({
     baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
     getToken: () => auth.accessToken,
@@ -66,11 +55,11 @@ async function bootstrap() {
         const token = await auth.refresh()
         // 刷新令牌也换不出新的，只能重新登录；返回空，原调用按未认证失败
         if (!token)
-          toLogin()
+          void auth.expire()
         return token
       },
       // 会话被吊销（注销、改密、锁定、重置密码、二次验证连错用完）：刷新令牌同样失效，直接回登录页
-      onSessionInvalid: toLogin,
+      onSessionInvalid: () => void auth.expire(),
       // 敏感操作要求最近验证过身份：弹统一的验证框，通过即用新令牌重放原调用，取消即原调用失败
       onStepUpRequired: requestStepUp,
       // 会话被锁屏（IDENTITY_DENIED_002，带锁定原因）：拉回锁定态，锁屏遮罩接管

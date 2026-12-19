@@ -1,7 +1,7 @@
 /**
  * 个人中心「账号安全」（ProfileTabSecurity.vue）：
  * 两步验证的验证码没输满时「启用」不可点，输满即提交；
- * 停用 / 注销账号在弹窗里凭当前密码确认：没填挂在字段下方、不发请求，被拒提示后端文案并留在弹窗，成功提示并收起
+ * 停用 / 注销账号在弹窗里凭当前密码确认：没填挂在字段下方、不发请求，被拒提示后端文案并留在弹窗，成功提示并收起，随后清掉本机属于这个账号的东西
  */
 import type { AppContextApis, UserProfile } from '~/types'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '~/composables'
 import { i18n } from '~/locales'
 import { ApiError } from '~/request'
-import { registerAppContext } from '~/stores'
+import { registerAppContext, useAuthStore } from '~/stores'
 import ProfileTabSecurity from '~/views/_core/profile/ProfileTabSecurity.vue'
 
 const apis = {
@@ -92,9 +92,10 @@ function errorOf(control: DOMWrapper<Element>) {
   return ids.map(id => document.getElementById(id)?.textContent?.trim()).find(Boolean) ?? null
 }
 
+/** 点开确认弹窗，等它挂出来：文件里头一次开对话框要多等几轮 */
 async function openAccountDialog(wrapper: Wrapper, label: string) {
   await buttonIn(wrapper, label).trigger('click')
-  await flushPromises()
+  await vi.waitFor(() => expect(openDialog()).not.toBeNull())
   return () => openDialog()!
 }
 
@@ -124,6 +125,7 @@ describe('账号安全页签', () => {
     })
     const success = vi.spyOn(toast, 'success').mockImplementation(() => '')
     const danger = vi.spyOn(toast, 'danger').mockImplementation(() => '')
+    const leave = vi.spyOn(useAuthStore(), 'leaveAccount').mockResolvedValue()
     const wrapper = await render()
 
     const modal = await openAccountDialog(wrapper, '停用')
@@ -150,6 +152,11 @@ describe('账号安全页签', () => {
     await flushPromises()
     expect(success).toHaveBeenCalledWith('账号已停用，即将退出登录')
     expect(openDialog()).toBeNull()
+
+    // 留一会儿让人看到提示，再退出
+    expect(leave).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1500)
+    expect(leave).toHaveBeenCalledOnce()
   })
 
   it('注销账号：同一张弹窗换成注销的标题与按钮，凭密码交给注销接口', async () => {

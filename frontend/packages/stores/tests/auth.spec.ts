@@ -3,6 +3,7 @@ import type { Session } from '~/stores/auth'
 import type { AppContextApis } from '~/types'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { START_LOCATION } from 'vue-router'
 import { SESSION_LOCK_CHANGED_EVENT } from '~/composables/session-lock'
 import { destroyAllSignalRConnections } from '~/composables/useSignalR'
 import { FAVORITES_KEY, LOCK_STATE_KEY, LOGIN_PATH, TABS_LIST_KEY } from '~/constants'
@@ -27,6 +28,9 @@ vi.mock('~/stores/helpers', async importOriginal => ({
   ...await importOriginal<typeof import('~/stores/helpers')>(),
   resetPreferenceBackendSync: vi.fn(),
 }))
+
+/** 本机收藏按账号分开存：某个账号的那份存在哪个键下 */
+const favoritesOf = (userId: string) => `${FAVORITES_KEY}:${userId}`
 
 const user = {
   id: 'u-1',
@@ -509,6 +513,8 @@ describe('auth store', () => {
     })
     const store = useAuthStore()
 
+    // 退出的广播先到，随后会话被删掉
+    window.dispatchEvent(new StorageEvent('storage', { key: 'xihan.next.signed-out', storageArea: localStorage }))
     localStorage.removeItem('xihan.next.session')
     window.dispatchEvent(new StorageEvent('storage', { key: 'xihan.next.session', storageArea: localStorage }))
     expect(store.isAuthenticated).toBe(false)
@@ -658,6 +664,10 @@ describe('模仿登录换身份时的收藏夹', () => {
           start: vi.fn(async () => ({
             ...session('b-1', 'r-2'),
             sessionId: 's-2',
+            user: {
+              ...user,
+              id: 'u-2',
+            },
           })),
         },
       } as unknown as AppContextApis,
@@ -666,17 +676,20 @@ describe('模仿登录换身份时的收藏夹', () => {
   })
 
   it('开着收藏夹同步：本机那份随身份一起换掉，不会存进对方的账号', async () => {
+    expect(localStorage.getItem(favoritesOf('u-1'))).not.toBeNull()
+
     await useAuthStore().startImpersonation({ targetUserId: 'u-2', reason: 'r' })
 
-    expect(localStorage.getItem(FAVORITES_KEY)).toBeNull()
+    expect(localStorage.getItem(favoritesOf('u-1'))).toBeNull()
   })
 
-  it('关着收藏夹同步：本机那份是唯一的副本，留着', async () => {
+  it('关着收藏夹同步：本机那份是唯一的副本，留在自己名下，模仿的身份看不到', async () => {
     useAppStore().setFavoritesSyncEnabled(false)
 
     await useAuthStore().startImpersonation({ targetUserId: 'u-2', reason: 'r' })
 
-    expect(localStorage.getItem(FAVORITES_KEY)).not.toBeNull()
+    expect(localStorage.getItem(favoritesOf('u-1'))).not.toBeNull()
+    expect(useFavoritesStore().favorites).toEqual([])
   })
 })
 
@@ -759,12 +772,12 @@ describe('退出登录的本地清理', () => {
   it('收藏夹一起清掉：下一个登录的人看不到上一个人的收藏', async () => {
     const favorites = useFavoritesStore()
     favorites.add({ key: '/ai/providers', title: 'x', path: '/ai/providers' })
-    expect(localStorage.getItem(FAVORITES_KEY)).not.toBeNull()
+    expect(localStorage.getItem(favoritesOf('u-1'))).not.toBeNull()
 
     await useAuthStore().logout()
 
     expect(favorites.favorites).toEqual([])
-    expect(localStorage.getItem(FAVORITES_KEY)).toBeNull()
+    expect(localStorage.getItem(favoritesOf('u-1'))).toBeNull()
   })
 
   it('关着收藏夹同步：本机那份是唯一的副本，退出后再登录还在', async () => {
@@ -775,7 +788,31 @@ describe('退出登录的本地清理', () => {
     await useAuthStore().logout()
 
     expect(favorites.favorites.map(item => item.path)).toEqual(['/ai/providers'])
-    expect(localStorage.getItem(FAVORITES_KEY)).not.toBeNull()
+    expect(localStorage.getItem(favoritesOf('u-1'))).not.toBeNull()
+  })
+
+  it('停用或注销自己的账号：会话已作废不再请求吊销，标签页清空；关着同步的本机收藏也一起清，别的标签页收到退出', async () => {
+    useAppStore().setFavoritesSyncEnabled(false)
+    const favorites = useFavoritesStore()
+    favorites.add({ key: '/ai/providers', title: 'x', path: '/ai/providers' })
+    const tabbar = useTabbarStore()
+    tabbar.ensureTab({
+      key: '/ai/providers',
+      title: 'x',
+      path: '/ai/providers',
+      closable: true,
+    })
+    const store = useAuthStore()
+
+    await store.leaveAccount()
+
+    expect(order).toEqual(['hub', 'route'])
+    expect(store.isAuthenticated).toBe(false)
+    expect(tabbar.tabs).toEqual([])
+    expect(localStorage.getItem(favoritesOf('u-1'))).toBeNull()
+    expect(localStorage.getItem('xihan.next.signed-out')).not.toBeNull()
+    // 服务端推来的下线提示随整页重建收起
+    expect(relaunchApp).toHaveBeenCalledOnce()
   })
 
   it('模仿之后权限没装载成就退出：身份切换标记留给下一次水合，不拿上一身份的偏好播种', async () => {
@@ -1065,5 +1102,196 @@ describe('第三方登录与绑定', () => {
     await expect(store.handleOAuthCallback('x-2')).rejects.toMatchObject({ code: 'IDENTITY_DENIED_015', detail: 'not bound' })
     expect(store.loginLoading).toBe(false)
     expect(store.isAuthenticated).toBe(false)
+  })
+})
+
+describe('会话过期或被强制下线：标签页留给本人，换人才清', () => {
+  const TAB = {
+    key: '/ai/providers',
+    title: 'x',
+    path: '/ai/providers',
+    closable: true,
+  }
+  let replace: ReturnType<typeof vi.fn>
+  let route: { path: string, fullPath: string, query: Record<string, string> }
+
+  /** 登录成功拿到的会话（新的会话 ID），缺省是同一个人 */
+  function signedIn(userId = 'u-1') {
+    return {
+      ...session('n-1', 'nr-1'),
+      sessionId: 's-2',
+      user: {
+        ...user,
+        id: userId,
+      },
+    }
+  }
+
+  /** 用密码登录，后端回这份会话 */
+  async function login(next: ReturnType<typeof signedIn>, redirect?: string): Promise<void> {
+    configureRequest({
+      baseUrl: '',
+      getToken: () => null,
+      fetch: (async () => json(200, { token: next, twoFactor: null })) as unknown as typeof fetch,
+    })
+    await useAuthStore().login({ username: 'x', password: 'y' }, redirect)
+  }
+
+  /** 别的标签页写了某个键 */
+  function elsewhere(key: string): void {
+    window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage }))
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    sessionStorage.clear()
+    vi.mocked(relaunchApp).mockClear()
+    route = { path: '/ai/providers', fullPath: '/ai/providers?page=2', query: {} }
+    // 跳到登录页后当前路由跟着变
+    replace = vi.fn(async (to: string | { path: string, query: { redirect: string } }) => {
+      route = typeof to === 'string'
+        ? { path: to, fullPath: to, query: {} }
+        : { path: to.path, fullPath: to.path, query: to.query }
+    })
+    registerAppContext({
+      getRouter: () => Promise.resolve({
+        replace,
+        get currentRoute() {
+          return { value: route }
+        },
+      } as unknown as Router),
+    })
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    useAppStore()
+    useTabbarStore().ensureTab(TAB)
+    useSplitViewStore().open('/ai/providers', '/ai/prompts')
+    useFavoritesStore().add({ key: '/ai/providers', title: 'x', path: '/ai/providers' })
+  })
+
+  it('回登录页带上当前地址；同一个人再登录，标签页、分屏与收藏都在，回到原来的页面', async () => {
+    const store = useAuthStore()
+    await store.expire()
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(replace).toHaveBeenCalledWith({
+      path: LOGIN_PATH,
+      query: { redirect: '/ai/providers?page=2' },
+    })
+    expect(useTabbarStore().tabs).toHaveLength(1)
+
+    await login(signedIn(), '/ai/providers?page=2')
+
+    expect(useTabbarStore().tabs).toHaveLength(1)
+    expect(useSplitViewStore().active).toBe(true)
+    expect(useFavoritesStore().favorites).toHaveLength(1)
+    expect(replace).toHaveBeenLastCalledWith('/ai/providers?page=2')
+  })
+
+  it('换了别人登录：上一个人的标签页、分屏与收藏按退出清掉，从首页开始，不去上一个人的页面', async () => {
+    await useAuthStore().expire()
+
+    await login(signedIn('u-2'), '/ai/providers?page=2')
+
+    expect(useAuthStore().user?.id).toBe('u-2')
+    expect(JSON.parse(localStorage.getItem('xihan.next.session')!)).toMatchObject({
+      user: { id: 'u-2' },
+    })
+    expect(useTabbarStore().tabs).toEqual([])
+    expect(sessionStorage.getItem(TABS_LIST_KEY)).toBeNull()
+    expect(useSplitViewStore().active).toBe(false)
+    expect(localStorage.getItem(favoritesOf('u-1'))).toBeNull()
+    expect(useFavoritesStore().favorites).toEqual([])
+    expect(replace).toHaveBeenLastCalledWith('/')
+  })
+
+  it('刷新令牌换不回会话：记得是谁的，停在登录页刷新过页面后换人登录照样清', async () => {
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 'a-1',
+      fetch: (async () => json(403, { code: 'IDENTITY_DENIED_001', status: 403, detail: 'revoked' }, 'application/problem+json')) as unknown as typeof fetch,
+    })
+    expect(await useAuthStore().refresh()).toBeNull()
+
+    // 刷新页面：内存里的 store 全部重建，标签页从会话级存储还原
+    setActivePinia(createPinia())
+    useAppStore()
+    expect(useTabbarStore().tabs).toHaveLength(1)
+    await login(signedIn('u-2'))
+
+    expect(useTabbarStore().tabs).toEqual([])
+    expect(localStorage.getItem(favoritesOf('u-1'))).toBeNull()
+  })
+
+  it('主动退出之后再登录：没有上一个人的记录，照常去要去的页面', async () => {
+    configureRequest({
+      baseUrl: '',
+      getToken: () => 'a-1',
+      fetch: (async () => json(200, { sessionId: 's-1' })) as unknown as typeof fetch,
+    })
+    await useAuthStore().logout()
+    expect(useTabbarStore().tabs).toEqual([])
+
+    await login(signedIn('u-2'), '/settings/configs')
+
+    expect(replace).toHaveBeenLastCalledWith('/settings/configs')
+  })
+
+  it('首次导航还没落定就失效：不抢着跳，由路由守卫带着真正要去的地址回登录页', async () => {
+    registerAppContext({
+      getRouter: () => Promise.resolve({
+        replace,
+        currentRoute: { value: START_LOCATION },
+      } as unknown as Router),
+    })
+
+    await useAuthStore().expire()
+
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('别的标签页先发现过期：本标签页同样回登录页，标签页留着；同一个人在那边登录，这边接过会话回到原来的页面', async () => {
+    const store = useAuthStore()
+    localStorage.removeItem('xihan.next.session')
+    elsewhere('xihan.next.session')
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith({
+      path: LOGIN_PATH,
+      query: { redirect: '/ai/providers?page=2' },
+    }))
+    expect(useTabbarStore().tabs).toHaveLength(1)
+
+    localStorage.setItem('xihan.next.session', JSON.stringify(signedIn()))
+    elsewhere('xihan.next.session')
+
+    await vi.waitFor(() => expect(replace).toHaveBeenLastCalledWith('/ai/providers?page=2'))
+    expect(store.accessToken).toBe('n-1')
+    expect(useTabbarStore().tabs).toHaveLength(1)
+    expect(relaunchApp).not.toHaveBeenCalled()
+  })
+
+  it('过期后别人在另一个标签页登录：本标签页清掉上一个人的再整页重建，不动刚登录的会话', async () => {
+    await useAuthStore().expire()
+
+    localStorage.setItem('xihan.next.session', JSON.stringify(signedIn('u-2')))
+    elsewhere('xihan.next.session')
+
+    expect(relaunchApp).toHaveBeenCalledOnce()
+    expect(useTabbarStore().tabs).toEqual([])
+    expect(useSplitViewStore().active).toBe(false)
+    expect(JSON.parse(localStorage.getItem('xihan.next.session')!)).toMatchObject({
+      user: { id: 'u-2' },
+    })
+  })
+
+  it('过期停在登录页时，别处主动退出：本标签页留着的也清掉', async () => {
+    await useAuthStore().expire()
+
+    elsewhere('xihan.next.signed-out')
+
+    await vi.waitFor(() => expect(useTabbarStore().tabs).toEqual([]))
+    // 退出过就没有上一个人了，再登录照常去要去的页面
+    await login(signedIn('u-2'), '/settings/configs')
+    expect(replace).toHaveBeenLastCalledWith('/settings/configs')
   })
 })

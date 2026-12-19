@@ -5,12 +5,13 @@
 
 import type { FavoriteItem } from '~/types'
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { settingSyncIsland, settingSyncRemoteApplied } from '~/composables/useSettingSyncIsland'
 import { bindSyncedSetting } from '~/composables/useSyncedSetting'
 import { FAVORITES_KEY, FAVORITES_SETTING_KEY, USER_SETTING_CLIENT_ID, UserSettingScene } from '~/constants'
 import { i18n } from '~/locales'
 import { useAppContext } from '~/stores/app-context'
+import { useAuthStore } from '~/stores/auth'
 import { isFavoritesSyncEnabled } from '~/stores/helpers'
 import { SetupStoreId } from '~/stores/store-ids'
 import { LocalStorage } from '~/utils'
@@ -22,6 +23,7 @@ import { LocalStorage } from '~/utils'
  * - 交互即时写本地，后端「尽力而为」防抖落库，端点未就绪 / 离线时静默回退本地；
  * - 开着同步时以后端那份为准：ready 之前界面不摆收藏（本地那份可能是别的设备改动之前的旧值），超时先按本地摆；
  *   后端那份与其它设备推来的都写回本地
+ * - 本机那份按账号分开存：同一台电脑上换人登录，各看各的
  */
 
 /** 后端载荷归一成收藏列表；认不出返回 null */
@@ -38,8 +40,34 @@ function parseFavorites(value: unknown): FavoriteItem[] | null {
       icon: x.icon,
     }))
 }
+
+/** 某个账号的收藏在本机存在哪个键下 */
+function favoritesKeyOf(userId: string): string {
+  return `${FAVORITES_KEY}:${userId}`
+}
+
+/**
+ * 读某个账号存在本机的收藏，没有即空
+ * 键里不带账号的那份没记是谁的，归先登录的人：他自己名下还没有就挪过去，认领一次即删，后面登录的人看不到
+ */
+function readLocal(userId: string): FavoriteItem[] {
+  const own = LocalStorage.get<FavoriteItem[]>(favoritesKeyOf(userId))
+  const unclaimed = LocalStorage.get<FavoriteItem[]>(FAVORITES_KEY)
+  LocalStorage.remove(FAVORITES_KEY)
+  if (own || !unclaimed) {
+    return own ?? []
+  }
+  LocalStorage.set(favoritesKeyOf(userId), unclaimed)
+  return unclaimed
+}
+
 export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
-  const favorites = ref<FavoriteItem[]>(LocalStorage.get<FavoriteItem[]>(FAVORITES_KEY) ?? [])
+  const auth = useAuthStore()
+  /** 内存里这份收藏是谁的；还没人登录过为 null */
+  let owner: null | string = auth.user?.id ?? null
+  const favorites = ref<FavoriteItem[]>(owner
+    ? readLocal(owner)
+    : [])
   /**
    * 收藏能否摆出来：关着同步立即为真；开着同步等后端那份回来（超时也先置真）
    * 只升不降：会话里再次水合（布局重新挂载、进仪表盘）时后台刷新，已摆出的收藏不缩回去
@@ -47,7 +75,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
   const ready = ref(!isFavoritesSyncEnabled())
   let inflight: Promise<void> | null = null
   let saveTimer: ReturnType<typeof setTimeout> | null = null
-  /** 第几份收藏：复位一次加一，之前发出的拉取回来时据此认出已经作废 */
+  /** 第几份收藏：换人或清掉一次加一，之前发出的拉取回来时据此认出已经作废 */
   let generation = 0
 
   const count = computed(() => favorites.value.length)
@@ -57,9 +85,16 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
     return favorites.value.some(item => item.path === path)
   }
 
+  /** 写进本机当前账号名下；还没人登录过就没有归属，不写 */
+  function writeLocal(list: FavoriteItem[]): void {
+    if (owner) {
+      LocalStorage.set(favoritesKeyOf(owner), list)
+    }
+  }
+
   /** 持久化：立即写本地 + 防抖落库（失败静默，不阻塞交互） */
   function persist(): void {
-    LocalStorage.set(FAVORITES_KEY, favorites.value)
+    writeLocal(favorites.value)
     // 未开启收藏夹同步：仅本地存储，不上行后端
     if (!isFavoritesSyncEnabled()) {
       return
@@ -184,7 +219,7 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
         apply: (list) => {
           favorites.value = list
         },
-        writeLocal: list => LocalStorage.set(FAVORITES_KEY, list),
+        writeLocal,
       },
       {
         onReady: () => {
@@ -223,25 +258,40 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
       return
     }
     favorites.value = list
-    LocalStorage.set(FAVORITES_KEY, list)
+    writeLocal(list)
     settingSyncRemoteApplied('favorites:remote', i18n.global.t('island.sync.name.favorites'))
   }
 
   /**
-   * 清掉内存与本机那份，供退出登录、换身份时用，下一个人从后端取自己的
-   * 没到点的保存一并作废，免得带着下一个人的令牌写进他的账号
+   * 换上另一份收藏，在途的拉取作废
+   * 没到点的保存也作废，免得带着下一个人的令牌写进他的账号
    */
-  function $reset(): void {
+  function replaceWith(list: FavoriteItem[]): void {
     generation += 1
     if (saveTimer) {
       clearTimeout(saveTimer)
       saveTimer = null
     }
     inflight = null
-    favorites.value = []
+    favorites.value = list
     ready.value = !isFavoritesSyncEnabled()
-    LocalStorage.remove(FAVORITES_KEY)
   }
+
+  /** 清掉某个账号存在本机的收藏；内存里正是他的那份就一起清 */
+  function forget(userId: string): void {
+    LocalStorage.remove(favoritesKeyOf(userId))
+    if (owner === userId) {
+      replaceWith([])
+    }
+  }
+
+  // 换了人登录就换上他的那份；会话没了（退出、过期）时不动，同一个人再登录接着用
+  watch(() => auth.user?.id, (userId) => {
+    if (userId && userId !== owner) {
+      owner = userId
+      replaceWith(readLocal(userId))
+    }
+  }, { flush: 'sync' })
 
   return {
     favorites,
@@ -255,6 +305,6 @@ export const useFavoritesStore = defineStore(SetupStoreId.Favorites, () => {
     clear,
     hydrate,
     applyRemote,
-    $reset,
+    forget,
   }
 })
