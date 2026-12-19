@@ -82,7 +82,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         var existing = (await RowsOfAsync(sessionId, cancellationToken).ConfigureAwait(false)).Where(r => string.Equals(r.OwnerTenantId, tenantId, StringComparison.Ordinal)).ToList();
         var held = Parse(heldRoleIds).ToHashSet();
 
-        // 不再持有的记到期；本人或 DSD 停掉的不自动恢复，只有从没出现过的新角色才尝试激活
+        // 不再持有的记到期；本人或 DSD 停掉的不自动恢复，只有没出现过的与到期后又指派回来的才尝试激活
         var lapsed = existing.Where(r => r.Status == SessionRoleStatus.Active && !held.Contains(r.RoleId)).ToList();
         foreach (var row in lapsed)
         {
@@ -91,7 +91,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
 
         // 还激活着的排在新角色前面一起核对：有冲突时留下会话正在用的
         var keep = await OrderAsync(tenantId, [.. existing.Where(r => r.Status == SessionRoleStatus.Active).Select(static r => r.RoleId)], cancellationToken).ConfigureAwait(false);
-        var known = existing.Select(static r => r.RoleId).ToHashSet();
+        var known = existing.Where(static r => r.Status != SessionRoleStatus.Expired).Select(static r => r.RoleId).ToHashSet();
         var fresh = await OrderAsync(tenantId, [.. held.Where(r => !known.Contains(r))], cancellationToken).ConfigureAwait(false);
         var (activated, dropped, tolerated) = await enforcer.SelectActivationAsync(tenantId, [.. keep, .. fresh], cancellationToken).ConfigureAwait(false);
         var added = new List<SysSessionRole>();

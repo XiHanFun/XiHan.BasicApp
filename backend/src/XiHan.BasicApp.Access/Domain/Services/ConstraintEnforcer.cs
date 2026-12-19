@@ -40,6 +40,7 @@ public sealed record ConstraintViolation(ConstraintRuleView Rule, int? GroupNo, 
 /// <param name="hierarchy">继承图（按本次工作单元读，继承刚改过也看得到）</param>
 /// <param name="members">指派仓储</param>
 /// <param name="delegations">委托缓存</param>
+/// <param name="delegated">委托仓储（按角色找受托人）</param>
 /// <param name="policies">策略求值（条件编译）</param>
 /// <param name="conditions">条件求值器</param>
 /// <param name="options">授权包配置</param>
@@ -50,6 +51,7 @@ public sealed class ConstraintEnforcer(
     RoleHierarchyService hierarchy,
     IRepository<SysUserRole, Guid> members,
     Delegations delegations,
+    IRepository<SysPermissionDelegation, Guid> delegated,
     AccessPolicyEvaluator policies,
     IConditionEvaluator conditions,
     AccessOptions options,
@@ -74,9 +76,9 @@ public sealed class ConstraintEnforcer(
         // 还没生效的指派也算：到点自动生效时不会再判定一次，只能现在就算进来
         var held = rows.Where(m => m.ExpiresAt is null || m.ExpiresAt > now).Select(static m => m.RoleId).ToHashSet();
         // 别人委托给他的角色同样算持有
-        foreach (var delegated in await delegations.OfAsync(owner, userId, cancellationToken).ConfigureAwait(false))
+        foreach (var delegation in await delegations.OfAsync(owner, userId, cancellationToken).ConfigureAwait(false))
         {
-            if (delegated.RoleId is { } roleId && delegated.ExpiresAt > now)
+            if (delegation.RoleId is { } roleId && delegation.ExpiresAt > now)
             {
                 held.Add(roleId);
             }
@@ -274,8 +276,10 @@ public sealed class ConstraintEnforcer(
         var holders = (await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.OwnerTenantId == owner && affected.Contains(m.RoleId))), cancellationToken).ConfigureAwait(false))
             .Where(m => m.ExpiresAt is null || m.ExpiresAt > now)
             .Select(static m => m.UserId)
-            .Distinct()
-            .ToList();
+            .ToHashSet();
+        // 别人把这些角色委托给他的同样算持有，与 HeldRolesAsync 一个口径
+        var delegates = await delegated.ListAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.OwnerTenantId == owner && d.RoleId.HasValue && affected.Contains(d.RoleId.Value) && !d.RevokedAt.HasValue && d.ExpiresAt > now)), cancellationToken).ConfigureAwait(false);
+        holders.UnionWith(delegates.Select(static d => d.DelegateeId));
         var violations = new List<(Guid, ConstraintViolation)>();
         // 逐个用户按他的全部角色展开再判，只报有新上级参与的违规
         foreach (var userId in holders)

@@ -125,6 +125,55 @@ public sealed class ConstraintRuleTests : IDisposable
     }
 
     [Fact]
+    public async Task Inheritance_IsCheckedAgainstDelegates_NotOnlyMembers()
+    {
+        var (server, admin) = await StartAsync(_database);
+        await using var running = server;
+        var dana = await UserAsync(server, admin, "dana");
+        var erin = await UserAsync(server, admin, "erin");
+        var cashier = await RoleAsync(server, admin, "cashier");
+        var auditor = await RoleAsync(server, admin, "auditor");
+        var viewer = await RoleAsync(server, admin, "viewer");
+        await RuleAsync(server, admin, new { code = "cash-audit", name = "Cash vs audit", type = "Ssd", targetType = "Role", items = new[] { new { targetId = cashier }, new { targetId = auditor } } });
+
+        // dana 把查看员委托给持有出纳的 erin：两个角色不冲突，放行
+        Assert.Null(FailureOf(await AssignAsync(server, admin, viewer, dana)));
+        Assert.Null(FailureOf(await AssignAsync(server, admin, cashier, erin)));
+        var (delegated, delegatedBody) = await SendAsync(server, HttpMethod.Post, "/api/delegations", $$"""{"delegatorId":"{{dana}}","delegateeId":"{{erin}}","roleId":"{{viewer}}","expiresAt":"{{DateTimeOffset.UtcNow.AddDays(1):O}}"}""", admin);
+        Assert.True(delegated == HttpStatusCode.Created, delegatedBody.ToString());
+
+        // 查看员再继承审计，erin 就经委托同时持有了出纳与审计：整体不做
+        var (parented, parentedBody) = await SendAsync(server, HttpMethod.Post, $"/api/roles/{viewer}:set-parents", $$"""{"parentIds":["{{auditor}}"]}""", admin);
+        Assert.Equal((HttpStatusCode.Conflict, "ACCESS_CONFLICT_012"), (parented, parentedBody.GetProperty("code").GetString()));
+    }
+
+    [Fact]
+    public async Task ExpiredSessionRole_ComesBack_WhenTheRoleIsAssignedAgain()
+    {
+        var (server, admin) = await StartAsync(_database);
+        await using var running = server;
+        var dana = await UserAsync(server, admin, "dana");
+        var maker = await RoleAsync(server, admin, "maker");
+        await AssignAsync(server, admin, maker, dana);
+        var session = await AuthFlowTests.LoginAsync(server, "dana", "Pass@123456");
+
+        // 续签一次，回答这次会话里激活着哪些角色
+        async Task<string[]> RefreshAsync()
+        {
+            (_, session) = await SendAsync(server, HttpMethod.Post, "/api/auth:refresh", $$"""{"refreshToken":"{{session.GetProperty("refreshToken").GetString()}}"}""", null);
+            var (_, roles) = await SendAsync(server, HttpMethod.Get, "/api/auth:session-roles", null, session.GetProperty("accessToken").GetString());
+            return [.. roles.GetProperty("items").EnumerateArray().Where(static r => r.GetProperty("isActive").GetBoolean()).Select(static r => r.GetProperty("code").GetString()!)];
+        }
+
+        // 收回角色，会话里随之到期；再指派回来，续签后重新激活
+        Assert.Equal(["maker"], await RefreshAsync());
+        await SendAsync(server, HttpMethod.Post, $"/api/roles/{maker}:unassign", JsonSerializer.Serialize(new { userIds = new[] { dana } }), admin);
+        Assert.Empty(await RefreshAsync());
+        await AssignAsync(server, admin, maker, dana);
+        Assert.Equal(["maker"], await RefreshAsync());
+    }
+
+    [Fact]
     public async Task DynamicSeparation_ActivatesOnePerGroup_SwitchesRoles_AndRechecksOnRefresh()
     {
         var (server, admin) = await StartAsync(_database);
