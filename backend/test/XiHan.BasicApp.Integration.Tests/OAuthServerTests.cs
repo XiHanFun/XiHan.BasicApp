@@ -175,12 +175,14 @@ public sealed class OAuthServerTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await FormAsync(server, "/api/oauth2/revoke", new() { ["token"] = spaTokens.GetProperty("refresh_token").GetString()!, ["client_id"] = "spa-app" })).Response.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, await UserInfoStatusAsync(server, spaAccess));
 
-        // 授权过的应用：列得出、撤销即令牌失效，再撤销即不存在
+        // 授权过的应用：列得出、撤销即令牌失效，手里没兑换的授权码也换不出新令牌，再撤销即不存在
         var (_, third) = await FormAsync(server, "/api/oauth2/token", new() { ["grant_type"] = "authorization_code", ["code"] = await CodeAsync(server, tenant, "rp-app"), ["redirect_uri"] = Callback }, basic: "rp-app:" + secret);
         var (_, consents) = await SendAsync(server, HttpMethod.Get, "/api/oauth-consents", null, tenant);
         Assert.Equal(["rp-app", "spa-app"], consents.GetProperty("items").EnumerateArray().Select(static c => c.GetProperty("clientId").GetString()!).Order(StringComparer.Ordinal));
+        var pending = await CodeAsync(server, tenant, "rp-app");
         Assert.True((await SendAsync(server, HttpMethod.Post, "/api/oauth-consents:revoke", """{"clientId":"rp-app"}""", tenant)).Body.GetProperty("revoked").GetBoolean());
         Assert.Equal(HttpStatusCode.Unauthorized, await UserInfoStatusAsync(server, third.GetProperty("access_token").GetString()!));
+        Assert.Equal("invalid_grant", (await FormAsync(server, "/api/oauth2/token", new() { ["grant_type"] = "authorization_code", ["code"] = pending, ["redirect_uri"] = Callback }, basic: "rp-app:" + secret)).Body.GetProperty("error").GetString());
         Assert.Equal("OPENPLATFORM_NOTFOUND_002", (await SendAsync(server, HttpMethod.Post, "/api/oauth-consents:revoke", """{"clientId":"rp-app"}""", tenant)).Body.GetProperty("code").GetString());
         Assert.False((await SendAsync(server, HttpMethod.Get, "/api/oauth-consents:resolve" + Query("rp-app"), null, tenant)).Body.GetProperty("skipConsent").GetBoolean());
     }

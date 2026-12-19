@@ -261,7 +261,7 @@ public sealed class ListOAuthConsents(IRepository<SysOAuthConsent, Guid> consent
 /// 撤销对一个应用的授权
 /// </summary>
 /// <remarks>
-/// <c>POST /api/oauth-consents:revoke</c>。删掉同意记录并吊销这个应用拿到的本人的全部令牌；没授权过即 <c>OPENPLATFORM_NOTFOUND_002</c>。模仿会话不能做
+/// <c>POST /api/oauth-consents:revoke</c>。删掉同意记录，吊销这个应用拿到的本人的全部令牌，还没兑换的授权码一并作废；没授权过即 <c>OPENPLATFORM_NOTFOUND_002</c>。模仿会话不能做
 /// </remarks>
 /// <param name="consents">同意记录仓储</param>
 /// <param name="tokens">令牌服务</param>
@@ -293,7 +293,7 @@ public sealed class RevokeOAuthConsent(IRepository<SysOAuthConsent, Guid> consen
             return Error.NotFound(OpenPlatformErrors.ConsentNotFound, OpenPlatformMessages.ConsentNotFound, MessageArguments.Of(("clientId", clientId)));
         }
 
-        // 先删同意记录，下次授权要重新确认；再吊销这个应用手里本人的令牌，立即失效
+        // 先删同意记录，下次授权要重新确认；再作废这个应用手里本人的授权码与令牌，立即失效
         foreach (var row in rows)
         {
             var removed = await consents.RemoveAsync(row, context.CancellationToken).ConfigureAwait(false);

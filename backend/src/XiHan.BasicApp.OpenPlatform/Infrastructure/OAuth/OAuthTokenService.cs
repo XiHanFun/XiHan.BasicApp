@@ -312,8 +312,11 @@ public sealed class OAuthTokenService(
     }
 
     /// <summary>
-    /// 吊销一个用户在一个应用下的全部令牌（撤销同意时用）
+    /// 吊销一个用户在一个应用下的全部令牌与未兑换的授权码
     /// </summary>
+    /// <remarks>
+    /// 撤销同意时用。只吊销令牌不够：授权码还在有效期里，应用拿它又能换出一对新令牌
+    /// </remarks>
     /// <param name="userId">用户</param>
     /// <param name="clientId">ClientId</param>
     /// <param name="cancellationToken">取消令牌</param>
@@ -322,6 +325,11 @@ public sealed class OAuthTokenService(
     {
         var now = clock.GetUtcNow();
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // 先作废授权码、再吊销令牌：正在兑换的那次锁着授权码行，等它提交之后，它刚发的令牌也在下一步里一起吊销
+        await unitOfWork.ConnectionFor(typeof(SysOAuthCode)).Updateable<SysOAuthCode>()
+            .SetColumns(c => new SysOAuthCode { IsConsumed = true })
+            .Where(c => c.UserId == userId && c.ClientId == clientId && !c.IsConsumed)
+            .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
         await unitOfWork.ConnectionFor(typeof(SysOAuthToken)).Updateable<SysOAuthToken>()
             .SetColumns(t => new SysOAuthToken { RevokedAt = now })
             .Where(t => t.UserId == userId && t.ClientId == clientId)

@@ -114,7 +114,7 @@ BasicApp 可以作为身份提供方：第三方应用把用户带到本系统�
 | --- | --- |
 | `oauth-consents.resolve` | 解析授权请求，展示应用与请求的范围 |
 | `oauth-consents.approve` / `deny` | 同意或拒绝，同意即签发授权码并重定向 |
-| `oauth-consents.list` / `revoke` | 个人中心「已授权的应用」 |
+| `oauth-consents.list` / `revoke` | 个人中心「已授权的应用」；撤销即吊销发给这个应用的令牌，还没兑换的授权码一并作废 |
 
 ### 应用管理
 
