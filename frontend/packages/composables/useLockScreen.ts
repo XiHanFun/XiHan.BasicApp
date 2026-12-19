@@ -35,23 +35,25 @@ function errorText(error: unknown): string | undefined {
     : (error as Error)?.message
 }
 
+/** 锁屏密码错误，服务端计一次失败，提示里带剩余次数 */
+const UNLOCK_PASSWORD_WRONG = 'IDENTITY_DENIED_013'
+/** 锁屏密码连错用完次数，服务端已吊销会话 */
+const UNLOCK_EXHAUSTED = 'IDENTITY_DENIED_014'
+
+/** 锁屏口令的长度范围：后端 auth.lock 只要求不为空、最长 128，这里收得更紧 */
+const LOCK_PWD_MIN_LENGTH = 4
+const LOCK_PWD_MAX_LENGTH = 64
+
 /**
- * 锁屏：**服务端强制**
+ * 锁屏遮罩的状态与动作：设密码锁定、解锁、强制改密、强制开启两步验证
  *
- * 锁定原因存在 `SysUserSession.LockReason`，服务端以 IDENTITY_DENIED_002 拒绝该会话的一切请求
+ * 锁定由**服务端强制**：原因存在 `SysUserSession.LockReason`，服务端以 IDENTITY_DENIED_002 拒绝该会话的一切请求
  * （仅放行解锁/登出/刷新）。所以改 DOM、开新标签页、乃至绕过前端直接 curl 调 API，都取不到数据
  *
  * 客户端这份 localStorage 标记**只是 UI 状态**，不是安全边界：它的作用是让本标签页
  * 立刻显示遮罩、并让其它标签页跟着同步，免得每个标签页都要先被拒一次才知道该锁
  * 即便有人手动删掉它，服务端照样拒绝
  */
-const MAX_LOCK_ATTEMPTS = 5
-
-/** 锁屏口令的长度范围：后端 auth.lock 只要求不为空、最长 128，这里收得更紧 */
-const LOCK_PWD_MIN_LENGTH = 4
-const LOCK_PWD_MAX_LENGTH = 64
-
-/** 锁屏遮罩的状态与动作：设密码锁定、解锁、强制改密、强制开启两步验证 */
 export function useLockScreen() {
   const { t } = useI18n()
   const accessStore = useAccessStore()
@@ -61,7 +63,6 @@ export function useLockScreen() {
   const ctx = useAppContext()
 
   const lockMode = ref<LockMode>('off')
-  const lockAttempts = ref(0)
   const lockPwdNew = ref('')
   const lockPwdConfirm = ref('')
   const lockPwdError = ref('')
@@ -129,7 +130,6 @@ export function useLockScreen() {
       lockPwdError.value = ''
       unlockPwd.value = ''
       unlockError.value = ''
-      lockAttempts.value = 0
     }
     catch (error) {
       lockPwdError.value = errorText(error) || t('component.lock_screen.lock_failed')
@@ -147,7 +147,7 @@ export function useLockScreen() {
     lockPwdError.value = ''
   }
 
-  /** 解锁：口令由服务端校验（PBKDF2），本地不持有任何哈希 */
+  /** 解锁：口令与连错次数都由服务端核对，本地不持有哈希、也不自己计次 */
   async function doUnlock() {
     if (!unlockPwd.value) {
       unlockError.value = t('component.lock_screen.password_required')
@@ -172,14 +172,18 @@ export function useLockScreen() {
         releaseLock()
         return
       }
-      lockAttempts.value++
-      unlockPwd.value = ''
-      // 连续失败达上限时服务端已吊销会话，此处直接登出，避免停留在一个已失效的锁屏页
-      if (lockAttempts.value >= MAX_LOCK_ATTEMPTS) {
+      const code = error instanceof ApiError
+        ? error.code
+        : undefined
+      // 连错次数用完，服务端已吊销会话：直接登出，避免停留在一个已失效的锁屏页
+      if (code === UNLOCK_EXHAUSTED) {
         releaseLock()
         void authStore.logout()
         return
       }
+      // 密码错了清空重输；断网、超时、服务端出错没核对过密码，输入留着再试
+      if (code === UNLOCK_PASSWORD_WRONG)
+        unlockPwd.value = ''
       unlockError.value = errorText(error) || t('component.lock_screen.unlock_failed')
     }
     finally {
@@ -333,11 +337,10 @@ export function useLockScreen() {
     }
   }
 
-  /** 收起遮罩：清掉本地锁定标记、失败次数与填过的密码 */
+  /** 收起遮罩：清掉本地锁定标记与填过的密码 */
   function releaseLock() {
     clearLockState()
     lockMode.value = 'off'
-    lockAttempts.value = 0
     lockPwdNew.value = ''
     lockPwdConfirm.value = ''
     lockPwdError.value = ''
@@ -374,7 +377,6 @@ export function useLockScreen() {
       }
       else {
         lockMode.value = 'locked'
-        lockAttempts.value = 0
         unlockPwd.value = ''
         unlockError.value = ''
       }

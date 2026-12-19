@@ -237,6 +237,11 @@ describe('confirmLock 设置锁屏口令', () => {
   })
 })
 
+/** 服务端答复锁屏密码错误 */
+function wrongPassword(): ApiError {
+  return new ApiError(403, { code: 'IDENTITY_DENIED_013', status: 403, detail: '口令不正确' })
+}
+
 describe('doUnlock 解锁', () => {
   it('空口令被拒绝，不调接口', async () => {
     localStorage.setItem(LOCK_STATE_KEY, '1')
@@ -287,9 +292,9 @@ describe('doUnlock 解锁', () => {
     expect(lock.unlockError.value).toBe('锁屏密码错误，还可尝试 4 次。')
   })
 
-  it('解锁失败时清空输入并展示错误，遮罩仍在', async () => {
+  it('密码错了：清空输入并展示错误，遮罩仍在', async () => {
     localStorage.setItem(LOCK_STATE_KEY, '1')
-    unlockSessionApi.mockRejectedValueOnce(new Error('口令不正确'))
+    unlockSessionApi.mockRejectedValueOnce(wrongPassword())
     const { lock } = mountLockScreen()
     lock.unlockPwd.value = 'wrong'
 
@@ -316,9 +321,9 @@ describe('doUnlock 解锁', () => {
     expect(logoutSpy).not.toHaveBeenCalled()
   })
 
-  it('连续失败到第 5 次时直接登出，不停留在已被服务端吊销的锁屏页', async () => {
+  it('连错到服务端吊销会话时直接登出，不停留在已经打不开的锁屏页', async () => {
     localStorage.setItem(LOCK_STATE_KEY, '1')
-    unlockSessionApi.mockRejectedValue(new Error('口令不正确'))
+    unlockSessionApi.mockRejectedValue(wrongPassword())
     const { lock } = mountLockScreen()
 
     for (let i = 0; i < 4; i++) {
@@ -328,10 +333,58 @@ describe('doUnlock 解锁', () => {
     expect(logoutSpy).not.toHaveBeenCalled()
     expect(lock.lockMode.value).toBe('locked')
 
+    unlockSessionApi.mockRejectedValueOnce(new ApiError(403, { code: 'IDENTITY_DENIED_014', status: 403, detail: '会话已注销' }))
     lock.unlockPwd.value = 'wrong'
     await lock.doUnlock()
 
     expect(logoutSpy).toHaveBeenCalledTimes(1)
+    expect(lock.lockMode.value).toBe('off')
+  })
+
+  it('次数在别的标签页用完了：第一次就收到吊销，同样直接登出', async () => {
+    localStorage.setItem(LOCK_STATE_KEY, '1')
+    unlockSessionApi.mockRejectedValueOnce(new ApiError(403, { code: 'IDENTITY_DENIED_014', status: 403, detail: '会话已注销' }))
+    const { lock } = mountLockScreen()
+    lock.unlockPwd.value = 'wrong'
+
+    await lock.doUnlock()
+
+    expect(logoutSpy).toHaveBeenCalledTimes(1)
+    expect(lock.lockMode.value).toBe('off')
+  })
+
+  it.each([
+    [
+      '断网',
+      () => new TypeError('Failed to fetch'),
+    ],
+    [
+      '超时',
+      () => new ApiError(504, { code: 'FRAMEWORK_TIMEOUT_001', detail: '请求超时' }),
+    ],
+    [
+      '服务端出错',
+      () => new ApiError(500, { code: 'FRAMEWORK_UNEXPECTED_001', detail: '服务暂时不可用' }),
+    ],
+  ])('%s：没核对过密码，连着多少次都不登出，已输入的留着重试', async (_, failure) => {
+    localStorage.setItem(LOCK_STATE_KEY, '1')
+    unlockSessionApi.mockImplementation(async () => {
+      throw failure()
+    })
+    const { lock } = mountLockScreen()
+    lock.unlockPwd.value = 'right'
+
+    for (let i = 0; i < 6; i++)
+      await lock.doUnlock()
+
+    expect(logoutSpy).not.toHaveBeenCalled()
+    expect(lock.lockMode.value).toBe('locked')
+    expect(lock.unlockPwd.value).toBe('right')
+    expect(lock.unlockError.value).not.toBe('')
+
+    // 恢复后用原来输入的密码就能解开
+    unlockSessionApi.mockImplementation(async () => ({ unlocked: true }))
+    await lock.doUnlock()
     expect(lock.lockMode.value).toBe('off')
   })
 
