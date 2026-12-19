@@ -17,7 +17,7 @@
 
   <!-- 宿主 -->
   <ItemGroup Label="Host">
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.4.4" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
   </ItemGroup>
 
   <!-- 实时：Hub 绕过内核管道，用 ASP.NET Core 的 JWT Bearer 认证（与 Security.Jwt 同一密钥） -->
@@ -29,25 +29,25 @@
 
   <!-- 通知：邮件走 SMTP（MailKit），模板按 Scriban 渲染（框架不包装，方案 5.11） -->
   <ItemGroup Label="Notification">
-    <PackageVersion Include="MailKit" Version="5.1.0" />
-    <PackageVersion Include="Scriban" Version="7.6.1" />
+    <PackageVersion Include="MailKit" Version="5.1.1" />
+    <PackageVersion Include="Scriban" Version="7.6.2" />
   </ItemGroup>
 
   <!-- AI：配了 BasicApp:AI:Qdrant 才登记的向量库连接器（框架包不依赖具体连接器） -->
   <ItemGroup Label="AI">
-    <PackageVersion Include="CommunityToolkit.VectorData.Qdrant" Version="1.0.1" />
+    <PackageVersion Include="CommunityToolkit.VectorData.Qdrant" Version="1.0.2" />
   </ItemGroup>
 
   <!-- 测试 -->
   <ItemGroup Label="Samples">
     <!-- 示例插件只依赖 protobuf 与 gRPC；经中央传递固定，框架带进来的同名包也取这里的版本 -->
-    <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <PackageVersion Include="Grpc.AspNetCore.Server" Version="2.85.0" />
     <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
   </ItemGroup>
 
   <ItemGroup Label="Test">
-    <PackageVersion Include="CommunityToolkit.VectorData.InMemory" Version="1.0.1" />
+    <PackageVersion Include="CommunityToolkit.VectorData.InMemory" Version="1.0.2" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
